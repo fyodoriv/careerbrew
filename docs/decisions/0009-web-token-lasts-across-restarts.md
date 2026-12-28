@@ -8,11 +8,19 @@ The web app made a new random token on every start. A start happens on each care
 
 ## Decision
 
+- Before an authenticated ping, `open` and `start` check that the expected process owns the loopback listener, belongs to this user and runs the server. They repeat the check on each retry.
 - One token, kept in `day/web-token.json` (encrypted at rest, like every data file), is reused by every start. A new one comes only from `careerbrew web rotate-token` (confirm-to-run) or after `web_token_max_days` (default 30). A running server reads the file again when it changes, so a rotation signs tabs out without a restart. The server reads the token from the file, never from its environment.
 - Every API route still needs the `X-Careerbrew-Token` header. A custom header makes any cross-origin request a CORS preflight, which the server never answers, so no other page can call the API.
-- A tab that sends the header gets a cookie (`POST /api/session`): host-only for 127.0.0.1, HttpOnly, SameSite=Strict, Path=/, Max-Age until the token expires, named per port. The cookie authenticates one thing only: `GET /api/session` returns the token to careerbrew's own pages, so a reload, a new tab, or a bookmark signs in.
+- A tab that sends the header gets a cookie (`POST /api/session`): host-only for 127.0.0.1, HttpOnly, SameSite=Strict, Path=/, Max-Age until the token expires, named per port. `GET /api/session` restores the token for a reload, a new tab or a bookmark. The exercises form also uses the cookie.
 - Cookies ignore the port, so a page on another port of 127.0.0.1 is the same site and its requests carry the cookie. `GET /api/session` therefore refuses any request whose `Sec-Fetch-Site` is not `same-origin` (browsers set it; pages cannot forge it), and every response is `Cross-Origin-Resource-Policy: same-origin`.
 - The sign-in page's button (`POST /api/session/open`) needs no token, only `Sec-Fetch-Site: same-origin`. It makes the server open the one-time link in the default browser, as `careerbrew open` does; the reply never holds the token.
+
+## Open browser work for #3064, part 2
+
+Keep the current cookie value so an update preserves existing sign-ins.
+The restore route and the exercises form share only the root path, so `Path=/` is the narrowest path that works for both.
+A replacement value that can restore the token by itself would have the same authority and would invalidate existing cookies.
+Port isolation remains open. It needs a browser change that scopes sign-in to the app’s origin, supports the exercises form and preserves existing tabs and bookmarks through updates and restarts.
 
 ## Consequences
 

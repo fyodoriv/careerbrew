@@ -171,13 +171,18 @@ has that label), or `failing`. It is also marked `led` or `executed`: `led` need
 | Rule | The line fails when |
 |---|---|
 | `no-source` | it has no judged proof and no label |
-| `period` | a date, or "in <month>", is outside the date of its proof |
+| `period` | a month or date it names is outside the merge or close date of its source (of the linked sources only, when the line links some); with none collected, outside the date of its proof |
+| `message-date` | it has a Slack permalink, and a month or date it names is not the day of that message (or of a merge or close of another link in the line) |
 | `ticket-title` | a ticket key beside a pull request link is not in the collected title of that pull request |
 | `shipped-no-record` | it says shipped, fixed or released and no proof is `shipped` or a closed ticket |
 | `count-scope` | a number is not in the `metric` of its proof, or the line does not name the metric's `scope` word for word |
 | `led-no-people` | it says "led" and the evidence does not show it |
 | `claim-not-done` | the proof store says the work is not done |
 | `over-rating` | it says more than the manager's rating (words such as "strong" or "exceeded", or "led" on an area rated below) |
+
+Merge and close dates come from the collected evidence and the month lists. A message's time is read from its
+permalink, with no network, as a day in the `timezone` setting (else the system zone). Words such as "yesterday" are
+not checked.
 
 The answer has line numbers and rule names only, so an agent can run it. The exit code is 1 when a claim fails.
 The scope test reads words only: a line that names the scope and also widens it ("for other teams, company-wide")
@@ -203,9 +208,13 @@ careerbrew work proofs view monthly --month 2026-11 --fill
   Every link of a proof is looked at, and the newest merge or close date decides the month.
   A time is read in your time zone as it was at that time.
   Collected items with no judged proof are listed below the row and are not part of it.
+- **Closed tickets** (off by default): `careerbrew config set proofs_fetch_tickets true` makes `--fill` also ask each
+  `jira` source for your closed tickets of the same days. It keeps the `jql` of the source and adds the days.
+  Chat threads are not fetched: the Slack connector cannot ask for the dates of one month, and `--fill` says so.
 - **A month with no source**: the row says so, and what you add is `(self-reported)`.
-- The `gh` list is kept in `private/work/proofs/months/<month>.json` and used again for 24 hours,
-  or longer when `gh` fails. A change of a `gh` source (author, limit or host) drops it.
+- The `gh` list is kept in `private/work/proofs/months/<month>.json`, the tickets in `<month>-tickets.json` beside it.
+  Each list is used again on the day it was fetched, and longer when the fetch fails (`--fill` then warns).
+  A change of a source (`gh`: author, limit or host; `jira`: address, email or `jql`) drops its list.
 - **Scores**: the row holds none and changes none.
 
 careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy

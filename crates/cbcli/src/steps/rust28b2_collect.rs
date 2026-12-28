@@ -2389,7 +2389,7 @@ fn fix_capture(after: &str) -> Option<&str> {
 
 /// Python `connectors.run` for a connector the plugin policy leaves out:
 /// `ConnectorError`, with the allowed list in Python's list form.
-fn refusal(kind: &str, allowed: Option<&[String]>) -> Option<String> {
+pub(super) fn refusal(kind: &str, allowed: Option<&[String]>) -> Option<String> {
     let allowed = allowed?;
     if allowed.iter().any(|entry| entry == kind) {
         return None;

@@ -1139,6 +1139,8 @@ fn the_checkup_line_says_off_when_a_plugin_names_another_sink() {
         said.starts_with("telemetry: off (a plugin telemetry sink is set"),
         "{said}"
     );
+    // Delivery to a company sink is built (#117), so no line promises it.
+    assert!(!said.contains("pull request"), "{said}");
     home.write("plugins.lock.json", "{");
     let said = brief(&home, None);
     assert!(
@@ -1468,4 +1470,51 @@ fn a_checkup_log_line_stays_on_the_page() {
         let summary = checkup.home.read(&format!("out/reports/{name}"));
         assert!(!summary.contains(CANARY), "{name}: {summary}");
     }
+}
+
+#[test]
+fn two_report_writers_in_one_second_keep_two_reports() {
+    use careerbrew_day::page::{write, Run};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let home = initialised();
+    let at = "2026-10-19T08:00:00+00:00".parse().unwrap();
+    let start = std::sync::Barrier::new(2);
+    let written: Vec<(&str, PathBuf)> = std::thread::scope(|scope| {
+        let writers = ["first-2139", "second-2139"].map(|name| {
+            let (data, start) = (&home.data, &start);
+            scope.spawn(move || {
+                let run = Run {
+                    run: "review",
+                    title: name.into(),
+                    ..Default::default()
+                };
+                // The first text is hidden after the report has its name, so a
+                // slow call keeps both writers between the name and the files.
+                let slow = AtomicBool::new(false);
+                let redact = |text: &str| {
+                    if !slow.swap(true, Ordering::SeqCst) {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                    }
+                    text.to_owned()
+                };
+                start.wait();
+                let page = write(data, &run, at, "fixture", &redact).unwrap().page;
+                (name, page)
+            })
+        });
+        writers.map(|writer| writer.join().unwrap()).into()
+    });
+    assert_ne!(written[0].1, written[1].1);
+    for (name, page) in &written {
+        let summary: Value =
+            serde_json::from_slice(&std::fs::read(page.with_extension("json")).unwrap()).unwrap();
+        assert_eq!(summary["title"], *name);
+        assert!(std::fs::read_to_string(page).unwrap().contains(name));
+    }
+    let latest: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let id = latest["id"].as_str().unwrap();
+    assert_eq!(
+        home.read("out/reports/latest.html"),
+        home.read(&format!("out/reports/{id}.html"))
+    );
 }

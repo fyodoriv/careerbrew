@@ -912,3 +912,60 @@ fn option_groups_reject_every_ordered_conflict_before_dispatch() {
     assert!(cases >= 21);
     assert!(files(home.path()).is_empty());
 }
+
+/// Review leftover (#3053): a person finds each native option in `--help`.
+#[test]
+fn help_names_the_native_only_options_below_the_recorded_text() {
+    let home = tempfile::tempdir().unwrap();
+    for (path, options) in [
+        ("teach next", &["--daily"][..]),
+        (
+            "work proofs list",
+            &["--check DRAFT", "--one-to-one", "--week-page"],
+        ),
+        ("work proofs view", &["--fill"]),
+        ("day start", &["--gate"]),
+        ("cards next", &["--answer ID"]),
+        ("exercises list", &["--number N"]),
+    ] {
+        let mut args: Vec<_> = path.split_whitespace().collect();
+        args.push("--help");
+        let page = native(home.path(), &args);
+        let page = text(&page.stdout);
+        for option in options {
+            assert!(page.contains(option), "{path}: {option}: {page}");
+        }
+    }
+}
+
+/// #3053: an import takes every pin that the shared clock reader takes.
+#[test]
+fn an_import_reads_the_pinned_clock_as_the_shared_reader_does() {
+    for (pin, saved) in [
+        ("2026-11-20 09:00:00+00:00", "2026-11-20T09:00:00+00:00"),
+        ("2026-11-20", "2026-11-20T00:00:00+00:00"),
+        ("2026-11-20T09:00:00.5+00:00", "2026-11-20T09:00:00+00:00"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        // The pinned clock works only in a marked test home (#1577).
+        let home = careerbrew_vault::test_home::marked(temp.path().join("data"));
+        std::fs::create_dir(&home).unwrap();
+        std::fs::write(home.join(".plaintext"), "").unwrap();
+        std::fs::write(home.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+        let sheet = temp.path().join("sheet.csv");
+        std::fs::write(&sheet, "name\nalpha\n").unwrap();
+        let done = Command::new(BIN)
+            .args(["work", "project", "import", sheet.to_str().unwrap()])
+            .env_clear()
+            // The import refuses without a user home.
+            .env("HOME", temp.path())
+            .env("CAREERBREW_HOME", &home)
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", pin)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{pin}: {}", text(&done.stderr));
+        let projects = std::fs::read_to_string(home.join("work/projects.yaml")).unwrap();
+        assert!(projects.contains(saved), "{pin}: {projects}");
+    }
+}

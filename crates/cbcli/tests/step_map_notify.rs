@@ -1064,3 +1064,17 @@ fn the_stored_list_is_encrypted_at_rest() {
     // The owner's web app still reads it.
     assert_eq!(desk.view(NOW)["items"][0]["title"], "CANARYTITLE words");
 }
+
+#[test]
+fn quiet_hours_without_a_leading_zero_hold_through_the_morning() {
+    let early = &NOW.replace("T10:", "T07:");
+    for spec in ["19:00-8:00", "19:00-08:00"] {
+        let desk = Desk::new(&format!("notify_quiet_hours: '{spec}'"));
+        let status = desk.ok(early, &["notify", "status"]);
+        assert!(
+            status.contains(&format!("quiet hours {spec} (now)")),
+            "{status}"
+        );
+        desk.check(early);
+    }
+}

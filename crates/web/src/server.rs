@@ -1277,7 +1277,7 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                     Some(Native) if path == "/api/workday" => {
                         // The owner's zone or the pinned clock: `day update` dates the file by it.
                         let now = crate::token::local_now(&self.ctx);
-                        match crate::workday_view::view(self.root(), now) {
+                        match crate::workday_view::view(&self.ctx, now) {
                             Ok(data) => Some(data),
                             Err(words) => {
                                 return Outcome::Answer(send_json(500, &json::error(words), &[]))

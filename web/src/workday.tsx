@@ -43,7 +43,7 @@ function StepRow({ step }: { step: WorkDayStep }) {
   const facts = [times, step.seconds === null ? "" : duration(step.seconds)].filter(Boolean).join(" · ");
   return (
     <li>
-      <span className={`tag workday-${step.status}`}>{step.status}</span> <strong>{step.step}</strong>
+      <span className={`tag workday-${step.status}`}>{step.status_label ?? step.status}</span> <strong>{step.step}</strong>
       {facts && <span className="muted small"> {facts}</span>} <Open link={step.link} />
       {(step.summary || step.next) && (
         <details open={WAITS.includes(step.status)}>
@@ -63,7 +63,7 @@ function NeedsYou({ day }: { day: WorkDay }) {
       {day.needs_you.map((n, i) => (
         <li key={`${n.step}-${i}`}>
           <p><strong>{n.text || `${n.step} is stopped`}</strong></p>
-          <span className="muted small">{n.step}{n.age && ` · asked ${n.age} ago`}</span> <Open link={n.link} />
+          <span className="muted small">{n.draft ? `draft, not sent${n.age && ` · saved ${n.age} ago`}` : <>{n.step}{n.age && ` · asked ${n.age} ago`}</>}</span> <Open link={n.link} />
         </li>
       ))}
     </ul>
@@ -89,6 +89,25 @@ function Steps({ day }: { day: WorkDay }) {
   );
 }
 
+const NO_GOAL = "Not under a goal";
+
+// A project may be named like an Object member ("constructor").
+const own = (map: Record<string, string>, key: string) => Object.prototype.hasOwnProperty.call(map, key) ? map[key] : "";
+
+// The rows of each goal, by goal name, with the rest last. None when no row
+// is under a goal: the section then looks as it did before goals.
+function byGoal<T extends { name: string }>(rows: T[], of: Record<string, string>): [string, T[]][] | null {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const goal = own(of, row.name);
+    groups.set(goal, [...(groups.get(goal) ?? []), row]);
+  }
+  if (rows.every((row) => !own(of, row.name))) return null;
+  return [...groups].sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b));
+}
+
+const goalTitle = (goal: string, lines: Record<string, string>) => `${goal || NO_GOAL}${own(lines, goal) ? ` · ${own(lines, goal)}` : ""}`;
+
 function Goals() {
   const q = useData(api.goals, [], { live: true });
   return (
@@ -103,15 +122,16 @@ function Goals() {
   );
 }
 
-function Commitments() {
+function Commitments({ day }: { day: WorkDay }) {
   const q = useData(api.promises, [], { live: true });
   return (
     <State q={q} label="your commitments" compact>
       {(d) => {
         const open = d.promises.filter((p) => !p.closed);
-        return open.length ? (
+        if (!open.length) return <Empty>No open commitment.</Empty>;
+        const list = (rows: typeof open) => (
           <ul className="rows">
-            {open.map((p) => (
+            {rows.map((p) => (
               <li key={p.name}>
                 <strong>{p.title}</strong>
                 <span className="muted small">{p.to && ` · to ${p.to}`}{p.due && ` · due ${friendlyDay(p.due)}`}</span>
@@ -119,24 +139,36 @@ function Commitments() {
               </li>
             ))}
           </ul>
-        ) : <Empty>No open commitment.</Empty>;
+        );
+        const groups = byGoal(open, day.goal_of);
+        // An open promise never folds: it may be overdue.
+        return groups ? <>{groups.map(([goal, rows]) => <div key={goal}><h3>{goalTitle(goal, day.goal_lines)}</h3>{list(rows)}</div>)}</> : list(open);
       }}
     </State>
   );
 }
 
-function Projects() {
+function Projects({ day }: { day: WorkDay }) {
   const q = useData(api.workProjects, [], { live: true });
   return (
     <State q={q} label="your projects" compact>
       {(d) => {
         const active = d.projects.filter((p) => p.status === "active");
-        return active.length ? (
-          <details>
-            <summary>Active projects ({active.length})</summary>
-            <ul className="rows">{active.map((p) => <li key={p.name}>{p.title}<span className="muted small"> · last update {p.last_update ? keepDates(localDate(p.last_update)) : "never"}</span></li>)}</ul>
-          </details>
-        ) : <Empty>No active project: <a href="#/work/projects">add one</a>.</Empty>;
+        if (!active.length) return <Empty>No active project: <a href="#/work/projects">add one</a>.</Empty>;
+        const list = (rows: typeof active) => <ul className="rows">{rows.map((p) => <li key={p.name}>{p.title}<span className="muted small"> · last update {p.last_update ? keepDates(localDate(p.last_update)) : "never"}</span></li>)}</ul>;
+        const groups = byGoal(active, day.goal_of);
+        if (!groups) return <details><summary>Active projects ({active.length})</summary>{list(active)}</details>;
+        // A goal with no status line and no project update today stays folded.
+        return (
+          <>
+            {groups.map(([goal, rows]) => (
+              <details key={goal} open={own(day.goal_lines, goal) !== "" || rows.some((p) => p.last_update?.startsWith(day.day))}>
+                <summary>{goalTitle(goal, day.goal_lines)} ({rows.length})</summary>
+                {list(rows)}
+              </details>
+            ))}
+          </>
+        );
       }}
     </State>
   );
@@ -174,8 +206,8 @@ export function WorkDayView() {
         const bodies: Record<string, ReactNode> = {
           needs_you: <NeedsYou day={day} />,
           goals: <Goals />,
-          commitments: <Commitments />,
-          projects: <Projects />,
+          commitments: <Commitments day={day} />,
+          projects: <Projects day={day} />,
           steps: <Steps day={day} />,
           updates: <Updates />,
         };

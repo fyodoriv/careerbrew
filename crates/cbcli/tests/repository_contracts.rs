@@ -193,10 +193,17 @@ fn one_file_reads_the_pinned_clock() {
     }
     fn reads_the_clock(text: &str) -> bool {
         // The name itself, or a `VAR` constant by any path (#2190).
+        // Nor may a caller parse the text of the pin by its own forms (#3053).
         Regex::new(r#"\bvar(_os)?\(\s*&?\s*("CAREERBREW_NOW"|(\w+::)*VAR\b)"#)
             .unwrap()
             .is_match(text)
+            || Regex::new(r"parse_from_str\(\s*&pinned\b")
+                .unwrap()
+                .is_match(text)
     }
+    assert!(reads_the_clock(
+        "NaiveDateTime::parse_from_str(\n    &pinned, form)"
+    ));
     assert!(reads_the_clock("std::env::var(\n    \"CAREERBREW_NOW\")"));
     assert!(reads_the_clock(
         "std::env::var(careerbrew_vault::clock::VAR)"

@@ -150,6 +150,10 @@ fn on_terminal(mut command: Command) -> (Option<i32>, String) {
 /// The record is older than #50, which changed two phrases of the contract.
 fn before_session_contract(text: &str) -> String {
     text.replace(
+        " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.",
+        "",
+    )
+    .replace(
         "agent session `<emoji> <project>: <goal>`",
         "agent session `<emoji> <name>`",
     )
