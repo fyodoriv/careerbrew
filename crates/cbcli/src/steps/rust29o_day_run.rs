@@ -779,14 +779,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
     let settings =
         careerbrew_workday::read_yaml(root, "settings.yaml", Value::Object(Map::new())).ok()?;
-    let probe = match settings.get("work_signin_probe") {
-        None | Some(Value::Null) => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        Some(_) => return None,
-    };
-    if !probe.is_empty() {
-        rest::probe_ok(&probe)?;
-    }
+    let probe = rest::signin_probe(&settings)?;
     let wanted: Vec<String> = match settings.get("work_checkouts") {
         None => vec!["careerbrew".to_owned()],
         Some(Value::Array(items)) => items
