@@ -27,7 +27,7 @@ need their stated repair; do not invent a source or make one optional.
 
 At each turn start while the recorded work-day loop is active, run `careerbrew day loop catch-up --json`. It runs a stored pass more than 5 minutes late even when a goal hook prevents idle-session cron delivery. It claims each due event once and uses the normal pass lock; never add a second timer. Pull any required source again when a caught-up cycle reports it missing.
 
-The interval rule: a cycle takes minutes (about 18 in a real day), so a fixed "every 5 minutes" piles cycles up. Inside `/work`, the work-day watch loop runs `work live cycle` on each pass (`careerbrew day loop pass`) every 1.2 x the median measured pass, and prints the next re-arm time; never start a second timer for the feed. Outside `/work`, start the next cycle only after the last one ended, and wait at least as long as it took.
+A cycle takes minutes (about 18 in a real day), so a fixed timer piles cycles up. Inside `/work`, the work-day watch loop runs `work live cycle` on each pass (`careerbrew day loop pass`) every 1.2 x the median measured pass, and prints the next re-arm time; never start a second timer for the feed. Outside `/work`, start the next cycle only after the last one ended, and wait at least as long as it took.
 
 1. Pull: for each `file` source, call the agent tool for its kind with the cursor as the lower bound, and save the reply **exactly as returned** to its `inbox`, overwriting the last one. A quiet source still gets its empty reply saved (`{"messages": []}`): that is a stored, quiet source, not a gap. A `connector` source needs nothing from you.
    - A teammate search reads coworkers' messages and needs company policy approval: run it only for teammates the user added to the roster.
@@ -51,6 +51,7 @@ a successful pull. Never make it optional to hide the gap.
    - `evidence`: reaches the PM draft (PM draft rule: your own action, marked evidence by a rule, not personal; title and link only). Offer `careerbrew day send --via email` for review. Never send without the user's yes.
    - `personal`: kept out of evidence and the PM draft. Say nothing about it.
    - links to research: follow `careerbrew work feed links --pending`, then `work feed research`.
+5. A run that a scheduled task started (its prompt says so) archives its own session with the host's archive action, as its last action, after the report. Never archive another session, or one the user started (`/work` included). With no archive action, say so in one line.
 
 ## Listening contract (issue #266)
 
