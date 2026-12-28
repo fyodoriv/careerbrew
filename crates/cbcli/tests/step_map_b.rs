@@ -1643,11 +1643,13 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         assert!(saved.contains(term), "{saved}");
     }
     let shown = act("work.linkedin", json!({"values": {"show": true}}));
+    let response: Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(response["exit"], 0, "{shown}");
+    let output = response["output"].as_str().unwrap();
     assert!(
-        shown.contains("\"exit\": 0")
-            && shown.contains("never posts")
-            && shown.contains("• Led the ZorblaxGateway migration: cut pages 40%.")
-            && shown.contains("may be internal names: ZorblaxGateway"),
+        output.contains("never posts")
+            && output.contains("• Led the ZorblaxGateway migration: cut pages 40%.")
+            && output.contains("may be internal names: ZorblaxGateway"),
         "{shown}"
     );
     let saved = act(
