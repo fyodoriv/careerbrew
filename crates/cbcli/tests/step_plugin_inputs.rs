@@ -668,8 +668,7 @@ fn competency_answer_needs_the_team_ladder() {
     common::strict(NOW);
     let h = team_home("{ladder: demo-eng}");
     let args = &["day", "answer", "q1", "c1"];
-    refuses(&h, args);
-    oracle::require_refusal(&h, args, "Python uses the plugin ladder");
+    oracle::assert_same(&h, args, true, "Python uses the plugin ladder");
     // Adding a source uses the project record. It does not read the ladder.
     for cmd in [
         &["day", "accept", "p1"][..],
@@ -677,6 +676,27 @@ fn competency_answer_needs_the_team_ladder() {
     ] {
         let (out, _) = oracle::compare_live(&h, cmd, true, "unrelated ladder");
         assert_eq!(out.code, Some(0), "{cmd:?}: {}", out.stdout);
+    }
+}
+
+#[test]
+fn competency_answer_preserves_unrecognized_task_content() {
+    common::strict(NOW);
+    let h = team_home("{ladder: demo-eng}");
+    let path = h._dir.path().join("snap/data/work/tasks.yaml");
+    for extra in ["# keep this note\n", "other: keep\n"] {
+        let text = format!("tasks:\n- {{id: t1, title: Review}}\n{extra}");
+        fs::write(&path, &text).unwrap();
+        let out = common::observe(&h, &["day", "answer", "q1", "c1"], &Side::Native);
+        assert_ne!(out.code, Some(0));
+        assert_eq!(
+            fs::read_to_string(h.data.join("work/tasks.yaml")).unwrap(),
+            text
+        );
+        assert_eq!(
+            fs::read(h.data.join("day/inbox.json")).unwrap(),
+            fs::read(h._dir.path().join("snap/data/day/inbox.json")).unwrap()
+        );
     }
 }
 

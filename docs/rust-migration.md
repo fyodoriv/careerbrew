@@ -4,6 +4,15 @@ In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --u
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
 
+Native `day history` uses the work plan's previous workday for the PM lock.
+`day answer` checks competency IDs against the selected team's ladder.
+Personal settings take precedence in both commands (#1248).
+
+Two intentional differences from Python apply to native commands.
+
+- `checkup` ignores an old Python executable built for another processor (#2464). The architecture row compares the running program with the hardware. Matching machines keep the old report label for replay.
+- `day start` treats a whitespace-only `work_signin_probe` as unset (#710). A browser step reports `no probe` instead of trying to run an empty command.
+
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
 

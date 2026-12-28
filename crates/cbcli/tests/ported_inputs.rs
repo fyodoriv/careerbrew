@@ -392,13 +392,19 @@ fn checkup_names_a_blocked_setup_and_writes_nothing() {
     });
     let mut keyless = sealed;
     let absent = keyless._dir.path().join("no-key");
-    with_env(&mut keyless, "CAREERBREW_KEY_FILE", absent.to_str().unwrap());
+    with_env(
+        &mut keyless,
+        "CAREERBREW_KEY_FILE",
+        absent.to_str().unwrap(),
+    );
     restore(&keyless);
     let mut before = Vec::new();
     walk(&keyless.data, &keyless.data, &mut before);
     let out = observe(&keyless, &["checkup", "--offline"], &Side::Native);
     assert_eq!(out.code, Some(2), "{}", out.stdout);
-    assert!(out.stdout.starts_with("error: The data folder is encrypted"));
+    assert!(out
+        .stdout
+        .starts_with("error: The data folder is encrypted"));
     assert!(out.events.is_empty());
     before.sort();
     let mut after = out.files;

@@ -141,11 +141,15 @@ const BROWSER_MARKER: (&str, &str) = (
 #[test]
 fn a_blank_probe_is_absent_for_browser_steps() {
     strict(NOW);
-    let h = start_home("rust29h-blank-probe", &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\nwork_signin_probe: '   '\nwork_steps:\n- step: /synth-browse\n  uses: [browser:shared]\n")]);
+    let h = start_home("rust29h-blank-probe", &[PLAIN, HANDOFF, ("settings.yaml", "timezone: Etc/UTC\nwork_signin_probe: '   '\nwork_steps:\n- step: /synth-browse\n  uses: [browser:shared]\n")]);
     let out = observe(&h, PLAIN_FORMS[0], &Side::Native);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let record: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
     assert_eq!(record["signin"]["status"], "no probe");
+    assert_eq!(
+        record["handoff"]["items"][0]["why"],
+        "no work_signin_probe set"
+    );
 }
 
 /// The sign-in probe passes, fails with an exit code, or cannot start.

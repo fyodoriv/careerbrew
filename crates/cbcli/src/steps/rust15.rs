@@ -2002,24 +2002,16 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     )
 }
 
-/// Each step `plan.build` declares here, in run order: its name and where it
-/// comes from. None where this home's plan is Python's (#1995).
-pub(super) fn declared_steps(ctx: &Ctx) -> Option<Vec<(String, String)>> {
-    let opts = Opts {
-        team: true,
-        names_only: true,
-        ..day_opts()
-    };
-    plan_with(ctx, opts)?
-        .steps
-        .iter()
-        .map(|step| {
-            Some((
-                step["step"].as_str()?.to_owned(),
-                step["from"].as_str()?.to_owned(),
-            ))
-        })
-        .collect()
+/// The plan that supplies both the step labels and the PM lock date for history.
+pub(super) fn history_plan(ctx: &Ctx) -> Option<Plan> {
+    plan_with(
+        ctx,
+        Opts {
+            team: true,
+            names_only: true,
+            ..day_opts()
+        },
+    )
 }
 
 fn writable_plan(ctx: &Ctx, team: bool, question_sources: bool) -> Option<Plan> {
@@ -3339,12 +3331,7 @@ fn review_file(rel: &str) -> bool {
 }
 
 fn probe_preflight(settings: &Value) -> Option<()> {
-    match settings.get("work_signin_probe") {
-        None | Some(Value::Null) => Some(()),
-        Some(Value::String(probe)) if probe.is_empty() => Some(()),
-        Some(Value::String(probe)) => super::rust28b::day::rest::probe_ok(probe),
-        _ => None,
-    }
+    super::rust28b::day::rest::signin_probe(settings).map(|_| ())
 }
 
 fn ask_provider(

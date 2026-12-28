@@ -1862,14 +1862,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // `config.get("work_signin_probe") or ""` and `config.get("work_checkouts")`.
     let settings =
         careerbrew_workday::read_yaml(root, "settings.yaml", Value::Object(Map::new())).ok()?;
-    let probe = match settings.get("work_signin_probe") {
-        None | Some(Value::Null) => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        Some(_) => return None,
-    };
-    if !probe.is_empty() {
-        rest::probe_ok(&probe)?;
-    }
+    let probe = rest::signin_probe(&settings)?;
     let wanted: Vec<String> = match settings.get("work_checkouts") {
         None => vec!["careerbrew".to_owned()],
         Some(Value::Array(items)) => items
@@ -1885,7 +1878,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         return Some(stop);
     }
     // Validate the handoff before step_source can create the plugins folder.
-    let handoff = morning_plan(root, day, &probe)?;
+    let handoff = morning_plan(root, day, probe)?;
 
     let mut sources = Vec::new();
     let mut need_signin = Vec::new();
@@ -2107,7 +2100,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             "set work_signin_probe to check sign-in before stage 1".to_owned(),
         )
     } else {
-        match rest::probe(&probe) {
+        match rest::probe(probe) {
             (true, _) => ("ok", String::new()),
             (false, why) => ("failed", why),
         }
