@@ -37,7 +37,7 @@ fn config(text: &str) -> Value {
     careerbrew_setup::value::from_canon(&canon)
 }
 
-fn pattern(text: &str) -> Regex {
+pub(crate) fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("a tracked pattern compiles")
 }
 
@@ -305,7 +305,7 @@ pub fn work_words(text: &str) -> Vec<&'static str> {
 }
 
 /// A plan field as the Command center reads it: one line, at most 600 characters.
-fn field(value: Option<&Value>) -> String {
+pub(crate) fn field(value: Option<&Value>) -> String {
     let text = match value {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Number(number)) => number.to_string(),
@@ -320,17 +320,19 @@ fn field(value: Option<&Value>) -> String {
         .collect()
 }
 
-fn list<'a>(data: &'a Map<String, Value>, key: &str) -> &'a [Value] {
+pub(crate) fn list<'a>(data: &'a Map<String, Value>, key: &str) -> &'a [Value] {
     data.get(key)
         .and_then(Value::as_array)
         .map_or(&[], Vec::as_slice)
 }
 
-struct Week {
-    number: i64,
+pub(crate) struct Week {
+    pub(crate) number: i64,
     date: NaiveDate,
-    main: String,
-    side: String,
+    pub(crate) stage: String,
+    pub(crate) main: String,
+    pub(crate) side: String,
+    pub(crate) check: String,
 }
 
 fn study_weeks(data: &Map<String, Value>) -> Vec<Week> {
@@ -346,8 +348,10 @@ fn study_weeks(data: &Map<String, Value>) -> Vec<Week> {
             weeks.push(Week {
                 number,
                 date,
+                stage: field(row.get("stage")),
                 main: field(row.get("main")),
                 side: field(row.get("side")),
+                check: field(row.get("check")),
             });
         }
     }
@@ -537,6 +541,7 @@ pub fn gaps(data: &Map<String, Value>) -> Vec<String> {
         }
     }
     problems.extend(undated_drill_score(data));
+    problems.extend(crate::plan_rules::broken(&weeks, data));
     problems
 }
 
@@ -595,11 +600,12 @@ mod tests {
     fn a_good_plan_has_no_problem() {
         let mut work_command = with("before_start", json!("Day 1: run /work (30 min)"));
         work_command["measures"] = drill_baseline("0 drills passed, Dec 21");
+        // The screens measure stays: the second phase needs one.
         let mut drill_session = with(
             "before_start",
             json!("Start with `careerbrew drill session`"),
         );
-        drill_session["measures"] = json!([sample()["measures"][0]]);
+        drill_session["measures"] = json!([sample()["measures"][0], sample()["measures"][3]]);
         let mut older_file = with("before_start", json!(""));
         older_file["measures"] = json!([]);
         let mut no_top_pick = with("companies", json!([]));
@@ -649,6 +655,47 @@ mod tests {
         ] {
             assert_eq!(problems(&plan), [expected]);
         }
+    }
+
+    /// The sample with one text changed: the problems must be that change alone.
+    fn edited(place: &str, from: &str, to: &str) -> Value {
+        let mut plan = sample();
+        let text = plan.pointer(place).and_then(Value::as_str).unwrap();
+        assert!(text.contains(from), "{place} has no `{from}`");
+        let text = text.replacen(from, to, 1);
+        *plan.pointer_mut(place).unwrap() = json!(text);
+        plan
+    }
+
+    #[test]
+    fn each_checklist_item_is_flagged_by_its_own_check_alone() {
+        let mut unmeasured = sample();
+        unmeasured["measures"].as_array_mut().unwrap().pop();
+        for (plan, expected) in [
+            (edited("/weeks/6/check", "Fail:", "Otherwise:"), "week 7 check: a go / no-go states one `Pass:` rule and one `Fail:` rule"),
+            (edited("/phases/0/check", "at least 1 screen", "at least 2 screens"), "phases[0].check: the go / no-go pass rule differs from week 7; write the same `Pass:` rule in both"),
+            (edited("/weeks/8/check", "fallback: Coho", "fallback: the next Yes company"), "week 9 check: the fallback names no company that the plan marks Yes or Region; name one"),
+            (edited("/measures/2/pivot", "from 8 warm-ups", "from 3 warm-ups"), "measures[2].pivot: at a 20% reply rate, no reply from 3 warm-ups happens more than one time in five; apply to 8 or more"),
+            (edited("/weeks/9/side", "behavioral shrinks", "all blocks stay"), "week 10: real interviews get 1 to 2 hours, and the week says which study block shrinks"),
+            (edited("/weeks/10/main", "AI design", "design"), "the top pick has an AI design or practical round; score one practice of it in a Top pick week"),
+            (edited("/weeks/11/main", "mock interview", "timed set"), "no Top pick week has a scored coding mock; add one"),
+            (edited("/weeks/0/check", "outside work", "soon"), "week 1 books no practice partner outside work; book one there"),
+            (edited("/weeks/2/check", "below 3", "after that"), "week 3 check: say what happens below the score"),
+            (unmeasured, "phases[1].check: no measure has a target in its weeks; add one"),
+        ] {
+            assert_eq!(problems(&plan), [expected]);
+        }
+    }
+
+    #[test]
+    fn a_warm_up_pivot_needs_the_applications_it_counts() {
+        let mut plan = sample();
+        let companies = plan["companies"].as_array_mut().unwrap();
+        companies.retain(|row| row["company"] != "Woodgrove");
+        assert_eq!(
+            problems(&plan),
+            ["measures[2].pivot counts 8 warm-ups and the plan lists 7; add the missing companies"]
+        );
     }
 
     #[test]

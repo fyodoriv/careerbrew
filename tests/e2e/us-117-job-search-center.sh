@@ -20,8 +20,8 @@ expect_tests "$out" the_command_center_cases closed_postings_and_link_keys
 # 1c. Issue #1331: the skill's three filters name plan gaps, employer asks and job-search words in work text.
 switch_report() { (cd "$ROOT" && cargo run --locked --quiet -p careerbrew-reports --bin switch-report -- "$@"); }
 out="$(cd "$ROOT" && cargo test --locked -p careerbrew-reports --lib plan_checks 2>&1)" || { echo "$out"; fail "job-switch plan gaps"; }
-# Six gaps are each caught, employer asks and job-search words are named, and good plans print no problem.
-expect_tests "$out" a_good_plan_has_no_problem each_gap_is_flagged_by_its_own_check_alone \
+# Each plan gap and checklist miss is caught, employer asks and job-search words are named, and good plans print no problem.
+expect_tests "$out" a_good_plan_has_no_problem each_gap_is_flagged_by_its_own_check_alone each_checklist_item_is_flagged_by_its_own_check_alone \
   each_clear_employer_pair_is_refused work_text_with_job_search_words_is_named
 sample="$ROOT/tests/fixtures/job-switch/sample-plan.json"
 out="$(switch_report gaps <"$sample" 2>&1)" || fail "the sample plan has a gap: $out"
