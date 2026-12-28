@@ -237,6 +237,7 @@ jobs:
         part:
           - name: checks
             steps: docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges format lint types gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            skip_release: true
           - name: e2e-1
             select: e2e
             steps: e2e
@@ -259,6 +260,7 @@ jobs:
       rehearse: ${{ matrix.part.steps == 'e2e' || (inputs.rehearse == true && inputs.part == 'checks') }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
+      skip_release: ${{ matrix.part.skip_release == true }}
       # The stories without Python (#2246): every night, and by hand with the switch.
       no_python: ${{ github.event_name == 'schedule' || inputs.no_python == true }}
       gitleaks_asset: linux_x64
