@@ -1101,14 +1101,6 @@ impl Planner {
                 careerbrew_projects::python_round(reference, 2),
                 due.is_some_and(|d| d <= 2),
             ));
-            // An inferred task names only the gaps that earned its bonus (#816).
-            let gaps: Vec<String> = dims
-                .iter()
-                .filter(|c| {
-                    !c.trim().is_empty() && gp.get(*c).is_some_and(|p| !inferred || *p >= priority)
-                })
-                .cloned()
-                .collect();
             ranked.push(Ranked {
                 task: i,
                 score: careerbrew_projects::python_round(s, 2),
