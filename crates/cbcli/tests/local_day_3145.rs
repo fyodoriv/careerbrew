@@ -152,7 +152,7 @@ fn day_start_recalls_a_memory_file_of_the_last_local_workday() {
         ("earlier.md", "2026-12-30T10:30:00Z"),
     ] {
         put(&memory, name, "x\n");
-        let at = chrono::DateTime::parse_from_rfc3339(at).unwrap();
+        let at = careerbrew_vault::clock::aware_at(at).unwrap();
         fs::File::options()
             .write(true)
             .open(memory.join(name))
