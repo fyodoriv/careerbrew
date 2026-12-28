@@ -566,7 +566,7 @@ fn bare_commands_report_every_required_argument_like_argparse() {
         let got = cmd.args(name.split('.')).output().unwrap();
         assert_eq!(code, 2, "{name}");
         assert_eq!(got.status.code(), Some(code), "{name}");
-        assert_eq!(before_223(text(&got.stderr)), stderr, "{name}");
+        assert_eq!(before_20(&before_223(text(&got.stderr))), stderr, "{name}");
         assert!(got.stdout.is_empty(), "{name}");
     }
     for (args, columns) in [

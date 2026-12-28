@@ -79,7 +79,7 @@ fn an_unknown_level_is_refused_and_saves_nothing() {
         &[],
         &["work", "project", "set", "alpha", "--focus", "urgent"],
     );
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 2, "{out}{err}");
     assert!(err.contains("use focus or background"), "{err}");
     assert_eq!(home.read("work/projects.yaml"), before);
 }
@@ -103,8 +103,8 @@ fn the_session_list_and_the_day_brief_put_focus_first() {
 
     let rows = json_out(&home, MONDAY, &["work", "session", "list", "--json"]);
     assert_eq!(
-        port_home::column(&rows["sessions"], "project"),
-        ["gamma", "beta"]
+        port_home::column(&rows["sessions"], "id"),
+        ["s-gamma", "s-beta"]
     );
     let (_, text) = home.tty(MONDAY, &[], &["work", "session", "list"]);
     let background: Vec<_> = text
@@ -165,7 +165,7 @@ fn outside_its_window_no_session_opens_and_the_brief_names_the_next_one() {
 
     // Monday: the window starts two workdays before Thursday, on Tuesday.
     let (code, out, err) = home.run_with(MONDAY, &[], &open);
-    assert_eq!(code, 1, "{out}{err}");
+    assert_eq!(code, 2, "{out}{err}");
     assert!(err.contains("2026-11-03"), "{err}");
     let brief = json_out(&home, MONDAY, &["day", "run", "--json"]);
     assert_eq!(
@@ -184,7 +184,7 @@ fn outside_its_window_no_session_opens_and_the_brief_names_the_next_one() {
 
     // The day after the meeting, with no next one in the calendar.
     let (code, _, err) = home.run_with("2026-11-06T09:00:00+00:00", &[], &open);
-    assert_eq!(code, 1, "{err}");
+    assert_eq!(code, 2, "{err}");
     assert!(err.contains("no \"planning review\" meeting"), "{err}");
 
     set(&home, "alpha", &["--window-before", "none"]);

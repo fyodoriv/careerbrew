@@ -361,7 +361,15 @@ fn every_command_reads_its_arguments_as_argparse_does() {
             Read::Error(message) if native_only(message) => want.get("ok").is_some(),
             Read::Error(message) => {
                 counts[1] += 1;
-                want.get("error").and_then(J::as_str) == Some(message)
+                // An added flag may also join the list of an ambiguous option.
+                let added = added.get(name).map_or(&[], Vec::as_slice);
+                let mut message = message.clone();
+                if message.starts_with("ambiguous option: ") {
+                    for flag in added {
+                        message = message.replace(&format!(", {flag}"), "");
+                    }
+                }
+                want.get("error").and_then(J::as_str) == Some(message.as_str())
             }
             Read::Help => {
                 counts[2] += 1;
