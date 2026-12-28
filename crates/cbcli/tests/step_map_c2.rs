@@ -402,7 +402,9 @@ fn same(flow: Flow) {
     });
     let ids = map_ids::Ids::recorded(&want);
     let want = with_second_question(want, &flow.name);
-    assert_eq!(play(&flow, &Side::Native, ids), want, "{}", flow.name);
+    let mut got = play(&flow, &Side::Native, ids);
+    flow_before_session_contract(&mut got);
+    assert_eq!(got, want, "{}", flow.name);
 }
 
 fn run(name: &str, files: &[(&str, &str)], script: &str) {

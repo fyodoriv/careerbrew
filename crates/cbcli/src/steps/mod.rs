@@ -679,7 +679,8 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
             && parsed.text("level").is_none()
         {
             if let Some(message) = rust18::target_problem(&ctx, &parsed) {
-                return ctx.python_error(name, "laddererror", &message);
+                let refused = ctx.python_error(name, "laddererror", &message);
+                return refused.map(|out| rust18::name_broken_ladder(name, &ctx, out));
             }
         }
         (step.run)(name, &parsed, &ctx)

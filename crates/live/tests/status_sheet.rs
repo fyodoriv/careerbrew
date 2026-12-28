@@ -141,3 +141,25 @@ fn a_row_that_is_gone_at_read_back_is_not_verified() {
     assert_eq!(gone["wrong"], json!([]));
     assert_eq!(gone["verified"], json!(false));
 }
+
+/// An input that no command may wait for.
+struct Unread;
+
+impl std::io::Read for Unread {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        panic!("the input was read")
+    }
+}
+
+#[test]
+fn help_and_wrong_arguments_answer_without_reading_the_input() {
+    let run = |args: &[&str]| {
+        let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+        careerbrew_live::status_sheet::execute_from(&args, Unread)
+    };
+    assert_eq!(run(&["--help"]), 0);
+    assert_eq!(run(&["-h"]), 0);
+    assert_eq!(run(&[]), 2);
+    assert_eq!(run(&["write"]), 2);
+    assert_eq!(run(&["plan", "--help"]), 2);
+}

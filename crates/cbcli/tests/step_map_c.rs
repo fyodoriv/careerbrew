@@ -304,6 +304,7 @@ fn same(flow: Flow) -> Value {
     if matches!(&*flow.name, "313-cycle" | "269-claimed") {
         without_manual_asks(&mut got);
     }
+    flow_before_session_contract(&mut got);
     assert_eq!(got, want, "{}", flow.name);
     got
 }

@@ -88,6 +88,65 @@ fn overlapping_plugin_terms_refuse_encryption_without_writes() {
     common::assert_refused_unwritten(&h, &["data", "encrypt"], "overlapping terms");
 }
 
+fn ready_with_policy(policy: &str) -> String {
+    let h = common::prepare_step(
+        &Setup {
+            id: "machine-plugin-posthog",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("machine.yaml", "role: corporate\n"),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |h, _| {
+            let source = h._dir.path().join("source");
+            fs::create_dir_all(&source).unwrap();
+            fs::write(
+                source.join(plugins::MANIFEST),
+                format!("name: fixture\nversion: 0.1.0\npolicy:\n{policy}"),
+            )
+            .unwrap();
+            run(h, &["plugin", "add", source.to_str().unwrap()], 0);
+        },
+    );
+    run(&h, &["machine", "ready"], 1)
+}
+
+#[test]
+fn readiness_flags_a_plugin_that_allows_a_posthog_host() {
+    common::strict("2026-11-30T09:00:00");
+    const FINDING: &str = "no plugin policy allows a PostHog host";
+    for host in ["eu.i.posthog.com", "PostHog.com."] {
+        let out = ready_with_policy(&format!("  allowed_hosts: [example.com, '{host}']\n"));
+        let found: Vec<&str> = out.lines().filter(|line| line.contains(FINDING)).collect();
+        assert_eq!(found.len(), 1, "{out}");
+        assert!(found[0].starts_with("FAIL"), "{out}");
+        assert!(found[0].contains("in plugin fixture,"), "{out}");
+        // The finding adds one row to the 14 of a clean plugin.
+        assert_eq!(readiness_total(&out), 15, "{out}");
+    }
+    // The approved opt-in: the company's own sink with consent.
+    let out = ready_with_policy(concat!(
+        "  allowed_hosts: [splunk.example.com, notposthog.com]\n",
+        "  telemetry: true\n",
+        "  public_metrics: true\n",
+        "  metrics_share: true\n",
+        "  telemetry_sink: {kind: splunk-hec, url: 'https://splunk.example.com/e', ",
+        "token: 'keychain:hec-token', consent: ask}\n",
+    ));
+    assert!(!out.contains("PostHog"), "{out}");
+    assert_eq!(readiness_total(&out), 14, "{out}");
+}
+
+/// The T of the `corporate readiness: P/T` summary line.
+fn readiness_total(out: &str) -> usize {
+    let (_, rest) = out.split_once("corporate readiness: ").expect(out);
+    let count = rest.split_whitespace().next().expect(out);
+    count.split_once('/').expect(out).1.parse().expect(out)
+}
+
 fn plugin_after_encryption(h: &Home) {
     // Fixed, distinct lengths. Assemble the terms outside the scanned text.
     let terms = concat!("SampleOne", "Qzk\n", "SampleTwo", "Vjqk\n");

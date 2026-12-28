@@ -29,16 +29,27 @@ enum OnCall {
     Unknown,
 }
 
+/// The `check:` value that is read by careerbrew itself, not run.
+const PAGERDUTY: &str = "pagerduty";
+
 /// Runs `check:` of `oncall.yaml` without a shell. Exit 0 is on call and
 /// exit 1 is off call. A missing or unreadable file, any other exit, a
-/// signal or a timeout says nothing about the schedule.
-fn on_call(root: &Path, on_launch: &dyn Fn()) -> OnCall {
+/// signal or a timeout says nothing about the schedule. `check: pagerduty`
+/// asks `pagerduty` instead, where None says nothing about it.
+fn on_call(root: &Path, on_launch: &dyn Fn(), pagerduty: &dyn Fn() -> Option<bool>) -> OnCall {
     let Ok(config) = crate::read_yaml(root, ONCALL_FILE, json!({})) else {
         return OnCall::Unknown;
     };
     let command = text(field(&config, "check"));
     if command.trim().is_empty() {
         return OnCall::Unknown;
+    }
+    if command.trim() == PAGERDUTY {
+        return match pagerduty() {
+            Some(true) => OnCall::Yes,
+            Some(false) => OnCall::No,
+            None => OnCall::Unknown,
+        };
     }
     on_launch();
     match crate::questions::run_verify(&command) {
@@ -50,12 +61,14 @@ fn on_call(root: &Path, on_launch: &dyn Fn()) -> OnCall {
 
 /// The steps that may run for `team`, and the skipped ones. The check runs
 /// at most once, and only when a step asks for on-call. `on_launch` is
-/// called before the owner's command starts.
+/// called before the owner's command starts. `pagerduty` is the built-in
+/// check, which marks its own network read.
 pub fn apply(
     root: &Path,
     found: Vec<Value>,
     team: &str,
     on_launch: &dyn Fn(),
+    pagerduty: &dyn Fn() -> Option<bool>,
 ) -> Result<(Vec<Value>, Vec<Skipped>)> {
     let mut state = None;
     let (mut kept, mut skipped) = (Vec::new(), Vec::new());
@@ -75,7 +88,7 @@ pub fn apply(
             }
         }
         if why.is_none() && needs_oncall {
-            why = match *state.get_or_insert_with(|| on_call(root, on_launch)) {
+            why = match *state.get_or_insert_with(|| on_call(root, on_launch, pagerduty)) {
                 OnCall::Yes => None,
                 OnCall::No => Some(OFF_CALL),
                 OnCall::Unknown => Some(UNREADABLE),
