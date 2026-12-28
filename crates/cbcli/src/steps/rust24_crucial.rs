@@ -239,7 +239,7 @@ impl Remote {
         if !blocked.is_empty() {
             return Err(blocked);
         }
-        if self.reading.host_reader("", "doc", reference).as_deref() == Some("agent") {
+        if self.reading.host_reader("", "doc", reference) == Some("agent") {
             return Err("the agent reads this document itself".into());
         }
         let target = source_target(&self.vault, "doc", reference)
