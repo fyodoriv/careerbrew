@@ -145,7 +145,13 @@ fn start_without_a_workday_hands_over_before_writing() {
         let h = home();
         h.write("settings.yaml", "run_pages: false\nwork_days: []\n");
         let before = super::common::data_tree(&h.data());
-        let out = h.run(args);
+        // Observe the native refusal directly. The watcher's fallback
+        // stub would replace the process and write its own cycle state.
+        let out = h
+            .command(args)
+            .env("CAREERBREW_NATIVE_PYTHON", "none")
+            .output()
+            .unwrap();
         assert_eq!(out.status.code(), Some(64), "{out:?}");
         assert_eq!(super::common::data_tree(&h.data()), before);
     }
