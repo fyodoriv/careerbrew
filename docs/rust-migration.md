@@ -16483,3 +16483,11 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Chat commitments (#38)
+
+- **Hypothesis**: Recognizing owner plans and short replies will recover missed promises while filtering quotes and conditions.
+- **Measurement**: Hosted `cargo test --locked -p careerbrew-projects --test chat_promises -- --nocapture` counts matches in two fixed groups of 30. The US-99 day plan case checks session order.
+- **Success**: At least 27 hits, at most 2 false hits and 1 due chat project ahead of PM work.
+- **Pivot**: Below 27 hits, above 2 false hits or 0 due chat projects, inspect missed cases and narrow or extend the rules.
+- **Anchor**: [US-99 thread example](https://github.com/fyodoriv/careerbrew/issues/38).
