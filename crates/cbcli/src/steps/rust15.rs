@@ -2915,7 +2915,10 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Some(result) = plan_result(ctx, opts) else {
         // A file of a newer schema also fails the plan: say so (issue #1).
         let header = careerbrew_workday::status::header(root, careerbrew_workday::today());
-        if let Some(error) = header.err().filter(|e| e.message.contains("schema version")) {
+        if let Some(error) = header
+            .err()
+            .filter(|e| e.message.contains("schema version"))
+        {
             return Some(workday_fail(&error.message, "US-94"));
         }
         return staging_fault(ctx).map(|why| workday_fail(&why, "US-94"));

@@ -18,9 +18,10 @@ const NOTE_BEFORE_223: &str = "agents: run it on every draft before `draft repla
 /// digests prove that nothing else differs.
 fn python_registry() -> &'static str {
     static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
-        let mut text = REGISTRY
-            .replace(NOTE_223, NOTE_BEFORE_223)
-            .replace("; a step left out on purpose takes --skip with the reason", "");
+        let mut text = REGISTRY.replace(NOTE_223, NOTE_BEFORE_223).replace(
+            "; a step left out on purpose takes --skip with the reason",
+            "",
+        );
         for help in [
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
