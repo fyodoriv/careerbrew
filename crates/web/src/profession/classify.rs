@@ -1293,6 +1293,8 @@ mod tests {
         for welcome in [
             "US residents only. Canadian applicants are welcome.",
             "US residents only. Candidates in Canada are also eligible.",
+            "US residents only. Canadian applicants are also welcome.",
+            "US residents only. Canadian candidates are welcome to apply.",
         ] {
             assert_eq!(eligible(welcome, canada), "", "{welcome}");
         }
@@ -1301,6 +1303,7 @@ mod tests {
             "US residents only. No Canadian applicants are eligible.",
             "US residents only. Canadian applicants are not eligible.",
             "US residents only. German applicants are welcome.",
+            "US residents only. Canadian applicants are welcome to apply for other roles.",
         ] {
             assert_ne!(eligible(closed, canada), "", "{closed}");
         }
