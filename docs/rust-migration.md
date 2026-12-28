@@ -17514,3 +17514,6 @@ These are intentional differences from Python.
 - Morning carryover matches the project creation ID as well as the name.
   A recreated project cannot inherit the old session. Legacy pairs with
   neither ID still match.
+- Handoff rechecks and the remaining open questions share one 20-second
+  allowance per start. An unfinished check leaves its question open.
+  Day end still starts its own allowance.

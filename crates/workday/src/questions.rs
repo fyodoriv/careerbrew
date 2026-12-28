@@ -267,8 +267,23 @@ pub fn sweep(
     provider: &dyn RecheckProvider,
     skip: &[String],
 ) -> Swept {
+    sweep_until(root, day, provider, skip, sweep_deadline())
+}
+
+/// Start one allowance for the handoff and the remaining questions.
+pub fn sweep_deadline() -> Instant {
+    Instant::now() + crate::wait_limit(StdDuration::from_secs(SWEEP_SECONDS))
+}
+
+/// Check the remaining questions with the time left after the handoff.
+pub fn sweep_until(
+    root: &Path,
+    day: NaiveDate,
+    provider: &dyn RecheckProvider,
+    skip: &[String],
+    until: Instant,
+) -> Swept {
     let mut swept = Swept::default();
-    let until = Instant::now() + crate::wait_limit(StdDuration::from_secs(SWEEP_SECONDS));
     let today = day.format("%Y-%m-%d").to_string();
     for question in open_records(root, day).unwrap_or_default() {
         let id = text(field(&question, "id"));
@@ -281,12 +296,7 @@ pub fn sweep(
         {
             continue;
         }
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            swept.unchecked.push(id);
-            continue;
-        }
-        let Ok((state, why)) = check_within(root, &question, provider, None, Some(left)) else {
+        let Ok((state, why)) = check_until(root, &question, provider, until) else {
             continue;
         };
         if why == NOT_CHECKED {
@@ -746,6 +756,26 @@ pub fn check_one(
     deadline: Option<f64>,
 ) -> Result<(String, String)> {
     check_within(root, question, provider, deadline, None)
+}
+
+/// Leave a question open without starting another command once time runs out.
+pub fn check_until(
+    root: &Path,
+    question: &Value,
+    provider: &dyn RecheckProvider,
+    until: Instant,
+) -> Result<(String, String)> {
+    let left = until.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Ok(("unknown".into(), NOT_CHECKED.into()));
+    }
+    check_within(
+        root,
+        question,
+        provider,
+        Some(left.as_secs_f64()),
+        Some(left),
+    )
 }
 
 /// `check_one`, where `left` is the time that a sweep still has for a command.
