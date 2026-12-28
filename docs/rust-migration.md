@@ -17560,3 +17560,7 @@ The message for a set company sink no longer says that delivery comes later, bec
 ## On-call schedule and work scope: intentional differences from Python (#35)
 
 `check: pagerduty` in `oncall.yaml` is built in, the setting `work_scope` is new, and the `sessions` text of `day run` ends the contract with its work scope sentence.
+
+## Closed tickets of a grading month (#8)
+
+The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.

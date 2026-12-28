@@ -2,8 +2,12 @@
 //! of a grading document from its collected sources. New in Rust, so no recorded Python answer exists.
 //! Synthetic people and companies only.
 
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Mutex};
 
 fn put(home: &Path, name: &str, text: &str) {
     let path = home.join("data").join(name);
@@ -30,6 +34,7 @@ fn run_at(home: &Path, now: &str, owner: bool, args: &[&str]) -> (Option<i32>, S
         .env("CAREERBREW_HOME", home.join("data"))
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_LLM", "off")
+        .env("SYNTHETIC_JIRA", "synthetic")
         .env("CAREERBREW_NOW", now)
         .env("DO_NOT_TRACK", "1")
         .env("TZ", "UTC");
@@ -184,14 +189,26 @@ fn a_past_month_gets_no_plan_and_a_later_month_no_row() {
 
 #[test]
 fn an_agent_gets_the_counts_and_no_work_text() {
-    let temp = home();
+    let (base, asked, _) = jira(TICKETS);
+    let temp = with_jira(true, &base, "");
     let (code, said) = fill(temp.path(), false, "2026-11");
+    assert!(
+        !asked.lock().unwrap().is_empty(),
+        "no ticket planted: {said}"
+    );
     assert_eq!(code, Some(0), "{said}");
     assert!(
         said.contains("month 2026-11: 2 of 3 claims sourced"),
         "{said}"
     );
-    for private in ["importer", "teammate", "example.com"] {
+    for private in [
+        "importer",
+        "teammate",
+        "example.com",
+        "ACME-11",
+        "november ticket",
+        "127.0.0.1",
+    ] {
         assert!(!said.contains(private), "{private}: {said}");
     }
 }
@@ -486,4 +503,216 @@ fn a_saved_list_is_used_only_on_the_day_it_was_read() {
         assert_eq!(code, Some(0), "{said}");
         assert_eq!(calls(temp.path()).len(), reads, "{now}: {said}");
     }
+}
+
+const UP: u8 = 0;
+const DOWN: u8 = 1;
+/// It answers the search with no ticket and no error.
+const NONE_FOUND: u8 = 2;
+
+/// A jira on this computer. It answers the sign-in check and one search, and
+/// keeps each request line.
+fn jira(found: &'static str) -> (String, Arc<Mutex<Vec<String>>>, Arc<AtomicU8>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let state = Arc::new(AtomicU8::new(UP));
+    let (log, mode) = (asked.clone(), state.clone());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 2 {
+                line.clear();
+            }
+            log.lock().unwrap().push(first.clone());
+            let mode = mode.load(Ordering::SeqCst);
+            let (status, body) = if mode == DOWN {
+                ("500 Broken", "{}")
+            } else if first.contains("/search/") && mode == NONE_FOUND {
+                ("200 OK", r#"{"isLast":true,"issues":[]}"#)
+            } else if first.contains("/search/") {
+                ("200 OK", found)
+            } else {
+                ("200 OK", "{}")
+            };
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    });
+    (base, asked, state)
+}
+
+/// One ticket resolved in November and one in October.
+const TICKETS: &str = r#"{"isLast":true,"issues":[
+ {"key":"ACME-11","fields":{"summary":"synthetic november ticket","resolutiondate":"2026-11-07T09:00:00.000+0000"}},
+ {"key":"ACME-12","fields":{"summary":"synthetic october ticket","resolutiondate":"2026-10-07T09:00:00.000+0000"}}]}"#;
+
+fn with_jira(on: bool, base: &str, more: &str) -> tempfile::TempDir {
+    let temp = home();
+    if on {
+        put(
+            temp.path(),
+            "settings.yaml",
+            "timezone: Etc/UTC\nrun_pages: false\nproofs_fetch_tickets: true\n",
+        );
+    }
+    put(
+        temp.path(),
+        "work/sources.yaml",
+        &format!(
+            "sources:\n- kind: jira\n  base_url: {base}\n  token: env:SYNTHETIC_JIRA\n  jql: project = ACME ORDER BY updated\n{more}"
+        ),
+    );
+    temp
+}
+
+#[test]
+fn closed_tickets_are_not_fetched_until_the_setting_is_on() {
+    let (base, asked, _) = jira(TICKETS);
+    let temp = with_jira(false, &base, "");
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(asked.lock().unwrap().is_empty(), "{said}");
+    assert!(!said.contains("ACME-11"), "{said}");
+    assert!(!said.contains("warning:"), "{said}");
+}
+
+#[test]
+fn the_closed_tickets_of_the_month_are_fetched_once_a_day_and_kept() {
+    let (base, asked, state) = jira(TICKETS);
+    let temp = with_jira(true, &base, "");
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("- ticket: ACME-11: synthetic november ticket"),
+        "{said}"
+    );
+    assert!(!said.contains("ACME-12"), "resolved in October: {said}");
+    assert!(!said.contains("No source for this month"), "{said}");
+    assert!(!said.contains("warning:"), "{said}");
+    let search = asked.lock().unwrap().last().unwrap().clone();
+    // The source's own filter, without its order, and the days of the list.
+    for part in [
+        "jql=%28project%20%3D%20ACME%29%20AND%20resolved",
+        "2026-09-30",
+        "2026-11-21",
+    ] {
+        assert!(search.contains(part), "{part}: {search}");
+    }
+    assert!(!search.contains("ORDER"), "{search}");
+    let saved = temp
+        .path()
+        .join("data/work/proofs/months/2026-11-tickets.json");
+    assert!(saved.is_file(), "{said}");
+
+    let reads = asked.lock().unwrap().len();
+    state.store(DOWN, Ordering::SeqCst);
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(asked.lock().unwrap().len(), reads, "the same day: {said}");
+    assert!(said.contains("ACME-11"), "{said}");
+
+    let args = [
+        "work", "proofs", "view", "monthly", "--month", "2026-11", "--fill",
+    ];
+    let (code, said) = run_at(temp.path(), "2026-11-21T00:10:00+00:00", true, &args);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(asked.lock().unwrap().len() > reads, "a new day: {said}");
+    assert!(said.contains("ACME-11"), "the saved list stays: {said}");
+    assert!(
+        said.contains("warning: the closed tickets could not be fetched"),
+        "{said}"
+    );
+    let warning = said
+        .lines()
+        .find(|line| line.starts_with("warning:"))
+        .unwrap();
+    assert!(!warning.contains("127.0.0.1"), "no address: {said}");
+}
+
+#[test]
+fn chat_threads_are_named_as_not_fetched_and_a_later_month_asks_nothing() {
+    let (base, asked, _) = jira(r#"{"isLast":true,"issues":[]}"#);
+    let temp = with_jira(true, &base, "- kind: slack\n  token: env:SYNTHETIC_JIRA\n");
+    let (code, said) = fill(temp.path(), true, "2026-12");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(asked.lock().unwrap().is_empty(), "a plan only: {said}");
+    let (code, said) = fill(temp.path(), false, "2026-09");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("warning: chat threads were not fetched"),
+        "{said}"
+    );
+    assert!(said.contains("no source for this month"), "{said}");
+}
+
+#[test]
+fn an_empty_answer_replaces_the_saved_tickets() {
+    let (base, _, state) = jira(TICKETS);
+    let temp = with_jira(true, &base, "");
+    let args = [
+        "work", "proofs", "view", "monthly", "--month", "2026-11", "--fill",
+    ];
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("ACME-11"), "{said}");
+    state.store(NONE_FOUND, Ordering::SeqCst);
+    let (code, said) = run_at(temp.path(), "2026-11-21T09:00:00+00:00", true, &args);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!said.contains("ACME-11"), "{said}");
+    state.store(DOWN, Ordering::SeqCst);
+    let (code, said) = run_at(temp.path(), "2026-11-22T09:00:00+00:00", true, &args);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("warning: the closed tickets"), "{said}");
+    assert!(!said.contains("ACME-11"), "an old list is back: {said}");
+}
+
+#[test]
+fn a_filter_that_names_the_resolved_date_is_part_of_the_saved_question() {
+    let (base, asked, _) = jira(TICKETS);
+    let temp = with_jira(true, &base, "");
+    let filter = |component: &str| {
+        put(
+            temp.path(),
+            "work/sources.yaml",
+            &format!(
+                "sources:\n- kind: jira\n  base_url: {base}\n  token: env:SYNTHETIC_JIRA\n  jql: resolved >= \"-400d\" AND component = {component}\n"
+            ),
+        );
+    };
+    filter("one");
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    let reads = asked.lock().unwrap().len();
+    filter("two");
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        asked.lock().unwrap().len() > reads,
+        "another filter: {said}"
+    );
+}
+
+#[test]
+fn config_set_turns_the_ticket_fetch_on() {
+    let (base, asked, _) = jira(TICKETS);
+    let temp = with_jira(false, &base, "");
+    let (code, said) = run(
+        temp.path(),
+        true,
+        &["config", "set", "proofs_fetch_tickets", "true"],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!asked.lock().unwrap().is_empty(), "{said}");
+    assert!(said.contains("ACME-11"), "{said}");
 }
