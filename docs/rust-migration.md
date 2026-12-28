@@ -10,6 +10,18 @@ The new-user overlap fixture keeps the recorded short and long terms (#1827).
 Its temporary directory uses hexadecimal digits at the recorded path length.
 Twenty deliberately colliding names exercise the path and whole-term redaction together. Each test directory must have only hexadecimal digits after `step-`.
 
+## Mail scan that read nothing (#809)
+
+- **Hypothesis**: Counting the accounts read stops a failed scan from looking like an empty inbox.
+- **Measurement**: `a_mail_scan_says_how_many_accounts_it_read` in the `native-cli` part.
+- **Success**: With 2 failing accounts the summary says `0 of 2` and the first line names the failure.
+- **Pivot**: Exit non-zero if 1 or more agent reports still call a failed scan empty.
+- **Anchor**: [Issue 809](https://github.com/fyodoriv/careerbrew/issues/809).
+
+Rust intentionally differs from the recorded Python answers.
+The summary says `from K of N account(s)`, and a scan that read no account prints `mail scan FAILED` first.
+The exit code stays 0, because scripts run `mail scan` under `set -e`.
+
 ## Day planner corrections (#815–819)
 
 - **Hypothesis**: Respecting work hours, saved workdays, calendar availability and ranked gaps prevents five misleading day answers.
@@ -27,6 +39,7 @@ The recordings stay unchanged.
 - **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday. Accepting a goal uses the same lookup. A damaged plan from yesterday still stops planning. The search skips damaged plans from two to seven days ago.
   Goal acceptance checks the schedule and carry-over before saving the queue. Unrelated delivery settings do not block acceptance. With no configured workdays setting, the default week is Monday through Friday. Retrying an accepted proposal leaves the queue unchanged.
 - **#818** All-day Outlook events block each covered day when marked busy or out of office. An explicit free or tentative status takes precedence over `TRANSP:OPAQUE`. Without a busy status, an ICS event needs `TRANSP:OPAQUE` to block a day.
+  When one busy event covers the whole day, `day plan`, `day next`, Focus, the plan page and Today say that you are out all day, not that you are in a meeting.
 - **#819** The watcher collects during its usual weekday window, even with `work_days: []`. It also collects on configured weekend workdays or with `watch_weekends` enabled. On days off it skips plan and suggestion notices. An empty workweek skips the log that needs a next workday. An explicit `--interval` ignores `watch_weekends`.
   With no workday configured, `start` hands over before opening a run or collecting sources. This also applies to `start --no-refresh`, which would otherwise show tomorrow as the next workday.
 
