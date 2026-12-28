@@ -17273,3 +17273,8 @@ Python does not have this.
 `career gain add` and the save of `career gain judge` take the ledger lock and read the ledger again.
 The judge changes only its own row, and files no second follow-up task when another run judged that gain.
 Python writes its old copy back.
+
+## `data edit` checks every file: an intentional difference from Python (#3061)
+
+A file that another command saved while the editor was open is not overwritten.
+Python compares only the projects and bets files.

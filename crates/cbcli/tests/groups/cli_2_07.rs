@@ -14,6 +14,8 @@ mod honest_claims;
 mod lesson_save;
 #[path = "../month_row.rs"]
 mod month_row;
+#[path = "../no_lost_rows.rs"]
+mod no_lost_rows;
 #[path = "../one_to_one.rs"]
 mod one_to_one;
 #[path = "../project_levels.rs"]
