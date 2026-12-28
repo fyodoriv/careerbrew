@@ -859,6 +859,66 @@ pub fn claims(root: &Path) -> Result<Vec<Value>> {
     Ok(state["claims"].as_array().cloned().unwrap_or_default())
 }
 
+/// The lines a handoff carries (#50); a brief takes the first four.
+pub const HANDOFF_LINES: [&str; 6] = [
+    "Theory",
+    "Metric",
+    "Pivot",
+    "Ambition",
+    "Now",
+    "Pivot reached",
+];
+
+/// The most characters of one handoff, contract lines included.
+pub const HANDOFF_MAX: usize = 1000;
+
+/// Where each contract line starts, and whether it says something. A label
+/// with no value, or with its `<placeholder>`, says nothing.
+fn contract_starts(text: &str) -> Vec<(usize, &'static str, bool)> {
+    let pattern = format!(r"(?i)(?:^|\s)({}):", HANDOFF_LINES.join("|"));
+    Regex::new(&pattern)
+        .expect("contract labels")
+        .captures_iter(text)
+        .map(|found| {
+            let label = found.get(1).expect("label");
+            let name = HANDOFF_LINES
+                .iter()
+                .find(|name| name.eq_ignore_ascii_case(label.as_str()))
+                .expect("known label");
+            let value = text[label.end() + 1..].trim_start();
+            let filled = !value.is_empty() && !value.starts_with('<');
+            (label.start(), *name, filled)
+        })
+        .collect()
+}
+
+/// The contract lines that `text` does not fill in.
+pub fn contract_missing(text: &str) -> Vec<&'static str> {
+    let found = contract_starts(text);
+    HANDOFF_LINES
+        .into_iter()
+        .filter(|name| {
+            !found
+                .iter()
+                .any(|(_, label, filled)| label == name && *filled)
+        })
+        .collect()
+}
+
+/// The part of a handoff before its contract lines: what the day's handoff
+/// item holds. A text that starts with a line stays whole.
+pub fn status_part(text: &str) -> &str {
+    let end = contract_starts(text)
+        .first()
+        .map_or(text.len(), |(at, _, _)| *at);
+    let status = text[..end].trim_end();
+    if status.is_empty() {
+        text
+    } else {
+        status
+    }
+}
+
 pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) -> Result<Value> {
     write_handoff_with_start(root, target, handoff_text, link, None)
 }
@@ -880,10 +940,13 @@ pub fn write_handoff_with_start(
     if !link.is_empty() && !(link.starts_with("https://") || link.starts_with("http://")) {
         return Err(error("SessionError", "--link must be a full http(s) URL"));
     }
+    if handoff_text.chars().count() > HANDOFF_MAX {
+        return Err(error("SessionError", "the handoff is too long"));
+    }
     changing(root, |state| {
         let session = must(state, target)?.clone();
         let project = text(field(&session, "project"));
-        let item_text = format!("{project}: {handoff_text}");
+        let item_text = format!("{project}: {}", status_part(&handoff_text));
         let item_id = format!(
             "h-{}",
             &crate::digest(&format!("projects\n{item_text}"))[..8]

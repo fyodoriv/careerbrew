@@ -17019,3 +17019,10 @@ These answers differ on purpose:
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+
+## Session contract lines (#50)
+
+Intentional differences from Python in `work session handoff` and `work session open`.
+
+- A handoff with a contract line left out prints a warning on stderr, and `open` warns when the saved brief has no `Pivot:` line. Exit codes and standard output are the recorded ones.
+- The day's handoff item holds the text before the first contract line. The session record and the next brief hold the whole text, up to 1,000 characters. Python refused a text over 200.
