@@ -210,7 +210,7 @@ describe("Teach me exercise draft saves (issue #857)", () => {
   }
 
   it("Tab indents, and Escape then Tab or Shift+Tab leaves the editor (issue #3079)", async () => {
-    draftServer(exerciseTeach("editor-keys-3079"), () => json({ saved: true }));
+    const drafts = draftServer(exerciseTeach("editor-keys-3079"), () => json({ saved: true }));
     render(<TeachView />);
     const editor = await screen.findByRole("textbox", { name: "Your solution" });
     expect(editor).toHaveAccessibleDescription("Tab indents. To leave the editor, press Escape, then Tab.");
@@ -221,6 +221,8 @@ describe("Teach me exercise draft saves (issue #857)", () => {
       expect(fireEvent.keyDown(editor, { key: "Tab", shiftKey })).toBe(true); // left to the browser
     }
     expect(fireEvent.keyDown(editor, { key: "Tab" })).toBe(false);
+    // The indent is saved on a timer: let it go out here, not into the next test's server.
+    await waitFor(() => expect(drafts).toHaveLength(1), { timeout: 3000 });
   });
 
   it("shows Not saved with the fix when a save fails, keeps the code, and clears after the next keystroke saves", async () => {
