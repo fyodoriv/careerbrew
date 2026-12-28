@@ -522,11 +522,18 @@ fn posting_request(
         let enabled = |board: &Value| board["enabled"].as_bool().unwrap_or(true);
         if personal {
             // Apply exclusions before either list, regardless of row order.
+            // An "on" row wins over an old "off" row of the same board.
+            let on = boards
+                .iter()
+                .filter(|board| enabled(board))
+                .flat_map(board_keys)
+                .collect::<BTreeSet<_>>();
             seen.extend(
                 boards
                     .iter()
                     .filter(|board| !enabled(board))
-                    .flat_map(board_keys),
+                    .flat_map(board_keys)
+                    .filter(|key| !on.contains(key)),
             );
         }
         for board in boards.into_iter().filter(enabled) {

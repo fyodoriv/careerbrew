@@ -497,7 +497,7 @@ fn followed_boards(home: &Home) {
         .collect::<String>();
     home.write(
         "data/career-ops/portals.yml",
-        &format!("tracked_companies:\n{rows}- {{name: Disabled, careers_url: https://jobs.example.com/off/, enabled: false}}\njob_boards:\n- {{name: Board 9, careers_url: https://jobs.example.com/shared/}}\n"),
+        &format!("tracked_companies:\n{rows}- {{name: Disabled, careers_url: https://jobs.example.com/off/, enabled: false}}\njob_boards:\n- {{name: Old name, careers_url: https://jobs.example.com/shared/, enabled: false}}\n- {{name: Board 9, careers_url: https://jobs.example.com/shared/}}\n"),
     );
     home.write(
         "checkout/templates/portals.example.yml",
