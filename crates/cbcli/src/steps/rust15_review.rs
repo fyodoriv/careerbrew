@@ -107,7 +107,7 @@ fn api_for<'a>(link: &Pull, cfg: &'a Canon) -> Option<&'a str> {
 }
 
 /// One pull request that was read, and what reads more about it.
-struct Read {
+struct PrRead {
     client: Transport,
     auth: [(&'static str, String); 1],
     api: String,
@@ -121,7 +121,7 @@ fn read(
     cfg: &Canon,
     allowed: Option<&[String]>,
     left: Option<Duration>,
-) -> Option<Read> {
+) -> Option<PrRead> {
     use careerbrew_sources::http::check_host;
 
     let api = api_for(link, cfg)?;
@@ -170,7 +170,7 @@ fn read(
     {
         return None;
     }
-    Some(Read {
+    Some(PrRead {
         client,
         auth,
         api: api.to_owned(),
@@ -182,7 +182,7 @@ fn read(
 /// The reviews that count, with their state, author and time. None when the
 /// list cannot be trusted or has a second page.
 fn submitted(
-    read: &Read,
+    read: &PrRead,
     allowed: Option<&[String]>,
 ) -> Option<Vec<(String, String, bool, chrono::DateTime<chrono::FixedOffset>)>> {
     let url = format!("{}/reviews?per_page=100", read.endpoint);
@@ -238,7 +238,7 @@ fn asked_review(question: &str) -> Option<&'static [&'static str]> {
 /// A plain link's answer: closed, or None while the agent has to look.
 /// The outer None: GitHub could not be read.
 fn linked(
-    read: &Read,
+    read: &PrRead,
     question: &Value,
     allowed: Option<&[String]>,
 ) -> Option<Option<(&'static str, &'static str)>> {
