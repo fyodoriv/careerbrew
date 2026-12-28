@@ -130,6 +130,12 @@ mod oracle;
 /// Intentional difference (#223): `draft` has a scored judge and a `--yes` that
 /// the recorded Python pages do not know.
 fn before_223(page: &str) -> String {
+    // Intentional difference (#33): crucial documents.
+    if page.starts_with("usage: careerbrew work project source ") {
+        return page
+            .replace("\n                                      [--crucial {on,off}]\n                                      [--changed-at CHANGED_AT]", "")
+            .replace("  --crucial {on,off}   doc only: each watch pass checks a crucial document for\n                       a change\n  --changed-at CHANGED_AT\n                       ISO change time of a crucial remote document, from the\n                       agent or a connector\n", "");
+    }
     if !page.starts_with("usage: careerbrew draft ") {
         return page.to_owned();
     }

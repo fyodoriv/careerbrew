@@ -23,6 +23,9 @@ fn python_registry() -> &'static str {
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
             "the judge's new text; needed when a score is under 4",
+            // Intentional difference (#33): crucial documents.
+            "doc only: each watch pass checks a crucial document for a change",
+            "ISO change time of a crucial remote document, from the agent or a connector",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();
@@ -45,6 +48,8 @@ fn python_registry() -> &'static str {
             (r"  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n", ""),
             (r" [--scores SCORES]\n                              [--rewrite REWRITE]", ""),
             (r"  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n", ""),
+            (r"\n                                      [--crucial {on,off}]\n                                      [--changed-at CHANGED_AT]", ""),
+            (r"  --crucial {on,off}   doc only: each watch pass checks a crucial document for\n                       a change\n  --changed-at CHANGED_AT\n                       ISO change time of a crucial remote document, from the\n                       agent or a connector\n", ""),
         ] {
             text = text.replace(new, old);
         }
