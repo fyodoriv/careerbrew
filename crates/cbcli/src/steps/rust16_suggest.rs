@@ -23,7 +23,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     {
         *slot = args.text(name).unwrap_or("");
     }
-    let new = match inbox::suggestion(plugin, given, &now).ok()? {
+    let new = match inbox::suggestion(plugin, given, &now, terms).ok()? {
         Ok(new) => new,
         Err(missing) => {
             let message =

@@ -231,6 +231,20 @@ pub fn terms_or_reason(root: &Path) -> Result<Vec<String>, String> {
     read_all(root, &plugins)
 }
 
+/// The terms for a text about to be printed or saved. Without a term source in
+/// `root` the list is empty and `CAREERBREW_HOME` does not matter. A source that
+/// cannot be read is an error, never an empty list.
+pub fn terms_for_print(root: &Path) -> Result<Vec<String>, String> {
+    let sources = ["sensitive-terms.txt", "profile.yaml", "plugins.lock.json"];
+    if sources
+        .iter()
+        .all(|name| matches!(root.join(name).try_exists(), Ok(false)))
+    {
+        return Ok(Vec::new());
+    }
+    terms_or_reason(root)
+}
+
 /// Why one input file gave no text. A sealed file needs its key.
 fn unread(path: &Path, name: &str, fix: &str) -> String {
     match std::fs::read(path) {

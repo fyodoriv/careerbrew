@@ -45,8 +45,8 @@ fn inbox_rows_and_pm_update_rules_hold() {
 fn a_cut_title_is_replaced_by_the_whole_one() {
     let long = "Rewrite the synthetic onboarding checklist so that every step names its owner, \
                 its due date, and the page it links to";
-    let (id, fresh) = inbox::agent_task_item("t001", long, "a reason").unwrap();
-    let (old_id, old) = inbox::agent_task_item("t001", &long[..80], "a reason").unwrap();
+    let (id, fresh) = inbox::agent_task_item("t001", long, "a reason", &[]).unwrap();
+    let (old_id, old) = inbox::agent_task_item("t001", &long[..80], "a reason", &[]).unwrap();
     assert_eq!(id, old_id);
     let (items, status) = inbox::offer(&[], &old, &id, "2026-10-20T09:00:00".into()).unwrap();
     assert_eq!(status, "new");

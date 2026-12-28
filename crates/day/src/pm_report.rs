@@ -313,7 +313,7 @@ fn build_in(
     staged: StagedInputs<'_>,
 ) -> Result<(Vec<String>, BTreeMap<String, String>)> {
     // Every caller that shows the draft loads the same list and stops without it.
-    let terms = careerbrew_setup::redaction::terms_or_reason(root).unwrap_or_default();
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(crate::value_error)?;
     check_input(d)?;
     let details = map(d, "details");
     let planned = rows(field(details, "planned"))?;

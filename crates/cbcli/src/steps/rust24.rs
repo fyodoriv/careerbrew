@@ -275,7 +275,7 @@ pub(super) fn printable(text: &str) -> bool {
 
 /// One line that Python and Rust read the same: no control character or line
 /// separator. A letter outside ASCII also needs UTF-8 output.
-fn typed_line(text: &str) -> bool {
+pub(super) fn typed_line(text: &str) -> bool {
     printable(text) || (one_line(text) && super::unowned::utf8_stdout())
 }
 
@@ -1440,8 +1440,9 @@ pub(super) struct ItemTarget {
 pub(super) fn github_item_notes(
     vault: &Context,
     reference: &str,
+    terms: &[String],
 ) -> Option<Result<GithubItem, String>> {
-    Some(github_item_target(vault, reference)?.and_then(|target| target.send()))
+    Some(github_item_target(vault, reference)?.and_then(|target| target.send(terms)))
 }
 
 /// Everything [`github_item_notes`] decides before its request.
@@ -1507,7 +1508,7 @@ pub(super) fn github_item_target(
 }
 
 impl ItemTarget {
-    pub(super) fn send(&self) -> Result<GithubItem, String> {
+    pub(super) fn send(&self, terms: &[String]) -> Result<GithubItem, String> {
         let data = self.api.get("url", &self.url)?;
         let (kind, number, reference) = (&self.kind, &self.number, self.reference.as_str());
         let label = if kind == "pull" { "PR" } else { "issue" };
@@ -1521,12 +1522,8 @@ impl ItemTarget {
             data["state"].as_str().unwrap_or("unknown")
         };
         let title = data["title"].as_str().unwrap_or(reference);
-        let short = data["title"]
-            .as_str()
-            .unwrap_or("")
-            .chars()
-            .take(120)
-            .collect::<String>();
+        let short =
+            careerbrew_policy::outputs::cut(data["title"].as_str().unwrap_or(""), 120, terms);
         Ok(GithubItem {
             title: title.to_owned(),
             notes: vec![format!("{label} #{number} {state}: {short}")],
@@ -1607,9 +1604,10 @@ pub(super) fn project_network_read(
     kind: &str,
     reference: &str,
     stamp: Option<&str>,
+    terms: &[String],
 ) -> Option<Result<ProjectReading, String>> {
     match network_target(vault, kind, reference)? {
-        Ok(target) => target.read(stamp),
+        Ok(target) => target.read(stamp, terms),
         Err(reason) => Some(Err(reason)),
     }
 }
@@ -1691,7 +1689,11 @@ pub(super) fn source_target(
 
 impl NetworkTarget {
     /// None when the answer has a shape only Python reads.
-    pub(super) fn read(&self, stamp: Option<&str>) -> Option<Result<ProjectReading, String>> {
+    pub(super) fn read(
+        &self,
+        stamp: Option<&str>,
+        terms: &[String],
+    ) -> Option<Result<ProjectReading, String>> {
         use careerbrew_sources::connectors::quote;
         let (kind, reference) = (self.kind.as_str(), self.reference.as_str());
         macro_rules! fetch {
@@ -1848,14 +1850,10 @@ impl NetworkTarget {
                     open.len()
                 )];
                 notes.extend(open.iter().take(7).map(|comment| {
+                    let content = comment["content"].as_str().unwrap_or("");
                     format!(
                         "comment: {}",
-                        comment["content"]
-                            .as_str()
-                            .unwrap_or("")
-                            .chars()
-                            .take(160)
-                            .collect::<String>()
+                        careerbrew_policy::outputs::cut(content, 160, terms)
                     )
                 }));
                 (
@@ -1986,7 +1984,7 @@ fn repo_read(target: RepoTarget, stamp: &str) -> SinceRead {
 fn item_read(target: NetworkTarget, stamp: &str) -> SinceRead {
     let stamp = stamp.to_owned();
     Box::new(move || {
-        let read = target.read(Some(&stamp))?;
+        let read = target.read(Some(&stamp), &[])?;
         Some(read.map(|reading| reading.changed))
     })
 }

@@ -260,7 +260,7 @@ fn indie_dashboard_reveals_values_only_in_the_owner_view() {
 fn refreshing_the_inbox_replaces_the_cut_title_in_storage_and_the_view() {
     let _home = WEB_HOME.lock().unwrap();
     let title = "Rewrite the synthetic onboarding checklist so that every step names its owner, its due date, and the page it links to";
-    let (id, _) = careerbrew_day::inbox::agent_task_item("t001", title, "a reason").unwrap();
+    let (id, _) = careerbrew_day::inbox::agent_task_item("t001", title, "a reason", &[]).unwrap();
     let old = json!({"items":[{
         "id":id, "type":"proposal", "kind":"agent-task", "status":"open",
         "text":format!("Plan t001: {}?", &title[..80]), "why":"a reason",

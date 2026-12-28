@@ -459,8 +459,7 @@ fn with_source(kind: &str, reference: &str) -> Home {
     home
 }
 
-/// A project whose saved ref is `saved`, as Python adds it: the native
-/// `work project source` hands a ref outside ASCII to Python.
+/// A project whose saved ref is `saved`, as Python adds it.
 fn with_saved(kind: &str, added: &str, saved: &str) -> Home {
     let home = with_source(kind, added);
     let ledger = home.read(LEDGER);

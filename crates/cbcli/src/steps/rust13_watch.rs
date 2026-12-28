@@ -194,13 +194,9 @@ impl Recorded {
     }
 }
 
-/// `inbox._full`.
-fn full(text: &str) -> String {
-    careerbrew_day::words(text)
-        .join(" ")
-        .chars()
-        .take(500)
-        .collect()
+/// `inbox._full`, with the private terms hidden where the cut splits one.
+fn full(text: &str, terms: &[String]) -> String {
+    careerbrew_policy::outputs::cut(&careerbrew_day::words(text).join(" "), 500, terms)
 }
 
 /// `inbox._words`.
@@ -351,6 +347,9 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
             _ => return None,
         }
     }
+    // Every saved term, for the cuts of the item texts. A list that cannot
+    // be read stops here.
+    let (terms, _) = ctx.scan_terms()?;
     let mut fresh: Vec<(String, Pairs)> = Vec::new();
     let mut planned = Vec::new();
     let mut proposed = Vec::new();
@@ -376,7 +375,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
             }
             let title = cstr(&task, "title")?;
             let why = cstr(&task, "why")?;
-            let (id, fields) = inbox::agent_task_item(tid, title, why).ok()?;
+            let (id, fields) = inbox::agent_task_item(tid, title, why, &terms).ok()?;
             proposed.push((id.clone(), task.clone()));
             planned.push((id, fields));
         }
@@ -400,16 +399,16 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
             let id = item_id("task-done", tid)?;
             let text = format!(
                 "Mark {tid} done: matching work shipped today ({})",
-                full(row)
+                full(row, &terms)
             );
             let why = format!(
                 "today you shipped \"{}\", which matches task {tid} ({})",
-                full(row),
-                full(title)
+                full(row, &terms),
+                full(title, &terms)
             );
             let data = Canon::Map(vec![
                 (ctext("task"), ctext(tid)),
-                (ctext("title"), ctext(full(title))),
+                (ctext("title"), ctext(full(title, &terms))),
             ]);
             let kind = ("proposal", "task-done");
             fresh.push((id.clone(), item(id, kind, text, Some(why), data)));
@@ -435,7 +434,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     fresh.extend(planned);
     fresh.extend(feed_rules(store, root)?);
     let tickets_at = fresh.len();
-    let (proposals, saved_refs, has_projects) = super::project_sources(store, root)?;
+    let (proposals, saved_refs, has_projects) = super::project_sources(store, root, &terms)?;
     let refs = has_projects.then_some(&saved_refs);
     fresh.extend(proposals);
     if let Some(passed) = wants_goal(store, ctx, &today)? {
@@ -477,12 +476,12 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
         let id = item_id("impact", row)?;
         let text = format!(
             "What was the impact of: {}? (a number if you have one)",
-            full(title)
+            full(title, &terms)
         );
         let data = Canon::Map(vec![
             (
                 ctext("title"),
-                ctext(title.chars().take(200).collect::<String>()),
+                ctext(careerbrew_policy::outputs::cut(title, 200, &terms)),
             ),
             (ctext("source"), ctext(*kind)),
         ]);

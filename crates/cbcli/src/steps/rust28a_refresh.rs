@@ -83,6 +83,8 @@ pub(super) struct Refresh {
     synced: bool,
     pub(super) refreshed: usize,
     pub(super) proposed: usize,
+    /// The terms a saved cut hides.
+    terms: Vec<String>,
 }
 
 /// Stalest first, never checked before all; file order for ties. With
@@ -209,6 +211,7 @@ fn prepare(
     reading: &careerbrew_projects::views::Reading,
     stale: &Stale,
     since: Option<&str>,
+    terms: &[String],
 ) -> Option<Result<Job, String>> {
     use super::super::rust24;
     let (kind, reference) = (stale.kind.as_str(), stale.reference.as_str());
@@ -236,7 +239,7 @@ fn prepare(
         }
         let path = crate::events::expand_user(reference, std::env::var("HOME").ok())?;
         let path = root.join(path);
-        let notes = absorb::local_notes(&vault.store(), root, kind, path.to_str()?)?;
+        let notes = absorb::local_notes(&vault.store(), root, kind, path.to_str()?, terms)?;
         return Some(notes.map(Job::Done));
     }
     match kind {
@@ -253,7 +256,7 @@ fn prepare(
 }
 
 /// The requests of one job: the notes, or the reason Python records.
-fn send(job: Job, kind: &str, since: Option<&str>) -> Result<Read, String> {
+fn send(job: Job, kind: &str, since: Option<&str>, terms: &[String]) -> Result<Read, String> {
     let notes = |notes| Read {
         notes,
         ..Read::default()
@@ -264,7 +267,9 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Result<Read, String> {
             synced: true,
             ..Read::default()
         }),
-        Job::Page(target) => target.send().map(|text| notes(absorb::key_lines(&text))),
+        Job::Page(target) => target
+            .send()
+            .map(|text| notes(absorb::key_lines(&text, terms))),
         Job::Repo(target) => match target.send() {
             Ok(pulls) => {
                 let updated = |pull: &serde_json::Value| {
@@ -278,20 +283,20 @@ fn send(job: Job, kind: &str, since: Option<&str>) -> Result<Read, String> {
                     .filter(|pull| since.is_none_or(|since| updated(pull).as_str() > since))
                     .collect::<Vec<_>>();
                 // A pull request of another shape is Python's `KeyError`.
-                absorb::pull_notes(&fresh)
+                absorb::pull_notes(&fresh, terms)
                     .map(notes)
                     .ok_or_else(|| format!("{kind} could not be read (KeyError)"))
             }
             Err(reason) => Err(reason),
         },
-        Job::Item(target) => target.send().map(|item| {
+        Job::Item(target) => target.send(terms).map(|item| {
             let changed = since
                 .is_none_or(|since| careerbrew_memory::research::after(&item.updated, Some(since)));
             notes(if changed { item.notes } else { Vec::new() })
         }),
         // An answer of another shape is Python's `KeyError`: the requests
         // are out, so it is recorded here.
-        Job::Network(target) => match target.read(since) {
+        Job::Network(target) => match target.read(since, terms) {
             Some(read) => read.map(|read| Read {
                 notes: read.notes,
                 proposed: read
@@ -369,6 +374,7 @@ fn propose(
     project: &str,
     found: &(String, String, String),
     parent: &str,
+    terms: &[String],
 ) -> Option<()> {
     let (kind, reference, title) = found;
     let record = record_mut(every, project)?;
@@ -377,7 +383,7 @@ fn propose(
         .filter(|(_, value)| !value.is_empty())
         .map(|(key, value)| {
             let words = value.split_whitespace().collect::<Vec<_>>().join(" ");
-            (key, words.chars().take(200).collect::<String>())
+            (key, careerbrew_policy::outputs::cut(&words, 200, terms))
         })
         .collect::<Vec<_>>();
     let same = |source: &Canon| absorb::kind_ref(source) == Some((kind, reference));
@@ -425,6 +431,7 @@ pub(super) fn prepare_jobs(
     every: &Records,
     today: &str,
 ) -> Option<Vec<Prepared>> {
+    let (terms, _) = ctx.scan_terms()?;
     // Every token and address first: a hand-over sends no request.
     let mut jobs = Vec::new();
     let mut checked_sync = false;
@@ -435,7 +442,7 @@ pub(super) fn prepare_jobs(
         }
         let since = Some(checked).filter(|s| !s.is_empty());
         let job = if read_allowed {
-            prepare(vault, reading, &stale, since.as_deref())?
+            prepare(vault, reading, &stale, since.as_deref(), &terms)?
         } else {
             Err(READING_OFF.to_owned())
         };
@@ -462,6 +469,7 @@ pub(super) fn plan(
     loaded: Records,
 ) -> Option<Refresh> {
     let store = vault.store();
+    let (terms, _) = ctx.scan_terms()?;
     let mut every = loaded;
     absorb::normalize_for_add(&mut every, false)?;
     let stamp = absorb::utc_now(ctx, &store)?;
@@ -491,7 +499,7 @@ pub(super) fn plan(
         let got = match job {
             Ok(job) => {
                 sent |= !matches!(job, Job::Done(_) | Job::Synced);
-                send(job, &stale.kind, since)
+                send(job, &stale.kind, since, &terms)
             }
             Err(reason) => Err(reason),
         };
@@ -501,7 +509,7 @@ pub(super) fn plan(
                 changes.push(Change::Unread {
                     project: stale.project,
                     reference: stale.reference,
-                    reason: reason.chars().take(200).collect(),
+                    reason: careerbrew_policy::outputs::cut(&reason, 200, &terms),
                 });
                 continue;
             }
@@ -560,7 +568,7 @@ pub(super) fn plan(
         refreshed += 1;
     }
     changes.extend(found);
-    change_all(&mut every, &changes, &stamp)?;
+    change_all(&mut every, &changes, &stamp, &terms)?;
     if !memory.is_empty() || synced {
         super::super::rust16::pin_clock(&ctx.root)?;
     }
@@ -568,6 +576,7 @@ pub(super) fn plan(
         sent,
         every,
         changes,
+        terms,
         stamp,
         memory,
         synced,
@@ -720,7 +729,12 @@ fn after_sync(
 
 /// Make each change on `every`; how many sources each check stamped. A
 /// project or source that another run removed during the reads is left out.
-fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Vec<usize>> {
+fn change_all(
+    every: &mut Records,
+    changes: &[Change],
+    stamp: &str,
+    terms: &[String],
+) -> Option<Vec<usize>> {
     let mut checks = Vec::new();
     for change in changes {
         let (Change::Unread { project, .. }
@@ -761,7 +775,7 @@ fn change_all(every: &mut Records, changes: &[Change], stamp: &str) -> Option<Ve
                 found,
                 parent,
             } => {
-                propose(every, project, found, parent)?;
+                propose(every, project, found, parent, terms)?;
             }
         }
     }
@@ -853,7 +867,8 @@ impl Refresh {
                     })
                     .collect::<Result<Records, _>>()?;
                 absorb::normalize_for_add(&mut every, true).ok_or_else(failed)?;
-                let checks = change_all(&mut every, &changes, &self.stamp).ok_or_else(failed)?;
+                let checks = change_all(&mut every, &changes, &self.stamp, &self.terms)
+                    .ok_or_else(failed)?;
                 let after = save_yaml(&every).ok_or_else(failed)?;
                 if after != before {
                     store

@@ -59,7 +59,7 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "work.agent.show" => &[AGENTS],
         "work.session.list" if args.flag("json") => &[AGENTS, "work_session_cap"],
         "work.session.list" => &[AGENTS],
-        "work.claim.take" if args.text("resource").is_some_and(|r| super::rust10::work::resource(r).is_err()) => &[],
+        "work.claim.take" if args.text("resource").is_some_and(|r| super::rust10::work::resource(r, &[]).is_err()) => &[],
         "work.claim.take" | "draft.replace" if args.text("session").is_some_and(|s| !s.is_empty()) => &["agent_keep_days work_claim_minutes"],
         "work.claim.list" | "work.agent.event" => &["agent_keep_days"],
         "work.collect" => &["run_pages project_memory_sync"],
