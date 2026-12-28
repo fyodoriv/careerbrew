@@ -376,6 +376,16 @@ pub fn before_816(rel: &str, text: &str) -> String {
 /// (whose IV makes every encryption differ).
 pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     let original;
+    // An intentional difference (issue #5): each evidence line of a native
+    // promotion document ends with its claim label. Python wrote none.
+    let unlabelled;
+    let bytes = match std::str::from_utf8(bytes) {
+        Ok(text) if text.starts_with("# Promotion case:") => {
+            unlabelled = text.replace(" [self-reported]\n", "\n");
+            unlabelled.as_bytes()
+        }
+        _ => bytes,
+    };
     let bytes = if let Some(text) = std::str::from_utf8(bytes)
         .ok()
         .filter(|s| s.contains("closes promotion gap "))

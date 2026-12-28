@@ -16,6 +16,23 @@ Load this first. Every other skill builds on it.
 7. **career-ops first.** Before you build or change a job-search feature (scan, score, CV, tracker, interview prep, outreach), check `config/career-ops.yaml`. If career-ops has the feature, run it through careerbrew (`careerbrew ops run` with the feature's script name, or `careerbrew ops mode` with its mode name) and add only what it lacks. Record every add-on (a schedule, a loop step, a trigger) as an `extra:` note on that feature, even when its code lives elsewhere. Write new code in Rust under `crates/career/src/` only for a feature the file does not map; then say so and quote the closest feature keys you checked (for example `"mode:tracker"`). `careerbrew ops coverage` must stay at 0 unmapped.
 8. **Iterate (end of every skill).** Append one dated line to the skill's `LESSONS.md`: what worked, what failed, and why. If the skill should behave differently next time, add or update a case in `evals/cases/` and change the skill text.
 
+## Claim rules
+
+These rules are for every weekly review, promotion draft, PM update and manager draft.
+
+1. Build one list of sourced claims first. Every output of the run reads only from that list.
+2. Show at most 3 items in each section, the ones a leader cares about. Put the rest in an appendix.
+3. Each item shows its state (done, in progress, planned) and the user's part (led, helped). Take both from
+   `careerbrew work proofs list`. An item with no proof says `self-reported`.
+4. Never write planned work in the past tense. Never say "shipped" for work that is not merged and released. Write
+   "led" only when the store says led. Use a metric only at its stored scope.
+5. When a source or a helper skill cannot be read, finish with the rest. Name in the draft each missing source and the
+   months it covers.
+6. An inflated self-rating hurts the user. When a level has no support, take the lower one.
+7. Team names, channels and document links come from the user's own settings or private files, never from a skill.
+8. Before you show a draft for a manager, a fresh-context subagent checks each claim's state, part and metric scope
+   against the live sources. Fix and check again, at most 2 rounds; then drop or mark what still fails.
+
 ## Review history beside an open PR
 
 When a work report, draft, or status line mentions the user's own open PR, keep the PR link and show its review history beside **every mention**.

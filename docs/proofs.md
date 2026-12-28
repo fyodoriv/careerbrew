@@ -92,6 +92,20 @@ careerbrew work proofs view linkedin                 # shipped or merged only
 Each LinkedIn row is flagged `privacy scan: required` with the count of your sensitive terms found in it. Run
 `careerbrew privacy scan --file <draft>` on the text before any of it leaves this machine.
 
+## What a draft says about a proof
+
+A promotion or manager draft shows each item's state and your part.
+`shipped` and `merged` are **done**, `open` is **planned**, `closed` stays **closed**, and every other status is
+**in progress**.
+The role `led` is **led**; `co-led` and `executed` are **helped**.
+
+- `careerbrew work promo` ends each evidence line with `[done, led]` and the like. A line gets the label of the judged
+  proof that has its link. A line with no judged proof says `[self-reported]`. When the store cannot be read, the
+  document says so.
+- `careerbrew day send` adds two content checks. `claim-role`: the line says "led" and the store says helped.
+  `claim-not-done`: the line says work went out, or a planned item is in the past tense. A line names a proof by its
+  link or its full claim. In your own terminal each check shows the line. An agent sees the rule names and the count.
+
 ## Correct or retire
 
 ```bash

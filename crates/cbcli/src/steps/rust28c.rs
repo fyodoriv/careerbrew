@@ -539,7 +539,8 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .text("text")
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body);
-            let checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            let mut checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            add_claim_checks(&mut checks, &store, &ctx.root, text);
             let refs = careerbrew_day::pm_checks::unlinked_lines(text, &[]);
             let why = if !yes && via == "slack" {
                 let mut notes = std::collections::BTreeMap::new();
@@ -986,6 +987,8 @@ fn send_saved_day(
     }
     saved_grade_event(ctx, &draft.answer["ladder"]);
     let refs = pm_checks::unlinked_lines(&text, &ranked);
+    let mut checks = checks;
+    add_claim_checks(&mut checks, &store.store(), &ctx.root, &text);
     let why = draft.answer["why"]
         .as_array()
         .map_or(&[][..], Vec::as_slice);
@@ -1008,6 +1011,28 @@ fn send_saved_day(
         terms,
         started,
     ))
+}
+
+/// The claim hints of each send path (#5): a draft against the proof store.
+fn add_claim_checks(
+    checks: &mut Vec<careerbrew_day::pm_checks::Check>,
+    store: &careerbrew_vault::store::Store,
+    root: &std::path::Path,
+    text: &str,
+) {
+    let hints = match careerbrew_career::claims::load(store, root) {
+        Some(proofs) => careerbrew_career::claims::hints(&proofs, text),
+        None => vec![(
+            "claim-unchecked",
+            "the proof store could not be read: no claim was checked",
+            "work/proofs/records.jsonl".to_owned(),
+        )],
+    };
+    checks.extend(
+        hints
+            .into_iter()
+            .map(|(rule, fix, line)| careerbrew_day::pm_checks::Check { rule, line, fix }),
+    );
 }
 
 /// The same grade renderer applies to a task-only or a populated day log.

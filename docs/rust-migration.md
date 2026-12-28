@@ -17044,6 +17044,16 @@ These answers differ on purpose:
   program refuses these fields, so no recorded answer holds them.
 - A plan without the fields is unchanged, so the recorded plans still hold.
 
+## Claim labels in promotion drafts (#5)
+
+This differs from the recorded Python answers on purpose.
+
+- Each evidence line of a native promotion document ends with its claim label: `[done, led]` and the like from a judged
+  proof with the same link, else `[self-reported]`. A proof store that cannot be read adds one `Missing source:` line.
+- `day send` adds the content checks `claim-role`, `claim-not-done` and `claim-unchecked`.
+- `common::file_line` and the sealed replan case of `step_rust25` remove `[self-reported]` before they compare. The
+  `honest_claims` suite holds the labels and the checks.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
