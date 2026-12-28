@@ -135,6 +135,7 @@ pub(crate) fn ended_json(
     running: &[Value],
     hidden: bool,
     steps: &[Value],
+    unsaved: &[String],
 ) -> Option<String> {
     let O::M(saved) = from_canon(end)? else {
         return None;
@@ -167,6 +168,10 @@ pub(crate) fn ended_json(
     pm.retain(|(key, _)| !["subject", "body"].contains(&key.as_str()));
     body.push(("pm".into(), O::M(pm)));
     body.push(("loops".into(), end_loops(&[], running, hidden, steps)?));
+    if !unsaved.is_empty() {
+        let ids = unsaved.iter().map(st).collect();
+        body.push(("handoff_missing".into(), O::L(ids)));
+    }
     let mut out = String::new();
     dump(&O::M(body), &mut out);
     out.push('\n');
@@ -440,19 +445,24 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
     }
     let stripped = argument.trim_matches(py_space);
     let lower = stripped.to_lowercase();
-    let first = lower
+    // `--force` belongs to the source refresh, so it never names a track.
+    let words: Vec<&str> = lower
         .split(py_space)
-        .next()
-        .unwrap_or("")
-        .trim_matches(|c: char| ".,;:!?".contains(c));
-    let asked = if first.is_empty() {
-        None
-    } else {
-        ARGUMENTS
-            .iter()
-            .find(|(word, _)| *word == first)
-            .map(|p| p.1)
-    };
+        .filter(|word| *word != "--force")
+        .map(|word| word.trim_matches(|c: char| ".,;:!?".contains(c)))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let first = words.first().copied().unwrap_or("");
+    // A word of `mode.arguments`, or a track's own id.
+    let asked = ARGUMENTS
+        .iter()
+        .find(|(word, _)| *word == first)
+        .map(|p| p.1)
+        .or_else(|| TRACKS.iter().find(|t| t.0 == first).map(|t| t.0));
+    let passed = PASS_THROUGH.iter().any(|phrase| {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        words.starts_with(&phrase)
+    });
     let mut refused = String::new();
     if let Some(asked) = asked {
         if PERSONAL_ONLY.contains(&asked) && corporate {
@@ -461,6 +471,19 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
             chosen = vec![(asked, format!("asked for: `/work {stripped}`"))];
             skipped = Vec::new();
         }
+    } else if !first.is_empty() && !passed {
+        // Nothing else starts in place of a word that names nothing.
+        let known: Vec<&str> = TRACKS
+            .iter()
+            .map(|t| t.0)
+            .filter(|id| !(corporate && PERSONAL_ONLY.contains(id)))
+            .collect();
+        refused = format!("I do not know `{first}`; tracks: {}", known.join(", "));
+        skipped.extend(
+            chosen
+                .drain(..)
+                .map(|(id, _)| (id, "not started: the `/work` argument names no track")),
+        );
     }
     let tracks = chosen
         .iter()
@@ -1265,15 +1288,37 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     plan_locks_ready(root, &plan)?;
     crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
     *started = true;
+    let mut due = careerbrew_projects::promises::due_chat(root, day).ok()?;
+    // Keep the full morning handoff, but reserve the first slots for current work.
+    let today = day.to_string();
+    let overdue = due.partition_point(|item| item.date < today);
+    due.rotate_left(overdue);
+    let more_overdue = overdue.saturating_sub(3);
+    due.truncate(due.len() - more_overdue);
+    let mut chat = Vec::new();
     let view = careerbrew_day::promises::view::view_with_live(root, day, &is_workday, || {
         let live = careerbrew_sessions::sessions::load(root)?;
-        Ok(live["sessions"]
+        let projects = live["sessions"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
             .filter_map(|row| row["project"].as_str().map(str::to_owned))
-            .collect())
+            .collect::<std::collections::BTreeSet<_>>();
+        for item in due {
+            let covered = projects.contains(&item.name) || projects.contains(&item.parent);
+            let name = if hidden || item.parent.is_empty() || projects.contains(&item.name) {
+                item.name
+            } else {
+                item.parent
+            };
+            chat.push(obj(vec![
+                ("covered", O::B(covered)),
+                ("session_project", st(name)),
+                ("due", st(item.date)),
+            ]));
+        }
+        Ok(projects)
     })
     .ok()?;
     let view = if hidden {
@@ -1310,7 +1355,14 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("needs_recording", from_value(&view["needs_recording"])?),
         ("from", from_value(&view["from"])?),
         ("items", O::L(items)),
-        ("rule", st(PM_RULE)),
+        (
+            "rule",
+            st(if chat.is_empty() {
+                PM_RULE.to_owned()
+            } else {
+                PM_RULE.replace("count these first", "count these after chat promises")
+            }),
+        ),
     ]);
     let attention = O::M(
         ATTENTION
@@ -1393,7 +1445,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("check", st("careerbrew day check")),
         ("render", st("careerbrew day render")),
     ]);
-    let plan_o = obj(vec![
+    let mut fields = vec![
         ("start_of_day", start_of_day),
         ("day", st(day.to_string())),
         ("machine", role.clone()),
@@ -1432,11 +1484,21 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             O::L(END_OF_DAY.iter().map(|s| st(*s)).collect()),
         ),
         ("wrap_up", wrap_up),
+    ];
+    if !chat.is_empty() {
+        fields.push(("chat_promises", obj(vec![
+            ("items", O::L(chat)),
+            ("more_overdue", O::I(more_overdue as i64)),
+            ("rule", st("Recheck due chat promises first. Reuse each live session or open its session_project. Count each project once against work_session_cap before PM promises and ranked projects.")),
+        ])));
+    }
+    fields.extend([
         ("pm_promises", pm_promises),
         ("sessions", st(format!("{SHARED_CONTRACT}{CONTRACT}"))),
         ("attention", attention),
         ("dashboard", dashboard),
     ]);
+    let plan_o = obj(fields);
     let mut got = if hidden {
         redact(&plan_o, &labels)
     } else {

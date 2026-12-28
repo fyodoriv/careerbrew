@@ -507,7 +507,10 @@ fn undated_drill_score(data: &Map<String, Value>) -> Option<String> {
     let leap = NaiveDate::from_ymd_opt(2024, 1, 1)?;
     let undated = list(data, "measures").iter().any(|measure| {
         let baseline = field(measure.get("baseline"));
-        if !field(measure.get("command")).contains("drill-score") || baseline.is_empty() {
+        if !field(measure.get("command")).contains("drill-score")
+            || baseline.is_empty()
+            || measure.get("baseline").and_then(Value::as_str) == Some("no data yet")
+        {
             return false;
         }
         rules()
@@ -517,7 +520,7 @@ fn undated_drill_score(data: &Map<String, Value>) -> Option<String> {
             .and_then(|from| written_day(&baseline[from.start()..], leap))
             .is_none()
     });
-    undated.then(|| "the drill score has no starting value with a date; run `careerbrew jobs metric drill-score` and write the number and today's date as its baseline".to_owned())
+    undated.then(|| "run `careerbrew jobs metric drill-score` and write the number and today's date as the baseline, or `no data yet` before the first sample".to_owned())
 }
 
 /// Practice gaps in a saved job-switch plan. Each says what is wrong and the next step.
@@ -642,18 +645,20 @@ mod tests {
             (coverage, "weeks 2 to 11 have no behavioral drill; add one so that no more than 4 weeks in a row go without it"),
             (late_mock, "no study week has a mock or practice interview before the last top-pick application goes out (2027-03-01); add one in an earlier week"),
             (with("before_start", json!("Day 1: block 5 hours a week in your calendar.")), "the Day 1 line (`before_start`) names no command that starts the lessons; add `careerbrew teach next` to it"),
-            (with("measures", drill_baseline("not measured yet")), "the drill score has no starting value with a date; run `careerbrew jobs metric drill-score` and write the number and today's date as its baseline"),
+            (with("measures", drill_baseline("not measured yet")), "run `careerbrew jobs metric drill-score` and write the number and today's date as the baseline, or `no data yet` before the first sample"),
         ] {
             assert_eq!(problems(&plan), [expected]);
         }
     }
 
     #[test]
-    fn a_drill_score_start_needs_both_a_number_and_a_date() {
+    fn a_drill_score_start_needs_a_dated_number_or_the_empty_sample_marker() {
         for baseline in [
             "0.4",
             "2026-12-21",
             "none as of Dec 21",
+            "no data yet on Dec 21",
+            "no  data yet",
             "0.4 on 2027-02-30",
             "2nd attempt on 2027-02-01; score not measured",
         ] {
@@ -661,6 +666,7 @@ mod tests {
             assert_eq!(problems(&plan).len(), 1, "{baseline}");
         }
         for baseline in [
+            "no data yet",
             "0.4 on 2027-02-01",
             "0 on 2027-02-01",
             "40% on Feb 1",

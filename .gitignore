@@ -215,6 +215,7 @@ __pycache__/
 !/crates/vault/src/atomic.rs
 !/crates/vault/src/lock.rs
 !/crates/vault/src/canon.rs
+!/crates/vault/src/capture.rs
 !/crates/vault/src/json_yaml.rs
 !/crates/vault/src/damaged.rs
 !/crates/vault/src/store.rs
@@ -238,6 +239,7 @@ __pycache__/
 !/crates/vault/src/bin/
 !/crates/vault/tests/
 /crates/vault/tests/*
+!/crates/vault/tests/capture.rs
 !/crates/vault/tests/map_component.rs
 !/crates/vault/tests/quiet_panic.rs
 !/crates/vault/tests/saved_time.rs
@@ -326,6 +328,9 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/groups/
+/crates/cbcli/tests/groups/*
+!/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/day_damaged.rs
 !/crates/cbcli/tests/map_signal_rules.rs
@@ -843,6 +848,7 @@ __pycache__/
 !/crates/cbcli/tests/ready_program.rs
 !/crates/vault/src/checkout.rs
 !/docs/plans/rust-inventory.d/2251-ready-program.csv
+!/docs/plans/rust-inventory.d/cli-groups-2289.csv
 !/crates/cbcli/tests/map_proof_store.rs
 !/crates/cbcli/tests/web_sign_in.rs
 !/crates/cbcli/tests/web_actions.rs
@@ -851,3 +857,4 @@ __pycache__/
 
 !/crates/cbcli/tests/group_usage.rs
 !/crates/cbcli/tests/cli_orders.rs
+!/crates/cbcli/tests/session_ask_complete.rs

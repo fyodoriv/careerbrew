@@ -94,6 +94,16 @@ fn same(home: &Home, args: &[&str], label: &str) {
                 continue;
             }
             let text = std::fs::read_to_string(home.data.join(path)).unwrap();
+            // #769: a missing practice value was a zero on the recorded page.
+            let text = text
+                .replace(
+                    "drill score no data yet (14 days)",
+                    "drill score 0% (14 days)",
+                )
+                .replace(
+                    "card retention no data yet (30 days)",
+                    "card retention 0% (30 days)",
+                );
             let legacy = portable(text, &home.aliases)
                 .replace("Hours per offer: 0.0 (", "Hours so far: 0 (")
                 .replace("Hours per offer: ", "Hours so far: ")
@@ -118,9 +128,27 @@ fn refused(home: &Home, args: &[&str], label: &str) {
 }
 
 fn every_metric(h: &Home, label: &str) {
-    for name in METRICS {
-        same(h, &["jobs", "metric", name], label);
-        same(h, &["jobs", "metric", name, "--json"], label);
+    for &name in METRICS {
+        let text = ["jobs", "metric", name];
+        let json = ["jobs", "metric", name, "--json"];
+        if !matches!(name, "drill-score" | "card-retention") {
+            same(h, &text, label);
+            same(h, &json, label);
+            continue;
+        }
+        // #769: Keep all recorded fields and events. Only the empty value differs.
+        let mut plain = oracle::replay_case(h, &text, label);
+        let mut structured = oracle::replay_case(h, &json, label);
+        let saved = structured["python"]["stdout"].as_str().unwrap();
+        let row: serde_json::Value = serde_json::from_str(saved).unwrap();
+        if row["comparison"]["samples"] == 0 {
+            let old = plain["python"]["stdout"].as_str().unwrap();
+            plain["python"]["stdout"] = old.replace("\n0\n", "\nno data yet\n").into();
+            structured["python"]["stdout"] =
+                saved.replace("\"value\": 0.0", "\"value\": null").into();
+        }
+        oracle::compare(&plain, &observe(h, &text, &Side::Native), true, label);
+        oracle::compare(&structured, &observe(h, &json, &Side::Native), true, label);
     }
 }
 
@@ -494,6 +522,64 @@ const LESSONS: (&str, &str) = (
     "{\"kind\": \"lesson\", \"at\": \"2026-11-26T09:00:00+00:00\", \"seconds\": 1200}\n\
      {\"kind\": \"card\", \"at\": \"2026-11-26T09:00:00+00:00\", \"seconds\": 1200}\n",
 );
+
+fn check_practice_page(h: &Home, drill: &str, cards: &str) {
+    let out = observe(h, &["jobs", "week"], &Side::Native);
+    assert_eq!(out.code, Some(0));
+    for ext in ["html", "json"] {
+        let page =
+            std::fs::read_to_string(h.data.join(format!("out/reports/latest.{ext}"))).unwrap();
+        assert!(page.contains(&format!(
+            "Practice: drill score {drill} (14 days), card retention {cards} (30 days)"
+        )));
+    }
+}
+
+#[test]
+fn empty_practice_has_no_score() {
+    strict(NOW);
+    let h = home("no-scores", &[ZONE, PLAIN]);
+    check_practice_page(&h, "no data yet", "no data yet");
+    // Intentional Python difference (#769): an empty sample is not a failed attempt.
+    for name in ["drill-score", "card-retention"] {
+        let text = observe(&h, &["jobs", "metric", name], &Side::Native);
+        assert_eq!(text.code, Some(0));
+        assert_eq!(text.stdout.lines().last(), Some("no data yet"));
+        let out = observe(&h, &["jobs", "metric", name, "--json"], &Side::Native);
+        assert_eq!(out.code, Some(0));
+        let row: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(row.get("value"), Some(&serde_json::Value::Null));
+        assert_eq!(row["comparison"]["samples"], 0);
+    }
+}
+
+#[test]
+fn a_measured_zero_is_still_numeric() {
+    strict(NOW);
+    let h = home(
+        "zero-scores",
+        &[
+            ZONE,
+            PLAIN,
+            DECK,
+            (
+                "tutor/attempts.jsonl",
+                r#"{"at":"2026-11-29T09:00:00","score":0}"#,
+            ),
+            (
+                "tutor/card-reviews.jsonl",
+                r#"{"at":"2026-11-29T09:00:00","card":"syn-1","rating":"again"}"#,
+            ),
+        ],
+    );
+    check_practice_page(&h, "0%", "0%");
+    for name in ["drill-score", "card-retention"] {
+        let out = observe(&h, &["jobs", "metric", name, "--json"], &Side::Native);
+        let row: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(row["comparison"]["samples"], 1);
+        assert_eq!(row["value"].as_f64(), Some(0.0));
+    }
+}
 
 #[test]
 fn practice_history_matches_python() {

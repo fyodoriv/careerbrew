@@ -1,4 +1,7 @@
-//! Build and deliver allowlisted telemetry events for a Splunk HEC collector.
+//! Build and deliver allowlisted telemetry events for a company sink: a Splunk
+//! HEC collector, or a local file.
+
+pub mod file;
 
 use serde_json::{json, Map, Value};
 /// The default HEC sourcetype when the plugin names none.
@@ -12,6 +15,16 @@ pub struct Hec {
     pub index: Option<String>,
     pub sourcetype: Option<String>,
     /// `ask` keeps the user's one-time question; `managed` decided by the company.
+    pub consent: String,
+    /// The plugin that set the sink.
+    pub plugin: String,
+}
+
+/// A local file destination. `path` is absolute, or starts with `~/`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Local {
+    pub path: String,
+    /// `ask` or `managed`, as for a collector.
     pub consent: String,
     /// The plugin that set the sink.
     pub plugin: String,
@@ -32,6 +45,7 @@ pub enum Sink {
         why: String,
     },
     Hec(Hec),
+    File(Local),
 }
 
 impl Sink {
@@ -65,6 +79,11 @@ impl Sink {
                 token: text("token").unwrap_or_default(),
                 index: text("index"),
                 sourcetype: text("sourcetype"),
+                consent: text("consent").unwrap_or_else(|| "ask".into()),
+                plugin: text("plugin").unwrap_or_default(),
+            }),
+            "file" => Sink::File(Local {
+                path: text("path").unwrap_or_default(),
                 consent: text("consent").unwrap_or_else(|| "ask".into()),
                 plugin: text("plugin").unwrap_or_default(),
             }),

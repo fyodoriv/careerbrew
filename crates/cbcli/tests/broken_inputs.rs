@@ -462,39 +462,82 @@ fn every_known_row_names_a_command_and_an_issue() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
 fn fixed_saved_inputs_match_the_matrix() {
+    check_saved_input("work.feed.pull", "plugins.lock.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_watch_matches_the_matrix() {
+    check_saved_input("day.watch", "day/watch.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_calendars_match_the_matrix() {
+    check_saved_input("start", "day/calendars.yaml");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_measures_match_the_matrix() {
+    check_saved_input("indie.run", "indie/measures.jsonl");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_direct_cycle_matches_the_matrix() {
+    check_saved_input("work.live.status", "work/feed/direct-cycle.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_direct_cycle_receipt_matches_the_matrix() {
+    check_saved_input("work.live.status receipt", "work/feed/direct-cycle.json");
+}
+
+// #2217 intentional difference: refuse damaged records before saving
+// even when the recorded run continued or wrote a partial log.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_plan_inputs_match_the_matrix() {
+    check_saved_input("day.plan", "work/checks.yaml");
+    check_saved_input("day.plan", "telemetry-hec.json");
+    check_saved_input("day.plan", "day/plan-2026-12-03.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_report_inputs_match_the_matrix() {
+    check_saved_input("day.pm-grade", "work/checks.yaml");
+    check_saved_input("day.pm-grade", "day/plan-2026-12-03.json");
+    check_saved_input("day.send", "work/checks.yaml");
+    check_saved_input("day.send", "day/plan-2026-12-03.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_day_plans_match_the_matrix() {
+    check_saved_input("day.log", "day/plan-2026-12-03.json");
+    check_saved_input("day.end", "day/plan-2026-12-03.json");
+    check_saved_input("start", "day/plan-2026-12-03.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_start_inputs_match_the_matrix() {
+    check_saved_input("start", "day/log-2026-12-03.md");
+    check_saved_input("start", "goals.yaml");
+    check_saved_input("start", "work/evidence.jsonl");
+}
+
+fn check_saved_input(command: &str, file: &str) {
     common::strict(NOW);
-    let mut found = Vec::new();
-    for (command, file) in [
-        ("work.feed.pull", "plugins.lock.json"),
-        ("day.watch", "day/watch.json"),
-        ("start", "day/calendars.yaml"),
-        // #2217 intentional difference: refuse damaged records before saving
-        // even when the recorded run continued or wrote a partial log.
-        ("day.plan", "work/checks.yaml"),
-        ("day.plan", "telemetry-hec.json"),
-        ("day.plan", "day/plan-2026-12-03.json"),
-        ("day.pm-grade", "work/checks.yaml"),
-        ("day.send", "work/checks.yaml"),
-        ("day.log", "day/plan-2026-12-03.json"),
-        ("day.end", "day/plan-2026-12-03.json"),
-        ("day.send", "day/plan-2026-12-03.json"),
-        ("day.pm-grade", "day/plan-2026-12-03.json"),
-        ("start", "day/plan-2026-12-03.json"),
-        ("start", "day/log-2026-12-03.md"),
-        ("start", "goals.yaml"),
-        ("start", "work/evidence.jsonl"),
-        ("indie.run", "indie/measures.jsonl"),
-        ("work.live.status", "work/feed/direct-cycle.json"),
-        ("work.live.status receipt", "work/feed/direct-cycle.json"),
-    ] {
-        let case = named(command);
-        let home = home_of(case);
-        found.extend(
-            damage::differences_for_file(&home, case, file)
-                .iter()
-                .map(Difference::row),
-        );
-    }
+    let case = named(command);
+    let home = home_of(case);
+    let found: Vec<_> = damage::differences_for_file(&home, case, file)
+        .iter()
+        .map(Difference::row)
+        .collect();
     assert!(
         found.is_empty(),
         "saved input differences:\n{}",

@@ -485,7 +485,7 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
     let mut cases: Vec<(Value, &str)> = vec![
         (
             json!({"kind": "relay"}),
-            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec, file or off",
         ),
         (
             json!({"kind": "splunk-hec", "url": "https://splunk.example.com/services/collector/event"}),
@@ -506,7 +506,7 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
         (Value::Null, "policy.telemetry_sink must be a mapping"),
         (
             json!({}),
-            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec, file or off",
         ),
         (json!([]), "policy.telemetry_sink must be a mapping"),
         (json!(""), "policy.telemetry_sink must be a mapping"),
@@ -516,7 +516,27 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
         ),
         (
             json!({"kind": "file"}),
-            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+            "policy.telemetry_sink.path must be a .jsonl file, absolute or under ~/, without ..",
+        ),
+        (
+            json!({"kind": "file", "path": "counts.jsonl"}),
+            "policy.telemetry_sink.path must be a .jsonl file, absolute or under ~/, without ..",
+        ),
+        (
+            json!({"kind": "file", "path": "/var/log/../counts.jsonl"}),
+            "policy.telemetry_sink.path must be a .jsonl file, absolute or under ~/, without ..",
+        ),
+        (
+            json!({"kind": "file", "path": "~/counts.txt"}),
+            "policy.telemetry_sink.path must be a .jsonl file, absolute or under ~/, without ..",
+        ),
+        (
+            json!({"kind": "file", "path": "~/counts.jsonl", "url": "https://splunk.example.com"}),
+            "policy.telemetry_sink.url is allowed only for splunk-hec",
+        ),
+        (
+            json!({"kind": "posthog", "path": "~/counts.jsonl"}),
+            "policy.telemetry_sink.path is allowed only for file",
         ),
         (
             json!({"kind": "posthog", "url": "https://splunk.example.com"}),
@@ -524,7 +544,7 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
         ),
         (
             json!({"kind": "posthog", "consent": "managed"}),
-            "policy.telemetry_sink.consent managed is allowed only for splunk-hec",
+            "policy.telemetry_sink.consent managed is allowed only for splunk-hec and file",
         ),
         (
             json!({"kind": "off", "error_logs": true}),

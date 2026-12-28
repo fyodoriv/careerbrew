@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+careerbrew-vault = { path = "../vault" }
 rand_mt = { version = "=6.1.0", default-features = false }
 serde = { version = "=1.0.229", features = ["derive"] }
 num-bigint = "=0.5.1"

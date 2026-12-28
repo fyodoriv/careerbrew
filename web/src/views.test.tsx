@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHANGED_EVENT } from "./live";
 import { keepDates } from "./text";
+import { PmCopyBar, PmUpdate } from "./daylog";
+import { useDayLog } from "./useDayLog";
 import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
 // The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
@@ -23,6 +25,32 @@ const TODAY = {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("views", () => {
+  it.each(["copy-update", "pm-update"])("keeps a cold Today free of a cache note when %s mounts first", async (first) => {
+    mockApi(TODAY);
+    function Visit({ both }: { both: boolean }) {
+      const { log } = useDayLog();
+      return <>
+        {(both || first === "copy-update") && <PmCopyBar log={log} />}
+        {(both || first === "pm-update") && <PmUpdate log={log} />}
+      </>;
+    }
+    const { container, rerender } = render(<Visit both={false} />);
+    await waitFor(() => expect(container.querySelector("[data-daylog-fresh=true]")).toBeInTheDocument());
+    // The late block mounts after this visit has already populated the tab cache.
+    rerender(<Visit both />);
+    expect(container.querySelectorAll("[data-daylog-fresh=true]")).toHaveLength(2);
+    expect(container.querySelector(".updated, [data-note-space]")).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/daylog"))).toHaveLength(1);
+  });
+
+  it("Today shares one day log between the Copy button and the PM box", async () => {
+    mockApi(TODAY);
+    const { container } = render(<TodayView />);
+    await waitFor(() => expect(container.querySelectorAll("[data-daylog-fresh=true]")).toHaveLength(2));
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/daylog"))).toHaveLength(1);
+    expect(container.querySelector("[data-block=pm-update] [data-note-space]")).toBeNull();
+  });
+
   it("Today and Week show one subscription repair beside the remaining meetings", async () => {
     const note = "item 2, line 2: invalid calendar component at key END. Subscribe again or remove item 2 from day/calendars.yaml.";
     const meetings = [{ start: "2026-10-19T09:30", end: "2026-10-19T09:45", title: "Team standup" }];
@@ -141,6 +169,16 @@ describe("views", () => {
     expect(await screen.findByRole("region", { name: "Open asks (1)" })).toBeInTheDocument();
     expect(posts).toEqual([{ id: "slack:C1:7", value: "not-ask" }, { id: "slack:C1:7", value: "ask" }]);
     cleanup();
+  });
+
+  it("keeps the space above the PM box when Active now refreshes", async () => {
+    mockApi({ projects: [{ name: "billing", rank: 1, match: [], open_tasks: 2, today: 1 }] });
+    const first = render(<ActiveNow />);
+    await screen.findByRole("button", { name: "Remove from ranking: billing" });
+    first.unmount();
+    const second = render(<ActiveNow />);
+    expect(second.container.querySelector(".updated")).toBeInTheDocument();
+    await waitFor(() => expect(second.container.querySelector("[data-note-space]")).toBeInTheDocument());
   });
 
   it("Active now lists the ranked projects with their counts; Up, Remove, and Put back run work priority set and remove (issue #198)", async () => {

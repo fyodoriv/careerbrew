@@ -4,6 +4,10 @@ The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.
 
+The native card review queue indexes explanations once per call (#2966).
+For equal matches it keeps the first private match, then the last explicit public match, then the first matching public question.
+Cards with the same due time still enter each topic in ID order.
+
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 If `careerbrew day end` claims the day first, the clock pass accepts that end without writing a second report or event (#2661).
@@ -43,6 +47,61 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 
 Sections below that run `tests/unit/test_rust25_component.py` are history: that suite left the tree in #2276.
 Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_answers` suites of `crates/cbcli/tests`.
+
+## Checked teaching steps (#1454)
+
+Rust checks an open lesson or exercise against the catalog and the number of times that item was recorded.
+A different item can use the remaining daily budget or move the credit limit without invalidating the open answer.
+This intentionally differs from Python when an unrelated card spends the budget.
+A bare web submission without a timer or an id must still match the current step.
+For scheduled steps, both clients also accept the item that was current at the start, with its occurrence checked against the latest log.
+An exercise waiting for a retry must meet the same three-day delay in both selection and completion.
+Rust counts the hints unlocked on the current exercise even if the submitted list is empty.
+The recorded answers stay unchanged. The Rust replay checks for a refusal and unchanged records in those cases.
+An approval goes through the current decision check. An acknowledged mistake cannot be submitted again.
+The replay opens the offered approval or drill and checks the recorded refusal for a second decision or a blank answer.
+Repeated web items carry the same numbered id as the command, so an old tab cannot submit the next occurrence.
+The web view and command read the log before choosing the step and refresh the pair once if a finish appends a row during the read.
+Opening the page never takes the save lock.
+
+Both clients limit credit to 2 hours and wait up to 5 seconds for the same data folder lock.
+Rust ignores invalid timestamps when locating the last finish and uses the end of a midnight gap for the start of the day.
+Old skipped rows still count as steps but contribute no study minutes or job-search hours.
+The synthetic cases live in `rows_2075_teach_drills`, `rows_2088_web_component` and `rows_2088_component_answers`.
+
+## Practice, goals and focus (#769, #776, #1928, #1367)
+
+Hypothesis: Clear empty states and explicit edits prevent misleading answers and keep the PM box stable.
+Measurement: Hosted native-cli suites step_rust28f, step_rust20, step_rust21 and step_rust28c_calendar plus the US-64 Today picture test.
+Success: 5 of 5 cases red before and green after, with 0 px movement.
+Pivot: Revisit any of the 5 cases if 1 fails after the change.
+Anchor: https://web.dev/articles/cls and the interview drill skill's recall step.
+
+Intentional differences from Python in the native CLI and web app
+
+- With zero samples, `jobs metric drill-score` and `card-retention` print `no data yet` and return JSON null for value. A measured zero stays numeric. The weekly report also says `no data yet` for each missing score. Weekly JSON keeps its numeric values and sample counts. Pivot checks require observations.
+- `cards next --answer ID` reveals one answer and its explanation, when available, without grading. The native help page lists the flag. Spell out `--answer` to reveal it. The ordinary queue still hides answers, and ambiguous prefixes keep the recorded Python diagnostics.
+- `goals set` rejects dates earlier than today in the configured time zone. The upcoming goal and queue stay unchanged.
+- With an empty `work_days` list, `work focus` explains how to set a day and exits with code 1 without writing a plan.
+- The web save path also rejects new past dates, including direct requests to replace the upcoming goal. Existing expired entries can stay in the queue.
+- A drill baseline can say `no data yet` until the first measurement. A bet that reads this line explains the missing sample and saves no reading.
+- Numeric YAML card answers are shown as text.
+
+### Review checks for #2953
+
+Hypothesis: The CLI, web form and saved plan give consistent answers for missing measurements and invalid dates.
+Measurement: Run hosted native-cli, native and the US-47 goals browser story.
+Success: All 5 review cases pass with 0 saved readings for missing data and 0 goal changes after a refused date.
+Pivot: Revisit validation if 1 case fails or an existing expired queue entry prevents a valid edit.
+Anchor: #1928 and #769
+
+### Follow-up review for #2953
+
+Hypothesis: A saved expired date stays editable when only the minutes change, and weekly reports distinguish empty samples from zero.
+Measurement: Hosted web checks, US-47 and native CLI argument and report tests.
+Success: 1 successful minutes edit, 0 changed past dates accepted and 0 false weekly zero scores.
+Pivot: Revisit the validation or rendering if 1 case fails.
+Anchor: #1928 and #769
 
 ## Explicit opt-ins (#2890)
 
@@ -9581,6 +9640,8 @@ argument. Invalid UTF-8 still falls back. In `step_rust29o.rs`,
 replace the Python checks for #333, #395 and #437. The Python plan builder
 still serves fallback cases and supplies the comparison output.
 
+**`/work` argument, an intentional difference (#707).** Python ignored a track id such as `job-switch`, `work-day` or `corporate-setup`, and ran the machine's tracks for any unknown word. Rust runs or refuses the track the id names. An unknown first word starts no track and `mode.refused` names it; `--force` and the pass-through words keep the machine's tracks. The recorded answers stay as they are, because none of them uses such a word. The cases are in `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`.
+
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
 it as `prepare_save(ctx, extra)` (every check and the whole log before any
@@ -13084,6 +13145,24 @@ equals Python's, key order included.
 port one part of the view per pull request.
 **Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
 
+## Confirm the Slack preview (#1766)
+
+Rust intentionally differs from the recorded Python answers.
+When `day send` shows a Slack preview, it saves the channel and complete message, including the dated subject, in `day/slack-preview.json` through the vault.
+A restricted run shows neither field and cannot replace the preview.
+Both command paths check the saved message before passing the shown channel to the web send decision.
+A mismatch or unreadable preview stops the send, including with `--again`.
+A preview applies only on its saved local day. A successful post clears it.
+A restricted confirmation that needs a fresh preview directs the owner to run the preview in a terminal.
+Without one, direct confirmation still works.
+The replay compares the original files and events. The Rust test checks the extra record and counts successful fake Slack posts separately.
+
+**Hypothesis.** Checking the previewed channel and full Slack message prevents an unseen change from reaching Slack.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test step_day_send` on hosted Linux and count fake Slack posts across separate commands.
+**Success.** A changed channel or message produces 0 posts. An unchanged preview, a fresh preview after refusal and a direct send each produce 1 post. After a preview the previous day, terminal and restricted confirmation each post once in separate homes. Success leaves 0 preview files and a duplicate confirmation adds 0 posts.
+**Pivot.** If 1 stale update posts or 1 matching update is blocked, require an explicit preview identifier.
+**Anchor.** [Norman, The Design of Everyday Things](https://en.wikipedia.org/wiki/The_Design_of_Everyday_Things) (2013).
+
 ## Day send on a terminal and with --yes (#1589)
 
 `careerbrew day send` prints the owner's preview on a terminal and posts with `--yes` without Python.
@@ -13858,6 +13937,14 @@ A second start waits for `day/web.lock`, as in Python, so two starts at once mak
 An id the store does not hold, or a row with an unexpected shape, hands over before any write.
 The printed id is redacted like every printed line.
 A `BROWSER` entry with `%s` is a command line with arguments, as in Python.
+
+Intentional differences for a click that does not open the web app (#1893, #2002):
+
+- Only the native program shows the second pop-up, which gives the retry command.
+- A terminal-notifier click command sets `CAREERBREW_NOTIFY_CLICK` to the notifier's path, so a typed `notify open` shows no pop-up.
+- The message for a `day/web.json` that cannot be used names the file with its data folder.
+- A `day/web.json` that cannot be used stops `notify open` before the mark, so the notification stays unread; Python marks it read first.
+- Shared counts keep the `weblaunch` error name; Python's list reports it as `other`.
 
 #### An expired web token (#1499)
 
@@ -16640,3 +16727,74 @@ The answers recorded from Python stay as they are.
 | The same welcome "to apply for other roles" (or other teams, future openings) | Closed. | Closed. |
 
 One limit: a label that you add to an older report, after a newer check, does not reach the next check.
+
+## Local file telemetry sink (#1823)
+
+The `file` sink is new in Rust. Python has no such sink and still refuses it, so PostHog stays off.
+The recorded Python answers are unchanged.
+
+| Input | Native differs on purpose |
+|---|---|
+| A sink kind careerbrew does not know | The message lists `posthog, splunk-hec, file or off`. |
+| `consent: managed` on a kind that does not take it | The message says `allowed only for splunk-hec and file`. |
+
+## Leak scan warnings: an intentional difference from Python (issue #4)
+
+Python's `privacy.scan_repo` blocks every match.
+The native scan lists one kind as `WARN` and does not count it as a finding: the term spelled plainly inside a longer ordinary word, in a tracked file that the push does not change and that `origin/main` already holds ([privacy.md](privacy.md)).
+The answers recorded from Python stay as they are: their repos have no `origin/main`, so every match blocks.
+The new cases are in `xtask/tests/leak_check.rs`.
+
+## Chat commitments (#38)
+
+- **Hypothesis**: Recognizing owner plans and short replies will recover missed promises while filtering quotes and conditions.
+- **Measurement**: Hosted `cargo test --locked -p careerbrew-projects --test chat_promises -- --nocapture` counts matches in two fixed groups of 30. The US-99 day plan case checks session order.
+- **Success**: At least 27 hits, at most 2 false hits and 1 due chat project ahead of PM work.
+- **Pivot**: Below 27 hits, above 2 false hits or 0 due chat projects, inspect missed cases and narrow or extend the rules.
+- **Anchor**: the US-99 thread example of #38.
+
+Rust intentionally differs from the recorded Python answers. It recognizes owner plans, dated wishes, team commitments and short acknowledgments. It skips quoted and conditional examples. An explicit scope reply such as “step A + B” can extend the previous owner promise in the same thread. Redaction precedes truncation.
+
+The US-99 Rust CLI story checks the morning handoff and the optional `chat_promises` block. The plan lists commitments due today through Sunday, then up to three overdue entries, before PM items. The `more_overdue` count covers the rest. The handoff retains the full list. A completion report cannot extend a promise. A check such as “check if the deploy finished” counts as a task. Next week starts on Monday. Each live session counts once.
+
+## Sent PM promises after a day with no update (#56)
+
+Intentional difference from Python: Python read only the previous workday's sent update.
+Native reads the last configured workday, at most 14 calendar days back, that has one; without one, `from` is the previous workday and `missing` is true.
+`map_331.rs` holds both cases.
+
+## Plain pull request links in question rechecks (#118)
+
+Intentional difference from Python: Python left every link to the agent.
+Native reads a pull request link on the configured GitHub connector.
+It closes the question when the PR is merged or closed, or when the owner posted the review that the ask names.
+A failed read keeps the question as `unknown` and says so.
+`step_map_c4_review.rs` holds the cases.
+
+## Archived app sessions without a handoff (#60)
+
+Intentional difference from Python: Python did not read the desktop app's records.
+Native marks an open session with an empty handoff that the owner archived in the app.
+`work session list`, `day wrap` and `day end` name it.
+A repeated `day end` names it too, in text and in JSON.
+Output is unchanged when no session matches.
+`step_map_mail_marks.rs` holds the case.
+
+## Day start and plugin commands (#704, #141, #46)
+
+These are intentional differences from the retired Python program.
+
+| Case | Native answer |
+|---|---|
+| A helper ends, but a child of its own keeps an output open | The helper counts as run past its time limit. Its output is dropped. |
+| `agentbrew sync` stops during a plugin command change | The error adds agentbrew's stop line, moved sources with revisions, and its fix line. Each line is written again from checked parts. Every other line and word is dropped. |
+| A command of the same name and content comes from another source | Readiness passes when that copy is ready for each primary agent. |
+| A command of the same name with other content wins in agentbrew | The plugin command names the command, the plugin and the other source's folder. |
+
+All child output reads with a time limit use `careerbrew_vault::capture::read_within`.
+
+- **Hypothesis**: one time limit for the run and the read stops the hang, and the two added answers name the repair.
+- **Measurement**: `capture`, `capture_ends_at_its_limit_when_a_child_keeps_the_output` and `map_c_plugin_commands` on hosted CI.
+- **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
+- **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

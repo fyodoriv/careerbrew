@@ -117,7 +117,20 @@ const DEFAULT_PORT: i64 = 8765;
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "open" | "notify.open" => open(name, args, ctx).or_else(|| refused(CANNOT_OPEN)),
+        "open" => open(name, args, ctx).or_else(|| refused(CANNOT_OPEN)),
+        "notify.open" => {
+            let clicked = take_click();
+            let opened = open(name, args, ctx).or_else(|| refused(CANNOT_OPEN));
+            if let Some(notifier) = clicked {
+                if opened.as_ref().is_some_and(|out| out.code != 0) {
+                    let target = args.text("id").unwrap_or_default();
+                    // The command already ends with the error.
+                    let _ =
+                        careerbrew_live::notify::report_open_failure(&ctx.root, &notifier, target);
+                }
+            }
+            opened
+        }
         "start" => start::start(args, ctx).or_else(|| handoff(name, args)),
         "checkup" => checkup::run(args, ctx).or_else(|| handoff(name, args)),
         "serve" => serve(args, ctx),
@@ -132,6 +145,14 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
         code,
         emit_event: true,
     })
+}
+
+/// The notifier whose click runs this command. It is read once and removed, so
+/// the web server this command starts does not inherit it.
+fn take_click() -> Option<String> {
+    let notifier = std::env::var(careerbrew_live::notify::CLICK_ENV).ok();
+    std::env::remove_var(careerbrew_live::notify::CLICK_ENV);
+    notifier.filter(|path| !path.is_empty())
 }
 
 /// `careerbrew open [--view V]`, `careerbrew open --report R` and
@@ -216,7 +237,20 @@ const BROKEN_TOKEN: &str =
     "day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.";
 const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
 const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
-const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so delete day/web.json and try again; open tabs must sign in again.";
+
+/// Names `day/web.json` with its data folder, private terms hidden. With no
+/// term list, the folder stays out.
+fn saved_server(root: &std::path::Path) -> String {
+    let terms =
+        crate::say_terms(root).or_else(|| careerbrew_setup::redaction::terms_or_reason(root).ok());
+    let file = match terms {
+        Some(terms) => {
+            careerbrew_policy::outputs::redact(&root.join("day/web.json").to_string_lossy(), &terms)
+        }
+        None => "day/web.json".to_owned(),
+    };
+    format!("The saved web server does not fit your settings or cannot be read, so delete {file} and try again; open tabs must sign in again.")
+}
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
 
 /// The terms `say` redacts, or why there is none. Python's order of two terms
@@ -265,15 +299,15 @@ fn token_broken(vault: &Context, root: &std::path::Path) -> bool {
 
 /// The fix for a web file that does not read, for a start that leaves the web
 /// step out.
-pub(super) fn broken_web_file(vault: &Context, root: &std::path::Path) -> Option<&'static str> {
+pub(super) fn broken_web_file(vault: &Context, root: &std::path::Path) -> Option<String> {
     if token_broken(vault, root) {
-        return Some(BROKEN_TOKEN);
+        return Some(BROKEN_TOKEN.to_owned());
     }
     vault
         .store()
         .read_json(&root.join("day/web.json"), Canon::Null, false)
         .is_err()
-        .then_some(SAVED_SERVER)
+        .then(|| saved_server(root))
 }
 
 /// No server can be reused or started: say what to fix.
@@ -292,14 +326,14 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
         false,
     );
     if read.is_err() {
-        return refused(SAVED_SERVER);
+        return refused(&saved_server(&ctx.root));
     }
     if background_serve_command(ctx, port).is_none() {
         return refused(&program_gone().unwrap_or_else(|| NO_SERVER.into()));
     }
     // A server could start, so the saved state stops it. Nothing is written
     // yet.
-    refused(SAVED_SERVER)
+    refused(&saved_server(&ctx.root))
 }
 
 /// `Path.as_uri` for an absolute POSIX path: every byte but the unreserved

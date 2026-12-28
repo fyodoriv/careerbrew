@@ -297,7 +297,10 @@ fn external_failures_override_legacy_passes() {
         ("web-types", "npm run --silent typecheck"),
         ("rust-fmt", "cargo fmt --all --check"),
         ("rust-clippy", "cargo clippy --all-targets -- -D warnings"),
-        ("rust-test", "cargo test --all"),
+        (
+            "rust-test",
+            "cargo test --workspace --exclude careerbrew-cli",
+        ),
         ("rust-inventory", "cargo xtask migration inventory --check"),
     ] {
         let tools = Runners::new(&["pyproject.toml"]);
@@ -440,6 +443,34 @@ fn package_checks_run_by_exact_name_and_propagate_failure() {
 }
 
 #[test]
+fn grouped_cli_tests_always_run_in_separate_processes() {
+    let tools = Runners::new(&[]);
+    for group in [
+        "",
+        "new-user",
+        "workspace-rest",
+        "xtask-new-user",
+        "cli-nextest",
+    ] {
+        let trace = tools.compare("rust-test", group, "", false, true);
+        assert!(
+            trace.contains("cargo nextest run -p careerbrew-cli "),
+            "{group}: {trace}"
+        );
+        for line in trace.lines().filter(|line| line.starts_with("cargo test ")) {
+            assert!(
+                line.contains("--exclude careerbrew-cli")
+                    || line.starts_with("cargo test --doc ")
+                    || line.starts_with("cargo test -p careerbrew-xtask "),
+                "{group} may run grouped CLI suites in a shared process: {line}"
+            );
+        }
+    }
+    let trace = tools.compare("rust-test", "", "cargo nextest --version", false, false);
+    assert_eq!(trace, "cargo nextest --version\n");
+}
+
+#[test]
 fn staged_inventory_and_rust_groups_run_again() {
     let tools = Runners::new(&[]);
     tools.compare("rust-inventory", "", "", false, true);
@@ -455,7 +486,7 @@ fn staged_inventory_and_rust_groups_run_again() {
     ] {
         let trace = tools.compare("rust-test", group, "", false, true);
         assert!(trace.contains("cargo test"));
-        assert_eq!(trace.contains("cargo nextest"), group == "xtask-nextest");
+        assert_eq!(trace.contains("cargo nextest run"), group != "xtask");
         let first = trace.lines().next().unwrap();
         assert_eq!(
             tools.compare("rust-test", group, first, false, false),
