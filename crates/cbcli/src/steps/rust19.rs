@@ -72,6 +72,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Python guards only the personal-only groups: `research` runs on a work
     // machine too.
     if corporate(ctx)? && name != "research.stale" {
+        if name == "interview" {
+            // A role refusal never displays the guide or its sources.
+            args.accept(&["show", "no_sources"]);
+        }
         return role_error(ctx, name);
     }
     // Read before any write: a refusal here leaves the home as it was.

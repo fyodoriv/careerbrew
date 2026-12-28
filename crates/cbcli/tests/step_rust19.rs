@@ -351,7 +351,7 @@ fn corporate_interview_flags_keep_the_personal_machine_refusal() {
     };
     let plain = run(&[]);
     assert_eq!(plain.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&plain.stderr).contains("personal machine"));
+    assert!(String::from_utf8_lossy(&plain.stdout).contains("personal machine"));
     for flags in [
         &["--show"][..],
         &["--no-sources"],

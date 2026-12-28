@@ -9,6 +9,11 @@ The shell check reports `ok: true` and `status: warn` because the work day can p
 Only Python practice exercises need the interpreter.
 The seeded day test checks the raw response. Replay maps the exact advisory back to the recorded row for the text, JSON and saved day file comparisons.
 
+### Corporate interview refusal (#1846)
+
+On a corporate machine, `interview` returns exit 2 and directs the user to a personal machine.
+The same refusal applies with `--show`, `--no-sources` or both. No guide or sources are loaded.
+
 ### Removal checks
 
 The removal covers the application package, its type marker and the root Python manifests.
