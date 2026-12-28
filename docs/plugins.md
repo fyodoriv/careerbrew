@@ -157,7 +157,10 @@ holds the event name, the allowlisted properties, the random install ID and
 - The file has mode 0600. Missing folders get mode 0700.
 - careerbrew opens each parent folder without following links. It refuses a
   link, a file with a second hard link, another owner's file and a file that
-  does not start as a careerbrew telemetry file.
+  holds anything but does not start as a careerbrew telemetry file. An empty
+  file is replaced.
+- A new file is written under a hidden temporary name and then renamed. A
+  killed process can leave that hidden file behind; delete it.
 - It refuses a cloud-synced folder and the careerbrew data folder.
 - One writer appends at a time, under a lock on the parent folder.
 - At 4 MiB the file is renamed to `<name>.1`. An existing `<name>.1` is never

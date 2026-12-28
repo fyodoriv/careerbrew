@@ -3,14 +3,16 @@
 //!
 //! The writer opens each parent folder by descriptor without following a
 //! link, holds a lock on the folder, creates the file with mode 0600, never
-//! renames over an existing file, and leaves no partial line.
+//! renames over an existing file, and leaves no partial line. A new file is
+//! written under a temporary name first, so it appears with whole lines only.
 
 use rustix::fs::{
-    flock, mkdirat, open, openat, renameat_with, FlockOperation, Mode, OFlags, RenameFlags,
+    flock, mkdirat, open, openat, renameat_with, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
+    RenameFlags,
 };
 use rustix::io::Errno;
 use serde_json::Value;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::{FileExt, MetadataExt, PermissionsExt};
@@ -19,8 +21,8 @@ use std::path::{Component, Path};
 /// The size at which the file moves to `<name>.1` before the next batch.
 pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
-/// How every record starts. An existing file that starts otherwise is not ours,
-/// so it is never cut, moved or appended to.
+/// How every record starts. A file that holds anything and does not start with
+/// all of it is not ours, so it is never cut, moved or appended to.
 const MARK: &[u8] = b"{\"careerbrew\":1,";
 
 const LINKED: &str = "a parent folder of the telemetry file is a link or is not a folder";
@@ -64,31 +66,75 @@ fn append_through(
 ) -> Result<(), &'static str> {
     let (folder, name) = open_folder(path)?;
     flock(&folder, FlockOperation::NonBlockingLockExclusive).map_err(|_| BUSY)?;
-    let mut file = open_file(&folder, name)?;
-    let mut length = drop_partial_line(&file)?;
-    if length > 0 && length.saturating_add(body.len() as u64) > max {
-        let mut rotated = name.to_os_string();
-        rotated.push(".1");
-        renameat_with(&folder, name, &folder, &rotated, RenameFlags::NOREPLACE).map_err(
-            |error| {
-                if error == Errno::EXIST {
-                    ROTATED
-                } else {
-                    FAILED
+    match open_file(&folder, name)? {
+        None => create(&folder, name, body, write)?,
+        Some(mut file) => {
+            let length = drop_partial_line(&file)?;
+            if length == 0 {
+                // It holds nothing, and a new file replaces it.
+                unlinkat(&folder, name, AtFlags::empty()).map_err(|_| FAILED)?;
+                create(&folder, name, body, write)?;
+            } else if length.saturating_add(body.len() as u64) > max {
+                let mut rotated = name.to_os_string();
+                rotated.push(".1");
+                rename_new(&folder, name, &rotated).map_err(|error| {
+                    if error == Errno::EXIST {
+                        ROTATED
+                    } else {
+                        FAILED
+                    }
+                })?;
+                create(&folder, name, body, write)?;
+            } else {
+                let written = write(&mut file, body).and_then(|()| file.sync_all());
+                if written.is_err() {
+                    // A crash before this cut is repaired by the next append.
+                    let _ = file.set_len(length).and_then(|()| file.sync_all());
+                    return Err(FAILED);
                 }
-            },
-        )?;
-        file = open_file(&folder, name)?;
-        length = drop_partial_line(&file)?;
-    }
-    let written = write(&mut file, body).and_then(|()| file.sync_all());
-    if written.is_err() {
-        // A crash before this cut is repaired by the next append.
-        let _ = file.set_len(length).and_then(|()| file.sync_all());
-        return Err(FAILED);
+            }
+        }
     }
     // The new name is durable only after its folder is.
     std::fs::File::from(folder).sync_all().map_err(|_| FAILED)
+}
+
+/// Renames without ever replacing what is at `to`.
+fn rename_new(folder: &OwnedFd, from: &OsStr, to: &OsStr) -> rustix::io::Result<()> {
+    renameat_with(folder, from, folder, to, RenameFlags::NOREPLACE)
+}
+
+/// Writes a new file under a name of its own and then renames it to `name`. A
+/// killed process leaves that hidden file behind, never a short `name`.
+fn create(
+    folder: &OwnedFd,
+    name: &OsStr,
+    body: &[u8],
+    write: impl FnOnce(&mut std::fs::File, &[u8]) -> io::Result<()>,
+) -> Result<(), &'static str> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| FAILED)?
+        .as_nanos();
+    let mut temporary = OsString::from(".");
+    temporary.push(name);
+    temporary.push(format!(".{}.{stamp}.new", std::process::id()));
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
+    let mut file: std::fs::File = openat(folder, &temporary, flags, Mode::RUSR | Mode::WUSR)
+        .map_err(|_| FAILED)?
+        .into();
+    let done = file
+        // The process mask may have taken bits from the mode asked for.
+        .set_permissions(std::fs::Permissions::from_mode(0o600))
+        .and_then(|()| write(&mut file, body))
+        .and_then(|()| file.sync_all())
+        .is_ok()
+        && rename_new(folder, &temporary, name).is_ok();
+    if done {
+        return Ok(());
+    }
+    let _ = unlinkat(folder, &temporary, AtFlags::empty());
+    Err(FAILED)
 }
 
 /// Walks from `/` one folder at a time; a missing folder is made with mode 0700.
@@ -123,31 +169,28 @@ fn open_folder(path: &Path) -> Result<(OwnedFd, &OsStr), &'static str> {
     Ok((folder, name))
 }
 
-fn open_file(folder: &OwnedFd, name: &OsStr) -> Result<std::fs::File, &'static str> {
-    let flags = OFlags::RDWR
-        | OFlags::APPEND
-        | OFlags::CREATE
-        | OFlags::NOFOLLOW
-        | OFlags::NONBLOCK
-        | OFlags::CLOEXEC;
-    let file: std::fs::File = openat(folder, name, flags, Mode::RUSR | Mode::WUSR)
-        .map_err(|error| match error {
-            Errno::LOOP | Errno::ISDIR => UNSAFE,
-            _ => FAILED,
-        })?
-        .into();
+/// The file at `name`, if there is one and it is ours.
+fn open_file(folder: &OwnedFd, name: &OsStr) -> Result<Option<std::fs::File>, &'static str> {
+    let flags =
+        OFlags::RDWR | OFlags::APPEND | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let file: std::fs::File = match openat(folder, name, flags, Mode::empty()) {
+        Ok(file) => file.into(),
+        Err(Errno::NOENT) => return Ok(None),
+        Err(Errno::LOOP | Errno::ISDIR) => return Err(UNSAFE),
+        Err(_) => return Err(FAILED),
+    };
     let meta = file.metadata().map_err(|_| FAILED)?;
     if !meta.is_file() || meta.nlink() != 1 || meta.uid() != rustix::process::getuid().as_raw() {
         return Err(UNSAFE);
     }
     let mut start = vec![0; (meta.len() as usize).min(MARK.len())];
     file.read_exact_at(&mut start, 0).map_err(|_| FAILED)?;
-    if !MARK.starts_with(&start) {
+    if !start.is_empty() && start != MARK {
         return Err(NOT_OURS);
     }
     file.set_permissions(std::fs::Permissions::from_mode(0o600))
         .map_err(|_| FAILED)?;
-    Ok(file)
+    Ok(Some(file))
 }
 
 /// Cuts the file back to its last newline and returns the new length.

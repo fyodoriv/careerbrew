@@ -10,6 +10,10 @@ fn folder() -> (tempfile::TempDir, PathBuf) {
     (dir, root)
 }
 
+fn line(time: u64) -> String {
+    format!("{{\"careerbrew\":1,\"event\":\"cli.run\",\"time\":{time}}}\n")
+}
+
 fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
 }
@@ -55,11 +59,20 @@ fn a_link_anywhere_on_the_way_writes_nothing() {
 fn another_file_is_left_as_it_is() {
     let (_dir, root) = folder();
     let path = root.join("notes.jsonl");
-    for text in ["{\"kept\": true}\nno newline", "x"] {
+    // The last three are shorter than our mark, or one byte short of it.
+    let cut = &LINE[..MARK.len() - 1];
+    for text in ["{\"kept\": true}\nno newline", "x", "{", "{\"", cut] {
         std::fs::write(&path, text).unwrap();
-        assert_eq!(append(&path, LINE, MAX_BYTES), Err(NOT_OURS));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+        assert_eq!(append(&path, LINE, MAX_BYTES), Err(NOT_OURS), "{text}");
         assert_eq!(read(&path), text);
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o640, "{text}");
     }
+    // An empty file holds nothing to lose.
+    std::fs::write(&path, "").unwrap();
+    append(&path, LINE, MAX_BYTES).unwrap();
+    assert_eq!(read(&path), LINE);
 }
 
 #[test]
@@ -67,23 +80,23 @@ fn rotation_keeps_every_file() {
     let (_dir, root) = folder();
     let path = root.join("counts.jsonl");
     let rotated = root.join("counts.jsonl.1");
-    let max = LINE.len() as u64;
-    append(&path, LINE, max).unwrap();
-    append(&path, LINE, max).unwrap();
-    assert_eq!(read(&path), LINE);
-    assert_eq!(read(&rotated), LINE);
+    let [first, second, third] = [1, 2, 3].map(line);
+    let max = first.len() as u64;
+    append(&path, &first, max).unwrap();
+    append(&path, &second, max).unwrap();
+    assert_eq!(read(&path), second);
+    assert_eq!(read(&rotated), first);
 
     // A rotation target that exists stops the write and changes nothing.
-    std::fs::write(&rotated, "kept\n").unwrap();
-    assert_eq!(append(&path, LINE, max), Err(ROTATED));
-    assert_eq!(read(&path), LINE);
-    assert_eq!(read(&rotated), "kept\n");
+    assert_eq!(append(&path, &third, max), Err(ROTATED));
+    assert_eq!(read(&path), second);
+    assert_eq!(read(&rotated), first);
 
     // A link as the target is a target that exists, wherever it points.
     std::fs::remove_file(&rotated).unwrap();
     std::os::unix::fs::symlink(root.join("nowhere"), &rotated).unwrap();
-    assert_eq!(append(&path, LINE, max), Err(ROTATED));
-    assert_eq!(read(&path), LINE);
+    assert_eq!(append(&path, &third, max), Err(ROTATED));
+    assert_eq!(read(&path), second);
     assert!(!root.join("nowhere").exists());
 }
 
@@ -91,13 +104,20 @@ fn rotation_keeps_every_file() {
 fn a_short_write_at_every_byte_leaves_whole_lines() {
     let (_dir, root) = folder();
     let path = root.join("counts.jsonl");
-    for cut in 0..LINE.len() {
-        std::fs::write(&path, LINE).unwrap();
-        let short = append_through(&path, LINE.as_bytes(), MAX_BYTES, |file, bytes| {
+    let short = |cut: usize| {
+        append_through(&path, LINE.as_bytes(), MAX_BYTES, move |file, bytes| {
             file.write_all(&bytes[..cut])?;
             Err(io::ErrorKind::WriteZero.into())
-        });
-        assert_eq!(short, Err(FAILED), "{cut}");
+        })
+    };
+    for cut in 0..LINE.len() {
+        // The first write of a file leaves nothing at all.
+        assert_eq!(short(cut), Err(FAILED), "{cut}");
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0, "{cut}");
+    }
+    std::fs::write(&path, LINE).unwrap();
+    for cut in 0..LINE.len() {
+        assert_eq!(short(cut), Err(FAILED), "{cut}");
         assert_eq!(read(&path), LINE, "{cut}");
     }
 }
@@ -107,13 +127,31 @@ fn a_short_write_at_every_byte_leaves_whole_lines() {
 fn an_interruption_at_every_byte_is_repaired_by_the_next_append() {
     let (_dir, root) = folder();
     let path = root.join("counts.jsonl");
-    for whole in [0, 1] {
-        for cut in 0..LINE.len() {
-            let before = LINE.repeat(whole);
-            std::fs::write(&path, format!("{before}{}", &LINE[..cut])).unwrap();
-            append(&path, LINE, MAX_BYTES).unwrap();
-            assert_eq!(read(&path), format!("{before}{LINE}"), "{whole} {cut}");
-        }
+    for cut in 0..LINE.len() {
+        std::fs::write(&path, format!("{LINE}{}", &LINE[..cut])).unwrap();
+        append(&path, LINE, MAX_BYTES).unwrap();
+        assert_eq!(read(&path), LINE.repeat(2), "{cut}");
+    }
+}
+
+/// A process killed in the first write of a file leaves no file at its name,
+/// so no short file ever has to be taken for ours.
+#[test]
+fn an_interrupted_first_write_leaves_the_name_free() {
+    for cut in 0..LINE.len() {
+        let (_dir, root) = folder();
+        let path = root.join("counts.jsonl");
+        // A panic unwinds past every cleanup in `append_through`.
+        let killed = std::panic::catch_unwind(|| {
+            append_through(&path, LINE.as_bytes(), MAX_BYTES, |file, bytes| {
+                file.write_all(&bytes[..cut]).unwrap();
+                panic!("killed");
+            })
+        });
+        assert!(killed.is_err());
+        assert!(!path.exists(), "{cut}");
+        append(&path, LINE, MAX_BYTES).unwrap();
+        assert_eq!(read(&path), LINE, "{cut}");
     }
 }
 

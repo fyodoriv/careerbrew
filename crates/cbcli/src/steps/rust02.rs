@@ -530,8 +530,11 @@ fn file_refusal(
 }
 
 fn local_path(home: &std::path::Path, path: &str) -> std::path::PathBuf {
-    path.strip_prefix("~/")
-        .map_or_else(|| path.into(), |rest| home.join(rest))
+    // `~//tmp/x` is under the home folder too: joining `/tmp/x` would leave it.
+    path.strip_prefix("~/").map_or_else(
+        || path.into(),
+        |rest| home.join(rest.trim_start_matches('/')),
+    )
 }
 
 /// Read complete lines up to the send's initial end, dropping old backlog.

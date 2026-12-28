@@ -521,6 +521,18 @@ fn a_file_sink_writes_after_a_yes_and_posts_nothing() {
     assert_eq!(sent.posts(), 0);
 }
 
+/// Repeated separators after `~/` must not turn the path into an absolute one.
+#[test]
+fn a_file_sink_under_the_home_folder_stays_there() {
+    let mut sent = Sent::new(&file_sink("~//company/counts.jsonl", "managed"));
+    sent.events = "off";
+    sent.send();
+    sent.queue(1);
+    let out = sent.send();
+    assert!(out.contains("sent 1 event(s)"), "{out}");
+    assert!(sent.home.base.join("company/counts.jsonl").is_file());
+}
+
 /// A refused write keeps the cursor, so the events leave on a later send.
 #[test]
 fn a_file_sink_behind_a_link_keeps_the_events_queued() {
