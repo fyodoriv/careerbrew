@@ -17298,6 +17298,7 @@ The row takes it as `url` when `url`, `webLink` and `link` are absent; Python ga
 
 - `work review-ask waiting` lists the waiting reviews; no Python answer exists. It is an argument value, so the action catalog does not change.
 - The settings `review_teams`, `review_scope`, `review_all_prs` and `live_review_queue` are new. The settings lists name one only after `config set` stored it.
+- `review_skip_unless_asked` is new and listed the same way. A draft that names the user is listed, and an empty `review_scope` prints a `scope not set` line.
 
 ## Intentional practice differences from Python
 
