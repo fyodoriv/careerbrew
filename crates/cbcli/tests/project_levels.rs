@@ -179,8 +179,10 @@ fn outside_its_window_no_session_opens_and_the_brief_names_the_next_one() {
         "{plan}"
     );
 
+    // A day's session stays open, so each later day brings its own id.
     home.ok("2026-11-03T09:00:00+00:00", &open);
-    home.ok("2026-11-05T09:00:00+00:00", &open);
+    let next_id = |id| ["work", "session", "open", "alpha", "--id", id];
+    home.ok("2026-11-05T09:00:00+00:00", &next_id("s-alpha-thu"));
 
     // The day after the meeting, with no next one in the calendar.
     let (code, out, err) = home.run_with("2026-11-06T09:00:00+00:00", &[], &open);
@@ -190,7 +192,7 @@ fn outside_its_window_no_session_opens_and_the_brief_names_the_next_one() {
 
     let said = set(&home, "alpha", &["--window-before", "none"]);
     assert!(said.contains("no meeting window"), "{said}");
-    home.ok("2026-11-06T09:00:00+00:00", &open);
+    home.ok("2026-11-06T09:00:00+00:00", &next_id("s-alpha-fri"));
 }
 
 #[test]
