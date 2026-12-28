@@ -290,7 +290,7 @@ pub fn sweep(
             continue;
         };
         if why == NOT_CHECKED {
-            swept.unchecked.push(id);
+            swept.unchecked.push(id.clone());
         }
         if state != "closed" {
             continue;

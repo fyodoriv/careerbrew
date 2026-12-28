@@ -496,7 +496,7 @@ fn count_items(kept: &[Value], items: &[Value]) -> ([usize; 3], Value) {
 }
 
 fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> Option<Outcome> {
-    let by_clock = !matches!(by, EndBy::Owner(_));
+    let by_clock = !matches!(by, EndBy::Owner(..));
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = crate::steps::rust28c::report_wall(root)?;
