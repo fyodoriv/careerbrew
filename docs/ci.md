@@ -733,6 +733,17 @@ If the limit stops a healthy test, raise it for that test only.
 After 3 such changes, use a job limit of 45 minutes in place of this.
 Cargo does not read this file, so the doctests and the macOS runs have no test limit.
 
+Five integration cases exercise real process deadlines with shorter waits (#2966).
+The test executable runs the native dispatcher in an isolated child and passes a Rust function that checks the original budget before shortening it.
+The review cycle uses the step's one-minute budget. Question verification and command sync each use 120 seconds.
+The installed CLI has no argument or environment variable for this test policy.
+
+The six saved inputs in `broken_inputs` each have a separate Linux test and home so nextest can run them in parallel (#2966).
+Each still checks all its recorded damage cases.
+The policy readiness tests use a temporary Git index with two tracked fixtures.
+One contains the plugin terms and one contains the common word the scan must accept.
+The tests check that the scanner read both files.
+
 ### macOS native timing (#450)
 
 - **Hypothesis** — Skipping the release CLI build in the macOS `native-2` setup saves at least 120 seconds at the median while running the same workspace tests.

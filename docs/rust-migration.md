@@ -4,6 +4,10 @@ The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.
 
+The native card review queue indexes explanations once per call (#2966).
+For equal matches it keeps the first private match, then the last explicit public match, then the first matching public question.
+Cards with the same due time still enter each topic in ID order.
+
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 If `careerbrew day end` claims the day first, the clock pass accepts that end without writing a second report or event (#2661).

@@ -916,7 +916,8 @@ fn run_agentbrew(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| UNAVAILABLE)?;
-    match child.wait_timeout(std::time::Duration::from_secs(120)) {
+    let limit = careerbrew_workday::wait_limit(std::time::Duration::from_secs(120));
+    match child.wait_timeout(limit) {
         Ok(Some(status)) if status.success() => Ok(()),
         Ok(Some(_)) => Err("common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh"),
         _ => {

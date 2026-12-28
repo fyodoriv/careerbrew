@@ -387,7 +387,8 @@ pub(super) fn cycle(ctx: &Ctx, reviews: &Reviews, step: &Value, seconds: f64) ->
 
 fn run_cycle(ctx: &Ctx, reviews: &Reviews, step: &Value, seconds: f64) -> Option<()> {
     use careerbrew_workday::questions;
-    let deadline = Instant::now() + Duration::from_secs_f64(seconds.max(0.0));
+    let budget = Duration::from_secs_f64(seconds.max(0.0));
+    let deadline = Instant::now() + careerbrew_workday::wait_limit(budget);
     let root = ctx.root.as_path();
     let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
     let name = text(step, "step");

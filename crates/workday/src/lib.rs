@@ -15,6 +15,30 @@ use careerbrew_projects::{ProjectError, Result};
 use chrono::{DateTime, FixedOffset, SecondsFormat};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+thread_local! {
+    static WAIT_LIMIT: std::cell::Cell<fn(Duration) -> Duration> =
+        const { std::cell::Cell::new(std::convert::identity) };
+}
+
+/// Scope a wait policy to a single synchronous invocation. Only the Rust
+/// caller can supply it. Nested calls and unwinding restore the prior policy.
+pub fn with_wait_limit<T>(limit: fn(Duration) -> Duration, run: impl FnOnce() -> T) -> T {
+    struct Restore(fn(Duration) -> Duration);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            WAIT_LIMIT.set(self.0);
+        }
+    }
+    let _restore = Restore(WAIT_LIMIT.replace(limit));
+    run()
+}
+
+/// No policy may extend a command's configured budget.
+pub fn wait_limit(budget: Duration) -> Duration {
+    WAIT_LIMIT.get()(budget).min(budget)
+}
 
 pub fn context() -> Result<careerbrew_vault::transfer::Context> {
     Ok(careerbrew_vault::transfer::Context::from_env()?)

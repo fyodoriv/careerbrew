@@ -503,7 +503,7 @@ pub fn run_verify(command: &str) -> Result<(bool, String)> {
         }
     };
     let timed_out = child
-        .wait_timeout(StdDuration::from_secs(VERIFY_SECONDS))?
+        .wait_timeout(crate::wait_limit(StdDuration::from_secs(VERIFY_SECONDS)))?
         .is_none();
     if timed_out {
         child.kill()?;
