@@ -873,12 +873,25 @@ pub fn follow_up(
     // With `live_review_queue` on, review asks wait until the list is read.
     let queue = crate::setting_bool(root, "live_review_queue", false)?;
     let mut asks = Vec::<Ask>::new();
+    let mut pointed = BTreeSet::new();
     for (event_id, verdict) in verdicts {
         let Some(row) = by_id.get(event_id) else {
             continue;
         };
         if followed.contains(event_id) {
             continue;
+        }
+        // A user-configured source alone is not a manual request.
+        if verdict == "answer"
+            && (row["source"] == "manual"
+                || row["tags"]
+                    .as_array()
+                    .is_some_and(|tags| tags.iter().any(|tag| tag == "operator-pointed")))
+        {
+            let key = feed::thread_key(row, &entries);
+            if !key.trim().is_empty() {
+                pointed.insert(key);
+            }
         }
         let mut rec = json!({"id": event_id, "source": field(row, "source").cloned().unwrap_or(Value::Null), "class": class(verdict), "verdict": verdict, "actions": [], "project": Value::Null});
         let result = (|| -> Result<()> {
@@ -1012,12 +1025,30 @@ pub fn follow_up(
         })
         .collect::<BTreeMap<_, _>>();
     if !out.is_empty() {
+        let total = pointed.len();
+        if total > 0 {
+            for id in followed {
+                if let Some(row) = by_id.get(id) {
+                    if !truthy(field(row, "personal")) {
+                        pointed.remove(&feed::thread_key(row, &entries));
+                    }
+                }
+                if pointed.is_empty() {
+                    break;
+                }
+            }
+        }
         emit(
             root,
             "work.live.listen",
             vec![
                 ("status", Canon::Str("ok".into())),
                 ("events", Canon::Int(out.len().into())),
+                ("operator_pointed_asks", Canon::Int(total.into())),
+                (
+                    "already_tracked_asks",
+                    Canon::Int((total - pointed.len()).into()),
+                ),
                 (
                     "needs_you",
                     Canon::Int(

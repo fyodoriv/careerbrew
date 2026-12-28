@@ -13,6 +13,48 @@ const MAX_BYTES: u64 = 4 << 20;
 /// marks nothing.
 pub fn archived() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
+    for file in records() {
+        read(&file, &mut out);
+    }
+    out
+}
+
+/// The variables that hold the calling agent's session id, best first.
+const CALLER: [&str; 3] = [
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "ORCA_AGENT_SESSION_ID",
+];
+
+/// The ids of the calling session, the one to use first: the app's `local_`
+/// id when a record names this session, then the agent tool's own id.
+/// Empty unless exactly one valid id is known: a nested agent inherits the
+/// variables of its parent, and a wrong name is worse than none.
+pub fn calling() -> Vec<String> {
+    let valid = |id: &str| crate::sessions::check_id(id).is_ok_and(|checked| checked == id);
+    let env: BTreeSet<String> = CALLER
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .filter(|id| valid(id))
+        .collect();
+    let Some(cli) = env.first().filter(|_| env.len() == 1) else {
+        return Vec::new();
+    };
+    let apps: BTreeSet<String> = records()
+        .iter()
+        .filter_map(|file| parse(file))
+        .filter(|record| record["cliSessionId"].as_str() == Some(cli.as_str()))
+        .filter_map(|record| record["sessionId"].as_str().map(str::to_owned))
+        .filter(|id| valid(id))
+        .collect();
+    if apps.len() > 1 {
+        return Vec::new();
+    }
+    apps.into_iter().chain([cli.clone()]).collect()
+}
+
+fn records() -> Vec<PathBuf> {
+    let mut out = Vec::new();
     let Some(home) = std::env::var_os("HOME") else {
         return out;
     };
@@ -25,7 +67,7 @@ pub fn archived() -> BTreeSet<String> {
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| name.starts_with("local_") && name.ends_with(".json"));
                 if named {
-                    read(&file, &mut out);
+                    out.push(file);
                 }
             }
         }
@@ -41,15 +83,19 @@ fn entries(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn read(file: &Path, out: &mut BTreeSet<String>) {
+fn parse(file: &Path) -> Option<serde_json::Value> {
     let mut bytes = Vec::new();
     if std::fs::File::open(file)
         .and_then(|open| open.take(MAX_BYTES).read_to_end(&mut bytes))
         .is_err()
     {
-        return;
+        return None;
     }
-    let Ok(record) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn read(file: &Path, out: &mut BTreeSet<String>) {
+    let Some(record) = parse(file) else {
         return;
     };
     if record["isArchived"] != true {

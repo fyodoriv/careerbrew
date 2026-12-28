@@ -1493,6 +1493,57 @@ fn wave10_comparison_detects_a_planted_difference() {
     assert!(one.stdout.starts_with("mail: 0 message(s)"));
 }
 
+/// #809: an intentional difference from Python, which counted the configured
+/// accounts and printed an empty inbox when both reads failed.
+#[test]
+fn a_mail_scan_says_how_many_accounts_it_read() {
+    strict(NOW);
+    const ACCOUNTS: &str = "accounts:\n- {name: one, kind: graph, token: 'env:SYNTHETIC_ONE'}\n- {name: two, kind: graph, token: 'env:SYNTHETIC_TWO'}\n";
+    let mut home = hunt_home(
+        "mail-read-none",
+        &[(".plaintext", ""), ("mail.yaml", ACCOUNTS)],
+    );
+    let fixtures = tempfile::tempdir().unwrap();
+    let graph = fixtures.path().join("graph.microsoft.com");
+    std::fs::create_dir(&graph).unwrap();
+    std::fs::write(
+        graph.join("v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.path().to_str().unwrap(),
+    );
+    let scan = |home: &Home| observe_current(home, &["mail", "scan"], &Side::Native);
+
+    // No token is set: neither account is read.
+    let none = scan(&home);
+    assert_eq!(none.code, Some(0), "{none:?}");
+    assert!(
+        none.stdout
+            .starts_with("mail scan FAILED: no account was read"),
+        "{}",
+        none.stdout
+    );
+    assert!(
+        none.stdout.contains("from 0 of 2 account(s)"),
+        "{}",
+        none.stdout
+    );
+
+    with_env(&mut home, "SYNTHETIC_ONE", "synthetic-mail-value");
+    let one = scan(&home);
+    assert!(one.stdout.starts_with("mail: "), "{}", one.stdout);
+    assert!(
+        one.stdout.contains("from 1 of 2 account(s)"),
+        "{}",
+        one.stdout
+    );
+    assert!(one.stdout.contains("(partial scan)"), "{}", one.stdout);
+}
+
 // ---------- redaction: the lines Python prints through `say` ----------
 
 fn native(home: &Home, args: &[&str]) -> String {

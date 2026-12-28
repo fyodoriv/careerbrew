@@ -490,6 +490,20 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
 }
 
 /// Compares the whole flow with Python.
+/// #809: Rust says how many mail accounts were read, and names a scan that
+/// read none first. Python counted the configured accounts.
+fn mail_counts(want: Value) -> Value {
+    match want {
+        Value::String(text) => Value::String(common::mail_summary(&text)),
+        Value::Array(rows) => rows.into_iter().map(mail_counts).collect(),
+        Value::Object(map) => map
+            .into_iter()
+            .map(|(key, value)| (key, mail_counts(value)))
+            .collect(),
+        other => other,
+    }
+}
+
 fn same(flow: Flow) {
     let inputs = json!([
         flow.files,
@@ -513,6 +527,7 @@ fn same(flow: Flow) {
     } else {
         want
     };
+    let want = mail_counts(want);
     let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
     assert_eq!(got, want, "{}", flow.name);
 }

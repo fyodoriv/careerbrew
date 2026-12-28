@@ -515,3 +515,40 @@ fn a_clock_reversal_keeps_the_latest_time_seen() {
     }
     assert_eq!(state(&h)["checked_at"], "2026-11-05T12:02:00+00:00");
 }
+
+#[test]
+fn listen_counts_only_new_manual_thread_asks_and_keeps_text_out() {
+    let h = source();
+    std::env::remove_var("CAREERBREW_EVENTS");
+    let ask = |id: &str, thread: &str, tags: Value| {
+        json!({
+            "id": id, "thread":thread, "tags":tags, "kind":"mention", "to_me":true,
+            "actor":"other", "title":"synthetic-hidden", "at":"2026-11-05T10:00:00Z"
+        })
+    };
+    let first = ask("initial", "hidden-thread", json!([]));
+    write(&h.inbox, &json!([first]).to_string(), NOW);
+    cycle(&h);
+    let marked = json!(["operator-pointed"]);
+    let next = json!([
+        ask("manual", "hidden-thread", marked.clone()),
+        ask("automatic", "another", json!([])),
+        ask("no-thread", "", marked)
+    ])
+    .to_string();
+    write(&h.inbox, &next, NOW);
+    cycle(&h);
+    write(&h.inbox, &next, NOW);
+    cycle(&h);
+    let log = fs::read_to_string(h.root.join("logs/events.jsonl")).unwrap();
+    assert!(!log.contains("hidden"));
+    let rows: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["event"] == "work.live.listen")
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["operator_pointed_asks"], 0);
+    assert_eq!(rows[1]["operator_pointed_asks"], 1);
+    assert_eq!(rows[1]["already_tracked_asks"], 1);
+}
