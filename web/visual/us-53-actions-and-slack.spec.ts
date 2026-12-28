@@ -18,7 +18,7 @@ test("US-53: a terminal-only action says why", async ({ page }) => {
   await page.getByLabel("Filter actions").fill("secret.set");
   await page.getByRole("button", { name: "Secret set", exact: true }).click();
   await expect(page.getByText(/Terminal only/)).toBeVisible();
-  await shot(region(page, "secret.set"), "terminal-only");
+  await shot(region(page, "Secret set"), "terminal-only");
 });
 
 test("US-53: profile update form", async ({ page }) => {
@@ -41,7 +41,7 @@ test("US-53: a list field with one input per item", async ({ page }) => {
   await form.getByRole("button", { name: "Add option" }).click();
   await form.getByLabel("option 1", { exact: true }).fill("Ship today");
   await form.getByLabel("option 2", { exact: true }).fill("Wait, then review");
-  await shot(region(page, "day.question.add"), "question-options-form");
+  await shot(region(page, "Day question add"), "question-options-form");
 });
 
 test("US-53: the PM update with Send to Slack", async ({ page }) => {

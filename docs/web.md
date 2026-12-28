@@ -396,7 +396,7 @@ The server then adds `<field>_label` next to each id in a JSON answer.
 `crates/web/src/labels.rs` is the one place that turns an id into words.
 Web code shows `x_label ?? x` and never maps an id itself.
 The id stays in links, keys, and text in `code` that a person types.
-`/api/goals` takes no labels, because its form posts the answer back.
+The Goals form posts its lists back, so the web code drops the `_label` fields before it sends them.
 `web/e2e/labels.spec.ts` opens every view and fails when an id shows as text.
 
 ## Bad input

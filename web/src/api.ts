@@ -366,6 +366,9 @@ export interface ProfessionSwitch {
   me: Record<string, string | number>; countries: [string, string][]; places: string[]; levels: string[];
 }
 
+// The goals form posts the lists it read, so the labels the server added stay out of what it sends.
+const dropLabels = (key: string, value: unknown) => (key.endsWith("_label") ? undefined : value);
+
 export const api = {
   overview: () => call<Overview>("/api/overview"),
   changes: () => call<{ version: string }>("/api/changes"),
@@ -436,7 +439,7 @@ export const api = {
   improvements: view<{ improvements: Improvement[] }>("/api/teach/improvements"),
   goals: view<Goals>("/api/goals"),
   growth: view<GrowthReport>("/api/growth"),
-  saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"] }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body) }),
+  saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"] }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body, dropLabels) }),
   chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string> }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
   unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string> }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
   flagExplanation: (id: string, note: string) => call<{ flag: { note: string; at: string } }>(`/api/explanations/${encodeURIComponent(id)}/flag`, { method: "POST", body: JSON.stringify({ note }) }),

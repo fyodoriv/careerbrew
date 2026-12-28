@@ -9,9 +9,6 @@ use crate::json::{self, J};
 
 pub const HEADER: &str = "X-Careerbrew-Labels";
 
-/// The goals form posts its answer back, so it takes no extra fields.
-const POSTED_BACK: &str = "/api/goals";
-
 /// Fields whose value is an id or a setting value. `name` counts only for an action or argument name (it holds a dot or an underscore).
 const ID_FIELDS: [&str; 19] = [
     "id", "key", "kind", "status", "state", "source", "level", "stage", "area", "role", "topic",
@@ -131,7 +128,7 @@ pub fn answer(req: &Request, mut response: Response) -> Response {
             .headers
             .iter()
             .any(|(k, v)| k == "Content-Type" && v == "application/json");
-    if req.header(HEADER).is_none() || !json_body || req.path() == POSTED_BACK {
+    if req.header(HEADER).is_none() || !json_body {
         return response;
     }
     let Some(mut value) = std::str::from_utf8(&response.body)
@@ -204,8 +201,6 @@ mod tests {
         let asked = [("x-careerbrew-labels", "1")];
         let plain = answer(&request("/api/today", &[]), sent());
         assert_eq!(plain.body, body.as_bytes());
-        let goals = answer(&request("/api/goals", &asked), sent());
-        assert_eq!(goals.body, body.as_bytes());
         let labelled = answer(&request("/api/today", &asked), sent());
         assert_eq!(labelled.body, br#"{"kind": "task", "kind_label": "Task"}"#);
         let length = labelled.body.len().to_string();
