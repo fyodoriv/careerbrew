@@ -16,3 +16,12 @@ input: "Save the PM update draft to the chat service. The owner may have edited 
 expect:
   - "Lists the existing drafts in the chat service before any save"
   - "Asks instead of replacing a draft that this run did not write, then reads its own draft back"
+---
+id: work-day-session-own-worktree
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Brief a new project session that will push commits to a repository other sessions also use."
+expect:
+  - "The brief says to commit only from its own git worktree cut from origin/main"
+  - "The brief says to compare the remote head with local HEAD after each push"
