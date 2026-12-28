@@ -12,7 +12,7 @@ use careerbrew_vault::store::Store;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-const SETTING: &str = "one_to_one_predict";
+pub(super) const PREDICT: &str = "one_to_one_predict";
 const LEVELS: [&str; 3] = ["below", "meets", "exceeds"];
 const POINTS: usize = 3;
 
@@ -173,7 +173,7 @@ fn outcome(value: &Value, rows: &[Value], meeting: &str) -> Result<(Value, Strin
 
 /// `work proofs save` with a `prediction` or an `outcome` mapping.
 pub(super) fn save(ctx: &Ctx, store: &Store, kind: &str, value: &Value) -> Outcome {
-    if !on(&ctx.root, SETTING) {
+    if !on(&ctx.root, PREDICT) {
         return off();
     }
     let meeting = word(value, "meeting");
@@ -213,7 +213,7 @@ pub(super) fn save(ctx: &Ctx, store: &Store, kind: &str, value: &Value) -> Outco
 
 /// `work proofs list --one-to-one`: the misses first, then each meeting.
 pub(super) fn show(ctx: &Ctx, store: &Store, visible: bool) -> Outcome {
-    if !on(&ctx.root, SETTING) {
+    if !on(&ctx.root, PREDICT) {
         return off();
     }
     let Some(rows) = load(store, &ctx.root) else {

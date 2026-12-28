@@ -68,11 +68,15 @@ Tomorrow
 ";
 
 fn home(on: bool) -> tempfile::TempDir {
+    home_with(&format!("one_to_one_week_page: {on}\n"))
+}
+
+fn home_with(extra: &str) -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     put(temp.path(), ".plaintext", "");
     // Without this mark the program drops `CAREERBREW_NOW` (#1577).
     std::fs::write(temp.path().join(".data.careerbrew-test-owner"), "").unwrap();
-    let settings = format!("timezone: Etc/UTC\nrun_pages: false\none_to_one_week_page: {on}\n");
+    let settings = format!("timezone: Etc/UTC\nrun_pages: false\n{extra}");
     put(temp.path(), "settings.yaml", &settings);
     let file = temp.path().join("proofs.json");
     std::fs::write(&file, PROOFS).unwrap();
@@ -92,7 +96,7 @@ fn sync(home: &Path) -> String {
 
 #[test]
 fn the_step_is_off_by_default() {
-    let home = home(false);
+    let home = home_with("");
     put(home.path(), "day/pm-2026-11-20.md", DRAFT);
     let (code, said) = run(home.path(), &["work", "proofs", "list", "--week-page"]);
     assert_eq!(code, Some(2), "{said}");
@@ -171,4 +175,43 @@ fn a_draft_that_claims_more_than_the_record_is_corrected() {
     );
     let said = sync(home.path());
     assert!(said.contains("nothing to correct"), "{said}");
+}
+
+#[test]
+fn a_checklist_line_of_a_person_stays() {
+    let home = home(true);
+    let own = "- [ ] Ask about https://example.com/pull/2\n\
+               - [x] Told Sam about https://example.com/pull/1\n";
+    put(home.path(), "day/pm-sent-2026-11-19.md", SENT);
+    put(
+        home.path(),
+        PAGE,
+        &format!("# One-to-one, week of 2026-11-16\n\n## How I led\n\n## Done\n{own}"),
+    );
+    let said = sync(home.path());
+    assert!(said.contains("3 added, 0 changed"), "{said}");
+    let page = read(home.path(), PAGE);
+    assert!(page.contains(own), "{page}");
+}
+
+#[test]
+fn a_line_that_names_two_pieces_of_work_is_left_and_reported() {
+    let home = home(true);
+    let draft = "Today\n\
+        - Shipped the importer, still reviewing search https://example.com/pull/2\n\
+        - Shipped the importer https://example.com/pull/1, search https://example.com/pull/2\n\
+        - search: Shipped the change and the notes https://example.com/pull/2\n\
+        - search: Shipped the synthetic search change (https://example.com/pull/2).\n";
+    put(home.path(), "day/pm-sent-2026-11-19.md", SENT);
+    put(home.path(), "day/pm-2026-11-20.md", draft);
+    let said = sync(home.path());
+    assert!(said.contains("corrected lines 5 "), "{said}");
+    assert!(said.contains("check lines 2, 3, 4 by hand"), "{said}");
+    assert_eq!(
+        read(home.path(), "day/pm-2026-11-20.md"),
+        draft.replace(
+            "- search: Shipped the synthetic",
+            "- In draft: search: worked on the synthetic"
+        )
+    );
 }

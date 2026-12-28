@@ -35,9 +35,13 @@ fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
 }
 
 fn home(on: bool) -> tempfile::TempDir {
+    home_with(&format!("one_to_one_predict: {on}\n"))
+}
+
+fn home_with(extra: &str) -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     put(temp.path(), ".plaintext", "");
-    let settings = format!("timezone: Etc/UTC\nrun_pages: false\none_to_one_predict: {on}\n");
+    let settings = format!("timezone: Etc/UTC\nrun_pages: false\n{extra}");
     put(temp.path(), "settings.yaml", &settings);
     temp
 }
@@ -100,7 +104,7 @@ fn refused(said: (Option<i32>, String), why: &str) {
 
 #[test]
 fn the_step_is_off_by_default() {
-    let home = home(false);
+    let home = home_with("");
     refused(
         save(home.path(), &prediction("2026-11-23", "")),
         "config set one_to_one_predict true",
@@ -193,4 +197,51 @@ fn an_incomplete_or_late_record_is_refused() {
         ),
         "already has an outcome",
     );
+}
+
+/// `record`, a one-key mapping, with a proof list beside it.
+fn beside_proofs(record: &str) -> String {
+    format!(
+        r#"{{"proofs":[{{"claim":"synthetic importer","date":"2026-11-10","status":"shipped",
+ "role":"led","co_owners":["Sam Example"],"url":"https://example.com/pull/1",
+ "fetched_at":"2026-11-10","snapshot":"synthetic","verdict":"pass"}}],{}"#,
+        &record[1..]
+    )
+}
+
+#[test]
+fn a_proof_list_beside_a_record_is_saved_with_the_step_on_or_off() {
+    for on in [false, true] {
+        let home = if on { home(true) } else { home_with("") };
+        let file = beside_proofs(&prediction("2026-11-23", ""));
+        let said = ok(save(home.path(), &file));
+        assert!(said.contains("proofs saved: 1 added"), "{said}");
+        let log = home.path().join("data/work/one-to-one/log.jsonl");
+        assert_eq!(log.exists(), on, "{said}");
+    }
+}
+
+#[test]
+fn a_refused_record_beside_a_proof_list_keeps_the_list() {
+    let home = home(true);
+    let (code, said) = save(home.path(), &beside_proofs(OUTCOME));
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("proofs saved: 1 added"), "{said}");
+    assert!(said.contains("no prediction is saved"), "{said}");
+}
+
+#[test]
+fn the_examples_in_the_docs_run() {
+    let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/proofs.md");
+    let docs = std::fs::read_to_string(docs).unwrap();
+    let home = home(true);
+    for kind in ["prediction", "outcome"] {
+        let example = docs
+            .split("```yaml\n")
+            .skip(1)
+            .filter_map(|rest| rest.split("```").next())
+            .find(|block| block.starts_with(&format!("{kind}:")))
+            .unwrap();
+        ok(save(home.path(), example));
+    }
 }

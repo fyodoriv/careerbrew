@@ -49,17 +49,25 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(unsupported(message));
             }
         }
-        // A rating that stands beside a proof list, saved after the list.
+        // A rating or a one-to-one record that stands beside a proof list,
+        // saved after the list.
         let mut beside = None;
+        let mut meeting = None;
         if name == "work.proofs.save" {
             let text = if stdin {
                 Some(input.clone())
             } else {
                 std::fs::read_to_string(&path_arg).ok()
             };
-            if let Some((kind, value)) = text.as_deref().and_then(one_to_one_part) {
-                let said = super::one_to_one::save(ctx, &store, kind, &value);
-                return super::said(said, &terms, super::Said::One);
+            if let Some((kind, value, listed)) = text.as_deref().and_then(one_to_one_part) {
+                if !listed {
+                    let said = super::one_to_one::save(ctx, &store, kind, &value);
+                    return super::said(said, &terms, super::Said::One);
+                }
+                // With the step off, the list is saved as before (#10).
+                if super::one_to_one::on(&ctx.root, super::one_to_one::PREDICT) {
+                    meeting = Some((kind, value));
+                }
             }
             if let Some((rating, listed)) = text.as_deref().and_then(rating_part) {
                 if !listed {
@@ -139,6 +147,15 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // With `--json` the answer stays the one object of the proofs.
             if !args.flag("json") {
                 saved.stdout.push_str(&rated.stdout);
+            }
+        }
+        if let Some((kind, value)) = meeting.filter(|_| saved.code == 0) {
+            let kept = super::one_to_one::save(ctx, &store, kind, &value);
+            if kept.code != 0 {
+                saved.stdout.push_str(&kept.stdout);
+                saved.code = kept.code;
+            } else if !args.flag("json") {
+                saved.stdout.push_str(&kept.stdout);
             }
         }
         Some(saved)
@@ -345,18 +362,19 @@ fn proof_items(text: &str) -> Option<Result<Vec<Value>, &'static str>> {
 /// The `rating:` mapping of a file that holds the manager's rating (#9).
 fn rating_part(text: &str) -> Option<(Value, bool)> {
     let data = plain(&proof_yaml(text)?.ok()?)?;
-    let listed = ["proofs", "claims", "entries", "items"]
-        .iter()
-        .any(|key| data[*key].is_array());
-    Some((data.get("rating")?.clone(), listed))
+    Some((data.get("rating")?.clone(), listed(&data)))
+}
+
+fn listed(data: &Value) -> bool {
+    LIST_KEYS.iter().any(|key| data[*key].is_array())
 }
 
 /// The one-to-one record a mapping holds (issue #10).
-fn one_to_one_part(text: &str) -> Option<(&'static str, Value)> {
+fn one_to_one_part(text: &str) -> Option<(&'static str, Value, bool)> {
     let data = plain(&proof_yaml(text)?.ok()?)?;
     ["prediction", "outcome"]
         .into_iter()
-        .find_map(|kind| Some((kind, data.get(kind)?.clone())))
+        .find_map(|kind| Some((kind, data.get(kind)?.clone(), listed(&data))))
 }
 
 const NOT_YAML: &str = "the file is not JSON or YAML";

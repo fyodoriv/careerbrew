@@ -123,6 +123,8 @@ prediction:
   misses_read: 2         # required once a miss is logged: their count
   points:                # exactly three
     - {point: "...", proof: "https://example.com/pull/1", action: "..."}
+    - {point: "...", proof: "https://example.com/pull/2", action: "..."}
+    - {point: "...", proof: "https://example.com/pull/3", action: "..."}
 ```
 
 The outcome, after the meeting:
@@ -140,6 +142,7 @@ outcome:
 `careerbrew work proofs list --one-to-one` shows the misses first, then each meeting.
 A pipe shows counts only, unless a plugin sets `agent_may_read_business: true`.
 The command refuses a new prediction until `misses_read` names the count of logged misses.
+A file can hold a `proofs` list beside one record. The list is saved first; with the step off, only the list is saved.
 
 ## Week page of the one-to-one
 
@@ -149,8 +152,9 @@ Run `careerbrew work proofs list --week-page` once a day, before you send the da
 - It reads the last sent update, up to 7 days back. Lines under Tomorrow, Next, Plan and Blockers are left out.
 - Each item goes into `work/one-to-one/week-<monday>.md` in your data folder. Led items go under "How I led", the rest under "Done".
 - The status is the label of the judged proof of the link. Without a proof, "In draft" or "almost done" means in progress.
-- An item with the same link is changed, never repeated. Your own lines stay.
+- An item with the same link is changed, never repeated. Only lines with a status that this step writes change. Your own lines, `- [ ]` and `- [x]` included, stay.
 - When today's unsent draft says "shipped" (or a similar word) for an item that is not done, the line is rewritten to "In draft: … worked on …". Check the named lines before you send.
+- A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
 - Ratings and predictions are never changed. Nothing is written to a shared document.
 
 ## Check a draft

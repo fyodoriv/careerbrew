@@ -33,6 +33,11 @@ const WENT_OUT: [&str; 9] = [
     "merged",
     "fixed",
 ];
+/// Marks and words that can join a second piece of work to a line.
+const JOINS: [&str; 17] = [
+    ", ", "; ", ". ", " / ", " + ", " & ", " - ", " – ", " — ", " and ", " but ", " while ",
+    " then ", " plus ", " after ", " before ", "(",
+];
 
 fn fail(message: &str) -> Outcome {
     out(format!("error: {message} (breaks US-129)\n"), 2)
@@ -90,8 +95,21 @@ fn proven(proofs: &[Proof], text: &str) -> Option<String> {
     (label != UNKNOWN).then_some(label)
 }
 
+/// A status that `put` writes. A person's `[ ]` or `[x]` is not one.
+fn ours(status: &str) -> bool {
+    matches!(status, "self-reported" | "in progress")
+        || status.split_once(", ").is_some_and(|(state, role)| {
+            matches!(state, "done" | "in progress" | "planned" | "closed")
+                && matches!(role, "led" | "helped")
+        })
+}
+
+/// A line of the page that this step wrote, as its status and its item.
 fn item(line: &str) -> Option<(String, &str)> {
     let (status, text) = line.strip_prefix("- [")?.split_once("] ")?;
+    if !ours(status) {
+        return None;
+    }
     Some((format!("[{status}]"), text))
 }
 
@@ -183,31 +201,56 @@ fn soften(text: &str) -> Option<String> {
     })
 }
 
-/// Correct the draft in place; the numbers of the changed lines.
-fn correct(draft: &str, page: &[String], proofs: &[Proof]) -> (String, Vec<usize>) {
+/// Whether a line may name more than one piece of work, so that no rewrite
+/// of all its words is safe.
+fn several(text: &str) -> bool {
+    if text.matches("://").count() > 1 {
+        return true;
+    }
+    let bare = link(text).map_or_else(|| text.to_owned(), |url| text.replacen(url, "", 1));
+    let bare = bare.replace("()", "").replace("<>", "").to_lowercase();
+    let bare = bare.trim_end_matches(|c: char| c.is_whitespace() || ".,;:/-–—".contains(c));
+    JOINS.iter().any(|join| bare.contains(join))
+}
+
+/// Whether the proofs or the page say that this work is not done.
+fn open(page: &[String], proofs: &[Proof], text: &str) -> bool {
+    let wanted = key(text);
+    let status = proven(proofs, text).or_else(|| {
+        page.iter()
+            .filter_map(|line| item(line))
+            .find(|(_, t)| key(t) == wanted)
+            .map(|(status, _)| status)
+    });
+    status.is_some_and(|s| {
+        ["[in progress", "[planned", "[closed"]
+            .iter()
+            .any(|state| s.starts_with(state))
+    })
+}
+
+/// Correct the draft in place; the numbers of the changed lines, and of the
+/// lines that are left for a person to check.
+fn correct(draft: &str, page: &[String], proofs: &[Proof]) -> (String, Vec<usize>, Vec<usize>) {
     let mut lines: Vec<String> = draft.split('\n').map(str::to_owned).collect();
-    let mut changed = Vec::new();
+    let (mut changed, mut unsure) = (Vec::new(), Vec::new());
     for (number, text) in items(draft) {
-        let wanted = key(text);
-        let status = proven(proofs, text).or_else(|| {
-            page.iter()
-                .filter_map(|line| item(line))
-                .find(|(_, t)| key(t) == wanted)
-                .map(|(status, _)| status)
-        });
-        let open = status.is_some_and(|s| {
-            ["[in progress", "[planned", "[closed"]
-                .iter()
-                .any(|state| s.starts_with(state))
-        });
-        let Some(softer) = open.then(|| soften(text)).flatten() else {
+        let Some(softer) = soften(text) else {
             continue;
         };
-        let line = &mut lines[number - 1];
-        *line = line.replacen(text, &softer, 1);
-        changed.push(number);
+        if several(text) {
+            // Any one of its links can be the work that is not done.
+            let mut words = text.split_whitespace().filter(|w| w.contains("://"));
+            if open(page, proofs, text) || words.any(|word| open(page, proofs, word)) {
+                unsure.push(number);
+            }
+        } else if open(page, proofs, text) {
+            let line = &mut lines[number - 1];
+            *line = line.replacen(text, &softer, 1);
+            changed.push(number);
+        }
     }
-    (lines.join("\n"), changed)
+    (lines.join("\n"), changed, unsure)
 }
 
 /// The last sent update, from today back one week.
@@ -278,17 +321,27 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
     let Some(draft) = draft else {
         return out(said, 0);
     };
-    let (softer, lines) = correct(&draft, &page, &proofs);
-    if lines.is_empty() {
+    let (softer, lines, unsure) = correct(&draft, &page, &proofs);
+    let listed = |numbers: &[usize]| {
+        let numbers: Vec<String> = numbers.iter().map(usize::to_string).collect();
+        numbers.join(", ")
+    };
+    if lines.is_empty() && unsure.is_empty() {
         said.push_str(&format!("draft of {today}: nothing to correct\n"));
-    } else {
+    }
+    if !unsure.is_empty() {
+        said.push_str(&format!(
+            "draft of {today}: check lines {} by hand (each may name more than one piece of work; left as they are)\n",
+            listed(&unsure)
+        ));
+    }
+    if !lines.is_empty() {
         if store.write_text(&draft_path, &softer).is_err() {
             return fail("could not save today's draft");
         }
-        let numbers: Vec<String> = lines.iter().map(usize::to_string).collect();
         said.push_str(&format!(
             "draft of {today}: corrected lines {} (the work is not done); check them before you send\n",
-            numbers.join(", ")
+            listed(&lines)
         ));
     }
     out(said, 0)
