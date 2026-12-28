@@ -24,8 +24,6 @@ mod step_plugin_inputs;
 mod step_plugin_install;
 #[path = "../step_profession_reader.rs"]
 mod step_profession_reader;
-#[path = "../step_project_any_language.rs"]
-mod step_project_any_language;
 #[path = "../step_project_input_parity.rs"]
 mod step_project_input_parity;
 #[path = "../step_project_link_rows.rs"]
