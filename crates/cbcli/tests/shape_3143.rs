@@ -248,3 +248,16 @@ fn work_tokens_reports_a_damaged_session_registry() {
     serde_json::from_str::<serde_json::Value>(&said).unwrap();
     assert!(error.contains("work/sessions.json"), "{error}");
 }
+
+#[test]
+fn teach_next_names_a_queue_that_is_not_a_list() {
+    let home = Home::new();
+    home.write(
+        "goals.yaml",
+        "queue: {id: g, kind: learn, title: Graphs, minutes_per_day: 30}\n",
+    );
+
+    let shown = home.ok(NOW, &["teach", "next"]);
+
+    assert!(shown.contains("key queue is not a list"), "{shown}");
+}

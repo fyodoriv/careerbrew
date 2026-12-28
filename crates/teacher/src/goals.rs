@@ -65,6 +65,22 @@ fn list(value: Option<&Value>) -> Vec<Value> {
     value.and_then(Value::as_array).cloned().unwrap_or_default()
 }
 
+/// What to say when `queue` holds something that is not a list: `load` takes it
+/// as no goals, so the person would be asked to set one they have.
+pub fn wrong_queue(ctx: &Ctx) -> Result<Option<String>> {
+    let data = careerbrew_tutor::read_yaml(&ctx.root, PATH, json!({}))?;
+    let held = field(&data, "queue");
+    if or(held).is_none_or(Value::is_array) {
+        return Ok(None);
+    }
+    let message = careerbrew_vault::damaged::file_message(
+        PATH,
+        "key queue is not a list",
+        &format!("correct it with careerbrew data edit {PATH}"),
+    );
+    Ok(Some(message.trim_start_matches("error: ").to_owned()))
+}
+
 /// `goals.study_goal`: on a corporate role a `grow` goal wins over a
 /// promotion or custom goal (US-133).
 pub fn study_goal(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Option<Value>> {
