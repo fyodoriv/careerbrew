@@ -653,7 +653,8 @@ fn saved_setting_reader_table() {
                     assert_damage(&h, &args, &diagnostic(key));
                     continue;
                 }
-                let native = observe_current(&h, &args, &Side::Native);
+                let mut native = observe_current(&h, &args, &Side::Native);
+                native.stdout = common::before_session_contract(&native.stdout);
                 if json!(native.code) != row["code"]
                     || row["output"]
                         .as_str()

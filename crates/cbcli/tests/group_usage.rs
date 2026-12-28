@@ -81,7 +81,10 @@ fn group_usage() {
     for (args, want) in cases.iter().zip(answers) {
         let mut cmd = Command::new(common::BIN);
         common::base(&mut cmd, &home);
-        let got = output(&home, cmd.args(args), want["code"] == 2);
+        let mut got = output(&home, cmd.args(args), want["code"] == 2);
+        for stream in ["stdout", "stderr"] {
+            got[stream] = common::before_newer_options(got[stream].as_str().unwrap()).into();
+        }
         if &got != want
             || got["code"] == 64
             || got["stderr"]
