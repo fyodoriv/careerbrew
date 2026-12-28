@@ -243,14 +243,18 @@ thread_local! {
     static TEST_CONTENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// #1 intentional difference: a saved work day without the schema version
-/// and the write time that the recorded Python files do not have.
+/// Intentional difference: a saved work day without the schema version, the
+/// write time (#1) and the last finished result of a rerun (#3131), which the
+/// recorded Python files do not have. `step_work_day_view` tests that result.
 pub fn before_schema(text: &str) -> String {
     if std::env::var_os("CAREERBREW_STEP_RECORD").is_some() {
         return text.to_owned();
     }
     static STAMPED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r#",\n  "(?:version": \d+|updated_at": "[^"]*")"#).unwrap()
+        regex::Regex::new(
+            r#",\n  "(?:version": \d+|updated_at": "[^"]*"|last_finished": \{\n(?:    .*\n)+  \})"#,
+        )
+        .unwrap()
     });
     STAMPED.replace_all(text, "").into_owned()
 }

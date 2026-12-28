@@ -243,7 +243,8 @@ browser_story() {
     local bin="$SCRATCH/web-bin" file
     mkdir -p "$bin"
     for file in "$debug/web-seed" "$debug/web-component" "$NATIVE" "$NATIVE.key"; do
-      ln "$file" "$bin/" 2>/dev/null || cp "$file" "$bin/"
+      # The second browser run of one story finds its links here.
+      [ "$file" -ef "$bin/${file##*/}" ] || ln -f "$file" "$bin/" 2>/dev/null || cp -f "$file" "$bin/"
     done
     CAREERBREW_WEB_SEED_BIN="$bin/web-seed"
   else
