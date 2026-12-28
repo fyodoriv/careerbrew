@@ -157,7 +157,7 @@ fn later_page_matches_python() {
     fs::write(snap.join(format!("{id}.json")), row).unwrap();
     fs::write(snap.join(format!("{id}.html")), "old\n").unwrap();
     oracle::assert_same(&h, &["day", "plan"], true, PLAN);
-    // A summary with a text number is skipped like a damaged one (#3071).
+    // A write number saved as text counts, and the plan is served (#3071).
     let row = r#"{"at":"","run":"day-plan","seq":"3"}"#;
     fs::write(snap.join(format!("{id}.json")), row).unwrap();
     let got = common::observe(&h, &["day", "plan"], &Side::Native);

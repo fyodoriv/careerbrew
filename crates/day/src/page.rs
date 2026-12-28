@@ -417,7 +417,7 @@ fn record(path: &Path) -> Option<Kept> {
     Some(Kept {
         seq: match data.get("seq") {
             None => 0,
-            Some(seq) => seq.as_i64()?,
+            Some(seq) => seq.as_i64().or_else(|| seq.as_str()?.trim().parse().ok())?,
         },
         at: data.get("at").and_then(Value::as_str)?.to_owned(),
         run: data.get("run").and_then(Value::as_str)?.to_owned(),
@@ -473,18 +473,29 @@ pub fn write_with_drafts(
     // Each file is replaced whole, so a stopped run leaves no cut record.
     std::fs::create_dir_all(&folder).ok()?;
     let old = kept(&folder)?;
-    let seq = 1 + old.iter().map(|row| row.seq).max().unwrap_or(0);
+    let mut seq = 1 + old.iter().map(|row| row.seq).max().unwrap_or(0);
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
     let digits: String = at[..19].chars().filter(char::is_ascii_digit).collect();
     let base = format!("{}-{}-{}", run.run, digits.get(..8)?, digits.get(8..14)?);
     let prefix = format!("{base}-");
+    // A damaged record is not in `old`, so look at the files too.
+    let free = |id: &str| {
+        ["html", "json"]
+            .iter()
+            .all(|kind| std::fs::symlink_metadata(folder.join(format!("{id}.{kind}"))).is_err())
+    };
     let taken = old
         .iter()
         .any(|row| row.id == base || row.id.starts_with(&prefix))
-        || ["html", "json"]
-            .iter()
-            .any(|kind| folder.join(format!("{base}.{kind}")).exists());
-    let id = if taken { format!("{base}-{seq}") } else { base };
+        || !free(&base);
+    let id = if taken {
+        while !free(&format!("{base}-{seq}")) {
+            seq += 1;
+        }
+        format!("{base}-{seq}")
+    } else {
+        base
+    };
     let page = folder.join(format!("{id}.html"));
     let html = render(run, &now, &id, version, drafts);
     let data = dumps(&summary(run, &at, &id, page.to_str()?, seq, redact))?;
