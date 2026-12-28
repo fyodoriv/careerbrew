@@ -1018,6 +1018,23 @@ pub fn same_naming_live(home: &Home, args: &[&str], label: &str, live: &str) {
     compare(&case, &native, true, label);
 }
 
+/// Intentional difference (#3063): `plugin add` and `plugin refresh` now save
+/// setting defaults under the settings lock, so they leave its lock file. The
+/// record lacks it.
+#[allow(dead_code)]
+pub fn same_but_settings_lock(home: &Home, args: &[&str], label: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = replay_case(home, args, label);
+    let mut native = common::observe(home, args, &Side::Native);
+    native
+        .files
+        .retain(|file| !file.starts_with(".settings.yaml.lock "));
+    compare(&case, &native, true, label);
+}
+
 /// Apply the same input and usage checks before a platform-specific comparison.
 pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     let key = next_case();
