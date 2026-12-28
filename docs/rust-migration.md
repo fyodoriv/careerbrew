@@ -13049,6 +13049,14 @@ equals Python's, key order included.
 port one part of the view per pull request.
 **Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
 
+## Confirm the Slack preview (#1766)
+
+**Hypothesis.** Checking the previewed channel and full Slack message prevents an unseen change from reaching Slack.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test step_day_send` on hosted Linux and count fake Slack posts across separate commands.
+**Success.** A changed channel or message produces 0 posts. An unchanged preview, a fresh preview after refusal and a direct send each produce 1 post.
+**Pivot.** If 1 stale update posts or 1 matching update is blocked, require an explicit preview identifier.
+**Anchor.** [Norman, The Design of Everyday Things](https://en.wikipedia.org/wiki/The_Design_of_Everyday_Things) (2013).
+
 ## Day send on a terminal and with --yes (#1589)
 
 `careerbrew day send` prints the owner's preview on a terminal and posts with `--yes` without Python.
