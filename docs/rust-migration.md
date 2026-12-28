@@ -13,6 +13,14 @@ Intentional differences from Python (#3137). Recorded answers stay unchanged.
   If the add fails, the next cycle retries confirmation while the verdict still wants that reaction.
   A pending removal identifies a reaction careerbrew added. Manual reactions and earlier messages keep their own handling.
 
+Intentional difference from Python (#3132). A legacy proof migration stops before storing a key or moving files if the snapshot directory or an entry cannot be read. Restore read access and retry. A new store can still start without a snapshot directory.
+
+The Rust draft checker (#3132) uses cached ticket close dates and source titles when no evidence log entry exists. Log values take priority. Later monthly files win for duplicate links. The proof window applies only when no relevant source has a merge or close date.
+
+Intentional difference from Python (#3132). Proof merges compare calendar dates at midnight UTC and keep the original date text. Compact dates and offset-free times use the same UTC rule. Times with offsets still compare by instant. The save summary counts ignored older judgments.
+
+Intentional difference from Python (#3132). A later explicit judgment advances the saved time even when the verdict and round stay the same. Replaying an unchanged proof with an automatic time still writes nothing.
+
 Intentional difference from Python (#3136). Only a visible watch pass can mark the afternoon question as asked and hold wrap-up.
 `day loop pass` and JSON catch-up show the question. Plain catch-up and the loop runner leave it pending.
 The clock still runs on silent passes. Recorded Python answers stay unchanged.

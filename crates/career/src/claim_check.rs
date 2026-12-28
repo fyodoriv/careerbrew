@@ -135,6 +135,13 @@ fn local_day(text: &str, zone: Tz) -> Option<NaiveDate> {
 }
 
 impl Collected {
+    fn title(&mut self, row: &Value) {
+        if let (Some(url), Some(title)) = (row["url"].as_str(), row["title"].as_str()) {
+            self.titles
+                .insert(claims::address(url).to_owned(), title.to_owned());
+        }
+    }
+
     fn close(&mut self, row: &Value, at: &str) {
         let day = row[at].as_str().and_then(|t| local_day(t, self.zone));
         if let (Some(url), Some(day)) = (row["url"].as_str(), day) {
@@ -156,21 +163,34 @@ pub fn collected(store: &Store, root: &Path, zone: Tz) -> Option<Collected> {
     };
     // A month list is a cache: one that cannot be read gives no date.
     let months = std::fs::read_dir(root.join("work/proofs/months"));
-    for file in months.into_iter().flatten().flatten() {
+    // Later months replace earlier entries for the same link. The log wins last.
+    let mut files: Vec<_> = months.into_iter().flatten().flatten().collect();
+    files.sort_by_key(|file| file.file_name());
+    for file in files {
+        if !file.file_type().is_ok_and(|kind| kind.is_file())
+            || file.path().extension().is_none_or(|ext| ext != "json")
+        {
+            continue;
+        }
         let saved = store
             .read_text(&file.path(), None, false)
             .ok()
             .flatten()
             .and_then(|text| serde_json::from_str::<Value>(&text).ok());
         for row in saved.iter().flat_map(|s| s["sources"].as_array()).flatten() {
-            out.close(row, "closedAt");
+            out.title(row);
+            out.close(
+                row,
+                if row["closedAt"].is_string() {
+                    "closedAt"
+                } else {
+                    "at"
+                },
+            );
         }
     }
     for row in rows.iter().map(careerbrew_setup::value::from_canon) {
-        if let (Some(url), Some(title)) = (row["url"].as_str(), row["title"].as_str()) {
-            out.titles
-                .insert(claims::address(url).to_owned(), title.to_owned());
-        }
+        out.title(&row);
         match row["kind"].as_str() {
             Some("github") => out.close(&row, "merged_at"),
             Some("jira") => out.close(&row, "at"),
@@ -195,7 +215,7 @@ pub fn fix(rule: &str) -> &'static str {
             "add the link of a judged proof, or label it (self-reported) or (self-measured)"
         }
         "period" => {
-            "the month or date in the line is outside the merge or close date of its source, or else the date of its proof"
+            "the date does not match a cited merge or close date. The proof window applies only when no such date is known"
         }
         "message-date" => "the date in the line is not the day of the linked message",
         "ticket-title" => "the ticket key is not in the collected title of the linked pull request",

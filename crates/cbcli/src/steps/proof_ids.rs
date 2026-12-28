@@ -86,15 +86,17 @@ impl Key {
 
 /// The names of the snapshot files that still are a plain hash of their text,
 /// and whether any file has a keyed name.
-fn snapshot_names(root: &Path) -> (Vec<String>, bool) {
+fn snapshot_names(root: &Path) -> Result<(Vec<String>, bool), &'static str> {
+    let failed = "cannot list work/proofs/snapshots; check the folder permissions and try again";
+    let entries = match std::fs::read_dir(root.join(SNAPSHOTS)) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Vec::new(), false)),
+        Err(_) => return Err(failed),
+    };
     let mut plain = Vec::new();
     let mut keyed = false;
-    for entry in std::fs::read_dir(root.join(SNAPSHOTS))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let name = entry.file_name();
+    for entry in entries {
+        let name = entry.map_err(|_| failed)?.file_name();
         let Some(stem) = name.to_str().and_then(|name| name.strip_suffix(".txt")) else {
             continue;
         };
@@ -103,7 +105,7 @@ fn snapshot_names(root: &Path) -> (Vec<String>, bool) {
         }
         keyed |= stem.strip_prefix('k').is_some_and(plain_snapshot);
     }
-    (plain, keyed)
+    Ok((plain, keyed))
 }
 
 /// The key of this store. A new one is made only while nothing is keyed: a
@@ -119,7 +121,7 @@ pub(super) fn open(store: &Store, root: &Path, rows: &[Value]) -> Result<Key, &'
         .read_text(&root.join(KEY_FILE), None, false)
         .map_err(|_| unreadable)?;
     let Some(saved) = saved else {
-        if !keyed.is_empty() || snapshot_names(root).1 {
+        if !keyed.is_empty() || snapshot_names(root)?.1 {
             return Err("the proof id key work/proofs/id.key is missing; restore that file from a backup, then run this again");
         }
         let mut bytes = vec![0; 32];
@@ -185,7 +187,7 @@ pub(super) fn needs_move(root: &Path, rows: &[Value]) -> bool {
             || snapshot_fields(&mut row.clone())
                 .iter()
                 .any(|name| name.as_str().is_some_and(plain_snapshot))
-    }) || !snapshot_names(root).0.is_empty()
+    }) || snapshot_names(root).is_ok_and(|(plain, _)| !plain.is_empty())
 }
 
 /// Gives saved rows their keyed names. A moved record keeps its old id in
@@ -213,10 +215,11 @@ pub(super) fn migrate(rows: &mut [Value], key: &Key) -> bool {
 /// Writes a new key, then renames the snapshot files. Each new name follows
 /// from the old one, so a run that stops half way is finished by the next one.
 pub(super) fn move_snapshots(store: &Store, root: &Path, key: &Key) -> Result<(), &'static str> {
+    let (plain, _) = snapshot_names(root)?;
     key.keep(store, root)?;
     let failed = "cannot rename a proof snapshot";
     let folder: PathBuf = root.join(SNAPSHOTS);
-    for name in snapshot_names(root).0 {
+    for name in plain {
         let from = folder.join(format!("{name}.txt"));
         let to = folder.join(format!("{}.txt", key.snapshot(&name)));
         if !super::record_state::usable(root, &from) || !super::record_state::usable(root, &to) {
