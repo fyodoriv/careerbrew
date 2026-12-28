@@ -250,6 +250,17 @@ impl ResponseCache {
         dist: &Path,
         target: &str,
     ) -> Option<CachedResult> {
+        self.respond_with_version(ctx, view, dist, target, version::cache_version)
+    }
+
+    fn respond_with_version(
+        &self,
+        ctx: &Context,
+        view: View,
+        dist: &Path,
+        target: &str,
+        read_version: impl FnOnce(&Path) -> String,
+    ) -> Option<CachedResult> {
         // A cached search must also stop when the terms become unreadable.
         let search_terms = if matches!(view, View::Search) {
             match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
@@ -282,7 +293,7 @@ impl ResponseCache {
             View::Actions => &self.actions_rebuild,
         };
         let _rebuild = lock.lock().expect("response cache rebuild");
-        let version = version::cache_version(&ctx.root);
+        let version = read_version(&ctx.root);
         self.response(ctx, view, (dist, target), version, ttl, &search_terms)
     }
 
@@ -486,6 +497,54 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
     use std::sync::Barrier;
+
+    #[test]
+    fn cached_search_reads_terms_after_the_locked_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "response_cache::tests::search_order_child",
+                "--ignored",
+            ])
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", dir.path())
+            .env("CAREERBREW_NOW", "2026-10-20T09:00:00+00:00")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "the parent supplies an isolated synthetic home"]
+    fn search_order_child() {
+        let ctx = Context::from_env().unwrap();
+        let cache = ResponseCache::default();
+        let key = (
+            View::SEARCH,
+            View::Search.clock(&ctx),
+            "new".to_owned(),
+            POLL * 60,
+        );
+        cache
+            .cached(key, || Some(Ok(b"stale".to_vec())))
+            .unwrap()
+            .unwrap();
+        // Simulate a change while waiting for the lock, without a timer.
+        let answer =
+            cache.respond_with_version(&ctx, View::Search, Path::new(""), View::SEARCH, |root| {
+                assert!(cache.search_rebuild.try_lock().is_err());
+                std::fs::create_dir(root.join("sensitive-terms.txt")).unwrap();
+                "new".into()
+            });
+        assert!(
+            matches!(answer, Some(Err((500, ref why))) if why.contains("fix:")),
+            "{answer:?}"
+        );
+    }
 
     /// A read that started before a write answers with what it read, and no
     /// later read gets that body.

@@ -172,3 +172,15 @@ fn one_unreadable_thread_does_not_hide_the_others() {
     assert!(answer.contains("agent-board: could not read questions.\n"));
     assert!(answer.contains("> broken-main fact\n"));
 }
+
+#[test]
+fn a_bounded_board_reply_discards_only_an_incomplete_first_line() {
+    for (start, expected) in [("Zorblatt", "safe"), ("old\\nkeep", "keep")] {
+        let script = format!("printf '{start}\\nsafe\\n%16374s' ''");
+        let answer = text(&["/bin/sh", "-c", &script], DEADLINE, &["Zorblatt".into()]);
+        assert!(
+            answer.contains(&format!("> {expected}\n")) && !answer.contains("latt"),
+            "{answer}"
+        );
+    }
+}

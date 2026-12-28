@@ -229,3 +229,44 @@ fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
         .collect();
     assert_eq!(names, ["/new-step"]);
 }
+
+#[test]
+fn repairs_after_plugin_refresh_use_new_terms_and_hide_overlaps() {
+    strict(NOW);
+    let mut h = home("map-update-terms", "current", MARK);
+    std::fs::create_dir_all(h.home.join(".claude")).unwrap();
+    fake_tools(
+        &mut h,
+        &[
+            (
+                "uv",
+                r#"case "$*" in *"plugin refresh")
+printf 'Zorblatt\nabc def\ndef ghi\n' > "$CAREERBREW_HOME/sensitive-terms.txt"
+;; esac"#,
+            ),
+            (
+                "agentbrew",
+                r#"printf '%0195d Zorblatt\n' 0
+echo 'abc def ghi'
+exit 1"#,
+            ),
+        ],
+    );
+    let mut command = std::process::Command::new(BIN);
+    base(&mut command, &h);
+    let out = command
+        .args(["day", "start", "--update-only"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("0000") && text.contains("[REDACTED]"),
+        "{text}"
+    );
+    assert!(
+        !["Zorb", "abc", "ghi"]
+            .iter()
+            .any(|part| text.contains(part)),
+        "{text}"
+    );
+}

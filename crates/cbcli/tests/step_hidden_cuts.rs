@@ -632,3 +632,13 @@ fn repair_message(text: &str) {
     );
     assert!(!text.contains("qqqq") && !text.contains("Zorb"));
 }
+
+#[test]
+fn indie_terminal_hides_both_overlapping_terms() {
+    let home = Home::new(&[
+        SETTINGS,
+        ("sensitive-terms.txt", "indie dashboard\ndashboard: 0\n"),
+    ]);
+    let text = home.ok(NOW, &["indie", "dashboard"]);
+    assert!(text.starts_with("[REDACTED] project(s)"), "{text}");
+}
