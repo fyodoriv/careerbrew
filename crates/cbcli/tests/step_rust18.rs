@@ -2323,9 +2323,8 @@ fn ladder_import_reads_stars_and_marks_inside_text_and_comments() {
         let got = observe_current(&home, &["ladder", "import", &path], &Side::Native);
         assert_eq!(got.stdout, "imported ladder quoted-ladder\n", "{label}");
         let saved = std::fs::read_to_string(home.data.join("ladders/quoted-ladder.yaml")).unwrap();
-        let saved = careerbrew_vault::json_yaml::yaml_read(&saved)
-            .unwrap()
-            .to_json();
+        let saved = careerbrew_vault::json_yaml::yaml_read(&saved).unwrap();
+        let saved = careerbrew_setup::value::from_canon(&saved);
         let kept = saved["competencies"][0]["name"].as_str();
         assert_eq!(kept.map(str::trim_end), Some(name), "{label}");
     }

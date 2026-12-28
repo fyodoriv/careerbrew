@@ -266,6 +266,17 @@ fn broken_ladder(terms: &[String]) -> Option<Outcome> {
     None
 }
 
+/// `work gaps` and `work plan` stop on a broken ladder file before they run.
+/// The refusal then names the file, as `ladder list` does.
+pub(super) fn name_broken_ladder(name: &str, ctx: &Ctx, mut refused: Outcome) -> Outcome {
+    if name != "work.promo" && ladders().is_none() {
+        if let Some(named) = ctx.say_terms().and_then(|terms| broken_ladder(&terms)) {
+            refused.stdout = named.stdout;
+        }
+    }
+    refused
+}
+
 /// The answer to an unknown `ladder` or a `level` that it does not have.
 fn unknown_target(
     lads: &std::collections::BTreeMap<String, Value>,
