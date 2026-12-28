@@ -51,14 +51,14 @@ function Ask({ d, busy, onAsk }: { d: ProfessionSwitch; busy: boolean; onAsk: (b
         <summary>Your side: education and pay (stays on this machine)</summary>
         <div className="goal-form">
           <label className="field-block">Education<select aria-label="Education" value={f.education} onChange={set("education")}>{!d.me.education && <option value="">Not set</option>}{d.levels.map((l) => <option key={l} value={l}>{LEVEL_NAMES[l] ?? l}</option>)}</select></label>
-          <label className="field-block">Lowest yearly base pay you accept<input aria-label="Lowest pay" type="number" min={1} value={f.pay_floor} onChange={set("pay_floor")} /></label>
-          <label className="field-block">Your yearly base pay now<input aria-label="Pay now" type="number" min={1} value={f.current_base} onChange={set("current_base")} /></label>
-          <label className="field-block">Currency of your pay<input aria-label="Currency" value={f.currency} maxLength={3} onChange={set("currency")} placeholder="e.g. CAD" /></label>
+          <label className="field-block">Lowest yearly base pay you accept<input aria-label="Lowest yearly base pay you accept" type="number" min={1} value={f.pay_floor} onChange={set("pay_floor")} /></label>
+          <label className="field-block">Your yearly base pay now<input aria-label="Your yearly base pay now" type="number" min={1} value={f.current_base} onChange={set("current_base")} /></label>
+          <label className="field-block">Currency of your pay<input aria-label="Currency of your pay" value={f.currency} maxLength={3} onChange={set("currency")} placeholder="e.g. CAD" /></label>
         </div>
       </details>
       <details className="row-details">
         <summary>What the job can mean (optional)</summary>
-        <label className="field-block">One meaning per line: name=job title, job title<textarea aria-label="Meanings" rows={3} value={f.meanings} onChange={set("meanings")} placeholder="AI engineer=ai engineer, applied ai engineer" /></label>
+        <label className="field-block">One meaning per line: name=job title, job title<textarea aria-label="One meaning per line: name=job title, job title" rows={3} value={f.meanings} onChange={set("meanings")} placeholder="AI engineer=ai engineer, applied ai engineer" /></label>
       </details>
       <p className="muted small">Only the job names and the country go to public job sites.</p>
       <div className="buttons"><button className="primary" type="submit" disabled={busy || !f.from.trim() || !f.to.trim()}>Check this switch</button></div>
@@ -84,7 +84,7 @@ function SampleRows({ s, busy, status, onSave }: SampleProps) {
         const url = webUrl(r.url);
         const mark = (letter: Letter) => setMarks({ ...marks, [r.id]: shown(r) === letter ? "-" : letter });
         return (
-          <li key={r.id}>
+          <li key={r.id} className="wrap-anywhere">
             <strong>{r.company}</strong>: {url ? <a href={url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}
             <div className="small">{r.claim}</div>
             <div className="buttons">

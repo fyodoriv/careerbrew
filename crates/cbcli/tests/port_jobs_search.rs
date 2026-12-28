@@ -805,3 +805,199 @@ fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
     // The hour logged above, plus the half hour on the drill's own clock.
     assert_eq!(number(&got["values"]["hours-total"]), 1.5);
 }
+
+// Intentional Python difference (#1317): only the per-offer comparison scales.
+#[test]
+fn offer_cost_uses_saved_offers_without_rewriting_the_plan() {
+    let home = Home::new(&[STARTED]);
+    switch_plan(&home, START, START, 12, json!(5));
+    let path = "out/reports/job-switch-2026-11-30.json";
+    let before = home.read(path);
+    hours(&home, &[("2026-12-01", 15.0); 10]);
+    apps(&home, &[("a", "offer", "2026-12-10")]);
+    let day = "2026-12-11";
+    for (offers, divisor) in [(2, 2.0), (0, 1.0), (1, 1.0)] {
+        home.write(
+            "jobs/search.json",
+            &json!({"started":START,"baseline_hours":300,
+            "baseline_funnel":{"applied":10,"screen":8,"onsite":4,"offer":offers}})
+            .to_string(),
+        );
+        let metric = jobs(&home, day, &["metric", "hours-per-offer"]);
+        assert_eq!(number(&metric["value"]), 150.0);
+        assert_eq!(
+            number(&metric["change_pct"]),
+            if offers == 2 { 0.0 } else { -50.0 }
+        );
+        let week = jobs(&home, day, &["week"]);
+        let rows = &week["comparisons"];
+        assert_eq!(metric["comparison"], rows["hours-per-offer"]);
+        for (key, total) in [("baseline", 300.0), ("target", 60.0), ("pivot", 150.0)] {
+            assert_eq!(number(&metric["comparison"][key]), total / divisor);
+            assert_eq!(number(&rows["hours-total"][key]), total);
+        }
+        if offers == 2 {
+            assert_eq!(metric["unit"], "hours per offer");
+            home.ok(&at(day), &["jobs", "week"]);
+            let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+            let label = page["done"][0]["label"].as_str().unwrap();
+            assert!(
+                label.contains("Hours per offer: 150")
+                    && label.contains("baseline 150, target 30 from the saved plan, pivot over 75"),
+                "{label}"
+            );
+        }
+        assert_eq!(home.read(path), before);
+    }
+    // Historical logs can populate the funnel display, but cannot change
+    // the denominator of a plan without a saved baseline funnel.
+    home.write(
+        "jobs/search.json",
+        &json!({"started":START,"baseline_hours":300}).to_string(),
+    );
+    apps(
+        &home,
+        &[("a", "offer", "2026-11-01"), ("b", "offer", "2026-11-02")],
+    );
+    let week = jobs(&home, day, &["week"]);
+    assert_eq!(week["baseline_funnel"]["offer"], 2);
+    assert_eq!(
+        number(&week["comparisons"]["hours-per-offer"]["baseline"]),
+        300.0
+    );
+    assert_eq!(week["change_pct"]["hours-per-offer"], Value::Null);
+    assert_eq!(home.read(path), before);
+}
+
+#[test]
+fn before_the_first_offer_the_page_and_metric_use_the_rule_limits() {
+    let home = Home::new(&[(
+        "jobs/search.json",
+        r#"{"started":"2026-11-30","baseline_hours":300,"baseline_funnel":{"applied":10,"screen":8,"onsite":4,"offer":2}}"#,
+    )]);
+    hours(&home, &[("2026-12-01", 10.0); 10]);
+    let day = "2026-12-11";
+    let week = jobs(&home, day, &["week"]);
+    let metric = jobs(&home, day, &["metric", "hours-per-offer"]);
+    assert_eq!(number(&metric["value"]), 100.0);
+    assert_eq!(metric["change_pct"], Value::Null);
+    assert_eq!(tripped(&week, "past-target-hours")["tripped"], false);
+    assert_eq!(tripped(&week, "past-pivot-hours")["tripped"], false);
+    assert_eq!(number(&metric["comparison"]["pivot"]), 150.0);
+    assert_eq!(metric["comparison"], week["comparisons"]["hours-total"]);
+    assert_eq!(metric["unit"], "hours");
+    home.ok(&at(day), &["jobs", "week"]);
+    let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let row = &page["done"][0];
+    assert_eq!(
+        row["label"],
+        "Hours so far: 100.0 (baseline 300 for the whole search, target 100, pivot over 150)"
+    );
+    assert!(!row.to_string().contains("per offer"), "{row}");
+}
+
+#[test]
+fn multiple_offers_do_not_relabel_an_unknown_previous_offer_count() {
+    let home = Home::new(&[STARTED]);
+    hours(&home, &[("2026-12-01", 10.0)]);
+    apps(
+        &home,
+        &[("a", "offer", "2026-12-02"), ("b", "offer", "2026-12-03")],
+    );
+    home.ok(&at("2026-12-04"), &["jobs", "week"]);
+    let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let label = page["done"][0]["label"].as_str().unwrap();
+    assert!(
+        label.contains("Hours per offer: 5")
+            && label.contains("baseline 234 for the whole earlier search"),
+        "{label}"
+    );
+}
+
+/// A saved plan of 20 weeks from `START`: study first, one stage from week 13.
+fn study_first(home: &Home, stage: &str, week_13: &str) {
+    let from: chrono::NaiveDate = START.parse().unwrap();
+    let rows: Vec<Value> = (0..20)
+        .map(|n| {
+            let date = (from + chrono::Days::new(n * 7)).to_string();
+            let date = if n == 12 { week_13.to_owned() } else { date };
+            let stage = if n < 12 { "Foundations" } else { stage };
+            json!({"week": n + 1, "date": date, "stage": stage, "hours": 5})
+        })
+        .collect();
+    let body = json!({"version": 1, "companies": [], "weeks": rows});
+    home.write("out/reports/job-switch-2026-11-30.json", &body.to_string());
+}
+
+/// Week 13 of the plan above.
+const WEEK_13: &str = "2027-02-22";
+
+/// Issue 1103: the funnel windows count from the plan's first application week.
+#[test]
+fn a_study_first_plan_counts_the_funnel_windows_from_its_applications() {
+    let home = Home::new(&[STARTED]);
+    study_first(&home, "  Top   PICK ", WEEK_13);
+    let names: Vec<String> = (0..10).map(|i| format!("c{i}")).collect();
+    let rows: Vec<(&str, &str, &str)> = names
+        .iter()
+        .map(|c| (c.as_str(), "applied", WEEK_13))
+        .collect();
+    apps(&home, &rows);
+    for (line, week, before, after) in [
+        ("few-screens", 16, "2027-03-14", "2027-03-15"),
+        ("no-onsite", 20, "2027-04-11", "2027-04-12"),
+    ] {
+        for (day, crossed) in [(before, false), (after, true)] {
+            let got = jobs(&home, day, &["week"]);
+            let got = tripped(&got, line);
+            assert_eq!(got["tripped"], crossed, "{line} {day}");
+            assert_eq!(got["from_week"], week, "{line}");
+            let rule = got["rule"].as_str().unwrap();
+            assert!(rule.starts_with(&format!("by week {week}, ")), "{rule}");
+        }
+    }
+    // Weeks 10 and 12 of the study phase: no warning and no action.
+    for day in ["2027-02-01", "2027-02-15"] {
+        let got = jobs(&home, day, &["week"]);
+        assert_eq!(tripped(&got, "no-onsite")["tripped"], false, "{day}");
+        let next = command_center(&home, day)["next"].to_string();
+        assert!(!next.contains("line-no-onsite"), "{next}");
+    }
+    // The report page and the next actions name the same week.
+    let day = "2027-04-12";
+    home.ok(&at(day), &["jobs", "week"]);
+    let page = home.read("out/reports/latest.json");
+    assert!(page.contains("by week 20, no onsite"), "{page}");
+    // The next action names the first crossed line, `few-screens` here.
+    let next = command_center(&home, day)["next"].to_string();
+    assert!(next.contains("by week 16, 10+ applications"), "{next}");
+    for said in [&page, &next] {
+        assert!(!said.contains("by week 10"), "{said}");
+        assert!(!said.contains("by week 6,"), "{said}");
+    }
+}
+
+#[test]
+fn a_plan_with_no_application_stage_or_a_damaged_one_keeps_the_fixed_weeks() {
+    let fixed = |home: &Home, why: Option<&str>| {
+        let got = jobs(home, "2027-02-01", &["week"]);
+        for (line, week) in [("few-screens", 6), ("no-onsite", 10)] {
+            let got = tripped(&got, line);
+            assert_eq!(got["from_week"], week, "{line}");
+            let rule = got["rule"].as_str().unwrap();
+            match why {
+                Some(why) => assert!(rule.contains(why), "{rule}"),
+                None => assert!(!rule.contains("fixed weeks"), "{rule}"),
+            }
+        }
+        assert_eq!(tripped(&got, "no-onsite")["tripped"], true);
+    };
+    let home = Home::new(&[STARTED]);
+    fixed(&home, None);
+    study_first(&home, "Portfolio", WEEK_13);
+    fixed(&home, None);
+    study_first(&home, "Applications", "someday");
+    fixed(&home, Some("an application week has no readable date"));
+    home.write("out/reports/job-switch-2026-11-30.json", "{broken");
+    fixed(&home, Some("the newest job-switch file cannot be read"));
+}

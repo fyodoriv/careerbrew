@@ -114,7 +114,9 @@ fn a_team_file_that_pyyaml_refuses_is_named() {
         let stderr = String::from_utf8_lossy(&got.stderr);
         assert_eq!(got.status.code(), Some(1), "{args:?}: {stderr}");
         assert!(
-            stderr.contains("example-plugin has an invalid manifest: team_settings"),
+            stderr.contains(
+                "plugins/example-plugin/teams.yaml, line 1: invalid team_settings mapping"
+            ),
             "{args:?}: {stderr}"
         );
     }

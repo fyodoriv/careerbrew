@@ -830,7 +830,7 @@ fn gaps(
         for (tool, n) in asked {
             let mut known = false;
             for name in tool_names(tool) {
-                known |= skills.contains(&folded(&name)?);
+                known |= rules::names_skill(&skills, &folded(&name)?);
             }
             if !known && missing < 5 {
                 missing += 1;
@@ -1144,7 +1144,12 @@ fn compute(report: &Report) -> Option<Computed> {
         if !(openings.found > 0 || !again.is_empty() || !ask.is_empty()) {
             said = format!("{}: no opening found here in the sources read, so there is no estimate. It does not mean that there are no jobs.", m.name);
         } else if !stopped.is_empty() {
-            said = format!("{}: not shown. 6 or more sample rows were wrong for {}. Change the job titles of this meaning and check again.", m.name, stopped.join(", "));
+            said = format!(
+                "{}: not shown. 6 or more sample rows were wrong for {}. {}",
+                m.name,
+                stopped.join(", "),
+                rules::after_wrong_rows(&stopped)
+            );
         } else if !waiting.is_empty() {
             said = format!(
                 "{}: not checked. Label the samples first: {}.",
@@ -2099,12 +2104,49 @@ pub enum Marked {
     /// A `ProfessionError`: the message of the 400, with nothing written.
     Refused(String),
     Saved {
+        id: String,
         view: Canon,
         rows: usize,
         meanings: usize,
         checked: usize,
         rules: usize,
     },
+}
+
+/// Lock the directory because a save replaces the report file. This also
+/// works for older reports without a lock file and leaves refusals unchanged.
+pub fn lock_reports(root: &Path) -> Result<std::fs::File, &'static str> {
+    use std::io::ErrorKind;
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let path = root.join("jobs/profession/.reports.lock");
+    careerbrew_vault::lock::acquire_parent_unless(&path, || {
+        if Instant::now() >= deadline {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        Ok(())
+    })
+    .map_err(|error| match error.kind() {
+        ErrorKind::TimedOut => "Another save is in progress. Wait a moment and try again.",
+        _ => "Cannot lock the report folder. Check its permissions and try again.",
+    })
+}
+
+enum Marks<'a> {
+    Rows(&'a BTreeMap<String, String>),
+    Letters(&'a str),
+}
+
+/// Resolve positional CLI labels against the same rows we will update.
+pub fn label(
+    root: &Path,
+    vault: &Context,
+    reference: &str,
+    rule: &str,
+    letters: &str,
+) -> Option<Marked> {
+    save_marks(root, vault, reference, rule, Marks::Letters(letters), || {})
 }
 
 /// `profession.mark()` and the view after it. `marks` maps row ids to
@@ -2130,7 +2172,29 @@ pub fn mark_then(
     marks: &BTreeMap<String, String>,
     after_write: impl FnOnce(),
 ) -> Option<Marked> {
+    save_marks(
+        root,
+        vault,
+        reference,
+        rule,
+        Marks::Rows(marks),
+        after_write,
+    )
+}
+
+fn save_marks(
+    root: &Path,
+    vault: &Context,
+    reference: &str,
+    rule: &str,
+    marks: Marks<'_>,
+    after_write: impl FnOnce(),
+) -> Option<Marked> {
     let refused = |message: &str| Some(Marked::Refused(message.to_owned()));
+    let guard = match lock_reports(root) {
+        Ok(guard) => guard,
+        Err(message) => return refused(message),
+    };
     let me = my_inputs(root, vault)?;
     let (folder, ids) = saved(root)?;
     let named = ids.iter().position(|id| id == reference);
@@ -2151,6 +2215,36 @@ pub fn mark_then(
     let rows: &[Row] = match sample {
         Some(i) => &reports[target].samples[i].1,
         None => &[],
+    };
+    let positional;
+    let marks = match marks {
+        Marks::Rows(marks) => marks,
+        Marks::Letters(letters) => {
+            if sample.is_none() {
+                let rules: Vec<_> = reports[target]
+                    .samples
+                    .iter()
+                    .map(|(name, _)| name.as_str())
+                    .collect();
+                return refused(&format!("rule must be one of: {}", rules.join(", ")));
+            }
+            let count = rows.len();
+            if letters.chars().count() != count || letters.chars().any(|c| !"rw-".contains(c)) {
+                return refused(&format!(
+                    "give {count} letters for {rule}: r (right), w (wrong) or - (not read)"
+                ));
+            }
+            positional = rows
+                .iter()
+                .zip(letters.chars())
+                .map(|(row, letter)| (row.id.clone(), letter.to_string()))
+                .collect::<BTreeMap<_, _>>();
+            // Two rows with one id would share a mark.
+            if positional.len() != count {
+                return None;
+            }
+            &positional
+        }
     };
     if marks.is_empty() {
         return refused("mark at least one row first");
@@ -2232,11 +2326,13 @@ pub fn mark_then(
         return None;
     }
     vault.store().write_json(&path, &written).ok()?;
+    drop(guard);
     after_write();
     // Python reads the files again, so a report saved meanwhile shows. The mark
     // is saved: when Rust cannot read them, it answers from what it held.
     let again = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| view(root, vault)));
     Some(Marked::Saved {
+        id: reports[target].id.clone(),
         view: again.ok().flatten().unwrap_or(held),
         rows,
         meanings,

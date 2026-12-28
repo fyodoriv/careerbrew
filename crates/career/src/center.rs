@@ -41,6 +41,7 @@ pub fn build(
     ctx: &Context,
     knowledge: Option<&Path>,
     public_cards: &Path,
+    terms: &[String],
     check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
 ) -> Option<J> {
     let source = Io {
@@ -60,7 +61,7 @@ pub fn build(
     let picks = or_map(Some(&chosen))?;
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
-    let switch = switch::read(&source, today, check_measurement)?;
+    let switch = switch::read(&source, today, terms, check_measurement)?;
     let mut extras = search::practice(&source, public_cards)?;
     extras.plan = switch.as_ref().and_then(|plan| plan.target(today));
     let data = search::compute_with_applications(&source, metrics, &extras)?;
@@ -79,7 +80,7 @@ pub fn build(
     let openings = openings(root, today, report_stamp, files, &picks, &apps)?;
     let pipeline = pipeline(&source, &data, &latest, today)?;
     let hours = hours(&source, &data)?;
-    let news = news::read(&source, today)?;
+    let news = news::read(&source, today, terms)?;
     let next = next_actions(
         &source,
         today,

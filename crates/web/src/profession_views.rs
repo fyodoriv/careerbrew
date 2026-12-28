@@ -14,7 +14,6 @@ use careerbrew_vault::transfer::Context;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::panic::AssertUnwindSafe;
-use std::sync::{Mutex, PoisonError};
 
 /// The served view, or None to forward.
 pub fn read(ctx: &Context) -> Option<Answer> {
@@ -23,11 +22,6 @@ pub fn read(ctx: &Context) -> Option<Answer> {
         .flatten()?;
     Some(Ok(answer(&view)?))
 }
-
-/// The server runs one thread for each connection, and a mark reads the
-/// report and writes it back. Serialize native marks with other marks and
-/// checks in this server process.
-pub(crate) static MARKS: Mutex<()> = Mutex::new(());
 
 /// The `profession.act` branch of `server.post`; None forwards.
 pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
@@ -51,8 +45,6 @@ pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
             .collect::<Option<BTreeMap<_, _>>>()?,
         _ => BTreeMap::new(),
     };
-    // A panic leaves no state behind the lock.
-    let _one = MARKS.lock().unwrap_or_else(PoisonError::into_inner);
     match profession::mark(&ctx.root, ctx, &reference, &rule, &marks)? {
         Marked::Refused(message) => Some(refusal(message)),
         Marked::Saved {
@@ -61,6 +53,7 @@ pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
             meanings,
             checked,
             rules,
+            ..
         } => {
             let number = |n: usize| Canon::Int(n.into());
             crate::server::emit(

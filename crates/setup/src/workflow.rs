@@ -202,6 +202,33 @@ pub fn work_command(repo: &Path) -> crate::Result<Option<(PathBuf, String)>> {
     )))
 }
 
+/// The rows of agentbrew's commands report for the command file `source`:
+/// its own rows, else the rows of a same-named command from another source
+/// with the same content, which installs the same text (#46).
+pub fn command_rows<'a>(commands: &'a [Value], source: &str) -> Vec<&'a Value> {
+    let path_of = |row: &'a Value| row.get("sourcePath").and_then(Value::as_str);
+    let own: Vec<&Value> = commands
+        .iter()
+        .filter(|row| path_of(row) == Some(source))
+        .collect();
+    let name = Path::new(source).file_name();
+    if !own.is_empty() {
+        return own;
+    }
+    let Ok(want) = std::fs::read(source) else {
+        return own;
+    };
+    commands
+        .iter()
+        .filter(|row| {
+            path_of(row).is_some_and(|other| {
+                Path::new(other).file_name() == name
+                    && std::fs::read(other).is_ok_and(|bytes| bytes == want)
+            })
+        })
+        .collect()
+}
+
 /// Read one invocation's current inventory. Configuration and source problems
 /// stay in `problems`, so the caller can fail its own resolution closed.
 pub fn repository(checkout: &Path) -> crate::Result<Inventory> {

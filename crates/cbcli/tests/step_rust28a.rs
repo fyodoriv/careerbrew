@@ -2130,12 +2130,30 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
     const INBOX: &str = r#"{"items":[{"id":"in-demo","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#;
     // A damaged web state: no start can read it.
     const DAMAGED: &str = "{";
-    for (id, args, legacy) in [
-        ("open-fail-detached", &["notify", "check"][..], true),
-        ("open-fail-wait", &["notify", "check", "--wait"][..], true),
-        ("open-ok-detached", &["notify", "check"][..], false),
-        ("open-ok-wait", &["notify", "check", "--wait"][..], false),
+    for (id, args, legacy, no_browser) in [
+        ("open-fail-detached", &["notify", "check"][..], true, false),
+        (
+            "open-fail-wait",
+            &["notify", "check", "--wait"][..],
+            true,
+            false,
+        ),
+        ("open-ok-detached", &["notify", "check"][..], false, false),
+        (
+            "open-ok-wait",
+            &["notify", "check", "--wait"][..],
+            false,
+            false,
+        ),
+        ("open-blind-detached", &["notify", "check"][..], false, true),
+        (
+            "open-blind-wait",
+            &["notify", "check", "--wait"][..],
+            false,
+            true,
+        ),
     ] {
+        let failed = legacy || no_browser;
         let port = free_port();
         let settings = Box::leak(format!("{SETTINGS}serve_port: {port}\n").into_boxed_str());
         let token = if legacy {
@@ -2159,15 +2177,18 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
                 "printf '%s\\n' \"$*\" >> \"$CAREERBREW_HOME/alerter.log\"\ncase \"$*\" in *-actions*) echo Open ;; esac",
             )],
         );
-        let browser = fake_browser(&h.home);
+        let mut browser = fake_browser(&h.home);
+        if no_browser {
+            browser.0 = no_browser_here(&mut h);
+        }
         let _server = RustServer(h.data.clone(), port);
         let got = run(&h, &browser, args, true);
         assert_eq!(got.code, Some(0), "{id}: {}", got.stdout);
 
         let log = h.data.join("alerter.log");
         let events_path = h.data.join("logs/events.jsonl");
-        let want_popups = if legacy { 2 } else { 1 };
-        let done = || lines(&log).len() >= want_popups && (legacy || !lines(&browser.1).is_empty());
+        let want_popups = if failed { 2 } else { 1 };
+        let done = || lines(&log).len() >= want_popups && (failed || !lines(&browser.1).is_empty());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while !done() && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -2190,28 +2211,31 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
         );
         assert_eq!(
             events.matches("\"weblaunch\"").count(),
-            usize::from(legacy),
+            usize::from(failed),
             "{id}: {events}"
         );
         let shown = lines(&log);
         assert_eq!(shown.len(), want_popups, "{id}: {shown:?}");
         let links = lines(&browser.1);
-        if legacy {
+        if failed {
             assert!(links.is_empty(), "{id}: {links:?}");
             assert!(shown[1].contains("The web app did not open"), "{shown:?}");
+            assert!(
+                shown[1].ends_with(&format!("-group careerbrew-open-error-{nid}")),
+                "{shown:?}"
+            );
             assert!(
                 shown[1].contains(&format!("careerbrew notify open {nid}")),
                 "{shown:?}"
             );
             assert!(!shown[1].contains("-actions"), "{shown:?}");
-            // The retry says how to repair this state.
-            let retry = run(&h, &browser, &["notify", "open", nid], true);
-            assert_eq!(retry.code, Some(2), "{id}: {}", retry.stdout);
-            assert!(
-                retry.stdout.contains("delete day/web.json"),
-                "{}",
-                retry.stdout
-            );
+            if legacy {
+                // The retry says how to repair this state.
+                let retry = run(&h, &browser, &["notify", "open", nid], true);
+                assert_eq!(retry.code, Some(2), "{id}: {}", retry.stdout);
+                let fix = format!("delete {} and", h.data.join("day/web.json").display());
+                assert!(retry.stdout.contains(&fix), "{}", retry.stdout);
+            }
         } else {
             assert_eq!(links.len(), 1, "{id}: {links:?}");
             assert!(
@@ -2219,6 +2243,158 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
                 "{id}: {links:?}"
             );
         }
+    }
+}
+
+/// A browser that does not start, also not through the system opener.
+fn no_browser_here(h: &mut Home) -> PathBuf {
+    fake_tools(h, &[("open", "exit 1"), ("xdg-open", "exit 1")]);
+    let bin = h.home.join("no-browser");
+    std::fs::write(&bin, "#!/bin/sh\nexit 1\n").unwrap();
+    let done = Command::new("/bin/chmod")
+        .arg("+x")
+        .arg(&bin)
+        .status()
+        .unwrap();
+    assert!(done.success());
+    bin
+}
+
+/// A terminal-notifier click runs `notify open <id>` with no terminal (#2002).
+/// When the web app does not open, one pop-up says so. The same command from a
+/// terminal keeps its text and exit code, and shows no pop-up.
+#[test]
+fn a_terminal_notifier_click_reports_a_failed_web_launch() {
+    const SETTINGS: &str = "timezone: Etc/UTC\nweb_server: native\nnotify_events: true\nnotify_backend: terminal-notifier\nnotify_quiet_hours: ''\nnotify_min_priority: 1\n";
+    const INBOX: &str = r#"{"items":[{"id":"in-demo","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#;
+    for (id, damaged, no_browser, code) in [
+        ("click-fail-state", true, false, 2),
+        ("click-fail-browser", false, true, 1),
+        ("click-ok", false, false, 0),
+    ] {
+        let port = free_port();
+        let settings = Box::leak(format!("{SETTINGS}serve_port: {port}\n").into_boxed_str());
+        let token = if damaged {
+            ("day/web.json", "{")
+        } else {
+            NATIVE_TOKEN
+        };
+        let mut h = rust_home(
+            id,
+            vec![
+                ("settings.yaml", &*settings),
+                PLAIN,
+                ("day/inbox.json", INBOX),
+                token,
+            ],
+        );
+        fake_tools(
+            &mut h,
+            &[(
+                "terminal-notifier",
+                "printf '%s\\n' \"$*\" >> \"$CAREERBREW_HOME/notifier.log\"",
+            )],
+        );
+        let mut browser = fake_browser(&h.home);
+        if no_browser {
+            browser.0 = no_browser_here(&mut h);
+        }
+        let _server = RustServer(h.data.clone(), port);
+        let checked = run(&h, &browser, &["notify", "check"], true);
+        assert_eq!(checked.code, Some(0), "{id}: {}", checked.stdout);
+        let log = h.data.join("notifier.log");
+        let first = lines(&log);
+        assert_eq!(first.len(), 1, "{id}: {first:?}");
+        let command = first[0].split_once(" -execute ").unwrap().1.to_owned();
+        let stored: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+        )
+        .unwrap();
+        let nid = stored["items"][0]["id"].as_str().unwrap().to_owned();
+
+        // The pop-up runs in its own process, so wait for it, then a little
+        // more: a second one would follow at once.
+        let settled = |want: usize| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while lines(&log).len() < want && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            lines(&log)
+        };
+        // A real click has /usr/bin on its PATH. The test PATH holds stubs
+        // only, so `env` is named in full.
+        let rest = command.strip_prefix("'env' ").expect("an env command");
+        let command = format!("/usr/bin/env {rest}");
+        let click = || {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", &command]);
+            base(&mut cmd, &h);
+            cmd.env("BROWSER", &browser.0).output().unwrap()
+        };
+        let clicked = click();
+        assert_eq!(clicked.status.code(), Some(code), "{id}: {clicked:?}");
+        // Damaged web state stops the click before the mark.
+        let after: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+        )
+        .unwrap();
+        let status = if damaged { "new" } else { "read" };
+        assert_eq!(after["items"][0]["status"], status, "{id}");
+        let shown = settled(if code == 0 { 1 } else { 2 });
+        if code == 0 {
+            assert_eq!(shown.len(), 1, "{id}: {shown:?}");
+        } else {
+            assert_eq!(shown.len(), 2, "{id}: {shown:?}");
+            let group = format!("-group careerbrew-open-error-{nid}");
+            assert!(shown[1].contains("The web app did not open"), "{shown:?}");
+            assert!(
+                shown[1].contains(&format!("careerbrew notify open {nid}")),
+                "{shown:?}"
+            );
+            assert!(shown[1].ends_with(&group), "{shown:?}");
+            assert!(!shown[1].contains("-execute"), "{shown:?}");
+            // A second click replaces the first explanation: the same group.
+            assert_eq!(click().status.code(), Some(code), "{id}");
+            let again = settled(3);
+            assert_eq!(again.len(), 3, "{id}: {again:?}");
+            assert_eq!(again[1], again[2], "{id}");
+
+            // A reminder's click has no ID, and nothing was saved for it.
+            let reminder = command
+                .strip_suffix(&format!(" '{nid}'"))
+                .expect("the ID is last");
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", reminder]);
+            base(&mut cmd, &h);
+            let reminded = cmd.env("BROWSER", &browser.0).output().unwrap();
+            assert_eq!(reminded.status.code(), Some(code), "{id}: {reminded:?}");
+            let shown = settled(4);
+            assert_eq!(shown.len(), 4, "{id}: {shown:?}");
+            assert!(
+                shown[3].ends_with(
+                    "-message To try again, run: careerbrew notify open -group careerbrew-open-error-list"
+                ),
+                "{shown:?}"
+            );
+        }
+
+        // From a terminal: the same text and exit code, and no pop-up.
+        let before = lines(&log).len();
+        let typed = run(&h, &browser, &["notify", "open", &nid], true);
+        assert_eq!(typed.code, Some(code), "{id}: {}", typed.stdout);
+        assert_eq!(
+            typed.stdout,
+            String::from_utf8_lossy(&clicked.stdout),
+            "{id}"
+        );
+        assert_eq!(settled(before).len(), before, "{id}");
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        assert_eq!(
+            events.matches("\"weblaunch\"").count(),
+            if code == 0 { 0 } else { 3 },
+            "{id}: {events}"
+        );
     }
 }
 

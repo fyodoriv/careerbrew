@@ -93,9 +93,9 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
         "a refusal writes nothing"
     );
 
-    // The owner can save a goal whose date has passed. None is upcoming.
+    // Intentional Python difference (#1928). Reject a past date before saving.
     fs::write(home.join(".records.careerbrew-test-owner"), "").unwrap();
-    let set = |now: &str, words: &[&str]| {
+    let run = |now: &str, words: &[&str], expected: i32| {
         let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .env_clear()
             .current_dir(&repo)
@@ -110,14 +110,15 @@ fn the_nearest_goal_drives_and_bad_goals_are_refused() {
             .args(words)
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        assert_eq!(out.status.code(), Some(expected), "{out:?}");
         String::from_utf8(out.stdout).unwrap()
     };
     let saved = || fs::read_to_string(root.join("goals.yaml")).unwrap();
     let old = ["set", "Old", "--kind", "job-search", "--date", "2026-10-01"];
-    let said = set("2026-10-19T09:00", &old);
-    assert!(said.contains("no upcoming goal"), "{said}");
-    assert!(saved().contains("2026-10-01"), "{}", saved());
+    let said = run("2026-10-19T09:00", &old, 1);
+    assert!(said.contains("2026-10-01 is in the past"), "{said}");
+    assert!(!root.join("goals.yaml").exists());
+    let set = |now: &str, words: &[&str]| run(now, words, 0);
 
     // A new minute count keeps the day a goal was set.
     let grow = ["set", "Grow", "--kind", "grow", "--minutes"];

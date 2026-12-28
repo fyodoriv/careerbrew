@@ -86,7 +86,7 @@ pub(super) mod daylog;
 mod daylog_web;
 #[path = "rust28c_inputs.rs"]
 mod inputs;
-pub(super) use inputs::{goals_queue_reads, stray_mark, DayCommand};
+pub(super) use inputs::{goals_queue_reads, start_damage, stray_mark, DayCommand};
 
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
@@ -264,6 +264,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         planner_settings(ctx, &store, true)?
     };
+    if name == "work.focus" && !cfg.inputs.days.contains(&true) {
+        let line = "No workdays are set. Add at least one day to work_days in Settings, then run careerbrew work focus again.\n";
+        return super::said(super::rust16::out(line.into(), 1), &terms, super::Said::One);
+    }
     if sender {
         // Python rates the gaps for the saved ladder and level.
         cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
@@ -569,7 +573,14 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Vec::new()
             };
             let subject = format!("{} {day}", cfg.title);
-            let send = build_send(&store_ctx, args, via, &cfg.slack, &subject, text, &refs)?;
+            let send = build_send(
+                &store_ctx,
+                args,
+                via,
+                send_owner,
+                slack_message(&today, &cfg.slack, &subject, text),
+                &refs,
+            )?;
             if save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged).is_none() {
                 return log_failed();
             }
@@ -577,6 +588,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ctx,
                 &store_ctx,
                 SendPreview {
+                    day: &today,
                     owner: send_owner,
                     via,
                     email: &cfg.email,
@@ -596,33 +608,119 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
 }
 
-type LiveSend = Option<Result<careerbrew_web::pm_send::Live, String>>;
+struct PreparedSend {
+    live: careerbrew_web::pm_send::Live,
+    preview: Option<String>,
+}
+
+type LiveSend = Option<Result<PreparedSend, String>>;
+
+// The day log also refreshes pm-shown for learning. Only an explicit
+// Slack preview may replace the message the owner is confirming.
+const SLACK_PREVIEW: &str = "day/slack-preview.json";
+
+fn channel_label(channel: &str) -> &str {
+    if channel.is_empty() {
+        "(pm_slack not set)"
+    } else {
+        channel
+    }
+}
+
+fn slack_message(day: &str, slack: &str, subject: &str, text: &str) -> Value {
+    serde_json::json!({"day": day, "to": slack.trim(), "text": format!("*{subject}*\n{text}")})
+}
+
+fn confirmed_message(
+    store: &careerbrew_vault::transfer::Context,
+    current: Value,
+    owner: bool,
+) -> Result<(Value, Option<String>), String> {
+    use careerbrew_vault::atomic::StoreError;
+    let retry = if owner {
+        "nothing was sent. Run careerbrew day send to preview again"
+    } else {
+        "nothing was sent. Run careerbrew day send in the owner's terminal to preview again"
+    };
+    let unreadable = || format!("cannot read the Slack preview. {retry}");
+    let raw = match store
+        .store()
+        .read_text_nofollow(&store.root.join(SLACK_PREVIEW), false)
+    {
+        Ok(raw) => raw,
+        Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((current, None))
+        }
+        Err(_) => return Err(unreadable()),
+    };
+    let shown: Value = serde_json::from_str(&raw).map_err(|_| unreadable())?;
+    let day = shown["day"].as_str().ok_or_else(unreadable)?;
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| unreadable())?;
+    if shown["day"] != current["day"] {
+        return Ok((current, Some(raw)));
+    }
+    let before = shown["to"].as_str().ok_or_else(unreadable)?;
+    let now = current["to"].as_str().ok_or_else(unreadable)?;
+    if shown != current {
+        let mut message = if before == now {
+            "the Slack update changed".to_owned()
+        } else {
+            "the Slack destination changed".to_owned()
+        };
+        if owner {
+            message.push_str(&format!(
+                " (preview: {}, current: {})",
+                channel_label(before),
+                channel_label(now)
+            ));
+        }
+        return Err(format!("{message}. {retry}"));
+    }
+    // The web decision checks this saved target against settings again.
+    Ok((shown, Some(raw)))
+}
+
+// A newer preview may have replaced this one while Slack was replying.
+fn consume_preview(store: &careerbrew_vault::transfer::Context, preview: &str) -> bool {
+    let path = store.root.join(SLACK_PREVIEW);
+    let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&path) else {
+        return false;
+    };
+    match store.store().read_text_nofollow(&path, false) {
+        Ok(saved) if saved == preview => std::fs::remove_file(path).is_ok(),
+        Ok(_) => true,
+        Err(_) => !path.exists(),
+    }
+}
 
 fn build_send(
     store: &careerbrew_vault::transfer::Context,
     args: &Parsed,
     via: &str,
-    slack: &str,
-    subject: &str,
-    text: &str,
+    owner: bool,
+    message: Value,
     unlinked: &[String],
 ) -> Option<LiveSend> {
     if via != "slack" || !args.flag("yes") || !unlinked.is_empty() {
         args.accept(&["again"]); // Nothing is sent.
         return Some(None);
     }
-    let body = serde_json::json!({
-        "text": format!("*{subject}*\n{text}"),
-        "to": slack.trim(),
-        "again": args.flag("again"),
-    });
-    Some(Some(careerbrew_web::pm_send::prepare_cli(
-        store,
-        body.as_object()?,
-    )?))
+    let again = args.flag("again");
+    let (mut body, preview) = match confirmed_message(store, message, owner) {
+        Ok(body) => body,
+        Err(reason) => return Some(Some(Err(reason))),
+    };
+    let body = body.as_object_mut()?;
+    body.remove("day");
+    body.insert("again".into(), Value::Bool(again));
+    Some(Some(
+        careerbrew_web::pm_send::prepare_cli(store, body)?
+            .map(|live| PreparedSend { live, preview }),
+    ))
 }
 
 struct SendPreview<'a> {
+    day: &'a str,
     owner: bool,
     via: &'a str,
     email: &'a str,
@@ -643,6 +741,7 @@ fn render_send(
     started: std::time::Instant,
 ) -> Outcome {
     let SendPreview {
+        day,
         owner,
         via,
         email,
@@ -687,7 +786,13 @@ fn render_send(
     } else if let Some(send) = send {
         let result = send
             .map_err(careerbrew_web::pm_send::Failure::Send)
-            .and_then(|ready| careerbrew_web::pm_send::send_live(store, &ready));
+            .and_then(|ready| {
+                let sent = careerbrew_web::pm_send::send_live(store, &ready.live)?;
+                if ready.preview.as_deref().is_some_and(|raw| !consume_preview(store, raw)) {
+                    lines.push("Slack accepted the update but the preview could not be cleared. Do not resend.".to_owned());
+                }
+                Ok(sent)
+            });
         match result {
             Ok(sent) => {
                 let warning = if sent.saved {
@@ -708,12 +813,22 @@ fn render_send(
             }
         }
     } else {
+        // A restricted run shows neither field. It cannot replace a visible preview.
         if owner {
-            let to = if slack.is_empty() {
-                "(pm_slack not set)"
-            } else {
-                slack
-            };
+            let message = slack_message(day, slack, subject, text);
+            let path = store.root.join(SLACK_PREVIEW);
+            if !careerbrew_vault::lock::acquire_parent(&path).is_ok_and(|_lock| {
+                store
+                    .store()
+                    .write_text(&path, &message.to_string())
+                    .is_ok()
+            }) {
+                return super::rust16::fail(
+                    "could not save the Slack preview. Run careerbrew day send again",
+                    "US-59",
+                );
+            }
+            let to = channel_label(slack.trim());
             lines.push(format!("would post to {to}:\n{subject}\n\n{text}"));
         }
         if !why.is_empty() {
@@ -848,7 +963,14 @@ fn send_saved_day(
             let checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
             let ranked = log.ranked.clone();
             let refs = pm_checks::unlinked_lines(&text, &ranked);
-            let send = build_send(&store, args, via, &slack, &subject, &text, &refs)?;
+            let send = build_send(
+                &store,
+                args,
+                via,
+                owner,
+                slack_message(&day, &slack, &subject, &text),
+                &refs,
+            )?;
             Some((draft, subject, text, checks, ranked, send))
         },
     );
@@ -884,6 +1006,7 @@ fn send_saved_day(
         ctx,
         &store,
         SendPreview {
+            day: &day,
             owner,
             via,
             email: &email,
@@ -1464,8 +1587,15 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if matches!(command, DayCommand::Plan | DayCommand::End) {
+        if let Some(problem) = inputs::check_damage(&store, &ctx.root, day).or_else(|| {
+            inputs::saved_block_damage(&store, &ctx.root, day, command == DayCommand::Plan)
+        }) {
+            return Some(Some(damaged_stop(problem)));
+        }
+    }
     if command != DayCommand::NextAfterHours {
-        if let Some(stop) = damaged_day(&store, &ctx.root, command) {
+        if let Some(stop) = damaged_day(&store, &ctx.root, command, Some(day)) {
             return Some(Some(stop));
         }
     }
@@ -1492,7 +1622,12 @@ pub(super) fn damaged_stop(message: String) -> Outcome {
     }
 }
 
-pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
+pub(super) fn damaged_day(
+    store: &Store,
+    root: &Path,
+    command: DayCommand,
+    day: Option<&str>,
+) -> Option<Outcome> {
     use careerbrew_day::saved_inputs::{self, Reader};
     let log = matches!(command, DayCommand::Log | DayCommand::End);
     if let Some(problem) =
@@ -1502,6 +1637,13 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     }
     if !log {
         return None;
+    }
+    if let (DayCommand::Log, Some(day)) = (command, day) {
+        if let Some(problem) = inputs::check_damage(store, root, day)
+            .or_else(|| inputs::saved_block_damage(store, root, day, false))
+        {
+            return Some(damaged_stop(problem));
+        }
     }
     damaged_loop(store, root)
 }

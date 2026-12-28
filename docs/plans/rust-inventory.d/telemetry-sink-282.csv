@@ -1,3 +1,5 @@
 crates/reports/src/sink.rs,keep-native,rust-00,Company telemetry sink decision and delivery: Splunk HEC body and policy-aware send
 crates/reports/src/sink/tests.rs,keep-native,rust-00,Sink unit tests: exact HEC body and header with a local fake collector
 tests/e2e/us-282-telemetry-sink.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+crates/reports/src/sink/file.rs,keep-native,rust-00,Local file telemetry sink: no-follow folders and a locked durable append with rotation (#1823)
+crates/reports/src/sink/file/tests.rs,keep-native,rust-00,File sink unit tests: links and an existing rotation target and a short write at every byte

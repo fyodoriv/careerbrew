@@ -209,30 +209,13 @@ fn every_native_reference_passes_its_exercise_content_check() {
         })
         .collect();
 
-    for batch in 1..=10 {
-        let queue = std::sync::Mutex::new(exercises.iter());
-        std::thread::scope(|scope| {
-            // Each worker starts fresh limited children for tests and scaling.
-            let queue = &queue;
-            for _ in 0..8 {
-                scope.spawn(move || loop {
-                    let Some(ex) = queue.lock().unwrap().next() else {
-                        break;
-                    };
-                    let problems = runner::validate(&language(), ex).unwrap();
-                    assert!(
-                        problems.is_empty(),
-                        "batch {batch}, {}: {problems:?}",
-                        ex["id"]
-                    );
-                    if batch == 1 {
-                        let out =
-                            runner::run(&language(), ex, reference::REFERENCE_CODE, false).unwrap();
-                        assert_answers(ex, &out);
-                    }
-                });
-            }
-        });
+    // One at a time: the check times each reference, and children that run
+    // side by side share the runner's caches and change the growth it sees.
+    for ex in &exercises {
+        let problems = runner::validate(&language(), ex).unwrap();
+        assert!(problems.is_empty(), "{}: {problems:?}", ex["id"]);
+        let out = runner::run(&language(), ex, reference::REFERENCE_CODE, false).unwrap();
+        assert_answers(ex, &out);
     }
 }
 

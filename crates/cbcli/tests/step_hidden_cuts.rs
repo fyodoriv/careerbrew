@@ -504,6 +504,7 @@ fn post(home: &Home, path: &str, body: &Value) -> u16 {
 // One test: the front reads process-wide variables.
 #[test]
 fn web_feedback_titles_and_card_notes_hold_no_part_of_a_term() {
+    reader_cuts();
     saved_text_and_diagnostics_hide_fragments_but_keep_keys();
     let cards = "cards:\n- id: me-x\n  match: []\n";
     let home = home(&[("tutor/private-explanations.yaml", cards)]);
@@ -547,4 +548,97 @@ fn a_day_log_title_holds_no_part_of_a_term() {
         "day/log-2026-10-20.md",
         &["day/2026-10-20.jsonl"],
     );
+}
+
+/// Intentional difference from Python. A cut must never expose half a term.
+/// Run with the other front cases because they share process variables.
+fn reader_cuts() {
+    use careerbrew_voice::judge;
+    let news = format!("<title>{}</title>", across(240));
+    let plan = json!({"version":1, "before_start":across(600),
+        "measures":[{"pivot":across(600)+" 2","command":"careerbrew jobs week"}],
+        "resources":[{"gap":"a","resource":"b","link":"https://example.com/Zorblatt"}]});
+    let good = home(&[
+        ("out/reports/job-trends-2026-10-10.html", &news),
+        ("out/reports/job-switch-2026-10-10.json", &plan.to_string()),
+    ]);
+    let (status, body) = good.get(NOW, "/api/jobs/search").expect("native center");
+    assert_eq!(status, 200, "{body}");
+    let plan = &body["switch"];
+    assert_eq!(plan["resources"][0]["link"], "https://example.com/Zorblatt");
+    assert!(!plan["plan_problems"]
+        .to_string()
+        .contains("pivot has no number"));
+    let reply = json!({"verdict":"PASS","evidence":across(300)}).to_string();
+    let terms = careerbrew_setup::redaction::terms_for_print(&good.data).unwrap();
+    let evidence = judge::parse_verdict(&reply).unwrap().evidence;
+    let fallback = judge::parse_verdict(&across_after("FAIL ", 300))
+        .unwrap()
+        .evidence;
+    let detail = careerbrew_setup::preflight::failure_detail("1", across(200).as_bytes(), &terms);
+    let script = format!("echo '{}'", across(199));
+    let board = careerbrew_day::board::text(
+        &["/bin/sh", "-c", &script],
+        careerbrew_day::board::DEADLINE,
+        &terms,
+    );
+    for shown in [
+        body["news"]["title"].as_str().unwrap(),
+        plan["before_start"].as_str().unwrap(),
+        plan["measures"][0]["pivot"].as_str().unwrap(),
+        &detail,
+        &board,
+        &evidence,
+        &fallback,
+    ] {
+        assert!(shown.contains("qqqq") && !shown.contains("Zorb"), "{shown}");
+    }
+
+    for file in [
+        "job-trends-2026-10-10.html",
+        "job-switch-2026-10-10.json",
+        "indie",
+    ] {
+        let bad = Home::new(&[SETTINGS]);
+        std::fs::create_dir_all(bad.data.join(TERM.0)).unwrap();
+        let path = if file == "indie" {
+            "/api/indie"
+        } else {
+            bad.write(
+                &format!("out/reports/{file}"),
+                &good.read(&format!("out/reports/{file}")),
+            );
+            "/api/jobs/search"
+        };
+        let (status, body) = bad.get(NOW, path).expect("never forward a privacy error");
+        assert_eq!(status, 500, "{file} {body}");
+        repair_message(&body.to_string());
+    }
+    let bad = Home::new(&[SETTINGS]);
+    std::fs::create_dir_all(bad.data.join(TERM.0)).unwrap();
+    let _state = bad.front(NOW);
+    repair_message(&judge::parse_verdict(&reply).unwrap_err().message);
+    for args in [&["__board"][..], &["day", "start", "--update-only"]] {
+        let (code, out, err) = run(&bad, args);
+        assert_ne!(code, 0);
+        repair_message(&format!("{out}{err}"));
+    }
+}
+
+fn repair_message(text: &str) {
+    assert!(
+        text.contains("sensitive-terms.txt") && text.contains("fix:"),
+        "{text}"
+    );
+    assert!(!text.contains("qqqq") && !text.contains("Zorb"));
+}
+
+#[test]
+fn indie_terminal_hides_both_overlapping_terms() {
+    let home = Home::new(&[
+        SETTINGS,
+        ("sensitive-terms.txt", "indie dashboard\ndashboard: 0\n"),
+    ]);
+    let text = home.ok(NOW, &["indie", "dashboard"]);
+    assert!(text.starts_with("[REDACTED] project(s)"), "{text}");
 }

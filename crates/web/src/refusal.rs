@@ -114,6 +114,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn checkup_omits_retired_interpreter_advice() {
+        let causes = lines("checkup", "", None);
+        assert!(causes.contains("storage key"));
+        assert!(!causes.contains(".venv"));
+    }
+
+    #[test]
     fn each_general_part_names_one_row_and_each_general_row_has_a_part() {
         let general: Vec<&str> = rows()
             .iter()

@@ -1,5 +1,5 @@
 //! Only the hosted recorder reads the original probes from the pinned tree.
-use crate::{common, oracle, BIN};
+use super::{common, oracle, BIN};
 use serde_json::json;
 use std::{path::Path, process::Command};
 

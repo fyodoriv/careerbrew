@@ -124,6 +124,11 @@ fn a_behind_checkout_is_fast_forwarded_by_day_start() {
     let head = git(&other, &["rev-parse", "HEAD"]);
     let settings = format!("timezone: Etc/UTC\nwork_checkouts: ['{}']\n", app.display());
     let h = home("map-260-ff", &settings);
+    let before = parsed(&terminal_current(&h, &["day", "run", "--json"]).stdout);
+    let selected = before["start_of_day"]["checkouts"].as_array().unwrap();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0]["path"], app.to_str().unwrap());
+    assert_ne!(git(&app, &["rev-parse", "HEAD"]), head);
     // The web app sends `--yes` with a confirmed action (#2476).
     let out = ok(&h, &["day", "start", "--yes"]);
     assert_eq!(git(&app, &["rev-parse", "HEAD"]), head);
@@ -147,6 +152,23 @@ fn a_behind_checkout_is_fast_forwarded_by_day_start() {
     for row in plan["dashboard"]["rows"].as_array().unwrap() {
         assert_eq!(row["status"], "waiting", "{row}");
     }
+}
+
+#[test]
+fn day_run_replays_saved_mcp_guidance() {
+    let h = home("saved-mcp", "timezone: Etc/UTC\nwork_checkouts: []\n");
+    ok(&h, &["day", "start", "--yes"]);
+    let path = h.data.join("day/work-2026-10-28.json");
+    let mut day = parsed(&fs::read_to_string(&path).unwrap());
+    let rows = json!([
+        {"check":"shell","value":"zsh","ok":true,"safe":"use an array","status":"warn"},
+        {"check":"legacy","value":"old","ok":false,"safe":"legacy guidance"},
+        {"check":"mcp synthetic","value":"failed","ok":false,"safe":"repair"}
+    ]);
+    day["start"]["preflight"] = rows.clone();
+    fs::write(path, day.to_string()).unwrap();
+    let plan = parsed(&terminal_current(&h, &["day", "run", "--json"]).stdout);
+    assert_eq!(plan["start_of_day"]["preflight"], rows);
 }
 
 #[test]
