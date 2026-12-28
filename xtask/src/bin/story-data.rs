@@ -30,12 +30,23 @@ fn main() -> ExitCode {
     }
 }
 
+/// A free port from 20000 to 29999. A story's server starts seconds later, and
+/// a port that the system picked itself (from 32768 on Linux, 49152 on a Mac)
+/// can belong to any other connection by then. `start` keeps two stories apart.
+fn free_port(start: u32) -> Option<u16> {
+    (0..10_000)
+        .filter_map(|step| u16::try_from(20_000 + (start % 10_000 + step) % 10_000).ok())
+        .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
+}
+
 /// `Ok(false)`: `has` found nothing.
 fn run(args: &[&str]) -> Result<bool, String> {
     match args {
         ["port"] => {
-            let socket = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-            println!("{}", socket.local_addr().map_err(|e| e.to_string())?.port());
+            println!(
+                "{}",
+                free_port(std::process::id()).ok_or("no port is free")?
+            );
         }
         ["field", name] => {
             let Canon::Map(rows) = json_read(&input()?)? else {
@@ -138,5 +149,16 @@ mod tests {
     #[test]
     fn has_refuses_an_empty_term() {
         assert_eq!(super::run(&["has", ""]), Err("has needs a term".into()));
+    }
+
+    #[test]
+    fn a_port_is_free_and_not_one_that_the_system_hands_out() {
+        let first = super::free_port(u32::MAX).unwrap();
+        let _taken = std::net::TcpListener::bind(("127.0.0.1", first)).unwrap();
+        let second = super::free_port(u32::MAX).unwrap();
+        assert_ne!(first, second);
+        for port in [first, second] {
+            assert!((20_000..30_000).contains(&port), "{port}");
+        }
     }
 }
