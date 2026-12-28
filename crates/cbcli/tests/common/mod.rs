@@ -377,7 +377,7 @@ pub fn before_816(rel: &str, text: &str) -> String {
 /// (whose IV makes every encryption differ).
 pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     let original;
-    let work = rel.starts_with("day/work-2");
+    let work = rel.contains("day/work-2");
     let bytes = if let Some(text) = std::str::from_utf8(bytes)
         .ok()
         .filter(|s| work || s.contains("closes promotion gap "))
@@ -1185,7 +1185,7 @@ pub fn observed_files(home: &Home) -> Vec<String> {
         let Some((rel, _)) = line.split_once(' ') else {
             continue;
         };
-        let work = rel.starts_with("day/work-2");
+        let work = rel.contains("day/work-2");
         if !work && !rel.starts_with("day/plan-") {
             continue;
         }
