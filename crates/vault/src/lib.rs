@@ -31,6 +31,7 @@ pub mod sync;
 pub mod synthetic;
 mod synthetic_bulk;
 pub mod synthetic_transfer;
+pub mod test_home;
 pub mod transfer;
 pub mod write_mark;
 

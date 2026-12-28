@@ -1,11 +1,27 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../claim_check.rs"]
+mod claim_check;
+#[path = "../daily_lesson.rs"]
+mod daily_lesson;
 #[path = "../draft_judge_gate.rs"]
 mod draft_judge_gate;
+#[path = "../honest_claims.rs"]
+mod honest_claims;
+#[path = "../lesson_save.rs"]
+mod lesson_save;
+#[path = "../project_levels.rs"]
+mod project_levels;
+#[path = "../skill_gaps.rs"]
+mod skill_gaps;
+#[path = "../step_pending_handoffs.rs"]
+mod step_pending_handoffs;
 #[path = "../strategy_contracts.rs"]
 mod strategy_contracts;
 #[path = "../task_lock_proofs.rs"]
 mod task_lock_proofs;
+#[path = "../test_switches.rs"]
+mod test_switches;
 #[path = "../voice_grade.rs"]
 mod voice_grade;
 #[path = "../watch_signal.rs"]

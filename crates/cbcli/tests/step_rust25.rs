@@ -3541,7 +3541,10 @@ fn sealed_replan_records(home: &common::Home) -> Vec<Vec<u8>> {
     .collect();
     let doc = std::fs::read(home.data.join("out/promo-synthetic-ladder-two.md")).unwrap();
     assert!(!doc.starts_with(careerbrew_vault::MAGIC));
-    out.push(doc);
+    // An intentional difference (issue #5): the native document labels
+    // each evidence line. Python wrote no label.
+    let doc = String::from_utf8(doc).unwrap();
+    out.push(doc.replace(" [self-reported]\n", "\n").into_bytes());
     out
 }
 

@@ -92,6 +92,9 @@ impl View {
             | Self::Plan(_)
             | Self::Priority
             | Self::Agents => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
+            Self::Work if ctx.root.join("drafts/waiting").exists() => {
+                now.format("%Y-%m-%dT%H:%M%:z").to_string()
+            }
             Self::Projects
             | Self::Work
             | Self::Search
@@ -105,10 +108,11 @@ impl View {
         self,
         cache: &ResponseCache,
         ctx: &Context,
-        dist: &Path,
+        request: plan_views::Request<'_, '_>,
         target: &str,
         search_terms: &[String],
     ) -> Option<BuildResult> {
+        let dist = request.dist;
         let data = match self {
             Self::Asks => work_rest::feed_asks(ctx, target),
             Self::Projects => work_views::work_projects(ctx),
@@ -121,15 +125,15 @@ impl View {
                     Err(reason) => return Some(Err((500, reason))),
                 };
                 match plan_views::asked_days(target, &terms)? {
-                    Ok(days) => plan_views::week(ctx, dist, days),
+                    Ok(days) => plan_views::week(ctx, request, days),
                     Err(error) => return Some(Err((400, error))),
                 }
             }
-            Self::Today => today_view::today(ctx, dist),
-            Self::Dashboard => plan_views::all(ctx, dist),
+            Self::Today => today_view::today(ctx, request),
+            Self::Dashboard => plan_views::request_all(ctx, request),
             Self::Plan(block) => {
                 let (key, at, _) = cache.focus_build(ctx)?;
-                let block = plan_views::block(ctx, dist, block, at)?;
+                let block = plan_views::request_block(ctx, request, block, at)?;
                 if let Some((tasks, meetings)) = block.plan {
                     cache.planned(ctx, &key, tasks, meetings);
                 }
@@ -237,6 +241,7 @@ struct Entry {
     target: String,
     clock: String,
     version: String,
+    started: Instant,
     built: Instant,
     ttl: Duration,
     body: Vec<u8>,
@@ -278,7 +283,7 @@ impl ResponseCache {
             View::Actions => &self.actions_rebuild,
         };
         // Never associate terms read before a wait with a newer version.
-        let rebuild = (!ttl.is_zero()).then(|| lock.lock().expect("response cache rebuild"));
+        let mut rebuild = (!ttl.is_zero()).then(|| lock.lock().expect("response cache rebuild"));
         let version = rebuild.as_ref().map(|_| read_version(&ctx.root));
         // Even a hit must stop when the terms become unreadable.
         let search_terms = if matches!(view, View::Search) {
@@ -290,10 +295,27 @@ impl ResponseCache {
             Vec::new()
         };
         match version {
-            Some(version) => self.response(ctx, view, (dist, target), version, ttl, &search_terms),
+            Some(version) => {
+                let request = plan_views::Request {
+                    dist,
+                    rebuild: Some((lock, &mut rebuild)),
+                };
+                self.response(ctx, view, (request, target), version, ttl, &search_terms)
+            }
             None => Some(
-                crate::server::once(|| view.build(self, ctx, dist, target, &search_terms))?
-                    .map(|body| (body, false)),
+                crate::server::once(|| {
+                    view.build(
+                        self,
+                        ctx,
+                        plan_views::Request {
+                            dist,
+                            rebuild: None,
+                        },
+                        target,
+                        &search_terms,
+                    )
+                })?
+                .map(|body| (body, false)),
             ),
         }
     }
@@ -310,7 +332,13 @@ impl ResponseCache {
             let _ = self.response(
                 ctx,
                 View::Asks,
-                (Path::new(""), View::ASKS),
+                (
+                    plan_views::Request {
+                        dist: Path::new(""),
+                        rebuild: None,
+                    },
+                    View::ASKS,
+                ),
                 version.clone(),
                 ttl,
                 &[],
@@ -386,14 +414,14 @@ impl ResponseCache {
         &self,
         ctx: &Context,
         view: View,
-        (dist, target): (&Path, &str),
+        (request, target): (plan_views::Request<'_, '_>, &str),
         version: String,
         ttl: Duration,
         search_terms: &[String],
     ) -> Option<CachedResult> {
         let clock = view.clock(ctx);
         self.cached((target, clock, version, ttl), || {
-            crate::server::once(|| view.build(self, ctx, dist, target, search_terms))
+            crate::server::once(|| view.build(self, ctx, request, target, search_terms))
         })
     }
 
@@ -416,6 +444,7 @@ impl ResponseCache {
             }
             entries.generation
         };
+        let started = Instant::now();
         let body = match build()? {
             Ok(body) => body,
             Err(error) => return Some(Err(error)),
@@ -426,6 +455,7 @@ impl ResponseCache {
                 target: target.to_owned(),
                 clock,
                 version,
+                started,
                 built: Instant::now(),
                 ttl,
                 body: body.clone(),
@@ -438,7 +468,13 @@ impl ResponseCache {
     /// action can clear it while a view is building.
     fn keep(&self, generation: u64, entry: Entry) {
         let mut entries = self.entries.lock().expect("response cache entries");
-        if entries.generation == generation {
+        // A second miss can finish first while the planner waits for a link.
+        if entries.generation == generation
+            && !entries
+                .rows
+                .iter()
+                .any(|old| old.target == entry.target && old.started > entry.started)
+        {
             entries.rows.retain(|e| e.target != entry.target);
             entries.rows.push_back(entry);
             if entries.rows.len() > MAX_ENTRIES {
@@ -498,6 +534,83 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
     use std::sync::Barrier;
+
+    #[test]
+    fn a_slow_subscription_does_not_block_the_stale_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("day")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "response_cache::tests::slow_subscription_child",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env_clear()
+            .env("HOME", root)
+            .env("CAREERBREW_HOME", root)
+            .env("CAREERBREW_NOW", "2026-11-30T10:00:00+00:00")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "the parent supplies an isolated synthetic home"]
+    fn slow_subscription_child() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        std::env::set_var(
+            "SYNTHETIC_ICS",
+            format!("http://{}/test.ics", listener.local_addr().unwrap()),
+        );
+        let ctx = Context::from_env().unwrap();
+        std::fs::write(
+            ctx.root.join("day/calendars.yaml"),
+            "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+        )
+        .unwrap();
+        let cache = ResponseCache::default();
+        let (started, received) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            assert!(socket.read(&mut [0; 4096]).unwrap() > 0);
+            started.send(()).unwrap();
+            std::thread::sleep(Duration::from_secs(5));
+            let body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\nEND:VCALENDAR\r\n";
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        });
+        std::thread::scope(|scope| {
+            let slow = scope.spawn(|| {
+                cache.respond(&ctx, View::Plan("today"), Path::new(""), "/api/focus/today")
+            });
+            received
+                .recv_timeout(Duration::from_secs(10))
+                .expect("calendar GET");
+            let start = Instant::now();
+            let other = cache.respond(
+                &ctx,
+                View::Focus("stale"),
+                Path::new(""),
+                "/api/focus/stale",
+            );
+            let elapsed = start.elapsed();
+            assert!(elapsed < Duration::from_secs(1), "stale waited {elapsed:?}");
+            other.unwrap().unwrap();
+            slow.join().unwrap().unwrap().unwrap();
+        });
+    }
 
     #[test]
     fn cached_search_reads_terms_after_the_locked_version() {
@@ -595,12 +708,30 @@ mod tests {
     }
 
     #[test]
+    fn a_slow_build_cannot_replace_a_newer_calendar() {
+        let cache = ResponseCache::default();
+        let key = || ("/api/today", String::new(), String::new(), POLL);
+        let (body, _) = cache
+            .cached(key(), || {
+                cache.cached(key(), || Some(Ok(b"new".to_vec())))?.unwrap();
+                Some(Ok(b"old".to_vec()))
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(body, b"old");
+        let (kept, hit) = cache.cached(key(), || None).unwrap().unwrap();
+        assert!(hit);
+        assert_eq!(kept, b"new");
+    }
+
+    #[test]
     fn a_build_older_than_a_write_is_dropped_and_the_entries_stay_bounded() {
         let cache = ResponseCache::default();
         let entry = |days: usize| Entry {
             target: format!("/api/week?days={days}"),
             clock: String::new(),
             version: String::new(),
+            started: Instant::now(),
             built: Instant::now(),
             ttl: POLL,
             body: Vec::new(),

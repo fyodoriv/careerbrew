@@ -314,7 +314,11 @@ fn the_sessions_page_takes_a_data_root_with_a_trailing_slash() {
     strict(NOW);
     let mut slash = home("page-slash-root", &[SETTINGS, PLAIN]);
     let root = format!("{}/", slash.data.display());
-    with_env(&mut slash, "CAREERBREW_HOME", &root);
+    with_env(
+        &mut slash,
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     same_in(&slash, HOST, "slash root");
 }
 

@@ -66,6 +66,8 @@ fn isolate(world: &Path) -> Result<()> {
     for name in ["data", "userhome", "tmp"] {
         fs::create_dir(world.join(name)).map_err(|_| "world creation")?;
     }
+    // #1577: the real app reads the fixed clock and the token only in a marked home.
+    careerbrew_vault::test_home::marked(world.join("data"));
     for (key, relative) in [
         ("HOME", "userhome"),
         ("TMPDIR", "tmp"),

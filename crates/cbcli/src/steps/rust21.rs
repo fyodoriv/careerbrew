@@ -104,6 +104,10 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "teach.next" {
         // Python stops on a time zone it does not know.
         zone_valid(&vault)?;
+        if args.flag("daily") {
+            let out = teach_daily(&vault, args.flag("json"))?;
+            return super::said(out, &terms, Said::One);
+        }
         if args.flag("json") {
             return teach_next_json(&vault);
         }
@@ -1007,6 +1011,53 @@ fn teach_next(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let title = current.step["title"].as_str()?;
     let why = current.step["why"].as_str()?;
     ok(format!("next: {title}\nwhy: {why}\n"), 0)
+}
+
+/// Today's lesson record, or None inside when it is off or nothing is due.
+fn daily_lesson(vault: &careerbrew_vault::transfer::Context) -> Option<Option<serde_json::Value>> {
+    let repo = repo()?;
+    let public = public_cards(&repo)?;
+    careerbrew_web::teach_view::daily_lesson(vault, repo, public)
+}
+
+/// `teach next --daily`: the same lesson the Today page shows (#279).
+fn teach_daily(vault: &careerbrew_vault::transfer::Context, json: bool) -> Option<Outcome> {
+    let lesson = daily_lesson(vault)?;
+    if json {
+        let out = serde_json::to_string_pretty(&lesson).ok()?;
+        return ok(format!("{out}\n"), 0);
+    }
+    let text = |key: &str| lesson.as_ref()?.get(key)?.as_str();
+    match (text("title"), text("why")) {
+        (Some(title), Some(why)) => ok(format!("lesson: {title}\nwhy: {why}\n"), 0),
+        _ => ok(
+            "no lesson today: nothing is due, or it is off (turn it on: careerbrew config set daily_lesson true)\n".into(),
+            0,
+        ),
+    }
+}
+
+/// Once a day, remind the owner of the lesson. Quiet hours and the
+/// notification settings decide; a quiet turn leaves it for a later one.
+pub(super) fn remind_daily_lesson(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) {
+    // Off is the default, and then nothing more is read or written.
+    if !matches!(careerbrew_teacher::daily::enabled(&ctx.root), Ok(true)) {
+        return;
+    }
+    let Some(Some(lesson)) = daily_lesson(vault) else {
+        return;
+    };
+    if lesson["reminded"] == serde_json::Value::Bool(true) {
+        return;
+    }
+    let at = careerbrew_teacher::now_local(&ctx.root);
+    let title = lesson["title"].as_str().unwrap_or_default();
+    let sent = careerbrew_live::notify::remind(&ctx.root, at, "Today's lesson", title);
+    if matches!(sent, Ok("sent"))
+        && careerbrew_teacher::daily::reminded(&ctx.root, &lesson).is_err()
+    {
+        eprintln!("lesson: the reminder was not saved, so it may repeat");
+    }
 }
 
 fn teaches_ai_goal(goal: &Canon) -> bool {

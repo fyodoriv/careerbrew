@@ -297,63 +297,48 @@ fn ask_python(texts: &[&str]) -> Value {
     serde_json::from_slice(&done.stdout).unwrap()
 }
 
-/// Keep only one digest per public card. The tutor component test checks
-/// the production loader against these same pinned Python answers.
+/// Cards per file. A refresh that adds or removes a card changes this list.
+const DECK_SIZES: [(&str, usize); 16] = [
+    ("ai", 6),
+    ("ai-engineering", 68),
+    ("backend-dev", 63),
+    ("behavioural", 46),
+    ("business-product", 5),
+    ("computer-science", 121),
+    ("frontend-dev", 93),
+    ("leadership", 29),
+    ("leetcode", 20),
+    ("math", 1),
+    ("network", 24),
+    ("security", 16),
+    ("system-design", 73),
+    ("tech-lead", 23),
+    ("testing", 5),
+    ("web-development", 69),
+];
+
+/// Intentional difference #3: the card files hold no value from a private
+/// card, so the recorded Python digests of the old files no longer apply.
 #[test]
 fn committed_deck_fields() {
+    oracle::retired("committed-deck");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../knowledge/cards");
-    let mut paths: Vec<_> = std::fs::read_dir(&dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
-        .collect();
-    paths.sort();
-    let files: Vec<_> = paths
-        .iter()
-        .map(|p| std::fs::read_to_string(p).unwrap())
-        .collect();
-    let inputs: Vec<_> = files
-        .iter()
-        .map(|s| careerbrew_day::sha256_hex(s))
-        .collect();
-    let digest = |mut card: Value| {
-        card.sort_all_objects();
-        careerbrew_day::sha256_hex(&card.to_string())
-    };
-    let want = oracle::answer("committed-deck", json!(inputs), || {
-        let texts: Vec<_> = files.iter().map(String::as_str).collect();
-        let answers = ask_python(&texts);
-        let mut hashes = Vec::new();
-        for answer in answers.as_array().unwrap() {
-            assert_eq!(answer["pure"], answer["c"]);
-            let value = Canon::from_json(&answer["c"]["value"]).unwrap();
-            let text = careerbrew_vault::json_yaml::json_write(&value).unwrap();
-            let data: Value = serde_json::from_str(&text).unwrap();
-            hashes.extend(
-                data["cards"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .cloned()
-                    .map(digest),
-            );
+    let mut cards = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "yaml") {
+            continue;
         }
-        json!(hashes)
-    });
-    let mut got = Vec::new();
-    for file in files {
-        let data = careerbrew_setup::value::from_canon(&read(&file).unwrap());
-        got.extend(
-            data["cards"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .cloned()
-                .map(digest),
-        );
+        let text = std::fs::read_to_string(&path).unwrap();
+        let data = careerbrew_setup::value::from_canon(&read(&text).unwrap());
+        for card in data["cards"].as_array().unwrap() {
+            assert!(card.get("match").is_none() && card.get("prompt").is_none());
+        }
+        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+        cards.insert(name, data["cards"].as_array().unwrap().len());
     }
-    assert!(got.len() > 100);
-    assert_eq!(json!(got), want);
+    let kept = cards.iter().map(|(name, n)| (name.as_str(), *n));
+    assert_eq!(kept.collect::<Vec<_>>(), DECK_SIZES);
 }
 
 /// The recorded answers, one per case, in the order of `CASES`.

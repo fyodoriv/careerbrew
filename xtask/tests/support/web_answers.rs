@@ -257,7 +257,10 @@ fn action_rows(
         .arg("--all")
         .env_clear()
         .env("HOME", scratch.join("home"))
-        .env("CAREERBREW_HOME", scratch.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(scratch.join("data")),
+        )
         .env("TMPDIR", scratch.join("tmp"))
         .env("CAREERBREW_KEY_FILE", scratch.join("keys/backup.key"))
         .env("CAREERBREW_EVENTS", if mode == "on" { "on" } else { "off" })
@@ -551,7 +554,7 @@ fn changes_track_a_write_but_not_a_second_read() {
             .args(["serve", "--port", "0"])
             .env_clear()
             .env("HOME", home)
-            .env("CAREERBREW_HOME", home)
+            .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(home))
             .env("CAREERBREW_SERVE_TOKEN", token)
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")

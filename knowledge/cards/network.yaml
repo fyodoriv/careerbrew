@@ -62,9 +62,7 @@ cards:
     since gains depend on the page.
 
     '
-  match:
-  - 4ddfd16ef529
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-24386f0a3634
   question: How does HTTP/3 differ from HTTP/2?
@@ -126,9 +124,7 @@ cards:
     that the benefits are largest on lossy mobile networks.
 
     '
-  match:
-  - 75ec2a4d6991
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d20c7aaf66a0
   question: How does the internet work?
@@ -201,9 +197,7 @@ cards:
     it.
 
     '
-  match:
-  - d20c7aaf66a0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-32ab58d4569a
   question: What are the common DNS record types?
@@ -283,9 +277,7 @@ cards:
     A records.
 
     '
-  match:
-  - 37ef2c1fe966
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5acb1349ad6d
   question: What is a CDN (content delivery network)?
@@ -353,9 +345,7 @@ cards:
     and never caching per-user data in a shared cache.
 
     '
-  match:
-  - 68a7802fa094
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4481c5ccb195
   question: What is a checksum?
@@ -385,9 +375,7 @@ cards:
     \ it, give the network example (TCP and Ethernet) and the download example. The key trade-off is cost\
     \ versus strength: CRC is fast and fine for noise, SHA-256 resists collisions, and HMAC adds authenticity.\
     \ Interviewers like hearing that you match the tool to the threat.\n"
-  match:
-  - 5ec0aaae7bbb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f43db6850a0a
   question: What is a forward proxy?
@@ -450,9 +438,7 @@ cards:
     latency and single-point-of-failure risks of putting a proxy in the path.
 
     '
-  match:
-  - 3928d2ce5543
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8c47082fa7c0
   question: What is a hot spot in load balancing?
@@ -482,9 +468,7 @@ cards:
     \ problem.\n\n## In the interview\nDefine it, give a cause, then offer several mitigations with trade-offs\
     \ (key splitting complicates reads; replication adds consistency questions). Interviewers like hearing\
     \ that you would detect it with per-node and per-key metrics, not just averages.\n"
-  match:
-  - c4d5555f536b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e4c307967e3f
   question: What is a recursive DNS resolver?
@@ -553,9 +537,7 @@ cards:
     to pick a nearby server.
 
     '
-  match:
-  - 0e103a2726c6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ac9dbc43f049
   question: What is a reverse proxy?
@@ -585,9 +567,7 @@ cards:
     \ its jobs. Follow-ups: layer 4 versus layer 7 load balancing, health checks, sticky sessions, and\
     \ the extra hop's latency and complexity. Mentioning how it enables zero-downtime deploys is a strong\
     \ signal.\n"
-  match:
-  - bd36910b1131
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1a338a47afcf
   question: What is an access control list (ACL)?
@@ -660,9 +640,7 @@ cards:
     they get hard to manage at scale, which is why roles or policies are often layered on top.
 
     '
-  match:
-  - 789ab8517615
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-17e5456c66a4
   question: What is an authoritative name server?
@@ -727,9 +705,7 @@ cards:
     answers, and how you would plan a low-risk DNS change.
 
     '
-  match:
-  - 139723d60759
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-88884a7475f0
   question: What is an IP address?
@@ -799,9 +775,7 @@ cards:
     why IPv6 adoption is slow, and why rate limiting by IP alone is unreliable.
 
     '
-  match:
-  - 88884a7475f0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6f8489e13bc6
   question: What is an IP packet?
@@ -860,9 +834,7 @@ cards:
     packets.
 
     '
-  match:
-  - f3e5e5391cd8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-22be664f1c15
   question: What is DNS, and how is a domain name resolved into an IP address?
@@ -933,11 +905,7 @@ cards:
     fits into page-load latency (and `dns-prefetch` hints).
 
     '
-  match:
-  - 043837f17ed5
-  - 7531e5c959c2
-  - f95fe5457562
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-08be7c74d599
   question: What is edge computing?
@@ -996,9 +964,7 @@ cards:
     central (writes, transactions), and how you would roll out and monitor code across hundreds of locations.
 
     '
-  match:
-  - 08be7c74d599
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d2e73bb5a4ba
   question: What is HTTP (Hypertext Transfer Protocol)?
@@ -1076,9 +1042,7 @@ cards:
     and HTTP/3.
 
     '
-  match:
-  - d2e73bb5a4ba
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7aa8c12d2351
   question: What is latency, and how can you reduce it?
@@ -1109,9 +1073,7 @@ cards:
     \ front end.\n\n## In the interview\nBreak latency into its sources and show how you would find the\
     \ biggest one (browser waterfall, tracing). Then propose fixes with trade-offs: caching versus freshness,\
     \ more regions versus consistency and cost.\n"
-  match:
-  - 3ed5e64f31a1
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0ea2fe8f38fb
   question: What is Nginx?
@@ -1142,9 +1104,7 @@ cards:
     Describe the event-driven model and the main roles, and compare it briefly with Apache's process or\
     \ thread per connection model. Follow-ups: how you would do zero-downtime deploys behind it, health\
     \ checks, and alternatives such as HAProxy, Envoy or a cloud load balancer.\n"
-  match:
-  - 0ea2fe8f38fb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-dc7f1dc50021
   question: What is TCP (Transmission Control Protocol)?
@@ -1216,9 +1176,7 @@ cards:
     keep-alive reuses connections.
 
     '
-  match:
-  - dc7f1dc50021
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5de2a63a8205
   question: What is the difference between bandwidth and latency?
@@ -1277,10 +1235,7 @@ cards:
     or a CDN.
 
     '
-  match:
-  - 5de2a63a8205
-  - d0ab6c02dde5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-21b8f759b42e
   question: What is the Internet Protocol (IP)?
@@ -1342,9 +1297,7 @@ cards:
     Follow-ups: IPv4 versus IPv6, CIDR subnetting, NAT, and what `ping` and `traceroute` show.
 
     '
-  match:
-  - f9344e93f64b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-df230ffcaf8a
   question: What is the TLS (Transport Layer Security) handshake?
@@ -1415,9 +1368,7 @@ cards:
     and handshake latency as a reason for connection reuse.
 
     '
-  match:
-  - dded001f3143
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2eb571c335c0
   question: Which URLs have the same origin?
@@ -1448,7 +1399,5 @@ cards:
     .\n- Believing CORS protects the server; it controls what browsers let pages read.\n\n## In the interview\n\
     State the rule, then walk through a few tricky cases. Follow-ups: how CORS relaxes the policy (`Access-Control-Allow-Origin`,\
     \ preflight requests), `postMessage` between frames, and how `SameSite` cookies relate to CSRF protection.\n"
-  match:
-  - bfdce172f6c1
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

@@ -56,7 +56,10 @@ impl Web {
             .env("PATH", "/usr/bin:/bin:/usr/sbin")
             .env("HOME", base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &self.home.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.home.data),
+            )
             .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
             .env("CAREERBREW_EVENTS", "on")
             .env("CAREERBREW_MODEL_SERVERS", "")

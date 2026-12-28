@@ -102,7 +102,10 @@ impl Case {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
             .env("HOME", home)
-            .env("CAREERBREW_HOME", &self.root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.root),
+            )
             .env("CAREERBREW_PUBLIC_CARDS", &self.public)
             .env("CAREERBREW_KEY_FILE", &self.key)
             .env("CAREERBREW_PAIR_KEY_FILE", home.join("keys/pair.key"))
@@ -263,7 +266,10 @@ fn merging_keeps_both_sets_of_matches() {
     let cards = c.deck("computer-science");
     assert_eq!(cards.as_array().unwrap().len(), 1);
     assert_eq!(cards[0]["id"], a["id"]);
-    assert_eq!(cards[0]["match"], json!(["aaa", "bbb"]));
+    // The joined links are private: the public file holds none.
+    assert_eq!(cards[0].get("match"), None);
+    let links = c.records("tutor/public-links.json");
+    assert_eq!(links[a["id"].as_str().unwrap()], json!(["aaa", "bbb"]));
     assert_eq!(cards[0]["refreshed"], rules());
 }
 
@@ -405,7 +411,7 @@ fn new_public_card_requires_explanation_and_current_prompt() {
     let added = &c.deck("leetcode")[0];
     assert_eq!(added["question"], question);
     assert_eq!(added["id"], format!("kb-{}", public::qhash(question)));
-    assert_eq!(added["prompt"], public::prompt_version(repo()).unwrap());
+    assert_eq!(added["explainer"], public::prompt_version(repo()).unwrap());
 }
 
 #[test]

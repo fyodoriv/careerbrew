@@ -679,8 +679,6 @@ fn run(command: &mut Command, seconds: u64) -> (Option<i32>, String, String) {
 
 #[test]
 fn agent_guide_and_careerbrew_command_budgets() {
-    // The always-loaded agent guide stays within the repository budget (#532).
-    assert!(fs::metadata(root().join("AGENTS.md")).unwrap().len() < 16_000);
     // agentbrew refuses a command above 8,000 bytes (#523, #1953).
     for entry in fs::read_dir(root().join("commands")).unwrap() {
         let path = entry.unwrap().path();

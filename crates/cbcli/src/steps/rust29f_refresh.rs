@@ -79,6 +79,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "watch_interval_s",
     "watch_weekends",
     "jobs_scan_daily",
+    "daily_lesson",
     "metrics_share",
     "telemetry_consent",
     "telemetry",
@@ -116,6 +117,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "inbox_group_min",
     "standup_minutes",
     "standup_proof_minutes",
+    "standup_prep_minutes",
     "agent_quiet_minutes",
     "work_session_cap",
     "growth_share_max",
@@ -823,13 +825,110 @@ fn calendar(
     let mut plan = careerbrew_day::loader::DayPlan::new(
         day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros(),
     );
-    if mode == CalendarRead::Check {
+    // The standup page step is the one `Web` caller, and it uses one day.
+    if matches!(mode, CalendarRead::Check | CalendarRead::Web) {
         plan.days = 1;
     }
     plan.remote_calendars = true;
     plan.refresh_outlook = true;
     plan.calendar_read = mode;
     careerbrew_day::loader::calendar(&ctx.root, store, &plan)
+}
+
+/// Today's busy meetings for the standup page step. A subscription is asked at most
+/// once in the calendar source's gap: in between, the last read answers,
+/// the step's own or the cycle's.
+pub(super) fn standup_meetings(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+) -> Vec<careerbrew_day::standup_prep::Meeting> {
+    // A check that cannot tell is taken as remote.
+    let remote = calendar(ctx, store, day, CalendarRead::Check).is_none_or(|c| c.linked);
+    if remote {
+        if let Some(saved) = saved_standup_read(ctx, store, day) {
+            return saved;
+        }
+    }
+    let Some(read) = calendar(ctx, store, day, CalendarRead::Web) else {
+        return Vec::new();
+    };
+    let meetings = meetings_of(&read, day);
+    if remote && worked(&read, day) {
+        save_standups(ctx, store, day, meetings.clone());
+    }
+    meetings
+}
+
+/// Keep the day's meetings of a calendar the cycle has read, so the standup
+/// page step does not ask for it again.
+pub(super) fn save_standup_read(ctx: &Ctx, store: &Store<'_>, day: &str, read: &Calendar) {
+    if careerbrew_day::standup::cfg(&ctx.root).is_none_or(|cfg| cfg.prep_minutes == 0) {
+        return;
+    }
+    let Ok(day) = day.parse() else {
+        return;
+    };
+    if read.linked && worked(read, day) {
+        save_standups(ctx, store, day, meetings_of(read, day));
+    }
+}
+
+/// A read with a note may lack a meeting, so it is not kept.
+fn worked(read: &Calendar, day: chrono::NaiveDate) -> bool {
+    read.errors_on((day - chrono::NaiveDate::default()).num_days())
+        .is_empty()
+}
+
+fn meetings_of(
+    read: &Calendar,
+    day: chrono::NaiveDate,
+) -> Vec<careerbrew_day::standup_prep::Meeting> {
+    read.day((day - chrono::NaiveDate::default()).num_days())
+        .iter()
+        .map(|m| (m.title.clone(), m.start_text.clone(), m.end_text.clone()))
+        .collect()
+}
+
+const STAMP: &str = "%Y-%m-%dT%H:%M:%S";
+
+/// The saved read of `day`, while the calendar source's gap has not passed.
+fn saved_standup_read(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+) -> Option<Vec<careerbrew_day::standup_prep::Meeting>> {
+    let state = read_state(store, &ctx.root)?;
+    let Canon::Str(text) = get_pair(&state, "standup_calendar")? else {
+        return None;
+    };
+    let saved: serde_json::Value = serde_json::from_str(text).ok()?;
+    let at = chrono::NaiveDateTime::parse_from_str(saved["at"].as_str()?, STAMP).ok()?;
+    let gap = SOURCES.iter().find(|(name, _)| *name == "calendar")?.1;
+    let age = (wall_now() - at).num_seconds();
+    if saved["day"].as_str()? != day.to_string() || !(0..gap).contains(&age) {
+        return None;
+    }
+    serde_json::from_value(saved["meetings"].clone()).ok()
+}
+
+fn save_standups(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+    meetings: Vec<careerbrew_day::standup_prep::Meeting>,
+) {
+    // `day/watch.json` keeps this as one string.
+    let saved = serde_json::json!({
+        "day": day.to_string(),
+        "at": wall_now().format(STAMP).to_string(),
+        "meetings": meetings,
+    });
+    update_state(
+        store,
+        &ctx.root,
+        vec![("standup_calendar", key(&saved.to_string()))],
+    );
 }
 
 /// Validate local inputs without fetching subscriptions or resolving tokens.

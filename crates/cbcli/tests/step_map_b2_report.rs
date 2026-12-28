@@ -35,7 +35,10 @@ fn repo_health_validates_rows_and_writes_only_public_dashboard_fields() {
     fs::write(&events, format!("{DOCS}{UNIT}{NONFINITE}")).unwrap();
     // This binary has one test and every command is restricted to its fixture.
     std::env::set_var("HOME", root);
-    std::env::set_var("CAREERBREW_HOME", &data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&data),
+    );
     std::env::set_var("CAREERBREW_REPO_DIR", &repo);
     std::env::set_var("CAREERBREW_NOW", "2026-10-25T12:00:00-04:00");
     std::env::set_var("DO_NOT_TRACK", "1");

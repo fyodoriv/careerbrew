@@ -1,0 +1,70 @@
+{
+  "cases": {
+    "work_collect_imports_an_unread_note_edit#0": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.memory.out\";notes\": 1;projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/synth.md 242 8ad5f166b2e06dbc",
+          "out/reports/latest.html 4730 54dbb80e5ab4c0e3",
+          "out/reports/latest.json 1056 7842c1d8da405684",
+          "out/reports/work-collect-20261120-090000.html 4730 54dbb80e5ab4c0e3",
+          "out/reports/work-collect-20261120-090000.json 1056 7842c1d8da405684",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/memory-sync.json 338 3b3f48ee05ea9e42",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "notes": "# Synth\n\nstatus: on hold\ntrackers: PROJ-7\nchannels: #synth-eng\n- design: https://example.test/synth/design\n\n## 2026-11-20 work tools: 1 new item(s)\n\n- 2026-11-18 pr: fix(api): Design review of latency <https://example.test/synth/repo/pull/7>\n",
+        "projects": {
+          "projects": {
+            "synth": {
+              "memory": "notes/synth.md",
+              "sources": [
+                {
+                  "kind": "repo",
+                  "ref": "synth/repo"
+                },
+                {
+                  "checked_at": null,
+                  "kind": "tracker",
+                  "ref": "PROJ-7",
+                  "status": ""
+                },
+                {
+                  "checked_at": null,
+                  "kind": "chat",
+                  "ref": "#synth-eng",
+                  "status": ""
+                },
+                {
+                  "checked_at": null,
+                  "kind": "url",
+                  "ref": "https://example.test/synth/design",
+                  "status": ""
+                },
+                {
+                  "checked_at": "2026-11-20T09:00:00+00:00",
+                  "kind": "memory",
+                  "ref": "notes/synth.md",
+                  "status": "on hold"
+                }
+              ]
+            }
+          }
+        },
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 2 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "start": "13ecbde3540735dbf846d85a22d2236fb46e74c9d6b38a4ee9b46144e58f6c0a"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

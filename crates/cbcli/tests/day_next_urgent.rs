@@ -56,7 +56,10 @@ fn only_an_eligible_due_task_overtakes_the_saved_plan() {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&data),
+            )
             .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
             .env("CAREERBREW_NOW", "2026-10-19T12:00:00+00:00")
             .env("CAREERBREW_ENCRYPT", "off")
@@ -105,7 +108,10 @@ fn a_damaged_machine_file_gets_no_plan() {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&data),
+            )
             .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
             .env("CAREERBREW_NOW", "2026-10-19T10:00:00")
             .env("CAREERBREW_EVENTS", "off")

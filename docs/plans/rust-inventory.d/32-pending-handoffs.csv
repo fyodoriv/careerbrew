@@ -1,0 +1,2 @@
+crates/workday/src/morning.rs,keep-native,rust-00,Pending sessions of the last work day and the filled handoff sections (#32 #48)
+crates/cbcli/tests/step_pending_handoffs.rs,keep-native,rust-00,Tests for the pending list and the handoff template (#32 #48)

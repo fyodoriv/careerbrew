@@ -1,0 +1,293 @@
+//! #279: one short lesson for each local day, off until `daily_lesson` is true.
+//! Synthetic data only.
+
+use serde_json::Value;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
+const DAY: &str = "2026-11-20";
+const ON: &str = "timezone: UTC\ncards_new_per_day: 0\ndaily_lesson: true\n";
+/// A card of the owner's own deck, due before `DAY` at 10:00.
+const OWN_DECK: &str = "cards:\n- {id: own-1, question: 'Where does the billing service keep its synthetic retry limit?', answer: Synthetic, tags: [ai-python]}\n";
+const OWN_DUE: &str = r#"{"own-1":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-20T09:00:00+00:00","last_review":"2026-11-19T09:00:00+00:00"}}"#;
+/// A card of `knowledge/cards` with the `ai-python` tag.
+const PUBLISHED: &str = "kb-8e311336a457";
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+struct Home(tempfile::TempDir, PathBuf);
+
+impl Home {
+    fn new(settings: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap().join("data");
+        fs::create_dir_all(&root).unwrap();
+        let home = Self(dir, root);
+        home.write(".plaintext", "");
+        home.write("settings.yaml", settings);
+        home
+    }
+
+    fn corporate(settings: &str) -> Self {
+        let home = Self::new(settings);
+        home.write("machine.yaml", "role: corporate\n");
+        home
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        let path = self.1.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn own_card(&self) {
+        self.own_deck("mine");
+    }
+
+    /// The same due private card, in a deck with any name.
+    fn own_deck(&self, deck: &str) {
+        self.write(&format!("tutor/decks/{deck}.yaml"), OWN_DECK);
+        self.write("tutor/card-state.json", OWN_DUE);
+    }
+
+    fn mistake(&self, pattern: &str, kind: &str) {
+        let row = serde_json::json!({
+            "at": format!("{DAY}T08:00:00+00:00"), "source": "drill", "pattern": pattern,
+            "kind": kind, "detail": "Synthetic", "tip": "Synthetic", "repeat": false,
+        });
+        let path = self.1.join("tutor/mistakes.jsonl");
+        let old = fs::read_to_string(&path).unwrap_or_default();
+        self.write("tutor/mistakes.jsonl", &format!("{old}{row}\n"));
+    }
+
+    /// A fake notifier that keeps each call, one line each.
+    fn notifier(&self) -> PathBuf {
+        let bin = self.0.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let notes = self.0.path().join("notes");
+        let tool = bin.join("terminal-notifier");
+        let script = format!("#!/bin/sh\necho \"$*\" >> '{}'\n", notes.display());
+        fs::write(&tool, script).unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        notes
+    }
+
+    fn run(&self, day: &str, time: &str, args: &[&str]) -> String {
+        let path = format!("{}:/usr/bin:/bin", self.0.path().join("bin").display());
+        let out = Command::new(BIN)
+            .args(args)
+            .current_dir(repo())
+            .env_clear()
+            .env("PATH", path)
+            .env("HOME", &self.1)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.1),
+            )
+            .env("CAREERBREW_KEY_FILE", self.0.path().join("key/backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+            .env("CAREERBREW_NOW", format!("{day}T{time}:00+00:00"))
+            .env("DO_NOT_TRACK", "1")
+            .env("TZ", "UTC")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    fn lesson(&self, day: &str) -> Value {
+        let out = self.run(day, "10:00", &["teach", "next", "--daily", "--json"]);
+        serde_json::from_str(&out).unwrap()
+    }
+
+    fn kept(&self) -> Option<Value> {
+        let text = fs::read_to_string(self.1.join("teach/daily.json")).ok()?;
+        Some(serde_json::from_str(&text).unwrap())
+    }
+}
+
+fn assert_no_job_talk(lesson: &Value) {
+    let text = lesson.to_string().to_lowercase();
+    for word in [
+        "interview",
+        "recruiter",
+        "job search",
+        "job hunt",
+        "sample co",
+    ] {
+        assert!(!text.contains(word), "{word}: {lesson}");
+    }
+}
+
+#[test]
+fn it_is_off_by_default() {
+    let home = Home::new("timezone: UTC\nnotify_events: true\n");
+    home.own_card();
+    assert_eq!(home.lesson(DAY), Value::Null);
+    let text = home.run(DAY, "10:00", &["teach", "next", "--daily"]);
+    assert!(
+        text.contains("careerbrew config set daily_lesson true"),
+        "{text}"
+    );
+    assert_eq!(home.kept(), None);
+    let listed = home.run(DAY, "10:00", &["config", "show"]);
+    assert!(!listed.contains("daily_lesson "), "{listed}");
+}
+
+#[test]
+fn config_set_turns_it_on() {
+    let home = Home::new("timezone: UTC\ncards_new_per_day: 0\n");
+    home.own_card();
+    home.run(DAY, "10:00", &["config", "set", "daily_lesson", "true"]);
+    let text = home.run(DAY, "10:00", &["teach", "next", "--daily"]);
+    assert!(text.starts_with("lesson: "), "{text}");
+    let listed = home.run(DAY, "10:00", &["config", "show"]);
+    assert!(listed.contains("daily_lesson "), "{listed}");
+}
+
+#[test]
+fn each_local_day_has_one_lesson_and_missed_days_do_not_pile_up() {
+    for home in [Home::new(ON), Home::corporate(ON)] {
+        home.mistake("calling a model", "off-by-one");
+        let first = home.lesson(DAY);
+        assert_eq!(first["kind"], "mistake", "{first}");
+        assert_eq!(first["date"], DAY, "{first}");
+        home.mistake("search and retrieval", "wrong-answer");
+        assert_eq!(home.lesson(DAY), first, "the day keeps its first pick");
+        let next = home.lesson("2026-11-21");
+        assert_eq!(next["date"], "2026-11-21", "{next}");
+        // A month without the app leaves one lesson, the one of today.
+        let later = home.lesson("2026-12-21");
+        assert_eq!(later["date"], "2026-12-21", "{later}");
+        assert_ne!(later["kind"], "mistake", "old mistakes drop out: {later}");
+        assert_eq!(home.kept(), Some(later));
+    }
+}
+
+#[test]
+fn two_days_in_a_row_do_not_repeat_one_topic() {
+    let home = Home::new(ON);
+    home.mistake("calling a model", "off-by-one");
+    let first = home.lesson(DAY);
+    let next = home.lesson("2026-11-21");
+    assert!(first.is_object() && next.is_object(), "{first} {next}");
+    assert_ne!(first["ref"], next["ref"], "{first} {next}");
+}
+
+#[test]
+fn a_work_machine_takes_no_job_search_mistake() {
+    let personal = Home::new(ON);
+    let work = Home::corporate(ON);
+    for home in [&personal, &work] {
+        home.mistake("two pointers", "off-by-one");
+    }
+    assert_eq!(personal.lesson(DAY)["ref"], "two pointers/off-by-one");
+    let got = work.lesson(DAY);
+    assert_ne!(got["kind"], "mistake", "not a general topic: {got}");
+    assert_no_job_talk(&got);
+    let worded = Home::corporate(ON);
+    worded.mistake("calling a model", "interview-nerves");
+    assert_no_job_talk(&worded.lesson(DAY));
+}
+
+#[test]
+fn a_work_machine_takes_no_private_card_of_any_deck() {
+    // A deck may have any name, also the one that marks published cards.
+    for deck in ["mine", "notion", "team-notes", "public"] {
+        let personal = Home::new(ON);
+        let work = Home::corporate(ON);
+        for home in [&personal, &work] {
+            home.own_deck(deck);
+        }
+        let got = personal.lesson(DAY);
+        assert_eq!(got["ref"], "own-1", "{deck}: {got}");
+        let got = work.lesson(DAY);
+        assert_ne!(got["ref"], "own-1", "{deck}: {got}");
+        assert_no_job_talk(&got);
+    }
+}
+
+#[test]
+fn a_work_machine_still_reviews_a_published_card() {
+    let home = Home::corporate(ON);
+    home.write(
+        "tutor/card-state.json",
+        &OWN_DUE.replace("own-1", PUBLISHED),
+    );
+    let got = home.lesson(DAY);
+    assert_eq!(got["ref"], PUBLISHED, "{got}");
+    assert_eq!(got["kind"], "card", "{got}");
+}
+
+#[test]
+fn a_work_machine_takes_no_job_hunt_goal() {
+    for kind in ["interview", "job-search"] {
+        let home = Home::corporate("timezone: UTC\ndaily_lesson: true\n");
+        home.write(
+            "goals.yaml",
+            &format!("queue:\n- {{id: g, kind: {kind}, title: Interview loop at Sample Co, minutes_per_day: 90}}\n"),
+        );
+        for day in [DAY, "2026-11-21", "2026-11-22"] {
+            let got = home.lesson(day);
+            assert!(got.is_object(), "general topics stay: {got}");
+            assert_no_job_talk(&got);
+        }
+    }
+}
+
+fn reminder_home(events: bool, quiet: &str) -> (Home, PathBuf) {
+    let home = Home::new(&format!(
+        "{ON}notify_events: {events}\nnotify_backend: terminal-notifier\nnotify_quiet_hours: {quiet}\n"
+    ));
+    home.own_card();
+    // A new home's watcher is off, and an off watcher runs no turn.
+    home.write("day/watch.json", "{\"state\": \"on\"}");
+    let notes = home.notifier();
+    (home, notes)
+}
+
+/// One turn of the watcher's own loop: the only scheduler.
+fn turn(home: &Home, time: &str) {
+    home.run(DAY, time, &["__day-watch", "--interval=1", "--turns=1"]);
+}
+
+fn reminders(notes: &Path) -> usize {
+    fs::read_to_string(notes)
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| line.contains("Today's lesson"))
+        .count()
+}
+
+#[test]
+fn the_watcher_reminds_once_a_day() {
+    let (home, notes) = reminder_home(true, "none");
+    turn(&home, "10:00");
+    turn(&home, "10:05");
+    assert_eq!(reminders(&notes), 1);
+}
+
+#[test]
+fn the_reminder_waits_for_the_end_of_quiet_hours() {
+    let (home, notes) = reminder_home(true, "19:00-09:00");
+    turn(&home, "08:00");
+    assert_eq!(reminders(&notes), 0);
+    turn(&home, "09:30");
+    assert_eq!(reminders(&notes), 1);
+}
+
+#[test]
+fn no_reminder_while_notifications_are_off() {
+    let (home, notes) = reminder_home(false, "none");
+    turn(&home, "10:00");
+    assert_eq!(reminders(&notes), 0);
+}

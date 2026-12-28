@@ -47,7 +47,10 @@ fn storage(encrypted: bool) -> World {
     let root = base.join("data");
     fs::create_dir_all(root.join("day")).unwrap();
     env::set_var("HOME", &base);
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     env::set_var("CAREERBREW_EVENTS", "off");
     env::set_var("CAREERBREW_LLM", "off");

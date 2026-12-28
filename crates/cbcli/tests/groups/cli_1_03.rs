@@ -12,6 +12,8 @@ mod seal_sync_notes;
 mod secret_terminal;
 #[path = "../session_ids.rs"]
 mod session_ids;
+#[path = "../step_asks.rs"]
+mod step_asks;
 #[path = "../step_checkup_rows.rs"]
 mod step_checkup_rows;
 #[path = "../step_hangs.rs"]

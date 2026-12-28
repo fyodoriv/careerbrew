@@ -26,9 +26,7 @@ cards:
     \ the trade-off out loud: constant time in exchange for order. Expect the follow-up design question\
     \ (random set with O(1) operations) and edge cases: removing the last element, an empty array, and\
     \ duplicates in the index map.\n"
-  match:
-  - b6c0512753a5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7caf6118545f
   question: How do you approach LeetCode array problems?
@@ -64,9 +62,7 @@ cards:
     \ you recognise and why it fits. Interviewers score communication, correct complexity, edge cases\
     \ and testing on a small example. Keep a short checklist of the patterns above to scan through when\
     \ stuck.\n"
-  match:
-  - a011074cf93c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b56d0df6e682
   question: How do you approach LeetCode hash table problems?
@@ -98,9 +94,7 @@ cards:
     \ In the interview\nSay why a hash table helps (it removes an inner search loop) and state the space\
     \ trade-off. Follow-ups: how hash tables work (hashing, buckets, collision handling, resizing), and\
     \ when sorting plus two pointers is better because it uses O(1) extra space.\n"
-  match:
-  - 32b5f919fd23
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4268df2b4d56
   question: How do you approach LeetCode recursion problems?
@@ -133,9 +127,7 @@ cards:
     \ depth limits on large inputs.\n\n## In the interview\nState the function's contract and base case\
     \ aloud before coding. Analyse complexity with the recursion tree. Follow-ups: convert to memoized\
     \ or bottom-up DP, or to an iterative version with a stack.\n"
-  match:
-  - d9edd4ff25ca
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d65d717c7707
   question: How do you approach LeetCode stack problems?
@@ -168,9 +160,7 @@ cards:
     \ (\"most recent\", \"next greater\", \"nested\") and the invariant the stack keeps. Explain the amortised\
     \ argument for the monotonic stack. Follow-ups: largest rectangle in a histogram, min stack, and implementing\
     \ a queue with two stacks.\n"
-  match:
-  - 7c6eb6044b13
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fa7edcffb266
   question: How do you build a stack or queue that can return its minimum or maximum in O(1)?
@@ -203,9 +193,7 @@ cards:
     - Claiming strict O(1) for the deque instead of amortised O(1).\n\n## In the interview\nExplain the\
     \ invariant of each helper structure before coding. Follow-ups: do it with O(1) extra space (store\
     \ differences), a queue built from two min-stacks, and sliding window maximum in O(n).\n"
-  match:
-  - 0cf23b2cb0c6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1d108a2f7d6c
   question: How do you invert (mirror) a binary tree?
@@ -235,9 +223,7 @@ cards:
     ## In the interview\nGive the recursive version first, then offer the iterative one. State complexity.\
     \ Follow-ups: check whether a tree is symmetric (compare left and right mirrors), and iterative traversal\
     \ with an explicit stack.\n"
-  match:
-  - a7bdaf31b661
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ee403acc2b51
   question: How do you replace recursion with an explicit stack?
@@ -270,9 +256,7 @@ cards:
     \ in graphs.\n- Forgetting the post-order case, where work must wait for children.\n\n## In the interview\n\
     Explain why: recursion depth limits (Python's default is about 1000) and control. Show a DFS example,\
     \ then mention post-order with markers. Follow-up: iterative in-order traversal of a binary tree.\n"
-  match:
-  - 36e86f844a80
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2e0a8873d365
   question: How do you solve k-sum problems such as Two Sum?
@@ -304,9 +288,7 @@ cards:
     \n## In the interview\nState the brute force O(n²), then improve. Ask whether the input is sorted,\
     \ whether indices or values are needed, and whether duplicates matter, because these decide hash map\
     \ versus two pointers. Follow-ups: 3-sum closest, 4-sum, and counting pairs.\n"
-  match:
-  - afdebdc8ce44
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4cf0c545b429
   question: How do you solve merge intervals problems?
@@ -336,9 +318,7 @@ cards:
     \ so.\n\n## In the interview\nClarify whether touching intervals merge and whether input is sorted.\
     \ State the O(n log n) complexity and why sorting is the key step. Follow-ups: insert interval, meeting\
     \ rooms II with a heap, and interval intersection with two pointers.\n"
-  match:
-  - 77985416c044
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fa29a6c69c61
   question: In a sorted array with duplicates, what should two pointers do after finding a matching pair?
@@ -370,9 +350,7 @@ cards:
     \ each other.\n- Using the unique-pairs logic when the problem wants counts with multiplicity.\n\n\
     ## In the interview\nAsk whether they want distinct value pairs or all index pairs; the handling differs.\
     \ This is the core step in 3-sum and 4-sum, so mention that.\n"
-  match:
-  - b7c4a07e8696
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6c6e04663d60
   question: What is a palindrome, and how do you check for one?
@@ -403,9 +381,7 @@ cards:
     \ when two pointers avoid it.\n\n## In the interview\nAsk what counts as a character (case, spaces,\
     \ Unicode). Give the two-pointer solution and its complexity. Follow-ups: the one-deletion variant\
     \ and the longest palindromic substring with centre expansion.\n"
-  match:
-  - d707b690d3da
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fc7aa14b0cc1
   question: What is a two-pass (or multiple-pass) array traversal?
@@ -436,9 +412,7 @@ cards:
     \ in the prefix or suffix when it should be excluded.\n\n## In the interview\nSay \"I will do one\
     \ pass to gather X, then one to compute the answer\", and state that it stays O(n). Follow-up: can\
     \ you do it in one pass or with less memory?\n"
-  match:
-  - fc7aa14b0cc1
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6eef55a9d73f
   question: What is an anagram, and how do you check for one?
@@ -469,9 +443,7 @@ cards:
     \ string.\n\n## In the interview\nGive both approaches and their complexities, then pick counting\
     \ for speed. Follow-ups: group anagrams, the sliding-window \"find all anagrams\" problem, and handling\
     \ Unicode.\n"
-  match:
-  - 412b24b43a8b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e4599943c880
   question: What is the rolling array technique in dynamic programming?
@@ -501,9 +473,7 @@ cards:
     \ to rebuild the chosen items or path.\n\n## In the interview\nWrite the full DP first, then point\
     \ out which states each cell uses and shrink the storage. Interviewers like seeing the knapsack loop-direction\
     \ argument. Mention that the time complexity stays the same.\n"
-  match:
-  - 954e847d5359
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5bfade1fd140
   question: When do you reach for backtracking, and what is its typical complexity?
@@ -542,8 +512,7 @@ cards:
     \ and say that the input limits (n up to about 10 to 20) signal it is expected. Then mention your\
     \ pruning. Follow-ups: combination sum, subsets II with duplicates, N-Queens, word search on a grid,\
     \ and when to switch to DP.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-77c272ab7167
   question: When do you reach for prefix sums, and what is their typical complexity?
@@ -580,8 +549,7 @@ cards:
     \ and the per-query cost. Follow-ups: the same idea with XOR or products, contiguous array (map 0\
     \ to −1, then find equal prefixes), 2-D range sums, and what to switch to when the array is updated\
     \ (Fenwick tree).\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8e8f4786fa28
   question: When do you reach for union-find (disjoint set union), and what is its typical complexity?
@@ -624,8 +592,7 @@ cards:
     \ the graph again. Expect follow-ups such as number of islands II (cells added over time), accounts\
     \ merge, redundant connection, and Kruskal's algorithm. Compare it with BFS or DFS, which is simpler\
     \ when the graph is static and you need only one answer.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d182a4b6ce3d
   question: When do you use binary search on the answer, and what is its typical complexity?
@@ -663,8 +630,7 @@ cards:
     \ aloud before coding; it is the proof that the search is correct. Name the bounds and why. Follow-ups:\
     \ Koko eating bananas, split array largest sum, minimum days to make bouquets, and the k-th smallest\
     \ value in a sorted matrix.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-475731db706c
   question: When should you use a greedy algorithm, and when dynamic programming?
@@ -700,7 +666,5 @@ cards:
     \ and show a counterexample-driven decision. Interviewers like hearing \"let me check a small counterexample\
     \ before committing to greedy\". Classic greedy cases: activity selection, jump game, gas station.\
     \ Classic DP: knapsack, edit distance, longest increasing subsequence.\n"
-  match:
-  - 9a8535c1e56a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

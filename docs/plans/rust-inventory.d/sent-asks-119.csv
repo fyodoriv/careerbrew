@@ -1,0 +1,2 @@
+crates/projects/src/asks.rs,keep-native,rust-00,sent asks that wait for an answer (issue 119)
+crates/cbcli/tests/step_asks.rs,keep-native,rust-00,synthetic sent asks through the brief and the list and a reply that closes one (issue 119)

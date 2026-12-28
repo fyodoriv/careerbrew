@@ -1,0 +1,86 @@
+//! The team and on-call gate of a work step (issue #35).
+//!
+//! A step may name `teams:` and `oncall: true`. [`apply`] drops a step
+//! whose need is not met and says why, and drops the two fields from the
+//! steps it keeps, so a plan without them is unchanged.
+
+use crate::{field, text, Result};
+use serde_json::{json, Value};
+use std::path::Path;
+
+/// The owner's file that names the on-call check, in the data folder.
+pub const ONCALL_FILE: &str = "oncall.yaml";
+
+const OTHER_TEAM: &str = "it is for other teams than yours";
+const NO_TEAM: &str = "it names teams and no team is selected (setting selected_team)";
+const OFF_CALL: &str = "you are not on call";
+const UNREADABLE: &str = "the on-call schedule could not be read (check oncall.yaml)";
+
+#[derive(Debug, PartialEq)]
+pub struct Skipped {
+    pub step: String,
+    pub why: &'static str,
+}
+
+#[derive(Clone, Copy)]
+enum OnCall {
+    Yes,
+    No,
+    Unknown,
+}
+
+/// Runs `check:` of `oncall.yaml` without a shell. Exit 0 is on call and
+/// exit 1 is off call. A missing or unreadable file, any other exit, a
+/// signal or a timeout says nothing about the schedule.
+fn on_call(root: &Path) -> OnCall {
+    let Ok(config) = crate::read_yaml(root, ONCALL_FILE, json!({})) else {
+        return OnCall::Unknown;
+    };
+    let command = text(field(&config, "check"));
+    if command.trim().is_empty() {
+        return OnCall::Unknown;
+    }
+    match crate::questions::run_verify(&command) {
+        Ok((true, _)) => OnCall::Yes,
+        Ok((false, why)) if why == "exit 1" => OnCall::No,
+        _ => OnCall::Unknown,
+    }
+}
+
+/// The steps that may run for `team`, and the skipped ones. The check runs
+/// at most once, and only when a step asks for on-call.
+pub fn apply(root: &Path, found: Vec<Value>, team: &str) -> Result<(Vec<Value>, Vec<Skipped>)> {
+    let mut state = None;
+    let (mut kept, mut skipped) = (Vec::new(), Vec::new());
+    for mut step in found {
+        let Some(map) = step.as_object_mut() else {
+            kept.push(step);
+            continue;
+        };
+        let teams = map.remove("teams");
+        let needs_oncall = map.remove("oncall") == Some(Value::Bool(true));
+        let mut why = None;
+        if let Some(teams) = teams.as_ref().and_then(Value::as_array) {
+            if team.is_empty() {
+                why = Some(NO_TEAM);
+            } else if !teams.iter().any(|t| t.as_str() == Some(team)) {
+                why = Some(OTHER_TEAM);
+            }
+        }
+        if why.is_none() && needs_oncall {
+            why = match *state.get_or_insert_with(|| on_call(root)) {
+                OnCall::Yes => None,
+                OnCall::No => Some(OFF_CALL),
+                OnCall::Unknown => Some(UNREADABLE),
+            };
+        }
+        match why {
+            Some(why) => skipped.push(Skipped {
+                step: text(field(&step, "step")),
+                why,
+            }),
+            None => kept.push(step),
+        }
+    }
+    Ok((kept, skipped))
+}

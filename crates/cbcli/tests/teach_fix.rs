@@ -73,7 +73,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.root())
-            .env("CAREERBREW_HOME", self.root())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.root()),
+            )
             .env("CAREERBREW_KEY_FILE", self.key())
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", NOW)
@@ -211,7 +214,10 @@ fn a_card_update_refuses_bad_input_and_the_fix_is_sealed() {
     let plain = Home::new(true);
     plain.run(&["import", "notion"]);
     // The library reads the data root from the environment.
-    std::env::set_var("CAREERBREW_HOME", plain.root());
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(plain.root()),
+    );
     let blank = careerbrew_tutor::cards::update(plain.root(), "notion-f1", "   ").unwrap_err();
     assert!(blank.message.contains("answer"), "{}", blank.message);
     let unknown =

@@ -14,7 +14,10 @@ fn prints_only_a_count_that_github_gave() {
             .current_dir(tmp.path())
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", tmp.path())
-            .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(tmp.path().join("data")),
+            )
             .env("CAREERBREW_HTTP_FIXTURES", &fixtures)
             .output()
             .unwrap()

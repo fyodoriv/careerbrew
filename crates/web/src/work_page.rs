@@ -25,7 +25,29 @@ use std::path::PathBuf;
 const EVIDENCE_ROWS: usize = 50;
 
 pub(crate) fn work(ctx: &Context) -> Option<J> {
-    let body = view(ctx)?;
+    let mut body = view(ctx)?;
+    if ctx.root.join("drafts/waiting").exists() {
+        let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root).ok()?;
+        let drafts = careerbrew_workday::work_session::waiting_drafts(
+            ctx,
+            crate::token::local_now(ctx),
+            &terms,
+        )
+        .ok()?;
+        if let J::Obj(fields) = &mut body {
+            if !drafts.is_empty() {
+                fields.push((
+                    "waiting_drafts".into(),
+                    J::List(
+                        drafts
+                            .iter()
+                            .map(|row| to_j(&to_canon(row)))
+                            .collect::<Option<_>>()?,
+                    ),
+                ));
+            }
+        }
+    }
     make_dirs(ctx, &["work"])?;
     Some(body)
 }

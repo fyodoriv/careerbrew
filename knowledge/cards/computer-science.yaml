@@ -34,10 +34,7 @@ cards:
     \ look for trade-offs: fewer direct dependencies and easier changes, but a central point that can\
     \ grow complex and be harder to trace. Mention testing benefits: each middleware is a small function\
     \ you can test alone.\n"
-  match:
-  - 092f1cfd1e5c
-  - 0d0826c4eb48
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c99f5668d067
   question: How do you approach dynamic programming problems in coding interviews?
@@ -71,9 +68,7 @@ cards:
     \ the interview\nSay the state and recurrence out loud before coding; interviewers grade that more\
     \ than the code. Start with a brute-force recursion, add memoisation, then convert to bottom-up if\
     \ asked. Always state time (number of states x work per state) and space, and offer the space optimisation.\n"
-  match:
-  - 8e9c296cf506
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-da5c74f4c77f
   question: How do you approach graph problems in coding interviews?
@@ -110,9 +105,7 @@ cards:
     \ go to four neighbours\"). Interviewers score the choice of algorithm and its justification, then\
     \ clean code and complexity. Expect variants such as multi-source BFS, bipartite checking with two\
     \ colours, and clone-a-graph with a hash map.\n"
-  match:
-  - dcdcbf4b997a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-039af28936e2
   question: How do you approach heap problems in coding interviews?
@@ -145,9 +138,7 @@ cards:
     this is top-k, so a size-k heap\") before coding. Compare with sorting (`O(n log n)`) and quickselect\
     \ (average `O(n)`, but not streaming). Interviewers check heap direction, size control, and complexity.\
     \ Be ready to explain why a heap fits streaming data better than sorting.\n"
-  match:
-  - 6a2bb8980d28
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-997c57b7c93f
   question: How do you approach interval problems in coding interviews?
@@ -181,9 +172,7 @@ cards:
     \ ends and whether input is already sorted. Draw a timeline; it makes the overlap rule obvious. State\
     \ the sort cost and the sweep. Common follow-ups: meeting rooms II, employee free time (merge, then\
     \ look at gaps), and interval intersections between two sorted lists with two pointers.\n"
-  match:
-  - ab700e984a95
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c7caf5788bab
   question: How do you approach linked list problems in coding interviews?
@@ -218,9 +207,7 @@ cards:
     \ and trace your code on a three-node list before saying you are done. Interviewers value correct\
     \ pointer updates and edge cases more than speed. Mention the space trade-off whenever you use extra\
     \ memory such as a hash set.\n"
-  match:
-  - 6771d0c66414
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e52bbfade0dc
   question: How do you approach matrix (2D grid) problems in coding interviews?
@@ -254,9 +241,7 @@ cards:
     \n## In the interview\nClarify the grid size, whether it is square, and whether you may modify it.\
     \ Name the pattern before coding. Interviewers check bounds handling and clean neighbour iteration.\
     \ State complexity in terms of rows and columns (`O(R x C)`), not just n.\n"
-  match:
-  - 21f396cf1c1c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4c5676d87b3e
   question: How do you approach queue problems in coding interviews?
@@ -290,9 +275,7 @@ cards:
     \ order of arrival matters. For the monotonic deque, justify the `O(n)` bound with \"each element\
     \ is pushed and popped at most once\". Interviewers look for correct eviction logic and complexity.\
     \ Expect a question on making a queue thread-safe or bounded.\n"
-  match:
-  - e83b9c438b7a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-663db657c4e3
   question: How do you approach sorting and searching problems in coding interviews?
@@ -328,9 +311,7 @@ cards:
     \ the complexity of the sort explicitly and whether stability matters. For binary search, describe\
     \ the invariant and the monotonic condition. Interviewers like candidates who can say \"brute force\
     \ is `O(n^2)`; sorting gives `O(n log n)`; can we do `O(n)` with a hash map?\" and pick the best.\n"
-  match:
-  - 82381e687df8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b7bf5f5cad58
   question: How do you approach tree problems in coding interviews?
@@ -367,9 +348,7 @@ cards:
     \ height of this subtree\") and the base case first. Interviewers check correctness on skewed and\
     \ empty trees and the `O(h)` space note. Expect follow-ups such as iterative traversal, serialise\
     \ and deserialise, or lowest common ancestor.\n"
-  match:
-  - 7cd9cea9b28d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-144c5396f65e
   question: How do you choose the right kind of storage in a system design?
@@ -448,9 +427,7 @@ cards:
     index in sync (change data capture or a queue).
 
     '
-  match:
-  - 42b7744463a4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-608308302057
   question: How do you detect a cycle in a linked list using Floyd's tortoise and hare (fast and slow
@@ -483,10 +460,7 @@ cards:
     \ for the follow-ups: find where the cycle starts (reset one pointer to the head and move both one\
     \ step at a time) and find the cycle length. The same pattern applies to \"happy number\" and \"find\
     \ the duplicate number\" problems.\n"
-  match:
-  - 691754012ed6
-  - 74d75d38e077
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f2816d085767
   question: How do you diagnose and prevent an infinite loop?
@@ -521,9 +495,7 @@ cards:
     Describe the debugging steps (reproduce, sample the stack, inspect the loop state) and the preventive\
     \ habits. Expect a follow-up on cycle detection in linked lists or graphs, and a mention of the halting\
     \ problem.\n"
-  match:
-  - 1a8b44308b56
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-aab090c77afa
   question: How do you do an in-order depth-first traversal of a binary tree?
@@ -555,9 +527,7 @@ cards:
     \ iterative one, which interviewers often ask for. Mention typical uses: validating a BST (values\
     \ must increase), finding the k-th smallest element, and a BST iterator. Be ready to compare with\
     \ pre-order (copying a tree) and post-order (deleting or computing heights).\n"
-  match:
-  - 0cf5f1fdc682
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-002f90ae9d8c
   question: How do you find the index of the last non-leaf node in an array-based binary heap?
@@ -588,9 +558,7 @@ cards:
     \ reciting it; interviewers want to see the reasoning. Mention why bottom-up heapify is linear (the\
     \ sum of heights is `O(n)`), and that heapsort starts with exactly this step before repeatedly extracting\
     \ the top.\n"
-  match:
-  - 372e7b83f1a4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0a3ef3e99461
   question: How do you find the middle node of a linked list?
@@ -617,9 +585,7 @@ cards:
     \ building block: splitting a list for merge sort, checking whether a list is a palindrome (find middle,\
     \ reverse second half, compare), or reordering a list. Mentioning those links shows you see the pattern,\
     \ not just the puzzle.\n"
-  match:
-  - 338197dad5df
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a09b49fbe375
   question: How do you find the node where a cycle begins in a linked list?
@@ -653,9 +619,7 @@ cards:
     \ value the proof more than memorised code. Related follow-ups: cycle length (keep one pointer fixed\
     \ and count until the other returns) and the \"find the duplicate number\" array problem, which uses\
     \ the same trick.\n"
-  match:
-  - 830e6608ca1a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4b0d739b0536
   question: How do you implement a heap or priority queue?
@@ -691,10 +655,7 @@ cards:
     \ interviews you can use the library (`heapq`, Java's `PriorityQueue`) but should be able to explain\
     \ sift up and sift down. Mention typical uses: top-k elements, merging k sorted lists, Dijkstra, and\
     \ scheduling. Expect a question on why a heap beats a sorted array for frequent inserts.\n"
-  match:
-  - c5b126438287
-  - f14053d94934
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f1432e7f284f
   question: How do you implement a queue?
@@ -726,10 +687,7 @@ cards:
     \ argument for two stacks. Mention real uses: BFS, task scheduling, buffering between producer and\
     \ consumer. Follow-ups may ask for a bounded blocking queue (needs locks or condition variables) or\
     \ a queue that also returns the max.\n"
-  match:
-  - a8250bfb49e2
-  - d53079daf0b1
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-92cae97e8895
   question: How do you implement a stack?
@@ -758,10 +716,7 @@ cards:
     \ avoid resize spikes. Mention the call stack and recursion connection: any recursive algorithm can\
     \ be rewritten with an explicit stack. Expect follow-ups such as min-stack, evaluating expressions,\
     \ monotonic stacks for \"next greater element\", or implementing a stack with queues.\n"
-  match:
-  - 35079534e9a6
-  - df13fbdb7839
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b3cdad71f649
   question: How do you implement BFS, and what does it guarantee?
@@ -794,10 +749,7 @@ cards:
     \ first, then code the template. For grids, mention generating the four neighbours with a direction\
     \ list. Follow-ups: return the path itself, run BFS from multiple sources, or handle 0/1 edge weights\
     \ with a deque (0-1 BFS). Say clearly that weighted shortest paths need Dijkstra.\n"
-  match:
-  - 0d6a4d635bfb
-  - 494b633e4aa2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-47b45cc772af
   question: How do you implement DFS, and what is it used for?
@@ -831,10 +783,7 @@ cards:
     \ Expect variants: detect a cycle (track nodes on the current path), find connected components, flood\
     \ fill, and backtracking where you un-mark a node on the way out. Compare with BFS on memory and on\
     \ what each guarantees.\n"
-  match:
-  - 160e83ab8392
-  - b04fa83b9767
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a2da380d7958
   question: How do you increment or decrement an index so it wraps around like a wheel?
@@ -863,9 +812,7 @@ cards:
     \ than n).\n\n## In the interview\nMention the language difference in `%` for negative numbers; interviewers\
     \ like that detail. Link it to problems such as \"rotate array\", circular queues, \"next greater\
     \ element II\" (loop twice over a circular array with `i % n`), and round-robin load balancing.\n"
-  match:
-  - 859d76487bc0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-aa4de55872ed
   question: How do you remove an element from a binary heap?
@@ -897,9 +844,7 @@ cards:
     \ In the interview\nWalk through a small pop on the board. Mention lazy deletion and indexed heaps\
     \ as practical tools, for example in Dijkstra, where outdated entries are skipped instead of removed.\
     \ Expect a follow-up on the sliding-window median, which needs deletion from two heaps.\n"
-  match:
-  - 52dc652aa75c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fd7bb3b70790
   question: How do you reverse a singly linked list?
@@ -928,9 +873,7 @@ cards:
     Draw three boxes and the arrows before coding; it prevents pointer bugs and shows a clear method.\
     \ Give both versions and their space costs. Common follow-ups: reverse a sub-range between positions\
     \ m and n, reverse in groups of k, and check whether a list is a palindrome.\n"
-  match:
-  - a80da53c82ac
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a1a5fcf9559a
   question: How do you solve the k-way merge problem?
@@ -963,9 +906,7 @@ cards:
     \ `O(N log k)`.\n\n## In the interview\nExplain why only k candidates matter, then code the heap version.\
     \ Mention the divide-and-conquer alternative and the external-sort use case: merging sorted chunks\
     \ of a file too large for memory. Expect a question on the tie-breaker in the heap tuple.\n"
-  match:
-  - 6384e1219d5e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-012519b271c2
   question: How do you solve topological sort problems?
@@ -1001,10 +942,7 @@ cards:
     \ first. State that it only works on DAGs and how you detect a cycle. Interviewers score the modelling\
     \ and the in-degree bookkeeping. Follow-ups: return any valid order, the lexicographically smallest\
     \ order (use a min-heap instead of a queue), or the minimum number of semesters.\n"
-  match:
-  - 723cc38fec33
-  - fb7bc62cdd9f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-dde64f8d0b7a
   question: How does binary search work?
@@ -1039,9 +977,7 @@ cards:
     \ target (lower bound), searching a rotated sorted array, or \"binary search on the answer\" for problems\
     \ like minimum capacity to ship packages in D days. Mention that sorting first costs `O(n log n)`,\
     \ so it only pays off when you search many times.\n"
-  match:
-  - db23c0e37aa6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-64e48e6ce630
   question: How does Dijkstra's algorithm work, and how do you implement it?
@@ -1076,10 +1012,7 @@ cards:
     \ be improved later. Mention you can stop early when the target is popped. Expect follow-ups on A*\
     \ (Dijkstra plus a heuristic), on problems with constraints such as \"at most k stops\", and on how\
     \ complexity changes with a dense graph and an array instead of a heap (`O(V^2)`).\n"
-  match:
-  - 2f075c34fb71
-  - 6702bb59e419
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ad3ee8cd35af
   question: What are prefix and suffix products, and how are they used?
@@ -1112,9 +1045,7 @@ cards:
     \ bad idea (zeros), then build the two-pass solution. Interviewers want correct boundaries and the\
     \ space optimisation. Link it to the broader prefix-sum family (range sum queries, subarray sum equals\
     \ k with a hash map) to show pattern recognition.\n"
-  match:
-  - faf1da35ee87
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-89ec7bc08399
   question: What are streams in programming?
@@ -1152,9 +1083,7 @@ cards:
     \ Interviewers look for backpressure, error handling, and chunk-boundary awareness. In system design,\
     \ connect streams to stream processing (Kafka, Flink) versus batch processing, and mention trade-offs:\
     \ harder ordering, exactly-once delivery, and state management.\n"
-  match:
-  - d7b0178f573d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-38a4b19e3ff3
   question: What are the common file size units and how do they relate?
@@ -1218,9 +1147,7 @@ cards:
     3x) and indexes when sizing storage, and convert bandwidth from bits to bytes explicitly.
 
     '
-  match:
-  - e4a7c7fe65e2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3b856860d7d4
   question: What are the first powers of two worth memorising?
@@ -1295,9 +1222,7 @@ cards:
     or checking a power of two.
 
     '
-  match:
-  - aeab25a16c79
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-404b89678996
   question: What are the pros and cons of arrays?
@@ -1391,9 +1316,7 @@ cards:
     map).
 
     '
-  match:
-  - 933af270633b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9f86493a8fcf
   question: What are the sliding window and two pointers techniques?
@@ -1428,9 +1351,7 @@ cards:
     Signals: \"contiguous subarray or substring\", \"longest or shortest with a condition\", \"pair in\
     \ a sorted array\". State the invariant of your window, prove each pointer only moves forward, and\
     \ give O(n) time.\n"
-  match:
-  - 0e54f828f318
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c5b973614f82
   question: What are the ways to traverse a tree to print its values?
@@ -1466,9 +1387,7 @@ cards:
     \ goes\". Interviewers often ask for an iterative version of one order or for level order grouped\
     \ by depth. Mention which order suits which task, such as postorder for freeing memory or preorder\
     \ for serialisation.\n"
-  match:
-  - 771bea224847
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fbfab2ca352c
   question: What are tree rotations?
@@ -1503,9 +1422,7 @@ cards:
     \ before and after with the three subtrees labelled; that is what interviewers want to see. Explain\
     \ why the in-order sequence is preserved and that rotations are `O(1)`. Expect follow-ups on when\
     \ AVL and red-black trees rotate and why that keeps height `O(log n)`.\n"
-  match:
-  - fbfab2ca352c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b5b5003c936c
   question: What counts as extra space in Big O space complexity?
@@ -1543,9 +1460,7 @@ cards:
     \ space?\" so know common moves: two pointers, in-place swaps, reusing the input as a marker array.\
     \ Mention the trade-off between memory and time, such as a hash set buying `O(n)` time for `O(n)`\
     \ space.\n"
-  match:
-  - a6fd450c8d0b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1339a8b6e57e
   question: What does a complexity like O(n log k) mean?
@@ -1578,9 +1493,7 @@ cards:
     \ interview\nDefine every variable before stating a multi-variable complexity. Interviewers like hearing\
     \ the comparison with sorting and with quickselect (average `O(n)` but needs all data in memory).\
     \ Point out when the `O(k)` memory bound matters, such as streaming or distributed data.\n"
-  match:
-  - 39b4425691ba
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-73429c11202d
   question: What does O(log n) time complexity mean?
@@ -1611,10 +1524,7 @@ cards:
     \ number (\"a billion items, about 30 steps\"). Interviewers check that you can spot where the log\
     \ comes from in code. Expect follow-ups comparing it with `O(n log n)` and asking why balanced trees\
     \ guarantee `O(log n)` height.\n"
-  match:
-  - 820cc3dafe81
-  - f44f9dddc1fb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-543b3b2dfb47
   question: What four conditions cause a deadlock, and how do you prevent one in practice?
@@ -1653,8 +1563,7 @@ cards:
     \ the real-world case. Follow-ups: how you would find a deadlock in production (thread dumps showing\
     \ threads blocked on each other's locks), and why message passing or single ownership avoids the problem\
     \ entirely at the cost of more coordination code.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-50c67ccba5d9
   question: What is a B+ tree?
@@ -1721,9 +1630,7 @@ cards:
     cheap.
 
     '
-  match:
-  - 716dfe260a63
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a2de524be3e9
   question: What is a binary search tree, and what are its pros and cons?
@@ -1758,11 +1665,7 @@ cards:
     Give the property, the operations with O(h), and the balance caveat. Expect follow-ups: validate a\
     \ BST, k-th smallest element, lowest common ancestor using the ordering, and when you would choose\
     \ a hash map or a sorted array instead.\n"
-  match:
-  - 465e95267fc4
-  - 905b5bc62afe
-  - eee019f0836c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-68ce4d1ec95e
   question: What is a Bloom filter?
@@ -1799,9 +1702,7 @@ cards:
     \ absent; caches avoid lookups for unknown keys; web crawlers track seen URLs. Interviewers like the\
     \ trade-off (memory vs a small, tunable error) and the pattern \"check the Bloom filter first, then\
     \ the real store only on a maybe\".\n"
-  match:
-  - c61c6cd0cba7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-94e33389c1b4
   question: What is a cache eviction policy?
@@ -1837,9 +1738,7 @@ cards:
     \ pick one with a reason tied to the access pattern. Interviewers commonly ask you to implement an\
     \ LRU cache in `O(1)`, so know the hash map plus doubly linked list design. In system design, combine\
     \ eviction with TTLs and discuss hit rate, memory size, and what happens on a cold start.\n"
-  match:
-  - 66d2963025c7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-141cdbb509ed
   question: What is a circular queue (ring buffer)?
@@ -1874,9 +1773,7 @@ cards:
     \ network buffers, logging the last N events, and lock-free single-producer single-consumer queues.\
     \ Discuss the policy when full (drop new, overwrite old, or block) and compare with a linked-list\
     \ queue, which grows but allocates on every push.\n"
-  match:
-  - 141cdbb509ed
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-31a25fa71d8a
   question: What is a data ingestion pipeline in system design?
@@ -1944,9 +1841,7 @@ cards:
     a bug, and cost (compression, columnar formats such as Parquet).
 
     '
-  match:
-  - 9c5df2b98e82
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ab9b16455caa
   question: What is a directed acyclic graph (DAG)?
@@ -2023,9 +1918,7 @@ cards:
     on them. Expect a coding follow-up such as course schedule or alien dictionary.
 
     '
-  match:
-  - 89b07f26bef3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-13ab96072a80
   question: What is a divide and conquer algorithm?
@@ -2056,9 +1949,7 @@ cards:
     \ when subproblems overlap, which repeats work exponentially.\n\n## In the interview\nName the three\
     \ steps, write the recurrence, and solve it. Compare with dynamic programming (overlapping subproblems)\
     \ and greedy (one choice, no recursion into alternatives). Mention parallelism as a bonus, as in MapReduce.\n"
-  match:
-  - a3d307d43431
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-110adb4b70dc
   question: What is a doubly linked list?
@@ -2091,9 +1982,7 @@ cards:
     \ cache: a hash map finds the node in O(1), and the doubly linked list moves or evicts it in O(1).\
     \ Also mention browser history navigation, deques, and text editors. Compare with a singly linked\
     \ list (less memory, one-way only) and with arrays (fast index access, slow middle inserts).\n"
-  match:
-  - 7dd2606f2c28
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-938de5f4c263
   question: What is a greedy algorithm?
@@ -2126,9 +2015,7 @@ cards:
     \ considers all choices for each subproblem.\n\n## In the interview\nState the greedy rule, then justify\
     \ it briefly with an exchange argument, or test small cases to find a counterexample. If greedy fails,\
     \ say so and move to dynamic programming. Give time complexity, usually dominated by the sort.\n"
-  match:
-  - 938de5f4c263
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4584d1af7d31
   question: What is a hash collision in a hash map, and how do you resolve it?
@@ -2164,9 +2051,7 @@ cards:
     \ strategies with their trade-offs (chaining: simple and robust; open addressing: cache-friendly and\
     \ compact). Mention the load factor and worst cases. Expect follow-ups on the `equals`/`hashCode`\
     \ contract, Java's treeified buckets, and hash flooding attacks.\n"
-  match:
-  - 27ec91b3f566
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cb88e4831740
   question: What is a hash function?
@@ -2198,11 +2083,7 @@ cards:
     \ across processes; it is randomized per run.\n\n## In the interview\nDefine it, give two or three\
     \ uses, and separate the two families. Expect follow-ups on collision handling in hash maps, what\
     \ makes a hash function good (uniform, fast, avalanche), and password storage.\n"
-  match:
-  - b21af9fbf35f
-  - cb88e4831740
-  - cbfe108dd9d2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6e0d5f3a5911
   question: What is a hash map (hash table), and what are its pros and cons?
@@ -2237,9 +2118,7 @@ cards:
     \ give average and worst-case complexity. Interviewers like knowing when to choose a tree map instead\
     \ (ordered keys, range queries) and how attackers can cause collisions (hash flooding), which is why\
     \ many languages use randomised hash seeds.\n"
-  match:
-  - 8cdeef5d2e09
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7953b58193ca
   question: What is a heap, and what are its pros and cons?
@@ -2274,9 +2153,7 @@ cards:
     \ love the comparison: a heap versus a sorted array versus a balanced BST for a priority queue. Mention\
     \ typical interview patterns (top-k, k-way merge, two heaps for a median) and how to handle priority\
     \ updates with lazy deletion.\n"
-  match:
-  - 47a3cfa04843
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-973fbc7ee893
   question: What is a linked list, and what are its pros and cons?
@@ -2309,9 +2186,7 @@ cards:
     \ change them. Common questions: reverse a list, detect a cycle with fast and slow pointers, merge\
     \ two sorted lists, find the middle. Mention that dynamic arrays usually win in real programs because\
     \ of cache locality.\n"
-  match:
-  - 7e079341cfe2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f7d3431c2ad0
   question: What is a network port on a server?
@@ -2387,9 +2262,7 @@ cards:
     connections, and how load balancers and NAT rewrite ports.
 
     '
-  match:
-  - 26c4da3f790e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2ed6bfb36717
   question: What is a priority queue?
@@ -2420,9 +2293,7 @@ cards:
     \ type from the heap implementation; interviewers notice. List real uses: Dijkstra, schedulers, event\
     \ simulation, top-k, merging sorted streams. Expect a question on changing priorities: use lazy deletion\
     \ (push a new entry, skip stale ones) or an indexed heap.\n"
-  match:
-  - 4c1c4773b549
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cabf8d9a8848
   question: What is a process in an operating system?
@@ -2458,9 +2329,7 @@ cards:
     \ cost, and communication. Mention when to use each: processes for isolation and CPU parallelism in\
     \ languages with a GIL, threads for shared-memory work, async I/O for many waiting connections. Expect\
     \ follow-ups on context switching, fork and exec, and IPC.\n"
-  match:
-  - 1dfe8d731ed3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4bebfe4f5f9d
   question: What is a quadtree?
@@ -2521,9 +2390,7 @@ cards:
     kept in memory, and moving points require delete plus reinsert.
 
     '
-  match:
-  - 9399da72a28c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1252d7a25181
   question: What is a race condition?
@@ -2560,9 +2427,7 @@ cards:
     \ counter or bank example, and name several fixes with trade-offs (locks are simple but limit parallelism;\
     \ atomics are fast but narrow; optimistic locking suits low contention). Mention tools such as thread\
     \ sanitizers and stress tests.\n"
-  match:
-  - c5076f8588c2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-691a235c4bac
   question: What is a trie (prefix tree), and when do you use one?
@@ -2599,11 +2464,7 @@ cards:
     \ the interview\nExplain why a trie beats a hash set for prefix queries and state `O(L)` operations.\
     \ Interviewers look for clean insert and search code and smart pruning in word-search-on-a-board.\
     \ Mention trade-offs: memory use, and compressed tries (radix trees) as an optimisation.\n"
-  match:
-  - 043b8686ebb1
-  - 7be5dd3334c7
-  - a684a8b8db13
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-89f9123f9c63
   question: What is an idempotent operation, and why does idempotency matter?
@@ -2644,9 +2505,7 @@ cards:
     \ look for idempotency keys on payment or order APIs, deduplication in message consumers, and awareness\
     \ of races (use a unique constraint or atomic insert for the key). Mention at-least-once delivery\
     \ plus idempotent consumers as the practical alternative to exactly-once.\n"
-  match:
-  - 09f9d4f992dd
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e7207ed8056d
   question: What is Big O notation and why is it used?
@@ -2681,9 +2540,7 @@ cards:
     \ case you mean. Be ready to explain why a hash lookup is average `O(1)` but worst case `O(n)`, and\
     \ why sorting-based solutions are `O(n log n)`. Trade time for space out loud: \"I can get `O(n)`\
     \ time by spending `O(n)` memory on a set.\"\n"
-  match:
-  - 47714a7a737f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fa35841e0c07
   question: What is bucket sort?
@@ -2716,9 +2573,7 @@ cards:
     \ bucket per exact key) or radix sort (digit by digit).\n\n## In the interview\nSay when it fits:\
     \ known range and roughly uniform distribution, such as floats in `[0, 1)` or scores 0 to 100. Compare\
     \ with counting sort and radix sort, state average and worst-case complexity, and note the extra memory.\n"
-  match:
-  - fa35841e0c07
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-aefdda5cb383
   question: What is caching?
@@ -2752,11 +2607,7 @@ cards:
     \ sits (client, CDN, app memory, Redis), the read and write pattern, TTL and invalidation, eviction,\
     \ and what happens on a cache failure. Mention the well-known saying that cache invalidation is one\
     \ of the hard problems in computing.\n"
-  match:
-  - b2cb66ffdd33
-  - b2ed68e43be0
-  - dd01a5e0a98e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-67f89e40b966
   question: What is composition in object-oriented design?
@@ -2792,9 +2643,7 @@ cards:
     \ test, a short example, and the benefits: flexibility, testability with fakes, and less coupling.\
     \ Mention the costs: more small objects and forwarding code. Connect it to the Strategy pattern and\
     \ dependency injection.\n"
-  match:
-  - 32c0da5e6228
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-681cdbbf2011
   question: What is consistent hashing?
@@ -2830,9 +2679,7 @@ cards:
     \ such as Cassandra, distributed caches, and load balancers. Discuss hot keys (consistent hashing\
     \ does not fix a single very popular key), and alternatives such as rendezvous hashing or a directory\
     \ service that maps ranges to servers.\n"
-  match:
-  - 681cdbbf2011
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-497fc1057c47
   question: What is dependency injection (DI)?
@@ -2869,9 +2716,7 @@ cards:
     \ vary.\n\n## In the interview\nDefine it, show before and after, and highlight testability. Mention\
     \ constructor injection as the default. Expect follow-ups on dependency inversion, on DI containers\
     \ and their trade-offs (magic, startup cost), and on how DI relates to the Strategy and Provider patterns.\n"
-  match:
-  - 77634a517f10
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-77f566d2d553
   question: What is dynamic programming?
@@ -2906,10 +2751,7 @@ cards:
     \ a bottom-up table with reduced space. State the state, transition, base case, and complexity out\
     \ loud. Common families: knapsack, longest common subsequence, edit distance, grid paths, and interval\
     \ DP.\n"
-  match:
-  - 5a9cf700b61b
-  - 77f566d2d553
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7a1e22e880be
   question: What is encapsulation?
@@ -2946,9 +2788,7 @@ cards:
     \ object to do something rather than pulling its data out) and the pitfall of getter-setter pairs.\
     \ Mention that encapsulation also applies beyond classes: modules, services, and APIs hide internals\
     \ the same way.\n"
-  match:
-  - 7a1e22e880be
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5c556094cb27
   question: What is functional programming?
@@ -2986,9 +2826,7 @@ cards:
     \ trade-offs: easier testing and concurrency vs performance overhead and a learning curve. Mention\
     \ practical uses: React's pure components and reducers, data pipelines, and the \"functional core,\
     \ imperative shell\" architecture.\n"
-  match:
-  - 5c556094cb27
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9072837d72bb
   question: What is heapsort?
@@ -3022,9 +2860,7 @@ cards:
     \ worst case and O(1) space; merge sort is stable but uses O(n) space; quicksort is usually fastest\
     \ thanks to cache-friendly access. Heapsort jumps around memory, so it has poorer cache behaviour.\
     \ Mention introsort, which falls back to heapsort when quicksort recurses too deep.\n"
-  match:
-  - 3845400b81b4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c1c2f411bfed
   question: What is insertion sort?
@@ -3054,9 +2890,7 @@ cards:
     \ (Python, Java for objects) and introsort switch to insertion sort for small runs (around 16 to 64\
     \ elements) because its low overhead beats the O(n log n) sorts there. Compare with selection sort\
     \ (always O(n^2), unstable, fewer writes) and bubble sort (also adaptive, but slower in practice).\n"
-  match:
-  - c1c2f411bfed
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f2f6600c1073
   question: What is merge sort, and how do you implement it?
@@ -3090,9 +2924,7 @@ cards:
     \ but uses extra memory; quicksort is in place and usually faster on arrays. Merge sort suits linked\
     \ lists (merging needs no extra array) and data too big for memory (external sort: sort chunks, then\
     \ k-way merge). Its merge step also solves \"count inversions\" and \"merge k sorted lists\".\n"
-  match:
-  - 2c7ee595160e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0523466ae9ec
   question: What is method overloading, and how does it differ from method overriding?
@@ -3128,9 +2960,7 @@ cards:
     \ \"compile time versus runtime\", and show a short example. Expect follow-ups on static methods (they\
     \ are hidden, not overridden, in Java), how dynamic dispatch works through a virtual method table,\
     \ and the `final` keyword to prevent overriding.\n"
-  match:
-  - e645991990c9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8c001ae6b01b
   question: What is modular arithmetic?
@@ -3163,9 +2993,7 @@ cards:
     \ circular arrays and ring buffers, hash functions, \"is n divisible by k\" tricks, and cryptography\
     \ (RSA relies on modular exponentiation). Explain why 10^9 + 7 is common: it is prime (so inverses\
     \ exist) and products of two reduced values fit in 64 bits.\n"
-  match:
-  - 8c001ae6b01b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-564107f9eeb9
   question: What is polymorphism in object-oriented programming?
@@ -3198,9 +3026,7 @@ cards:
     \ Principle: new behaviour comes from adding a class, not editing callers. Expect follow-ups on how\
     \ dynamic dispatch works, the cost of virtual calls, and the Liskov Substitution Principle, which\
     \ says subtypes must keep the base type's promises.\n"
-  match:
-  - 31540848490e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d5ba41d9b4f7
   question: What is quickselect?
@@ -3234,9 +3060,7 @@ cards:
     \ heap in O(n log k), which works on streams and is simple, and quickselect in O(n) average, which\
     \ is faster for one array in memory. Mention random pivots to avoid adversarial inputs, and three-way\
     \ partitioning when there are many duplicates.\n"
-  match:
-  - d5ba41d9b4f7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f20de698d355
   question: What is quicksort, and how does it work?
@@ -3270,9 +3094,7 @@ cards:
     \ in practice (in place, cache friendly) but has a bad worst case and is unstable; merge sort guarantees\
     \ O(n log n) and is stable but needs O(n) extra space. Mention that randomized pivots make the worst\
     \ case very unlikely, and that libraries use hybrids such as introsort, which falls back to heapsort.\n"
-  match:
-  - d24c7ba20213
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1d0cf0a868fc
   question: What is tail call optimization?
@@ -3308,9 +3130,7 @@ cards:
     \ traces.\n\n## In the interview\nDefine a tail call, show the accumulator rewrite, and name which\
     \ languages guarantee it. In languages without TCO, convert deep recursion to a loop or an explicit\
     \ stack.\n"
-  match:
-  - 1d0cf0a868fc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bd283a45b1b4
   question: What is the A* search algorithm?
@@ -3350,9 +3170,7 @@ cards:
     \ and state the admissibility condition. Interviewers like real uses: game pathfinding, robotics,\
     \ route planning. Discuss trade-offs: a stronger heuristic explores less, but an inadmissible one\
     \ trades optimality for speed (weighted A*). Mention memory use as a limitation on huge graphs.\n"
-  match:
-  - 63838e809861
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cd63af335151
   question: What is the circuit breaker pattern?
@@ -3392,9 +3210,7 @@ cards:
     \ threads or connections. Interviewers like hearing how you would tune thresholds, what the fallback\
     \ is, and how you would monitor breaker state with metrics and alerts. Mention it alongside timeouts,\
     \ retries with jitter, and idempotency as the standard resilience toolkit.\n"
-  match:
-  - 60861d947153
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-570c072e1688
   question: What is the Command design pattern?
@@ -3431,9 +3247,7 @@ cards:
     \ give the classic uses: undo/redo in editors, task queues, and transactional logs. Expect follow-ups\
     \ on how redo works (a second stack), how to make commands idempotent for retries, and how it relates\
     \ to event sourcing. Trade-off: more classes and indirection in exchange for decoupling and history.\n"
-  match:
-  - 66dc5df9dfb8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1375de2430ef
   question: What is the Decorator design pattern?
@@ -3470,9 +3284,7 @@ cards:
     \ such as I/O streams or HTTP client middleware. Compare it with inheritance (static, combinatorial\
     \ explosion) and with Proxy and Adapter. Mention the trade-off: flexible composition versus more objects\
     \ and order sensitivity.\n"
-  match:
-  - ae7f6bf4e330
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cba2819b3ea1
   question: What is the degree of a graph node, and what are indegree and outdegree?
@@ -3504,10 +3316,7 @@ cards:
     \ also show up in \"find the town judge\" (indegree n - 1, outdegree 0), Euler path checks (zero or\
     \ two odd-degree nodes in an undirected graph), and in spotting hubs in social graphs. State the O(V\
     \ + E) cost to compute them.\n"
-  match:
-  - 95f863f1603d
-  - e5c3afa65026
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-038a5d89a45c
   question: What is the Dependency Inversion Principle in SOLID?
@@ -3542,9 +3351,7 @@ cards:
     \ benefit. Mention trade-offs: more indirection and files, so apply it at real boundaries (storage,\
     \ network, clock, third-party APIs). Expect a follow-up connecting it to hexagonal (\"ports and adapters\"\
     ) architecture.\n"
-  match:
-  - a9a09b30b962
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-244dc639f023
   question: What is the difference between a stack overflow and an out-of-memory error?
@@ -3581,10 +3388,7 @@ cards:
     \ like a production angle: how you would diagnose an OOM (heap dumps, memory graphs over time) versus\
     \ a stack overflow (a stack trace with a repeating frame). Mention tail-call optimisation and that\
     \ most mainstream runtimes do not rely on it.\n"
-  match:
-  - 1aea6944cd37
-  - bee425cb5355
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-423c83049cf5
   question: What is the difference between an array's capacity and its length?
@@ -3660,9 +3464,7 @@ cards:
     1.5 can allow memory reuse.
 
     '
-  match:
-  - ea987238304d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9d1e04bcdb3f
   question: What is the difference between authentication and authorization?
@@ -3699,9 +3501,7 @@ cards:
     \ 401 versus 403 and RBAC versus ABAC. Expect follow-ups on sessions versus tokens (JWT), multi-factor\
     \ authentication, and the principle of least privilege. A good trade-off to raise: centralizing authorization\
     \ in a policy service keeps rules consistent but adds a network hop to each request.\n"
-  match:
-  - 63f6bc193edd
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2505e68d1a85
   question: What is the difference between prototypal inheritance and class inheritance?
@@ -3786,9 +3586,7 @@ cards:
     for dictionary objects, `instanceof` walking the chain, and performance of prototype changes.
 
     '
-  match:
-  - 3fa98b6d2159
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f9ba30d7b25c
   question: What is the Factory design pattern and when should you use it?
@@ -3824,9 +3622,7 @@ cards:
     \ injection (a container is a kind of factory) and on testing: a factory makes it easy to swap in\
     \ a fake. Mention the cost: more files and indirection, so use it when creation logic is genuinely\
     \ varied or complex.\n"
-  match:
-  - 65cf5c9aa113
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bbaa86c92ca2
   question: What is the Interface Segregation Principle in SOLID?
@@ -3860,9 +3656,7 @@ cards:
     \ split version. Name the signals of a violation: empty or throwing method bodies, and clients that\
     \ import an interface but call one method. Mention the trade-off: too many tiny interfaces add noise,\
     \ so split along real usage.\n"
-  match:
-  - f078c38cd1bf
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d141e7a0237a
   question: What is the Law of Demeter?
@@ -3897,9 +3691,7 @@ cards:
     \ the benefit: callers depend on fewer classes, so changes stay local and testing needs fewer mocks.\
     \ Mention the trade-off with wrapper bloat, and connect it to encapsulation and \"tell, don't ask\"\
     .\n"
-  match:
-  - fc84220695a1
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-70d44c16aceb
   question: What is the Liskov Substitution Principle in SOLID?
@@ -3933,9 +3725,7 @@ cards:
     \ the rectangle-square or \"penguin cannot fly\" example, and show the fix (split interfaces or use\
     \ composition). Connect it to polymorphism: dispatch only works safely when every subtype keeps the\
     \ contract.\n"
-  match:
-  - 505b743329f7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b874e326f910
   question: What is the LRU (least recently used) cache eviction policy?
@@ -3968,9 +3758,7 @@ cards:
     \ frequently used) as an alternative, and approximate LRU as used by Redis, which samples a few keys\
     \ instead of keeping an exact list. Mention that LRU does badly on one-off scans that flush useful\
     \ data.\n"
-  match:
-  - 66d7792a52cb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-450c56173ae1
   question: What is the Observer design pattern?
@@ -4005,9 +3793,7 @@ cards:
     \ and observer roles, give a UI or event example, and name the trade-offs: loose coupling and easy\
     \ extension versus harder-to-follow control flow, memory leaks, and cascades of updates. Compare with\
     \ pub/sub and mention weak references or explicit dispose methods to avoid leaks.\n"
-  match:
-  - 2372db53515f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9378a7961fba
   question: What is the Open-Closed Principle in SOLID?
@@ -4042,9 +3828,7 @@ cards:
     \ Interviewers like nuance: the principle reduces regression risk but adds indirection, so apply it\
     \ where change is likely. Connect it to related patterns: Strategy, plug-ins, and the other SOLID\
     \ principles.\n"
-  match:
-  - 9dd95896b65e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-75c0fceef943
   question: What is the order of common Big O complexities from fastest to slowest?
@@ -4125,9 +3909,7 @@ cards:
     and worst case.
 
     '
-  match:
-  - 0d58c3680317
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7417c1ab62e4
   question: What is the pointer-switching technique for finding the intersection of two linked lists?
@@ -4159,9 +3941,7 @@ cards:
     ## In the interview\nExplain why the distances match, state O(m + n) time and O(1) space, and mention\
     \ the length-difference and hash-set alternatives. Clarify whether lists may contain cycles; this\
     \ method assumes they do not.\n"
-  match:
-  - df13e06ca303
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9d00b682eeee
   question: What is the Provider pattern?
@@ -4196,9 +3976,7 @@ cards:
     \ and how the pattern solves it. Interviewers look for awareness of re-render costs: split contexts\
     \ by concern, memoise values, or use a state library with selectors. Mention testing: wrapping a component\
     \ in a provider with a fake value makes it easy to test.\n"
-  match:
-  - d9e9c9c8fff2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-be5451f25c16
   question: What is the Proxy design pattern?
@@ -4232,9 +4010,7 @@ cards:
     \ ORM lazy loading, API gateways, reverse proxies such as Nginx at the infrastructure level, or the\
     \ JavaScript `Proxy` used by reactive frameworks. Interviewers like a crisp comparison with Decorator\
     \ and Adapter and an honest note on the costs: extra indirection and harder debugging.\n"
-  match:
-  - f4ba1d2601c4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-32eb0e940e2d
   question: What is the publish-subscribe (pub/sub) messaging model?
@@ -4298,9 +4074,7 @@ cards:
     and a work queue.
 
     '
-  match:
-  - 13f731d15bdc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-23758f524df1
   question: What is the Single Responsibility Principle in SOLID?
@@ -4332,9 +4106,7 @@ cards:
     \ names with \"And\" or \"Manager\", unrelated imports, and tests that need heavy setup. Mention the\
     \ trade-off between cohesion and too much fragmentation, and that SRP applies to functions and services\
     \ too.\n"
-  match:
-  - 76f63aa1cf86
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f985a2d75c3d
   question: What is the Singleton pattern, and what are its drawbacks?
@@ -4367,9 +4139,7 @@ cards:
     \ an anti-pattern. Say when it is acceptable (truly single resources, stateless utilities) and offer\
     \ dependency injection as the testable alternative. Mention resetting the instance in tests if you\
     \ must use one.\n"
-  match:
-  - c4e1b454704d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a8b916f6b958
   question: What is the Strategy design pattern?
@@ -4401,9 +4171,7 @@ cards:
     \ compression algorithms, authentication methods, retry policies. Interviewers look for the contrast\
     \ with a growing `if/else` and for awareness of trade-offs: more small units and indirection, but\
     \ easier testing and extension. Mention how dependency injection supplies the chosen strategy.\n"
-  match:
-  - 202282bce13d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6fc252e9f37d
   question: What is throughput, and how does it differ from latency?
@@ -4467,9 +4235,7 @@ cards:
     headroom.
 
     '
-  match:
-  - 12b21fdca805
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a61cd84a8772
   question: What is two-way data binding, and how does it compare with one-way data flow?
@@ -4503,9 +4269,7 @@ cards:
     \ discuss trade-offs: convenience versus predictability. Mention that many frameworks mix them: one-way\
     \ flow for application state, and two-way sugar for form inputs. Expect follow-ups on unidirectional\
     \ architectures (Flux, Redux) and how they make debugging easier.\n"
-  match:
-  - fbfa694483b6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-90b2b1536b69
   question: When do you choose a hash map or set over a tree map or set?
@@ -4538,10 +4302,7 @@ cards:
     \ tree map when you need order or ranges. Expect follow-ups on collision handling, load factor and\
     \ resizing (amortized O(1) insert), and how you would implement `equals` and `hashCode` consistently\
     \ in Java.\n"
-  match:
-  - 02f4222c4cf3
-  - 52eeaec5518f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4ee6f5b89259
   question: When do you represent a graph as an adjacency list, and when as an adjacency matrix?
@@ -4573,11 +4334,7 @@ cards:
     \ like hearing the space trade-off and how it affects algorithm complexity (BFS is `O(V + E)` with\
     \ a list but `O(V^2)` with a matrix). Expect to build the graph from input as the first step of many\
     \ problems.\n"
-  match:
-  - 51aa4d6a5de2
-  - 87da6bc05438
-  - b7b8787b3e08
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4d8fe08771a8
   question: When is it a good idea to extend a global or built-in object, such as a JavaScript prototype?
@@ -4615,9 +4372,7 @@ cards:
     \ loops.\n\n## In the interview\nSay \"avoid it, except for spec-compliant polyfills\", explain the\
     \ reasons (shared global state, naming clashes, future standards), and offer alternatives. The same\
     \ reasoning applies to monkey patching in Python or Ruby.\n"
-  match:
-  - 8f2cc868b6df
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-163b42089fe4
   question: When should you choose BFS versus DFS?
@@ -4698,9 +4453,7 @@ cards:
     trade-offs, and mention you can convert recursive DFS to an iterative stack.
 
     '
-  match:
-  - 5bf7d60792e5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d3ad66818850
   question: When should you use a stack, and when a queue?
@@ -4735,9 +4488,7 @@ cards:
     \ FIFO.\n\n## In the interview\nTie the choice to the order you need, give one or two signature problems\
     \ for each, and mention complexities. A common follow-up: implement a queue using two stacks (amortized\
     \ O(1)) or a stack using queues.\n"
-  match:
-  - be446b42177a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a55a4ea4e9db
   question: When should you use recursion, and when an explicit stack or queue?
@@ -4774,9 +4525,7 @@ cards:
     ## In the interview\nWrite the recursive solution first if it is clearer, then say \"for deep inputs\
     \ I would switch to an explicit stack\" and show how. Mention stack overflow limits and that BFS needs\
     \ a queue.\n"
-  match:
-  - 22f5b5803ca0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-10408427e47b
   question: When would you choose an AVL tree versus a red-black tree?
@@ -4811,11 +4560,7 @@ cards:
     Frame the answer as a read-versus-write trade-off, quote the height bounds, and mention where each\
     \ is used. Expect a follow-up asking which you would implement under time pressure; many people find\
     \ AVL easier to code, especially insert. Note that measuring on the real workload beats theory.\n"
-  match:
-  - 113b45abaa90
-  - 29e78704e019
-  - 3b3f43e2c205
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4aba62043c6b
   question: When would you choose an LSM-tree storage engine over a B-tree one?
@@ -4879,9 +4624,7 @@ cards:
     as the three costs that tuning moves between.
 
     '
-  match:
-  - 0a282c4fff40
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9404c559a6cd
   question: When would you choose threads, processes, or async I/O for concurrency?
@@ -4920,8 +4663,7 @@ cards:
     \ cheap scale for waiting, threads give shared-memory parallelism at the cost of locking, processes\
     \ give isolation and parallelism at the cost of memory and IPC. Mention back-pressure and pool sizes,\
     \ and that at system scale the same choice becomes \"more workers or more machines\".\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7aa35a2e17b3
   question: When would you use a mutex versus a semaphore?
@@ -4958,8 +4700,7 @@ cards:
     \ Expect follow-ups on deadlock (lock ordering), on read-write locks for read-heavy data, and on the\
     \ distributed version: a semaphore across services needs a shared store, such as a lease in Redis\
     \ or etcd, with expiry for crashed holders.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4a3f0e13e674
   question: Which shortest-path algorithm do you use on a weighted graph, and why not BFS?
@@ -4993,9 +4734,7 @@ cards:
     \ graph is directed, whether weights can be negative, and how large V and E are, then choose the algorithm\
     \ and state its complexity. Variants include \"cheapest flight within k stops\" (Bellman-Ford limited\
     \ to k rounds, or BFS by level) and \"network delay time\" (Dijkstra).\n"
-  match:
-  - 4a3f0e13e674
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ad171ab179b1
   question: Which software design principles do you rely on, and where do they conflict?
@@ -5071,9 +4810,7 @@ cards:
     quality", or "explain one SOLID principle in detail". Concrete trade-offs beat a long list.
 
     '
-  match:
-  - 6551c56e4293
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b1d65eaa90d6
   question: How would you test whether a queue preserves arrival order?
@@ -5119,6 +4856,5 @@ cards:
     ask what happens when a producer tries to add an item at capacity.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

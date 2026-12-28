@@ -719,8 +719,10 @@ fn public_watch_row(row: &Canon) -> Option<Canon> {
         shown.push(Canon::Map(saved));
     }
     put(&mut out, "sources", Canon::List(shown));
-    if let Some(prep) = get(fields, "prep") {
-        put(&mut out, "prep", prep.clone());
+    for key in ["prep", "focus"] {
+        if let Some(value) = get(fields, key) {
+            put(&mut out, key, value.clone());
+        }
     }
     Some(Canon::Map(out))
 }
@@ -3210,6 +3212,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let parent = args.text("parent");
     let kind = args.text("kind");
     let event_on = args.text("event_on");
+    let focus = args.text("focus");
+    let window_before = args.text("window_before").map(str::trim);
+    let window_days = args.text("window_days");
+    // A meeting title is private text.
+    let show_title = window_before.is_some() && ctx.business_visibility()?;
     let link = args.list("link");
     let unlink = args.list("unlink");
     if ![parent, kind, event_on]
@@ -3315,6 +3322,44 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
             put_opt(record, "kind", stored);
         }
+        if let Some(value) = focus {
+            let stored = match value {
+                "none" => "",
+                "focus" | "background" => value,
+                _ => {
+                    return Some(Change::Error(format!(
+                        "unknown project level {}; use focus or background (or none to clear it)",
+                        value.escape_debug()
+                    )))
+                }
+            };
+            put_opt(record, "focus", stored);
+        }
+        let days = match window_days.map(|text| text.parse::<i64>()) {
+            None => None,
+            Some(Ok(days)) if (0..=20).contains(&days) => Some(days),
+            Some(_) => {
+                return Some(Change::Error(
+                    "--window-days takes a number of workdays from 0 to 20".into(),
+                ))
+            }
+        };
+        if let Some(title) = window_before {
+            if title == "none" {
+                pop(record, "window_before");
+                pop(record, "window_days");
+            } else {
+                put_opt(record, "window_before", title);
+            }
+        }
+        if let Some(days) = days {
+            if get(record, "window_before").is_none() {
+                return Some(Change::Error(
+                    "--window-days needs a meeting: add --window-before <title text>".into(),
+                ));
+            }
+            put(record, "window_days", Canon::Int(days.into()));
+        }
         match &event_on {
             Some(Ok(value)) => put_opt(record, "event_on", value),
             Some(Err(message)) => return Some(Change::Error(message.clone())),
@@ -3385,6 +3430,19 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             links
         };
+        let mut more = String::new();
+        if focus.is_some() {
+            more.push_str(&format!(", level {}", shown("focus")?));
+        }
+        if window_before.is_some() || window_days.is_some() {
+            match get(record, "window_before") {
+                Some(Canon::Str(title)) if show_title && typed_line(title) => {
+                    more.push_str(&format!(", window before \"{title}\""));
+                }
+                Some(_) => more.push_str(", meeting window set"),
+                None => more.push_str(", no meeting window"),
+            }
+        }
         let errors = graph_messages(&every)?;
         if !errors.is_empty() {
             return Some(Change::Error(errors.join("; ")));
@@ -3392,7 +3450,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(Change::Save {
             yaml: save_yaml(&every)?,
             out: format!(
-                "{name}: parent {parent}, links {links}, group {group}{}\n",
+                "{name}: parent {parent}, links {links}, group {group}{more}{}\n",
                 quiet
                     .filter(|_| generation.is_some())
                     .map(|day| format!(", quiet until {day}"))
@@ -4322,7 +4380,7 @@ fn plain_rows(rows: &[Pairs]) -> Option<()> {
 }
 
 /// The key order of a card `publish` writes.
-const CARD_KEYS: [&str; 10] = [
+const CARD_KEYS: [&str; 11] = [
     "id",
     "question",
     "answer",
@@ -4331,6 +4389,7 @@ const CARD_KEYS: [&str; 10] = [
     "explanation",
     "match",
     "prompt",
+    "explainer",
     // The card-refresh date.
     "refreshed",
     "sources",

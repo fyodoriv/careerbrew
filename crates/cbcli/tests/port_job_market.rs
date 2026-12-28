@@ -367,7 +367,10 @@ fn on_a_terminal(home: &Home, args: &[&str]) -> String {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home.base)
         .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_NOW", NOW)
         .env("DO_NOT_TRACK", "1")
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
@@ -399,7 +402,10 @@ fn the_owner_sees_private_rows_with_show() {
             .env_clear()
             .env("HOME", &home.base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &home.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&home.data),
+            )
             .envs(pinned.map(|now| ("CAREERBREW_NOW", now)))
             .env("CAREERBREW_OWNER_PROOF", "stdin")
             .stdin(Stdio::piped())

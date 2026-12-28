@@ -65,7 +65,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
-            .env("CAREERBREW_HOME", self.data())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data()),
+            )
             // The key stays outside the data root.
             .env("CAREERBREW_KEY_FILE", self.dir.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "on")

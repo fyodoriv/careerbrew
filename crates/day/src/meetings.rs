@@ -118,6 +118,45 @@ pub fn any_configured(store: &Store, root: &Path) -> Option<bool> {
     Some(!configured(store, root)?.is_empty())
 }
 
+/// One planner request owns this snapshot until it has its lock back.
+/// Compare the inputs themselves, even for a same-size settings edit.
+#[derive(PartialEq)]
+pub struct SubscriptionSettings(Vec<Option<Vec<u8>>>);
+
+impl SubscriptionSettings {
+    pub fn capture(store: &Store, root: &Path) -> Option<Option<Self>> {
+        if !configured(store, root)?.iter().any(|row| {
+            matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "ics")
+                && link(row).is_some()
+        }) {
+            return Some(None);
+        }
+        Self::read(store, root).map(Some)
+    }
+
+    fn read(store: &Store, root: &Path) -> Option<Self> {
+        [
+            FILE,
+            "settings.yaml",
+            "work/sources.yaml",
+            "work/connectors.yaml",
+            "plugins.lock.json",
+        ]
+        .iter()
+        .map(|path| store.read_bytes(&root.join(path), false).ok())
+        .collect::<Option<Vec<_>>>()
+        .map(Self)
+    }
+
+    pub fn unchanged(&self, store: &Store, root: &Path) -> Option<()> {
+        if Self::read(store, root)? != *self {
+            LINK_READ.set(LinkRead::SettingsChanged);
+            return None;
+        }
+        Some(())
+    }
+}
+
 /// The text of a calendar, or the name of the error Python's reader raises.
 type Read = std::result::Result<String, &'static str>;
 
@@ -530,25 +569,44 @@ fn fetched(
     }
 }
 
+#[derive(Clone, Copy)]
+enum LinkRead {
+    Pending,
+    Fetched,
+    SettingsChanged,
+}
+
 thread_local! {
-    static LINK_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LINK_READ: std::cell::Cell<LinkRead> = const { std::cell::Cell::new(LinkRead::Pending) };
 }
 
 /// What a command says when it fetched a link and cannot go on: a hand-over
 /// would make Python fetch the private address a second time.
 pub const LINK_STOP: &str = "could not use a subscribed calendar after reading it, so this stopped and did not fetch it again";
 
+pub fn link_stop(mode: CalendarRead) -> &'static str {
+    match (LINK_READ.get(), mode) {
+        (LinkRead::SettingsChanged, CalendarRead::Web) => {
+            "The settings changed during the calendar read. Reload the page."
+        }
+        (LinkRead::SettingsChanged, _) => {
+            "The settings changed during the calendar read. Run the command again."
+        }
+        _ => LINK_STOP,
+    }
+}
+
 /// Forget earlier fetches on this thread. The owner of this flag is this
 /// module, with thread scope: a server calls this before each request.
 pub fn forget_link() {
     damage::take_problem();
-    LINK_READ.with(|flag| flag.set(false));
+    LINK_READ.set(LinkRead::Pending);
 }
 
 /// Whether this thread fetched a calendar link since `forget_link`. A caller
 /// that may hand over asks this first.
 pub fn link_was_read() -> bool {
-    LINK_READ.with(std::cell::Cell::get)
+    !matches!(LINK_READ.get(), LinkRead::Pending)
 }
 
 /// True when the parser reads every text on every planned day.
@@ -988,7 +1046,7 @@ pub fn load(
             continue;
         };
         linked.insert(index, *row);
-        LINK_READ.with(|flag| flag.set(true));
+        LINK_READ.set(LinkRead::Fetched);
         if let Some(started) = refresh_started {
             started.store(true, Ordering::Relaxed);
         }

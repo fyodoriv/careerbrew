@@ -1,5 +1,7 @@
 xtask/src/replay.rs,keep-native,rust-00,Replay recorded answers without Python
 xtask/src/replay/oracle.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/promo_labels.rs,keep-native,rust-00,Replay recorded answers without Python
+xtask/src/replay/receipts.rs,keep-native,rust-00,Replay recorded answers without Python
 xtask/src/replay/run.rs,keep-native,rust-00,Replay recorded answers without Python
 xtask/src/replay/rust07.rs,keep-native,rust-00,Replay recorded answers without Python
 xtask/src/replay/rust08.rs,keep-native,rust-00,Replay recorded answers without Python

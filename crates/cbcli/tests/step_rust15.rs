@@ -2623,6 +2623,13 @@ fn question_check_text_uses_the_saved_command_result() {
             files: PLAIN,
         });
         plant(&home, NO_RECHECK[1].0, &day);
+        let live = home.home.parent().unwrap();
+        let snap = live.with_file_name("snap");
+        for root in [live, &snap] {
+            let user = root.join(home.home.file_name().unwrap());
+            let state = user.join(".local/state");
+            careerbrew_workday::questions::trust_in(&state, &home.data, command).unwrap();
+        }
         let (result, _) = compare_live(
             &home,
             &check_text("pick a base branch"),
@@ -3101,6 +3108,10 @@ fn the_work_day_serves_the_used_home() {
         files: &[],
     });
     fill_used(&mut home);
+    // The planted command counts as saved here, so it runs as it did in Python.
+    let state = home.home.join(".local/state");
+    let recheck = "careerbrew work task list";
+    careerbrew_workday::questions::trust_in(&state, &home.data, recheck).unwrap();
     keep(&home);
     for args in [
         &["day", "check"][..],

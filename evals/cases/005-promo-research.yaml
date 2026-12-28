@@ -20,3 +20,13 @@ skill: careerbrew-promo-research
 should: act
 cli: ["ladder", "list"]
 expect_regex: "generic-swe"
+---
+id: draft-claims-are-checked-before-a-manager-sees-them
+suite: regression
+skill: careerbrew-best-practices
+should: act
+input: "check my synthetic promotion draft before I send it to my manager"
+expect:
+  - "Runs `careerbrew work proofs list --check` on the draft file and fixes each failing line"
+  - "Uses two subagents with fresh context as judges, one for facts and one for overclaims"
+  - "Puts the manager's saved rating with date and source first"

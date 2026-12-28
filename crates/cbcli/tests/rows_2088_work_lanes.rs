@@ -104,7 +104,10 @@ impl Home {
         fs::write(root.join("goals.yaml"), goal).unwrap();
         for (name, value) in [
             ("HOME", root.as_os_str()),
-            ("CAREERBREW_HOME", root.as_os_str()),
+            (
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(root.as_os_str()),
+            ),
             ("CAREERBREW_KEY_FILE", root.join("backup.key").as_os_str()),
             ("CAREERBREW_EVENTS", "off".as_ref()),
             ("DO_NOT_TRACK", "1".as_ref()),

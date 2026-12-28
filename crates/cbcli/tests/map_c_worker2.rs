@@ -22,6 +22,8 @@ fn question(home: &Home, recheck: &str) {
         }]})
         .to_string(),
     );
+    let state = home.base.join(".local/state");
+    careerbrew_workday::questions::trust_in(&state, &home.data, recheck).unwrap();
 }
 
 #[test]

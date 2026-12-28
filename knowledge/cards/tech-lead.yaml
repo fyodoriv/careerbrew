@@ -61,9 +61,7 @@ cards:
     you did build ahead, and why" (for example, a hard-to-change data schema or a public API).
 
     '
-  match:
-  - 18d4daf787b4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e333a4e01285
   question: How do you give effective feedback?
@@ -129,9 +127,7 @@ cards:
     feedback?"
 
     '
-  match:
-  - 6edbe7a40af8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3967c7dd0344
   question: How do you keep a team's code easy to maintain?
@@ -206,9 +202,7 @@ cards:
     convince product to give time for refactoring?" (tie it to delivery speed and incident data).
 
     '
-  match:
-  - 4225682568bb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-87471583e135
   question: How do you lead a team that is new to you?
@@ -266,11 +260,7 @@ cards:
     your changes?" and "how do you handle someone who wanted your role?"
 
     '
-  match:
-  - 61437ed3e79a
-  - a1e2beb8d745
-  - d703d5ea8a3e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6f46e9cc252d
   question: How do you make your team more productive?
@@ -333,9 +323,7 @@ cards:
     of constraints. Expect "how do you balance productivity with quality?"
 
     '
-  match:
-  - a20848296d7a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-004885bd5361
   question: How do you manage and reduce technical debt?
@@ -366,9 +354,7 @@ cards:
     \ by impact, business communication, and sustainable habits. Expect \"how do you convince a PM to\
     \ fund debt work?\" and \"when is a rewrite justified?\" (rarely: when incremental change costs more\
     \ and risk is controlled).\n"
-  match:
-  - 88873e93ea60
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0edbf47831fd
   question: How do you manage high performers?
@@ -429,9 +415,7 @@ cards:
     want a promotion you cannot give yet?" (be honest, show the gap and a path, and advocate).
 
     '
-  match:
-  - 0edbf47831fd
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e32166b5aa2d
   question: How do you migrate a critical system to a new one without a risky big-bang cutover?
@@ -497,8 +481,7 @@ cards:
     Reference: https://martinfowler.com/bliki/StranglerFigApplication.html
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0d5a14103700
   question: How do you onboard new engineers effectively?
@@ -572,9 +555,7 @@ cards:
     Expect "how do you onboard someone remotely?" (more scheduled pairing and explicit check-ins).
 
     '
-  match:
-  - 136358119c44
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-75fc277556f7
   question: How does a tech lead's role differ from an engineering manager's?
@@ -636,10 +617,7 @@ cards:
     do you split your time?" and "how do you work with your EM and PM?" Mention leading through influence.
 
     '
-  match:
-  - 52f68e242309
-  - fa589a30fede
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bc081c262aee
   question: How is a staff engineer different from a senior engineer?
@@ -709,9 +687,7 @@ cards:
     docs, unblocking, some coding).
 
     '
-  match:
-  - f7f8cb1cb42e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a16acf0ab4af
   question: How should a team run a production incident, from page to postmortem?
@@ -795,10 +771,7 @@ cards:
     "how do you reduce repeat incidents?"
 
     '
-  match:
-  - 6ea21283bbf7
-  - f67fb96fa916
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4747d359a05f
   question: Tell me about a time you formed a team to fix a problem in your organization. How did you
@@ -862,9 +835,7 @@ cards:
     "what conflict came up in the group?" and "how did you get managers to release their people''s time?"
 
     '
-  match:
-  - 58e41fd2935c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-dc83db4c583f
   question: Tell me about the best hire you have made. What qualities do you look for most?
@@ -894,9 +865,7 @@ cards:
     \ signals.\n- Hiring for sameness.\n\n## In the interview\nScored signals: clear criteria, structured\
     \ evaluation, and outcomes. Expect \"tell me about a hire that didn't work out\" and \"how do you\
     \ reduce bias in interviews?\"\n"
-  match:
-  - 388690d14ad5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-74c3d35f6811
   question: What are code review best practices?
@@ -925,9 +894,7 @@ cards:
     \n## In the interview\nAs a tech lead, mention norms, automation, and review as a teaching tool. Expect\
     \ \"how do you handle a disagreement in review?\" (discuss synchronously, defer to agreed standards,\
     \ escalate rarely) and \"how do you keep reviews fast?\"\n"
-  match:
-  - cfab1f90dfc7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6d87e07917fd
   question: What does a strong answer show when you are asked about driving an operational excellence
@@ -989,9 +956,7 @@ cards:
     "how did you get roadmap time for this?" (show cost in engineer hours and customer impact).
 
     '
-  match:
-  - 577d49f8bcf6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-afb6f872ea7a
   question: What does a strong answer show when you are asked how you got colleagues excited about a project?
@@ -1051,9 +1016,7 @@ cards:
     interested?" (find other motivations, or accept and staff differently).
 
     '
-  match:
-  - 11a3760b18be
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b60d3b2145e5
   question: What is an error budget?
@@ -1114,9 +1077,7 @@ cards:
     offer).
 
     '
-  match:
-  - b60d3b2145e5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5b0807534d95
   question: What is trunk-based development?
@@ -1192,9 +1153,7 @@ cards:
     trunk-based?" (shorten branch life step by step, invest in CI first).
 
     '
-  match:
-  - 7449ea7fc81d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3354d591e7a9
   question: When a fixed deadline cannot fit the planned scope, what do you flex, and why?
@@ -1266,9 +1225,7 @@ cards:
     or a later date).
 
     '
-  match:
-  - e6559a2b68f1
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b2b812712ea6
   question: When should a change get a written design doc or RFC, and what makes one effective?
@@ -1330,8 +1287,7 @@ cards:
     Reference: https://adr.github.io/
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5c2ba77d1e22
   question: When would you choose a canary release over a blue-green deployment, and what do you give
@@ -1405,10 +1361,7 @@ cards:
     shows up after hours?" (longer bake times, monitoring after full rollout).
 
     '
-  match:
-  - 3d9ee464712a
-  - 764d5ae5c5f8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ca9c6cb22a52
   question: Why do you want to become a tech lead or manager?
@@ -1470,8 +1423,5 @@ cards:
     for you?" and "what would you do in your first month as lead?"
 
     '
-  match:
-  - 4ff824bfe602
-  - 81bb77824ae6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

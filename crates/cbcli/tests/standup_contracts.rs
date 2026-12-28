@@ -27,7 +27,7 @@ fn the_report_names_the_comparison_day_before_during_and_after_standup() {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
         cmd.env_clear()
             .env("HOME", root)
-            .env("CAREERBREW_HOME", root)
+            .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
             .env("PATH", root)
             .env("CAREERBREW_EVENTS", "off")
             .env("DO_NOT_TRACK", "1")
@@ -236,7 +236,7 @@ fn the_window_follows_the_days_the_length_and_the_standup_zone() {
         let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
             .env_clear()
             .env("HOME", root)
-            .env("CAREERBREW_HOME", root)
+            .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
             .env("PATH", root)
             .env("CAREERBREW_EVENTS", "off")
             .env("DO_NOT_TRACK", "1")
