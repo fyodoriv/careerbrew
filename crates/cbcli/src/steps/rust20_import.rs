@@ -688,10 +688,12 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
             }
         }
     }
-    let mut apps_rows = jsonl_keep(files, "jobs/applications.jsonl")?;
+    // Checked here so that nothing is written after a refusal; read again
+    // under the lock at the save.
     let added_apps = applications.len();
-    apps_rows.extend(applications);
-    let apps_text = jsonl_text(&apps_rows)?;
+    let mut apps_rows = jsonl_keep(files, "jobs/applications.jsonl")?;
+    apps_rows.extend(applications.iter().cloned());
+    jsonl_text(&apps_rows)?;
 
     // ---- the notion deck ----
     let mut overrides: Vec<(String, (String, String, String))> =
@@ -777,13 +779,13 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
     let (_, skills_added) = profile(files, &data[SKILLS])?;
 
     // ---- story bank ----
-    let mut stories = kept_stories(files)?;
+    let mut notion_stories = Vec::new();
     for story in &data[STORIES] {
         let competencies = match get(story, "tags").filter(|tags| !falsy(tags)) {
             Some(tags) => crate::steps::rust19::stored_story_competencies(Some(tags))?,
             None => vec!["behavioral".into()],
         };
-        stories.push(map(vec![
+        notion_stories.push(map(vec![
             ("id", s(&format!("notion-{}", text(story, "id")?))),
             ("title", field(story, "title")),
             (
@@ -800,7 +802,12 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
             ("origin", s("notion")),
         ]));
     }
-    let stories_text = crate::pyyaml::safe_dump(&map(vec![("stories", Canon::List(stories))]))?;
+    let bank = |new: Vec<Canon>| {
+        let mut stories = kept_stories(files)?;
+        stories.extend(new);
+        crate::pyyaml::safe_dump(&map(vec![("stories", Canon::List(stories))]))
+    };
+    bank(notion_stories.clone())?;
 
     // ---- work evidence and leak terms ----
     let mut evidence = jsonl_keep(files, "work/evidence.jsonl")?;
@@ -933,9 +940,14 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
                 &Canon::List(board),
             )
             .ok()?;
-        store
-            .write_text(&files.root.join("jobs/applications.jsonl"), &apps_text)
-            .ok()?;
+        // The lock that `jobs log` appends under (#3142).
+        let apps_path = files.root.join("jobs/applications.jsonl");
+        careerbrew_vault::lock::with_lock(&apps_path, || {
+            let mut rows = jsonl_keep(files, "jobs/applications.jsonl")?;
+            rows.extend(applications);
+            store.write_text(&apps_path, &jsonl_text(&rows)?).ok()
+        })
+        .ok()??;
         std::fs::create_dir_all(files.root.join("tutor/decks")).ok()?;
         store
             .write_text(&files.root.join("tutor/decks/notion.yaml"), &deck_text)
@@ -961,7 +973,7 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
                 )
                 .ok()?;
         }
-        // The profile and the work notes have other writers: each is read
+        // The profile, the stories and the work notes have other writers: each is read
         // again and saved under their lock, one lock at a time (#3142).
         careerbrew_vault::lock::with_exact_lock(&files.root.join(".profile-set.lock"), || {
             if let (Some(text), _) = profile(files, &data[SKILLS])? {
@@ -973,9 +985,14 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
         })
         .ok()??;
         std::fs::create_dir_all(files.root.join("prep")).ok()?;
-        store
-            .write_text(&files.root.join("prep/stories.yaml"), &stories_text)
-            .ok()?;
+        let stories_path = files.root.join("prep/stories.yaml");
+        {
+            // The `prep/` lock that `prep story` takes.
+            let _prep = careerbrew_vault::lock::acquire_parent(&stories_path).ok()?;
+            store
+                .write_text(&stories_path, &bank(notion_stories)?)
+                .ok()?;
+        }
         std::fs::create_dir_all(files.root.join("work")).ok()?;
         let evidence_path = files.root.join("work/evidence.jsonl");
         careerbrew_vault::lock::with_lock(&evidence_path, || {

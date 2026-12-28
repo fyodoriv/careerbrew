@@ -384,6 +384,10 @@ fn prep_story(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             emit_event: false,
         })
     };
+    // `import notion` saves the bank too: read and save under one lock (#3142).
+    let Ok(_bank) = careerbrew_vault::lock::acquire_parent(&path) else {
+        return damaged();
+    };
     // Python reads a file with a second byte-order mark, so it answers.
     let saved = io.store().read_text(&path, None, true).ok().flatten();
     if saved.is_some_and(|text| careerbrew_vault::json_yaml::stray_mark(&text)) {

@@ -307,3 +307,90 @@ fn a_concept_import_keeps_a_retest_earned_meanwhile() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(json(&model)["retests"], serde_json::json!({"deploy": []}));
 }
+
+#[test]
+fn a_pretest_keeps_a_retest_earned_meanwhile() {
+    let h = home(&[]);
+    let runbook = h.home.join("runbook.md");
+    fs::write(&runbook, "Deploy with make ship.\n").unwrap();
+    let concepts = h.home.join("concepts.yaml");
+    fs::write(&concepts, "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n").unwrap();
+    let doc = format!("runbook:{}", runbook.display());
+    let file = concepts.display().to_string();
+    run(&h, &["learn", "start", "Toy", "--doc", &doc]);
+    run(&h, &["learn", "concepts", "Toy", &file]);
+    let model = h.data.join("learn/toy/model.json");
+    let argv = [
+        "learn",
+        "answer",
+        "Toy",
+        "deploy",
+        "--result",
+        "correct",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "pretest",
+    ];
+    let out = behind(&h, folder_lock(&model), &argv, || {
+        fs::write(&model, r#"{"retests": {"gone": []}}"#).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        !json(&model)["retests"]["gone"].is_null(),
+        "{}",
+        text(&model)
+    );
+}
+
+#[test]
+fn a_notion_import_keeps_a_job_logged_meanwhile() {
+    let mut files = BUNDLE.to_vec();
+    files.push(("jobs/applications.jsonl", ""));
+    let h = home(&files);
+    let apps = h.data.join("jobs/applications.jsonl");
+    let out = behind(&h, file_lock(&apps), &["import", "notion"], || {
+        fs::write(
+            &apps,
+            "{\"company\": \"Saved meanwhile\", \"tier\": \"a\", \"stage\": \"applied\", \"origin\": \"user\"}\n",
+        )
+        .unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert!(text(&apps).contains("Saved meanwhile"), "{}", text(&apps));
+}
+
+const STORY: &str = "stories:\n- {id: s01, title: Saved meanwhile, competencies: [behavioral], situation: '', action: '', result: '', added: '2026-11-02'}\n";
+
+#[test]
+fn a_notion_import_keeps_a_story_saved_meanwhile() {
+    let h = home(BUNDLE);
+    let stories = h.data.join("prep/stories.yaml");
+    let out = behind(&h, folder_lock(&stories), &["import", "notion"], || {
+        fs::write(&stories, STORY).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(&stories).contains("Saved meanwhile"),
+        "{}",
+        text(&stories)
+    );
+}
+
+#[test]
+fn a_new_story_keeps_a_story_saved_meanwhile() {
+    let h = home(&[]);
+    let stories = h.data.join("prep/stories.yaml");
+    let argv = ["prep", "story", "Added here"];
+    let out = behind(&h, folder_lock(&stories), &argv, || {
+        fs::write(&stories, STORY).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&stories);
+    assert!(
+        saved.contains("Saved meanwhile") && saved.contains("Added here"),
+        "{saved}"
+    );
+}

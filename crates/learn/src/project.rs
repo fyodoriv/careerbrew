@@ -726,24 +726,35 @@ pub fn answer_with(
             "invalid result, confidence, level or mode",
         ));
     }
-    let concepts = concepts(root, project)?;
-    let by_id = concepts
-        .iter()
-        .map(|row| (text(field(row, "id")), row))
-        .collect::<BTreeMap<_, _>>();
-    let found = by_id.get(concept).ok_or_else(|| {
+    let unknown = || {
         error(
             "KeyError",
             format!(
                 "unknown concept {concept} in {project}; see `careerbrew learn status {project}`"
             ),
         )
-    })?;
-    // A concept import writes the model too. Card reviews take the lock of
-    // `srs/` inside this one (#3142).
+    };
+    // Checked before the lock, so that an unknown name makes no folder.
+    if !concepts(root, project)?
+        .iter()
+        .any(|row| text(field(row, "id")) == concept)
+    {
+        return Err(unknown());
+    }
+    // Lock order of the writers of #3142, the same everywhere: a project lock
+    // `learn/<project>/`, then `srs/`; the live cycle lock, then `work/live/`;
+    // `changes/`, then `prep/`. A pretest, a concept import and this answer
+    // share the project lock. `import notion`, `prep story` and `jobs log` hold
+    // one lock at a time.
     let _project =
         careerbrew_vault::lock::acquire_parent(&folder(root, project).join("model.json"))
             .map_err(|fault| error("OSError", fault.to_string()))?;
+    let concepts = concepts(root, project)?;
+    let by_id = concepts
+        .iter()
+        .map(|row| (text(field(row, "id")), row))
+        .collect::<BTreeMap<_, _>>();
+    let found = by_id.get(concept).ok_or_else(unknown)?;
     let mut model = model(root, project)?;
     let history = log(root, project)?
         .into_iter()
