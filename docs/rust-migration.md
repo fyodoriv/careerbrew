@@ -17183,3 +17183,10 @@ Each case needs a native answer before Python leaves the program.
 It saves a handoff for each open session that was archived in the app, and then ends it.
 The pass JSON adds `sessions` (ids and actions) only when it touched one.
 `work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
+
+**Crucial documents (issue #33).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `work project source` takes `--crucial on|off` and `--changed-at`.
+- A watch pass reports a changed or unread crucial document under `documents`.
+- The recorded registry, catalog, help pages and `/api/actions` rows lack the two options.

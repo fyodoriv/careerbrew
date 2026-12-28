@@ -23,6 +23,8 @@ struct Prepared {
     /// The calendar links this pass looked up: its readiness check and its
     /// end share them.
     links: Links,
+    /// Whether this pass's reader sees a crucial document notice.
+    deliver: bool,
 }
 
 pub(super) const DAMAGED_DAY: &str =
@@ -208,6 +210,7 @@ fn prepare(
         live,
         reviews,
         links,
+        deliver: false,
     }))
 }
 
@@ -274,7 +277,8 @@ impl Prepared {
         let start = Instant::now();
         let started_at = now();
         let mut closed = Vec::new();
-        let mut result = watch::run_pass_with(
+        let deliver = self.deliver;
+        let mut pass = watch::run_pass_with(
             root,
             || {
                 // Under the pass lock, so two passes cannot close one session.
@@ -317,13 +321,45 @@ impl Prepared {
                         .is_some_and(|reviews| reviews.run(ctx, step, seconds))
                 }),
             },
-        );
+        )?;
         if !closed.is_empty() {
-            if let Ok(result) = &mut result {
-                result["sessions"] = json!(closed);
-            }
+            pass["sessions"] = json!(closed);
         }
-        result
+        if !matches!(pass["status"].as_str(), Some("ended" | "skipped")) {
+            documents(ctx, deliver, &mut pass);
+        }
+        Ok(pass)
+    }
+}
+
+/// The crucial document check of one pass (#33). A pass with nothing to say
+/// keeps its earlier shape.
+fn documents(ctx: &Ctx, deliver: bool, pass: &mut Value) {
+    let terms = ctx.say_terms().unwrap_or_default();
+    let hide = |text: &str| say_text(text, &terms).trim_end().to_owned();
+    let Some(notices) = super::super::rust24::crucial::check(ctx, deliver) else {
+        pass["documents_error"] = json!(
+            "crucial documents were not checked: the project records could not be read or saved"
+        );
+        return;
+    };
+    let rows: Vec<Value> = notices
+        .into_iter()
+        .map(|notice| {
+            let mut row = json!({
+                "project": hide(&notice.project),
+                "ref": hide(&notice.reference),
+                "state": if notice.why.is_empty() { "changed" } else { "unread" },
+                "session": notice.session,
+            });
+            if !notice.why.is_empty() {
+                row["why"] = json!(hide(&notice.why));
+            }
+            row
+        })
+        .collect();
+    if !rows.is_empty() {
+        pass["documents"] = Value::Array(rows);
     }
 }
 
@@ -501,11 +537,15 @@ pub(super) fn run(
         let failed = fail(message, "US-103");
         return Some(out(say_text(failed.stdout.trim_end(), terms), 2));
     }
-    let prepared = match prepare(ctx, settings, pin)? {
+    let mut prepared = match prepare(ctx, settings, pin)? {
         Ok(prepared) => prepared,
         Err(stop) => return Some(stop),
     };
     let archived = args.list("archived");
+    // A run prints only its count, and a catch-up without `--json` only its
+    // status, so their notices wait for a pass that the agent reads.
+    prepared.deliver = (action == "pass" || (action == "catch-up" && args.flag("json")))
+        && !ctx.owner_in_web_app();
     let result = match action {
         "pass" => prepared.pass(ctx, pin, true, archived),
         "catch-up" => watch::catch_up_at(root, schedule(root, pin), || {
@@ -618,6 +658,25 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
         push(&format!("  {name} {state}{why}"));
         failed += usize::from(state == "failed");
     }
+    for row in pass["documents"].as_array().into_iter().flatten() {
+        let text = |key: &str| row[key].as_str().unwrap_or_default().to_owned();
+        let (project, reference) = (text("project"), text("ref"));
+        push(&match (text("state").as_str(), row["session"].as_str()) {
+            ("unread", _) => format!(
+                "  crucial doc unread: {project} {reference}: {}",
+                text("why")
+            ),
+            (_, Some(id)) => format!(
+                "  crucial doc changed: {project} {reference}; tell session {id} once to read the new version"
+            ),
+            (_, None) => format!(
+                "  crucial doc changed: {project} {reference}; added to the project's updates"
+            ),
+        });
+    }
+    if let Some(why) = pass["documents_error"].as_str() {
+        push(&format!("  {why}"));
+    }
     if let Some(stale) = pass["stale"].as_array() {
         for step in stale {
             let id = step["id"].as_str().unwrap_or_default();
@@ -678,8 +737,17 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
 fn pass_json(pass: &Value) -> String {
     let mut fields = vec![format!("\"status\": {}", value_json(&pass["status"]))];
     for key in [
-        "reason", "seconds", "interval", "next_at", "steps", "stale", "phase", "wrap_up",
+        "reason",
+        "seconds",
+        "interval",
+        "next_at",
+        "steps",
+        "stale",
+        "phase",
+        "wrap_up",
         "sessions",
+        "documents",
+        "documents_error",
     ] {
         let Some(value) = pass.get(key) else { continue };
         let text = match key {
@@ -700,6 +768,16 @@ fn pass_json(pass: &Value) -> String {
                     .into_iter()
                     .flatten()
                     .map(|row| ordered(row, &["id", "action"]))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            "documents" => format!(
+                "[{}]",
+                value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|row| ordered(row, &["project", "ref", "state", "session", "why"]))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),

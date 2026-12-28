@@ -1785,6 +1785,15 @@ pub fn still(body: &str) -> String {
 /// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
 /// recorded text.
 const NEWER_OPTIONS: &[(&str, &str)] = &[
+    // #33: crucial documents.
+    (
+        "\n                                      [--crucial {on,off}]\n                                      [--changed-at CHANGED_AT]",
+        "",
+    ),
+    (
+        "  --crucial {on,off}   doc only: each watch pass checks a crucial document for\n                       a change\n  --changed-at CHANGED_AT\n                       ISO change time of a crucial remote document, from the\n                       agent or a connector\n",
+        "",
+    ),
     ("\n                                   [--focus FOCUS]", ""),
     (
         "  --focus FOCUS         focus or background: which projects matter now (none\n                        clears)\n",

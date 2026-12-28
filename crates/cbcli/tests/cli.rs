@@ -874,7 +874,11 @@ fn option_groups_reject_every_ordered_conflict_before_dispatch() {
         isolated(&mut native);
         let got = native.args(&argv).output().unwrap();
         assert_eq!(got.status.code(), Some(code), "{argv:?}");
-        assert_eq!(text(&got.stderr), err, "{argv:?}");
+        assert_eq!(
+            common::before_newer_options(&before_223(text(&got.stderr))),
+            err,
+            "{argv:?}"
+        );
         assert!(got.stdout.is_empty(), "{argv:?}");
         if cases == 0 {
             let piped = native.env_remove("COLUMNS").output().unwrap();

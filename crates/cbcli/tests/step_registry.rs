@@ -36,6 +36,9 @@ fn python_registry() -> &'static str {
             "the session keeps one background watch with a 30 minute heartbeat; the watch pass names it when stuck",
             "pass: the id of a session the app shows as archived (give it more than once); its handoff is saved, then it is ended",
             "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
+            // Intentional difference (#33): crucial documents.
+            "doc only: each watch pass checks a crucial document for a change",
+            "ISO change time of a crucial remote document, from the agent or a connector",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();

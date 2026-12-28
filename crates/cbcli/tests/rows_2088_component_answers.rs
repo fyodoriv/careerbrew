@@ -1127,6 +1127,7 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
         "work.project.set",
         &["focus", "window_before", "window_days"],
     ), // #20
+    ("work.project.source", &["crucial", "changed_at"]), // #33
     ("work.promise.add", &["ask"]), // #119
     ("work.session.open", &["always_on"]), // #144
 ];
