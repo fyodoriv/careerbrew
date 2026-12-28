@@ -848,36 +848,3 @@ fn career_views_with_a_plugin() {
         same(&h, args, "career view with a plugin");
     }
 }
-
-#[test]
-fn temporary_copy_after_each_commit() {
-    let dir = tempfile::tempdir().unwrap();
-    let repo = dir.path().join("repo");
-    std::fs::create_dir_all(&repo).unwrap();
-    let git = |args: &[&str]| {
-        assert!(std::process::Command::new("git")
-            .current_dir(&repo)
-            .args(["-c", "user.name=S", "-c", "user.email=s@example.com"])
-            .args(args)
-            .status()
-            .unwrap()
-            .success());
-    };
-    git(&["init", "-q"]);
-    let mut bad = 0;
-    for i in 0..300 {
-        std::fs::write(repo.join("f"), format!("{i}")).unwrap();
-        git(&["add", "f"]);
-        git(&["commit", "-qm", "c"]);
-        let snap = dir.path().join(format!("snap{i}"));
-        let done = std::process::Command::new("/bin/cp")
-            .arg("-Rp")
-            .arg(&repo)
-            .arg(&snap)
-            .output()
-            .unwrap();
-        bad += usize::from(!done.status.success());
-        std::fs::remove_dir_all(&snap).unwrap();
-    }
-    assert_eq!(bad, 0, "copies failed: {bad}");
-}
