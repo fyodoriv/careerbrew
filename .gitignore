@@ -926,3 +926,4 @@ __pycache__/
 !/crates/cbcli/tests/waiting_reviews.rs
 !/crates/cbcli/tests/nothing_dropped.rs
 !/crates/cbcli/tests/scan_program.rs
+!/crates/cbcli/tests/unpinned_clock.rs

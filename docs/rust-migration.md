@@ -17770,6 +17770,9 @@ earlier handoff containing that ID. It locks and rereads the selected file.
 Tracked promises keep their existing close path. When the morning budget
 expires, questions without a check stay open and plain links go to the
 agent without a provider call.
+An older handoff file that cannot be read does not stop `day handoff done` (#3187).
+The command names the file on stderr and goes on to the older files.
+Python read today's file only.
 
 ## Files of the wrong shape (#3143)
 
