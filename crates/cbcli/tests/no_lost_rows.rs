@@ -4,11 +4,16 @@
 
 mod port_home;
 
+use careerbrew_vault::lock::with_lock;
 use port_home::Home;
 use std::os::unix::fs::PermissionsExt;
+use std::process::Stdio;
+use std::time::Duration;
 
 const NOW: &str = "2026-12-01T17:00:00+00:00";
 const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
+/// Long enough for a command that takes no lock to have written.
+const WAIT: Duration = Duration::from_secs(2);
 
 #[test]
 fn an_edit_keeps_what_another_command_saved_while_the_editor_was_open() {
@@ -26,4 +31,30 @@ fn an_edit_keeps_what_another_command_saved_while_the_editor_was_open() {
     assert_eq!(home.read("goals.yaml"), "goals: [theirs]\n", "{said}");
     assert!(said.contains("changed while the editor was open"), "{said}");
     assert_eq!(code, 1, "{said}");
+}
+
+#[test]
+fn a_personal_mark_keeps_the_evidence_that_arrives_meanwhile() {
+    const EVENT: &str = "{\"id\": \"e1\", \"source\": \"github\", \"at\": \"2026-12-01T09:00:00+00:00\", \"title\": \"CANARY one\"}\n";
+    const OLD: &str = "{\"id\": \"e1\", \"title\": \"CANARY one\"}\n";
+    const NEW: &str = "{\"id\": \"e2\", \"title\": \"CANARY two\"}\n";
+    let home = Home::new(&[
+        SETTINGS,
+        ("work/feed/events.jsonl", EVENT),
+        ("work/evidence.jsonl", OLD),
+    ]);
+    let log = home.data.join("work/evidence.jsonl");
+    let mut child = with_lock(&log, || {
+        let mut command = home.command(NOW, &[], &["work", "feed", "mark", "e1", "personal"]);
+        let child = command.stdout(Stdio::null()).spawn().unwrap();
+        std::thread::sleep(WAIT);
+        assert_eq!(home.read("work/evidence.jsonl"), OLD, "no rewrite yet");
+        home.write("work/evidence.jsonl", &format!("{OLD}{NEW}"));
+        child
+    })
+    .unwrap();
+    assert!(child.wait().unwrap().success());
+    let kept = home.read("work/evidence.jsonl");
+    assert!(kept.contains("CANARY two"), "{kept}");
+    assert!(!kept.contains("CANARY one"), "{kept}");
 }
