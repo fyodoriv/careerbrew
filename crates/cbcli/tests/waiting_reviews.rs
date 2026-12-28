@@ -258,7 +258,10 @@ fn a_queued_ask_gets_a_status_reaction_and_a_draft_does_not() {
     fs::write(home.data.join("settings.yaml"), settings).unwrap();
     start(&home);
     cycle(&home, &[1, 2]);
-    let kept = fs::read_to_string(home.data.join("work/live/reactions.json")).unwrap();
+    let sealed = fs::read(home.data.join("work/live/reactions.json")).unwrap();
+    let key = fs::read_to_string(&home.key).unwrap();
+    let plain = careerbrew_vault::open(Some(key.trim()), &sealed).unwrap();
+    let kept = String::from_utf8(plain).unwrap();
     assert!(kept.contains("/pull/1"), "{kept}");
     assert!(!kept.contains("/pull/2"), "{kept}");
 }
