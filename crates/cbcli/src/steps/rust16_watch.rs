@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 struct Prepared {
     steps: Vec<Value>,
+    skipped: Vec<careerbrew_workday::gate::Skipped>,
     prior: String,
     live: Feed,
     reviews: Option<rust15::ReviewAsks>,
@@ -152,7 +153,7 @@ fn prepare(
     // A step of another team or on-call week runs no cycle (issue #35).
     let team = settings.get("selected_team").and_then(Value::as_str);
     let team = team.unwrap_or_default();
-    let (found, _) = careerbrew_workday::gate::apply(root, found, team).ok()?;
+    let (found, skipped) = careerbrew_workday::gate::apply(root, found, team).ok()?;
     let mut late = BTreeSet::new();
     if rust15::signin_failed(root, day)? {
         for step in &found {
@@ -204,6 +205,7 @@ fn prepare(
     }
     Some(Ok(Prepared {
         steps,
+        skipped,
         prior,
         live,
         reviews,
@@ -267,7 +269,12 @@ impl Prepared {
         let root = ctx.root.as_path();
         let start = Instant::now();
         let started_at = now();
-        watch::run_pass_with(
+        let skipped: Vec<Value> = self
+            .skipped
+            .iter()
+            .map(|row| json!({"step": row.step, "why": row.why}))
+            .collect();
+        let mut pass = watch::run_pass_with(
             root,
             || {
                 rust15::lock_plan_inputs(root, &self.prior).ok_or_else(unavailable)?;
@@ -304,7 +311,12 @@ impl Prepared {
                         .is_some_and(|reviews| reviews.run(ctx, step, seconds))
                 }),
             },
-        )
+        )?;
+        // The reason a step ran no cycle (issue #35).
+        if !skipped.is_empty() {
+            pass["skipped"] = Value::Array(skipped);
+        }
+        Ok(pass)
     }
 }
 
@@ -598,6 +610,11 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
         push(&format!("  {name} {state}{why}"));
         failed += usize::from(state == "failed");
     }
+    for row in pass["skipped"].as_array().into_iter().flatten() {
+        let step = row["step"].as_str().unwrap_or_default();
+        let why = row["why"].as_str().unwrap_or_default();
+        push(&format!("  skipped {step}: {why}"));
+    }
     if let Some(stale) = pass["stale"].as_array() {
         for step in stale {
             let id = step["id"].as_str().unwrap_or_default();
@@ -645,7 +662,7 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
 fn pass_json(pass: &Value) -> String {
     let mut fields = vec![format!("\"status\": {}", value_json(&pass["status"]))];
     for key in [
-        "reason", "seconds", "interval", "next_at", "steps", "stale", "phase", "wrap_up",
+        "reason", "seconds", "interval", "next_at", "steps", "skipped", "stale", "phase", "wrap_up",
     ] {
         let Some(value) = pass.get(key) else { continue };
         let text = match key {
@@ -656,6 +673,16 @@ fn pass_json(pass: &Value) -> String {
                     .into_iter()
                     .flatten()
                     .map(|row| ordered(row, &["step", "result", "why"]))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            "skipped" => format!(
+                "[{}]",
+                value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|row| ordered(row, &["step", "why"]))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),

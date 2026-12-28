@@ -2,8 +2,10 @@
 //! Python runs.
 mod port_home;
 
+use careerbrew_workday::{gate::apply, with_wait_limit};
 use port_home::Home;
 use serde_json::{json, Value};
+use std::time::Duration;
 
 const NOW: &str = "2026-10-28T09:00:00+00:00";
 const STEPS: &str = "work_steps:\n- /synth-plain\n- {step: /synth-a, teams: [team-a]}\n\
@@ -90,6 +92,21 @@ fn an_on_call_step_runs_only_when_the_check_says_so() {
 }
 
 #[test]
+fn an_on_call_check_that_hangs_leaves_the_schedule_unread() {
+    let h = home("");
+    let step = vec![json!({"step": "/synth-pager", "oncall": true})];
+    // The control: the check file is read, so the step is kept.
+    h.write("oncall.yaml", "check: 'true'\n");
+    let (kept, skipped) = apply(&h.data, step.clone(), "").unwrap();
+    assert_eq!((kept.len(), skipped.len()), (1, 0));
+    h.write("oncall.yaml", "check: sleep 30\n");
+    let short = |_: Duration| Duration::from_millis(200);
+    let (kept, skipped) = with_wait_limit(short, || apply(&h.data, step, "")).unwrap();
+    assert!(kept.is_empty(), "{kept:?}");
+    assert_eq!(skipped[0].why, UNREADABLE);
+}
+
+#[test]
 fn a_plan_without_the_fields_is_as_before() {
     let h = home("work_steps: [/synth-plain]\n");
     // A check file alone changes nothing: no step asks for it.
@@ -149,6 +166,8 @@ fn a_watch_pass_runs_no_cycle_of_a_skipped_step() {
         let ran = format!("watch pass: {} step cycle(s)", u8::from(runs));
         assert!(out.contains(&ran), "{team}: {out}{err}");
         assert_eq!(marker.exists(), runs, "{team}: {out}{err}");
+        let line = format!("skipped /team-sync: {OTHER_TEAM}");
+        assert_eq!(out.contains(&line), !runs, "{team}: {out}{err}");
     }
 }
 
