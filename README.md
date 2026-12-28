@@ -77,12 +77,12 @@ This repository holds no machine's totals, so the Result column points you to yo
 
 Minutes saved per week: `careerbrew metrics time-saved` shows your own chart data.
 
-**Engineering health** (tests, not proof of value; local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`, synthetic data):
+**Engineering health** (tests, not proof of value; hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`, synthetic data):
 
-- E2E stories per use case: jobs 6/6, interviews 8/8, promotion 4/4, workday 7/7, standup 1/1, learning 3/3, privacy 3/3, platform 5/5.
-- All stories: 87/87 e2e story files pass. Capabilities: 45/45 capabilities with a passing e2e test.
-- Unit tests: 1361 unit tests. Evals: 44/44 deterministic eval cases pass. Judge labels: 0/20 LLM-judged cases with an owner label.
-- Leak scan: 1 findings by the leak-check patterns in 1018 tracked files. E2E step time: 151 s, mean green e2e step.
+- E2E stories per use case: jobs 3/3, interviews 8/8, promotion 4/4, workday 7/7, standup 1/1, learning 3/3, privacy 3/3, platform 5/5.
+- All stories: 135/135 e2e story files pass. Capabilities: 39/39 capabilities with a passing e2e test.
+- Unit tests: 1361 unit tests (local run, 2026-10-26, macOS arm64). Evals: 68/68 deterministic eval cases pass. Judge labels: 0/60 LLM-judged cases with an owner label.
+- Leak scan: 0 findings by the leak-check patterns in 3691 tracked files. E2E step time: 1628 s, mean green e2e step.
 - Gate steps passed: 98.4 % of gate steps passed (local runs, 2026-10-18 to 2026-10-27, macOS arm64).
 
 ```mermaid
