@@ -62,7 +62,7 @@ pub fn run_verify(command: &str) -> (bool, String) {
 
 /// Run only a command already approved by the caller's plugin gate.
 pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, String) {
-    use std::os::unix::process::ExitStatusExt;
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
     use std::process::{Command, Stdio};
     use std::time::Duration;
     use wait_timeout::ChildExt;
@@ -82,6 +82,8 @@ pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, St
     }
     let child = child
         .args(rest)
+        // Its own group, so a time limit ends what it started too (#3058).
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -97,7 +99,10 @@ pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, St
     };
     match child.wait_timeout(timeout) {
         Ok(None) | Err(_) => {
-            let _ = child.kill();
+            if let Ok(group) = i32::try_from(child.id()) {
+                // SAFETY: the child is not reaped yet, so its group id is its own.
+                unsafe { libc::kill(-group, libc::SIGKILL) };
+            }
             let _ = child.wait();
             (false, format!("timed out after {seconds} s"))
         }
@@ -190,5 +195,33 @@ mod tests {
             run_command("sleep 5", 0.5, false),
             (false, "timed out after 0.5 s".to_owned())
         );
+    }
+
+    #[test]
+    fn a_time_limit_ends_the_programs_the_command_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("pid");
+        let command = format!(
+            "/bin/sh -c 'sleep 60 & echo $! > \"{}\"; wait'",
+            file.display()
+        );
+        assert!(!run_command(&command, 2.0, true).0);
+        let pid: i32 = std::fs::read_to_string(&file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        // SAFETY: signal 0 only asks whether the process exists.
+        let alive = || unsafe { libc::kill(pid, 0) } == 0;
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while alive() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let left = alive();
+        if left {
+            // SAFETY: the test's own grandchild.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        assert!(!left, "the grandchild still runs");
     }
 }
