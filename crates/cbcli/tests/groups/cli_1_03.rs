@@ -10,6 +10,8 @@ mod rows_session_parity;
 mod seal_sync_notes;
 #[path = "../secret_terminal.rs"]
 mod secret_terminal;
+#[path = "../session_ids.rs"]
+mod session_ids;
 #[path = "../step_checkup_rows.rs"]
 mod step_checkup_rows;
 #[path = "../step_hangs.rs"]
@@ -32,5 +34,3 @@ mod step_map_mail_marks;
 mod step_report_html;
 #[path = "../step_sink_send.rs"]
 mod step_sink_send;
-#[path = "../session_ids.rs"]
-mod session_ids;
