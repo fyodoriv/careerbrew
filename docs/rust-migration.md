@@ -9644,7 +9644,10 @@ these; it needs the parity harness to accept a per-test `PATH`.
 intentional differences from the frozen Python program: the `day start --gate`
 flag, and the settings `work_gate_root`, `work_gate_sync`,
 `work_gate_seconds` and `sessions_merge_own_approved`. The settings stay out
-of the default list, so the recorded `config` answers do not change.
+of the default list, so the recorded `config` answers do not change. The
+gate health check, the setting `work_gate_status` and the `fixes` key of
+`day run --json` (only when that day's fixes file exists) are native only
+too.
 
 **rust-28b, `day.start --update-only` (2026-12-01, #452).** The update
 every active `/work` turn runs now runs in Rust
@@ -17346,6 +17349,7 @@ Intentional differences from Python in `work session handoff` and `work session 
 - A contract is two different labels, or a label at the start of a line. One label word inside a sentence leaves the text as it is. A value ends at the next label.
 - A contract handoff over a limit is refused with that limit: 200 characters for the day item, 1,000 for the whole text.
 - The work-day contract of `day run` asks for the title `<emoji> <project>: <goal>` and for the contract lines in the handoff. The recorded answers and `work/sessions.py` keep the two old phrases, and the tests map them.
+- `work session open` prints the goal contract lines (#40), and `--json` adds `goal_contract`. A saved brief with no `/goal` line gets a warning on stderr. Nothing is refused, and the tests drop both from the recorded answers.
 - The day's handoff item holds the text before the first contract line of such a contract. The session record and the next brief hold the whole text, up to 1,000 characters. Python refused a text over 200.
 
 ## Career coach page check (#199)

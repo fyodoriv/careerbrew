@@ -609,6 +609,7 @@ const CARRY_DAYS: i64 = 14;
 /// pinned clock serves only an aware stamp with whole seconds (Python
 /// prints it back as typed); `-00:00` prints as `+00:00`, so it refuses.
 fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Option<Outcome> {
+    use careerbrew_sessions::sessions::{has_goal_line, GOAL_CONTRACT};
     let show = ctx.business_visibility()?;
     if show && !args.flag("json") && !super::unowned::utf8_stdout() {
         return None;
@@ -665,6 +666,8 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
             stdout.push_str(", \"always_on\": true, \"watch_rule\": ");
             crate::render::py_string(rule, &mut stdout);
         }
+        stdout.push_str(", \"goal_contract\": ");
+        crate::render::py_string(GOAL_CONTRACT, &mut stdout);
         stdout.push_str("}\n");
     } else {
         let how = if reused {
@@ -679,12 +682,16 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
         if show && !brief.is_empty() {
             stdout.push_str(&format!("project handoff: {brief}\n"));
         }
+        stdout.push_str(GOAL_CONTRACT);
         if let Some(rule) = &rule {
             stdout.push_str(&format!("{rule}\n"));
         }
     }
     let mut answer = out(stdout, 0);
     answer.stderr = open_notes(ctx, project, args.text("id").unwrap_or("").trim())?;
+    if show && !brief.is_empty() && !has_goal_line(brief) {
+        answer.stderr.push_str("warning: this brief has no `/goal` line. Put line 1 of the goal contract above it before you send it.\n");
+    }
     if show
         && !brief.is_empty()
         && careerbrew_sessions::sessions::contract_missing(brief).contains(&"Pivot")

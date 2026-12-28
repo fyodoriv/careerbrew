@@ -66,7 +66,8 @@ fn answer(args: &Parsed, ctx: &Ctx, store: &Store, draft: &str, show: bool) -> O
     let Some(proofs) = claims::load(store, &ctx.root) else {
         return fail("the proof store cannot be read", "US-129");
     };
-    let Some(titles) = claim_check::titles(store, &ctx.root) else {
+    let zone = careerbrew_tutor::local_zone(&ctx.root);
+    let Some(collected) = claim_check::collected(store, &ctx.root, zone) else {
         return fail(
             "the evidence log work/evidence.jsonl cannot be read",
             "US-129",
@@ -76,7 +77,7 @@ fn answer(args: &Parsed, ctx: &Ctx, store: &Store, draft: &str, show: bool) -> O
         Ok(rating) => rating,
         Err(why) => return fail(why, "US-129"),
     };
-    let found = claim_check::check(&proofs, &titles, rating.as_ref(), &text);
+    let found = claim_check::check(&proofs, &collected, rating.as_ref(), &text);
     let failing = found.iter().filter(|c| c.status == "failing").count();
     let code = i32::from(failing > 0);
     let part = |led: bool| if led { "led" } else { "executed" };

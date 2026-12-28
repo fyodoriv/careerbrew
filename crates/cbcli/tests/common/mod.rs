@@ -1915,9 +1915,14 @@ pub fn recorded_repair_help(text: &str) -> String {
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
 }
 
-/// The recorded work-day contract is older than #50, which changed two phrases.
+/// The recorded work-day contract is older than #50, which changed two phrases,
+/// and `work session open` now also prints the goal contract (#40).
 pub fn before_session_contract(text: &str) -> String {
-    text.replace(
+    let goal = careerbrew_sessions::sessions::GOAL_CONTRACT;
+    let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
+    text.replace(goal, "")
+        .replace(&key, "")
+        .replace(
         "agent session `<emoji> <project>: <goal>`",
         "agent session `<emoji> <name>`",
     )
