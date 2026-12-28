@@ -421,3 +421,21 @@ fn a_written_day_is_a_date_and_no_count() {
         assert!(said.contains(line), "{line:?} in {said}");
     }
 }
+
+#[test]
+fn the_latest_month_wins_for_duplicate_source_titles_and_dates() {
+    let temp = prepared();
+    for (month, title) in [("11", "ACME-8"), ("10", "ACME-7")] {
+        put(
+            temp.path(),
+            &format!("work/proofs/months/2026-{month}.json"),
+            &serde_json::json!({"sources":[{"url":"https://example.com/pull/2",
+                "title":title,"closedAt":format!("2026-{month}-15T12:00:00Z")}]})
+            .to_string(),
+        );
+    }
+    let (code, said) = check(temp.path(), "- ACME-8 on 2026-11-15, https://example.com/pull/2\n- Did it in October, https://example.com/pull/2\n");
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("line 1: sourced, executed"), "{said}");
+    assert!(said.contains("line 2: failing, executed: period"), "{said}");
+}

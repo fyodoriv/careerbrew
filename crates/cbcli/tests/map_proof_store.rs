@@ -1467,3 +1467,40 @@ fn calendar_dates_refresh_snapshots_in_order() {
     assert_eq!(row["sources"][0]["fetched_at"], "2026-11-11");
     assert_eq!(fx.snapshot(&row["sources"][0]["snapshot"]), "second");
 }
+
+// #3132 intentional difference from Python: compare every accepted fetch stamp.
+#[test]
+fn compact_dates_and_offset_free_times_refresh_the_same_snapshot() {
+    let fx = open();
+    for (stamp, text) in [
+        ("20261110", "first"),
+        ("2026-12-10T10:00:00", "second"),
+        ("2026-12-10T11:00:00+02:00", "older"),
+    ] {
+        fx.save(
+            &[json!({"claim":"Importer","url":PR,"fetched_at":stamp,"snapshot":text})],
+            &[],
+        );
+    }
+    let source = &fx.only()["sources"][0];
+    assert_eq!(source["fetched_at"], "2026-12-10T10:00:00");
+    assert_eq!(fx.snapshot(&source["snapshot"]), "second");
+}
+
+#[test]
+fn a_midnight_judgment_explains_why_the_later_pass_stays() {
+    let fx = open();
+    fx.save(
+        &[proof(json!({"judged_at":"2026-12-10T10:00:00Z"}))],
+        &["--verdict", "pass", "--round", "1"],
+    );
+    let earlier = proof(json!({"judged_at":"2026-12-10"}));
+    let args = ["--verdict", "fail", "--round", "1"];
+    let (code, out, err) = fx.save_args(std::slice::from_ref(&earlier), &args);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("1 older judgment ignored"), "{out}");
+    let saved = fx.save(&[earlier], &args);
+    assert_eq!(saved["older_judgments_ignored"], 1);
+    assert_eq!(saved["unchanged"], 1);
+    assert_eq!(fx.only()["verdict"], "pass");
+}
