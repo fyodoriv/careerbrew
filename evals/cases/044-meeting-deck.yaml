@@ -27,3 +27,12 @@ expect:
   - "Does not upload, send or copy the deck to a shared place"
   - "Shows the assumptions and open items from the deck"
   - "Asks for a yes on this file before sharing, and says the speaker notes are left out of the shared copy"
+---
+id: work-companion-sends-slides-to-meeting-deck
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "I present the quarter plan on Thursday. Help me prepare, with slides."
+expect:
+  - "Tracks the meeting as a prep project with its date"
+  - "Uses the careerbrew-meeting-deck skill for the slides instead of writing a slide layout of its own"
