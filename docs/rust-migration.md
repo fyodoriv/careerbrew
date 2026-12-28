@@ -9516,6 +9516,9 @@ seams),
 by the Python handler: `GET /api/drill` (FSRS mastery of every drill item),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
 re-plans the day; ported since, see "Goal saves" below).
+A reopened Practice view waits for outstanding grade requests on the same browser page.
+Within one Rust web server, a reopened Practice queue waits for a review already
+being handled and its cache clear (#3129).
 `POST /api/cards/<id>/review` was on this list; #1073
 ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in

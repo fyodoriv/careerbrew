@@ -1247,9 +1247,16 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
   { rating: "easy", label: "Easy", key: "4" },
 ];
 
+// Browser-page scope. A remount waits for outstanding posts, including those still in transit.
+const pendingGrades = new Set<ReturnType<typeof api.reviewCard>>();
+async function practiceQueue() {
+  while (pendingGrades.size) await Promise.allSettled(pendingGrades);
+  return api.cards();
+}
+
 export function PracticeView() {
   const [tick, setTick] = useState(0);
-  const q = useData(api.cards, [tick]);
+  const q = useData(practiceQueue, [tick], { key: api.cards.key });
   const study = useData(api.study, [tick]);
   const [shown, setShown] = useState(false);
   const [started, setStarted] = useState(() => Date.now());
@@ -1270,8 +1277,10 @@ export function PracticeView() {
     // A view opened again before the new queue is there shows the kept answer: without this card (issue #3101).
     const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
     if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
+    const request = api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
+    pendingGrades.add(request);
     try {
-      const r = await api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
+      const r = await request;
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
       setShown(false);
       setGraded(latest.current);
@@ -1280,6 +1289,7 @@ export function PracticeView() {
     } catch (e) {
       setErr(explain(e));
     } finally {
+      pendingGrades.delete(request);
       setBusy(false);
     }
   };
