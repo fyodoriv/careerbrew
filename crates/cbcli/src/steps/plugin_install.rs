@@ -877,11 +877,44 @@ impl Deployment {
                 return Err(failed());
             };
             if !super::rust28b::day::report_ready(&report, path, &self.clients) {
-                return Err(failed());
+                let home = std::env::var("HOME").unwrap_or_default();
+                return Err(name_clash(&report, path, &home).unwrap_or_else(failed));
             }
         }
         Ok(())
     }
+}
+
+/// Another source delivers a command of the same name with other content,
+/// so agentbrew's report does not show ours (#46). Folder names only, never
+/// a path.
+fn name_clash(report: &Value, ours: &str, home: &str) -> Option<String> {
+    let name = Path::new(ours).file_name()?;
+    let rows = report.get("commands")?.as_array()?;
+    let mut paths = rows
+        .iter()
+        .filter_map(|row| row.get("sourcePath")?.as_str());
+    if paths.clone().any(|path| path == ours) {
+        return None;
+    }
+    let other = paths.find(|path| Path::new(path).file_name() == Some(name))?;
+    let plugin = Path::new(ours)
+        .components()
+        .map(|part| part.as_os_str().to_str())
+        .skip_while(|part| *part != Some("plugins"))
+        .nth(1)??;
+    let mut folder = Path::new(other).parent()?;
+    if folder.file_name().is_some_and(|last| last == "commands") {
+        folder = folder.parent()?;
+    }
+    let other = match folder.file_name().and_then(|last| last.to_str()) {
+        Some(last) if folder != Path::new(home) => last.trim_start_matches('.'),
+        _ => "your home folder",
+    };
+    let name = name.to_str()?;
+    Some(format!(
+        "command {name} comes from two sources with different content: plugin {plugin} and the source in folder {other}; agentbrew deploys the one from {other}; remove one of them, then careerbrew plugin refresh"
+    ))
 }
 
 /// Run agentbrew with a time limit and give back its standard output. Both

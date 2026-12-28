@@ -233,6 +233,8 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
         "boolean-version",
         "numeric-path",
         "relative-path",
+        "same-content",
+        "clash",
     ] {
         let home = Home::new(&[]);
         let source = home.base.join("source");
@@ -276,6 +278,18 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
             "boolean-version" => report["version"] = json!(true),
             "numeric-path" => targets[1]["path"] = json!(123),
             "relative-path" => targets[1]["path"] = json!("relative/target"),
+            // #46: agentbrew reports the command from another source.
+            "same-content" | "clash" => {
+                let other = home.base.join("other/commands");
+                fs::create_dir_all(&other).unwrap();
+                let body = if failure == "clash" {
+                    "# Other synthetic command\n"
+                } else {
+                    "# Synthetic command\n"
+                };
+                fs::write(other.join("sample-ready.md"), body).unwrap();
+                report["commands"][0]["sourcePath"] = json!(other.join("sample-ready.md"));
+            }
             _ => {}
         }
         let answer = if failure == "invalid-report" {
@@ -292,11 +306,24 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
         );
         assert_eq!(
             code,
-            if failure == "ready" { 0 } else { 2 },
+            if matches!(failure, "ready" | "same-content") {
+                0
+            } else {
+                2
+            },
             "{failure}: {out}{err}"
         );
         assert!(home.base.join("queried").is_file(), "{failure}: {out}{err}");
         assert!(!format!("{out}{err}").contains("SYNTH-DEPLOYER-RESPONSE"));
+        if failure == "clash" {
+            assert!(
+                out.contains("command sample-ready.md comes from two sources")
+                    && out.contains("plugin map-ready")
+                    && out.contains("source in folder other"),
+                "{out}{err}"
+            );
+            assert!(!out.contains(home.base.to_str().unwrap()), "{out}");
+        }
     }
 }
 

@@ -16483,3 +16483,22 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Day start and plugin commands (#704, #141, #46)
+
+These are intentional differences from the retired Python program.
+
+| Case | Native answer |
+|---|---|
+| A helper ends, but a child of its own keeps an output open | The helper counts as run past its time limit. Its output is dropped. |
+| `agentbrew sync` stops during a plugin command change | The error adds agentbrew's stop line, moved sources with revisions, and its fix line. Every other line is dropped. |
+| A command of the same name and content comes from another source | Readiness passes when that copy is ready for each primary agent. |
+| A command of the same name with other content wins in agentbrew | The plugin command names the command, the plugin and the other source's folder. |
+
+All child output reads with a time limit use `careerbrew_vault::capture::read_within`.
+
+- **Hypothesis**: one time limit for the run and the read stops the hang, and the two added answers name the repair.
+- **Measurement**: `capture`, `capture_ends_at_its_limit_when_a_child_keeps_the_output` and `map_c_plugin_commands` on hosted CI.
+- **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
+- **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

@@ -935,10 +935,7 @@ pub(crate) fn report_ready(report: &Value, source: &str, required: &[&str]) -> b
     let Some(commands) = map.get("commands").and_then(Value::as_array) else {
         return false;
     };
-    let rows: Vec<&Value> = commands
-        .iter()
-        .filter(|row| row.get("sourcePath").and_then(Value::as_str) == Some(source))
-        .collect();
+    let rows = careerbrew_setup::workflow::command_rows(commands, source);
     if rows.len() != 1 {
         return false;
     }
@@ -1001,10 +998,7 @@ fn reported_bodies(report: &Value, source: &str, required: &[&str]) -> Option<Ve
     if !one {
         return Some(texts);
     }
-    for row in commands {
-        if row.get("sourcePath").and_then(Value::as_str) != Some(source) {
-            continue;
-        }
+    for row in careerbrew_setup::workflow::command_rows(commands, source) {
         let Some(targets) = row.get("targets").and_then(Value::as_array) else {
             continue;
         };
