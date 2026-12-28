@@ -1,5 +1,6 @@
 //! A tasks file of an unexpected shape stops the writer, which names the line
-//! and leaves the file (#3063). One test: `CAREERBREW_HOME` is process-wide.
+//! and leaves the file (#3063). A reader sees no tasks and works on. One test:
+//! `CAREERBREW_HOME` is process-wide.
 use careerbrew_projects::priorities;
 use serde_json::json;
 
@@ -29,6 +30,7 @@ fn a_tasks_file_of_another_shape_is_left_as_it_is() {
         let error = priorities::insert_task(&home, json!({"title": "New"})).unwrap_err();
         assert!(error.message.contains(expected), "{}", error.message);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        assert!(priorities::load(&home).unwrap().is_empty(), "{text:?}");
     }
 
     // No rows yet is not another shape.
