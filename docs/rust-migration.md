@@ -16798,3 +16798,20 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 - **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
 - **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Rare wrong answers in posting reads (#1276)
+
+These are intentional differences from the answers recorded from Python.
+
+| Case | Native answer |
+|---|---|
+| "equity" stands shortly before a range that a salary label introduces ("equity, salary range: …") | The range is read as salary. It stays hidden when the label only measures the equity ("equity on top of your salary: …"). |
+| The location names two countries or more, and a sentence ties the job to places without yours ("This role is based in …") | The posting asks first, with that sentence as the reason. One country in the location: the sentence is not read, as before. |
+
+The third point of the issue, two saves of profession marks, is "Concurrent profession marks (#1568)" above.
+
+- **Hypothesis**: the two narrow rules show the hidden ranges and flag the tied jobs, and change no other recorded answer.
+- **Measurement**: `a_salary_label_shows_the_range_after_the_word_equity`, `with_two_countries_in_the_label_the_text_can_tie_the_job_to_one` and `profession_parity` on hosted CI.
+- **Success**: both new tests pass, and 0 recorded parity answers change.
+- **Pivot**: if a rule changes more than 5 other answers per 1000 postings, keep the old rule. Public postings are not measured here, so both rules stay narrow.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
