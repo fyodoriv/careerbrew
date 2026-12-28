@@ -17417,3 +17417,7 @@ Outlook evidence reads the next pages on the same scheme, host and port, up to 2
 A list that stops earlier prints one `note:` line.
 
 `work proofs list` and `view` accept a project name in any language.
+
+## Six small review leftovers: intentional differences from Python (#3053)
+
+`teach next`, `work proofs list`, `work proofs view` and `day start` print one `native options:` block below the recorded help text.

@@ -912,3 +912,28 @@ fn option_groups_reject_every_ordered_conflict_before_dispatch() {
     assert!(cases >= 21);
     assert!(files(home.path()).is_empty());
 }
+
+/// Review leftover (#3053): a person finds each native option in `--help`.
+#[test]
+fn help_names_the_native_only_options_below_the_recorded_text() {
+    let home = tempfile::tempdir().unwrap();
+    for (path, options) in [
+        ("teach next", &["--daily"][..]),
+        (
+            "work proofs list",
+            &["--check DRAFT", "--one-to-one", "--week-page"],
+        ),
+        ("work proofs view", &["--fill"]),
+        ("day start", &["--gate"]),
+        ("cards next", &["--answer ID"]),
+        ("exercises list", &["--number N"]),
+    ] {
+        let mut args: Vec<_> = path.split_whitespace().collect();
+        args.push("--help");
+        let page = native(home.path(), &args);
+        let page = text(&page.stdout);
+        for option in options {
+            assert!(page.contains(option), "{path}: {option}: {page}");
+        }
+    }
+}
