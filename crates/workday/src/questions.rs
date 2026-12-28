@@ -1,6 +1,6 @@
 //! Question records, rechecks and restricted projections.
 
-use crate::{digest, emit, field, one_line, stamp, text, value_error, write_json, Result};
+use crate::{digest, emit, field, one_line, stamp, text, value_error, Result};
 use careerbrew_vault::cli::editor_argv;
 use chrono::{DateTime, Duration, NaiveDate};
 use regex::Regex;
@@ -302,13 +302,8 @@ fn change<T>(
                     target.insert(key.clone(), value.clone());
                 }
             }
-            document["day"] = json!(day.format("%Y-%m-%d").to_string());
             document["questions"] = Value::Array(have);
-            write_json(
-                root,
-                &format!("day/work-{}.json", day.format("%Y-%m-%d")),
-                &document,
-            )?;
+            crate::status::save_document(root, day, &mut document)?;
         }
         Ok(out)
     })

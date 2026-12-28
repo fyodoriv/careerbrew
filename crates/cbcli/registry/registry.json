@@ -8708,12 +8708,22 @@
      "many": false,
      "help": "with --status failed: what broke (a blocked row passes --needs-you instead)",
      "default": null
+    },
+    {
+     "name": "skip",
+     "flag": "--skip",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "skip this step today and say why; pass no --status and no --summary",
+     "default": null
     }
    ],
    "ui": true,
    "terminal_only": null,
    "confirm": null,
-   "agent_note": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails"
+   "agent_note": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails; a step left out on purpose takes --skip with the reason"
   },
   {
    "name": "day.check",
@@ -11076,7 +11086,7 @@
   "day next": "usage: careerbrew day next [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "day handoff": "usage: careerbrew day handoff [-h] [--link LINK] [--today] [--json]\n                              {show,add,done} [section] [text]\n\npositional arguments:\n  {show,add,done}\n  section          add: calendar, prs, waiting, questions, promises,\n                   unverified, lessons, or gotchas; done: the item id\n  text             add: the item, short (ids and links, no message bodies)\n\noptions:\n  -h, --help       show this help message and exit\n  --link LINK      add: a link to the thing\n  --today          show: today's handoff so far instead of the one for this\n                   morning\n  --json           show: ids, sections, and links for an agent (text only when\n                   business data may show)\n",
   "day run": "usage: careerbrew day run [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the plan for an agent (row text only when business data may\n              show)\n",
-  "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n",
+  "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             [--skip SKIP]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n  --skip SKIP           skip this step today and say why; pass no --status and\n                        no --summary\n",
   "day check": "usage: careerbrew day check [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the steps it set back for a retry or marked failed, for an agent\n",
   "day active": "usage: careerbrew day active [-h] [--window-hours N]\n\noptions:\n  -h, --help        show this help message and exit\n  --window-hours N  whole hours from today's latest day start (default 14)\n",
   "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",

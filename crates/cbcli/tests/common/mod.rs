@@ -232,6 +232,15 @@ thread_local! {
     static TEST_CONTENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// #1 intentional difference: a saved work day without the schema version
+/// and the write time that the recorded Python files do not have.
+pub fn before_schema(text: &str) -> String {
+    static STAMPED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#",\s*"(?:version": \d+|updated_at": "[^"]*")"#).unwrap()
+    });
+    STAMPED.replace_all(text, "").into_owned()
+}
+
 /// #816: compare the recorded bytes after undoing only the inferred
 /// gap names in these synthetic plans. Explicit tags already had names.
 pub fn before_816(rel: &str, text: &str) -> String {

@@ -508,7 +508,7 @@ pub fn ready(declared: &[Value], rows: &[Value]) -> Vec<String> {
         if strings(&ready_when, "after").iter().any(|after| {
             !matches!(
                 states.get(after).map_or("", String::as_str),
-                "done" | "blocked"
+                "done" | "blocked" | "skipped"
             )
         }) {
             continue;

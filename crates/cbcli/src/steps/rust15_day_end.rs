@@ -308,9 +308,9 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     document.insert("rows".into(), json!([]));
     document.insert("handled".into(), json!({}));
     document.extend(data);
-    document.insert("day".into(), json!(day));
     document.insert(key.into(), Value::Object(merged));
-    careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
+    let date = day.parse::<chrono::NaiveDate>().ok()?;
+    careerbrew_workday::status::save_document(root, date, &mut Value::Object(document)).ok()?;
     Some(true)
 }
 
