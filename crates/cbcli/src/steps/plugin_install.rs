@@ -1398,14 +1398,19 @@ pub(super) fn serve_refresh(
     if manifest_name(store, Path::new(source))? != name {
         return serve_renamed(ctx, store, name, source, allow_exec, installed);
     }
-    let mode = if owned.is_empty() {
-        SourceMode::Local
-    } else {
+    // The first command of a plugin is deployed like a changed one (#3063).
+    let manifest = Path::new(source).join(careerbrew_setup::plugins::MANIFEST);
+    let manifest = store.read_yaml(&manifest, Canon::Null, false).ok()?;
+    let brought = plugins::command_files(&value::from_canon(&manifest), Path::new(source)).ok()?;
+    let deploys = !owned.is_empty() || !brought.is_empty();
+    let mode = if deploys {
         SourceMode::LocalAdd
+    } else {
+        SourceMode::Local
     };
     let mut prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)), mode)?;
     let terms = prepared.terms_after(ctx)?;
-    if !owned.is_empty() {
+    if deploys {
         let recovery = |message| super::said(super::recovery(message), &terms, super::Said::One);
         if plugins::check_legacy_commands(name).is_err() {
             return ctx.python_error("plugin.refresh", "pluginerror", LEGACY_EDITED);

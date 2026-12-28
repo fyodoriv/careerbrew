@@ -459,6 +459,24 @@ fn day_start_update_only_ends_the_usage_data_choice_for_a_new_destination() {
     assert!(!saved.contains("telemetry_consent"), "{saved}");
 }
 
+/// The first command of a local plugin reaches the agents at day start (#3063).
+#[test]
+fn day_start_update_only_deploys_a_new_plugin_command() {
+    strict(NOW);
+    let (h, source) = home_with_local_plugin("rust28b-local-refresh-command");
+    std::fs::write(source.join("commands/synthetic-keep.md"), "# Synthetic\n").unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '2'\nprovides:\n  commands: [commands/synthetic-keep.md]\n",
+    )
+    .unwrap();
+    assert!(spawn_update(&h).wait().unwrap().success());
+    let calls = std::fs::read_to_string(h.home.join("agentbrew-calls")).unwrap_or_default();
+    assert!(calls.contains("sync --only commands"), "{calls}");
+    let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+    assert!(fragment.contains("synthetic-keep.md"), "{fragment}");
+}
+
 /// A failed repair reports its exit code and the last 3 non-empty output
 /// lines (issue 1137), scrubbed the same way on both sides: no escapes, no
 /// blank lines, and the home folder shown as `~`.
