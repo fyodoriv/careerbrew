@@ -3,7 +3,7 @@
 //! synthetic GitHub answers.
 //! Route keys: "work.review-ask".
 mod common;
-use common::{observe, prepare_setup, strict, with_env, Home, Observed, Setup, Side};
+use common::{observe_current, prepare_setup, strict, with_env, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::fs;
 
@@ -89,7 +89,8 @@ fn home(id: &'static str, reply: &Value) -> Home {
 }
 
 fn native(home: &Home, args: &[&str]) -> Observed {
-    let got = observe(home, args, &Side::Native);
+    // `observe` puts the home of the setup back first, without the files of `home`.
+    let got = observe_current(home, args, &Side::Native);
     assert_eq!(got.code, Some(0), "{args:?}: {}", got.stdout);
     got
 }
