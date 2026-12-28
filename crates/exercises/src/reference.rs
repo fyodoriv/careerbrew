@@ -262,6 +262,7 @@ pub fn run_payload(payload: &Value) -> Value {
                         continue;
                     }
                     let ms = time(*n, *k);
+                    join_free_memory();
                     runs.push(ms);
                     if *k == 1 && max_batch > 1 && ms < 20.0 {
                         *k = max_batch.min((20.0 / ms.max(0.5)) as usize + 1);
@@ -280,6 +281,17 @@ pub fn run_payload(payload: &Value) -> Value {
         }
     }
     json!({"results": results, "scale": scale})
+}
+
+/// Join the freed blocks, outside the timer. With the sizes in turns, a small
+/// input is built right after a large one is freed. glibc then gives it
+/// scattered blocks, and its walk is as slow as the large one (#431).
+fn join_free_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim takes no pointer and is safe to call at any time.
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 
 fn cpu_ms() -> f64 {
