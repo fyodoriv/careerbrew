@@ -15,6 +15,59 @@ const NOW: &str = "2026-10-20T09:00:00";
 const TERM: (&str, &str) = ("sensitive-terms.txt", "Zorblatt\n");
 const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
 
+/// Exercise library entry points in one synthetic data folder.
+#[test]
+fn saved_text_and_diagnostics_hide_fragments_but_keep_keys() {
+    use careerbrew_feed::{feed, transcript};
+    use careerbrew_live::{notify, review};
+    let doc = format!(
+        "## Problem\n- {}\n## Open questions\n- {}\n",
+        across(60),
+        across(60)
+    );
+    let home = home(&[("draft.md", &doc)]);
+    let _state = home.front(NOW);
+    let event = json!({"id": across(200), "at":"2026-10-20T09:00:00Z",
+        "title":across(200), "text":across(20000), "actor_id": across(120)});
+    let row = feed::clean(&event, "event").unwrap();
+    assert!(row["id"].as_str().unwrap().ends_with("Zorb"));
+    assert!(row["actor_id"].as_str().unwrap().ends_with("Zorb"));
+    let task = notify::task_record(&home.data, "Plan", "test", &across(300), "open", &[]).unwrap();
+    let prd = careerbrew_learn::cli::project_prd(
+        &home.data,
+        "demo",
+        Some(&home.data.join("draft.md")),
+        None,
+    )
+    .unwrap();
+    let mut leaks = Vec::new();
+    for (site, shown) in [
+        ("title", row["title"].to_string()),
+        ("text", row["text"].to_string()),
+        ("why", task["why"].to_string()),
+        (
+            "source",
+            feed::source_name(&across(40)).unwrap_err().message,
+        ),
+        ("time", feed::utc(&json!(across(40))).unwrap_err().message),
+        (
+            "since",
+            transcript::since_cut(&across(40)).unwrap_err().message,
+        ),
+        (
+            "review",
+            review::parse_url(&across(80)).unwrap_err().message,
+        ),
+        ("prd", prd.stdout),
+    ] {
+        assert!(shown.contains("qqqq"), "{site} was not reached");
+        if shown.to_lowercase().contains("zorb") {
+            leaks.push(site);
+        }
+    }
+    assert!(leaks.is_empty(), "partial terms in {leaks:?}");
+}
+
 /// A text whose plain cut at `limit` keeps the first four letters of the term.
 fn across(limit: usize) -> String {
     format!("{} Zorblatt", "q".repeat(limit - 5))
