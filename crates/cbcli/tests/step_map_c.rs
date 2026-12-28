@@ -262,6 +262,19 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
     json!({"said": said, "files": files, "events": events})
 }
 
+// Intentional difference (#55): the listen event also counts manual asks.
+// Both counts are zero here; any other value stays in the comparison.
+fn without_manual_asks(got: &mut Value) {
+    for row in got["events"].as_array_mut().unwrap() {
+        let text = row.as_str().unwrap();
+        if text.contains("event\": \"work.live.listen\";") {
+            let asks = ["already_tracked_asks\": 0;", "operator_pointed_asks\": 0;"];
+            assert!(asks.iter().all(|ask| text.contains(ask)), "{text}");
+            *row = json!(text.replace(asks[0], "").replace(asks[1], ""));
+        }
+    }
+}
+
 /// Compares the whole flow with Python and returns the native answer.
 fn same(flow: Flow) -> Value {
     let inputs = json!([
@@ -276,7 +289,10 @@ fn same(flow: Flow) -> Value {
     let want = oracle::answer(&key, inputs, || {
         play(&flow, &Side::Python, map_ids::Ids::default())
     });
-    let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
+    let mut got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
+    if matches!(&*flow.name, "313-cycle" | "269-claimed") {
+        without_manual_asks(&mut got);
+    }
     assert_eq!(got, want, "{}", flow.name);
     got
 }

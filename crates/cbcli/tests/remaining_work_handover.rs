@@ -216,6 +216,20 @@ fn a_plugin_grant_shows_a_saved_draft_through_a_pipe() {
     );
     assert!(seen.stdout.contains("Synthetic draft reply."));
 }
+/// Intentional difference (#673): the native seed keys its proof ids, with a new
+/// random key each time. Give the store the plain names of the recorded one.
+fn plain_proof_store(home: &Home) {
+    let key = home.data.join("work/proofs/id.key");
+    if !key.exists() {
+        return;
+    }
+    let records = home.data.join("work/proofs/records.jsonl");
+    let rows = fs::read_to_string(&records).unwrap();
+    let names = common::plain_proof_names(&rows, &[]);
+    fs::write(&records, common::with_plain_names(&rows, &names)).unwrap();
+    fs::remove_file(key).unwrap();
+}
+
 #[test]
 fn proof_yaml_and_home_cache_merge_with_the_existing_store() {
     strict("2026-11-20T09:00:00+00:00");
@@ -234,6 +248,7 @@ fn proof_yaml_and_home_cache_merge_with_the_existing_store() {
                     .output()
                     .unwrap();
             assert!(seed.status.success(), "{seed:?}");
+            plain_proof_store(home);
             fs::write(
                 home.home.join("proofs.yaml"),
                 "claims:\n- claim: Built a test suite!\n  project: Sample\n  date: '2026-11-19'\n  status: merged\n  role: led\n  verdict: pass\n  round: 2\n",
