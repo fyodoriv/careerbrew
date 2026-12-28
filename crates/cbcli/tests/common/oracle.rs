@@ -111,6 +111,11 @@ pub fn snapshot(
                 pending.push(path);
                 continue;
             }
+            // Intentional difference #3: only Rust keeps the private links of
+            // the public cards. `public_links` in the tutor crate checks them.
+            if name == "tutor/public-links.json" {
+                continue;
+            }
             if name == common::SOURCE_COUNTS_FILE {
                 continue;
             }
@@ -346,6 +351,13 @@ fn check_start(case: &Value, start: &str, key: &str) {
 
 // A full replay records consumed keys. Filtered cargo tests need only
 // their own cases, so the suite runner owns the final completeness check.
+/// A recorded case that a test no longer compares. It still counts as used.
+#[allow(dead_code)]
+pub fn retired(key: &str) {
+    assert!(read()["cases"][key].is_object(), "{key}: no such case");
+    mark_used(key);
+}
+
 fn mark_used(key: &str) {
     if let Some(path) = std::env::var_os("CB_REPLAY_USED") {
         use std::io::Write;
@@ -431,6 +443,9 @@ fn lookup(key: &str, start: &str) -> Value {
     }
     if let Some(stdout) = case.pointer_mut("/python/stdout") {
         named_gaps(stdout);
+        if let Value::String(text) = stdout {
+            *text = common::mail_summary(text);
+        }
     }
     if matches!(
         suite(),

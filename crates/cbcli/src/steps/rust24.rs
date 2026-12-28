@@ -3391,7 +3391,13 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(Change::Save {
             yaml: save_yaml(&every)?,
-            out: format!("{name}: parent {parent}, links {links}, group {group}\n"),
+            out: format!(
+                "{name}: parent {parent}, links {links}, group {group}{}\n",
+                quiet
+                    .filter(|_| generation.is_some())
+                    .map(|day| format!(", quiet until {day}"))
+                    .unwrap_or_default()
+            ),
             event: Some(vec![("action", quoted("set")), ("status", quoted("ok"))]),
         })
     })
@@ -5307,6 +5313,11 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let title = owner_text(record, "title")?;
         if !title.is_empty() {
             out.push_str(&format!("  title: {title}\n"));
+        }
+    }
+    if let Some(Canon::Str(day)) = get(record, "quiet_until") {
+        if !day.is_empty() && printable(day) {
+            out.push_str(&format!("  quiet until {day}\n"));
         }
     }
     for (key, value) in [("group", &group), ("parent", &parent)] {

@@ -96,7 +96,7 @@ fn status(executable: &Path, claude: bool) -> io::Result<&'static str> {
     }
 }
 
-fn runtime(report: &mut Report, binary: &str, required: bool) {
+fn runtime(report: &mut Report, binary: &str, required: bool, combined: bool) {
     let executable = env::split_paths(&env::var_os("PATH").unwrap_or_default())
         .map(|dir| dir.join(binary))
         .find(|p| {
@@ -128,14 +128,16 @@ fn runtime(report: &mut Report, binary: &str, required: bool) {
     };
     match state {
         "signed in" => println!("ok    {msg}"),
-        "needs login" => report.fail(
-            &msg,
-            if claude {
+        "needs login" => {
+            // The combined doctor accepts only ok/FAIL prefixes on its wire.
+            let prefix = if combined { "ok    warn" } else { "warn" };
+            let login = if claude {
                 "claude auth login"
             } else {
                 "codex login"
-            },
-        ),
+            };
+            println!("{prefix}  {msg} -> fix: {login}");
+        }
         _ => report.fail(
             &msg,
             &format!("retry `{retry}` locally and repair the CLI before claiming agent readiness"),
@@ -585,6 +587,7 @@ fn run() -> Result<Report, &'static str> {
                 &mut report,
                 bin,
                 configured(&saved, &home, name, folder).is_some(),
+                mode == "check",
             )
         }
         Ok(report)

@@ -721,7 +721,9 @@ fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 5]>> {
     files.reviews_ok()?;
     files.settings_ok()?;
     let at = careerbrew_tutor::now();
-    let queue = careerbrew_tutor::cards::queue(&files.root, &public, at, None, count, &[]).ok()?;
+    let topics = careerbrew_web::teach_view::practice_topics(files.vault, repo()?, public.clone())?;
+    let queue =
+        careerbrew_tutor::cards::queue(&files.root, &public, at, None, count, &topics).ok()?;
     let mut rows = Vec::new();
     for card in &queue {
         let get = |key: &str| match careerbrew_tutor::field(card, key) {

@@ -489,7 +489,6 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
     json!({"said": said, "files": files, "events": events})
 }
 
-/// Compares the whole flow with Python.
 /// Intentional difference from Python (#3): a public card file holds no
 /// `match` list and calls `prompt` `explainer`; the links are private.
 fn without_private_links(answer: &Value) -> Value {
@@ -531,6 +530,37 @@ fn without_private_links(answer: &Value) -> Value {
     serde_json::from_str(&out).unwrap()
 }
 
+/// #809: Rust says how many mail accounts were read, and names a scan that
+/// read none first. Python counted the configured accounts.
+fn mail_counts(want: Value) -> Value {
+    match want {
+        Value::String(text) => Value::String(common::mail_summary(&text)),
+        Value::Array(rows) => rows.into_iter().map(mail_counts).collect(),
+        Value::Object(map) => map
+            .into_iter()
+            .map(|(key, value)| (key, mail_counts(value)))
+            .collect(),
+        other => other,
+    }
+}
+
+/// Intentional difference from Python (#3): `public-check` also fails on a
+/// `match` key in a card file.
+fn match_key_problem(mut want: Value, name: &str) -> Value {
+    let (file, before, after) = match name {
+        "cards-planted" => ("behavioural", 1, 2),
+        "cards-gate" => ("general", 0, 1),
+        _ => return want,
+    };
+    let count = |n| format!("public cards: 1 card(s), {n} problem(s)");
+    let line = format!("public-cards/{file}.yaml:1: `match` can carry a value from a private card (fix: remove it)");
+    let said = want["said"][0][1].as_str().unwrap();
+    let said = said.replace(&count(before), &format!("{line}\n{}", count(after)));
+    want["said"][0] = json!([1, said]);
+    want
+}
+
+/// Compares the whole flow with Python.
 fn same(flow: Flow) {
     let inputs = json!([
         flow.files,
@@ -554,6 +584,7 @@ fn same(flow: Flow) {
     } else {
         want
     };
+    let want = match_key_problem(mail_counts(want), &flow.name);
     let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
     let linked = want["files"].as_object().is_some_and(|files| {
         files.iter().any(|(name, text)| {
