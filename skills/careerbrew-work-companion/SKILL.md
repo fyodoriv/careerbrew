@@ -101,4 +101,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append one dated line to `skills/careerbrew-work-companion/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.
+Save one line, what worked, what failed, and why, with `careerbrew day handoff add lessons "<line>" --skill work-companion`. Never append to `LESSONS.md` by hand. If the behavior should change, update this skill and add a case in `evals/cases/`.

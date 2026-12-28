@@ -1196,7 +1196,7 @@ pub(crate) mod work {
             return damaged_sessions(&store, &path);
         };
         if !names_open_session(&st, session) {
-            let message = if session.is_ascii() {
+            let mut message = if session.is_ascii() {
                 let terms = ctx.say_terms()?;
                 super::super::rust15::no_session(&careerbrew_policy::outputs::cut(
                     session, 64, &terms,
@@ -1208,6 +1208,8 @@ pub(crate) mod work {
                 return session_error(&message);
             }
             let terms = ctx.say_terms()?;
+            super::super::rust16::pin_local_clock(&ctx.root)?;
+            message.push_str(&super::super::rust15::live_names(session, ctx, &terms)?);
             let line = format!("error: {message} (breaks US-107)");
             let line = careerbrew_policy::outputs::redact(&line, &terms);
             return served(format!("{line}\n"), 2);

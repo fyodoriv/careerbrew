@@ -469,3 +469,21 @@ fn a_claim_stands_in_one_month_whichever_month_is_filled() {
     assert_eq!(code, Some(0), "{said}");
     assert!(calls(temp.path()).len() > before, "fetched again: {said}");
 }
+
+/// Review leftover (#3053): a list read before midnight may miss a merge.
+#[test]
+fn a_saved_list_is_used_only_on_the_day_it_was_read() {
+    let temp = sourced(MERGED);
+    let args = [
+        "work", "proofs", "view", "monthly", "--month", "2026-11", "--fill",
+    ];
+    for (now, reads) in [
+        ("2026-11-20T23:50:00+00:00", 1),
+        ("2026-11-20T23:59:00+00:00", 1),
+        ("2026-11-21T00:10:00+00:00", 2),
+    ] {
+        let (code, said) = run_at(temp.path(), now, true, &args);
+        assert_eq!(code, Some(0), "{said}");
+        assert_eq!(calls(temp.path()).len(), reads, "{now}: {said}");
+    }
+}

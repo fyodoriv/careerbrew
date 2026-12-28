@@ -17524,3 +17524,10 @@ The command now ends with one line and exit 2:
 
 `ladder import` refuses only a real anchor, alias or tag.
 A `*`, `&` or `!` in quoted text, block text or a comment is content, as in PyYAML.
+
+## Six small review leftovers: intentional differences from Python (#3053)
+
+`teach next`, `work proofs list`, `work proofs view` and `day start` print one `native options:` block below the recorded help text.
+`work claim take` and `work session pr-state` name the live session when they refuse a session id that is not open.
+`work proofs view monthly --fill` uses its saved list only on the local day it was read; it is still the fallback of a failed read.
+A handoff status keeps a label word that stands inside a sentence.

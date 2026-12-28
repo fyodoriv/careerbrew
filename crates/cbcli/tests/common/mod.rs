@@ -1807,6 +1807,23 @@ pub fn still(body: &str) -> String {
 /// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
 /// recorded text.
 const NEWER_OPTIONS: &[(&str, &str)] = &[
+    // #3053: the block of native options below four recorded help pages.
+    (
+        "\nnative options:\n  --gate  run alone: update clean checkouts and recall the last work day\n",
+        "",
+    ),
+    (
+        "\nnative options:\n  --daily  show the one lesson of your local day\n",
+        "",
+    ),
+    (
+        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n",
+        "",
+    ),
+    (
+        "\nnative options:\n  --fill  monthly with --month YYYY-MM: draft the row of that month\n",
+        "",
+    ),
     // #33: crucial documents.
     (
         "\n                                      [--crucial {on,off}]\n                                      [--changed-at CHANGED_AT]",

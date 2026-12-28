@@ -940,17 +940,40 @@ pub fn contract_start(raw: &str) -> Option<usize> {
     let line = crate::one_line(raw);
     let starts = contract_starts(&line);
     let (first, name, _) = *starts.first()?;
-    if starts.iter().any(|(_, other, _)| *other != name) {
-        return Some(first);
-    }
+    // Where the first line that opens with a label starts in `line`.
     let lines: Vec<&str> = raw.lines().collect();
-    let at = lines.iter().position(|text| {
+    let own_line = lines.iter().position(|text| {
         contract_starts(text.trim_start())
             .first()
             .is_some_and(|(at, _, _)| *at == 0)
-    })?;
-    let before = crate::one_line(&lines[..at].join("\n"));
-    Some(before.len())
+    });
+    let own_line = own_line.map(|at| {
+        let before = crate::one_line(&lines[..at].join("\n")).len();
+        // A space joins the label to the text before it.
+        if before == 0 {
+            0
+        } else {
+            before + 1
+        }
+    });
+    if starts.iter().any(|(_, other, _)| *other != name) {
+        // A label word in a sentence comes before the contract: it opens no
+        // line, follows no sentence end, and the labels from it on are out of
+        // their order.
+        let order = |name: &str| HANDOFF_LINES.iter().position(|label| *label == name);
+        let begins = |index: usize| {
+            let before = line[..starts[index].0].trim_end();
+            before.is_empty()
+                || own_line == Some(starts[index].0)
+                || before.ends_with(['.', '!', '?', ';'])
+                || starts[index..]
+                    .windows(2)
+                    .all(|pair| order(pair[0].1) < order(pair[1].1))
+        };
+        let at = (0..starts.len()).find(|index| begins(*index));
+        return Some(at.map_or(first, |index| starts[index].0));
+    }
+    own_line
 }
 
 /// The part of a handoff before its contract, on one line: what the day's

@@ -3,7 +3,7 @@
 //! the day log from their own routes, in the order of `SECTIONS`.
 
 use crate::json::{self, J};
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Offset};
 use serde_json::{json as value, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -83,14 +83,17 @@ fn planned(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
 /// reaches the stale limit, or the day ends.
 fn refresh_in<'a>(
     now: DateTime<FixedOffset>,
+    zone: chrono_tz::Tz,
     stamps: impl Iterator<Item = &'a str>,
 ) -> Option<i64> {
-    let midnight = now
-        .date_naive()
-        .succ_opt()?
-        .and_hms_opt(0, 0, 0)?
-        .and_local_timezone(*now.offset())
-        .single()?;
+    let next = now.date_naive().succ_opt()?.and_hms_opt(0, 0, 0)?;
+    // The zone knows the clock change of the day. A pinned clock with an
+    // offset that the zone does not have keeps its own offset.
+    let zoned = now.with_timezone(&zone).offset().fix() == *now.offset();
+    let midnight = match next.and_local_timezone(zone).earliest() {
+        Some(at) if zoned => at.fixed_offset(),
+        _ => next.and_local_timezone(*now.offset()).single()?,
+    };
     stamps
         .filter_map(careerbrew_vault::clock::aware_at)
         .map(|at| at + Duration::minutes(STALE_AFTER_MINUTES))
@@ -185,7 +188,8 @@ pub fn view(root: &Path, now: DateTime<FixedOffset>) -> Result<J, String> {
         .map(|(_, row)| text(row, "at"))
         .chain([updated_at.clone()])
         .collect();
-    let refresh = refresh_in(now, stamps.iter().map(String::as_str));
+    let zone = careerbrew_tutor::local_zone(root);
+    let refresh = refresh_in(now, zone, stamps.iter().map(String::as_str));
     let sections = SECTIONS
         .iter()
         .map(|(id, title)| json::obj(vec![("id", json::s(*id)), ("title", json::s(*title))]))
