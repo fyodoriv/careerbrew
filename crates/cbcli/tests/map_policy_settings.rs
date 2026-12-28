@@ -813,6 +813,47 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
 }
 
 #[test]
+fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
+    let home = Home::new(&[QUIET]);
+    for id in ["corporate-setup", "work-day", "job-switch"] {
+        let forms = [id.to_owned(), format!("{id}."), format!("--force {id} now")];
+        for word in &forms {
+            let got = mode(&home, word);
+            assert_eq!(names(&got["tracks"], "id"), [id], "{word}");
+            assert_eq!(got["refused"], json!(""), "{word}");
+        }
+    }
+    // Words that go to the tracks, and `--force`, keep the machine's tracks.
+    for word in ["end of day", "Review.", "teach", "lesson", "--force"] {
+        let got = mode(&home, word);
+        assert_eq!(names(&got["tracks"], "id"), ["indie"], "{word}");
+        assert_eq!(got["refused"], json!(""), "{word}");
+    }
+    let every = "corporate-setup, work-day, job-switch, indie, learn, plan";
+    for (word, named) in [("indei", "indei"), ("End the day", "end")] {
+        let got = mode(&home, word);
+        assert_eq!(got["tracks"], json!([]), "{word}");
+        assert_eq!(
+            got["refused"],
+            json!(format!("I do not know `{named}`; tracks: {every}")),
+            "{word}"
+        );
+        assert_eq!(got["argument"], json!(""), "{word}");
+    }
+
+    home.write(CORPORATE.0, CORPORATE.1);
+    let got = mode(&home, "indei");
+    assert_eq!(got["tracks"], json!([]));
+    assert_eq!(
+        got["refused"],
+        json!("I do not know `indei`; tracks: corporate-setup, work-day, learn")
+    );
+    let got = mode(&home, "job-switch");
+    check(&got, &["corporate-setup", "work-day"], true, "job-switch");
+    assert!(got["refused"].as_str().unwrap().contains("personal-only"));
+}
+
+#[test]
 fn each_track_names_files_that_exist_and_work_is_the_one_command() {
     let home = Home::new(&[QUIET]);
     let work = text(&repo().join("commands/work.md"));
