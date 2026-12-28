@@ -38,7 +38,10 @@ fn home(setting: Option<&str>) -> Home {
         .unwrap();
     }
     std::env::set_var("HOME", base.join("home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");

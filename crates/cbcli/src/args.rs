@@ -91,7 +91,11 @@ fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
             | ("exercises.list", "--number")
             | ("day.start", "--gate")
             | ("teach.next", "--daily")
-            | ("work.proofs.list", "--check")
+            | (
+                "work.proofs.list",
+                "--check" | "--one-to-one" | "--week-page"
+            )
+            | ("work.proofs.view", "--fill")
     ) && option.starts_with(prefix)
 }
 
