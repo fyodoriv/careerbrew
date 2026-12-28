@@ -273,6 +273,8 @@ careerbrew work project sync   # memory file <-> project, both ways (the watcher
 careerbrew work linkedin --role "Senior Engineer" --show  # public-safe LinkedIn Experience block
 careerbrew work proofs save --file proofs.json --verdict pass   # keep the proofs of a judge pass in the durable store ([docs/proofs.md](docs/proofs.md)); `import <folder>` reads an evidence cache
 careerbrew work proofs view promo   # judged proofs by role (also `monthly --month YYYY-MM`, `linkedin`); `list` filters; `correct` and `retire` never delete
+careerbrew work proofs list --check draft.md   # check each claim of a draft for a source or a label, its dates, ticket, count and rating; no model reads it
+# Then two judges with fresh context read it (the agent skill does this): one checks facts, one looks only for overclaims
 careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
 # job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
 careerbrew jobs market --role ai-engineer --city toronto   # public pay, demand and permit facts; cashcast adds tax and savings (docs/cashcast.md)
