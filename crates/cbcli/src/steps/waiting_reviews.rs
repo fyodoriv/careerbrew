@@ -43,6 +43,11 @@ pub(super) fn run(ctx: &Ctx) -> Option<Outcome> {
     if sweep.rows.is_empty() && sweep.unread.is_empty() {
         out.push_str("no review waits for you\n");
     }
+    if sweep.scope_unset {
+        out.push_str(
+            "scope not set: every changed path counts (fix: careerbrew config set review_scope <globs>)\n",
+        );
+    }
     let left: Vec<String> = sweep
         .skip_counts()
         .iter()

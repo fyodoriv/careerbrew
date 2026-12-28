@@ -177,6 +177,7 @@ const UNREAD: &[&str] = &[
     "review_status_reactions",
     "review_scope",
     "review_all_prs",
+    "review_skip_unless_asked",
     "live_review_queue",
     "feed_ask_overdue_hours",
     "backup_targets",

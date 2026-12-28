@@ -124,6 +124,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "review_teams",
     "review_scope",
     "review_all_prs",
+    "review_skip_unless_asked",
     "live_review_queue",
     "work_claim_minutes",
     "agent_keep_days",
