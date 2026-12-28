@@ -113,3 +113,13 @@ fn a_file_without_a_version_loads_and_a_newer_one_is_refused() {
     assert_ne!(code, 0);
     assert!(err.contains("update careerbrew"), "{err}");
 }
+
+#[test]
+fn a_clock_without_an_offset_reads_the_day_that_was_written() {
+    let home = home();
+    let nine = "2026-10-28T09:00";
+    home.ok(nine, &["day", "update", "/standup", "--status", "done"]);
+    let report = view(&home, nine);
+    assert_eq!(report["day"], json!("2026-10-28"));
+    assert_eq!(report["steps"][0]["status"], json!("done"));
+}

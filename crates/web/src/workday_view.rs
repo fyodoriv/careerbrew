@@ -3,7 +3,7 @@
 //! the day log from their own routes, in the order of `SECTIONS`.
 
 use crate::json::{self, J};
-use chrono::{DateTime, FixedOffset, NaiveDate};
+use chrono::{DateTime, FixedOffset};
 use serde_json::Value;
 use std::path::Path;
 
@@ -44,12 +44,12 @@ fn need(step: &str, words: String, link: String, age: String) -> J {
 
 /// The view of one day. An error is the text the reader needs: a damaged
 /// file, or a schema version that is too new.
-pub fn view(root: &Path, day: NaiveDate) -> Result<J, String> {
+pub fn view(root: &Path, now: DateTime<FixedOffset>) -> Result<J, String> {
     use careerbrew_workday::{questions, status};
+    let day = now.date_naive();
     let (version, updated_at) = status::header(root, day).map_err(|error| error.message)?;
     let rows = status::stored(root, day).map_err(|error| error.message)?;
     let open = questions::open_records(root, day).map_err(|error| error.message)?;
-    let now = careerbrew_workday::now();
 
     let mut needs: Vec<J> = open
         .iter()

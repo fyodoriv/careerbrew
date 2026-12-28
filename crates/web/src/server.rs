@@ -1268,8 +1268,9 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                 let native = match owner("GET", &path) {
                     // Native only, so a damaged day file is an error here.
                     Some(Native) if path == "/api/workday" => {
-                        let day = careerbrew_workday::now().date_naive();
-                        match crate::workday_view::view(self.root(), day) {
+                        // A pinned clock without an offset too: `day update` dates the file by it.
+                        let now = crate::token::now(&self.ctx);
+                        match crate::workday_view::view(self.root(), now) {
                             Ok(data) => Some(data),
                             Err(words) => {
                                 return Outcome::Answer(send_json(500, &json::error(words), &[]))
