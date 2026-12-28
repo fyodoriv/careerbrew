@@ -89,6 +89,25 @@ impl Day {
 #[derive(Debug, Default)]
 pub struct Report {
     pub days: BTreeMap<NaiveDate, Day>,
+    incomplete: bool,
+    starts: Vec<(NaiveDate, u64)>,
+    missing_session: bool,
+}
+
+impl Report {
+    /// Initial input context of each work chat, counting cached input once.
+    pub fn median_start(&self, through: NaiveDate) -> Option<u64> {
+        if self.incomplete || self.missing_session {
+            return None;
+        }
+        median(
+            self.starts
+                .iter()
+                .filter(|(date, _)| *date <= through)
+                .map(|(_, tokens)| *tokens)
+                .collect(),
+        )
+    }
 }
 
 /// The oldest day any answer reads, counted back from today.
@@ -148,6 +167,9 @@ pub fn around(report: &Report, change: NaiveDate) -> (Option<u64>, usize, Option
         .map(|(_, d)| new(d))
         .collect();
     let (b, a) = (before.len(), after.len());
+    if report.incomplete {
+        return (None, b, None, a);
+    }
     (median(before), b, median(after), a)
 }
 
@@ -162,6 +184,7 @@ struct Call {
 #[derive(Default)]
 struct Chat {
     id: String,
+    incomplete: bool,
     /// The chat that started this one, for a subagent.
     parent: String,
     calls: Vec<Call>,
@@ -383,11 +406,21 @@ fn read_chat(input: &Input, path: &Path, codex: bool) -> Option<Chat> {
         if lines.read_until(b'\n', &mut bytes).ok()? == 0 {
             break;
         }
-        let text = String::from_utf8_lossy(&bytes);
-        if !MARKS.iter().any(|mark| text.contains(mark)) {
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            reader.chat.incomplete = true;
+            continue;
+        };
+        if text.trim().is_empty() {
             continue;
         }
-        let Ok(line) = serde_json::from_str::<Value>(&text) else {
+        if !MARKS.iter().any(|mark| text.contains(mark)) {
+            if !bytes.ends_with(b"\n") && serde_json::from_str::<Value>(text).is_err() {
+                reader.chat.incomplete = true;
+            }
+            continue;
+        }
+        let Ok(line) = serde_json::from_str::<Value>(text) else {
+            reader.chat.incomplete = true;
             continue;
         };
         if codex {
@@ -472,9 +505,11 @@ pub fn report(input: &Input) -> Report {
         });
     let mut chats = Vec::new();
     let mut paths = Vec::new();
+    let mut unreadable = false;
     files(&input.claude, since, 5, &mut paths);
     for path in paths {
         let Some(mut chat) = read_chat(input, &path, false) else {
+            unreadable = true;
             continue;
         };
         if let Some(parent) = claude_parent(&path) {
@@ -492,8 +527,16 @@ pub fn report(input: &Input) -> Report {
     }
     let mut paths = Vec::new();
     files(&input.codex, since, 4, &mut paths);
-    chats.extend(paths.iter().filter_map(|path| read_chat(input, path, true)));
-    count(input, chats)
+    for path in paths {
+        if let Some(chat) = read_chat(input, &path, true) {
+            chats.push(chat);
+        } else {
+            unreadable = true;
+        }
+    }
+    let mut report = count(input, chats);
+    report.incomplete |= unreadable;
+    report
 }
 
 fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
@@ -514,6 +557,12 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
     work_days.retain(|day| *day >= input.since);
 
     let mut days: BTreeMap<NaiveDate, Day> = BTreeMap::new();
+    let mut starts = Vec::new();
+    let mut incomplete = false;
+    let missing_session = input
+        .sessions
+        .iter()
+        .any(|id| !chats.iter().any(|chat| &chat.id == id));
     // A resumed or forked chat copies its history: count each call once.
     let mut counted: HashSet<&str> = HashSet::new();
     let mut numbers: HashMap<(NaiveDate, &str), usize> = HashMap::new();
@@ -533,8 +582,22 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
                 .map_or("", |other| other.parent.as_str());
         }
         let Some(&role) = roles.get(top) else {
+            incomplete |= chat.incomplete && chat.first.is_none();
             continue;
         };
+        incomplete |= chat.incomplete;
+        if role == Role::Main && chat.parent.is_empty() {
+            for date in &chat.work_days {
+                if *date < input.since {
+                    continue;
+                }
+                if let Some(call) = chat.calls.iter().find(|call| call.day == *date) {
+                    starts.push((*date, call.count.new_input + call.count.cached_input));
+                } else {
+                    incomplete = true;
+                }
+            }
+        }
         let role = match role {
             // A session's own subagents count in that session.
             Role::Session => Role::Session,
@@ -567,7 +630,12 @@ fn count(input: &Input, mut chats: Vec<Chat>) -> Report {
         day.steps_done = input.days.get(date).map_or(0, |d| d.done);
     }
 
-    Report { days }
+    Report {
+        days,
+        incomplete,
+        starts,
+        missing_session,
+    }
 }
 
 fn change_percent(before: u64, after: u64) -> Option<f64> {
@@ -575,6 +643,9 @@ fn change_percent(before: u64, after: u64) -> Option<f64> {
 }
 
 fn median_new(report: &Report) -> Option<u64> {
+    if report.incomplete {
+        return None;
+    }
     median(
         report
             .days
