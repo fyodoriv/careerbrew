@@ -147,7 +147,12 @@ fn team_home(id: &'static str, teams: &'static str) -> common::Home {
 #[test]
 fn a_damaged_team_file_is_refused_with_the_fix() {
     strict("2026-11-20T09:00:00");
-    let home = team_home("damaged-team-file", "other: {}\nteam-a: []\n");
+    let home = team_home("damaged-team-file", "team-a: {}\n");
+    fs::write(
+        home.data.join("plugins/example-plugin/teams.yaml"),
+        "other: {}\nteam-a: []\n",
+    )
+    .unwrap();
     for args in [&["settings", "team", "team-a"][..], &["config", "show"]] {
         let got = piped(&home, args, false);
         let stderr = String::from_utf8_lossy(&got.stderr);
@@ -156,10 +161,26 @@ fn a_damaged_team_file_is_refused_with_the_fix() {
         assert_eq!(stderr, "error: plugins/example-plugin/teams.yaml, line 2: invalid team_settings mapping (fix: restore the team file from a backup). Nothing was changed.\n", "{args:?}");
         assert!(!home.data.join("settings.yaml").exists());
         assert_eq!(
-            home.read("plugins/example-plugin/teams.yaml"),
+            fs::read_to_string(home.data.join("plugins/example-plugin/teams.yaml")).unwrap(),
             "other: {}\nteam-a: []\n"
         );
     }
+}
+
+#[test]
+fn missing_team_file_has_no_invented_line_and_hides_sensitive_names() {
+    strict("2026-11-20T09:00:00");
+    let home = team_home("missing-team-file", "team-a: {}\n");
+    fs::remove_file(home.data.join("plugins/example-plugin/teams.yaml")).unwrap();
+    fs::write(home.data.join("sensitive-terms.txt"), "example-plugin\n").unwrap();
+    let got = piped(&home, &["config", "show"], false);
+    let stderr = String::from_utf8_lossy(&got.stderr);
+    assert_eq!(got.status.code(), Some(1));
+    assert!(!stderr.contains("example-plugin"), "{stderr}");
+    assert!(
+        stderr.contains("/teams.yaml: cannot read team_settings (fix:"),
+        "{stderr}"
+    );
 }
 
 /// #2128: a merge key in a team file means what it means to PyYAML.

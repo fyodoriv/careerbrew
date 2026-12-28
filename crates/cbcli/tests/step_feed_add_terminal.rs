@@ -369,7 +369,10 @@ fn a_terminal_import_refuses_a_file_it_may_not_read() {
             "{id}: {}",
             refused.stdout
         );
-        assert_eq!(h.read(PROJECTS), "projects: {}\n");
+        assert_eq!(
+            std::fs::read_to_string(&projects).unwrap(),
+            "projects: {}\n"
+        );
         let added = common::terminal_current(&h, &args);
         assert_eq!(added.code, Some(0), "{id}: {}", added.stdout);
         assert!(
