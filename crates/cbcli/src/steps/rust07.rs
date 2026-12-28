@@ -1350,20 +1350,20 @@ fn plugin_event(root: &Path, event: &str, fields: &[(&str, &str)]) {
     }
 }
 
-/// An absolute ASCII data root that pathlib prints unchanged, outside a
+/// An absolute data root that pathlib prints unchanged, outside a
 /// `.git` folder.
 fn plain_root(ctx: &Ctx) -> bool {
     ctx.root.to_str().is_some_and(|text| {
         text.starts_with('/')
             && plain_path(text)
-            && text.is_ascii()
+            && !text.chars().any(char::is_control)
             && !ctx.root.components().any(|part| part.as_os_str() == ".git")
     })
 }
 
 /// The vault for a local install with no agent command fragment.
 fn plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
-    if !env_is_plain() || !plain_root(ctx) {
+    if !env_is_plain() || !plain_root(ctx) || !ctx.root.to_str()?.is_ascii() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
