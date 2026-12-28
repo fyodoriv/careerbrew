@@ -98,6 +98,7 @@ fn show(
     let verdicts: String = report
         .verdicts
         .iter()
+        .chain(report.board_source.iter())
         .map(|line| say_text(line, terms))
         .collect();
     let mut page = page(&report)?;
