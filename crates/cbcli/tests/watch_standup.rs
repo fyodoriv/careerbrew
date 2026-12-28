@@ -110,6 +110,11 @@ impl Home {
     /// One watcher pass at `now` on 3 December; returns its log.
     /// A calendar subscription on this machine; the count of reads.
     fn subscribe(&self, start: &str, end: &str) -> Arc<AtomicUsize> {
+        self.subscribe_after(0, start, end)
+    }
+
+    /// The same, but the first `failures` reads get an error.
+    fn subscribe_after(&self, failures: usize, start: &str, end: &str) -> Arc<AtomicUsize> {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/team.ics", listener.local_addr().unwrap());
         let asked = Arc::new(AtomicUsize::new(0));
@@ -118,8 +123,15 @@ impl Home {
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
-                count.fetch_add(1, Ordering::SeqCst);
+                let failed = count.fetch_add(1, Ordering::SeqCst) < failures;
                 let _ = stream.read(&mut [0; 4096]);
+                if failed {
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    continue;
+                }
                 let _ = write!(
                     stream,
                     "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -323,6 +335,26 @@ fn repeated_passes_ask_a_remote_calendar_once() {
     }
     assert_eq!(asked.load(Ordering::SeqCst), 1);
     assert!(home.took_page(), "the saved read did not give the time");
+}
+
+/// A failed read is not the answer for the next 15 minutes.
+#[test]
+fn a_calendar_read_that_failed_is_tried_again_at_the_next_pass() {
+    let home = Home::new(&format!("{ON}work_start: '23:00'\nwork_end: '23:59'\n"));
+    let asked = home.subscribe_after(1, "1000", "1015");
+    for now in ["09:30:00", "09:31:00"] {
+        let status = home
+            .command(
+                &format!("2026-12-03T{now}+00:00"),
+                &["__day-watch", "--turns=1"],
+            )
+            .stdout(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 2);
+    assert!(home.took_page(), "the failed read hid the standup");
 }
 
 /// In work hours the cycle reads the calendar, and the page step uses that

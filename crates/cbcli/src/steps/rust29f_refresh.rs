@@ -849,9 +849,11 @@ pub(super) fn standup_meetings(
             return saved;
         }
     }
-    let read = calendar(ctx, store, day, CalendarRead::Web);
-    let meetings = read.map_or_else(Vec::new, |read| meetings_of(&read, day));
-    if remote {
+    let Some(read) = calendar(ctx, store, day, CalendarRead::Web) else {
+        return Vec::new();
+    };
+    let meetings = meetings_of(&read, day);
+    if remote && worked(&read, day) {
         save_standups(ctx, store, day, meetings.clone());
     }
     meetings
@@ -866,9 +868,15 @@ pub(super) fn save_standup_read(ctx: &Ctx, store: &Store<'_>, day: &str, read: &
     let Ok(day) = day.parse() else {
         return;
     };
-    if read.linked {
+    if read.linked && worked(read, day) {
         save_standups(ctx, store, day, meetings_of(read, day));
     }
+}
+
+/// A read with a note may lack a meeting, so it is not kept.
+fn worked(read: &Calendar, day: chrono::NaiveDate) -> bool {
+    read.errors_on((day - chrono::NaiveDate::default()).num_days())
+        .is_empty()
 }
 
 fn meetings_of(
