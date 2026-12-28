@@ -631,14 +631,11 @@ fn writer_error(
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
         return None;
     }
-    let first = decide(&load_projects(&store, &ctx.root)?)?;
+    decide(&load_projects(&store, &ctx.root)?)?;
     let again = under_lock(ctx, || {
         load_projects(&store, &ctx.root).and_then(|every| decide(&every))
     })??;
-    if again != first {
-        return None;
-    }
-    project_error(ctx, &first)
+    project_error(ctx, &again)
 }
 
 /// A `@_writes` writer that raises `ProjectError` before `_load()`.
@@ -2318,7 +2315,8 @@ fn denied(ctx: &Ctx) -> Option<Outcome> {
 
 /// Runs a writer the way `@_writes` does: decide before any write (a
 /// refusal leaves the folder alone), then take the lock, decide again from
-/// the records read under it, and save only when both agree.
+/// the records read under it, and act on that decision: it holds what
+/// another writer saved in between.
 fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<Outcome> {
     project_write_after(ctx, plan, |_| Some(()))
 }
@@ -2354,9 +2352,6 @@ fn project_write_event(
     competing_writer::before_lock(&file);
     let done = under_lock(ctx, || -> Option<Change> {
         let again = plan(&store)?;
-        if again != first {
-            return None;
-        }
         if let Change::Save { yaml, .. } = &again {
             if make(&store).is_none() {
                 return Some(Change::Error(
@@ -9141,7 +9136,9 @@ mod competing_writer {
         }
     }
 
-    fn check(command: &str, tail: &[&str], changed: &'static str) {
+    /// Runs the command while another writer saves `changed`, and returns
+    /// what it said and the records it left.
+    fn check(command: &str, tail: &[&str], changed: &'static str) -> Option<(Outcome, String)> {
         // Isolate the vault paths from the rest of the test binary.
         if env::var_os("CB_PROJECT_WRITER_TEST").is_none() {
             let home = tempfile::tempdir().unwrap();
@@ -9154,11 +9151,7 @@ mod competing_writer {
                 .output()
                 .unwrap();
             assert!(output.status.success(), "{output:?}");
-            assert_eq!(
-                fs::read_to_string(home.path().join("records/work/projects.yaml")).unwrap(),
-                changed
-            );
-            return;
+            return None;
         }
         let root = PathBuf::from(env::var_os("CAREERBREW_HOME").unwrap());
         fs::create_dir_all(root.join("work")).unwrap();
@@ -9178,26 +9171,31 @@ mod competing_writer {
         let args: Vec<_> = tail.iter().map(|s| (*s).to_owned()).collect();
         let parsed = crate::args::parse(ctx.reg, command, &args).unwrap();
         REPLACE.set(Some(changed));
-        assert!(serve(command, &parsed, &ctx).is_none());
+        let said = serve(command, &parsed, &ctx).expect("an answer");
         assert!(REPLACE.take().is_none(), "did not reach the lock");
-        assert_eq!(fs::read_to_string(path).unwrap(), changed);
+        Some((said, fs::read_to_string(path).unwrap()))
     }
 
     #[test]
     fn removal_preserves_a_new_reference() {
-        check(
-            "work.project.remove",
-            &["alpha", "--yes"],
-            "projects: {alpha: {}, beta: {links: [alpha]}}\n",
-        );
+        let changed = "projects: {alpha: {}, beta: {links: [alpha]}}\n";
+        if let Some((said, left)) = check("work.project.remove", &["alpha", "--yes"], changed) {
+            assert_ne!(said.code, 0, "{}", said.stdout);
+            assert!(said.stderr.contains("beta name alpha"), "{}", said.stderr);
+            assert_eq!(left, changed);
+        }
     }
 
     #[test]
     fn changing_rules_preserves_another_project_edit() {
-        check(
+        if let Some((said, left)) = check(
             "work.project.rules-set",
             &["alpha", "--text", "Updated", "--yes"],
             "projects: {alpha: {}, beta: {standing_rules: Concurrent}}\n",
-        );
+        ) {
+            assert_eq!(said.code, 0, "{}", said.stderr);
+            assert!(left.contains("Updated"), "{left}");
+            assert!(left.contains("Concurrent"), "{left}");
+        }
     }
 }
