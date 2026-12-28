@@ -36,6 +36,7 @@ expect "$skill" "prints no id" "a worker with no session id leaves the merge to 
 expect "$skill" "Use this only in \`fyodoriv/careerbrew\`" "the merge steps stop in another repo"
 expect "$skill" "The owner can set it while you work" "a running worker reads the setting again before it merges"
 expect "$skill" "a new chat must start on the new version" "a merge is proved by a new chat"
+expect "$skill" "When you cannot leave the sandbox" "a sandbox error never reverts a good merge"
 expect "$skill" "--match-head-commit" "a commit pushed after the review is never merged"
 expect "$skill" "is a quick run and does not count" "only a full gate on the exact commit counts"
 
