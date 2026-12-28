@@ -1280,6 +1280,16 @@ These are intentional differences from Python:
 A machine that skips this release keeps the old launcher and the old daily update, which stops at `uv sync` before it installs a new launcher.
 So the removal waits until every known machine has taken this release.
 
+## Live part repairs (#3099)
+
+These are intentional differences from Python:
+
+- Quiet hours are read as numbers, so `19:00-8:00` equals `19:00-08:00`.
+  `notify check` accepts both.
+- A review ask ends when its pull request closes, its message is deleted, or 30 days after the ask.
+- A review draft reads all changed files, up to 1,000. Above that it says the list is cut.
+- `status-sheet --help` and wrong arguments answer without reading the input.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)

@@ -15,6 +15,10 @@ const SLACK: &str = "https://slack.com/api";
 /// A posted result is looked up again this long after the ask, so a later
 /// review replaces it.
 const RECENT_DAYS: i64 = 7;
+/// An ask is dropped this long after it, with the reaction it has then.
+const KEEP_DAYS: i64 = 30;
+/// The chat's answer for a message that was deleted.
+const GONE: &str = "message_not_found";
 
 /// The connector of the chat tool. It acts as the owner.
 pub trait ChatClient {
@@ -23,9 +27,8 @@ pub trait ChatClient {
     fn remove(&self, channel: &str, ts: &str, name: &str) -> std::result::Result<(), String>;
 }
 
-/// The posted result of the owner's review of a pull request link, submitted
-/// after `since`: `approved`, `commented` or `changes`.
-pub type Verdict<'a> = dyn Fn(&str, &str) -> Option<String> + 'a;
+/// The owner's review of a pull request link, submitted after `since`.
+pub type Verdict<'a> = dyn Fn(&str, &str) -> review::MyReview + 'a;
 
 /// The reaction name of each status, or `None` when the setting is off.
 fn names(root: &Path) -> Result<Option<[(&'static str, String); 4]>> {
@@ -111,14 +114,17 @@ pub fn record_ask(root: &Path, row: &Value, pr_url: &str) -> Result<()> {
     write_json(root, STATE, &state)
 }
 
-fn recent(asked: &str) -> bool {
+/// `false` also for a time that cannot be read.
+fn within(asked: &str, days: i64) -> bool {
     use careerbrew_vault::clock;
     let now = clock::aware().unwrap_or_else(|| chrono::Utc::now().fixed_offset());
-    clock::aware_at(asked).is_some_and(|at| now - at <= chrono::Duration::days(RECENT_DAYS))
+    clock::aware_at(asked).is_some_and(|at| now - at <= chrono::Duration::days(days))
 }
 
 /// Brings the chat up to the kept state. A call that fails stays planned and is
-/// tried again on the next cycle. Returns what was done.
+/// tried again on the next cycle. An ask is dropped after its pull request is
+/// closed, its message is deleted or it is `KEEP_DAYS` old; the reaction on
+/// the message then stays. Returns what was done.
 pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Result<Vec<String>> {
     let Some(names) = names(root)? else {
         return Ok(Vec::new());
@@ -139,12 +145,28 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
         let ts = text(entry.get("ts"));
         let url = text(entry.get("url"));
         let asked = text(entry.get("asked"));
-        if !url.is_empty() && (text(entry.get("result")).is_empty() || recent(&asked)) {
-            if let Some(found) = verdict(&url, &asked) {
-                entry["result"] = json!(found);
+        if !within(&asked, KEEP_DAYS) {
+            forget(root, &mut state, &key)?;
+            continue;
+        }
+        let look = text(entry.get("result")).is_empty() || within(&asked, RECENT_DAYS);
+        // A closed pull request is not asked about again.
+        if entry["closed"] != true && !url.is_empty() && look {
+            let found = verdict(&url, &asked);
+            if let Some(result) = found.result {
+                entry["result"] = json!(result);
+            }
+            if found.closed {
+                entry["closed"] = json!(true);
             }
         }
+        let closed = entry["closed"] == true;
         let result = text(entry.get("result"));
+        if closed && result.is_empty() {
+            forget(root, &mut state, &key)?;
+            continue;
+        }
+        let (mut retry, mut gone) = (false, false);
         let status = if result.is_empty() { "seen" } else { &result };
         let Some(wanted) = name_of(status) else {
             continue;
@@ -164,8 +186,10 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
                     done.push(format!("removed {name}"));
                     false
                 }
+                Err(error) if error == GONE => false,
                 Err(error) => {
                     failed = Some(error);
+                    retry = true;
                     true
                 }
             }
@@ -180,8 +204,17 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
                 }
                 // The owner put it there, so it is never removed.
                 Ok(false) => theirs.push(wanted_value),
-                Err(error) => failed = Some(error),
+                Err(error) if error == GONE => gone = true,
+                Err(error) => {
+                    failed = Some(error);
+                    retry = true;
+                }
             }
+        }
+        // The last result of a closed pull request is on the message.
+        if gone || (closed && !retry) {
+            forget(root, &mut state, &key)?;
+            continue;
         }
         entry["added"] = json!(added);
         entry["theirs"] = json!(theirs);
@@ -204,6 +237,14 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
         )?;
     }
     Ok(done)
+}
+
+/// Removes one ask from the kept state. No chat call is made.
+fn forget(root: &Path, state: &mut Value, key: &str) -> Result<()> {
+    if let Some(asks) = state.as_object_mut() {
+        asks.remove(key);
+    }
+    write_json(root, STATE, state)
 }
 
 struct Slack {
@@ -296,8 +337,9 @@ pub fn cycle(root: &Path) -> Result<()> {
         return Ok(());
     };
     sync(root, &slack, &|url, since| {
-        let at = careerbrew_vault::clock::aware_at(since)?;
-        review::my_review(root, url, at).ok().flatten()
+        careerbrew_vault::clock::aware_at(since)
+            .and_then(|at| review::my_review(root, url, at).ok())
+            .unwrap_or_default()
     })?;
     Ok(())
 }

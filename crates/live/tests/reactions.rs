@@ -45,6 +45,7 @@ fn home(setting: Option<&str>) -> Home {
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::set_var("CAREERBREW_NOW", days_after_the_ask(1));
     Home {
         _dir: dir,
         _lock: lock,
@@ -59,6 +60,8 @@ struct Chat {
     /// Reactions the owner put there before careerbrew.
     owners: Vec<&'static str>,
     down: Cell<bool>,
+    /// The message was deleted.
+    gone: Cell<bool>,
 }
 
 impl Chat {
@@ -75,6 +78,9 @@ impl Chat {
     ) -> std::result::Result<(), String> {
         if self.down.get() {
             return Err("unreachable".into());
+        }
+        if self.gone.get() {
+            return Err("message_not_found".into());
         }
         self.calls
             .borrow_mut()
@@ -102,12 +108,91 @@ fn ask(ts: &str, who: &str) -> Value {
     })
 }
 
+/// The clock this many days after the time of `ask`.
+fn days_after_the_ask(days: i64) -> String {
+    let asked = ask(FIRST, "U2")["at"].as_str().unwrap().to_owned();
+    let asked = chrono::DateTime::parse_from_rfc3339(&asked).unwrap();
+    (asked + chrono::Duration::days(days)).to_rfc3339()
+}
+
 fn sync(h: &Home, chat: &Chat, result: Option<&str>) {
     reactions::sync(&h.root, chat, &|url, _| {
         assert_eq!(url, PR);
-        result.map(str::to_owned)
+        found(result, false)
     })
     .unwrap();
+}
+
+fn found(result: Option<&str>, closed: bool) -> review::MyReview {
+    review::MyReview {
+        result: result.map(str::to_owned),
+        closed,
+    }
+}
+
+/// One cycle against a pull request in this state; the number of GitHub reads.
+fn reads(h: &Home, chat: &Chat, result: Option<&str>, closed: bool) -> usize {
+    let asked = Cell::new(0);
+    reactions::sync(&h.root, chat, &|_, _| {
+        asked.set(asked.get() + 1);
+        found(result, closed)
+    })
+    .unwrap();
+    asked.get()
+}
+
+fn kept(h: &Home) -> Value {
+    serde_json::from_str(&fs::read_to_string(h.root.join("work/live/reactions.json")).unwrap())
+        .unwrap()
+}
+
+#[test]
+fn a_closed_pull_request_ends_the_ask_and_leaves_its_reaction() {
+    let h = home(Some("on"));
+    let chat = Chat::default();
+    reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
+    assert_eq!(reads(&h, &chat, None, false), 1);
+    chat.take();
+    assert_eq!(reads(&h, &chat, None, true), 1);
+    assert_eq!(reads(&h, &chat, None, true), 0);
+    assert!(chat.take().is_empty());
+    assert_eq!(kept(&h), json!({}));
+}
+
+#[test]
+fn a_merged_review_gets_its_result_before_the_ask_ends() {
+    let h = home(Some("on"));
+    let chat = Chat::default();
+    reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
+    chat.down.set(true);
+    assert_eq!(reads(&h, &chat, Some("approved"), true), 1);
+    chat.down.set(false);
+    // The result is kept, so the retry reads nothing.
+    assert_eq!(reads(&h, &chat, None, true), 0);
+    assert_eq!(chat.take(), [format!("add C1 {FIRST} white_check_mark")]);
+    assert_eq!(kept(&h), json!({}));
+}
+
+#[test]
+fn an_ask_older_than_thirty_days_ends_without_a_request() {
+    let h = home(Some("on"));
+    let chat = Chat::default();
+    reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
+    std::env::set_var("CAREERBREW_NOW", days_after_the_ask(31));
+    assert_eq!(reads(&h, &chat, None, false), 0);
+    assert!(chat.take().is_empty());
+    assert_eq!(kept(&h), json!({}));
+}
+
+#[test]
+fn an_ask_on_a_deleted_message_ends() {
+    let h = home(Some("on"));
+    let chat = Chat::default();
+    reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
+    chat.gone.set(true);
+    assert_eq!(reads(&h, &chat, None, false), 1);
+    assert_eq!(reads(&h, &chat, None, false), 0);
+    assert_eq!(kept(&h), json!({}));
 }
 
 #[test]
@@ -233,8 +318,10 @@ fn the_posted_result_is_the_owners_latest_review_after_the_ask() {
     let none = review::my_review(&h.root, PR, since("2026-11-04T00:00:00+00:00"));
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
     std::env::remove_var("CB_SYNTH_GH");
-    assert_eq!(after.unwrap().as_deref(), Some("changes"));
-    assert_eq!(none.unwrap(), None);
+    let after = after.unwrap();
+    assert_eq!(after.result.as_deref(), Some("changes"));
+    assert!(!after.closed);
+    assert_eq!(none.unwrap().result, None);
 }
 
 #[test]
@@ -258,7 +345,7 @@ fn a_later_review_replaces_the_first_while_the_ask_is_recent() {
     let asked = Cell::new(0);
     reactions::sync(&h.root, &chat, &|_, _| {
         asked.set(asked.get() + 1);
-        Some("changes".to_owned())
+        found(Some("changes"), false)
     })
     .unwrap();
     std::env::remove_var("CAREERBREW_NOW");
@@ -304,7 +391,11 @@ fn a_review_on_the_second_page_counts_and_a_comment_keeps_an_approval() {
     let replies = h.base.join("http/api.github.com");
     fs::create_dir_all(&replies).unwrap();
     fs::write(replies.join("user.json"), r#"{"login": "me"}"#).unwrap();
-    fs::write(replies.join("repos_o_r_pulls_7.json"), r#"{"number": 7}"#).unwrap();
+    fs::write(
+        replies.join("repos_o_r_pulls_7.json"),
+        r#"{"number": 7, "state": "closed"}"#,
+    )
+    .unwrap();
     let row = |state: &str, at: &str| json!({"user": {"login": "me"}, "state": state, "submitted_at": at});
     let first: Vec<Value> = (0..100)
         .map(|_| row("CHANGES_REQUESTED", "2026-11-01T10:00:00Z"))
@@ -329,5 +420,85 @@ fn a_review_on_the_second_page_counts_and_a_comment_keeps_an_approval() {
     let found = review::my_review(&h.root, PR, since);
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
     std::env::remove_var("CB_SYNTH_GH");
-    assert_eq!(found.unwrap().as_deref(), Some("approved"));
+    let found = found.unwrap();
+    assert_eq!(found.result.as_deref(), Some("approved"));
+    assert!(found.closed);
+}
+
+/// A recorded pull request whose code owner holds only the last file.
+fn large_pr(h: &Home, pages: usize, last: usize, changed: usize) -> Value {
+    fs::write(
+        h.root.join("work/connectors.yaml"),
+        "connectors:\n- {kind: github, token: 'env:CB_SYNTH_GH'}\n",
+    )
+    .unwrap();
+    let replies = h.base.join("http/api.github.com");
+    fs::create_dir_all(&replies).unwrap();
+    let write = |name: &str, value: Value| {
+        fs::write(replies.join(name), value.to_string()).unwrap();
+    };
+    write(
+        "repos_o_r_pulls_7.json",
+        json!({"title": "Big change", "user": {"login": "me"}, "base": {"ref": "main"}, "changed_files": changed}),
+    );
+    for page in 1..=pages {
+        let count = if page == pages { last } else { 100 };
+        let rows: Vec<Value> = (0..count)
+            .map(|row| {
+                let folder = if page == pages && row + 1 == count {
+                    "late"
+                } else {
+                    "src"
+                };
+                json!({"filename": format!("{folder}/{page}-{row}.rs")})
+            })
+            .collect();
+        let name = if page == 1 {
+            "repos_o_r_pulls_7_files.json".to_owned()
+        } else {
+            format!("repos_o_r_pulls_7_files@&page={page}.json")
+        };
+        write(&name, json!(rows));
+    }
+    write(
+        "repos_o_r_branches_main_protection.json",
+        json!({"__status": 404}),
+    );
+    write("repos_o_r_rules_branches_main.json", json!([]));
+    // "src/ @ana\nlate/ @ben\n"
+    write(
+        "repos_o_r_contents_.github_CODEOWNERS.json",
+        json!({"content": "c3JjLyBAYW5hCmxhdGUvIEBiZW4K"}),
+    );
+    write("repos_o_r_pulls.json", json!([]));
+    std::env::set_var("CB_SYNTH_GH", "synthetic");
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", h.base.join("http"));
+    let built = review::build(&h.root, PR, &[]);
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::remove_var("CB_SYNTH_GH");
+    built.unwrap()
+}
+
+#[test]
+fn every_page_of_changed_files_is_read() {
+    let h = home(None);
+    let built = large_pr(&h, 3, 50, 250);
+    let text = built["text"].as_str().unwrap();
+    assert_eq!(built["files"], 250);
+    assert_eq!(built["files_cut"], false);
+    assert!(text.contains("@ben"), "{text}");
+    assert!(!text.contains("is cut"), "{text}");
+}
+
+#[test]
+fn a_file_list_above_the_limit_says_that_it_is_cut() {
+    let h = home(None);
+    let built = large_pr(&h, 10, 100, 1200);
+    let text = built["text"].as_str().unwrap();
+    assert_eq!(built["files"], 1000);
+    assert_eq!(built["files_cut"], true);
+    assert!(
+        text.contains("The file list is cut after 1000 files"),
+        "{text}"
+    );
 }
