@@ -263,3 +263,74 @@ fn saving_a_rating_with_json_answers_json() {
     let answer: serde_json::Value = serde_json::from_str(&said).expect("JSON");
     assert_eq!(answer["rating_saved"], "2026-11-15", "{said}");
 }
+
+/// 2026-11-03T23:30:00Z, so another day east of UTC.
+const MESSAGE: &str = "https://synthetic.slack.com/archives/C0SYN/p1793748600000100";
+
+#[test]
+fn a_date_must_be_the_day_of_the_linked_message() {
+    let temp = prepared();
+    let draft = format!(
+        "- I asked on 2026-11-03 (self-reported), {MESSAGE}\n\
+         - I asked on November 3 (self-reported), {MESSAGE}?thread_ts=1\n\
+         - I asked in November (self-reported), {MESSAGE}\n\
+         - I asked on 2026-11-04 (self-reported), {MESSAGE}\n\
+         - I asked on 5 November (self-reported), {MESSAGE}\n\
+         - I asked in October (self-reported), {MESSAGE}\n"
+    );
+    let (_, said) = check(temp.path(), &draft);
+    for line in [
+        "line 1: self-reported, executed\n",
+        "line 2: self-reported, executed\n",
+        "line 3: self-reported, executed\n",
+        "line 4: failing, executed: message-date\n",
+        "line 5: failing, executed: message-date\n",
+        "line 6: failing, executed: message-date\n",
+    ] {
+        assert!(said.contains(line), "{line:?} in {said}");
+    }
+
+    // The same message is the next day in the user's zone.
+    put(
+        temp.path(),
+        "settings.yaml",
+        "timezone: Europe/Berlin\nrun_pages: false\n",
+    );
+    let (code, said) = check(
+        temp.path(),
+        &format!("- I asked on 2026-11-04 (self-reported), {MESSAGE}\n"),
+    );
+    assert_eq!(code, Some(0), "{said}");
+}
+
+#[test]
+fn a_period_follows_the_merge_or_close_date_before_the_proof_date() {
+    let temp = prepared();
+    // Both proofs are dated November; the sources closed in October.
+    put(
+        temp.path(),
+        "work/evidence.jsonl",
+        "{\"kind\":\"github\",\"at\":\"2026-09-30T09:00:00+00:00\",\"merged_at\":\"2026-10-28T09:00:00Z\",\"title\":\"ACME-7 importer\",\"url\":\"https://example.com/pull/1\"}\n",
+    );
+    put(
+        temp.path(),
+        "work/proofs/months/2026-11.json",
+        r#"{"sources":[{"title":"cleanup","url":"https://example.com/pull/2","closedAt":"2026-10-29T09:00:00Z"}]}"#,
+    );
+    let (code, said) = check(
+        temp.path(),
+        "- Did it in October, https://example.com/pull/1\n\
+         - Did it in October, https://example.com/pull/2\n\
+         - Did it in November, https://example.com/pull/1\n\
+         - Did it on 2026-11-11, https://example.com/pull/2\n",
+    );
+    assert_eq!(code, Some(1), "{said}");
+    for line in [
+        "line 1: sourced, led\n",
+        "line 2: sourced, executed\n",
+        "line 3: failing, led: period\n",
+        "line 4: failing, executed: period\n",
+    ] {
+        assert!(said.contains(line), "{line:?} in {said}");
+    }
+}

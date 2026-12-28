@@ -1,11 +1,13 @@
 //! The claim check of a career draft (issues #7 and #9): each claim is
 //! sourced, labeled or failing, is marked led or executed, and is compared
 //! with the manager's latest rating. The checks use no model and read only
-//! the proof store, the collected evidence and `work/rating.json`.
+//! the proof store, the collected evidence, the month lists and
+//! `work/rating.json`.
 
 use crate::claims::{self, Proof};
 use careerbrew_vault::store::Store;
-use chrono::Datelike;
+use chrono::{Datelike, NaiveDate};
+use chrono_tz::Tz;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -111,22 +113,71 @@ pub fn with_rating(store: &Store, root: &Path, draft: String) -> String {
     }
 }
 
-/// The titles of the collected evidence, by link.
-pub fn titles(store: &Store, root: &Path) -> Option<BTreeMap<String, String>> {
+/// What `work collect` and the month lists saved about a link.
+pub struct Collected {
+    /// The title of each link.
+    titles: BTreeMap<String, String>,
+    /// The day a pull request merged or a ticket closed, in the user's zone.
+    closed: BTreeMap<String, NaiveDate>,
+    zone: Tz,
+}
+
+/// The day of a saved time in the user's zone. A time with no offset is
+/// already the user's.
+fn local_day(text: &str, zone: Tz) -> Option<NaiveDate> {
+    let (naive, offset) = crate::when::parse(text).ok()?;
+    Some(match offset {
+        Some(offset) => crate::when::fixed(naive, offset)
+            .with_timezone(&zone)
+            .date_naive(),
+        None => naive.date(),
+    })
+}
+
+impl Collected {
+    fn close(&mut self, row: &Value, at: &str) {
+        let day = row[at].as_str().and_then(|t| local_day(t, self.zone));
+        if let (Some(url), Some(day)) = (row["url"].as_str(), day) {
+            self.closed.insert(claims::address(url).to_owned(), day);
+        }
+    }
+}
+
+/// The collected evidence and the merged pull requests of the month lists.
+/// `None` is an evidence log that cannot be read.
+pub fn collected(store: &Store, root: &Path, zone: Tz) -> Option<Collected> {
     let rows = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
         .ok()?;
-    Some(
-        rows.iter()
-            .map(careerbrew_setup::value::from_canon)
-            .filter_map(|row| {
-                Some((
-                    claims::address(row["url"].as_str()?).to_owned(),
-                    row["title"].as_str()?.to_owned(),
-                ))
-            })
-            .collect(),
-    )
+    let mut out = Collected {
+        titles: BTreeMap::new(),
+        closed: BTreeMap::new(),
+        zone,
+    };
+    // A month list is a cache: one that cannot be read gives no date.
+    let months = std::fs::read_dir(root.join("work/proofs/months"));
+    for file in months.into_iter().flatten().flatten() {
+        let saved = store
+            .read_text(&file.path(), None, false)
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        for row in saved.iter().flat_map(|s| s["sources"].as_array()).flatten() {
+            out.close(row, "closedAt");
+        }
+    }
+    for row in rows.iter().map(careerbrew_setup::value::from_canon) {
+        if let (Some(url), Some(title)) = (row["url"].as_str(), row["title"].as_str()) {
+            out.titles
+                .insert(claims::address(url).to_owned(), title.to_owned());
+        }
+        match row["kind"].as_str() {
+            Some("github") => out.close(&row, "merged_at"),
+            Some("jira") => out.close(&row, "at"),
+            _ => (),
+        }
+    }
+    Some(out)
 }
 
 /// What the check says about one claim line.
@@ -143,7 +194,10 @@ pub fn fix(rule: &str) -> &'static str {
         "no-source" => {
             "add the link of a judged proof, or label it (self-reported) or (self-measured)"
         }
-        "period" => "the month or date in the line is outside the date of its proof",
+        "period" => {
+            "the month or date in the line is outside the merge or close date of its source, or else the date of its proof"
+        }
+        "message-date" => "the date in the line is not the day of the linked message",
         "ticket-title" => "the ticket key is not in the collected title of the linked pull request",
         "shipped-no-record" => {
             "shipped or fixed needs a release record or a closed ticket; merged is not enough"
@@ -188,45 +242,109 @@ fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("a fixed pattern")
 }
 
-/// Whether some proof's days overlap `from..=to` (ISO text sorts by date).
-fn overlaps(proofs: &[&Proof], from: &str, to: &str) -> bool {
-    proofs
-        .iter()
-        .any(|p| !p.start.is_empty() && p.start.as_str() <= to && p.end.as_str() >= from)
-}
+/// The first and last day of one piece of a claim.
+type Span = (NaiveDate, NaiveDate);
 
-/// Whether each month and date the line names agrees with its proofs.
-fn period_holds(proofs: &[&Proof], prose: &str) -> bool {
-    let iso = pattern(r"\b(\d{4}-\d{2})(-\d{2})?\b");
-    for found in iso.captures_iter(prose) {
-        let text = &found[0];
-        let (from, to) = if found.get(2).is_some() {
-            (text.to_owned(), text.to_owned())
-        } else {
-            (format!("{text}-01"), format!("{text}-31"))
-        };
-        if !overlaps(proofs, &from, &to) {
-            return false;
+/// A date the line names: `(year, month, day)`, each as far as it is written.
+type Named = (Option<i32>, u32, Option<u32>);
+
+/// The days of each proof: the merge or close dates collected for its links,
+/// and the date of the proof where there is none.
+fn spans(proofs: &[&Proof], collected: &Collected) -> Vec<Span> {
+    let day = |text: &str| NaiveDate::parse_from_str(text, "%Y-%m-%d").ok();
+    let mut out = Vec::new();
+    for proof in proofs {
+        let closed: Vec<Span> = proof
+            .urls
+            .iter()
+            .filter_map(|url| collected.closed.get(url.as_str()))
+            .map(|day| (*day, *day))
+            .collect();
+        if !closed.is_empty() {
+            out.extend(closed);
+        } else if let (Some(start), Some(end)) = (day(&proof.start), day(&proof.end)) {
+            out.push((start, end));
         }
     }
+    out
+}
+
+/// The months and dates of a line with no links, in lower case.
+fn named_dates(prose: &str) -> Vec<Named> {
+    let number = |text: &str| text.parse::<u32>().unwrap_or(0);
+    let month = |name: &str| MONTHS.iter().position(|m| *m == name).unwrap_or(0) as u32 + 1;
+    let months = MONTHS.join("|");
+    let year = r"(?:,?\s+((?:19|20)\d\d))?";
+    let part = |found: &regex::Captures, at: usize| found.get(at).map(|m| number(m.as_str()));
+    let mut out = Vec::new();
+    for found in pattern(r"\b(\d{4})-(\d{2})(?:-(\d{2}))?\b").captures_iter(prose) {
+        out.push((
+            part(&found, 1).map(|y| y as i32),
+            number(&found[2]),
+            part(&found, 3),
+        ));
+    }
+    let month_day = format!(r"\b({months})\s+(\d{{1,2}})(?:st|nd|rd|th)?\b{year}");
+    for found in pattern(&month_day).captures_iter(prose) {
+        out.push((
+            part(&found, 3).map(|y| y as i32),
+            month(&found[1]),
+            part(&found, 2),
+        ));
+    }
+    // "3 may" is rarely a date: day first needs another month.
+    let day_first = months.replace("|may|", "|");
+    let day_month = format!(r"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({day_first})\b{year}");
+    for found in pattern(&day_month).captures_iter(prose) {
+        out.push((
+            part(&found, 3).map(|y| y as i32),
+            month(&found[2]),
+            part(&found, 1),
+        ));
+    }
+    let in_month = format!(r"\b(?:in|during)\s+({months})\b{year}");
+    for found in pattern(&in_month).captures_iter(prose) {
+        out.push((part(&found, 2).map(|y| y as i32), month(&found[1]), None));
+    }
+    out
+}
+
+/// Whether one of the days of the spans is the named date.
+fn on(spans: &[Span], (year, month, day): Named) -> bool {
+    spans.iter().any(|(start, end)| {
+        start.iter_days().take_while(|at| at <= end).any(|at| {
+            year.is_none_or(|y| at.year() == y)
+                && at.month() == month
+                && day.is_none_or(|d| at.day() == d)
+        })
+    })
+}
+
+/// Whether each month and date the line names agrees with its proofs. "month
+/// day" words are only checked against a message.
+fn period_holds(spans: &[Span], prose: &str) -> bool {
+    let iso = pattern(r"\b\d{4}-\d{2}(?:-\d{2})?\b");
     let named = pattern(&format!(
-        r"\b(?:in|during)\s+({})\b(?:\s+(\d{{4}}))?",
+        r"\b(?:in|during)\s+(?:{})\b(?:\s+\d{{4}})?",
         MONTHS.join("|")
     ));
-    let holds = named.captures_iter(prose).all(|found| {
-        let month = MONTHS.iter().position(|m| *m == &found[1]).unwrap_or(0) as u32 + 1;
-        let year = found.get(2).and_then(|y| y.as_str().parse::<i32>().ok());
-        proofs.iter().any(|p| {
-            let day = |text: &str| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").ok();
-            let (Some(start), Some(end)) = (day(&p.start), day(&p.end)) else {
-                return false;
-            };
-            let count = |d: chrono::NaiveDate| d.year() * 12 + d.month0() as i32;
-            (count(start)..=count(end))
-                .any(|at| at % 12 + 1 == month as i32 && year.is_none_or(|y| at / 12 == y))
-        })
-    });
-    holds
+    iso.find_iter(prose)
+        .chain(named.find_iter(prose))
+        .flat_map(|found| named_dates(found.as_str()))
+        .all(|date| on(spans, date))
+}
+
+/// The day of each linked Slack message: a permalink ends in `p` and the
+/// message's time in seconds and microseconds.
+fn message_days(links: &[&str], zone: Tz) -> Vec<Span> {
+    let permalink = pattern(r"slack\.com/archives/[A-Za-z0-9]+/p(\d{10})\d{6}");
+    links
+        .iter()
+        .filter_map(|link| permalink.captures(link)?[1].parse().ok())
+        .filter_map(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
+        .map(|at| at.with_timezone(&zone).date_naive())
+        .map(|day| (day, day))
+        .collect()
 }
 
 /// The counts of a line: its numbers that are no date, year, key or link.
@@ -263,7 +381,7 @@ fn over_rating(rating: &Rating, words: &[&str], prose: &str) -> bool {
 /// and lead-ins that end with a colon.
 pub fn check(
     proofs: &[Proof],
-    titles: &BTreeMap<String, String>,
+    collected: &Collected,
     rating: Option<&Rating>,
     draft: &str,
 ) -> Vec<Claim> {
@@ -303,12 +421,15 @@ pub fn check(
             .split(|c: char| !(c.is_alphanumeric() || c == '-'))
             .collect();
         let led = !found.is_empty() && found.iter().all(|p| p.role == "led" && p.others);
+        let messages = message_days(&links, collected.zone);
         let mut rules = Vec::new();
         if found.is_empty() && !labeled {
             rules.push("no-source");
         }
         if !found.is_empty() {
-            if !period_holds(&found, &prose) {
+            let mut days = spans(&found, collected);
+            days.extend(&messages);
+            if !period_holds(&days, &prose) {
                 rules.push("period");
             }
             // A count is backed only where the line also names its scope.
@@ -321,6 +442,19 @@ pub fn check(
                 rules.push("count-scope");
             }
         }
+        // A date may also be the merge or close date of another link.
+        if !messages.is_empty() {
+            let mut days = messages.clone();
+            days.extend(
+                links
+                    .iter()
+                    .filter_map(|u| collected.closed.get(*u))
+                    .map(|day| (*day, *day)),
+            );
+            if !named_dates(&prose).into_iter().all(|date| on(&days, date)) {
+                rules.push("message-date");
+            }
+        }
         let outside = link.replace_all(&body, " ");
         let keys: Vec<&str> = key.find_iter(&outside).map(|m| m.as_str()).collect();
         let pulls: Vec<&&str> = links
@@ -330,7 +464,8 @@ pub fn check(
         if !pulls.is_empty()
             && keys.iter().any(|k| {
                 !pulls.iter().any(|u| {
-                    titles
+                    collected
+                        .titles
                         .get(**u)
                         .is_some_and(|t| key.find_iter(t).any(|m| m.as_str() == *k))
                 })
