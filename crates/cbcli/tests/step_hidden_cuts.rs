@@ -159,25 +159,32 @@ fn inbox_items_from_a_task_hold_no_part_of_a_term() {
 }
 
 #[test]
-fn a_new_agent_task_holds_no_part_of_a_term_in_an_old_link_or_an_item() {
+fn an_old_task_link_holds_no_part_of_a_term() {
     let link = across_after("https://example.com/", 300);
     let tasks = format!(
         "tasks:\n- id: t001\n  title: Synthetic old task\n  status: open\n  source: user\n  link: {link}\n"
     );
     let home = home(&[("work/tasks.yaml", &tasks)]);
+    let args = ["work", "task", "Synthetic new task", "--source", "agent"];
+    let ran = run(&home, &args);
+    let saved = home.read("work/tasks.yaml");
+    // The whole file: YAML folds a long link over two lines.
+    assert!(
+        saved.contains("https://example.com/qqqqqqqq"),
+        "{saved} {ran:?}"
+    );
+    assert!(!saved.to_lowercase().contains("zorb"), "{saved}");
+}
+
+#[test]
+fn a_new_agent_task_item_holds_no_part_of_a_term() {
+    let home = home(&[]);
     let (title, why) = (across(500), across(300));
     let args = ["work", "task", &title, "--source", "agent", "--why", &why];
     let ran = run(&home, &args);
     reached(&home, &ran, "day/inbox.json");
-    let saved = home.read("work/tasks.yaml");
-    let links: Vec<&str> = saved
-        .lines()
-        .filter(|line| line.contains("url:") || line.contains("https://"))
-        .collect();
-    assert!(!links.is_empty(), "{saved}");
-    for line in links {
-        assert!(!line.to_lowercase().contains("zorb"), "{line}");
-    }
+    let saved = home.read("day/inbox.json");
+    assert!(!saved.to_lowercase().contains("zorb"), "{saved}");
 }
 
 #[test]
