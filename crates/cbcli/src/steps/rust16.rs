@@ -4264,23 +4264,17 @@ fn readable_mapping(root: &Path, rel: &str) -> bool {
 /// the work hours.
 struct PlanCtx {
     context: careerbrew_vault::transfer::Context,
-    /// Microseconds since the epoch, and the local UTC offset.
+    /// Local wall microseconds, in the planner's time coordinates.
     now: i64,
-    offset: i64,
     today: String,
-    /// Work start and end as microseconds of the local day.
-    start: i64,
-    end: i64,
+    inputs: careerbrew_day::planner::Inputs,
     run_pages_off: bool,
 }
 
-const SECOND: i64 = 1_000_000;
-const MINUTE: i64 = 60 * SECOND;
-
-fn hhmm_seconds(text: &str) -> i64 {
+fn hhmm_minutes(text: &str) -> i64 {
     let b = text.as_bytes();
     let n = |i: usize| i64::from(b[i] - b'0');
-    (n(0) * 10 + n(1)) * 3600 + (n(3) * 10 + n(4)) * 60
+    (n(0) * 10 + n(1)) * 60 + n(3) * 10 + n(4)
 }
 
 /// True when the offset of `pin` is the local zone's at that instant, or
@@ -4351,41 +4345,29 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
     }
     Some(PlanCtx {
         context,
-        now: at.timestamp_micros(),
-        offset: i64::from(at.offset().local_minus_utc()) * SECOND,
+        now: at.naive_local().and_utc().timestamp_micros(),
         today: at.date_naive().to_string(),
-        start: hhmm_seconds(&start) * SECOND,
-        end: hhmm_seconds(&end) * SECOND,
+        inputs: careerbrew_day::planner::Inputs {
+            start_min: hhmm_minutes(&start),
+            end_min: hhmm_minutes(&end),
+            skips: Some(careerbrew_tutor::local_zone(root)),
+            ..Default::default()
+        },
         run_pages_off,
     })
 }
 
 impl PlanCtx {
-    /// Today's local midnight in microseconds since the epoch, at the offset
-    /// of `now`. So `end - now` counts wall time, as Python does on a day
-    /// when the clock changes.
-    fn midnight(&self) -> i64 {
-        let local = self.now + self.offset;
-        local - local.rem_euclid(86_400 * SECOND) - self.offset
-    }
-
-    /// `free_blocks` with no events: the minutes from work start (or
-    /// `now`, when later) to work end. On other dates, Python measures
-    /// the full window in local wall time.
-    fn free_minutes(&self, now: Option<i64>) -> i64 {
-        let (mut start, end) = (self.midnight() + self.start, self.midnight() + self.end);
-        if let Some(now) = now {
-            if now > start {
-                start = now.max(start).min(end);
-            }
-        }
-        if start < end {
-            let minutes = (end - start) / MINUTE;
-            if minutes >= 1 {
-                return minutes;
-            }
-        }
-        0
+    fn free_minutes(&self, day: &str) -> Option<i64> {
+        use careerbrew_day::planner::{iso_date, DAY_US};
+        let midnight = iso_date(day)?
+            .and_hms_opt(0, 0, 0)?
+            .and_utc()
+            .timestamp_micros();
+        Some(self.inputs.free_minutes(
+            midnight.div_euclid(DAY_US),
+            (day == self.today).then_some(self.now),
+        ))
     }
 }
 
@@ -4457,7 +4439,7 @@ pub(super) fn prepare_promotion_plan(
     if !super::rust25::output_ok(&path, false) {
         return None;
     }
-    let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+    let text = empty_plan(&plan.today, plan.free_minutes(&plan.today)?);
     Some((path, with_waiting(ctx, &plan.today, text)?))
 }
 
@@ -4597,10 +4579,9 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let plan = plan_ctx(ctx)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
-    let end = plan.midnight() + plan.end;
-    // `int(td.total_seconds() // 60)`: a float of whole microseconds,
-    // exact enough at this size that its floor is the integer floor.
-    let window = (end - plan.now).div_euclid(MINUTE);
+    let day = plan.now.div_euclid(careerbrew_day::planner::DAY_US);
+    let end = careerbrew_day::planner::at(day, 0, plan.inputs.end_min);
+    let window = plan.inputs.next_minutes(day, plan.now, end);
     if window <= 0 {
         return Some(out(
             "next: Work hours are over. Run `careerbrew day results` to review the day.\n"
@@ -4612,7 +4593,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let path = root.join(&rel);
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     if !stored_plan(&store, &path)? {
-        let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+        let text = empty_plan(&plan.today, plan.free_minutes(&plan.today)?);
         let text = with_waiting(ctx, &plan.today, text)?;
         if store.write_text_if_changed(&path, &text).is_err() {
             return Some(fail("could not save the plan", "US-24"));
@@ -4747,7 +4728,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
-    let free = plan.free_minutes((day == plan.today).then_some(plan.now));
+    let free = plan.free_minutes(&day)?;
     let due = due_checks(ctx, &day);
     let record = careerbrew_projects::checks::in_plan(
         careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?,
