@@ -116,7 +116,7 @@ fn ask(ts: &str, who: &str) -> Value {
 /// The clock this many days after the time of `ask`.
 fn days_after_the_ask(days: i64) -> String {
     let asked = ask(FIRST, "U2")["at"].as_str().unwrap().to_owned();
-    let asked = chrono::DateTime::parse_from_rfc3339(&asked).unwrap();
+    let asked = careerbrew_vault::clock::aware_at(&asked).unwrap();
     (asked + chrono::Duration::days(days)).to_rfc3339()
 }
 
