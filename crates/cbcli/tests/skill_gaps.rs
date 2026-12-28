@@ -69,6 +69,9 @@ fn every_day_planner_command_does_what_the_skill_says() {
     let (code, out, err) = run(&["day", "accept", id]);
     assert_eq!(code, 0, "{inbox}{out}{err}");
     assert!(planned(), "the accepted task is in the plan");
+    let task = item["data"]["task"].as_str().unwrap();
+    let (code, out, err) = run(&["work", "done", task, "0.5"]);
+    assert_eq!(code, 0, "a task id closes: {out}{err}");
     let (code, out, err) = run(&["work", "done", "goal:cards", "0.5"]);
     assert_ne!(code, 0, "a study block has no done command: {out}{err}");
 }
