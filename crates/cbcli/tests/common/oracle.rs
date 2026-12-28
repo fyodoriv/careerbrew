@@ -837,11 +837,10 @@ pub fn result(observed: &Observed) -> Value {
     let stdout = if observed.stdout.contains("gh issue create -R ") {
         json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
     } else {
-        let observed_stdout = common::without_daily_lesson(&observed.stdout);
         let stdout = if older_than_us133() {
-            before_us133(&observed_stdout)
+            before_us133(&observed.stdout)
         } else {
-            observed_stdout
+            observed.stdout.clone()
         };
         json!(before_39(&before_1952(&stdout)))
     };

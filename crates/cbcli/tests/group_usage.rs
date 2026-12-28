@@ -11,8 +11,7 @@ use std::process::Command;
 fn output(home: &common::Home, command: &mut Command, invalid: bool) -> Value {
     let out = common::parser_output(home, command, invalid, &["other"]);
     let text = |bytes| common::portable(String::from_utf8(bytes).unwrap(), &home.aliases);
-    let stdout = common::without_daily_lesson(&text(out.stdout));
-    json!({"code": out.status.code(), "stdout": stdout, "stderr": text(out.stderr)})
+    json!({"code": out.status.code(), "stdout": text(out.stdout), "stderr": text(out.stderr)})
 }
 
 #[test]

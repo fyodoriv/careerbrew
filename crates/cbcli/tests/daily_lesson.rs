@@ -137,7 +137,7 @@ fn it_is_off_by_default() {
     );
     assert_eq!(home.kept(), None);
     let listed = home.run(DAY, "10:00", &["config", "show"]);
-    assert!(listed.contains("daily_lesson "), "{listed}");
+    assert!(!listed.contains("daily_lesson "), "{listed}");
 }
 
 #[test]
@@ -147,6 +147,8 @@ fn config_set_turns_it_on() {
     home.run(DAY, "10:00", &["config", "set", "daily_lesson", "true"]);
     let text = home.run(DAY, "10:00", &["teach", "next", "--daily"]);
     assert!(text.starts_with("lesson: "), "{text}");
+    let listed = home.run(DAY, "10:00", &["config", "show"]);
+    assert!(listed.contains("daily_lesson "), "{listed}");
 }
 
 #[test]

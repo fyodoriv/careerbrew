@@ -144,10 +144,7 @@ fn populated_views_answer_as_python() {
     ] {
         let (old, new) = (home("web-views"), home("web-views"));
         let expected = recorded_view(&old, path);
-        let mut got = native(&new, path);
-        if path == "/api/config" {
-            common::drop_daily_lesson_row(&mut got[1]);
-        }
+        let got = native(&new, path);
         assert_eq!(got, expected, "{path}");
     }
 

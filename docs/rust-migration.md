@@ -17126,8 +17126,7 @@ New in Rust. These answers differ from Python on purpose:
 These answers differ on purpose:
 
 - `teach next` takes `--daily`. The recorded registry and help page do not have it.
-- The `daily_lesson` setting is new and off. The settings listing, the `/api/config` view and the known-key list of the unknown-key error include it, so they are one row longer than the recorded answers.
-  The comparing tests remove that row (intended difference).
+- The `daily_lesson` setting is new and off. The settings listing, the `/api/config` view and the known-key list name it only after `config set` stored it.
 
 ## Project levels: an intentional difference from Python (#20)
 

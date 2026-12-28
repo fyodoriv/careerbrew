@@ -1187,10 +1187,6 @@ fn a_team_home_view_answers_as_python() {
             without_the_draft_judge(&mut got);
             without_the_draft_judge(&mut expected);
         }
-        // Intentional difference #279. The daily lesson setting is new.
-        if *path == "/api/config" {
-            common::drop_daily_lesson_row(&mut got["body"]);
-        }
         if got != expected {
             wrong.push(format!("{path}: native {got} python {}", want[*path]));
         }

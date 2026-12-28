@@ -7,7 +7,6 @@ mod common;
 mod oracle;
 
 use careerbrew_vault::transfer::Context;
-use careerbrew_web::json::J;
 use common::{base, observe_current, repo, restore, strict, Home, Setup, Side, BIN};
 use oracle::prepare_setup;
 use serde_json::{json, Value};
@@ -55,26 +54,8 @@ fn native(home: &Home, body: &Value) -> Value {
     std::env::set_var("CAREERBREW_EVENTS", "off");
     let ctx = Context::from_env().unwrap();
     match careerbrew_web::views::config_post(&ctx, body).expect("forwarded") {
-        Ok(mut answer) => {
-            drop_daily_lesson(&mut answer);
-            json!([200, careerbrew_web::json::dumps(&answer)])
-        }
-        Err((status, message)) => json!([status, common::without_daily_lesson(&message)]),
-    }
-}
-
-/// Intended difference #279: the `daily_lesson` setting is new and off.
-fn drop_daily_lesson(view: &mut J) {
-    let J::Obj(fields) = view else { return };
-    for (name, value) in fields {
-        let (J::List(rows), "settings") = (value, name.as_str()) else {
-            continue;
-        };
-        rows.retain(|row| {
-            !matches!(row, J::Obj(row) if row.iter().any(|(key, value)| {
-                key == "key" && matches!(value, J::Str(value) if value == "daily_lesson")
-            }))
-        });
+        Ok(answer) => json!([200, careerbrew_web::json::dumps(&answer)]),
+        Err((status, message)) => json!([status, message]),
     }
 }
 

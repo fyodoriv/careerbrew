@@ -1788,19 +1788,3 @@ pub fn recorded_repair_help(text: &str) -> String {
         .replace("fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.", "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)")
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
 }
-
-/// Intended difference #279: the `daily_lesson` setting is new and off.
-/// Drops its listing line and its name in the known-key list.
-pub fn without_daily_lesson(text: &str) -> String {
-    text.replace(", daily_lesson", "")
-        .split_inclusive('\n')
-        .filter(|line| !line.starts_with("daily_lesson "))
-        .collect()
-}
-
-/// The same difference in a `/api/config` view.
-pub fn drop_daily_lesson_row(view: &mut serde_json::Value) {
-    if let Some(rows) = view.get_mut("settings").and_then(|v| v.as_array_mut()) {
-        rows.retain(|row| row["key"] != "daily_lesson");
-    }
-}
