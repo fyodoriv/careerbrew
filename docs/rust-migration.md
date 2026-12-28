@@ -9602,6 +9602,8 @@ argument. Invalid UTF-8 still falls back. In `step_rust29o.rs`,
 replace the Python checks for #333, #395 and #437. The Python plan builder
 still serves fallback cases and supplies the comparison output.
 
+**`/work` argument, an intentional difference (#707).** Python ignored a track id such as `job-switch`, `work-day` or `corporate-setup`, and ran the machine's tracks for any unknown word. Rust runs or refuses the track the id names. An unknown first word starts no track and `mode.refused` names it; `--force` and the pass-through words keep the machine's tracks. The recorded answers stay as they are, because none of them uses such a word. The cases are in `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`.
+
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
 it as `prepare_save(ctx, extra)` (every check and the whole log before any

@@ -748,7 +748,7 @@ fn a_work_word_runs_its_track_alone_and_other_words_keep_the_plan() {
         assert_eq!(got["argument"], json!(argument));
         assert_eq!(got["refused"], json!(""));
     }
-    for argument in ["", "   ", "foo bar", "review", "end of day"] {
+    for argument in ["", "   ", "review", "end of day"] {
         let got = mode(&home, argument);
         check(&got, &["job-switch", "indie"], false, argument);
         assert_eq!(got["refused"], json!(""));
@@ -810,6 +810,47 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
         check(&got, &["work-day"], true, word);
         assert!(got["refused"].as_str().unwrap().contains("personal-only"));
     }
+}
+
+#[test]
+fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
+    let home = Home::new(&[QUIET]);
+    for id in ["corporate-setup", "work-day", "job-switch"] {
+        let forms = [id.to_owned(), format!("{id}."), format!("--force {id} now")];
+        for word in &forms {
+            let got = mode(&home, word);
+            assert_eq!(names(&got["tracks"], "id"), [id], "{word}");
+            assert_eq!(got["refused"], json!(""), "{word}");
+        }
+    }
+    // Words that go to the tracks, and `--force`, keep the machine's tracks.
+    for word in ["end of day", "Review.", "teach", "lesson", "--force"] {
+        let got = mode(&home, word);
+        assert_eq!(names(&got["tracks"], "id"), ["indie"], "{word}");
+        assert_eq!(got["refused"], json!(""), "{word}");
+    }
+    let every = "corporate-setup, work-day, job-switch, indie, learn, plan";
+    for (word, named) in [("indei", "indei"), ("End the day", "end")] {
+        let got = mode(&home, word);
+        assert_eq!(got["tracks"], json!([]), "{word}");
+        assert_eq!(
+            got["refused"],
+            json!(format!("I do not know `{named}`; tracks: {every}")),
+            "{word}"
+        );
+        assert_eq!(got["argument"], json!(""), "{word}");
+    }
+
+    home.write(CORPORATE.0, CORPORATE.1);
+    let got = mode(&home, "indei");
+    assert_eq!(got["tracks"], json!([]));
+    assert_eq!(
+        got["refused"],
+        json!("I do not know `indei`; tracks: corporate-setup, work-day, learn")
+    );
+    let got = mode(&home, "job-switch");
+    check(&got, &["corporate-setup", "work-day"], true, "job-switch");
+    assert!(got["refused"].as_str().unwrap().contains("personal-only"));
 }
 
 #[test]
