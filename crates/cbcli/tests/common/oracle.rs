@@ -884,6 +884,38 @@ enum Dispatch {
     Refuse,
 }
 
+/// Intentional difference (#3063): these commands now change their file under
+/// its lock, so they leave one empty lock file beside it. Drop that one row,
+/// and only when the record lacks it.
+pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value) -> Value {
+    let args: Vec<&str> = args
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let changed = match args[..] {
+        ["career", "gain", "add" | "judge", ..] => "career/gains.jsonl",
+        ["work", "feed", "mark", ..] => "work/evidence.jsonl",
+        ["machine", "new-user", ..] => "settings.yaml",
+        ["data", "edit", file] => file,
+        _ => return native,
+    };
+    let lock = careerbrew_vault::lock::lock_path(std::path::Path::new(changed));
+    let empty = common::file_line(lock.to_str().unwrap(), b"");
+    let has = |files: &Value| {
+        let files = files["files"].as_array();
+        files.is_some_and(|files| files.iter().any(|row| *row == empty))
+    };
+    if has(&native) && !has(recorded) {
+        native["files"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|row| *row != empty);
+    }
+    native
+}
+
 fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
@@ -894,7 +926,7 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     if served {
         assert_eq!(
             case["python"],
-            result(native),
+            without_new_lock(&case["args"], &case["python"], result(native)),
             "{label}: observation mismatch"
         );
     } else {

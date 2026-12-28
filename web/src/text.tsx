@@ -29,11 +29,13 @@ export function withIds(text: string): ReactNode {
 }
 
 // The key a card's shortcuts act on. None with Cmd, Ctrl or Alt (Cmd+1 is the browser's), none while typing, and
-// no Space or Enter on a link or button: that key presses it.
+// no key that presses the focused control: Space or Enter on a button, Enter on a link. Space does not press a link,
+// so it stays the card's: the sidebar link that opened the view keeps the focus.
 export function cardKey(e: KeyboardEvent): string | null {
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
   const on = e.target instanceof Element ? e.target : null;
   if (on?.closest("input, textarea, select")) return null;
-  if ((e.key === " " || e.key === "Enter") && on?.closest("a[href], button, summary")) return null;
+  if ((e.key === " " || e.key === "Enter") && on?.closest("button, summary")) return null;
+  if (e.key === "Enter" && on?.closest("a[href]")) return null;
   return e.key;
 }

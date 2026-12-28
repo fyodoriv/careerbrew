@@ -153,6 +153,21 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(calls).not.toContain("GET /api/session");
   });
 
+  it("a link with a token in an open tab opens its view and leaves no token in the address", async () => {
+    stubSession({ cookie: null, token: "synthetic-token" });
+    window.location.hash = "#/review";
+    render(<App />);
+    await screen.findByRole("link", { name: "Job hunt" });
+    act(() => {
+      sessionStorage.clear();
+      window.history.replaceState(null, "", "#/goals&token=synthetic-token");
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(window.location.hash).toBe("#/goals");
+    expect(sessionStorage.getItem("careerbrew-token")).toBe("synthetic-token");
+    expect(await screen.findByRole("heading", { level: 1, name: "Goals" })).toBeInTheDocument();
+  });
+
   it("a rotated token shows the sign-in page with the one command and a button that opens a signed-in tab", async () => {
     let cookie: string | null = "old-token";
     const opened = vi.fn(() => (cookie = "new-token"));

@@ -12,6 +12,7 @@ const VIEWS = [
   { id: "dashboard", name: "Dashboard", ready: /Why:/ },
   { id: "teach", name: "Teach me", ready: "Help the teacher improve" },
   { id: "today", name: "Today", ready: "Results of the day" },
+  { id: "workday", name: "Work day", ready: /\d+ of \d+ finished|No steps yet today/ },
   { id: "standup", name: "Standup", ready: "Order export" },
   { id: "notifications", name: "Notifications", ready: /PagerDuty: a page is assigned to you/ },
   { id: "goals", name: "Goals", ready: /The nearest goal still ahead/ },
@@ -23,9 +24,9 @@ const VIEWS = [
   { id: "library", name: "Library", ready: /How to/ },
   { id: "indie", name: "Indie", ready: /careerbrew indie scan/ },
   { id: "work", name: "Work", ready: /What is missing/ },
-  { id: "review", name: "Review", ready: /estimate_ratio/ },
+  { id: "review", name: "Review", ready: /Estimate ratio/ },
   { id: "reports", name: "Reports", ready: / done, / },
-  { id: "actions", name: "Actions", ready: /config\.set/ },
+  { id: "actions", name: "Actions", ready: "Config set" },
   { id: "setup", name: "Setup", ready: /Day watcher/ },
 ];
 // Reads the shell needs (the machine role, the page's cache key) always answer.
@@ -195,7 +196,7 @@ for (const v of VIEWS) {
         });
         await page.reload();
         await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: v.name, exact: true })).toBeVisible();
-        await expect(page.getByText(/estimate_ratio/).first()).toBeVisible();
+        await expect(page.getByText(/Estimate ratio/).first()).toBeVisible();
         await expect(page.locator("main .skeleton")).toHaveCount(0);
         reads.hold();
         await take(open);

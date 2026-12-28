@@ -346,6 +346,9 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             };
             // Native only (#223): a judged draft writes its own event.
             let text = without_event(&text, "draft.judge");
+            // #414 intentional difference: the levels.fyi sign-in and its scans.
+            let text = without_event(&text, "jobs.levels");
+            let text = without_event(&text, "jobs.levels_sign_in");
             // Native only: the size check of the crucial docs, and two action names.
             let text = without(&text, r#""day.budget","#, r#""command_names""#);
             let text = without(&text, r#""crucial","#, r#""actions":["#);

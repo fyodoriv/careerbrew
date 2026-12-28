@@ -172,7 +172,7 @@ impl Machine {
         // Use fast gzip for the test binary. Keep the real archive and checksum.
         let mut tar = Command::new("tar");
         if cfg!(target_os = "linux") {
-            tar.args(["-I", "gzip -1", "-cf"]);
+            tar.args(["--use-compress-program=gzip -1", "-cf"]);
         } else {
             tar.arg("-czf");
         }

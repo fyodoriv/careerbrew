@@ -604,6 +604,8 @@ pub(super) fn unknown_text(every: &[(String, Canon)], name: &str) -> Option<Opti
     } else {
         names.join(", ")
     };
+    // The answer is one line: a tab or a line end in the name is one space.
+    let name = name.replace("\r\n", " ").replace(['\t', '\r', '\n'], " ");
     Some(Some(format!(
         "unknown project {name} (fix: `careerbrew work project add {name}`; have: {have})"
     )))

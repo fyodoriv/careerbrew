@@ -1369,12 +1369,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** an owner with a busy work feed (100+ suggestions, many asks, a long day log), **I want** each web view to start with the block I act on first and to show long lists one page at a time, **so that** the PM update, the next step, and the asks that need me stay above the fold on any day.
 - **Acceptance criteria**:
-  - Given any of the 18 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
+  - Given any of the 19 views, when it opens, then its blocks show top to bottom in the order docs/web.md lists ("Block order and paging"); on Today that is Copy update, the PM update draft, Next step, open asks, questions, suggestions, the plan, the day log, earlier days (tests: `web/e2e/order-paging.spec.ts` per view, `web/src/order.test.ts` for docs and code).
   - Given a list of live data longer than its page (suggestions, questions, open asks, results, the day log's lists, stale sources, notifications, standup rows, Work's tasks, projects, and evidence, Job hunt's suggestions, the jobs board, run pages), when it shows, then it shows one page, "Showing 1–10 of N", and Previous and Next, most important rows first (by priority where a row has one, then by time); a list that fits shows neither.
   - Given a page or a filter I chose, when I reload, then the view keeps it: the hash holds it after `?` (`#/today?suggestions=2&suggestions-filter=goal`), and a link to a view starts on page 1.
   - Given a hand-edited link with a page past the end or text that is not a bare token, when it opens, then the list shows its last page, and the app never writes typed text or a non-token value into the URL (error case).
   - Given a folded block (Notifications' Closed, Today's Housekeeping), when it is folded, then its header shows the count ("Closed (12)"); a notification link opens the fold and the page that hold it.
-- **Metric**: views whose first block and block order match docs/web.md, and long lists that show one page with "Showing" and keep their place across a reload (`us-73-page-order-and-paging.sh`). **Target**: 18 of 18 views; 0 lists that grow the page past one page of rows.
+- **Metric**: views whose first block and block order match docs/web.md, and long lists that show one page with "Showing" and keep their place across a reload (`us-73-page-order-and-paging.sh`). **Target**: 19 of 19 views; 0 lists that grow the page past one page of rows.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: Today, Notifications
 
@@ -1432,9 +1432,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the everyday jobs on a phone, when I do them, then opening Today from another view takes 2 taps, copying the PM update takes 1, and showing a flashcard's answer takes 1.
   - Given any app text that names a day (a heading, a why, a history row, a due date, a run page's title), when it shows, then it reads "Mon Oct 19" or "Monday, Oct 19" (another year's with its year), never an ISO date; a value that is not a day stays as it is, and code, typed values, and imported notes keep theirs.
   - Given manually created comfort-test contexts, when a test succeeds, its body fails, or opening a page fails, then its test-scoped fixture closes only its own contexts; the final browser-only probe finds zero residual contexts. This resource check does not establish the cause of an unrelated stalled page.
-- **Metric**: comfort budget problems over 18 pages and 4 modes (`comfort.spec.ts`). **Target**: 0 (baseline on 2026-10-22: 3 axe, 212 kinds of small text, 1,115 small phone targets).
+- **Metric**: comfort budget problems over 19 pages and 4 modes (`comfort.spec.ts`). **Target**: 0 (baseline on 2026-10-22: 3 axe, 212 kinds of small text, 1,115 small phone targets).
 - **Skill**: `skills/careerbrew-start-session`
-- **Web views**: none (it measures every view itself, 18 pages in 4 modes: `web/e2e/comfort.spec.ts`)
+- **Web views**: none (it measures every view itself, 19 pages in 4 modes: `web/e2e/comfort.spec.ts`)
 
 | Case | Test | Log event |
 |---|---|---|

@@ -422,9 +422,11 @@ fn never_reads(args: &[&str], row: usize) -> bool {
     }
 }
 
-// Previously handed over and therefore absent from the recorded cases.
-fn serves_setting(args: &[&str], row: usize) -> bool {
-    matches!(row, 3..=5) || row == 6 && args[1] == "question"
+/// Previously handed over and therefore absent from the recorded cases.
+/// Row 6 is a #3082 intentional difference: a zone that is not the machine's
+/// is now served beside a ladder too.
+fn serves_setting(row: usize) -> bool {
+    matches!(row, 3..=6)
 }
 
 fn check_setting(h: &Home, args: &[&str], row: usize) {
@@ -517,7 +519,7 @@ fn assert_served_list() {
                 note_pair(
                     &mut h,
                     args,
-                    never_reads(args, n) || serves_setting(args, n),
+                    never_reads(args, n) || serves_setting(n),
                     &label,
                     &mut wrong,
                 );
@@ -588,7 +590,7 @@ fn unsupported_homes_are_left_alone() {
                         assert_sealed_texts(&h, args, &format!("row-{n}-{c}"));
                     }
                 }
-            } else if serves_setting(args, n) {
+            } else if serves_setting(n) {
                 common::native_checkout(&mut h);
                 check_setting(&h, args, n);
             } else if damaged_pm_input(args, changes).is_none() {

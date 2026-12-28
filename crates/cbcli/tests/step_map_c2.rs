@@ -116,6 +116,13 @@ fn saved(flow: &Flow, home: &Home, seen: &mut map_ids::Ids) -> BTreeMap<String, 
         let name = path.strip_prefix(live).unwrap().to_str().unwrap();
         let raw = fs::read(&path).unwrap();
         let text = String::from_utf8_lossy(&raw).into_owned();
+        // Intentional difference (#1): the saved work day says its schema
+        // version and when it was written.
+        let text = if name.starts_with("data/day/work-2") {
+            common::before_schema(&text)
+        } else {
+            text
+        };
         let unchanged = |(file, made): &(String, String)| named(file) == name && *made == text;
         let reordered = flow.name == "172-sync" && name == "data/work/projects.yaml";
         if reordered || flow.files.iter().any(unchanged) {
@@ -313,6 +320,79 @@ fn assert_plugin_summary(home: &Home) {
     }
 }
 
+/// Intentional difference (#3072): two asks that share a ticket or a link are
+/// one question only when they say the same words. Python answered the second
+/// ask of these two flows with the first question. Rust saves its own question
+/// (`<id1>`, so each later id moves by one), and the first one stays open.
+fn with_second_question(mut want: Value, name: &str) -> Value {
+    let (first, second, text, list) = match name {
+        "526-sessions" => ("left", "right", "Begin work on EXAMPLE-17?", 7),
+        "526-carried" => ("first", "second", "Publish the reply?", 11),
+        _ => return want,
+    };
+    let mut shifted = want.to_string();
+    for id in (1..=6).rev() {
+        shifted = shifted.replace(&format!("<id{id}>"), &format!("<id{}>", id + 1));
+    }
+    want = serde_json::from_str(&shifted).unwrap();
+    let as_second = |text: &str| {
+        text.replace("<id0>", "<id1>")
+            .replace(&format!("session:{first}"), &format!("session:{second}"))
+    };
+
+    // The saved questions: the second one took the answer.
+    let file = "data/day/work-2026-10-20.json";
+    let mut saved: Value = serde_json::from_str(want["files"][file].as_str().unwrap()).unwrap();
+    let closed = saved["questions"][0].clone();
+    let at = closed["closedAt"].as_str().unwrap();
+    let day = &at[..10];
+    let mut asked: Value = serde_json::from_str(&as_second(&closed.to_string())).unwrap();
+    asked["text"] = json!(text);
+    asked["createdAt"] = json!(at);
+    saved["questions"][0]["closed"] = json!("");
+    saved["questions"][0]["closedAt"] = json!("");
+    if saved["day"] == day {
+        saved["questions"].as_array_mut().unwrap().push(asked);
+    } else {
+        let other = json!({"day": day, "handled": {}, "questions": [asked], "rows": []});
+        want["files"][format!("data/day/work-{day}.json")] =
+            json!(serde_json::to_string_pretty(&other).unwrap());
+    }
+    want["files"][file] = json!(serde_json::to_string_pretty(&saved).unwrap());
+
+    // The second ask and the answers after it name the second question.
+    for said in want["said"].as_array_mut().unwrap().iter_mut().skip(6) {
+        let out = said["out"].as_str().unwrap();
+        if !out.starts_with('{') {
+            said["out"] = json!(as_second(out));
+        }
+    }
+    // The list has a row for each. The second one is a day old in `526-carried`.
+    let out = want["said"][list]["out"].as_str().unwrap();
+    let row = &out[out.find("[{").unwrap() + 1..=out.find('}').unwrap()];
+    let answered = format!(r#""closed": "answered", "closedAt": "{at}""#);
+    let open = row.replace(&answered, r#""closed": "", "closedAt": """#);
+    let added = as_second(row)
+        .replace("2026-10-20", day)
+        .replace(r#""age": "2 d""#, r#""age": "24 h""#);
+    want["said"][list]["out"] = json!(out.replacen(row, &format!("{open}, {added}"), 1));
+
+    // One more question is saved, just before the event of the second ask.
+    let events = want["events"].as_array_mut().unwrap();
+    let nth = |start: &str, n: usize| {
+        let rows = events.iter().enumerate();
+        rows.filter(|(_, row)| row.as_str().unwrap().starts_with(start))
+            .nth(n)
+            .unwrap()
+            .0
+    };
+    let save = nth(r#"action": "add";event": "workday.question""#, 0);
+    let ask = nth(r#"action": "ask";event": "work.session""#, 1);
+    let save = events[save].clone();
+    events.insert(ask, save);
+    want
+}
+
 /// Compares the whole flow with Python.
 fn same(flow: Flow) {
     let inputs = json!([flow.files, flow.script, NOW]);
@@ -320,12 +400,9 @@ fn same(flow: Flow) {
     let want = oracle::answer(&key, inputs, || {
         play(&flow, &Side::Python, map_ids::Ids::default())
     });
-    assert_eq!(
-        play(&flow, &Side::Native, map_ids::Ids::recorded(&want)),
-        want,
-        "{}",
-        flow.name
-    );
+    let ids = map_ids::Ids::recorded(&want);
+    let want = with_second_question(want, &flow.name);
+    assert_eq!(play(&flow, &Side::Native, ids), want, "{}", flow.name);
 }
 
 fn run(name: &str, files: &[(&str, &str)], script: &str) {

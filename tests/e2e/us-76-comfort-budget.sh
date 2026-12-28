@@ -9,7 +9,7 @@ cd "$ROOT/web"
 # 1. Friendly days read an ISO day as that calendar day; anything else stays as it is (error case).
 out="$(npx vitest run src/dates.test.ts 2>&1)" || { echo "$out"; fail "friendly day labels"; }
 expect "$out" "2 passed" "friendly day labels"
-# 2. The browser, on its own seeded data root: 18 pages x 4 modes meet the budget; Menu opens and closes; tap budget.
+# 2. The browser, on its own seeded data root: every page x 4 modes meet the budget; Menu opens and closes; tap budget.
 #    Three app.spec tests run first, as in the gate: they grade a card, set goals, and approve the promotion goal,
 #    the crowded state where text spilled out of the Week columns and a number broke in Review before.
 #    (Only those three: the whole app.spec beside the gate's other stories timed out a Teach me wait.)

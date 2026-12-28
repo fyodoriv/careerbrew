@@ -204,27 +204,26 @@ fn draft_commands_refuse_what_they_cannot_match() {
         cases.push(route(&home, "ask-link.txt", directory, &["--json"]));
         cases.push(judge(&home, "draft-ok.txt", "C100", directory, &[]));
     }
-    // The case of `ask-cr.txt` is served natively now. Its number stays used, so the
-    // next case keeps its recorded answer.
-    oracle::retired(&oracle::next_case());
-    // A path `expanduser` would change.
-    let mut tilde = route(&home, "ask-link.txt", "directory.json", &[]);
-    tilde[3] = "~/synthetic-ask.txt".to_owned();
-    cases.push(tilde);
-    for args in &cases {
+    let refuse = |args: &[String]| {
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
         let direct = observe(&home, &argv, &Side::Native);
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         same(&home, args, false, "draft.route");
+    };
+    for args in &cases {
+        refuse(args);
     }
+    // Windows line ends are read as line ends, as Python reads them.
+    let cr = route(&home, "ask-cr.txt", "directory.json", &[]);
+    same(&home, &cr, true, "draft.route");
+    // A path `expanduser` would change.
+    let mut tilde = route(&home, "ask-link.txt", "directory.json", &[]);
+    tilde[3] = "~/synthetic-ask.txt".to_owned();
+    refuse(&tilde);
     // A missing required flag: argparse's usage error, worded natively.
     let ask = path(&home, "ask-link.txt");
     let missing = observe(&home, &["draft", "route", "--ask", &ask], &Side::Native);
     assert_eq!(missing.code, Some(2));
-    // Windows line ends are read as line ends, as Python reads them.
-    let cr = route(&home, "ask-cr.txt", "directory.json", &[]);
-    let argv: Vec<&str> = cr.iter().map(String::as_str).collect();
-    assert_eq!(observe(&home, &argv, &Side::Native).code, Some(0));
 }
 
 // ---------- "privacy.scan" --file ----------
