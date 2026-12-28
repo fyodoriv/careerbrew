@@ -1182,6 +1182,15 @@ fn review_answers_what_went_to_python() {
         ),
     ];
     for (setup, args, label) in cases {
+        if label == "review --html with outcome data" {
+            // Intentional difference (#3188): one first answer is no
+            // retention data. Take the number of the recorded case.
+            oracle::next_case();
+            let got = observe(&prepare_setup(&setup), args, &Side::Native);
+            assert_eq!(got.code, Some(0), "{got:?}");
+            assert!(got.stdout.contains("no-data  retention"), "{got:?}");
+            continue;
+        }
         assert_same(&prepare_setup(&setup), args, true, label);
     }
     assert_same(

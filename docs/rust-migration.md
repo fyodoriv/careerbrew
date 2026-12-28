@@ -17788,3 +17788,5 @@ The web app's refused write and the meeting prep page name existing commands too
 `data edit` makes a missing file for four names that texts send a person to: `jobs/preferences-2027.yaml`, `jobs/target.yaml`, `jobs/market.yaml` and `work/feed-rules.yaml`.
 The editor opens a commented example, and an untouched example makes no file.
 It edits `prep/stories.yaml` and `work/feed-rules.yaml` under the lock of the command that writes them.
+`review` counts `retention` only over answers to a question asked before; Python also counts first answers.
+A metric whose goal names no command suggests the command that moves it, never `careerbrew review` itself.

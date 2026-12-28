@@ -1537,6 +1537,20 @@ fn review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
+/// The command that moves a metric when its goal names none. Never
+/// `careerbrew review`: that is the command that just ran (#3188).
+fn next_step(metric: &str) -> &'static str {
+    match metric {
+        "readiness" | "retention" | "practice_pass_rate" => "careerbrew drill next",
+        "estimate_ratio" | "plan_done_rate" | "suggestion_follow_rate" => {
+            "careerbrew open --view week"
+        }
+        "gap_closure" => "careerbrew work gaps",
+        "watcher_cpu_ms" => "careerbrew config",
+        _ => "careerbrew goals",
+    }
+}
+
 fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use super::run_page::{Count, Item, Run};
     use careerbrew_reports::review::{get, Clock, Reader};
@@ -1584,7 +1598,7 @@ fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let action = goal_text(&row.goal, "pivot_action", "")?;
         let command = Some(super::rust28b2_collect::command_in(&action))
             .filter(|found| !found.is_empty())
-            .unwrap_or_else(|| "careerbrew review".to_owned());
+            .unwrap_or_else(|| next_step(&row.metric).to_owned());
         let shown = if row.status == "PIVOT" {
             action.as_str()
         } else {
