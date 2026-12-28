@@ -1417,7 +1417,19 @@ pub fn add_lines(
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
     let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(FeedError::value)?;
-    match add_lines_inner(root, input, plugin, source, components, &terms) {
+    add_lines_with_terms(root, input, plugin, source, components, &terms)
+}
+
+/// Reuse the terms that the CLI read before validating the input lines.
+pub fn add_lines_with_terms(
+    root: &Path,
+    input: &str,
+    plugin: &str,
+    source: &str,
+    components: &dyn ComponentProvider,
+    terms: &[String],
+) -> Result<Value> {
+    match add_lines_inner(root, input, plugin, source, components, terms) {
         Err(error) => {
             note_failure(root, source)?;
             Err(error)

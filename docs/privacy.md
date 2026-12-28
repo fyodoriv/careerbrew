@@ -209,6 +209,7 @@ For command output only, hide terms before selecting lines or keeping both ends.
 When saving a transcript title, keep the original first line for matching.
 Hide a term only if the character limit would split it.
 Read the terms once per file or live cycle and reuse them for all events.
+Feed cuts cover all overlapping matches, including terms of equal length.
 Report a term read failure as an error. Never store the error as a note.
 Keep original identifiers, links, labels and matching inputs.
 For example, the day log matches tickets against the raw title prefix and displays the protected title.
