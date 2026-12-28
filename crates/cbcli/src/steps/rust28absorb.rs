@@ -768,7 +768,12 @@ pub(super) fn normalize_for_add(every: &mut [(String, Canon)], keep_unread: bool
 
 /// `add_source`'s change to one record: the new source last, and the same
 /// kind and ref dropped from its proposals.
-fn append_source(every: &mut [(String, Canon)], name: &str, kind: &str, norm: &str) -> Option<()> {
+pub(super) fn append_source(
+    every: &mut [(String, Canon)],
+    name: &str,
+    kind: &str,
+    norm: &str,
+) -> Option<()> {
     let record = record_mut(every, name)?;
     let proposed = match get(record, "proposed") {
         None => Vec::new(),

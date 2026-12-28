@@ -1083,10 +1083,16 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     said(format!("{name}: {kind} update noted at {stamp} (latest change in the Work view and `work project list --json`)\n"), 0)
 }
 
+#[path = "rust24_crucial.rs"]
+pub(super) mod crucial;
+
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
 
 fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
+    if args.text("crucial").is_some() || args.text("changed_at").is_some() {
+        return crucial::mark(args, ctx, name);
+    }
     if let Some(reference) = args.text("remove") {
         if args.text("ref").is_some() {
             return project_error(ctx, "give only the saved ref after --remove");

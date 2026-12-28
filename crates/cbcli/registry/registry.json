@@ -3321,6 +3321,29 @@
      "many": false,
      "help": "remove the exact saved ref and print its undo command",
      "default": null
+    },
+    {
+     "name": "crucial",
+     "flag": "--crucial",
+     "kind": "choice",
+     "choices": [
+      "on",
+      "off"
+     ],
+     "required": false,
+     "many": false,
+     "help": "doc only: each watch pass checks a crucial document for a change",
+     "default": null
+    },
+    {
+     "name": "changed_at",
+     "flag": "--changed-at",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "ISO change time of a crucial remote document, from the agent or a connector",
+     "default": null
     }
    ],
    "ui": true,

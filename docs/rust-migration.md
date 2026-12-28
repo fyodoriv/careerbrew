@@ -17018,3 +17018,10 @@ These answers differ on purpose:
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+
+**Crucial documents (issue #33).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `work project source` takes `--crucial on|off` and `--changed-at`.
+- A watch pass reports a changed or unread crucial document under `documents`.
+- The recorded registry, catalog, help pages and `/api/actions` rows lack the two options.

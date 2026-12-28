@@ -456,7 +456,7 @@ pub(super) fn tokens(kind: &str, reference: &str) -> Option<Vec<String>> {
 /// `projects._source_ref(kind, ref)`: Some(Ok(ref to save)), Some(Err(()))
 /// where it raises `ProjectError` (a link saved under another kind), None
 /// where this port cannot judge.
-pub(super) fn source_ref(kind: &str, reference: &str) -> Option<Result<String, ()>> {
+pub(in crate::steps) fn source_ref(kind: &str, reference: &str) -> Option<Result<String, ()>> {
     // `ref.strip()` comes first.
     let reference = careerbrew_policy::text::strip(reference);
     if kind == "memory" {
