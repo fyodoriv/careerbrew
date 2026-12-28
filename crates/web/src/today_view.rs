@@ -18,6 +18,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
 use serde_json::Value;
+use std::path::Path;
 
 /// The result kinds that count as shipped work.
 const SHIPPED: [&str; 4] = ["commit", "pr", "jira", "github"];

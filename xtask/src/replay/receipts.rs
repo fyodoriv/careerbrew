@@ -141,12 +141,12 @@ mod tests {
         let kept = |log: &[&String]| {
             without_receipt_writes(FOLDERS, log.iter().map(|line| (*line).clone()).collect())
         };
-        assert_eq!(kept(&[&draft, &receipt]), [draft.clone()]);
+        assert_eq!(kept(&[&draft, &receipt]), std::slice::from_ref(&draft));
         assert_eq!(
             kept(&[&draft, &receipt, &receipt]),
             [&draft, &receipt].map(Clone::clone)
         );
-        assert_eq!(kept(&[&receipt]), [receipt.clone()]);
+        assert_eq!(kept(&[&receipt]), std::slice::from_ref(&receipt));
         let elsewhere = receipt.replace("/w/", "/x/");
         assert_eq!(
             kept(&[&draft, &elsewhere]),
