@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../career_ops_contracts.rs"]
 mod career_ops_contracts;
 #[path = "../checkup_refresh.rs"]

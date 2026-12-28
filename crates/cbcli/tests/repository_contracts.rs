@@ -232,7 +232,7 @@ fn cli_suites_have_explicit_targets() {
     std::fs::write(tests.join("listed.rs"), "").unwrap();
     std::fs::write(
         tests.join("groups/demo.rs"),
-        "#[path = \"../listed.rs\"]\nmod listed;\n",
+        "#![allow(clippy::duplicate_mod)]\n\n#[path = \"../listed.rs\"]\npub mod listed;\n",
     )
     .unwrap();
     let routes = || {

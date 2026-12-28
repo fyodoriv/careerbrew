@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../map_signal_rules.rs"]
 mod map_signal_rules;
 #[path = "../map_vault_writers.rs"]

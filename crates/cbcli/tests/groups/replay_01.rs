@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../ai_track.rs"]
 mod ai_track;
 #[path = "../bare_promise_due.rs"]

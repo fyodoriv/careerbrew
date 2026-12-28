@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_map_c6_recheck.rs"]
 mod step_map_c6_recheck;
 #[path = "../step_map_c6_serve.rs"]

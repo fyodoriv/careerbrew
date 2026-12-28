@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../map_quiet_asks.rs"]
 mod map_quiet_asks;
 #[path = "../model_guard.rs"]

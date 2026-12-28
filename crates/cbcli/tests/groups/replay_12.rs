@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_unported_answers.rs"]
 mod step_unported_answers;
 #[path = "../step_watch_after_note.rs"]

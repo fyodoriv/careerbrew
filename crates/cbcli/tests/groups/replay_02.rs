@@ -1,5 +1,7 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_byte_order_mark.rs"]
-mod step_byte_order_mark;
+pub mod step_byte_order_mark;
 #[path = "../step_calendar_blocks.rs"]
 mod step_calendar_blocks;
 #[path = "../step_calendar_notes.rs"]

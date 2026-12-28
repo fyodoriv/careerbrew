@@ -597,6 +597,8 @@ mod example;
 
 Use a `replay_*` group for replay-only suites and a `cli_1_*` or `cli_2_*` group for other suites.
 Keep helpers relative to the suite with `super::`.
+Group entry points allow `clippy::duplicate_mod` because each suite needs its own recorder state and its own copies of the helper tests.
+Use `pub mod` for a suite that exports public seed helpers so those exports remain visible.
 Suites that relaunch themselves by exact test name, use a binary-specific timeout or have an external caller can keep a standalone `[[test]]` entry under the appropriate hosted part heading in `crates/cbcli/Cargo.toml`.
 The broken-input and settings jobs continue to select their individual targets.
 `scripts/native-suites.sh routes` lists file names, Cargo targets and parts.

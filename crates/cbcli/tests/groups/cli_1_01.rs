@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../board.rs"]
 mod board;
 #[path = "../checkup_history.rs"]

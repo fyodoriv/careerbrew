@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_inbox_rules.rs"]
 mod step_inbox_rules;
 #[path = "../step_income_per_hour.rs"]
@@ -5,7 +7,7 @@ mod step_income_per_hour;
 #[path = "../step_indie_alias.rs"]
 mod step_indie_alias;
 #[path = "../step_inputs.rs"]
-mod step_inputs;
+pub mod step_inputs;
 #[path = "../step_inputs_2915.rs"]
 mod step_inputs_2915;
 #[path = "../step_issue_180.rs"]
@@ -23,7 +25,7 @@ mod step_map_2088_unowned;
 #[path = "../step_map_2088_unowned_b.rs"]
 mod step_map_2088_unowned_b;
 #[path = "../step_map_260.rs"]
-mod step_map_260;
+pub mod step_map_260;
 #[path = "../step_map_a6.rs"]
 mod step_map_a6;
 #[path = "../step_map_b.rs"]

@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_sealed_settings.rs"]
 mod step_sealed_settings;
 #[path = "../step_sealed_update.rs"]
@@ -5,7 +7,7 @@ mod step_sealed_update;
 #[path = "../step_sealed_work.rs"]
 mod step_sealed_work;
 #[path = "../step_seeded_state.rs"]
-mod step_seeded_state;
+pub mod step_seeded_state;
 #[path = "../step_settings_census.rs"]
 mod step_settings_census;
 #[path = "../step_settings_edits.rs"]

@@ -1,7 +1,5 @@
 //! Capture only synthetic setup state for commands the native CLI still refuses.
 //! Never record a home key. Re-seal each text file with the new home's key.
-// Each suite uses a different subset of the recorder helpers.
-#![allow(dead_code)]
 use super::common::{self, Home, Setup};
 use super::oracle::{answer, next_case, recording};
 use careerbrew_vault::store::Store;

@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_map_c.rs"]
 mod step_map_c;
 #[path = "../step_map_c2.rs"]
@@ -13,15 +15,15 @@ mod step_map_d_standup;
 #[path = "../step_map_d_worker2.rs"]
 mod step_map_d_worker2;
 #[path = "../step_map_day_log.rs"]
-mod step_map_day_log;
+pub mod step_map_day_log;
 #[path = "../step_map_day_watch.rs"]
-mod step_map_day_watch;
+pub mod step_map_day_watch;
 #[path = "../step_map_feed.rs"]
 mod step_map_feed;
 #[path = "../step_map_promise.rs"]
 mod step_map_promise;
 #[path = "../step_map_steps.rs"]
-mod step_map_steps;
+pub mod step_map_steps;
 #[path = "../step_map_update.rs"]
 mod step_map_update;
 #[path = "../step_map_vault.rs"]

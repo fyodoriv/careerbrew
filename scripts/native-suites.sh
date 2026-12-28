@@ -45,10 +45,12 @@ routes() {
                 if ($2 != "tests/groups/" name ".rs") exit 1
                 file = "crates/cbcli/" $2
                 while ((getline line < file) > 0) {
-                    if (!line) continue
+                    if (!line || line == "#![allow(clippy::duplicate_mod)]") continue
                     if (line !~ /^#\[path = "/) exit 1
                     split(line, path, /"/)
-                    if ((getline line < file) <= 0 || line !~ /^mod [[:alnum:]_]+;$/) exit 1
+                    if ((getline line < file) <= 0) exit 1
+                    sub(/^pub /, "", line)
+                    if (line !~ /^mod [[:alnum:]_]+;$/) exit 1
                     suite = substr(line, 5, length(line)-5)
                     if (path[2] != "../" suite ".rs") exit 1
                     # libtest matches a substring. No other module in this

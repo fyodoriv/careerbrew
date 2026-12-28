@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../port_slow_start.rs"]
 mod port_slow_start;
 #[path = "../port_standup_notes.rs"]

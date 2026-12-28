@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_eval_commands.rs"]
 mod step_eval_commands;
 #[path = "../step_exercise_content.rs"]

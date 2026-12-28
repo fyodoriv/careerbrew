@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../lesson_names.rs"]
 mod lesson_names;
 #[path = "../map_2531_run_pages.rs"]

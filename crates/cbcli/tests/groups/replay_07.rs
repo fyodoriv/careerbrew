@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_replan.rs"]
 mod step_replan;
 #[path = "../step_rust02.rs"]
@@ -5,7 +7,7 @@ mod step_rust02;
 #[path = "../step_rust04.rs"]
 mod step_rust04;
 #[path = "../step_rust05.rs"]
-mod step_rust05;
+pub mod step_rust05;
 #[path = "../step_rust07.rs"]
 mod step_rust07;
 #[path = "../step_rust08.rs"]
@@ -19,13 +21,13 @@ mod step_rust12;
 #[path = "../step_rust1249.rs"]
 mod step_rust1249;
 #[path = "../step_rust13.rs"]
-mod step_rust13;
+pub mod step_rust13;
 #[path = "../step_rust14.rs"]
 mod step_rust14;
 #[path = "../step_rust15.rs"]
 mod step_rust15;
 #[path = "../step_rust17.rs"]
-mod step_rust17;
+pub mod step_rust17;
 #[path = "../step_rust18.rs"]
 mod step_rust18;
 #[path = "../step_rust19.rs"]

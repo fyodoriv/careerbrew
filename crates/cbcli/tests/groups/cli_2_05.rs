@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../settings_scalars.rs"]
 mod settings_scalars;
 #[path = "../settings_writers.rs"]

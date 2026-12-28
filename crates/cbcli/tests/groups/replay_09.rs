@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_rust28c_focus.rs"]
 mod step_rust28c_focus;
 #[path = "../step_rust28c_gates.rs"]
@@ -17,7 +19,7 @@ mod step_rust28e3;
 #[path = "../step_rust28e_salt.rs"]
 mod step_rust28e_salt;
 #[path = "../step_rust28ework.rs"]
-mod step_rust28ework;
+pub mod step_rust28ework;
 #[path = "../step_rust28f.rs"]
 mod step_rust28f;
 #[path = "../step_rust28g.rs"]

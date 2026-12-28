@@ -1,3 +1,5 @@
+#![allow(clippy::duplicate_mod)]
+
 #[path = "../step_rust29b.rs"]
 mod step_rust29b;
 #[path = "../step_rust29f.rs"]
@@ -9,7 +11,7 @@ mod step_rust29g_live;
 #[path = "../step_rust29h.rs"]
 mod step_rust29h;
 #[path = "../step_rust29o.rs"]
-mod step_rust29o;
+pub mod step_rust29o;
 #[path = "../step_rust30.rs"]
 mod step_rust30;
 #[path = "../step_saved_files.rs"]
