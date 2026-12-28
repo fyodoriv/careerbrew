@@ -2604,7 +2604,8 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         let path = root.join("work/projects.yaml");
         let projects = read_projects(&store, &path, true)?;
         let mut pending = Vec::new();
-        for (id, row, source) in pairs {
+        let mut details = Vec::new();
+        for &(id, row, source) in &pairs {
             let name = promises::name_for(id);
             if pget(&projects, &name).ok()?.is_some() {
                 continue;
@@ -2617,7 +2618,15 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
                 pending.push((name, row, found));
             }
         }
-        if !pending.is_empty() {
+        for (_, row, source) in pairs {
+            if let Some(prior) = promises::clarification(&rows, row, source, |id| {
+                pget(&projects, id).ok().flatten().is_some()
+                    || pending.iter().any(|(name, _, _)| name == id)
+            }) {
+                details.push((prior, source));
+            }
+        }
+        if !pending.is_empty() || !details.is_empty() {
             pin_local_clock(root)?;
             let settings =
                 careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
@@ -2641,7 +2650,22 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
                 projects.push((ckey(&name), record));
                 made += 1;
             }
-            if made > 0 {
+            let mut changed = false;
+            for (prior, detail) in details {
+                let Some((_, record)) = projects.iter_mut().find(|(key, _)| *key == ckey(&prior))
+                else {
+                    continue;
+                };
+                let project = careerbrew_setup::value::from_canon(record);
+                if let Some(title) = promises::clarified_title(&project, detail, &terms) {
+                    let Canon::Map(fields) = record else {
+                        return None;
+                    };
+                    pset(fields, "title", ckey(&title));
+                    changed = true;
+                }
+            }
+            if made > 0 || changed {
                 let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
                     ckey("projects"),
                     Canon::Map(projects),

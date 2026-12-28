@@ -1566,6 +1566,9 @@ fn say_handoff(handoff: &J, say: &mut impl FnMut(&str)) {
         _ => &[],
     };
     if from.is_empty() {
+        for item in items {
+            say(&format!("    [{}] {}", text(item, "id"), text(item, "why")));
+        }
         return;
     }
     let count = |st: &str| items.iter().filter(|i| text(i, "state") == st).count();
@@ -2112,7 +2115,30 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             (false, why) => ("failed", why),
         }
     };
-    let handoff = morning(root, &handoff)?;
+    let mut handoff = morning(root, &handoff)?;
+    let J::M(fields) = &mut handoff else {
+        return None;
+    };
+    let (_, J::L(items)) = fields.iter_mut().find(|(key, _)| *key == "items")? else {
+        return None;
+    };
+    for chat in careerbrew_projects::promises::due_chat(root, day).ok()? {
+        let (name, due) = (chat.name, chat.date);
+        if !items
+            .iter()
+            .any(|item| matches!(jf(item, "id"), Some(J::S(id)) if id == &name))
+        {
+            items.push(J::M(vec![
+                ("id", s(name)),
+                ("section", s("promises")),
+                ("state", s("agent")),
+                (
+                    "why",
+                    s(format!("Recheck chat promise due {due} before PM work.")),
+                ),
+            ]));
+        }
+    }
     let refresh_rows: Vec<J> = refresh
         .iter()
         .map(|(r, why, dup)| {

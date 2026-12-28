@@ -1854,3 +1854,70 @@ fn local_plugin_with_team_settings_matches_python_day_plans() {
         );
     }
 }
+
+/// US-99 intentionally differs from Python. A chat thread gets the first slot.
+#[test]
+fn us_99_promises_thread_drives_a_session_before_pm() {
+    strict(NOW);
+    let h = start_home(
+        "chat-before-pm",
+        &[
+            PLAIN,
+            ("settings.yaml", "timezone: Etc/UTC\nwork_session_cap: 1\n"),
+            (
+                "day/pm-sent-2026-11-19.md",
+                "Tomorrow\n- Review the synthetic milestone\n",
+            ),
+            (
+                "work/feed/events.jsonl",
+                r#"{"actor":"me","at":"2026-11-19T10:02:00Z","id":"slack:t:c","kind":"reply","source":"slack","thread":"one"}
+{"actor":"me","at":"2026-11-19T10:01:30Z","id":"slack:t:e","kind":"reply","source":"slack","thread":"one"}
+{"actor":"other","at":"2026-11-19T10:01:00Z","id":"slack:t:b","kind":"reply","source":"slack","thread":"one"}
+{"actor":"me","at":"2026-11-19T10:00:00Z","id":"slack:t:a","kind":"message","source":"slack","thread":"one"}
+{"actor":"me","at":"2026-11-19T10:03:00Z","id":"slack:t:d","kind":"reply","source":"slack","thread":"two"}
+"#,
+            ),
+            (
+                "work/feed/originals.jsonl",
+                r#"{"id":"slack:t:a","text":"I plan to do phase 1 this week"}
+{"id":"slack:t:b","text":"We will send it today"}
+{"id":"slack:t:c","text":"step A + B"}
+{"id":"slack:t:e","text":"Thanks"}
+{"id":"slack:t:d","text":"I'll do phase 2 next week"}
+"#,
+            ),
+        ],
+        "current",
+        "0",
+        false,
+    );
+    restore(&h);
+    let run = |args: &[&str]| {
+        let out = observe_current(&h, args, &Side::Native);
+        assert_eq!(out.code, Some(0), "{args:?} {}", out.stdout);
+        out.stdout
+    };
+    let scan = ["work", "promise", "scan"];
+    assert!(run(&scan).contains("2 new"));
+    assert!(run(&scan).contains("0 new"));
+    let saved = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+    assert_eq!(saved.matches("step A + B").count(), 1);
+    let name = careerbrew_projects::promises::name_for("slack:t:a");
+    let start: serde_json::Value = serde_json::from_str(&run(&["day", "start", "--json"])).unwrap();
+    assert!(start["handoff"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["id"] == name));
+    let plan = run(&["day", "run", "--json"]);
+    assert!(plan.find("\"chat_promises\"").unwrap() < plan.find("\"pm_promises\"").unwrap());
+    let view: serde_json::Value = serde_json::from_str(&plan).unwrap();
+    assert_eq!(view["pm_promises"]["items"].as_array().unwrap().len(), 1);
+    let items = view["chat_promises"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["session_project"], name);
+    assert!(!plan.contains("step A + B"));
+    run(&["work", "session", "open", &name, "--id", "sample-chat"]);
+    let next: serde_json::Value = serde_json::from_str(&run(&["day", "run", "--json"])).unwrap();
+    assert_eq!(next["chat_promises"]["items"][0]["covered"], true);
+}

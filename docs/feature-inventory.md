@@ -139,7 +139,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
-Native promise scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
+Native promise scan recognizes owner plans, team commitments and short replies. A scope clarification in the same thread updates the open promise. The day plan puts overdue and current-week chat promises before PM promises. The scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
 
 - **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
 - **Stories** — `US-99`

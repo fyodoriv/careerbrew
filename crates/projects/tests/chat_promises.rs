@@ -79,10 +79,39 @@ fn owner_chat_precision_and_recall() {
     };
     let scores = (count(&YES), count(&NO));
     eprintln!("US-99 hits and false hits out of 30 each: {scores:?}");
-    assert!(scores.0 >= 27 && scores.1 <= 2, "{scores:?}");
+    assert_eq!(scores, (30, 0));
     assert_eq!(promises::detect(YES[8], said).unwrap()["due"], "2026-11-09");
     assert_eq!(
         promises::detect(YES[17], said).unwrap()["due"],
         "2026-11-06"
     );
+}
+
+#[test]
+fn detail_requires_the_same_owner_thread_and_hides_terms_before_cutting() {
+    use serde_json::json;
+    let first = json!({"actor":"me", "kind":"message","id":"slack:t:a","source":"slack",
+        "at":"2026-11-04T08:00:00Z","thread":"t"});
+    let mut reply = json!({"actor":"me","kind":"reply","id":"slack:t:b","source":"slack",
+        "at":"2026-11-04T09:00:00Z","thread":"t"});
+    let rows = [first];
+    let prior = |row| promises::clarification(&rows, row, "step A + B", |_| true);
+    assert_eq!(prior(&reply), Some(promises::name_for("slack:t:a")));
+    reply["thread"] = json!("unrelated");
+    assert_eq!(prior(&reply), None);
+    reply["thread"] = json!("t");
+    reply["actor"] = json!("other");
+    assert_eq!(prior(&reply), None);
+    let mut project = json!({"kind":"promise","title":"Draft the patch","promise":{}});
+    let terms = ["synthetic marker".to_string()];
+    let detail = format!("step {} synthetic marker", "a".repeat(89));
+    let title = promises::clarified_title(&project, &detail, &terms).unwrap();
+    assert!(!title.contains("synt"));
+    project["archived_at"] = json!("2026-11-04");
+    assert_eq!(promises::clarified_title(&project, "step B", &terms), None);
+    let said = NaiveDate::from_ymd_opt(2026, 11, 4).unwrap();
+    let hidden =
+        promises::detect_hidden("I plan to review synthetic marker tomorrow", said, &terms)
+            .unwrap();
+    assert!(!hidden["what"].as_str().unwrap().contains("synthetic"));
 }

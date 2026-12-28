@@ -16491,3 +16491,7 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: At least 27 hits, at most 2 false hits and 1 due chat project ahead of PM work.
 - **Pivot**: Below 27 hits, above 2 false hits or 0 due chat projects, inspect missed cases and narrow or extend the rules.
 - **Anchor**: [US-99 thread example](https://github.com/fyodoriv/careerbrew/issues/38).
+
+Rust intentionally differs from the recorded Python answers. It recognizes owner plans, dated wishes, team commitments and short acknowledgments. It skips quoted and conditional examples. An explicit scope reply such as “step A + B” can extend the previous owner promise in the same thread. Redaction precedes truncation.
+
+The US-99 Rust CLI story checks the morning handoff and the optional `chat_promises` block. Overdue and current-week commitments come before PM items. Next week starts on Monday. Each live session counts once.
