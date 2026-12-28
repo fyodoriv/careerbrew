@@ -97,3 +97,23 @@ fn a_notion_import_keeps_a_work_note_saved_meanwhile() {
         text(&evidence)
     );
 }
+
+#[test]
+fn a_notion_import_keeps_an_employer_saved_meanwhile() {
+    let mut files = BUNDLE.to_vec();
+    files.push(("profile.yaml", "employer: Oldcorp\n"));
+    let h = home(&files);
+    let profile = h.data.join("profile.yaml");
+    let lock = h.data.join(".profile-set.lock");
+    let held = (acquire_exact(&lock).unwrap(), lock);
+    let out = behind(&h, held, &["import", "notion"], || {
+        fs::write(&profile, "employer: Newcorp\n").unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&profile);
+    assert!(
+        saved.contains("Newcorp") && !saved.contains("Oldcorp"),
+        "{saved}"
+    );
+    assert!(saved.contains("rust: 3"), "{saved}");
+}

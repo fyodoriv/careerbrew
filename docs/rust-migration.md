@@ -17579,3 +17579,4 @@ The setting `proofs_fetch_tickets` is new and off by default. `config list` name
 A command that asked questions or worked for a while saved the file it had read before. Each of these commands now does the slow part first, takes the lock the other writers of the file use, reads the file again, changes its own part and saves.
 
 - `import notion` keeps a work note saved while it ran. It leaves `work/.evidence.jsonl.lock`, which the Python record lacks.
+- `import notion` adds its skills to the profile as it is now, so a changed employer stays. It leaves `.profile-set.lock`, which the Python record lacks.

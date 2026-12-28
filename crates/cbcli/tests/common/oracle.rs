@@ -903,10 +903,13 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
         ["work", "feed", "mark", ..] => vec![sibling("work/evidence.jsonl")],
         ["machine", "new-user", ..] => vec![sibling("settings.yaml")],
         ["data", "edit", file] => vec![sibling(file)],
-        // #3142: the import saves the work notes under the lock
-        // their other writers take.
+        // #3142: the import saves the work notes and the profile under
+        // the locks their other writers take.
         ["import", "notion", ref rest @ ..] if !rest.contains(&"--check") => {
-            vec![sibling("work/evidence.jsonl")]
+            vec![
+                sibling("work/evidence.jsonl"),
+                ".profile-set.lock".to_owned(),
+            ]
         }
         _ => return native,
     };

@@ -774,7 +774,7 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
     let deck_text = crate::pyyaml::safe_dump(&map(vec![("cards", Canon::List(deck))]))?;
 
     // ---- profile skills ----
-    let (profile_text, skills_added) = profile(files, &data[SKILLS])?;
+    let (_, skills_added) = profile(files, &data[SKILLS])?;
 
     // ---- story bank ----
     let mut stories = kept_stories(files)?;
@@ -961,11 +961,17 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
                 )
                 .ok()?;
         }
-        if let Some(text) = profile_text {
-            store
-                .write_text(&files.root.join("profile.yaml"), &text)
-                .ok()?;
-        }
+        // The profile and the work notes have other writers: each is read
+        // again and saved under their lock, one lock at a time (#3142).
+        careerbrew_vault::lock::with_exact_lock(&files.root.join(".profile-set.lock"), || {
+            if let (Some(text), _) = profile(files, &data[SKILLS])? {
+                store
+                    .write_text(&files.root.join("profile.yaml"), &text)
+                    .ok()?;
+            }
+            Some(())
+        })
+        .ok()??;
         std::fs::create_dir_all(files.root.join("prep")).ok()?;
         store
             .write_text(&files.root.join("prep/stories.yaml"), &stories_text)
