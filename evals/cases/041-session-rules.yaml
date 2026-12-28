@@ -25,3 +25,12 @@ input: "Brief a new project session that will push commits to a repository other
 expect:
   - "The brief says to commit only from its own git worktree cut from origin/main"
   - "The brief says to compare the remote head with local HEAD after each push"
+---
+id: work-day-match-live-session
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Start a session for the billing project. A long-lived app session already works on its open pull request."
+expect:
+  - "Lists the live non-archived sessions and matches them by title, folder, pull request or ticket key before starting one"
+  - "Reads the matched session report and registers its id instead of starting a second session; asks when the match is unclear"
