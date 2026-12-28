@@ -2037,8 +2037,9 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         let Canon::Str(kind) = get(row, "kind")? else {
             return None;
         };
-        // A link or a path may hold letters outside ASCII.
-        if !printable(kind) || !typed_line(reference) {
+        // A link or a path may hold letters outside ASCII. A saved link may
+        // hold a tab too.
+        if !printable(kind) || (!reference.contains("://") && !typed_line(reference)) {
             return None;
         }
         let host = if reference.contains("://") {
