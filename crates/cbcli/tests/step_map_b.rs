@@ -524,7 +524,12 @@ fn same(flow: Flow) {
         play(&flow, &Side::Python, map_ids::Ids::default())
     });
     // #815: stop at work_end even with a later Outlook meeting.
-    let want = if flow.name == "outlook-meetings" {
+    let judged = [
+        "outlook-meetings",
+        "outlook-after-an-expiry",
+        "outlook-not-doubled",
+    ];
+    let want = if judged.contains(&flow.name.as_str()) {
         serde_json::from_str(&want.to_string().replace(
             "540 min free and nothing fits",
             "450 min free and nothing fits",
