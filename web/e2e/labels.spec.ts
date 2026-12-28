@@ -68,6 +68,8 @@ test("Labels: no view shows an id as text", async ({ page }) => {
   });
   // The seed has no personal repos, so the board is synthetic. It carries the labels the server would send.
   const board = indieBoard(NOW.slice(0, 10));
+  // A project folder named like a word in the word list keeps its own name.
+  board.projects.push({ ...board.projects[0], id: "gh" });
   await page.route("**/api/indie", (route) => route.fulfill({ json: withLabels(board) }));
   const found = new Map<string, string>();
   const seen: [string, string[]][] = [];
@@ -77,6 +79,16 @@ test("Labels: no view shows an id as text", async ({ page }) => {
     await expect(page.locator("main h1, main section").first()).toBeVisible();
     await expect(page.locator("main .skeleton-label")).toHaveCount(0, { timeout: 60_000 });
     seen.push([view, await texts(page)]);
+    if (view === "indie") {
+      const card = page.locator('article[data-project="gh"]');
+      await expect(card.locator("h3")).toHaveText("Gh");
+      await expect(card.locator("code").first()).toHaveText("gh");
+    }
+    if (view === "setup") {
+      // A setting with no fixed list of choices is the person's own text: exact, in code.
+      const ladder = page.locator("tr.setting-row").filter({ has: page.getByText("ladder", { exact: true }) });
+      await expect(ladder.locator("td").nth(1).locator("code")).toHaveText("generic-swe");
+    }
   }
   // A held-open request never sends its body: without a limit this wait ran into the test timeout.
   await Promise.race([Promise.all(reads), page.waitForTimeout(10_000)]);
@@ -90,6 +102,7 @@ test("Labels: no view shows an id as text", async ({ page }) => {
 
 // The server's rule for one object, for the synthetic board only (crates/web/src/labels.rs holds the real one).
 function withLabels(value: unknown): unknown {
+  // A project id never goes through the word list.
   if (Array.isArray(value)) return value.map(withLabels);
   if (value === null || typeof value !== "object") return value;
   const out: Record<string, unknown> = {};
@@ -97,7 +110,7 @@ function withLabels(value: unknown): unknown {
     out[key] = withLabels(v);
     if (typeof v === "string" && (ID_FIELDS.has(key) || key === "id") && ID.test(v) && !VERSION.test(v)) {
       const words = v.replace(/[._-]+/g, " ");
-      out[`${key}_label`] = v === "gh" ? "GitHub" : words[0].toUpperCase() + words.slice(1);
+      out[`${key}_label`] = v === "gh" && !("path_exists" in value) ? "GitHub" : words[0].toUpperCase() + words.slice(1);
     }
   }
   return out;

@@ -58,6 +58,15 @@ pub fn setting_type(key: &str) -> Option<SettingType> {
     })
 }
 
+/// Whether the setting takes one value of a fixed list, so its value is an id with words for it.
+pub fn has_choices(key: &str) -> bool {
+    // The session models are a list in config/models.yaml, checked by the web crate.
+    key == "indie_session_model"
+        || DEFAULTS
+            .iter()
+            .any(|row| row.0 == key && matches!(row.2, P::Choice(_) | P::PmSendVia))
+}
+
 /// A validator.
 enum P {
     Text,

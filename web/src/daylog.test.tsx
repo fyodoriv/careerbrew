@@ -290,6 +290,16 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
   }));
   const suggests = () => screen.findByRole("region", { name: "careerbrew suggests (4)" });
 
+  it("names a kind in the filter with its words, for a row alone and for a group (issue #1624)", async () => {
+    window.history.replaceState(null, "", "#/today");
+    const named = { ...inboxView, inbox: inboxView.inbox.map((i) => ({ ...i, kind_label: i.kind === "source" ? "Tracker source" : "Agent task" })), groups: [{ ...group, kind_label: "Tracker source" }] };
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(named), { status: 200 }))));
+    render(<DayLogPanel />);
+    const block = await suggests();
+    expect(within(block).getByRole("button", { name: /^Tracker source \(/ })).toBeInTheDocument();
+    expect(within(block).getByRole("button", { name: /^Agent task \(/ })).toBeInTheDocument();
+  });
+
   it("says what a suggestion is, and each row shows its source, links, and what Accept and Dismiss will do", async () => {
     window.history.replaceState(null, "", "#/today");
     serve([]);
@@ -665,6 +675,7 @@ describe("Settings list values (#860)", () => {
     expect(shown).not.toContain("[object Object]");
     expect(JSON.parse(shown)).toEqual(steps);
     const plain = screen.getByText("work_days").closest("tr")!;
+    expect(plain.querySelectorAll("td")[1].querySelector("code")).toHaveTextContent("mon,tue");
     expect(plain.querySelectorAll("td")[1]).toHaveTextContent(/^mon,tue$/);
     fireEvent.click(within(row).getByRole("button", { name: "Change" }));
     const input = screen.getByLabelText("New value for work_steps") as HTMLInputElement;

@@ -22,13 +22,13 @@ function ManyField({ arg, label, value, set }: { arg: ActionArg; label: string; 
         <legend>{label}</legend>
         {rows.map((row, i) => (
           <div className="many-row" key={i}>
-            <input aria-label={`${arg.name_label ?? arg.name} ${i + 1}`} type="text" value={row} placeholder={arg.help || undefined}
+            <input aria-label={`${fieldName(arg)} ${i + 1}`} aria-required={(i === 0 && arg.required) || undefined} type="text" value={row} placeholder={arg.help || undefined}
               onChange={(e) => set(rows.map((r, j) => (j === i ? e.target.value : r)))} />
-            <button type="button" className="secondary" aria-label={`Remove ${arg.name_label ?? arg.name} ${i + 1}`} disabled={rows.length === 1}
+            <button type="button" className="secondary" aria-label={`Remove ${fieldName(arg)} ${i + 1}`} disabled={rows.length === 1}
               onClick={() => set(rows.filter((_, j) => j !== i))}>Remove</button>
           </div>
         ))}
-        <button type="button" className="secondary" onClick={() => set([...rows, ""])}>Add {arg.name_label ?? arg.name}</button>
+        <button type="button" className="secondary" onClick={() => set([...rows, ""])}>Add {fieldName(arg)}</button>
       </fieldset>
     );
   }
@@ -36,21 +36,24 @@ function ManyField({ arg, label, value, set }: { arg: ActionArg; label: string; 
   return (
     <div className="field many-field">
       <label htmlFor={id}>{label}</label>
-      <input id={id} aria-label={arg.name_label ?? arg.name} type="text" value={text} placeholder="comma-separated" onChange={(e) => set(e.target.value)} />
-      <button type="button" className="secondary" onClick={() => set([text, ""])}>Add {arg.name_label ?? arg.name}</button>
+      <input id={id} aria-label={fieldName(arg)} aria-required={arg.required || undefined} type="text" value={text} placeholder="comma-separated" onChange={(e) => set(e.target.value)} />
+      <button type="button" className="secondary" onClick={() => set([text, ""])}>Add {fieldName(arg)}</button>
     </div>
   );
 }
 
+// One name for a field, seen and read aloud. aria-required says what "(required)" shows.
+const fieldName = (arg: ActionArg) => arg.name_label ?? arg.name.replace(/_/g, " ");
+
 function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: unknown) => void }) {
-  const label = `${arg.name.replace(/_/g, " ")}${arg.required ? " (required)" : ""}`;
+  const label = `${fieldName(arg)}${arg.required ? " (required)" : ""}`;
   if (arg.kind === "flag") {
-    return <label className="field"><input type="checkbox" checked={Boolean(value)} onChange={(e) => set(e.target.checked)} /> {label}</label>;
+    return <label className="field"><input type="checkbox" aria-required={arg.required || undefined} checked={Boolean(value)} onChange={(e) => set(e.target.checked)} /> {label}</label>;
   }
   if (arg.kind === "choice" && arg.choices) {
     return (
       <label className="field">{label}
-        <select data-arg={arg.name} aria-label={arg.name_label ?? arg.name} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
+        <select data-arg={arg.name} aria-label={fieldName(arg)} aria-required={arg.required || undefined} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
           <option value="">—</option>
           {arg.choices.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -62,7 +65,7 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
   const numeric = arg.kind === "int" || arg.kind === "number";
   return (
     <label className="field">{label}
-      <input data-arg={arg.name} aria-label={arg.name_label ?? arg.name} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
+      <input data-arg={arg.name} aria-label={fieldName(arg)} aria-required={arg.required || undefined} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
         onChange={(e) => set(e.target.value)} />
     </label>
   );

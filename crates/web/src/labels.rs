@@ -6,6 +6,7 @@
 
 use crate::http::{Request, Response};
 use crate::json::{self, J};
+use careerbrew_purevec::{has_choices, setting_type};
 
 pub const HEADER: &str = "X-Careerbrew-Labels";
 
@@ -69,6 +70,11 @@ pub fn label(id: &str) -> String {
     if let Some((_, words)) = WORDS.iter().find(|(known, _)| *known == id) {
         return (*words).to_owned();
     }
+    words_of(id)
+}
+
+/// The id split into words, with no word list.
+fn words_of(id: &str) -> String {
     let parts = id.split(['.', '_', '-']).filter(|part| !part.is_empty());
     let mut out = String::new();
     for (at, part) in parts.enumerate() {
@@ -111,11 +117,22 @@ pub fn add(value: &mut J) {
     match value {
         J::List(items) => items.iter_mut().for_each(add),
         J::Obj(fields) => {
+            // A project id is what a person types in commands: its words never come from the word list.
+            let project = fields.iter().any(|(k, _)| k == "path_exists");
+            // A setting with no fixed list of choices holds the person's own text, which stays as written.
+            let free_value = fields.iter().any(|(k, v)| {
+                k == "key"
+                    && matches!(v, J::Str(key) if setting_type(key).is_some() && !has_choices(key))
+            });
             let mut at = 0;
             while at < fields.len() {
                 let (key, item) = &mut fields[at];
                 add(item);
                 let words = match item {
+                    J::Str(_) if free_value && key == "value" => None,
+                    J::Str(id) if project && key == "id" && id_shaped(id) => {
+                        Some(("id_label".to_owned(), J::Str(words_of(id))))
+                    }
                     J::Str(id)
                         if id_shaped(id)
                             && (ID_FIELDS.contains(&key.as_str())
@@ -236,6 +253,29 @@ mod tests {
         assert_eq!(
             json::dumps(&value),
             r#"{"rows": [{"id": "side_project", "id_label": "Side project", "kind": "task", "kind_label": "Task", "title": "ship it", "name": "Ada"}], "name": "config.show", "name_label": "Config show", "status": "Not an id", "state": "on", "state_label": "Kept"}"#
+        );
+    }
+
+    #[test]
+    fn a_setting_value_reads_as_words_only_from_a_fixed_list() {
+        let mut settings = crate::reads::parse(
+            r#"[{"key": "work_signin_probe", "value": "collect-hours", "default": "", "help": ""},
+                {"key": "standup_window", "value": "since-last", "default": "previous-day", "help": ""}]"#,
+        )
+        .unwrap();
+        add(&mut settings);
+        let sent = json::dumps(&settings);
+        assert!(!sent.contains("Collect hours"), "{sent}");
+        assert!(sent.contains(r#""value_label": "Since last""#), "{sent}");
+    }
+
+    #[test]
+    fn a_project_id_never_goes_through_the_word_list() {
+        let mut board = crate::reads::parse(r#"{"id": "gh", "path_exists": true}"#).unwrap();
+        add(&mut board);
+        assert_eq!(
+            json::dumps(&board),
+            r#"{"id": "gh", "id_label": "Gh", "path_exists": true}"#
         );
     }
 

@@ -9,7 +9,7 @@ pub use clock::tz_valid as validate_timezone;
 pub mod hash;
 mod paths;
 mod settings;
-pub use settings::{setting_type, SettingType};
+pub use settings::{has_choices, setting_type, SettingType};
 
 /// One vector set: its name and the function that maps one vector's `op`
 /// and `input` to an output value.

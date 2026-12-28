@@ -445,10 +445,10 @@ function entries(items: InboxItem[], groups: InboxGroup[]): Entry[] {
   const out: Entry[] = [];
   for (const i of items) {
     const g = i.group ? byId.get(i.group) : undefined;
-    if (!g) out.push({ key: i.id, kind: i.kind, project: i.project ?? "", priority: i.priority ?? null, at: i.created_at ?? "", item: i });
+    if (!g) out.push({ key: i.id, kind: i.kind, kind_label: i.kind_label, project: i.project ?? "", priority: i.priority ?? null, at: i.created_at ?? "", item: i });
     else if (!seen.has(g.id)) {
       seen.add(g.id);
-      out.push({ key: g.id, kind: g.kind, project: g.project, priority: g.priority, at: g.created_at, group: g, members: items.filter((x) => x.group === g.id) });
+      out.push({ key: g.id, kind: g.kind, kind_label: g.kind_label, project: g.project, priority: g.priority, at: g.created_at, group: g, members: items.filter((x) => x.group === g.id) });
     }
   }
   return out;
@@ -601,6 +601,11 @@ function settingText(value: unknown): string {
   return value.some((v) => typeof v === "object" && v !== null) ? JSON.stringify(value) : value.join(",");
 }
 
+// A value with no words for it is the person's own text or a number: shown exactly, in code.
+function literal(text: string) {
+  return text && <code>{text}</code>;
+}
+
 export function SettingsEditor() {
   const q = useData(api.config);
   const [rows, setRows] = useState<DayLogSettings | null>(null);
@@ -629,7 +634,7 @@ export function SettingsEditor() {
             <td>{s.key_label && <div>{s.key_label}</div>}<code className="small">{s.key}</code><div className="muted small">{withIds(s.help)}</div></td>
             <td>{edit?.key === s.key
               ? <input aria-label={`New value for ${s.key}`} value={edit.value} onChange={(e) => setEdit({ key: s.key, value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && save()} />
-              : s.value_label ?? settingText(s.value)}</td>
+              : s.value_label ?? literal(settingText(s.value))}</td>
             <td className="muted small">{s.source_label ?? s.source}</td>
             <td>{edit?.key === s.key
               ? <button type="button" disabled={act.busy} onClick={save}>Save</button>
