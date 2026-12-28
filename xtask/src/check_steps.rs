@@ -449,7 +449,11 @@ fn rust_group(group: &str) -> bool {
         return false;
     }
     match group {
-        "xtask-new-user" => rust_group("xtask") && rust_group("new-user"),
+        "xtask-new-user" => {
+            // Both run, so one Mac night lists every failure (#2004).
+            let xtask = rust_group("xtask");
+            rust_group("new-user") && xtask
+        }
         "" => {
             run("cargo", &["build", "--workspace", "--bins"])
                 && run(
