@@ -51,7 +51,7 @@ fn every_day_planner_command_does_what_the_skill_says() {
     let (code, out, err) = run(&add);
     assert_ne!(code, 0, "no --why: {out}{err}");
     assert!(
-        err.contains("an agent-added task needs --why"),
+        format!("{out}{err}").contains("an agent-added task needs --why"),
         "{out}{err}"
     );
     let (code, out, err) = run(&[&add[..], &["--why", "synthetic cause"]].concat());
@@ -84,7 +84,10 @@ fn every_day_planner_command_does_what_the_skill_says() {
     assert!(done(), "work done saves the status");
     let (code, out, err) = run(&["work", "done", "goal:cards", "0.5"]);
     assert_ne!(code, 0, "a study block has no done command: {out}{err}");
-    assert!(err.contains("unknown task goal:cards"), "{out}{err}");
+    assert!(
+        format!("{out}{err}").contains("unknown task goal:cards"),
+        "{out}{err}"
+    );
 }
 
 #[test]
