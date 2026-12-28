@@ -16,6 +16,19 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 Sections below that run `tests/unit/test_rust25_component.py` are history: that suite left the tree in #2276.
 Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_answers` suites of `crates/cbcli/tests`.
 
+## Checked teaching steps (#1454)
+
+Rust intentionally refuses a web submission for an item that was neither current at the start nor current at submission.
+The old Python handler accepted arbitrary steps, including an exercise before its lesson.
+The recorded answers stay unchanged. The Rust replay checks for a refusal and unchanged records in those cases.
+For a stale approval or drill, the current-step message comes before result validation.
+Repeated web items carry the same numbered id as the command, so an old tab cannot submit the next occurrence.
+
+Both clients limit credit to 2 hours and wait up to 5 seconds for the same data folder lock.
+Rust ignores invalid timestamps when locating the last finish and uses the end of a midnight gap for the start of the day.
+Old skipped rows still count as steps but contribute no study minutes or job-search hours.
+The synthetic cases live in `rows_2075_teach_drills`, `rows_2088_web_component` and `rows_2088_component_answers`.
+
 ## Explicit opt-ins (#2890)
 
 Python treated nonempty text, including `"false"`, as permission to export metrics, notify, open links or run daily job scans.

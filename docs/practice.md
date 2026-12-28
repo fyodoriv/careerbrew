@@ -52,9 +52,13 @@ A lesson asks you to explain the pattern in your own words before **I understand
 
 `careerbrew teach next --json` gives the current step and its `id`.
 `careerbrew teach complete <id> ... --seconds N` finishes it, so a whole session can happen in a chat.
-The time counts only back to the last saved step, the start of today, and 2 hours.
+Teach me and the command save one step at a time per data folder.
+If saving stays busy for 5 seconds, wait a moment and try again.
+If another tab finished the step, refresh Teach me or ask for the next step.
+Time counts back at most 2 hours, to the last step with a valid timestamp, or to the first valid local time today, whichever is most recent.
 The command records that exact credit. Time spent processing the answer adds no credit.
-A skipped step earns no time, and a skipped lesson comes back tomorrow.
+A skipped step earns no time, even if an older log recorded seconds for it.
+A skipped lesson comes back tomorrow.
 On a corporate machine, only the cards of the AI areas show.
 The progress and the hours are the same as in Teach me on the web.
 

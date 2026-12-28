@@ -579,9 +579,19 @@ fn each_finished_teach_step_answers_and_writes_as_python() {
             continue;
         }
         let home = teach_home(&record_files(files));
+        let before = done_files(&home);
         let server = native(&home, "on");
         let (status, answer) = ask(server.1, &signed("POST", "/api/teach/complete", &body));
         drop(server);
+        // Intentional difference (#1454). Only the due card and pending
+        // approval are current. The other recordings submit a different
+        // item or jump ahead of the "arrays and hashing" lesson.
+        if !matches!(name, "card" | "approve") {
+            assert_eq!(status, 400, "{name}: {answer}");
+            assert!(answer.contains("current step"), "{name}: {answer}");
+            assert_eq!(done_files(&home), before, "{name}");
+            continue;
+        }
         assert_eq!(status, 200, "{name}: {answer}");
         assert_eq!(json!(mask(&home, &answer)), want["answer"], "{name}");
         assert_eq!(done_files(&home), want["files"], "{name}");
@@ -598,8 +608,8 @@ fn each_finished_teach_step_answers_and_writes_as_python() {
     }
 }
 
-/// A blank drill answer and an approval decided in another tab: Python's text,
-/// and nothing changes.
+/// Intentional difference (#1454). The stale step check precedes the
+/// blank drill and decided approval checks. Both still write nothing.
 #[test]
 fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
     let refused = [
@@ -641,7 +651,10 @@ fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
         let answer: Value = serde_json::from_str(&answer).unwrap();
         let said = answer["error"].as_str().unwrap();
         let want = want.as_str().unwrap();
-        assert!(!want.is_empty() && said.ends_with(want), "{said} / {want}");
+        assert!(
+            !want.is_empty() && said.contains("current step"),
+            "{said} / {want}"
+        );
         assert_eq!(done_files(&home), before, "{name}");
     }
 }

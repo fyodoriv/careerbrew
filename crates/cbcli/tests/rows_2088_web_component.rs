@@ -1132,7 +1132,7 @@ fn teach_keeps_stored_records_and_step_key_order() {
 fn teach_completion_records_one_outcome_and_returns_the_next_step() {
     let _held = env();
     let validate = json!({"kind":"validate","card":{"id":"c1","mode":"new"}});
-    let lesson = json!({"kind":"lesson","pattern":"hashing"});
+    let lesson = json!({"kind":"lesson","pattern":"arrays and hashing"});
     let resume = json!({"kind":"resume","tier":"practice","job":{"company":"Example Widgets","posting_id":"100"}});
     for (step, result, outcome) in [
         (json!({"kind":"goal"}), json!({}), "done"),
@@ -1175,27 +1175,50 @@ fn teach_completion_records_one_outcome_and_returns_the_next_step() {
     ] {
         let kind = step["kind"].as_str().unwrap();
         let home = study_home(kind);
+        // #1454: make each posted item current. A due card would precede
+        // validation, and a pending lesson would precede a job.
+        match kind {
+            "goal" => home.write("goals.yaml", "queue: []\n"),
+            "mistake" => home.write("tutor/mistakes.jsonl",
+                "{\"at\":\"2026-11-19T08:00:00+00:00\",\"repeat\":true,\"kind\":\"concept\",\"pattern\":\"sets\",\"tip\":\"Check the empty list.\"}\n"),
+            "validate" | "resume" => {
+                let empty = home.base.join("empty");
+                std::fs::create_dir(&empty).unwrap();
+                std::env::set_var("CAREERBREW_EXERCISES", &empty);
+                std::env::set_var("CAREERBREW_PUBLIC_CARDS", &empty);
+                if kind == "validate" {
+                    home.write("tutor/card-state.json", "{}");
+                    home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
+                }
+            }
+            _ => {}
+        }
         let body = json!({"step":step,"result":result}).to_string();
         std::env::set_var("CAREERBREW_EVENTS", "on");
         let response = post(&home, "/api/teach/complete", &body);
         std::env::remove_var("CAREERBREW_EVENTS");
         let (status, answer) = response.expect("native");
+        // Intentional difference (#1454). The learner still has time left.
+        if kind == "done" {
+            assert_eq!(status, 400, "{body}: {answer}");
+            assert!(answer["error"].as_str().unwrap().contains("current step"));
+            assert!(!home.data.join("teach/steps.jsonl").exists());
+            continue;
+        }
         assert_eq!(status, 200, "{body}: {answer}");
         assert!(answer["message"].is_string());
         let (_, current) = view(&home, "/api/teach");
+        if matches!(kind, "resume" | "validate") {
+            std::env::remove_var("CAREERBREW_EXERCISES");
+            std::env::remove_var("CAREERBREW_PUBLIC_CARDS");
+        }
+        assert_eq!(answer["next"]["kind"], current["step"]["kind"]);
         for next in [&answer["next"], &current["step"]] {
-            if matches!(outcome, "fix" | "keep") {
-                assert_eq!(next["kind"], "card", "{outcome}: {next}");
-                assert_eq!(next["card"]["id"], "c1");
-                assert_eq!(next["title"], "Why add jitter?");
-                assert_eq!(
-                    next["card"]["answer"],
-                    if outcome == "fix" {
-                        "Spread the load."
-                    } else {
-                        "Spread out."
-                    }
-                );
+            if outcome == "confirmed" {
+                assert_eq!(next["kind"], "exercise", "{next}");
+                assert_eq!(next["exercise"]["id"], "contains-duplicate");
+            } else if kind == "goal" || matches!(kind, "resume" | "validate") {
+                assert!(next["title"].is_string());
             } else {
                 check_lesson(next);
             }
@@ -1294,6 +1317,13 @@ fn exercise_completion_saves_the_grade_and_unlocks_the_solution_on_try_three() {
             let response = post(&home, "/api/teach/complete", &body.to_string());
             std::env::remove_var("CAREERBREW_EVENTS");
             let (status, answer) = response.expect("native");
+            // #1454: submitting before the lesson is no longer allowed.
+            if !confirmed {
+                assert_eq!(status, 400, "{answer}");
+                assert!(answer["error"].as_str().unwrap().contains("current step"));
+                assert!(!home.data.join("teach/steps.jsonl").exists());
+                continue;
+            }
             assert_eq!(status, 200, "{answer}");
             let attempts = records(&home, "tutor/exercise-attempts.jsonl");
             assert_eq!(attempts.len(), prior + 1);
@@ -1340,18 +1370,10 @@ fn exercise_completion_saves_the_grade_and_unlocks_the_solution_on_try_three() {
                 assert_eq!(statuses, [expected]);
             }
             let state: Value = serde_json::from_str(&home.read("teach/state.json")).unwrap();
-            if confirmed {
-                assert_eq!(state["confirmed_patterns"], json!(["arrays and hashing"]));
-            } else {
-                assert!(state.get("confirmed_patterns").is_none());
-            }
+            assert_eq!(state["confirmed_patterns"], json!(["arrays and hashing"]));
             let retry = problem.is_some() && prior == 0;
             let (_, current) = view(&home, "/api/teach");
             for next in [&answer["next"], &current["step"]] {
-                if !confirmed {
-                    check_lesson(next);
-                    continue;
-                }
                 assert_eq!(next["kind"], "exercise", "{next}");
                 assert_eq!(
                     next["exercise"]["id"],

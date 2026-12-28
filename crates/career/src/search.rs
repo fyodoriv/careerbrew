@@ -748,7 +748,8 @@ pub(crate) fn practice(io: &Io, public: &Path) -> Option<Extras> {
         for row in io.read_jsonl(&path)? {
             let Canon::Map(row) = row else { return None };
             if source == "lessons"
-                && !matches!(get(&row, "kind"), Some(Canon::Str(k)) if k == "lesson")
+                && (!matches!(get(&row, "kind"), Some(Canon::Str(k)) if k == "lesson")
+                    || matches!(get(&row, "outcome"), Some(Canon::Str(s)) if s == "skipped"))
             {
                 continue;
             }

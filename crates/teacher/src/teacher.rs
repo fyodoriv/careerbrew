@@ -115,6 +115,9 @@ pub fn save_state(ctx: &Ctx, value: &Value) -> Result<()> {
 }
 
 pub(crate) fn seconds_of(row: &Value) -> i64 {
+    if row["outcome"] == "skipped" {
+        return 0;
+    }
     match field(row, "seconds") {
         Some(Value::Number(number)) => number
             .as_i64()
@@ -714,7 +717,7 @@ pub fn watch_out(ctx: &Ctx, ex: &Value) -> Result<Vec<Value>> {
         .collect())
 }
 
-fn started_seconds(step: &Value) -> i64 {
+pub fn started_seconds(step: &Value) -> i64 {
     let started = or(field(step, "started"))
         .and_then(|value| careerbrew_tutor::parse_at(&text(Some(value))).ok())
         .map(|at| at.with_timezone(&Utc))
@@ -890,6 +893,7 @@ pub fn complete_with_credit(
         _ => {}
     }
     save_state(ctx, &s)?;
+    let seconds = if outcome == "skipped" { 0 } else { seconds };
     record(ctx, &kind, &outcome, seconds, step)?;
     study::for_machine(ctx, json!({"message": message, "next": next_step(ctx)?}))
 }
@@ -1025,8 +1029,8 @@ pub fn item_exists(ctx: &Ctx, id: &str) -> Result<bool> {
     Ok(careerbrew_tutor::engine::items(&ctx.root, &ctx.repo, &knowledge)?.contains_key(id))
 }
 
-/// `step_id`: kind and item, plus how many times that pair is already recorded.
-pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
+/// Older web clients send the item without an occurrence number.
+pub fn first_id(step: &Value) -> String {
     let kind = text(field(step, "kind"));
     let logged = step_ref(step);
     let item = [
@@ -1040,6 +1044,13 @@ pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
     .find(|item| !item.is_empty())
     .unwrap_or_default()
     .replace(' ', "-");
+    format!("{kind}:{item}")
+}
+
+/// `step_id`: kind and item, plus how many times that pair is already recorded.
+pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
+    let kind = text(field(step, "kind"));
+    let logged = step_ref(step);
     let seen = log(ctx)?
         .iter()
         .filter(|row| text(field(row, "kind")) == kind && text(field(row, "ref")) == logged)
@@ -1049,7 +1060,7 @@ pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
     } else {
         String::new()
     };
-    Ok(format!("{kind}:{item}{count}"))
+    Ok(format!("{}{count}", first_id(step)))
 }
 
 /// The values a `teach complete` command gave. None means the flag was not set.
