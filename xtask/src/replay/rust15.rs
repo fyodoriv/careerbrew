@@ -97,7 +97,7 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
     }
     for entry in std::fs::read_dir(folder).map_err(|_| "cannot list rust-15 files")? {
         let path = entry.map_err(|_| "cannot list rust-15 entry")?.path();
-        if super::run::harness_mark(root, &path) {
+        if super::run::harness_mark(root, &path) || super::run::recheck_marks(root, &path) {
             continue;
         }
         let metadata =
