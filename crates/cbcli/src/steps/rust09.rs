@@ -56,6 +56,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(stop);
         }
     }
+    if name == "work.review-ask" && args.text("url") == Some("waiting") {
+        return waiting_reviews::run(ctx);
+    }
     // Read before any write: `say` prints through `privacy.redact`.
     let terms = ctx.say_terms()?;
     let out = match name {
@@ -545,6 +548,9 @@ fn done(args: &Parsed, ctx: &Ctx, locked: bool) -> Option<Outcome> {
 /// One clock read gives both the measured `at` and the note's `at`; Python
 /// reads the clock twice, microseconds apart (the same second unless the
 /// run crosses a second boundary, which a pinned clock never does).
+#[path = "waiting_reviews.rs"]
+mod waiting_reviews;
+
 mod impact {
     use super::super::rust10::work::{self, get, keys_unique, quote, served, Pairs};
     use super::super::Ctx;

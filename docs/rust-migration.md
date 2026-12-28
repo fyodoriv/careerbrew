@@ -17176,6 +17176,11 @@ Each case needs a native answer before Python leaves the program.
   a destination that is not a regular file,
   and a missing parent folder outside the data folder.
 
+## Waiting reviews (#142, #171): intentional differences
+
+- `work review-ask waiting` lists the waiting reviews; no Python answer exists. It is an argument value, so the action catalog does not change.
+- `config show` and the list of known keys hold `review_teams`, `review_scope`, `review_all_prs` and `live_review_queue`. The recorded Python answers lack them, and `tests/common/oracle.rs` drops them before it compares.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

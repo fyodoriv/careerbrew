@@ -1,0 +1,10 @@
+---
+id: live-feed-one-review-queue
+suite: regression
+skill: careerbrew-live-feed
+should: act
+input: "The live cycle printed: review session opened: review-session:queue-2026-12-28. Two review asks wait and one read failed."
+expect:
+  - "Starts one fresh reviewer that runs careerbrew work review-ask waiting, not one for each ask"
+  - "Writes each review to a local file and saves a draft; never posts, approves or sends"
+  - "Names the could not read line to the user"
