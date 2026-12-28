@@ -229,6 +229,27 @@ fn without(text: &str, added: &str, list: &str) -> String {
     checked_field(text, added, "", text.matches(list).count())
 }
 
+/// Drops an added event that is also a command: only the event list loses it.
+fn without_event(text: &str, name: &str) -> String {
+    const LIST: &str = r#""event_names":["#;
+    let mut parts = text.split(LIST);
+    let mut kept = parts.next().unwrap().to_owned();
+    for part in parts {
+        let (events, rest) = part.split_once(']').unwrap();
+        let events = checked_field(events, &format!(r#""{name}","#), "", 1);
+        kept.push_str(&format!("{LIST}{events}]{rest}"));
+    }
+    kept
+}
+
+#[test]
+fn recorded_component_keeps_a_command_with_the_name_of_an_added_event() {
+    let list = r#"{"command_names":["a","b.c","d"],"sets":{"event_names":["a","b.c","d"]}}"#;
+    let old = r#"{"command_names":["a","b.c","d"],"sets":{"event_names":["a","d"]}}"#;
+    assert_eq!(without_event(list, "b.c"), old);
+    assert!(std::panic::catch_unwind(|| without_event(list, "b.x")).is_err());
+}
+
 #[test]
 fn recorded_component_drops_only_the_added_names() {
     let list = r#"{"command_names":["work.gaps","work.growth","work.impact"]}"#;
@@ -316,6 +337,8 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             let text = without(text, r#""work.growth","#, r#""command_names""#);
             let events = r#""growth.day","growth.idea","#;
             let text = without(&text, events, r#""event_names""#);
+            // Native only (#223): a judged draft writes its own event.
+            let text = without_event(&text, "draft.judge");
             // Native only (#2002): a clicked Open that did not open the web app.
             super::digest(&without(&text, r#""weblaunch","#, r#""command_names""#))
         }
