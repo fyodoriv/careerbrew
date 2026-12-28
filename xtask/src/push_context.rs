@@ -151,6 +151,16 @@ impl Push<'_> {
         }
         Some(bad)
     }
+    fn tips(&self) -> String {
+        if self.remote != Some("origin") {
+            return "unpublished-remote".into();
+        }
+        let new: Vec<&str> = self.refs.iter().map(|&(new, _)| new).collect();
+        new.into_iter()
+            .filter(|new| !zero(new))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
     fn ranges(&self) -> Option<Vec<String>> {
         let mut ranges = Vec::new();
         for &(new, old) in &self.refs {
@@ -214,6 +224,9 @@ fn verify(
         "pre-push context: {} ref record(s) checked; target not verified",
         push.refs.len()
     ));
+    // The privacy scan warns only for files that no pushed commit changes, so it
+    // needs the pushed commits. Only `origin` is known to hold `origin/main`.
+    env::set_var("CAREERBREW_PUSH_TIPS", push.tips());
     let status = privacy()?;
     if status != ExitCode::SUCCESS {
         return Ok(status);

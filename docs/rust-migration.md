@@ -16699,3 +16699,10 @@ The recorded Python answers are unchanged.
 |---|---|
 | A sink kind careerbrew does not know | The message lists `posthog, splunk-hec, file or off`. |
 | `consent: managed` on a kind that does not take it | The message says `allowed only for splunk-hec and file`. |
+
+## Leak scan warnings: an intentional difference from Python (issue #4)
+
+Python's `privacy.scan_repo` blocks every match.
+The native scan lists one kind as `WARN` and does not count it as a finding: the term spelled plainly inside a longer ordinary word, in a tracked file that the push does not change and that `origin/main` already holds ([privacy.md](privacy.md)).
+The answers recorded from Python stay as they are: their repos have no `origin/main`, so every match blocks.
+The new cases are in `xtask/tests/leak_check.rs`.

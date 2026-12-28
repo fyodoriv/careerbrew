@@ -200,6 +200,16 @@ Add `--staged` to check the index alone.
 Rust uses the same repository scanner as `cargo xtask leak-check`.
 A finding or an incomplete scan exits 1.
 The report identifies matches by term ID and line number.
+
+One kind of match warns and does not block (`WARN` line, [issue #4](https://github.com/fyodoriv/careerbrew/issues/4)).
+All of these must be true:
+- the match is the term spelled plainly, letters only, inside a longer ordinary word (no digit, no capital after the first letter);
+- the file is tracked, and byte for byte the same as at the merge base of `origin/main` and `HEAD`;
+- no staged change, and no commit outside `origin/main` on `HEAD` or a pushed ref, names the file.
+
+Every other match blocks.
+Every match also blocks when the answer is not certain: no `origin/main`, a shallow clone, a folder below the root, a push to a remote other than `origin`, or a failed Git command.
+The scanner reads file content only: it does not read commit messages, file names or branch names.
 Python still handles `--show`, relative paths and the default checkout.
 
 ## Sensitive terms
