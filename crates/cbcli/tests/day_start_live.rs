@@ -37,7 +37,7 @@ case "$*" in
 "status --porcelain=v2 --branch --untracked-files=no") oid=1111111111111111111111111111111111111111; if [ -f "$merged" ]; then oid=2222222222222222222222222222222222222222; fi; printf '# branch.oid %s\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n' "$oid"; if [ "$FAKE_MODE" = dirty ] || [ "$FAKE_MODE" = conflict ]; then echo "1 .M N... 100644 100644 100644 $oid $oid notes.md"; fi ;;
 "fetch --quiet --no-tags") exit 0 ;;
 "rev-list --left-right --count HEAD...@{u}") if [ -f "$merged" ] || [ "$FAKE_MODE" = current ]; then printf '0\t0\n'; else printf '0\t2\n'; fi ;;
-"merge --ff-only --no-overwrite-ignore --quiet @{u}") if [ "$FAKE_MODE" = conflict ]; then exit 1; fi; : > "$merged" ;;
+"merge --ff-only --quiet @{u}"|"merge --ff-only --no-overwrite-ignore --quiet @{u}") if [ "$FAKE_MODE" = conflict ]; then exit 1; fi; : > "$merged" ;;
 "diff --name-only 111111111111 222222222222") printf 'commands/work.md\nscripts/tool.sh\nskills/careerbrew-work-day/SKILL.md\n' ;;
 *) exit 1 ;;
 esac"#;

@@ -233,7 +233,16 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
             let entry = entry.unwrap();
             assert!(entry.file_type().unwrap().is_file());
             let mode = entry.metadata().unwrap().permissions().mode() & 0o777;
-            let text = normalize(&fs::read_to_string(entry.path()).unwrap());
+            let mut text = normalize(&fs::read_to_string(entry.path()).unwrap());
+            // #3134: these fake checkouts have no ignored files. Both Git
+            // invocations use the same case body. Sign that body unchanged
+            // with the original spelling of its pattern for Python replay.
+            if entry.file_name() == "git" {
+                text = text.replace(
+                    r#""merge --ff-only --quiet @{u}"|"merge --ff-only --no-overwrite-ignore --quiet @{u}")"#,
+                    r#""merge --ff-only --quiet @{u}")"#,
+                );
+            }
             scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
         }
         inputs.as_array_mut().unwrap().push(json!(scripts));

@@ -17517,3 +17517,8 @@ These are intentional differences from Python.
 - Handoff rechecks and the remaining open questions share one 20-second
   allowance per start. An unfinished check leaves its question open.
   Day end still starts its own allowance.
+
+The Git doubles for checkouts without ignored files accept both merge
+forms. Replay normalizes only that dual case pattern to the recorded
+spelling. It still checks the body of the case. The real Git collision
+test in `day_start_gate` covers the difference.
