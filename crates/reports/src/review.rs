@@ -402,7 +402,7 @@ pub fn learning(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Opti
             answers.push((aware(str_of(row, "at")?)?, question, row));
         }
     }
-    answers.sort_by(|a, b| a.0.cmp(&b.0));
+    answers.sort_by_key(|a| a.0);
     let mut asked = std::collections::HashSet::new();
     let mut recent = 0_i64;
     let mut kept = 0_i64;
