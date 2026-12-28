@@ -805,3 +805,91 @@ fn the_week_events_and_the_job_switch_track_keep_only_what_they_should() {
     // The hour logged above, plus the half hour on the drill's own clock.
     assert_eq!(number(&got["values"]["hours-total"]), 1.5);
 }
+
+/// A saved plan of 20 weeks from `START`: study first, one stage from week 13.
+fn study_first(home: &Home, stage: &str, week_13: &str) {
+    let from: chrono::NaiveDate = START.parse().unwrap();
+    let rows: Vec<Value> = (0..20)
+        .map(|n| {
+            let date = (from + chrono::Days::new(n * 7)).to_string();
+            let date = if n == 12 { week_13.to_owned() } else { date };
+            let stage = if n < 12 { "Foundations" } else { stage };
+            json!({"week": n + 1, "date": date, "stage": stage, "hours": 5})
+        })
+        .collect();
+    let body = json!({"version": 1, "companies": [], "weeks": rows});
+    home.write("out/reports/job-switch-2026-11-30.json", &body.to_string());
+}
+
+/// Week 13 of the plan above.
+const WEEK_13: &str = "2027-02-22";
+
+/// Issue 1103: the funnel windows count from the plan's first application week.
+#[test]
+fn a_study_first_plan_counts_the_funnel_windows_from_its_applications() {
+    let home = Home::new(&[STARTED]);
+    study_first(&home, "  Top   PICK ", WEEK_13);
+    let names: Vec<String> = (0..10).map(|i| format!("c{i}")).collect();
+    let rows: Vec<(&str, &str, &str)> = names
+        .iter()
+        .map(|c| (c.as_str(), "applied", WEEK_13))
+        .collect();
+    apps(&home, &rows);
+    for (line, week, before, after) in [
+        ("few-screens", 16, "2027-03-14", "2027-03-15"),
+        ("no-onsite", 20, "2027-04-11", "2027-04-12"),
+    ] {
+        for (day, crossed) in [(before, false), (after, true)] {
+            let got = jobs(&home, day, &["week"]);
+            let got = tripped(&got, line);
+            assert_eq!(got["tripped"], crossed, "{line} {day}");
+            assert_eq!(got["from_week"], week, "{line}");
+            let rule = got["rule"].as_str().unwrap();
+            assert!(rule.starts_with(&format!("by week {week}, ")), "{rule}");
+        }
+    }
+    // Weeks 10 and 12 of the study phase: no warning and no action.
+    for day in ["2027-02-01", "2027-02-15"] {
+        let got = jobs(&home, day, &["week"]);
+        assert_eq!(tripped(&got, "no-onsite")["tripped"], false, "{day}");
+        let next = command_center(&home, day)["next"].to_string();
+        assert!(!next.contains("line-no-onsite"), "{next}");
+    }
+    // The report page and the next actions name the same week.
+    let day = "2027-04-12";
+    home.ok(&at(day), &["jobs", "week"]);
+    let page = home.read("out/reports/latest.json");
+    assert!(page.contains("by week 20, no onsite"), "{page}");
+    // The next action names the first crossed line, `few-screens` here.
+    let next = command_center(&home, day)["next"].to_string();
+    assert!(next.contains("by week 16, 10+ applications"), "{next}");
+    for said in [&page, &next] {
+        assert!(!said.contains("by week 10"), "{said}");
+        assert!(!said.contains("by week 6,"), "{said}");
+    }
+}
+
+#[test]
+fn a_plan_with_no_application_stage_or_a_damaged_one_keeps_the_fixed_weeks() {
+    let fixed = |home: &Home, why: Option<&str>| {
+        let got = jobs(home, "2027-02-01", &["week"]);
+        for (line, week) in [("few-screens", 6), ("no-onsite", 10)] {
+            let got = tripped(&got, line);
+            assert_eq!(got["from_week"], week, "{line}");
+            let rule = got["rule"].as_str().unwrap();
+            match why {
+                Some(why) => assert!(rule.contains(why), "{rule}"),
+                None => assert!(!rule.contains("fixed weeks"), "{rule}"),
+            }
+        }
+        assert_eq!(tripped(&got, "no-onsite")["tripped"], true);
+    };
+    let home = Home::new(&[STARTED]);
+    fixed(&home, None);
+    study_first(&home, "Portfolio", WEEK_13);
+    fixed(&home, None);
+    study_first(&home, "Applications", "someday");
+    fixed(&home, Some("an application week has no readable date"));
+    home.write("out/reports/job-switch-2026-11-30.json", "{broken");
+    fixed(&home, Some("the newest job-switch file cannot be read"));
+}
