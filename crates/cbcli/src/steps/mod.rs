@@ -550,13 +550,27 @@ pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
     None
 }
 
-/// Run the selected step with only its own arguments.
+/// Run the selected step with only its own arguments. A handoff template
+/// request is read-only and native on every path: it never hands over.
 pub(crate) fn run(
     name: &'static str,
     rest: &[String],
     env: &Env,
     reg: &Registry,
 ) -> Option<Outcome> {
+    let outcome = selected(name, rest, env, reg);
+    if name == "work.session.handoff"
+        && rest.iter().any(|word| word == "template")
+        && outcome
+            .as_ref()
+            .is_none_or(|out| out.code == crate::UNSUPPORTED)
+    {
+        return rust15::template_refused("the saved data or settings cannot be read here");
+    }
+    outcome
+}
+
+fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let Some(row) = reg
         .rows
         .iter()

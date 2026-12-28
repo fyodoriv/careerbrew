@@ -5,6 +5,7 @@
 //! history lock when needed; question and session writes preserve foreign keys.
 
 pub mod gate;
+pub mod morning;
 pub mod questions;
 pub mod stages;
 pub mod status;

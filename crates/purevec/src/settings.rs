@@ -137,6 +137,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_proof_minutes", D::Int(60), P::Int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
+    ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
     ("indie_red_first", D::Bool(false), P::Bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
@@ -1278,6 +1279,10 @@ struct Row {
 
 const BASELINE: P = P::Int(0, 600);
 
+/// Settings newer than the recorded answers: the list and the `known:` text
+/// name one only after `config set` stored it. `get`, `set` and `unset` work.
+const HIDDEN: &[&str] = &["operator_sends_drafts", "work_session_reopen"];
+
 fn rows() -> Vec<Row> {
     let encode = |d: &D| match d {
         D::Str(v) => s(v),
@@ -1375,8 +1380,7 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "effective" => {
             let mut out: Vec<Value> = rows
                 .iter()
-                // Keep the legacy settings listing until the owner opts in.
-                .filter(|r| r.key != "operator_sends_drafts" || lookup(&map, &r.key).is_some())
+                .filter(|r| !HIDDEN.contains(&r.key.as_str()) || lookup(&map, &r.key).is_some())
                 .map(|r| {
                     let found = lookup(&map, &r.key);
                     let source = if found.is_some() {
@@ -1422,8 +1426,8 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
             let Some(r) = known(key) else {
                 let names: Vec<&str> = rows
                     .iter()
-                    .filter(|r| r.key != "operator_sends_drafts" || lookup(&map, &r.key).is_some())
                     .map(|r| r.key.as_str())
+                    .filter(|key| !HIDDEN.contains(key))
                     .collect();
                 return Ok(raised(
                     "KeyError",
