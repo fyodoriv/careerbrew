@@ -1,0 +1,115 @@
+//! Intentional differences from Python (#815–819). Keep its answers frozen.
+use super::{Home, Value};
+
+fn home() -> Home {
+    let h = Home::new();
+    h.write("settings.yaml", "run_pages: false\ntimezone: UTC\n");
+    h.write("work/tasks.yaml", "tasks:\n- {id: t001, title: Write a design doc, estimate_h: 1.5}\n- {id: t002, title: B, estimate_h: 2}\n");
+    h
+}
+
+fn run(h: &Home, now: &str, args: &[&str]) -> String {
+    let out = h
+        .command(args)
+        .env("CAREERBREW_NOW", now)
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(h.python_starts().is_empty());
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn calendar(h: &Home, event: &str) {
+    h.write(
+        "day/calendars.yaml",
+        "calendars:\n- {kind: ics, path: ~/work.ics}\n",
+    );
+    std::fs::write(h.dir.path().join("work.ics"),format!("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:a\nSUMMARY:Away\n{event}\nEND:VEVENT\nEND:VCALENDAR\n")).unwrap();
+}
+
+fn monday(h: &Home) -> Value {
+    run(h, "2026-11-30T09:00:00", &["day", "plan"]);
+    serde_json::from_slice(&std::fs::read(h.data().join("day/plan-2026-11-30.json")).unwrap())
+        .unwrap()
+}
+
+#[test]
+fn evening_meeting_does_not_extend_work() {
+    let h = home();
+    calendar(&h, "DTSTART:20261130T190000Z\nDTEND:20261130T200000Z");
+    let next = |now| run(&h, now, &["day", "next"]);
+    let line = next("2026-11-30T17:00:00");
+    assert!(line.contains("30 min free and nothing fits"), "{line}");
+    for now in [
+        "2026-11-30T17:30:00",
+        "2026-11-30T18:00:00",
+        "2026-11-30T18:55:00",
+    ] {
+        assert!(next(now).contains("Work hours are over"));
+    }
+}
+
+#[test]
+fn untagged_task_names_its_scored_gap() {
+    let h = home();
+    assert!(monday(&h)["schedule"][0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("closes promotion gap design"));
+    h.write("day/plan-2026-11-30.json", r#"{"schedule":[]}"#);
+    let line = run(&h, "2026-11-30T10:00:00", &["day", "next"]);
+    assert!(line.contains("closes promotion gap design"), "{line}");
+}
+
+#[test]
+fn latest_work_plan_within_seven_days_wins() {
+    for (date, carry) in [("27", true), ("23", true), ("20", false)] {
+        let h = home();
+        h.write(
+            &format!("day/plan-2026-11-{date}.json"),
+            r#"{"schedule":[{"task":"t002"}]}"#,
+        );
+        h.write("day/plan-2026-11-29.json", r#"{"schedule":[]}"#);
+        let plan = monday(&h);
+        assert_eq!(plan["schedule"][0]["carry_over"], carry);
+        if carry {
+            assert_eq!(plan["schedule"][0]["task"], "t002");
+        }
+    }
+}
+
+#[test]
+fn only_busy_dates_block_the_day() {
+    for (status, blocked) in [
+        ("TRANSP:OPAQUE", true),
+        ("TRANSP:TRANSPARENT", false),
+        ("DESCRIPTION:Birthday", false),
+    ] {
+        let h = home();
+        calendar(
+            &h,
+            &format!("DTSTART;VALUE=DATE:20261130\nDTEND;VALUE=DATE:20261201\n{status}"),
+        );
+        let plan = monday(&h);
+        assert_eq!(plan["free_minutes"] == 0, blocked);
+        assert_eq!(plan["schedule"].as_array().unwrap().is_empty(), blocked);
+    }
+}
+
+#[test]
+fn watcher_uses_the_planners_week() {
+    for (date, on) in [("29", true), ("27", false)] {
+        let h = Home::new();
+        h.write(
+            "settings.yaml",
+            "run_pages: false\nwork_days: [6,0,1,2,3]\n",
+        );
+        run(
+            &h,
+            &format!("2026-11-{date}T10:00:00"),
+            &["__day-watch", "--turns=1"],
+        );
+        assert_eq!(h.cycles(), usize::from(on));
+    }
+}

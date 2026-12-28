@@ -1433,6 +1433,27 @@ mod tests {
     }
 
     #[test]
+    fn graph_all_day_availability_differs_from_python_for_oof_and_busy() {
+        let day = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        for (show, busy) in [
+            ("oof", true),
+            ("busy", true),
+            ("free", false),
+            ("tentative", false),
+        ] {
+            let rows = graph_calendar(day, zone("UTC").unwrap(), "", &mut |_| {
+                Ok(serde_json::json!({"value":[{
+                    "id":"a","subject":"Away","isAllDay":true,"showAs":show,
+                    "start":{"dateTime":"2026-11-30T00:00:00","timeZone":"UTC"},
+                    "end":{"dateTime":"2026-12-01T00:00:00","timeZone":"UTC"}
+                }]}))
+            })
+            .unwrap();
+            assert_eq!(rows[0].busy, busy);
+        }
+    }
+
+    #[test]
     fn all_day_ends_at_local_midnight_after_the_repeated_hour() {
         let day = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
         let text = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261031\r\nDURATION:P1D\r\nRRULE:FREQ=DAILY;COUNT=2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
