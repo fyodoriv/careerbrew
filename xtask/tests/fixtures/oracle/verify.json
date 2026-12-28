@@ -386,7 +386,7 @@
         {
           "id": "mcp-preflight",
           "ran": true,
-          "stdout_sha256": "8410a21c6caa27ee4ad38a0e9a38c6a08989551e374478b384973a27e752a611",
+          "stdout_sha256": "eb6eabb45681ed32d1a7c46fc16dd2891e2e95874fc6531e7a9e6d15cb92988e",
           "writes": {},
           "counts": {},
           "operations": [],

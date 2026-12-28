@@ -2,6 +2,8 @@
 //! for "jobs.strategy", "jobs.log", "jobs.choose", "jobs.unchoose", "prep.story",
 //! "interview", "interview-patterns", "research.stale",
 //! "jobs.interview-gaps" and "prep.check".
+#[path = "common/before_784.rs"]
+mod before_784;
 mod common;
 #[path = "common/oracle.rs"]
 #[allow(dead_code)]
@@ -56,6 +58,26 @@ const RENAMED_IMPORTER: &[(&str, &str)] = &[
 
 fn stale_same(home: &Home, args: &[&str], label: &str) {
     oracle::job_case_renamed(home, args, true, label, RENAMED_IMPORTER);
+}
+
+/// Intentional difference (#784): `undo` takes the shorter loop out of the answer.
+fn shorter(home: &Home, args: &[&str], label: &str, undo: &dyn Fn(&mut Observed)) {
+    oracle::job_case_undone(home, args, true, label, &[], undo);
+}
+
+/// `interview` of a company with no sourced loop.
+fn default_guide(home: &Home, args: &[&str], label: &str, terms: &str) {
+    let show = args.contains(&"--show");
+    shorter(home, args, label, &|got| {
+        before_784::guide(home, show, terms, got)
+    });
+}
+
+/// `prep check` of a company with no sourced loop.
+fn default_prep(home: &Home, args: &[&str], label: &str, terms: &str) {
+    shorter(home, args, label, &|got| {
+        before_784::prep(home, terms, None, got)
+    });
 }
 
 /// A damaged search file: the native binary refuses it itself.
@@ -358,11 +380,12 @@ fn interview_matches_python() {
         &["interview", "Stripe", "--show", "--no-sources"],
         "interview known no sources",
     );
-    same(&home, &["interview", "Acme Co!"], "interview unknown");
-    same(
+    default_guide(&home, &["interview", "Acme Co!"], "interview unknown", "");
+    default_guide(
         &home,
         &["interview", "Synthetic Co", "--level", "2", "--show"],
         "interview unknown junior",
+        "",
     );
     let encrypted = prepare_setup(&Setup {
         id: "interview-encrypted",
@@ -371,16 +394,18 @@ fn interview_matches_python() {
     });
     same(&encrypted, &["interview", "Datadog"], "interview encrypted");
     same(&home, &["interview", ""], "interview empty name");
-    same(
+    default_guide(
         &home,
         &["interview", "Caf\u{e9}"],
         "interview non-ASCII name",
+        "",
     );
     // Python casefolds the file name: a sharp s becomes "ss".
-    same(
+    default_guide(
         &home,
         &["interview", " Z\u{fc}rich Stra\u{df}e GmbH ", "--show"],
         "interview casefolded name",
+        "",
     );
     same(
         &corporate("interview-corporate"),
@@ -397,12 +422,14 @@ fn interview_patterns_matches_python() {
         cli: &[],
         files: &[],
     });
-    same(&home, &["interview-patterns"], "interview-patterns text");
-    same(
-        &home,
-        &["interview-patterns", "--json"],
-        "interview-patterns json",
-    );
+    let args = ["interview-patterns"];
+    shorter(&home, &args, "interview-patterns text", &|got| {
+        before_784::patterns(false, got)
+    });
+    let args = ["interview-patterns", "--json"];
+    shorter(&home, &args, "interview-patterns json", &|got| {
+        before_784::patterns(true, got)
+    });
     same(
         &corporate("patterns-corporate"),
         &["interview-patterns"],
@@ -662,22 +689,23 @@ fn prep_check_matches_python() {
         &["prep", "check", "Stripe", "--json"],
         "prep.check json",
     );
-    same(
+    default_prep(
         &home,
         &["prep", "check", "Acme Co!", "--top", "3"],
         "prep.check unknown",
+        "",
     );
-    same(
-        &home,
-        &[
-            "prep",
-            "check",
-            "Soci\u{e9}t\u{e9} G\u{e9}n\u{e9}rale",
-            "--yes",
-            "logistics",
-        ],
-        "prep.check non-ASCII name",
-    );
+    let args = [
+        "prep",
+        "check",
+        "Soci\u{e9}t\u{e9} G\u{e9}n\u{e9}rale",
+        "--yes",
+        "logistics",
+    ];
+    // One done item of a shorter list scores a little more.
+    shorter(&home, &args, "prep.check non-ASCII name", &|got| {
+        before_784::prep(&home, "", Some(("0.045", "0.043")), got)
+    });
     same(
         &home,
         &[
@@ -694,21 +722,24 @@ fn prep_check_matches_python() {
         &["prep", "check", "Stripe", "--answers", "./no//such.json"],
         "prep.check missing answers file",
     );
-    same(
+    default_prep(
         &home,
         &["prep", "check", "Acme Co!", "--level", "5", "--json"],
         "prep.check unknown senior",
+        "",
     );
-    same(
+    let args = [
+        "prep",
+        "check",
+        "UnknownCo",
+        "--yes",
+        "logistic,behavioral:readiness",
+    ];
+    shorter(
         &home,
-        &[
-            "prep",
-            "check",
-            "UnknownCo",
-            "--yes",
-            "logistic,behavioral:readiness",
-        ],
+        &args,
         "prep.check unknown answer",
+        &before_784::prep_answers,
     );
     let answers = home.data.join("answers.json");
     same(
@@ -1433,16 +1464,30 @@ fn lines_are_redacted_as_say_does() {
     let text = native(&home, &json);
     assert!(text.contains("\n  \"[REDACTED]\": \"learn\",\n"), "{text}");
     assert!(!text.contains("\"phase\""), "{text}");
+    // Intentional difference (#784): the patterns and the default loop are shorter.
+    let readers = "say-jobs readers";
     for args in [
         &["interview-patterns"][..],
         &["interview-patterns", "--json"],
-        &["research", "stale"],
-        &["research", "stale", "--days", "10", "--top", "3"],
-        &["interview", "Acme Co!"],
-        &["interview", "Acme Co!", "--show"],
     ] {
-        stale_same(&home, args, "say-jobs readers");
+        let json = args.len() == 2;
+        oracle::job_case_undone(&home, args, true, readers, RENAMED_IMPORTER, &|got| {
+            before_784::patterns(json, got)
+        });
     }
+    stale_same(&home, &["research", "stale"], readers);
+    stale_same(
+        &home,
+        &["research", "stale", "--days", "10", "--top", "3"],
+        readers,
+    );
+    default_guide(&home, &["interview", "Acme Co!"], readers, SAY_TERMS.1);
+    default_guide(
+        &home,
+        &["interview", "Acme Co!", "--show"],
+        readers,
+        SAY_TERMS.1,
+    );
     let text = native(&home, &["interview-patterns"]);
     assert!(text.starts_with("shared across "), "{text}");
     assert!(
@@ -1458,7 +1503,7 @@ fn lines_are_redacted_as_say_does() {
         files: &[PLAINTEXT, STORIES, ANSWERS, SAY_TERMS],
     });
     let check = ["prep", "check", "Acme Co!", "--top", "3"];
-    same(&prep, &check, "say-prep check");
+    default_prep(&prep, &check, "say-prep check", SAY_TERMS.1);
     let text = native(&prep, &check);
     assert!(
         text.starts_with("[REDACTED] Acme Co!: 0% ready (trend 0%); "),
@@ -1473,7 +1518,7 @@ fn lines_are_redacted_as_say_does() {
         "{text}"
     );
     let json = ["prep", "check", "Acme Co!", "--level", "5", "--json"];
-    same(&prep, &json, "say-prep check json");
+    default_prep(&prep, &json, "say-prep check json", SAY_TERMS.1);
     let text = native(&prep, &json);
     assert!(
         text.contains("\n  \"known_[REDACTED]\": false,\n"),

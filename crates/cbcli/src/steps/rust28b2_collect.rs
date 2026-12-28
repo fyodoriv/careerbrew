@@ -1841,6 +1841,8 @@ fn collect(
         order.sort_by_key(|&n| matches!(wanted[n], Want::Command(_)));
     }
     let mut ran = Vec::new();
+    // `refreshed` also counts a GitHub read; `acted` is a command or connector.
+    let mut acted = *refreshed;
     // These runs have written or sent: a failed source never hands over.
     let records = matches!(run, Run::Turn(_) | Run::Sent);
     // Unlike Python, a turn records a missing kind or non-iterable cache
@@ -1903,7 +1905,11 @@ fn collect(
                 }
                 ("git", result)
             }
-            Want::Command(src) => ("command", collect_command(src, refreshed)),
+            Want::Command(src) => {
+                let result = collect_command(src, &mut acted);
+                *refreshed |= acted;
+                ("command", result)
+            }
             Want::Connector(kind, settings) => {
                 match (refusal(kind, connectors.as_deref()), settings) {
                     (Some(text), _) => (kind.as_str(), Err(text)),
@@ -1911,7 +1917,8 @@ fn collect(
                     (None, Ok(cfg)) => {
                         let conn = conn.as_mut()?;
                         conn.origin = origins.get(&n)?.clone();
-                        let result = conn.run(cfg, kind, refreshed);
+                        let result = conn.run(cfg, kind, &mut acted);
+                        *refreshed |= acted;
                         events.append(&mut conn.events);
                         (
                             kind.as_str(),
@@ -1976,7 +1983,12 @@ fn collect(
             .map(|(_, row)| row)
             .chain(found.iter())
             .collect();
-        memory_inputs_ok(root, &settings, &rows, &feed, false)?;
+        if memory_inputs_ok(root, &settings, &rows, &feed, false).is_none() {
+            // Nothing is written yet. After a GitHub read alone Python still
+            // takes the run, because it imports an unread note edit (#1770).
+            *refreshed = acted;
+            return None;
+        }
     }
 
     let errors = reasons.len() as i64;

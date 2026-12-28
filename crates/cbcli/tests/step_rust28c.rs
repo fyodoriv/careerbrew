@@ -1492,7 +1492,8 @@ fn saved_focus_and_question_shapes() {
 }
 
 fn broken_plan_stops_before_subscription() {
-    strict("2026-11-30T18:00:00");
+    // Inside work hours: after `work_end`, `work focus` reads no plan (#815).
+    strict("2026-11-30T16:00:00");
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     listener.set_nonblocking(true).unwrap();
     let mut home = prepare_setup(&Setup {
