@@ -179,14 +179,13 @@ fn interview_time(weeks: &[Week]) -> Vec<String> {
 }
 
 /// The rounds that a label or a score can name.
-const ROUNDS: [&str; 4] = ["coding", "design", "behavio", "deep dive"];
+const ROUNDS: [&str; 5] = ["coding", "design", "behavio", "deep dive", "practical"];
 
 /// Whether the week's check scores this practice, its `main` or `side` entry:
 /// the score names its round, or names no round and the entry is the only mock.
 fn scores(week: &Week, entry: &str) -> bool {
     let found = patterns();
     let label = entry.split(':').next().unwrap_or(entry).to_lowercase();
-    let round = ROUNDS.iter().find(|round| label.contains(**round));
     let only_mock = found.mock.is_match(entry)
         && [&week.main, &week.side]
             .iter()
@@ -196,7 +195,10 @@ fn scores(week: &Week, entry: &str) -> bool {
     found.score_of.captures_iter(&week.check).any(|score| {
         let object = score[1].to_lowercase();
         if ROUNDS.iter().any(|name| object.contains(name)) {
-            round.is_some_and(|round| object.contains(round))
+            // A label can name two rounds, as "Practical coding" does.
+            ROUNDS
+                .iter()
+                .any(|name| label.contains(name) && object.contains(name))
         } else {
             only_mock
         }

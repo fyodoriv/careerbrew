@@ -718,6 +718,23 @@ mod tests {
     }
 
     #[test]
+    fn a_score_can_name_the_practical_round() {
+        for (label, named) in [
+            ("AI practical", "practical"),
+            ("AI practical coding", "practical"),
+            ("AI practical coding", "coding"),
+        ] {
+            let mut plan = sample();
+            plan["weeks"][9]["main"] = json!(format!("{label}: mock interview"));
+            plan["weeks"][9]["side"] = json!("Behavioral: mock interview on scope");
+            plan["weeks"][9]["check"] = json!(format!(
+                "Your practice partner scores the {named} mock 4 of 5, below 4: redo it"
+            ));
+            assert_eq!(problems(&plan), Vec::<String>::new(), "{label}, {named}");
+        }
+    }
+
+    #[test]
     fn a_warm_up_pivot_fails_when_no_warm_up_is_listed() {
         let mut plan = sample();
         for company in plan["companies"].as_array_mut().unwrap() {
