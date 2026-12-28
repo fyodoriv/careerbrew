@@ -32,6 +32,8 @@ expect "$skill" "orca agent list --json" "a worker counts as started only when O
 expect "$skill" "the worker merges its own PR" "a careerbrew worker merges its own change"
 expect "$skill" "only the coordinator merges" "workers never merge in another repo"
 expect "$skill" "Author session:" "the change names its author, so the gate can refuse a review of your own work"
+expect "$skill" "prints no id" "a worker with no session id leaves the merge to the coordinator"
+expect "$skill" "Use this only in \`fyodoriv/careerbrew\`" "the merge steps stop in another repo"
 expect "$skill" "--match-head-commit" "a commit pushed after the review is never merged"
 expect "$skill" "is a quick run and does not count" "only a full gate on the exact commit counts"
 
