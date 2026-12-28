@@ -59,7 +59,7 @@ fn native(home: &Home, body: &Value) -> Value {
             drop_daily_lesson(&mut answer);
             json!([200, careerbrew_web::json::dumps(&answer)])
         }
-        Err((status, message)) => json!([status, message]),
+        Err((status, message)) => json!([status, common::without_daily_lesson(&message)]),
     }
 }
 
