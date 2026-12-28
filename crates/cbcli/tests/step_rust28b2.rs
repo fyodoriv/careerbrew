@@ -1248,7 +1248,10 @@ fn work_collect_writes_project_notes_on_a_terminal() {
     // Compared as data: the native writer orders the keys another way.
     let entry = |kind: &str, reference: &str| serde_json::json!({"kind": kind, "ref": reference, "checked_at": null, "status": ""});
     assert_eq!(
-        careerbrew_projects::projects::load(&h.data).unwrap(),
+        careerbrew_setup::value::yaml_read(
+            &std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap()
+        )
+        .unwrap()["projects"],
         serde_json::json!({"synth": {"memory": "notes/synth.md", "sources": [
             {"kind": "repo", "ref": "synth/repo"},
             entry("tracker", "PROJ-7"),
