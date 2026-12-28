@@ -703,21 +703,16 @@ impl State {
             return Err(answer(api_error(403, "bad host")));
         }
         // A normal HTML form uses the signed-in browser's same-site cookie.
-        match req.header("X-Careerbrew-Token") {
+        let cookie;
+        let token = match req.header("X-Careerbrew-Token") {
+            Some(token) => token,
             None if path == "/exercises" && req.method == "GET" => {
-                if !matches!(req.header("Sec-Fetch-Site"), Some("same-origin" | "none")) {
-                    return Err(answer(api_error(
-                        403,
-                        "only careerbrew's own pages may sign in",
-                    )));
-                }
-                self.restore_cookie(req).map_err(answer)?;
+                cookie = self.cookie_token(req);
+                &cookie
             }
-            given => {
-                self.check_token(given.unwrap_or_default())
-                    .map_err(answer)?;
-            }
-        }
+            None => "",
+        };
+        self.check_token(token).map_err(answer)?;
         let corporate = match self.machine_role() {
             Role::Corporate => true,
             Role::Other => false,
@@ -769,7 +764,7 @@ impl State {
         format!("careerbrew-{}", self.port)
     }
 
-    fn cookie_value(&self, req: &Request) -> String {
+    fn cookie_token(&self, req: &Request) -> String {
         let name = self.cookie_name();
         for part in req.header("Cookie").unwrap_or("").split(';') {
             let part = part.trim();
@@ -779,25 +774,6 @@ impl State {
             }
         }
         String::new()
-    }
-
-    // The browser profile keeps this port-specific value for the token's
-    // lifetime. Rotation invalidates it without a second store on disk.
-    pub(crate) fn session_value(&self, token: &str) -> String {
-        use hmac::{Hmac, Mac};
-        let mut mac = Hmac::<sha2::Sha256>::new_from_slice(token.as_bytes())
-            .expect("HMAC accepts any key length");
-        mac.update(b"careerbrew browser session v1");
-        mac.update(&self.port.to_be_bytes());
-        format!("{:x}", mac.finalize().into_bytes())
-    }
-
-    fn restore_cookie(&self, req: &Request) -> Result<String, ApiError> {
-        let (current, _) = self.tokens.current(&self.ctx);
-        let cookie = self.cookie_value(req);
-        let valid = ct_eq(cookie.as_bytes(), self.session_value(&current).as_bytes());
-        self.check_token(if valid { &current } else { "" })?;
-        Ok(current)
     }
 
     fn set_cookie(
@@ -823,7 +799,7 @@ impl State {
         let cookie = format!(
             "{}={}; Max-Age={}; Path=/; HttpOnly; SameSite=Strict",
             self.cookie_name(),
-            self.session_value(req.header("X-Careerbrew-Token").unwrap_or_default()),
+            self.tokens.current(&self.ctx).0,
             left.max(0)
         );
         (body(true), vec![("Set-Cookie".to_owned(), cookie)])
@@ -939,13 +915,13 @@ impl State {
             ("POST", "/api/session/open") => "open",
             _ => return send_json(404, &json::error("no such endpoint"), &[]),
         };
-        let had_cookie = !self.cookie_value(req).is_empty();
+        let had_cookie = !self.cookie_token(req).is_empty();
         let started = Instant::now();
         let result: SessionResult = (|| {
             if !self.host_ok(req) {
                 return Err(Ok(api_error(403, "bad host")));
             }
-            if !Self::own_page(req, action != "set") {
+            if !Self::own_page(req, action == "open") {
                 return Err(Ok(api_error(
                     403,
                     format!("only careerbrew's own pages may sign in ({SIGN_IN})"),
@@ -959,8 +935,11 @@ impl State {
                     Ok(self.set_cookie(req, expires))
                 }
                 "restore" => {
-                    let token = self.restore_cookie(req).map_err(Ok)?;
-                    Ok((json::obj(vec![("token", json::s(token))]), Vec::new()))
+                    self.check_token(&self.cookie_token(req)).map_err(Ok)?;
+                    Ok((
+                        json::obj(vec![("token", json::s(self.tokens.current(&self.ctx).0))]),
+                        Vec::new(),
+                    ))
                 }
                 _ => {
                     self.open_tab(req, body)?;

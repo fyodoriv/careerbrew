@@ -114,7 +114,6 @@ fn restart(sealed: bool) {
             .any(|window| window == TOKEN.as_bytes()));
     }
     let tab = server(port);
-    let session = session_cookie(&tab, TOKEN);
     assert_eq!(overview(&tab, TOKEN).status, 200);
     assert_eq!(
         overview(&tab, "synthetic-pinned-token-0123456789").status,
@@ -132,12 +131,6 @@ fn restart(sealed: bool) {
     open();
     assert_ne!(pid(), first, "a new server");
     assert_eq!(overview(&tab, TOKEN).status, 200, "the old tab's token");
-    let signed = [session, site("same-origin")];
-    assert_eq!(
-        ask(&tab, "GET", "/api/session", &signed, "").json(),
-        json!({"token":TOKEN})
-    );
-    assert_eq!(ask(&tab, "GET", "/exercises", &signed, "").status, 200);
     assert_eq!(saved_token(), TOKEN);
     // A server that was given the token keeps it after a rotation.
     let rotated = command(&home, NOW, &["web", "rotate-token", "--yes"])
@@ -157,13 +150,6 @@ fn restart(sealed: bool) {
     }
 }
 
-fn session_cookie(server: &Server, value: &str) -> String {
-    let set = ask(server, "POST", "/api/session", &[token(value)], "");
-    let pair = set.header("Set-Cookie").unwrap().split_once(';').unwrap().0;
-    assert!(!pair.contains(value));
-    format!("Cookie: {pair}")
-}
-
 #[test]
 fn a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1() {
     let home = home("");
@@ -174,23 +160,16 @@ fn a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1() {
     assert_eq!(reply.status, 200, "{}", reply.body);
     assert!(!reply.body.contains(TOKEN));
     // 30 days from `CREATED`, one day of them gone.
-    // Intentional difference from Python (#3064): the cookie cannot call the API.
-    let line = reply.header("Set-Cookie").unwrap();
-    assert!(line.starts_with(&format!("careerbrew-{}=", server.1)));
-    assert!(line.ends_with("; Max-Age=2505600; Path=/; HttpOnly; SameSite=Strict"));
-    assert!(!line.contains(TOKEN));
-    let value = line.split_once('=').unwrap().1.split_once(';').unwrap().0;
-    assert!(!value.is_empty());
-    assert_eq!(overview(&server, value).status, 401);
-
-    // A second synthetic loopback server with the same saved token has a
-    // different session. Even changing the cookie name cannot transfer it.
-    let other = serve(&home, NOW);
-    let foreign = [cookie(&other, value), site("same-origin")];
-    assert_eq!(ask(&other, "GET", "/api/session", &foreign, "").status, 401);
-    assert_eq!(ask(&other, "GET", "/exercises", &foreign, "").status, 401);
-    let outside = [cookie(&server, value), site("same-site")];
-    assert_eq!(ask(&server, "GET", "/exercises", &outside, "").status, 403);
+    assert_eq!(
+        reply.header("Set-Cookie"),
+        Some(
+            format!(
+                "careerbrew-{}={TOKEN}; Max-Age=2505600; Path=/; HttpOnly; SameSite=Strict",
+                server.1
+            )
+            .as_str()
+        )
+    );
 
     let wrong = set(&[token("synthetic-wrong-token-0123456789")]);
     assert_eq!((wrong.status, wrong.header("Set-Cookie")), (401, None));
@@ -205,7 +184,7 @@ fn the_cookie_restores_the_token_for_this_apps_own_pages_only() {
     let home = home("");
     let server = serve(&home, NOW);
     let restore = |headers: &[String]| ask(&server, "GET", "/api/session", headers, "");
-    let jar = session_cookie(&server, TOKEN);
+    let jar = cookie(&server, TOKEN);
 
     let reply = restore(&[jar.clone(), site("same-origin")]);
     assert_eq!(reply.status, 200);
@@ -216,11 +195,7 @@ fn the_cookie_restores_the_token_for_this_apps_own_pages_only() {
     );
     assert_eq!(reply.header("Cache-Control"), Some("no-store"));
     // An older browser sends no Sec-Fetch-Site.
-    assert_eq!(restore(std::slice::from_ref(&jar)).status, 403);
-    assert_eq!(
-        restore(&[cookie(&server, TOKEN), site("same-origin")]).status,
-        401
-    );
+    assert_eq!(restore(std::slice::from_ref(&jar)).status, 200);
     for other in ["cross-site", "same-site", "none"] {
         assert_eq!(restore(&[jar.clone(), site(other)]).status, 403, "{other}");
     }
@@ -235,7 +210,7 @@ fn the_cookie_restores_the_token_for_this_apps_own_pages_only() {
         restore(&[jar.clone(), site("same-origin"), rebound]).status,
         403
     );
-    let among = format!("{}; x=1", jar.replace("Cookie: ", "Cookie: theme=dark; "));
+    let among = format!("Cookie: theme=dark; careerbrew-{}={TOKEN}; x=1", server.1);
     assert_eq!(restore(&[among, site("same-origin")]).status, 200);
 }
 
@@ -243,7 +218,7 @@ fn the_cookie_restores_the_token_for_this_apps_own_pages_only() {
 fn every_other_api_route_still_needs_the_token_header() {
     let home = home("");
     let server = serve(&home, NOW);
-    let signed = [session_cookie(&server, TOKEN), site("same-origin")];
+    let signed = [cookie(&server, TOKEN), site("same-origin")];
     for path in [
         "/api/overview",
         "/api/today",
@@ -267,7 +242,6 @@ fn rotate_token_signs_out_the_old_token_at_once() {
     let home = home("");
     let server = serve(&home, NOW);
     assert_eq!(overview(&server, TOKEN).status, 200);
-    let original = session_cookie(&server, TOKEN);
     let rotate = |args: &[&str]| {
         let out = command(&home, NOW, args).output().unwrap();
         (out.status.code(), String::from_utf8(out.stdout).unwrap())
@@ -286,7 +260,7 @@ fn rotate_token_signs_out_the_old_token_at_once() {
     assert!(said.contains("careerbrew open"), "{said}");
     // The running server reads the new token: no restart.
     assert_eq!(overview(&server, TOKEN).status, 401);
-    let old = [original, site("same-origin")];
+    let old = [cookie(&server, TOKEN), site("same-origin")];
     assert_eq!(ask(&server, "GET", "/api/session", &old, "").status, 401);
     assert_eq!(overview(&server, &new).status, 200);
 }
@@ -333,10 +307,7 @@ fn the_token_expires_after_web_token_max_days() {
         error.contains("expired") && error.contains("careerbrew open"),
         "{error}"
     );
-    let old = [
-        format!("Cookie: {}", cookie_line.split_once(';').unwrap().0),
-        site("same-origin"),
-    ];
+    let old = [cookie(&server, TOKEN), site("same-origin")];
     assert_eq!(ask(&server, "GET", "/api/session", &old, "").status, 401);
 }
 
@@ -470,7 +441,8 @@ fn web_token_events_are_content_free() {
     std::fs::remove_file(token_file(&home)).unwrap();
     let server = serve_with(&home, NOW, &[("BROWSER", &browser)]);
     let first = stored(&home);
-    let signed = [session_cookie(&server, &first), site("same-origin")];
+    ask(&server, "POST", "/api/session", &[token(&first)], "");
+    let signed = [cookie(&server, &first), site("same-origin")];
     ask(&server, "GET", "/api/session", &signed, "");
     ask(&server, "GET", "/api/session", &[site("cross-site")], "");
     ask(

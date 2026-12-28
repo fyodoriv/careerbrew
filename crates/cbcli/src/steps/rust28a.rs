@@ -237,7 +237,7 @@ const NOTIFICATIONS: &str = "day/notifications.json or a notify setting cannot b
 const BROKEN_TOKEN: &str =
     "day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.";
 const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
-const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
+const NO_SERVER: &str = "No web server can start here, so run `uv sync`, build the web app with `cd web && npm ci && npm run build`, and try again. If you renamed the web server, set CAREERBREW_WEB_BIN to its current path.";
 
 /// Names `day/web.json` with its data folder, private terms hidden. With no
 /// term list, the folder stays out.
@@ -328,6 +328,9 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     );
     if read.is_err() {
         return refused(&saved_server(&ctx.root));
+    }
+    if let Err(why) = system_lsof() {
+        return refused(why);
     }
     if background_serve_command(ctx, port).is_none() {
         return refused(&program_gone().unwrap_or_else(|| NO_SERVER.into()));
@@ -487,6 +490,10 @@ fn running_url(
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let vault = Context::from_env().ok()?;
     let port = startup_port.or_else(|| serve_port(&vault))?;
+    if let Err(why) = system_lsof() {
+        *failed = Some(why.to_owned());
+        return None;
+    }
     // Every refusal that can be known comes before the first write. A token
     // that must be settled first is written under the lock, then checked.
     let settle = token::stored_token(&vault).is_none();
@@ -567,7 +574,7 @@ fn running_url(
         && !runs_named_front(spid)
     {
         *failed = Some(format!(
-            "the web app cannot start on port {sport}: pid {spid} cannot be proven yours, so it keeps running (fix: check serve_port)"
+            "the web app cannot start on port {sport}: pid {spid} cannot be proven yours, so it keeps running. If you renamed the web server, set CAREERBREW_WEB_BIN to its current path. Otherwise choose a free serve_port."
         ));
         return None;
     }
@@ -1291,45 +1298,66 @@ fn ping(port: u16, pid: i64, tok: &str, secs: u64) -> bool {
     })
 }
 
+/// Only system locations are trusted for sign-in, independent of PATH.
+pub fn listener_tool(available: impl Fn(&str) -> bool) -> Result<&'static str, &'static str> {
+    ["/usr/bin/lsof", "/usr/sbin/lsof"]
+        .into_iter()
+        .find(|path| available(path))
+        .ok_or("the web app needs lsof to verify the server. Install lsof in /usr/bin or /usr/sbin and try again.")
+}
+
+fn system_lsof() -> Result<&'static str, &'static str> {
+    use std::os::unix::fs::PermissionsExt;
+    listener_tool(|path| {
+        std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    })
+}
+
+fn verified_listener(port: u16, pid: i64) -> bool {
+    let Ok(program) = system_lsof() else {
+        return false;
+    };
+    // SAFETY: getuid has no preconditions.
+    let user = unsafe { libc::getuid() }.to_string();
+    let owners = listener_pids(
+        program,
+        &[
+            "-a",
+            "-u",
+            &user,
+            "-p",
+            &pid.to_string(),
+            &format!("-i4TCP@127.0.0.1:{port}"),
+        ],
+        PROCESS_LOOKUP,
+    );
+    owners.is_some_and(|pids| pids == [pid]) && (runs_serve(pid) || runs_named_front(pid))
+}
+
+/// Process checks have their own bounded wait. Start the I/O timer only
+/// after they succeed, so a slow lookup cannot exhaust the ping budget.
+pub fn ping_deadline(
+    secs: u64,
+    verify: impl FnOnce() -> bool,
+    now: impl FnOnce() -> Instant,
+) -> Option<Instant> {
+    verify().then(|| now() + Duration::from_secs(secs))
+}
+
 /// One `GET /api/ping`: the status code and the body.
 fn exchange(port: u16, credentials: Option<(i64, &str)>, secs: u64) -> Option<(String, String)> {
-    let end = Instant::now() + Duration::from_secs(secs);
     let Ok(mut stream) = TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_secs(secs),
     ) else {
         return None;
     };
-    // Prove the listener on every connection before writing any credentials.
-    // Match the user, process and IPv4 address in one lsof snapshot.
-    let tok = if let Some((pid, token)) = credentials {
-        // SAFETY: getuid has no preconditions.
-        let user = unsafe { libc::getuid() }.to_string();
-        // Authentication must not depend on which tools are on PATH.
-        let program = if cfg!(target_os = "macos") {
-            "/usr/sbin/lsof"
-        } else {
-            "/usr/bin/lsof"
-        };
-        let owners = listener_pids(
-            program,
-            &[
-                "-a",
-                "-u",
-                &user,
-                "-p",
-                &pid.to_string(),
-                &format!("-i4TCP@127.0.0.1:{port}"),
-            ],
-            PROCESS_LOOKUP,
-        )?;
-        if owners != [pid] || !(runs_serve(pid) || runs_named_front(pid)) {
-            return None;
-        }
-        token
-    } else {
-        ""
-    };
+    let end = ping_deadline(
+        secs,
+        || credentials.is_none_or(|(pid, _)| verified_listener(port, pid)),
+        Instant::now,
+    )?;
+    let tok = credentials.map_or("", |(_, token)| token);
     stream
         .set_write_timeout(Some(end.checked_duration_since(Instant::now())?))
         .ok()?;

@@ -2561,8 +2561,17 @@ fn open_replaces_an_old_server_with_the_named_front() {
         std::fs::write(&web, format!("{{\"pid\": {first}, \"port\": {port}}}")).unwrap();
         let (second, _) = replaced(&h);
         assert_ne!(second, first, "{name}");
-        // No front is named and no web app is built.
+        // A renamed server needs its configured path, with or without a build.
         h.env.retain(|(key, _)| key != "CAREERBREW_WEB_BIN");
+        if name == "my-front" {
+            let (code, said, _) = opened(&h, &browser);
+            assert_eq!(code, Some(2));
+            assert!(
+                said.contains("renamed") && said.contains("CAREERBREW_WEB_BIN"),
+                "{said}"
+            );
+            assert_eq!(tracked_pid(&h.data), second);
+        }
         let empty = h.home.join("unbuilt");
         std::fs::create_dir_all(&empty).unwrap();
         with_env(&mut h, "CAREERBREW_NATIVE_REPO", empty.to_str().unwrap());
@@ -2573,6 +2582,12 @@ fn open_replaces_an_old_server_with_the_named_front() {
             name == "web-component",
             "{name}: {said}{errors}"
         );
+        if name == "my-front" {
+            assert!(
+                said.contains("renamed") && said.contains("CAREERBREW_WEB_BIN"),
+                "{said}"
+            );
+        }
         assert_eq!(tracked_pid(&h.data), second, "{name}");
     }
 }
@@ -3025,6 +3040,29 @@ exec lsof "$@"
         .iter()
         .filter(|point| *point == stage)
         .count()
+}
+
+#[test]
+fn listener_lookup_has_its_own_time_and_system_paths() {
+    use careerbrew_cli::steps::rust28a::{listener_tool, ping_deadline};
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+    let clock = Cell::new(Instant::now());
+    let end = ping_deadline(
+        2,
+        || {
+            clock.set(clock.get() + Duration::from_secs(8));
+            true
+        },
+        || clock.get(),
+    )
+    .unwrap();
+    assert_eq!(end.duration_since(clock.get()), Duration::from_secs(2));
+    assert!(ping_deadline(2, || false, || panic!("no ping without proof")).is_none());
+    for installed in ["/usr/bin/lsof", "/usr/sbin/lsof"] {
+        assert_eq!(listener_tool(|path| path == installed), Ok(installed));
+    }
+    assert!(listener_tool(|_| false).unwrap_err().contains("lsof"));
 }
 
 #[test]
