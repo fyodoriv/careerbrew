@@ -686,7 +686,12 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         (step.run)(name, &parsed, &ctx)
     });
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
-    let mut out = outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler")));
+    let mut out = outcome.unwrap_or_else(|| {
+        name.starts_with("day.")
+            .then(|| closed_home(&ctx.root))
+            .flatten()
+            .unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler")))
+    });
     // Name CLI lists after redaction. Keep the row bytes and HTTP views intact.
     // cards next --answer already returns an object.
     let key = match name {
@@ -702,6 +707,23 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         out.stdout = format!("{{\"{key}\": {}}}\n", out.stdout.trim_end());
     }
     Some(out)
+}
+
+/// Names a data folder that refuses a write, as in an agent sandbox (#3158).
+/// Call it only after a command failed: it makes one empty file and removes it.
+/// The mode bits do not show a sandbox, so only a real write can tell.
+pub(crate) fn closed_home(root: &std::path::Path) -> Option<Outcome> {
+    use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
+    let error = tempfile::Builder::new()
+        .prefix(".write-check-")
+        .tempfile_in(root)
+        .err()?;
+    matches!(error.kind(), PermissionDenied | ReadOnlyFilesystem).then(|| {
+        rust16::fail(
+            "careerbrew cannot write to its data folder (fix: run this command outside the agent sandbox, or give your user write access to the folder)",
+            "US-94",
+        )
+    })
 }
 
 /// Stops a debug build when a handler left a typed argument unread (#1846).

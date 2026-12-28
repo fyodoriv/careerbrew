@@ -760,7 +760,9 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut started = false;
     build_run(args, ctx, &mut started).or_else(|| {
         started.then(|| {
-            crate::steps::rust16::fail("could not finish reading the work-day plan", "US-94")
+            crate::steps::closed_home(&ctx.root).unwrap_or_else(|| {
+                crate::steps::rust16::fail("could not finish reading the work-day plan", "US-94")
+            })
         })
     })
 }
