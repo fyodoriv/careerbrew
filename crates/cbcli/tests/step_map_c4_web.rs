@@ -148,6 +148,19 @@ fn priority_counts_a_legacy_task_link_without_rewriting_the_file() {
 }
 
 #[test]
+fn a_project_can_use_an_older_task_as_its_next_step() {
+    let tasks = "tasks:\n- id: t001\n  title: Review changes\n  link: https://example.com/t\n";
+    let home = Home::new(&[("settings.yaml", RANKED), ("work/tasks.yaml", tasks)]);
+    add(&home, "sample", None);
+    let server = serve(&home, NOW);
+    let values = json!({"name": "sample", "task": "t001"});
+    let result = act(&server, "work.project.next", values);
+    assert_eq!(result["exit"], 0, "{result}");
+    assert!(home.read("work/projects.yaml").contains("t001"));
+    assert_eq!(home.read("work/tasks.yaml"), tasks);
+}
+
+#[test]
 fn the_ranked_view_has_the_numbers_of_priority_show() {
     let home = ranked();
     let server = serve(&home, NOW);

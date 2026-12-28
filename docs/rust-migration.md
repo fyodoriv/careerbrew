@@ -16496,10 +16496,11 @@ Both answers should match the previous web server.
 The Actions form sends confirmation even when an Indie goal or income has no amount.
 Both commands should show progress without writing an amount.
 The checklist action should count an older task without rewriting its link.
+The next-step action should link that task to a project without changing the task file.
 
 - **Hypothesis**: Checking confirmation on both paths prevents the debug assertion. Reading the old link in memory restores the checklist.
-- **Measurement**: Hosted `native-cli` runs `web_actions` and `step_rust24`.
-- **Success**: Both empty forms exit 0, create 0 amount files and the checklist matches 1 recorded Python answer.
+- **Measurement**: Hosted `native-cli` runs `web_actions`, `step_rust24` and `step_map_c4_web`.
+- **Success**: Both empty forms exit 0, create 0 amount files and the checklist matches 1 recorded Python answer. Linking 1 task changes only the project record.
 - **Pivot**: Investigate any 1 panic, write or recording mismatch before changing more handlers.
 - **Anchor**: The unread argument guard in [#1846](https://github.com/fyodoriv/careerbrew/issues/1846).
 
