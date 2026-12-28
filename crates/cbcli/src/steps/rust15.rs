@@ -4380,7 +4380,8 @@ fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(out(String::new(), 1));
             };
             let elapsed = now.signed_duration_since(start);
-            active = start.date_naive() == day
+            let zone = careerbrew_tutor::local_zone(&ctx.root);
+            active = start.with_timezone(&zone).date_naive() == day
                 && elapsed >= chrono::Duration::zero()
                 && elapsed.num_hours() < hours;
         }
