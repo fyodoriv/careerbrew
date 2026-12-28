@@ -29,6 +29,9 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     let store = vault.store();
     let path = ctx.root.join("work/proofs/records.jsonl");
+    if let Some(draft) = args.text("check") {
+        return super::claim_draft::check(args, ctx, &store, draft);
+    }
     if name == "work.proofs.list" || name == "work.proofs.view" {
         let show = ctx.business_visibility()?;
         if show && !super::unowned::utf8_stdout() {

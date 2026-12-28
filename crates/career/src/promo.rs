@@ -643,6 +643,7 @@ pub fn render_doc_with(
 pub fn write_doc(a: &Assessment) -> Result<PathBuf> {
     let proofs = claims::load(&crate::context()?.store(), &crate::root()?);
     let text = render_doc_with(a, &fallback_summary(a), "fallback", proofs.as_deref());
+    let text = crate::claim_check::with_rating(&crate::context()?.store(), &crate::root()?, text);
     let out = crate::sub(&["out", &format!("promo-{}-{}.md", a.ladder, a.level)])?;
     std::fs::write(&out, text)?;
     record_coverage(&crate::context()?.store(), &crate::root()?, a)?;

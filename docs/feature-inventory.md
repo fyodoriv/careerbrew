@@ -224,6 +224,7 @@ key before reading it. Neither the results reader nor watcher status creates a k
 A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
+`work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`

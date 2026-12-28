@@ -17134,6 +17134,15 @@ These answers differ on purpose:
 `work project set` takes `--focus focus|background|none`, and `--window-before` with `--window-days` (#21). The recorded Python command has neither, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
 A home where no project has a level or a window gets the same output as before.
 
+## Claim check and manager rating (#7, #9)
+
+This is new in Rust, so no recorded Python answer exists for it.
+
+- `work proofs list --check <file>` is a native-only option. It checks a draft and lists no proofs.
+- `work proofs save` reads a `rating:` mapping as the manager's rating, not as a proof.
+- A promotion document starts with the saved rating. With no rating it is the same as before.
+  The `claim_check` suite holds the rules.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

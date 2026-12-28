@@ -9,10 +9,20 @@ use std::path::Path;
 
 /// One judged, current proof.
 pub struct Proof {
-    urls: Vec<String>,
-    claim: String,
+    pub(crate) urls: Vec<String>,
+    pub(crate) claim: String,
     status: String,
-    role: String,
+    pub(crate) role: String,
+    /// The first and last day of the work.
+    pub(crate) start: String,
+    pub(crate) end: String,
+    pub(crate) metric: String,
+    /// What the metric measures and for whom.
+    pub(crate) scope: String,
+    /// Other people are named on the work.
+    pub(crate) others: bool,
+    /// A release record, or a closed ticket (a closed pull request is none).
+    pub(crate) released: bool,
 }
 
 /// Where the work stands: `done`, `in progress`, `planned` or `closed`.
@@ -25,7 +35,7 @@ fn state(status: &str) -> &'static str {
     }
 }
 
-fn address(url: &str) -> &str {
+pub(crate) fn address(url: &str) -> &str {
     url.trim_end_matches(['.', ',', ';', ':', '/'])
 }
 
@@ -40,17 +50,32 @@ pub fn judged(rows: &[Value]) -> Vec<Proof> {
             Value::Object(why) => why.is_empty(),
             _ => false,
         })
-        .map(|row| Proof {
-            urls: row["sources"]
+        .map(|row| {
+            let urls: Vec<String> = row["sources"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(|source| source["url"].as_str())
                 .map(|url| address(url).to_owned())
-                .collect(),
-            claim: text(&row["claim"]).to_lowercase(),
-            status: text(&row["status"]),
-            role: text(&row["role"]),
+                .collect();
+            let status = text(&row["status"]);
+            let released = status == "shipped"
+                || (status == "closed"
+                    && !urls
+                        .iter()
+                        .any(|u| u.contains("/pull/") || u.contains("/merge_requests/")));
+            Proof {
+                urls,
+                claim: text(&row["claim"]).to_lowercase(),
+                role: text(&row["role"]),
+                start: text(&row["start"]),
+                end: text(&row["end"]),
+                metric: text(&row["metric"]),
+                scope: text(&row["metric_scope"]),
+                others: row["co_owners"].as_array().is_some_and(|c| !c.is_empty()),
+                released,
+                status,
+            }
         })
         .collect()
 }

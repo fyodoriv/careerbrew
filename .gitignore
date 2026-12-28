@@ -352,6 +352,7 @@ __pycache__/
 /crates/cbcli/tests/groups/*
 !/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/opt_in.rs
+!/crates/cbcli/tests/claim_check.rs
 !/crates/cbcli/tests/honest_claims.rs
 !/crates/cbcli/tests/day_damaged.rs
 !/crates/cbcli/tests/session_ids.rs

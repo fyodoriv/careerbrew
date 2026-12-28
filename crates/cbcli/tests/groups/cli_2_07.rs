@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../claim_check.rs"]
+mod claim_check;
 #[path = "../daily_lesson.rs"]
 mod daily_lesson;
 #[path = "../draft_judge_gate.rs"]

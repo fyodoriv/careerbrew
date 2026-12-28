@@ -3730,6 +3730,7 @@ fn replan_once(
     std::fs::create_dir_all(document.parent().unwrap_or(&out)).map_err(|_| None)?;
     let proofs = careerbrew_career::claims::load(store, &ctx.root);
     let text = promo::render_doc_with(a, &summary, &route, proofs.as_deref());
+    let text = careerbrew_career::claim_check::with_rating(store, &ctx.root, text);
     std::fs::write(document, text).map_err(|_| None)?;
     promo::record_coverage(store, &ctx.root, a).map_err(|_| None)?;
     emit(
@@ -3964,6 +3965,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     };
 
     let text = promo::render_doc_with(&assessment, &summary, &route, proofs.as_deref());
+    let text = careerbrew_career::claim_check::with_rating(&vault.store(), &ctx.root, text);
     let mut rep = Report::new(
         &format!("Promotion case: {level}"),
         &format!("Ladder {ladder} · coverage of the bar per competency"),
