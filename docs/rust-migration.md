@@ -5185,6 +5185,7 @@ It hands over before any write when it cannot read one of these lists.
 With `--no-refresh`, a bad `day/watch.json` or an inbox item with no kind instead stops it where Python stops.
 A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
 It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
+Intentional difference from Python (#3064). An authenticated ping requires the expected user-owned loopback listener running `serve`, including on retries. A saved process ID alone cannot authorize a link.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
 A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
 The read of the inbox before the writes had pinned the clock in a form that the step refuses.
