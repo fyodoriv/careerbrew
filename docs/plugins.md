@@ -393,7 +393,13 @@ A plugin adds `/work` steps under `work_steps:` (issue #257). A step is a name, 
 | `review_ask_cycle` | approved command that supplies the midday PR inventory on each watch pass | see the inventory format below |
 | `watch` | what re-runs the cycle: `repo:<path>` (a local or remote ref moved), `feed:<source>` (the live feed stored something new from it), `file:<path>` (its size or time changed); without it the cycle runs every pass | `watch: [feed:chat, repo:~/code/<repo>]` |
 | `timeout` | whole minutes the step may run (1 to 1440; not for a `longRunning` step, which never times out; default: 3 for operator-turn dispatchers, otherwise the `work_step_timeout` setting, 30); `careerbrew day check` then sets it back for one retry, and marks it `failed` (class `tool`) after the second timeout | `timeout: 45` |
+| `teams` | the step runs only when the `selected_team` setting is one of these names; without a team it is skipped | `teams: [<team>]` |
+| `oncall` | `true`: the step runs only while you are on call (below) | `oncall: true` |
 | `about` | one plain line, at most 15 words, that says what the step does (issue #311); without it, the first sentence of the step file's `description:` is used, including YAML folded descriptions. `careerbrew day run --json` hides non-built-in descriptions when business reading is off; the day page shows them locally. `careerbrew day run` warns about a step with neither | `about: Draft today's standup from yesterday's work` |
+
+A skipped step is not in the plan. `careerbrew day run` shows one line with the reason (`skipped` in `--json`).
+
+For `oncall`, put one command in `oncall.yaml` in your data folder: `check: <command>`. It runs like `verify`, without a shell. Exit 0 means on call and exit 1 means off call. A missing file, any other exit or a timeout means the schedule could not be read, and the step is skipped with that line. Only you write this file; a plugin cannot set the command. careerbrew has no built-in PagerDuty client yet: your command asks your schedule.
 
 A scheduled `cycle` script can start with this shell guard:
 

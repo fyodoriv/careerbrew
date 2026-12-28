@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_work_gate.rs,keep-native,rust-00,the team and on-call gate of a work step on a made-up home (issue 35)
+crates/workday/src/gate.rs,keep-native,rust-00,skips a work step of another team or of an on-call week that is not the owner's (issue 35)

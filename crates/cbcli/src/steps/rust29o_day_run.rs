@@ -887,7 +887,15 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         .and_then(Value::as_i64)
         .unwrap_or(30);
     let sets = plugin_steps(&plan.installed);
-    let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    let mut found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    // The plan's gate answer, so the on-call check runs once.
+    found.retain_mut(|step| {
+        if let Some(map) = step.as_object_mut() {
+            map.remove("teams");
+            map.remove("oncall");
+        }
+        !plan.skipped.iter().any(|s| step["step"] == s.step.as_str())
+    });
     let mut late = BTreeSet::new();
     if text_of(sign.get("status")) == "failed" {
         late.extend(need_signin.iter().cloned());
@@ -1062,6 +1070,9 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             "stages: {}; why each step waits: careerbrew day run --json (steps[].why)\n",
             view.len()
         ));
+        for s in &plan.skipped {
+            text.push_str(&format!("skipped {}: {}\n", s.step, s.why));
+        }
         if !open.is_empty() {
             text.push_str(&format!(
                 "questions: {} open; ask them once after the last step: careerbrew day question recheck\n",
@@ -1485,6 +1496,12 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ),
         ("wrap_up", wrap_up),
     ];
+    // Only when the gate left something out: other plans stay as before.
+    if !plan.skipped.is_empty() {
+        let rows = plan.skipped.iter();
+        let rows = rows.map(|s| obj(vec![("step", st(s.step.clone())), ("why", st(s.why))]));
+        fields.push(("skipped", O::L(rows.collect())));
+    }
     if !chat.is_empty() {
         fields.push(("chat_promises", obj(vec![
             ("items", O::L(chat)),

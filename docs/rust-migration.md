@@ -17038,6 +17038,12 @@ These answers differ on purpose:
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
 
+## Work steps for a team or an on-call week (issue 35)
+
+- Native only: a work step may name `teams:` and `oncall: true`. The Python
+  program refuses these fields, so no recorded answer holds them.
+- A plan without the fields is unchanged, so the recorded plans still hold.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
