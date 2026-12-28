@@ -1,5 +1,15 @@
 # Rust migration plan
 
+For climbing stairs (#431), the Rust reference counts one transition per addition at the exercise sizes and their geometric midpoint.
+Both checks call `climb_stairs`. Each call returns its own step count and serializes only the answer.
+This intentionally differs from timing Python. Growing integers and decimal formatting can dominate the native CPU time.
+The O(n) slope limit stays at 1.5. Exact counts have no small-time exemption.
+Recomputing every prefix gives the same answer but fails the growth check. Learner timings and recorded answers stay unchanged.
+
+The new-user overlap fixture keeps the recorded short and long terms (#1827).
+Its temporary directory uses hexadecimal digits at the recorded path length.
+Twenty deliberately colliding names exercise the path and whole-term redaction together. Each test directory must have only hexadecimal digits after `step-`.
+
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.
@@ -822,6 +832,10 @@ arguments. See #1236 for the cutover
 targets. Paired timing is no longer a condition for merging a port.
 
 ## Damaged input files (#2073)
+
+For #2694, four separate tests run `day watch once` with a damaged mail cursor, daily result, notification or plan.
+Native intentionally refuses each before writing, with exit 1 and a repair message.
+Even clean Python and native turns differ in events and cycle statistics (#2695), so these tests check the entire data tree for changes and leave the recorded answers intact.
 
 For feed imports, fix the named field and repeat the whole import.
 For a transcript, restore the mapped reply, roster or sync file before retrying.
