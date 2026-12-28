@@ -342,6 +342,24 @@ fn a_claim_of_a_killed_catch_up_does_not_block_later_ones() {
     }
 }
 
+/// A catch-up started by hand has no watcher limit. Its old claim holds while
+/// a pass holds the pass lock (#3058).
+#[test]
+fn an_old_claim_holds_while_its_pass_still_runs() {
+    let home = Home::new();
+    home.save(
+        "day/loops.json",
+        json!({"next_at": "2026-11-02T08:50:00+00:00", "catchup": {
+            "status": "running", "pid": std::process::id(),
+            "at": "2026-11-02T07:30:00+00:00",
+            "due": "loop:2026-11-02T08:50:00+00:00"}}),
+    );
+    let pass = watch::try_pass_lock(home.root()).unwrap().unwrap();
+    assert_eq!(ran(home.root(), "ok"), "current");
+    drop(pass);
+    assert_eq!(ran(home.root(), "ok"), "ran");
+}
+
 #[test]
 fn the_goal_hook_check_tells_unknown_from_inactive() {
     let home = Home::new();

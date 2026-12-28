@@ -1585,6 +1585,26 @@ fn an_update_without_the_python_watcher_reloads() {
     assert_eq!(state["reloads"], 1, "{state}");
 }
 
+/// Some Python files stay but `day/watch.py` does not: a broken checkout, not
+/// the removal of Python. The update is still refused (#3058).
+#[test]
+fn a_partial_checkout_without_the_python_watcher_does_not_reload() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("src/careerbrew");
+    fs::create_dir_all(code.join("day")).unwrap();
+    fs::write(code.join("day/status.py"), "value = 1\n").unwrap();
+    fs::write(home.dir.path().join("python"), "#!/bin/sh\nexit 1\n").unwrap();
+    let watcher = start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
+    watcher.signal("-USR2");
+    until("the reload answers", || {
+        home.state()["reload_error"].is_string() || reloaded(&home)
+    });
+    let state = home.state();
+    assert!(state["reload_error"].is_string(), "{state}");
+    assert!(!reloaded(&home), "{state}");
+}
+
 #[test]
 fn a_code_change_reloads_only_when_the_check_passes() {
     for (precheck, passes) in [("true", true), ("false", false)] {

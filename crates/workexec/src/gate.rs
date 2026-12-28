@@ -206,11 +206,54 @@ mod tests {
             file.display()
         );
         assert!(!run_command(&command, 2.0, true).0);
-        let pid: i32 = std::fs::read_to_string(&file)
-            .unwrap()
-            .trim()
-            .parse()
+        assert_gone(pid_in(&file));
+    }
+
+    /// Not a case of its own: the careerbrew that the next test interrupts.
+    #[test]
+    fn interrupted_careerbrew() {
+        if let Ok(file) = std::env::var("GATE_TEST_PID_FILE") {
+            let command = format!("/bin/sh -c 'echo $$ > \"{file}\"; exec sleep 60'");
+            run_command(&command, 60.0, true);
+        }
+    }
+
+    /// Ctrl-C in a terminal ends the foreground group: careerbrew and the
+    /// approved command that it waits for.
+    #[test]
+    fn ctrl_c_ends_the_command_with_careerbrew() {
+        use std::os::unix::process::CommandExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("pid");
+        let mut careerbrew = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "gate::tests::interrupted_careerbrew"])
+            .env("GATE_TEST_PID_FILE", &file)
+            .stdout(std::process::Stdio::null())
+            .process_group(0)
+            .spawn()
             .unwrap();
+        let pid = pid_in(&file);
+        let group = i32::try_from(careerbrew.id()).unwrap();
+        // SAFETY: the test's own child leads this group.
+        unsafe { libc::kill(-group, libc::SIGINT) };
+        careerbrew.wait().unwrap();
+        assert_gone(pid);
+    }
+
+    /// The process id that a command wrote as one full line.
+    fn pid_in(file: &std::path::Path) -> i32 {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            if let Some(line) = text.strip_suffix('\n') {
+                return line.parse().unwrap();
+            }
+            assert!(std::time::Instant::now() < until, "no process id");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
+    fn assert_gone(pid: i32) {
         // SAFETY: signal 0 only asks whether the process exists.
         let alive = || unsafe { libc::kill(pid, 0) } == 0;
         let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -219,9 +262,9 @@ mod tests {
         }
         let left = alive();
         if left {
-            // SAFETY: the test's own grandchild.
+            // SAFETY: the test's own program.
             unsafe { libc::kill(pid, libc::SIGKILL) };
         }
-        assert!(!left, "the grandchild still runs");
+        assert!(!left, "the program still runs");
     }
 }
