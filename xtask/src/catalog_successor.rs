@@ -894,9 +894,20 @@ mod tests {
         assert!(same(&parse(&fs::read(after).unwrap()).unwrap(), &expected));
     }
 
-    /// Runs the real command across two synthetic catalog branches.
     #[test]
     fn a_parallel_catalog_merge_rebuilds_the_branch_pair() {
+        rebuild_across(None);
+    }
+
+    /// A stack is rebuilt on a train branch while main has not moved (#1801).
+    #[test]
+    fn a_train_branch_can_be_the_base_of_the_rebuild() {
+        rebuild_across(Some("train"));
+    }
+
+    /// Runs the real command across two synthetic catalog branches. The other
+    /// successor is on `main`, or on the branch `base` names.
+    fn rebuild_across(base: Option<&str>) {
         let source = repo_root();
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("checkout");
@@ -922,35 +933,46 @@ mod tests {
         ok(&root, &["add", "."]);
         ok(&root, &["commit", "-m", "base catalog"]);
         let initial_chain = fs::read(root.join(CHAIN)).unwrap();
-        assert!(run(&root, Some("../escape"), false).is_err());
+        assert!(run(&root, Some("../escape"), false, None).is_err());
         assert_eq!(fs::read(root.join(CHAIN)).unwrap(), initial_chain);
         let frozen = bytes(&pair(&root, &first.name));
         ok(&root, &["switch", "-c", "feature"]);
         update_row(&root, false, Some("synthetic feature action"));
-        run(&root, Some("feature"), false).unwrap();
+        run(&root, Some("feature"), false, None).unwrap();
         // A second run with the same name is refused: the chain has it.
-        assert!(run(&root, Some("feature"), false).is_err());
+        assert!(run(&root, Some("feature"), false, None).is_err());
         ok(&root, &["add", "."]);
         ok(&root, &["commit", "-m", "feature catalog"]);
         ok(&root, &["switch", "main"]);
+        if let Some(train) = base {
+            ok(&root, &["switch", "-c", train]);
+        }
         update_row(&root, true, Some("synthetic main action"));
-        run(&root, Some("upstream"), false).unwrap();
+        run(&root, Some("upstream"), false, None).unwrap();
         ok(&root, &["add", "."]);
         ok(&root, &["commit", "-m", "main catalog"]);
         let upstream = bytes(&pair(&root, "upstream"));
         ok(&root, &["switch", "feature"]);
-        let merge = git(&root, &["merge", "--no-commit", "main"]);
-        assert_eq!(merge.status.code(), Some(1));
-        let unresolved = ok(&root, &["diff", "--name-only", "--diff-filter=U"]);
-        assert_eq!(unresolved.lines().collect::<Vec<_>>(), [CHAIN]);
+        if base.is_none() {
+            let merge = git(&root, &["merge", "--no-commit", "main"]);
+            assert_eq!(merge.status.code(), Some(1));
+            let unresolved = ok(&root, &["diff", "--name-only", "--diff-filter=U"]);
+            assert_eq!(unresolved.lines().collect::<Vec<_>>(), [CHAIN]);
+        } else {
+            // main has no newer successor, and a missing ref starts no merge.
+            assert!(run(&root, None, true, None).is_err());
+            let error = run(&root, None, true, Some("absent")).unwrap_err();
+            assert!(error.contains("absent"), "{error}");
+            assert!(revision(&root, "MERGE_HEAD").is_none());
+        }
         // An edited feature pair must survive a refusal.
         let [new_actions, new_http] = pair(&root, "feature");
         let saved = fs::read(&new_actions).unwrap();
         fs::write(&new_actions, b"pending synthetic edit").unwrap();
-        assert!(run(&root, None, true).is_err());
+        assert!(run(&root, None, true, base).is_err());
         assert_eq!(fs::read(&new_actions).unwrap(), b"pending synthetic edit");
         fs::write(&new_actions, saved).unwrap();
-        let line = run(&root, None, true).unwrap();
+        let line = run(&root, None, true, base).unwrap();
         assert!(line.contains("predecessor upstream"), "{line}");
         assert!(ok(&root, &["diff", "--name-only", "--diff-filter=U"]).is_empty());
         assert!(ok(&root, &["diff", "--name-only"]).is_empty());
