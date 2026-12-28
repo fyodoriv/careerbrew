@@ -235,38 +235,6 @@ pub fn pending(ctx: &Ctx) -> Result<Vec<Value>> {
     .collect()
 }
 
-/// A clock change alone does not undo an approval request or a repeat
-/// mistake saved while the learner worked. Keep undated records visible.
-fn arrived_later(row: &Value, key: &str, began: chrono::DateTime<chrono::FixedOffset>) -> bool {
-    row[key]
-        .as_str()
-        .and_then(row_instant)
-        .is_some_and(|at| at > began)
-}
-
-fn first_approval(ctx: &Ctx) -> Result<Option<Value>> {
-    let Some(began) = careerbrew_tutor::earlier() else {
-        return Ok(pending(ctx)?.into_iter().next());
-    };
-    let records = crate::read_json(&ctx.root, APPROVALS, json!([]))?;
-    let items = careerbrew_policy::approvals::validate_records(
-        &careerbrew_policy::Rules::python(),
-        &Out::from_value(&records),
-    )
-    .map_err(py_error)?;
-    // Reconstruct the queue at the start, retaining the actual status.
-    // decide() checks that status again under the approval lock.
-    for item in &items {
-        let row = to_value(item)?;
-        if !arrived_later(&row, "at", began)
-            && (row["status"] == "pending" || arrived_later(&row, "decided_at", began))
-        {
-            return Ok(Some(row));
-        }
-    }
-    Ok(None)
-}
-
 /// `approvals.decide` under `.approvals.json.lock`.
 pub fn decide(ctx: &Ctx, id: &str, decision: &str, note: &str) -> Result<Value> {
     careerbrew_policy::approvals::validate_decision(decision).map_err(py_error)?;
@@ -386,7 +354,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let approval = if study::corporate(ctx)? {
         None
     } else {
-        first_approval(ctx)?
+        pending(ctx)?.into_iter().next()
     };
     if let Some(approval) = approval {
         return Ok(step(
@@ -405,10 +373,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         ));
     }
     let s = state(ctx)?;
-    let mut all_mistakes = crate::load_mistakes(&ctx.root)?;
-    if let Some(began) = careerbrew_tutor::earlier() {
-        all_mistakes.retain(|row| !arrived_later(row, "at", began));
-    }
+    let all_mistakes = crate::load_mistakes(&ctx.root)?;
     if let Some(rep) = recent_repeat(&all_mistakes, &text(field(&s, "last_alarm"))) {
         return Ok(mistake_step(rep));
     }
@@ -543,17 +508,9 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 data,
             ));
         }
-        let id = text(field(ex, "id"));
-        let tries = seams::attempts(ctx, Some(&id))?
-            .into_iter()
-            .filter(|a| !truthy(field(a, "correct")))
-            .count();
+        let (tries, hints) = unlocked_hints(ctx, ex)?;
         let mut public = public_exercise(ctx, ex)?;
-        let hints = field(ex, "hints")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        public["hints"] = json!(hints[..tries.min(hints.len())]);
+        public["hints"] = json!(hints);
         if tries >= 2 {
             let done = seams::status(ctx)?;
             let order = field(ex, "order").and_then(Value::as_f64).unwrap_or(0.0);
@@ -660,6 +617,17 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         "Set a new upcoming goal, choose more jobs, or add cards.",
         json!({"summary": summary(ctx)?}),
     ))
+}
+
+fn unlocked_hints(ctx: &Ctx, ex: &Value) -> Result<(usize, Vec<Value>)> {
+    let id = text(field(ex, "id"));
+    let tries = seams::attempts(ctx, Some(&id))?
+        .iter()
+        .filter(|a| !truthy(field(a, "correct")))
+        .count();
+    let mut hints = ex["hints"].as_array().cloned().unwrap_or_default();
+    hints.truncate(tries);
+    Ok((tries, hints))
 }
 
 /// `_retry_due`: the first retry exercise whose last try is RETRY_DAYS old.
@@ -1092,20 +1060,73 @@ pub fn first_id(step: &Value) -> String {
     format!("{kind}:{item}")
 }
 
-/// `step_id`: kind and item, plus how many times that pair is already recorded.
-pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
+/// The item and its occurrence number in this log snapshot.
+pub fn occurrence(rows: &[Value], step: &Value) -> String {
     let kind = text(field(step, "kind"));
     let logged = step_ref(step);
-    let seen = log(ctx)?
+    let seen = rows
         .iter()
         .filter(|row| text(field(row, "kind")) == kind && text(field(row, "ref")) == logged)
         .count();
-    let count = if seen > 0 {
-        format!("#{seen}")
+    let id = first_id(step);
+    if seen == 0 {
+        id
     } else {
-        String::new()
+        format!("{id}#{seen}")
+    }
+}
+
+/// Resolve the item that was opened using the catalog and the occurrence
+/// in the log. An unrelated completion may change what is offered next.
+pub fn opened_item(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>> {
+    let Some((kind, _)) = sid.split_once(':') else {
+        return Ok(None);
     };
-    Ok(format!("{}{count}", first_id(step)))
+    if kind == "approve" && !study::corporate(ctx)? {
+        // Route a second decision to the normal approval check, which
+        // rechecks the saved status under the approval lock.
+        let approvals = crate::read_json(&ctx.root, APPROVALS, json!([]))?;
+        for row in approvals.as_array().into_iter().flatten() {
+            let step = json!({"kind":"approve","approval":row});
+            if row["status"] != "pending" && occurrence(rows, &step) == sid {
+                return Ok(Some(step));
+            }
+        }
+        return Ok(None);
+    }
+    if !matches!(kind, "lesson" | "exercise") {
+        return Ok(None);
+    }
+    let only_ai = study::corporate(ctx)?
+        && goals::study_goal(ctx, None)?
+            .as_ref()
+            .is_some_and(study::teaches_ai);
+    for ex in seams::load(ctx)? {
+        if only_ai && !seams::AI_PATTERNS.contains(&text(field(&ex, "pattern")).as_str()) {
+            continue;
+        }
+        let mut step = if kind == "lesson" {
+            json!({"kind":"lesson", "pattern":ex["pattern"]})
+        } else {
+            json!({"kind":"exercise", "exercise":{"id":ex["id"]}})
+        };
+        if !sid.starts_with(&first_id(&step)) || occurrence(rows, &step) != sid {
+            continue;
+        }
+        if kind == "exercise" {
+            let id = text(field(&ex, "id"));
+            let retry = list_of(&state(ctx)?, "retry_later").contains(&id);
+            let hints = if retry {
+                vec![]
+            } else {
+                unlocked_hints(ctx, &ex)?.1
+            };
+            step["exercise"]["hints"] = json!(hints);
+            step["retry"] = json!(retry);
+        }
+        return Ok(Some(step));
+    }
+    Ok(None)
 }
 
 /// The values a `teach complete` command gave. None means the flag was not set.

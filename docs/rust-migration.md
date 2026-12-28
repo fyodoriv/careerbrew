@@ -18,15 +18,17 @@ Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_
 
 ## Checked teaching steps (#1454)
 
-Rust intentionally refuses a web submission for an item that was neither current at the start nor current at submission.
-The old Python handler accepted arbitrary steps, including an exercise before its lesson.
+Rust checks an open lesson or exercise against the catalog and the number of times that item was recorded.
+A different item can use the remaining daily budget or move the credit limit without invalidating the open answer.
+This intentionally differs from Python when an unrelated card spends the budget.
+A bare web submission without a timer or an id must still match the current step.
 Rust counts the hints unlocked on the current exercise even if the submitted list is empty.
 The recorded answers stay unchanged. The Rust replay checks for a refusal and unchanged records in those cases.
-The earlier step check excludes approvals and repeated mistakes that arrived while the learner worked.
-An approval that was pending at the start still goes through the current decision check.
+An approval goes through the current decision check. An acknowledged mistake cannot be submitted again.
 The replay opens the offered approval or drill and checks the recorded refusal for a second decision or a blank answer.
 Repeated web items carry the same numbered id as the command, so an old tab cannot submit the next occurrence.
-The web view holds the completion lock while reading the step and its occurrence number.
+The web view and command read the log before choosing the step and refresh the pair once if a finish appends a row during the read.
+Opening the page never takes the save lock.
 
 Both clients limit credit to 2 hours and wait up to 5 seconds for the same data folder lock.
 Rust ignores invalid timestamps when locating the last finish and uses the end of a midnight gap for the start of the day.

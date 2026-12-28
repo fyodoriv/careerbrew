@@ -399,17 +399,29 @@ pub fn read(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
         return None;
     }
     let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
-    with_step_lock(vault, || {
-        let mut step = teacher::next_step(&ctx).ok()?;
-        set_step_id(&ctx, &mut step, false).ok()?;
-        let view = json!({
-            "step": step,
-            "summary": teacher::summary(&ctx).ok()?,
-            "rules_version": teacher::rules_version(&ctx).ok()?,
-        });
-        let stored = Stored::load(&ctx, vault, view["step"]["kind"].as_str()?);
-        Some(Ok(out(&view, "", &stored)?))
-    })
+    let (mut step, id) = next_with_id(&ctx)?;
+    set_step_id(&mut step, id, false);
+    let view = json!({
+        "step": step,
+        "summary": teacher::summary(&ctx).ok()?,
+        "rules_version": teacher::rules_version(&ctx).ok()?,
+    });
+    let stored = Stored::load(&ctx, vault, view["step"]["kind"].as_str()?);
+    Some(Ok(out(&view, "", &stored)?))
+}
+
+/// Read the log before choosing the step. If a finish appends a row while
+/// we choose, refresh both once. Never attach a later id to an older step.
+fn next_with_id(ctx: &careerbrew_teacher::Ctx) -> Option<(Value, String)> {
+    let mut rows = teacher::log(ctx).ok()?;
+    let mut step = teacher::next_step(ctx).ok()?;
+    let latest = teacher::log(ctx).ok()?;
+    if latest.len() != rows.len() {
+        rows = latest;
+        step = teacher::next_step(ctx).ok()?;
+    }
+    let id = teacher::occurrence(&rows, &step);
+    Some((step, id))
 }
 
 /// The current step, its stable id and its JSON in Python's key order.
@@ -425,8 +437,7 @@ pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Curren
         return None;
     }
     let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
-    let step = teacher::next_step(&ctx).ok()?;
-    let id = teacher::step_id(&ctx, &step).ok()?;
+    let (step, id) = next_with_id(&ctx)?;
     let stored = Stored::load(&ctx, vault, step["kind"].as_str()?);
     let mut json = out(&step, "step", &stored)?;
     if let J::Obj(fields) = &mut json {
@@ -445,39 +456,33 @@ pub(crate) fn goal_focus(vault: &Context, repo: PathBuf, goal: &Canon) -> Option
 
 /// Keep first occurrences compatible with the original web response. A
 /// repeated item needs its occurrence number so an old tab cannot save it.
-fn set_step_id(
-    ctx: &careerbrew_teacher::Ctx,
-    step: &mut Value,
-    command: bool,
-) -> careerbrew_teacher::Result<()> {
-    let id = teacher::step_id(ctx, step)?;
+fn set_step_id(step: &mut Value, id: String, command: bool) {
     if command || id != teacher::first_id(step) {
         step["id"] = json!(id);
     }
-    Ok(())
 }
 
-/// A card may fall due while the learner works. Accept the earlier step
-/// only as far back as the last recorded finish.
+/// A web view supplies a timer or an occurrence id. Older bare forms
+/// may submit only the current step.
 fn named_step(
     ctx: &careerbrew_teacher::Ctx,
     sid: &str,
-    seconds: i64,
-) -> Option<Result<(Value, i64), String>> {
-    let (began, paid) = careerbrew_teacher::study::started(ctx, seconds).ok()?;
-    let current = teacher::next_step(ctx).ok()?;
-    let id = teacher::step_id(ctx, &current).ok()?;
-    if id == sid {
-        return Some(Ok((current, paid)));
+    rows: &[Value],
+    opened: bool,
+) -> Option<Result<Value, String>> {
+    if opened {
+        if let Some(step) = teacher::opened_item(ctx, sid, rows).ok()? {
+            return Some(Ok(step));
+        }
     }
-    let then = careerbrew_tutor::as_of(began, || teacher::next_step(ctx)).ok()?;
-    Some(if teacher::step_id(ctx, &then).ok()? == sid {
-        Ok((then, paid))
-    } else {
-        Err(format!(
-            "{sid} is not the current step; it is {id}. Run `careerbrew teach next --json`."
-        ))
-    })
+    let current = teacher::next_step(ctx).ok()?;
+    let id = teacher::occurrence(rows, &current);
+    if id == sid {
+        return Some(Ok(current));
+    }
+    Some(Err(format!(
+        "{sid} is not the current step; it is {id}. Run `careerbrew teach next --json`."
+    )))
 }
 
 /// Refuse invalid flags before the command opens a file or waits on stdin.
@@ -486,13 +491,12 @@ pub fn preflight(
     repo: &Path,
     public: &Path,
     sid: &str,
-    seconds: i64,
 ) -> Option<Result<Value, String>> {
     if empty_exercise_override() {
         return None;
     }
     let ctx = teacher_ctx(vault, repo.into(), public.into(), Box::new(ReadOnly));
-    Some(named_step(&ctx, sid, seconds)?.map(|(step, _)| step))
+    named_step(&ctx, sid, &teacher::log(&ctx).ok()?, true)
 }
 
 /// A field that is missing or text.
@@ -650,7 +654,12 @@ fn checked(
     }
     let ctx = teacher_ctx(vault, repo.clone(), public.clone(), Box::new(ReadOnly));
     with_step_lock(vault, || {
-        let (step, paid) = match named_step(&ctx, sid, seconds)? {
+        let rows = teacher::log(&ctx).ok()?;
+        let opened = match input {
+            Input::Command(..) => true,
+            Input::Web(sent, _) => sent["started"].is_string() || sent["id"].is_string(),
+        };
+        let step = match named_step(&ctx, sid, &rows, opened)? {
             Ok(found) => found,
             Err(message) => {
                 return Some(Err((
@@ -662,6 +671,7 @@ fn checked(
                 )))
             }
         };
+        let paid = careerbrew_teacher::study::credit(&ctx, &rows, seconds);
         let result = match input {
             Input::Command(given, skip) => match teacher::result_for(&step, given, skip) {
                 Ok(result) => result,
@@ -696,8 +706,7 @@ fn checked(
     })
 }
 
-/// Readers must not combine a step chosen before a finish with the
-/// occurrence number assigned after it. Neither path takes this lock twice.
+/// Only writers need the per-folder lock.
 fn with_step_lock(vault: &Context, operation: impl Fn() -> Option<Answer>) -> Option<Answer> {
     let since = Instant::now();
     let path = vault.root.join(".teach-complete.lock");
@@ -745,9 +754,12 @@ fn save(
             return Some(Err(failed(&ctx.root, error.class, &message, since)));
         }
     };
-    if let Err(error) = set_step_id(ctx, &mut done["next"], command) {
-        return Some(Err(failed(&ctx.root, error.class, &error.message, since)));
-    }
+    let rows = match teacher::log(ctx) {
+        Ok(rows) => rows,
+        Err(error) => return Some(Err(failed(&ctx.root, error.class, &error.message, since))),
+    };
+    let id = teacher::occurrence(&rows, &done["next"]);
+    set_step_id(&mut done["next"], id, command);
     let kind = done["next"]["kind"].as_str().unwrap_or_default().to_owned();
     let stored = Stored::load(ctx, vault, &kind);
     Some(

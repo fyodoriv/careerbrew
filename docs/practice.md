@@ -53,8 +53,9 @@ A lesson asks you to explain the pattern in your own words before **I understand
 `careerbrew teach next --json` gives the current step and its `id`.
 `careerbrew teach complete <id> ... --seconds N` finishes it, so a whole session can happen in a chat.
 Teach me and the command save one step at a time per data folder.
-If an approval request or repeated mistake arrives while you work, finish the open step.
-Your answer is saved once. Teach me shows the waiting item next.
+You can finish an open lesson or exercise even if another tab skips an approval or repeated mistake.
+Only finishing or skipping that same lesson or exercise makes its id expire.
+You can still open Teach me while another tab saves.
 If saving stays busy for 5 seconds, wait a moment and try again.
 If another tab finished the step, refresh Teach me or ask for the next step.
 Time counts back at most 2 hours, to the last step with a valid timestamp, or to the first valid local time today, whichever is most recent.
@@ -73,7 +74,7 @@ The progress and the hours are the same as in Teach me on the web.
 
 `-` reads standard input, for one file.
 `--seconds` is the time you spent.
-An id that is no longer current is refused and nothing is written.
+A second submission of a used id saves nothing and earns no extra time.
 A card that falls due while you work does not refuse your step.
 Agents pass your own answer and never answer for you.
 Only you approve an agent's request.

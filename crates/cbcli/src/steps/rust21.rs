@@ -1138,8 +1138,7 @@ fn teach_complete(
     }
     let repo = repo()?;
     let public = public_cards(&repo)?;
-    let current = match careerbrew_web::teach_view::preflight(vault, &repo, &public, sid, seconds)?
-    {
+    let current = match careerbrew_web::teach_view::preflight(vault, &repo, &public, sid)? {
         Ok(step) => step,
         Err(message) => return refused(&message),
     };
