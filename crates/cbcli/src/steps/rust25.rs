@@ -3900,6 +3900,27 @@ fn goal_words(files: &Files) -> Option<std::collections::BTreeSet<String>> {
     careerbrew_career::promo::long_term_words().ok()
 }
 
+fn promo_output_ok(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match path.symlink_metadata() {
+        Ok(meta) => meta.is_file() && meta.nlink() == 1 && !meta.permissions().readonly(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Stage beside the destination so a stopped write leaves the old file intact.
+fn publish_promo(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::{ErrorKind, Write};
+    let mut staged =
+        tempfile::NamedTempFile::new_in(path.parent().ok_or(ErrorKind::InvalidInput)?)?;
+    staged.write_all(text.as_bytes())?;
+    if !promo_output_ok(path) {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    staged.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
 /// `work promo` for a known local ladder and level
 /// (`cli.cmd_work_promo`): the document, its metrics row, the chart page
 /// and the printed lines. Every input and output is checked before the
@@ -3972,10 +3993,16 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
         || !["metrics.jsonl", ".metrics.jsonl.lock", "logs/events.jsonl"]
             .iter()
             .all(|path| ordinary_output(&ctx.root.join(path), false))
-        || !ordinary_output(&document, false)
-        || !ordinary_output(&chart, false)
     {
         return None;
+    }
+    if !promo_output_ok(&document) || !promo_output_ok(&chart) {
+        args.accept(&["show"]);
+        promo_error_event(ctx, "permissionerror");
+        return Some(stopped(
+            "work promo needs writable, unshared files for the document and chart",
+            terms,
+        ));
     }
     files.jsonl("metrics.jsonl")?;
     let words = goal_words(&files)?;
@@ -4066,7 +4093,7 @@ chart: {}",
         use careerbrew_vault::atomic::StoreError;
         let out = ctx.root.join("out");
         std::fs::create_dir_all(&out).map_err(|e| (e, out.clone()))?;
-        std::fs::write(&document, &text).map_err(|e| (e, document.clone()))?;
+        publish_promo(&document, &text).map_err(|e| (e, document.clone()))?;
         promo::record_coverage(&store, &ctx.root, &assessment).map_err(|error| {
             let error = match error {
                 StoreError::Io(error) => error,
@@ -4082,7 +4109,7 @@ chart: {}",
                 ("status", super::rust28c::F::S("ok")),
             ],
         );
-        std::fs::write(&chart, rep.html()).map_err(|e| (e, chart.clone()))
+        publish_promo(&chart, &rep.html()).map_err(|e| (e, chart.clone()))
     };
     // The model was asked: a failure here must not send the run to Python.
     // `cli.main` logs it as `cli.error`, with no `cli.run` row.
