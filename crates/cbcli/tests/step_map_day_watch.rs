@@ -343,6 +343,29 @@ fn signals_count_a_group_once_and_forget_old_decisions() {
     terminal::assert_same_tty(&home, &["signals"], "signals over a group and old days");
 }
 
+#[test]
+fn open_proposals_keep_input_order_without_decisions() {
+    use careerbrew_day::inbox;
+    let items = ["b", "a"].map(|plugin| suggestion_decision(plugin, 1, "open", "2026-10-20"));
+    let h = home(
+        "unranked-proposals",
+        &[("day/inbox.json", json!({"items":items}).to_string())],
+    );
+    common::restore(&h);
+    let keys = |_| unreachable!("plaintext");
+    let store = careerbrew_vault::store::Store::new(&h.data, false, &keys);
+    let now = careerbrew_vault::clock::aware_at("2026-10-21T10:00:00Z")
+        .unwrap()
+        .to_utc();
+    let open = inbox::open_items(&store, &h.data, now).unwrap();
+    assert_eq!(
+        open.iter()
+            .map(|item| inbox::cstr(item, "id").unwrap())
+            .collect::<Vec<_>>(),
+        ["b-1", "a-1"]
+    );
+}
+
 /// No decision gives no signal, and `reset` needs a kind and a source that
 /// have one.
 #[test]

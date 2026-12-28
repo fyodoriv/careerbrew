@@ -2601,6 +2601,13 @@ mod connector_tests {
         let toml = "[mcp_servers.on]\ncommand=\"sh\"\n[mcp_servers.on.http_headers]\n\
                     X-Test=\"${SAFE_TEST_VAR}\"\n[mcp_servers.off]\nenabled=false\n\
                     command=\"synthetic-missing\"\n";
+        let enabled = mcp_servers(toml, true).unwrap().unwrap();
+        assert_eq!(enabled.len(), 1);
+        assert_eq!(enabled["on"]["command"], "sh");
+        assert_eq!(
+            enabled["on"]["http_headers"],
+            serde_json::json!({"X-Test":"${SAFE_TEST_VAR}"})
+        );
         assert_eq!(
             said("codex", toml, true, &[("SAFE_TEST_VAR", "")]),
             empty_var("mcp codex:on", "SAFE_TEST_VAR", "SAFE_TEST_VAR")

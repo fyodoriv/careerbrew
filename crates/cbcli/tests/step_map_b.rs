@@ -1644,7 +1644,10 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     }
     let shown = act("work.linkedin", json!({"values": {"show": true}}));
     assert!(
-        shown.contains("ZorblaxGateway") && shown.contains("40%"),
+        shown.contains("\"exit\": 0")
+            && shown.contains("never posts")
+            && shown.contains("• Led the ZorblaxGateway migration: cut pages 40%.")
+            && shown.contains("may be internal names: ZorblaxGateway"),
         "{shown}"
     );
     let saved = act(
@@ -2513,7 +2516,8 @@ fn the_host_document_is_checked_strictly() {
             "{says}: {code:?} {out}"
         );
     }
-    let (_, out) = day_page(&home, &[], &with("title", WATCHED.repeat(20).into()));
+    let (code, out) = day_page(&home, &[], &with("title", WATCHED.repeat(20).into()));
+    assert_eq!(code, Some(2));
     assert!(!out.contains(WATCHED), "{out}");
 }
 
