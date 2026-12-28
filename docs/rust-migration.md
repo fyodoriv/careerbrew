@@ -17292,3 +17292,15 @@ Python adds them on that second run.
   A file without `version` still loads; a newer version is refused.
 - `day update --skip "<reason>"` writes the status `skipped`.
 - `GET /api/workday` and the web Work day view exist in the Rust program only.
+
+## The day commands accept each saved setting value (#3082)
+
+Intentional differences from Python:
+
+- `day start`, `day check`, `day update` and `day render` plan the day in the time zone of the `timezone` setting, also when a ladder, target level or backup target is set.
+  Older notes here say that these keys need the machine's own time zone: that limit is gone.
+- `telemetry_consent` never stops a day command.
+- A work step may spell a field both ways; the later spelling wins.
+  `cycle`, `review_ask_cycle`, `watch` and `operator_turn` do not stop a day command.
+- A Codex settings file with non-ASCII letters is read as UTF-8, and its servers are checked.
+- `day loop pass`, `run` and `catch-up` name an unreadable `work_steps`, `work_step_timeout`, `work_end`, `work_wrap_minutes` or `work_days` value and its repair, not exit code 64.

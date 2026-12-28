@@ -35,6 +35,9 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "day.question.check-text" | "day.question.recheck" | "day.question.stamp" => &["timezone"],
         "day.end" => &[STEPS, WRAP, PLAN, REPORT, "agent_keep_days work_checkouts"],
         "day.loop" if args.text("action") == Some("end") => &["agent_keep_days"],
+        "day.loop" if matches!(args.text("action"), Some("pass" | "run" | "catch-up")) => {
+            &[STEPS, WRAP, "work_days"]
+        }
         "day.start" if args.flag("fix") || args.flag("force") && !args.flag("update_only") => &[],
         "day.start" if args.flag("update_only") => &["work_checkouts work_steps"],
         "day.start" if ctx.root.join("work/sessions.json").exists() => &[STEPS, WRAP, AGENTS, "work_checkouts work_signin_probe"],
@@ -250,7 +253,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
     let needs_probe =
         name == "day.start" && !updating && enabled("work_signin_probe") && browser_step(&steps);
     let skip_timeout = reads("work_step_timeout")
-        && name != "day.run"
+        && !matches!(name, "day.run" | "day.loop")
         && pairs.iter().any(|(k, v)| {
             matches!(k, Canon::Str(s) if s == "work_step_timeout") && !matches!(v, Canon::Int(_))
         })
@@ -396,6 +399,9 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                 None
             }
             ("work_steps", _, v) if used && !matches!(v, Canon::Null | Canon::List(_)) && !matches!(v,Canon::Str(s) if s.is_empty()) => {
+                if name == "day.loop" {
+                    return Err(invalid("a list of step names", "'/step-a,/step-b'"));
+                }
                 let story = match name {
                     "day.history" => "US-105",
                     "day.check" => "US-100",
