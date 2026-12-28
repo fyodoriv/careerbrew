@@ -570,6 +570,7 @@ __pycache__/
 !/xtask/src/bin/story-pm-sent.rs
 !/xtask/src/bin/story-sink.rs
 !/xtask/src/bin/web-seed.rs
+!/xtask/src/crate_layers.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
@@ -623,6 +624,7 @@ __pycache__/
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
+!/xtask/tests/crate_layers.rs
 !/xtask/tests/project_identity.rs
 !/xtask/tests/direct_cuts.rs
 !/xtask/tests/web_answers.rs

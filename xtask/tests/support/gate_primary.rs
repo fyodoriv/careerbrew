@@ -26,6 +26,7 @@ const VECTORS: &[Vector] = &[
         "activation-anchors",
     ),
     ("cargo", "xtask python-growth", "python-growth"),
+    ("cargo", "xtask crate-layers", "crate-layers"),
     ("cargo", "xtask handover-ledger", "handover-ledger"),
     ("cargo", "xtask check-unit-test-map", "unit-test-map"),
     ("cargo", "xtask learnings-table --check", "learnings"),

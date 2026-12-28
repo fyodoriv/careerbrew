@@ -1,0 +1,3 @@
+config/rust-layers.json,keep-native,rust-00,Crate layers that the crate-layers check reads (#1166)
+xtask/src/crate_layers.rs,keep-native,rust-00,Crate layer check and affected crate report (#1166)
+xtask/tests/crate_layers.rs,keep-native,rust-00,Crate layer check on a made-up workspace (#1166)

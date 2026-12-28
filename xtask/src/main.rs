@@ -4,6 +4,7 @@ mod catalog_successor;
 mod check_docs;
 mod check_steps;
 mod check_unit_test_map;
+mod crate_layers;
 mod gen_policy_tables;
 mod gen_registry;
 mod handover_ledger;
@@ -124,6 +125,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "gen-policy-tables") {
         return gen_policy_tables::command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "crate-layers") {
+        return crate_layers::command(&args[1..]);
     }
     if args == ["python-growth"] {
         return python_growth::command();
