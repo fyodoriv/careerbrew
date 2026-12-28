@@ -24,6 +24,12 @@ const EVENTS: &str = concat!(
     "\n",
 );
 
+fn assert_shown(home: &Home, text: &str, label: &str) {
+    let seen = observe(home, &["work", "feed", "show"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{label}: {}", seen.stdout);
+    assert!(seen.stdout.contains(text), "{label}: {}", seen.stdout);
+}
+
 const FORMS: &[&[&str]] = &[
     &["work", "feed", "show"],
     &["work", "feed", "show", "--show"],
@@ -130,7 +136,7 @@ fn feed_links_with_top_zero_stays_with_python_and_writes_nothing() {
 }
 
 #[test]
-fn feed_show_with_plugin_work_hours_stays_with_python() {
+fn feed_show_reads_plugin_work_hours_unlike_python() {
     strict("2026-11-20T15:00:00");
     let home = prepare_setup(&Setup {
         id: "feed-read-plugin",
@@ -150,11 +156,12 @@ fn feed_show_with_plugin_work_hours_stays_with_python() {
             ("work/feed/events.jsonl", EVENTS),
         ],
     });
-    assert_refused(&home, &["work", "feed", "show"], "plugin hours");
+    // An intentional difference from Python (#3072): the feed is shown.
+    assert_shown(&home, "over 1 work hours", "plugin hours");
 }
 
 #[test]
-fn feed_show_with_a_saved_team_work_start_stays_with_python() {
+fn feed_show_reads_a_saved_team_work_start_unlike_python() {
     strict("2026-11-20T15:00:00");
     let home = prepare_setup(&Setup {
         id: "feed-read-team",
@@ -180,7 +187,8 @@ fn feed_show_with_a_saved_team_work_start_stays_with_python() {
             ("work/feed/events.jsonl", EVENTS),
         ],
     });
-    assert_refused(&home, &["work", "feed", "show"], "team work start");
+    // An intentional difference from Python (#3072): the feed is shown.
+    assert_shown(&home, "work feed: 5 event(s)", "team work start");
 }
 
 #[test]

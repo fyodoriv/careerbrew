@@ -383,36 +383,6 @@ fn printable_event(row: &serde_json::Value) -> bool {
         })
 }
 
-/// Whether a plugin or the saved team sets a value the summary reads and
-/// `settings.yaml` does not. The summary reads that file only.
-fn layered_feed_setting(
-    ctx: &Ctx,
-    settings: &serde_json::Map<String, serde_json::Value>,
-) -> Option<bool> {
-    if !ctx.plugins_present() {
-        return Some(false);
-    }
-    let team = match settings.get("selected_team") {
-        None | Some(serde_json::Value::Null) => None,
-        Some(name) => Some(careerbrew_day::inbox::ctext(name.as_str()?)),
-    };
-    let layers =
-        careerbrew_setup::team_settings::layers(&vault_context()?, team.as_ref(), false).ok()?;
-    Some(
-        [
-            "feed_ask_overdue_hours",
-            "project_priority",
-            "work_days",
-            "work_end",
-            "work_start",
-        ]
-        .iter()
-        .any(|key| layers.contains_key(*key) && !settings.contains_key(*key)),
-    )
-}
-
-/// `work feed show`: counts by triage and source, and with `--show` the
-/// events, one line each.
 fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_feed::feed;
     let top = usize::try_from(args.int("top").unwrap_or(50)).ok()?;
@@ -425,7 +395,6 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         || settings
             .get("feed_ask_overdue_hours")
             .is_some_and(|hours| !hours.is_i64())
-        || layered_feed_setting(ctx, &settings)?
     {
         return None;
     }
