@@ -42,6 +42,11 @@ enum Reply {
 /// The board's answer for `command` (the program and its leading arguments).
 /// It never fails: a missing, failing or slow command gives one line.
 pub fn text(command: &[&str], deadline: Duration, terms: &[String]) -> String {
+    // Include short posts, thread headings and status-only replies in the final pass.
+    cap(&read_board(command, deadline, terms), MAX_CHARS, terms)
+}
+
+fn read_board(command: &[&str], deadline: Duration, terms: &[String]) -> String {
     let end = Instant::now() + deadline;
     let mut blocks = String::new();
     let (mut read, mut failed, mut slow) = (0, Vec::new(), false);
@@ -81,7 +86,7 @@ pub fn text(command: &[&str], deadline: Duration, terms: &[String]) -> String {
     if blocks.is_empty() {
         return note;
     }
-    cap(&format!("{HEADER}\n{note}{blocks}"), MAX_CHARS, terms)
+    format!("{HEADER}\n{note}{blocks}")
 }
 
 fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
@@ -176,6 +181,7 @@ fn posts(raw: &str, terms: &[String]) -> String {
     let mut size = shown[0].chars().count();
     for post in posts.iter().rev() {
         let whole: String = post.iter().map(|line| quoted(line)).collect();
+        let whole = careerbrew_policy::outputs::redact_union(&whole, terms);
         size += whole.chars().count();
         if size > THREAD_CHARS {
             break;
@@ -242,10 +248,11 @@ fn visible(c: char) -> bool {
 
 /// `text` within `max` characters; a cut one ends with `…`.
 fn cap(text: &str, max: usize, terms: &[String]) -> String {
+    let text = careerbrew_policy::outputs::redact_union(text, terms);
     if text.chars().count() <= max {
-        return text.to_owned();
+        return text;
     }
-    let mut kept: String = careerbrew_policy::outputs::cut(text, max - 1, terms);
+    let mut kept = careerbrew_policy::outputs::cut(&text, max - 1, &[]);
     kept.push('…');
     kept
 }

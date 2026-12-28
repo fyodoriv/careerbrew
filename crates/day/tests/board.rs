@@ -42,6 +42,19 @@ fn posts_are_shown_as_quoted_data_under_their_thread() {
 }
 
 #[test]
+fn older_posts_must_fit_after_masking_short_terms() {
+    let script = format!(
+        "printf '#1 thread 1 [finding] older\\n{}\\n#2 thread 1 [finding] newest\\n'",
+        "xyz ".repeat(40)
+    );
+    let answer = text(&["/bin/sh", "-c", &script], DEADLINE, &["xyz".into()]);
+    assert!(
+        answer.contains("newest") && !answer.contains("older"),
+        "{answer}"
+    );
+}
+
+#[test]
 fn an_empty_board_says_so() {
     assert_eq!(board(&empty_thread(), DEADLINE), "agent-board: no posts.\n");
 }
