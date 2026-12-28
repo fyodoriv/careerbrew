@@ -340,6 +340,28 @@ const ODD_PLAN: (&str, &str) = (
 );
 
 #[test]
+fn corporate_interview_flags_keep_the_personal_machine_refusal() {
+    strict(NOW);
+    let home = corporate("interview-switches");
+    let run = |flags: &[&str]| {
+        native_command(&home, &["interview", "sample"])
+            .args(flags)
+            .output()
+            .unwrap()
+    };
+    let plain = run(&[]);
+    assert_eq!(plain.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&plain.stderr).contains("personal machine"));
+    for flags in [
+        &["--show"][..],
+        &["--no-sources"],
+        &["--show", "--no-sources"],
+    ] {
+        assert_eq!(run(flags), plain, "{flags:?}");
+    }
+}
+
+#[test]
 fn interview_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
