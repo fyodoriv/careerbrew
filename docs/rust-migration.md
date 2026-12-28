@@ -16531,7 +16531,6 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 ### Hand-edited settings and work files (#2767)
 
 The hosted `python_need` test `census_settings` runs the native registry commands in isolated homes.
-Each worker stops leftover writers and restores the synthetic files in Rust before each probe.
 It checks an extra key in each work file and in settings, then changes one setting at a time for readers.
 A failure lists the command and synthetic input. The recorded comparisons in `step_settings_census` check output, status, events and files.
 Inbox generation checks the promotion target without restricting other settings. Watcher turns also ignore extra keys.
@@ -16539,6 +16538,9 @@ An empty plan reads the work hours and page preference. It ignores unrelated key
 A missing ladder leaves the plan without promotion bonuses. PM grading reports the missing ladder after saving the draft.
 
 ### CLI suite timings (#3056, part D)
+
+The [settings experiment](https://github.com/fyodoriv/careerbrew/actions/runs/52319944078) passed all 24,627 probes but took 542.509 seconds against 440.890 seconds.
+Keep the existing snapshot restore. The [course and checkout run](https://github.com/fyodoriv/careerbrew/actions/runs/52319938398) passed all four cases. The longest walk fell from 350.215 to 234.481 seconds.
 
 Each teacher thread keeps one parsed catalog until the thread exits or another load replaces it.
 Each load reads every exercise file again. Only identical YAML in the same position can reuse a parsed row.

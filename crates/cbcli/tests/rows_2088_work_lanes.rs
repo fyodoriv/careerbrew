@@ -9,7 +9,6 @@ use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::Write,
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -272,12 +271,10 @@ fn the_work_lane_serves_the_whole_ai_course_and_nothing_else() {
             break;
         }
     }
-    writeln!(
-        std::io::stderr(),
+    eprintln!(
         "work lane setup={setup:?} walk={:?}",
         started.elapsed() - setup
-    )
-    .unwrap();
+    );
     assert_eq!(
         seen["drill"], drills,
         "every drill but the past-project ones is served, system design too"
@@ -385,12 +382,10 @@ fn the_whole_course_on_a_corporate_machine() {
         days += 1;
         day = day.succ_opt().unwrap();
     }
-    writeln!(
-        std::io::stderr(),
+    eprintln!(
         "corporate setup={setup:?} walk={:?} days={days}",
         started.elapsed() - setup
-    )
-    .unwrap();
+    );
     assert_eq!(solved.len(), ai.len(), "after {days} days");
     let deck = yaml(&repo().join("knowledge/cards/ai-engineering.yaml"));
     let deck = deck["cards"].as_array().unwrap();

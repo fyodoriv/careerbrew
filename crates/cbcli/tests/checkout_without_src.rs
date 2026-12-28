@@ -16,7 +16,6 @@ fn output(command: &mut Command) -> String {
 
 #[test]
 fn the_program_compiles_and_starts_without_the_python_sources() {
-    use std::io::Write;
     let start = std::time::Instant::now();
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let scratch = tempfile::tempdir().unwrap();
@@ -57,11 +56,9 @@ fn the_program_compiles_and_starts_without_the_python_sources() {
         format!("careerbrew {}\n", careerbrew_cli::events::version())
     );
     assert_eq!(run("where"), format!("{}\n", copy.display()));
-    writeln!(
-        std::io::stderr(),
+    eprintln!(
         "checkout copy={copied:?} check={:?} start={:?}",
         checked - copied,
         start.elapsed() - checked
-    )
-    .unwrap();
+    );
 }
