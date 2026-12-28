@@ -17179,7 +17179,7 @@ Each case needs a native answer before Python leaves the program.
 ## Waiting reviews (#142, #171): intentional differences
 
 - `work review-ask waiting` lists the waiting reviews; no Python answer exists. It is an argument value, so the action catalog does not change.
-- `config show` and the list of known keys hold `review_teams`, `review_scope`, `review_all_prs` and `live_review_queue`. The recorded Python answers lack them, and `tests/common/oracle.rs` drops them before it compares.
+- The settings `review_teams`, `review_scope`, `review_all_prs` and `live_review_queue` are new. The settings lists name one only after `config set` stored it.
 
 ## Intentional practice differences from Python
 

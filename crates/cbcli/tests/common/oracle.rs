@@ -793,33 +793,6 @@ fn before_us133(stdout: &str) -> String {
         .collect()
 }
 
-// Recorded answers are older than #142: drop its four settings.
-fn before_142(stdout: &str) -> String {
-    const ADDED: [&str; 4] = [
-        "review_teams",
-        "review_scope",
-        "review_all_prs",
-        "live_review_queue",
-    ];
-    let stdout = ADDED.iter().fold(stdout.to_owned(), |out, name| {
-        out.replace(&format!("{name}, "), "")
-    });
-    stdout
-        .split_inclusive('\n')
-        .filter(|line| {
-            !ADDED
-                .iter()
-                .any(|name| line.starts_with(&format!("{name} ")))
-        })
-        .collect()
-}
-
-#[test]
-fn recorded_answers_drop_only_what_142_added() {
-    let now = "a 1\nreview_scope   []  default\nkeys: x, live_review_queue, y\n";
-    assert_eq!(before_142(now), "a 1\nkeys: x, y\n");
-}
-
 #[test]
 fn recorded_answers_drop_only_what_us133_added() {
     let now = "a 1\ngrowth_share_max   50  default\nwork_claim_minutes 30\nkeys: x, growth_share_max, y\n";
@@ -877,7 +850,7 @@ pub fn result(observed: &Observed) -> Value {
         json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
     } else {
         let stdout = if older_than_us133() {
-            before_142(&before_us133(&observed.stdout))
+            before_us133(&observed.stdout)
         } else {
             observed.stdout.clone()
         };

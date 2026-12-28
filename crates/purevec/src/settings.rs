@@ -1290,8 +1290,12 @@ const BASELINE: P = P::Int(0, 600);
 /// name one only after `config set` stored it. `get`, `set` and `unset` work.
 const HIDDEN: &[&str] = &[
     "daily_lesson",
+    "live_review_queue",
     "operator_sends_drafts",
     "pm_standup_draft",
+    "review_all_prs",
+    "review_scope",
+    "review_teams",
     "standup_prep_minutes",
     "work_session_reopen",
 ];
