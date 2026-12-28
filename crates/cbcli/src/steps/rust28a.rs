@@ -567,7 +567,7 @@ fn running_url(
         && !runs_named_front(spid)
     {
         *failed = Some(format!(
-            "the saved web server (pid {spid}, port {sport}) cannot be proven yours, so it keeps running (fix: check serve_port)"
+            "the web app cannot start on port {sport}: pid {spid} cannot be proven yours, so it keeps running (fix: check serve_port)"
         ));
         return None;
     }
