@@ -342,6 +342,11 @@ fn browser_story_reuses_only_a_current_release() {
         stub(&dir.join("built/debug").join(tool), "exit 0");
     }
     stub(&dir.join("built/debug/story-data"), "echo 8123");
+    fs::write(
+        dir.join("target/release/careerbrew-native.key"),
+        "synthetic",
+    )
+    .unwrap();
     for current in [true, false] {
         if current {
             fs::write(dir.join("current"), "").unwrap();
@@ -356,6 +361,9 @@ ROOT="$TMPDIR"
 NATIVE="$ROOT/target/release/careerbrew-native"
 export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built"
 browser_story
+if [ -f "$ROOT/current" ]; then
+  cmp "$NATIVE.key" "$(dirname "$CAREERBREW_WEB_SEED_BIN")/careerbrew-native.key"
+fi
 "#,
             ),
             60,

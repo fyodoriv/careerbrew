@@ -347,6 +347,35 @@ fn the_built_in_pagerduty_check_without_a_connector_skips_with_one_line() {
 }
 
 #[test]
+fn pagerduty_keeps_a_non_environment_answer_for_five_minutes() {
+    use std::os::unix::fs::PermissionsExt;
+    let (api, seen) = fake_pagerduty("200 OK", SCHEDULED);
+    let h = pagerduty_home(&api);
+    h.write(
+        "work/connectors.yaml",
+        &pagerduty_connectors(&api).replace("env:SYNTH_PD_TOKEN", "op://Synth/pager/token"),
+    );
+    let op = h.base.join("op");
+    std::fs::write(&op, "#!/bin/sh\necho synthetic\n").unwrap();
+    std::fs::set_permissions(&op, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (now, requests) in [
+        (NOW, 2),
+        ("2026-10-28T09:04:59+00:00", 2),
+        ("2026-10-28T09:05:00+00:00", 4),
+    ] {
+        let (code, out, err) = h.run_with(
+            now,
+            &[("PATH", h.base.to_str().unwrap())],
+            &["day", "run", "--json"],
+        );
+        assert_eq!(code, 0, "{err}");
+        let plan: Value = serde_json::from_str(&out).unwrap();
+        assert!(names(&plan).contains(&"/synth-pager"));
+        assert_eq!(seen.lock().unwrap().len(), requests, "{now}");
+    }
+}
+
+#[test]
 fn a_cached_pagerduty_answer_belongs_to_one_connector() {
     let (first, _) = fake_pagerduty("200 OK", SCHEDULED);
     let (second, seen) = fake_pagerduty("200 OK", STANDING);

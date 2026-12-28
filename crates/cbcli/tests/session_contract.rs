@@ -154,6 +154,8 @@ fn a_brief_with_no_goal_line_gives_a_warning() {
     for (saved, warns) in [
         (FULL.to_owned(), true),
         (format!("remember to add /goal tomorrow. {FULL}"), true),
+        (format!("parser merged\n/goal docs merged\n{FULL}"), false),
+        (format!("/goal README: add steps\n{FULL}"), false),
         (format!("/goal\nTheory: try. {FULL}"), true),
         (
             format!("parser merged.\n/goal docs merged, check: link check\n{FULL}"),
@@ -165,6 +167,8 @@ fn a_brief_with_no_goal_line_gives_a_warning() {
         let next = open(temp.path(), NEXT, "sess-b");
         let warning = text(&next.stderr);
         assert_eq!(warning.contains("no `/goal` line"), warns, "{warning}");
+        let reused = open(temp.path(), NEXT, "sess-b");
+        assert_eq!(text(&reused.stderr).contains("no `/goal` line"), warns);
     }
 }
 
