@@ -306,16 +306,23 @@ fn web_app(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> (u16, Option<
         .unwrap();
         return (port, Some(peer));
     }
-    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
     // Leave the setting being tested intact. Only open needs the saved port.
     if name == "serve" {
+        let port = free_port();
         cmd.args(["--port", &port.to_string()]);
         return (port, None);
     }
+    (own_port(h), None)
+}
+
+fn free_port() -> u16 {
+    let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    held.local_addr().unwrap().port()
+}
+
+/// Saves a free port as the web app's port of this home.
+fn own_port(h: &Home) -> u16 {
+    let port = free_port();
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
     let path = h.data.join("settings.yaml");
@@ -328,8 +335,7 @@ fn web_app(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> (u16, Option<
     }
     settings.push_str(&format!("serve_port: {port}\n"));
     store.write_text(&path, &settings).unwrap();
-
-    (port, None)
+    port
 }
 
 /// Stops a web app a command left running, so the next one finds the port free.
@@ -423,8 +429,13 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
             text
         })
     });
-    let free =
-        matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd, name, kind));
+    let free = match name {
+        "open" | "notify.open" | "serve" => Some(web_app(h, cmd, name, kind)),
+        // Several homes start at the same time. On one port, a start stops
+        // the server that another home just started, and that start fails.
+        "start" if kind != "odd" => Some((own_port(h), None)),
+        _ => None,
+    };
     let port = cmd
         .get_args()
         .skip_while(|arg| *arg != "--port")

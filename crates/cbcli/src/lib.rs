@@ -525,7 +525,10 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
     }
     let rows = render::select(&reg.rows, name);
     let stdout = if json {
-        render::json_listing(&rows)
+        format!(
+            "{{\"actions\": {}}}\n",
+            render::json_listing(&rows).trim_end()
+        )
     } else {
         let Some(root) = env.caps.data_root() else {
             return handover::refuse("actions", "home");

@@ -269,7 +269,8 @@ fn listed(home: &Home, args: &[&str]) -> Value {
     home.json(
         NOW,
         &[&["work", "project", "list", "--json"], args].concat(),
-    )
+    )["projects"]
+        .take()
 }
 
 fn open(home: &Home, now: &str, name: &str, id: &str) -> (i32, String) {

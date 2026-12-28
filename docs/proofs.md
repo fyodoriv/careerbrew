@@ -157,6 +157,49 @@ Run `careerbrew work proofs list --week-page` once a day, before you send the da
 - A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
 - Ratings and predictions are never changed. Nothing is written to a shared document.
 
+### Directions of the period
+
+The page can follow your directions, sorted by career priority.
+Write them with `careerbrew data edit work/one-to-one/directions.yaml`:
+
+```yaml
+- name: Synthetic reliability      # the heading on the page
+  projects: [synthetic-importer]   # a line that names one of these belongs here
+  words: [retry]                   # without projects and words, the name is used
+```
+
+careerbrew reads this file and never writes or sorts it. Change the order only after a 1:1 agrees on a new one.
+Without the file the page is as above. With it:
+
+- Each direction gets "How I led", "Done" and "Next", in the order of the file. A week page that already exists keeps the order of its sections.
+- A line belongs to the first direction whose word it names, as a whole word, in any letter case. The rest go under "Other".
+- "Next" holds the lines under Tomorrow, Next and Plan of the last sent update, marked `[next]`. A newer update replaces them. Blockers are left out.
+- A week with a record in the [one-to-one log](#predict-a-one-to-one) gets "Notes" and "Action items" headings. careerbrew never changes the text under them.
+- `work/one-to-one/index.md` links each week page, newest first. careerbrew only adds missing links, so your lines and notes beside a link stay.
+- Lines under "Notes" and "Action items" are never moved, changed or removed.
+
+## Prep page of the one-to-one
+
+Off by default: `careerbrew config set one_to_one_prep true`.
+Run `careerbrew work proofs list --prep` before the meeting.
+It saves one screen to `work/one-to-one/prep-<today>.md` in your data folder, with these parts in order:
+
+1. The manager's rating, or a line that none is saved.
+2. The next meeting whose title says 1:1, from your calendar (28 days ahead).
+   The clock of your data folder's time zone decides: a meeting that runs now is still the next one.
+3. The judged proofs that ended on or after the day of the last meeting that has ended (at most 35 days back; without one, the last 14 days), each with its status label.
+4. The top 3 gaps to your target ladder level.
+5. Up to 5 proposed priorities from your open tasks, and questions to ask.
+6. Sourced claims of all claims for last month and this month. A month with no source says "uncovered".
+
+A source that is missing is named on the page.
+A task list that cannot be read is not shown as an empty one.
+You can write on the page: a later run on the same day keeps every line the program did not write, in its part of the page.
+To know those lines, the step saves its own text to `prep-<today>.written.md` next to the page.
+The coverage uses the evidence log and the lists an earlier month row saved; the step asks no source but your calendar.
+In your own terminal the page is printed. An agent's pipe gets counts only, unless the plugin policy lets the agent read business data.
+Nothing is written to a shared document.
+
 ## Check a draft
 
 ```bash

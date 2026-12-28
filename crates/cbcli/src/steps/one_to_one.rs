@@ -36,7 +36,7 @@ fn log_path(root: &Path) -> PathBuf {
 }
 
 /// The records, oldest first. `None` is a log that cannot be read.
-fn load(store: &Store, root: &Path) -> Option<Vec<Value>> {
+pub(super) fn load(store: &Store, root: &Path) -> Option<Vec<Value>> {
     let text = store.read_text(&log_path(root), None, false).ok()?;
     text.unwrap_or_default()
         .lines()

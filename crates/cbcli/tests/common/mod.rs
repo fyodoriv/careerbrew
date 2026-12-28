@@ -1147,6 +1147,46 @@ pub fn normalize(row: &str) -> String {
     out
 }
 
+/// Intentional difference #57. Keep Python's row bytes in pipe and terminal
+/// recordings. Only the CLI wraps list answers in an object.
+pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
+    let Some(rows) = answer.as_str().filter(|s| s.starts_with('[')) else {
+        return;
+    };
+    if !args.contains(&"--json") {
+        return;
+    }
+    let key = match args {
+        ["actions", ..] => "actions",
+        ["cards", "next" | "explain-queue", ..] => "cards",
+        ["learn", "replay", "list", ..] => "replays",
+        ["report", "list", ..] => "reports",
+        ["signals", ..] => "signals",
+        ["work", "project", "list", ..] => "projects",
+        ["work", "team", "list", ..] => "members",
+        _ => return,
+    };
+    *answer = format!("{{\"{key}\": {}}}\n", rows.trim_end()).into();
+}
+
+/// Multi-command recordings store stdout without argv. Check the #57 key
+/// while the flow still knows the command, then compare the exact row bytes.
+pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    if !args.contains(&"--json") {
+        return;
+    }
+    let prefix = match args {
+        ["cards", "next" | "explain-queue", ..] => "{\"cards\": ",
+        ["work", "project", "list", ..] => "{\"projects\": ",
+        _ => return,
+    };
+    let rows = stdout
+        .strip_prefix(prefix)
+        .and_then(|s| s.strip_suffix("}\n"))
+        .unwrap_or_else(|| panic!("missing list object for {args:?}"));
+    *stdout = format!("{rows}\n");
+}
+
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
     restore(home);
     observe_current(home, args, side)
@@ -1817,7 +1857,7 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "",
     ),
     (
-        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n",
+        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n  --prep         write the one-screen page for the next one-to-one\n",
         "",
     ),
     (
@@ -1944,4 +1984,17 @@ pub fn before_session_contract(text: &str) -> String {
             "agent session `<emoji> <name>`",
         )
         .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+}
+
+/// [`before_session_contract`] for every text of a played flow (#40).
+#[allow(dead_code)]
+pub fn flow_before_session_contract(seen: &mut serde_json::Value) {
+    match seen {
+        serde_json::Value::String(text) => *text = before_session_contract(text),
+        serde_json::Value::Array(rows) => rows.iter_mut().for_each(flow_before_session_contract),
+        serde_json::Value::Object(rows) => {
+            rows.values_mut().for_each(flow_before_session_contract);
+        }
+        _ => {}
+    }
 }

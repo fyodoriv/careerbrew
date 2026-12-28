@@ -233,12 +233,15 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
             })
             .collect();
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        let got = observe_configured(&home, &argv, side, |cmd| {
+        let mut got = observe_configured(&home, &argv, side, |cmd| {
             cmd.env("CAREERBREW_NOW", &now);
             if std::mem::take(&mut typed) {
                 cmd.stdin(fs::File::open(&input).unwrap());
             }
         });
+        if matches!(side, Side::Native) && got.code == Some(0) {
+            common::recorded_flow_rows(&argv, &mut got.stdout);
+        }
         if flow.name == "355-owner"
             && argv == ["day", "run", "--json"]
             && matches!(side, Side::Native)
@@ -402,7 +405,9 @@ fn same(flow: Flow) {
     });
     let ids = map_ids::Ids::recorded(&want);
     let want = with_second_question(want, &flow.name);
-    assert_eq!(play(&flow, &Side::Native, ids), want, "{}", flow.name);
+    let mut got = play(&flow, &Side::Native, ids);
+    flow_before_session_contract(&mut got);
+    assert_eq!(got, want, "{}", flow.name);
 }
 
 fn run(name: &str, files: &[(&str, &str)], script: &str) {

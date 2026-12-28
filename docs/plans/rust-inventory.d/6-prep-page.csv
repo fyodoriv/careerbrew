@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/prep_page.rs,keep-native,rust-00,The one-screen page for the next one-to-one (issue 6)
+crates/cbcli/tests/prep_page.rs,keep-native,rust-00,The one-to-one prep page on synthetic work and links (issue 6)

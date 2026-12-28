@@ -12,17 +12,23 @@ use std::path::Path;
 const CACHE_FILE: &str = "work/oncall-cache.json";
 const CACHE_SECONDS: i64 = 300;
 
-/// Which connector an answer is for: where it is declared, its row, and when
-/// the two connector files were last written. No value of the connector.
+/// A plugin refresh rewrites the install lock even when the origin and row
+/// stay the same. Keep only file times, never connector values.
 fn mark(root: &Path, origin: &str, row: usize) -> String {
-    let written = ["work/sources.yaml", "work/connectors.yaml"].map(|file| {
-        std::fs::metadata(root.join(file))
+    let written = |file| {
+        std::fs::metadata(file)
             .and_then(|meta| meta.modified())
             .ok()
             .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |at| at.as_nanos())
-    });
-    format!("{origin}/{row} {} {}", written[0], written[1])
+    };
+    if origin != "user" {
+        let installed = written(careerbrew_setup::plugins::lock_path(root));
+        return format!("{origin}/{row} installed {installed}");
+    }
+    let [sources, connectors] =
+        ["work/sources.yaml", "work/connectors.yaml"].map(|file| written(root.join(file)));
+    format!("{origin}/{row} {sources} {connectors}")
 }
 
 /// The cached answer of this connector while it is fresh.
@@ -50,6 +56,12 @@ pub(super) fn pagerduty(
             get(source, "kind")
                 .is_some_and(|kind| matches!(kind, Canon::Str(kind) if kind == "pagerduty"))
         })?;
+    // An environment reference can change between invocations without a file edit.
+    if matches!(get(&connector, "token"), Some(Canon::Str(s)) if s.starts_with("env:")) {
+        let mut conn = super::rust29b_connectors::Conn::new()?;
+        crate::handover::program_started();
+        return conn.on_call(&connector).ok();
+    }
     let mark = mark(root, &origin, row);
     if let Some(known) = cached(root, now, &mark) {
         return Some(known);

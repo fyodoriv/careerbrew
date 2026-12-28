@@ -433,6 +433,32 @@ describe("views", () => {
     clearCache();
   });
 
+  it("a reopened Practice waits for the pending grade before fetching cards", async () => {
+    clearCache();
+    let finish!: () => void;
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const reply = (data: unknown) => new Response(JSON.stringify(data));
+      if (init?.method === "POST") return new Promise<Response>((resolve) => {
+        finish = () => resolve(reply({ review: { due: "2026-10-20T09:00:00", leech: false } }));
+      });
+      if (!String(url).endsWith("/api/cards")) return Promise.resolve(reply({ reviews_total: 0, weeks: [] }));
+      const question = ++reads === 1 ? "First?" : "Second?";
+      return Promise.resolve(reply({ queue: [{ id: question, topic: "arrays", question, answer: "Yes" }], stats: { total: 2, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } }));
+    }));
+    const first = render(<PracticeView />);
+    await within(first.container).findByText("First?");
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    await waitFor(() => expect(finish).toBeDefined());
+    first.unmount();
+    const next = render(<PracticeView />);
+    expect(reads).toBe(1);
+    await act(async () => finish());
+    expect(await within(next.container).findByText("Second?")).toBeInTheDocument();
+    clearCache();
+  });
+
   it("Practice reads the cards and the study numbers again with one Retry when both failed", async () => {
     let fail = true;
     const cards = { queue: [], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };

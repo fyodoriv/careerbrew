@@ -29,7 +29,7 @@ The user answers out loud; careerbrew transcribes on this machine and grades by 
 
 For short facts and concepts, use cards instead of rubric drills (see `docs/practice.md`):
 
-1. `careerbrew cards next --json` shows the queue: due reviews first, then today's new cards, mixed by topic.
+1. Read the queue from `.cards` in `careerbrew cards next --json`. Expect due reviews first, then today's new cards, mixed by topic.
 2. Ask the question and **wait for the user's answer** before you show the card's answer.
 3. After recall, run `careerbrew cards next --answer <id>` and show the saved answer and any explanation. Let the user grade: again, hard, good, easy. Then `careerbrew cards grade <id> <rating>`.
 4. If a card becomes a leech, help the user rewrite it smaller (one fact per card), then `careerbrew cards unsuspend <id>`.

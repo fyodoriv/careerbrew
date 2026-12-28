@@ -658,6 +658,7 @@ fn open_with(
                 .iter_mut()
                 .find(|session| text(field(session, "record_id")) == current_record)
                 .expect("current session");
+            let refresh_brief = current.get("opening_brief").is_none() || quiet_first;
             if current.get("opening_brief").is_none() {
                 let brief = if quiet_first {
                     latest
@@ -693,6 +694,23 @@ fn open_with(
             }
             if quiet_first {
                 receipts.insert(generation, json!(current_record));
+            }
+            // Snapshot the decision with this session's opening brief, also on quiet return.
+            if refresh_brief {
+                let goal = latest
+                    .as_ref()
+                    .filter(|row| row["handoff"] == current["opening_brief"])
+                    .and_then(|row| row["handoff_goal"].as_bool());
+                if let Some(goal) = goal {
+                    current["opening_goal"] = json!(goal);
+                } else if let Some(row) = current.as_object_mut() {
+                    row.remove("opening_goal");
+                }
+            }
+            if let Some(goal) = current.get("opening_goal") {
+                got["opening_goal"] = goal.clone();
+            } else if let Some(row) = got.as_object_mut() {
+                row.remove("opening_goal");
             }
             got["brief"] = current["opening_brief"].clone();
             if let Some(status) = current.get("brief_status") {
@@ -902,10 +920,18 @@ Metric: start <value>, goal <value>, command <what prints the value>\n\
 Pivot: <the number that changes the approach, not one more retry>\n\
 Ambition: <the goal beyond this goal>\n";
 
-/// Whether `brief` holds a `/goal` line. A saved handoff is one line, so
-/// the word counts anywhere in it.
+/// Check raw handoff lines before storage. Older briefs have only sentence boundaries.
 pub fn has_goal_line(brief: &str) -> bool {
-    brief.split_whitespace().any(|word| word == "/goal")
+    brief.split(['\n', '.', '!', '?', ';']).any(|sentence| {
+        let mut words = sentence.split_whitespace();
+        words.next() == Some("/goal")
+            && words.next().is_some_and(|word| {
+                !HANDOFF_LINES.iter().any(|label| {
+                    word.strip_suffix(':')
+                        .is_some_and(|s| s.eq_ignore_ascii_case(label))
+                })
+            })
+    })
 }
 
 /// The most characters of one handoff, contract lines included.
@@ -1016,6 +1042,7 @@ pub fn write_handoff_with_start(
     actual: Option<(&str, &str)>,
     page_stale: bool,
 ) -> Result<Value> {
+    let goal = has_goal_line(handoff_text);
     let status = status_part(handoff_text);
     let handoff_text = crate::one_line(handoff_text);
     if handoff_text.is_empty() {
@@ -1075,6 +1102,12 @@ pub fn write_handoff_with_start(
             .expect("session");
         if let Some((model, effort)) = actual {
             current["session_start_actual"] = json!({"model": model, "effort": effort});
+        }
+        // Keep the one-line handoff format. Only record a boundary lost in flattening.
+        if goal != has_goal_line(&handoff_text) {
+            current["handoff_goal"] = json!(goal);
+        } else if let Some(row) = current.as_object_mut() {
+            row.remove("handoff_goal");
         }
         current["handoff"] = json!(handoff_text);
         current["handoff_link"] = json!(link);

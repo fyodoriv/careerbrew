@@ -450,7 +450,8 @@ fn a_program_that_an_earlier_install_brought_is_not_installed_again() {
     let settings = format!(
         r#"day_install_recommended: true
 day_recommended_items:
-  - "tool-both=echo tool-both >> '{log}'; cp /usr/bin/true '{bin}/tool-both'; cp /usr/bin/true '{bin}/tool-second'"
+  - "tool-first=exit 1"
+  - "tool-both=cp /usr/bin/true '{bin}/tool-first'; echo tool-both >> '{log}'; cp /usr/bin/true '{bin}/tool-both'; cp /usr/bin/true '{bin}/tool-second'"
   - "tool-second=echo tool-second >> '{log}'"
 "#
     );
@@ -458,7 +459,7 @@ day_recommended_items:
 
     let report = report(&day_start(&root, &checkout, &["--force"]));
     assert_eq!(ran(&root), "tool-both\n");
-    assert_eq!(report["recommended_installs"].as_array().unwrap().len(), 1);
+    assert_eq!(report["recommended_installs"].as_array().unwrap().len(), 2);
     assert!(report["recommended_missing"].is_null(), "{report}");
 }
 

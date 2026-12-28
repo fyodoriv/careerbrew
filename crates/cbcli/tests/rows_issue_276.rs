@@ -384,7 +384,7 @@ fn the_commands_print_the_gates_their_fixes_and_the_list_counts() {
     assert!(listed.contains("prep ready 0/4"), "{listed}");
     let rows: Value = serde_json::from_str(&project(&["list", "--json"])).unwrap();
     assert_eq!(
-        rows[0]["prep"]["quiz"],
+        rows["projects"][0]["prep"]["quiz"],
         json!({"at": START, "asked": 4, "missed": 1, "score": 0.75})
     );
 }

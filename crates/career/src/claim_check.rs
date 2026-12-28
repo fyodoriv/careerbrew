@@ -287,8 +287,29 @@ fn date_patterns() -> [String; 3] {
     ]
 }
 
+// Keep the month as a period and the quantity as a count in "3 November reports".
+fn separate_quantity(prose: &str) -> std::borrow::Cow<'_, str> {
+    let quantity = pattern(&format!(
+        r"\b(\d+)\s+({})\s+(reports|reviews|tickets|issues|releases|deployments|incidents|requests|commits|prs)\b",
+        MONTHS.join("|")
+    ));
+    quantity.replace_all(prose, |m: &regex::Captures| {
+        let before = &prose[..m.get(0).unwrap().start()];
+        if matches!(
+            before.split_whitespace().next_back(),
+            Some("on" | "by" | "since" | "until" | "from")
+        ) {
+            m[0].to_owned()
+        } else {
+            format!("{} in {} {}", &m[1], &m[2], &m[3])
+        }
+    })
+}
+
 /// The months and dates of a line with no links, in lower case.
 fn named_dates(prose: &str) -> Vec<Named> {
+    let separated = separate_quantity(prose);
+    let prose = separated.as_ref();
     let number = |text: &str| text.parse::<u32>().unwrap_or(0);
     let month = |name: &str| MONTHS.iter().position(|m| *m == name).unwrap_or(0) as u32 + 1;
     let part = |found: &regex::Captures, at: usize| found.get(at).map(|m| number(m.as_str()));
@@ -354,7 +375,8 @@ fn counts(prose: &str) -> Vec<String> {
         date_patterns().join("|"),
         MONTHS.join("|")
     ));
-    let rest = dates.replace_all(prose, " ");
+    let separated = separate_quantity(prose);
+    let rest = dates.replace_all(&separated, " ");
     pattern(r"\b\d+(?:[.,]\d+)*\b")
         .find_iter(&rest)
         .map(|n| n.as_str().replace(',', ""))
