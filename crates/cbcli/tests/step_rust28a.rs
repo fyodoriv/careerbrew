@@ -1734,14 +1734,23 @@ fn older_python_server(h: &Home, port: u16) -> Child {
 /// The upgrade: the older Python server is named, stopped and replaced.
 #[test]
 fn open_replaces_a_tracked_python_server_with_the_rust_one() {
+    replace_tracked_python_server("/usr/bin:/bin:/usr/sbin");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn open_replaces_the_tracked_python_server_without_lsof() {
+    replace_tracked_python_server("/nonexistent");
+}
+
+fn replace_tracked_python_server(path: &str) {
     let port = free_port();
     let setting = Box::leak(format!("serve_port: {port}\nweb_server: python\n").into_boxed_str());
     let mut h = rust_home(
         "rust28a-replace",
         vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
     );
-    // `lsof` names the server that holds the port.
-    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    with_env(&mut h, "PATH", path);
     let browser = fake_browser(&h.home);
     let mut old = older_python_server(&h, port);
     let _rust = RustServer(h.data.clone(), port);

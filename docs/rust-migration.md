@@ -5298,6 +5298,10 @@ With `--no-refresh`, a bad `day/watch.json` or an inbox item with no kind instea
 A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
 It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
 Intentional difference from Python (#3064). An authenticated ping requires the expected user-owned loopback listener running `serve`, including on retries. A saved process ID alone cannot authorize a link.
+
+Linux upgrade check (#3213). A verified old server must give way to the installed native server even without `lsof`.
+The hosted `step_rust28a` suite checks the saved PID, server kind and ping with and without `lsof`.
+Expect both replacement cases to pass and zero signals to unrelated listeners. Revisit the proof if either check fails.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
 A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
 The read of the inbox before the writes had pinned the clock in a form that the step refuses.
