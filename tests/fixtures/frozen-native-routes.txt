@@ -106,6 +106,7 @@ jobs.choose
 jobs.hours
 jobs.interview-gaps
 jobs.levels
+jobs.levels-sign-in
 jobs.log
 jobs.market
 jobs.profession

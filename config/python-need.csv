@@ -108,6 +108,7 @@ jobs.choose,init,native,handled
 jobs.hours,init,native,handled
 jobs.interview-gaps,init,native,handled
 jobs.levels,init,native,handled
+jobs.levels-sign-in,init,native,handled
 jobs.log,init,native,handled
 jobs.market,init,native,handled
 jobs.metric,init,native,handled
@@ -469,6 +470,7 @@ jobs.choose,plugin,native,handled
 jobs.hours,plugin,native,handled
 jobs.interview-gaps,plugin,native,handled
 jobs.levels,plugin,native,handled
+jobs.levels-sign-in,plugin,native,handled
 jobs.log,plugin,native,handled
 jobs.market,plugin,native,handled
 jobs.metric,plugin,native,handled
@@ -830,6 +832,7 @@ jobs.choose,tty,native,handled
 jobs.hours,tty,native,handled
 jobs.interview-gaps,tty,native,handled
 jobs.levels,tty,native,handled
+jobs.levels-sign-in,tty,native,handled
 jobs.log,tty,native,handled
 jobs.market,tty,native,handled
 jobs.metric,tty,native,handled
@@ -1191,6 +1194,7 @@ jobs.choose,used,native,handled
 jobs.hours,used,native,handled
 jobs.interview-gaps,used,native,handled
 jobs.levels,used,native,handled
+jobs.levels-sign-in,used,native,handled
 jobs.log,used,native,handled
 jobs.market,used,native,handled
 jobs.metric,used,native,handled
@@ -1552,6 +1556,7 @@ jobs.choose,seeded,native,handled
 jobs.hours,seeded,native,handled
 jobs.interview-gaps,seeded,native,handled
 jobs.levels,seeded,native,handled
+jobs.levels-sign-in,seeded,native,handled
 jobs.log,seeded,native,handled
 jobs.market,seeded,native,handled
 jobs.metric,seeded,native,handled

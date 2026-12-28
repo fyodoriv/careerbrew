@@ -13,6 +13,36 @@ mod catalog {
 const NOTE_223: &str = "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send";
 const NOTE_BEFORE_223: &str = "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send";
 
+/// Only the native program has this command (#414).
+const SIGN_IN: &str = "jobs.levels-sign-in";
+
+/// The registry without `jobs levels-sign-in`.
+fn without_levels_sign_in(mut text: String) -> String {
+    let start = text
+        .find("  {\n   \"name\": \"jobs.levels-sign-in\",")
+        .unwrap();
+    let end = start + text[start..].find("\n  },\n").unwrap() + "\n  },\n".len();
+    text.replace_range(start..end, "");
+    let line = text.find("  \"jobs levels-sign-in\": ").unwrap();
+    let next = line + text[line..].find('\n').unwrap() + 1;
+    text.replace_range(line..next, "");
+    let note = text.find("\"jobs.levels-sign-in\": ").unwrap();
+    let from = text[..note].rfind('\n').unwrap() + 1;
+    let to = note + text[note..].find('\n').unwrap() + 1;
+    text.replace_range(from..to, "");
+    let rows = committed()["rows"].as_array().unwrap().len();
+    text.replacen(
+        &format!("\"rows\": {rows},"),
+        &format!("\"rows\": {},", rows - 1),
+        1,
+    )
+    .replace(",levels,levels-sign-in,", ",levels,")
+    .replace(
+        r"    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
+        "",
+    )
+}
+
 /// Intentional differences: the recorded Python registry has no scored draft
 /// judge and no `--yes` on a draft save (#223), no `--skill` on `day handoff`
 /// (#1205), and none of `common::before_newer_options`. The recorded digests
@@ -63,7 +93,7 @@ fn python_registry() -> &'static str {
         ] {
             text = text.replace(new, old);
         }
-        text
+        without_levels_sign_in(text)
     });
     &TEXT
 }
@@ -152,7 +182,7 @@ fn reference(value: &Value) -> Option<Value> {
 // Adding a synthetic web action changes the count and appends one row.
 // Reuse the tracked registry so its help text is never copied into a record.
 fn registry_parts() -> (String, &'static str) {
-    let count = committed()["rows"].as_array().unwrap().len();
+    let count = python_committed()["rows"].as_array().unwrap().len();
     let end = python_registry().find("\n ],\n \"exclusive\":").unwrap();
     let (rows, rest) = python_registry().split_at(end);
     let before = rows.replacen(
@@ -350,10 +380,12 @@ print(json.dumps([catalog, walk, fallback, json.dumps(catalog, indent=1) + "\n",
         "Python catalog drift"
     );
     let expected = python_committed();
-    assert_eq!(expected["meta"]["rows"], registry.rows.len());
+    let recorded = expected["rows"].as_array().unwrap().len();
+    assert_eq!(expected["meta"]["rows"], recorded);
+    assert_eq!(recorded + 1, registry.rows.len(), "only {SIGN_IN} is added");
     for (i, label) in ["catalog", "parser", "missing registry"].iter().enumerate() {
         let actual = result[i].as_array().unwrap();
-        assert_eq!(actual.len(), registry.rows.len(), "{label}");
+        assert_eq!(actual.len(), recorded, "{label}");
         for (row, seen) in expected["rows"].as_array().unwrap().iter().zip(actual) {
             assert_eq!(seen, row, "{label} disagrees for {}. {FIX}", row["name"]);
         }
@@ -388,7 +420,8 @@ print(json.dumps([list(gen.read_routes(Path("config/native-routes.txt").read_tex
 "#,
         &[],
     );
-    assert_eq!(result[0], json!(table));
+    let recorded_table: Vec<_> = table.iter().filter(|(name, _)| name != SIGN_IN).collect();
+    assert_eq!(result[0], json!(recorded_table));
     let recorded: Value = serde_json::from_str(&common::recorded_repair_help(
         &python_committed()["notes"].to_string(),
     ))

@@ -577,6 +577,40 @@ impl Transport {
         }
     }
 
+    /// POST a form for its status alone: a revocation (RFC 7009) answers 200
+    /// with no body.
+    pub fn post_form_status(
+        &self,
+        url: &str,
+        fields: &[(&str, &str)],
+        allowed: Option<&[String]>,
+    ) -> Result<()> {
+        http::check_host(url, allowed)?;
+        let Self::Network { deadline } = self else {
+            return Err(SourceError::missing());
+        };
+        let headers = [(
+            "Content-Type",
+            "application/x-www-form-urlencoded".to_owned(),
+        )];
+        let (code, reason, _) = request(
+            url,
+            &headers,
+            Some(&form_query(fields)),
+            *deadline,
+            allowed,
+            None,
+            false,
+            false,
+            page_proxy,
+            false,
+        )?;
+        if !(200..300).contains(&code) {
+            return Err(status_error(code, &reason));
+        }
+        Ok(())
+    }
+
     /// POST a form and return its JSON, an OAuth error answer (HTTP 400 or
     /// 401) included.
     pub fn post_form(
@@ -592,11 +626,7 @@ impl Transport {
                 Ok(serde_json::from_slice(&std::fs::read(path)?)?)
             }
             Self::Network { deadline } => {
-                let form = fields
-                    .iter()
-                    .map(|(key, value)| format!("{key}={}", form_encode(value)))
-                    .collect::<Vec<_>>()
-                    .join("&");
+                let form = form_query(fields);
                 let headers = [
                     ("Accept", "application/json".to_owned()),
                     (
@@ -627,6 +657,15 @@ impl Transport {
             }
         }
     }
+}
+
+/// The fields as a form body or a query.
+pub fn form_query(fields: &[(&str, &str)]) -> String {
+    fields
+        .iter()
+        .map(|(key, value)| format!("{key}={}", form_encode(value)))
+        .collect::<Vec<_>>()
+        .join("&")
 }
 
 fn form_encode(value: &str) -> String {
@@ -2306,6 +2345,14 @@ pub fn store_keychain(service: &str, value: &str) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Remove one Keychain item of this user. A missing item is no error.
+pub fn delete_keychain(service: &str) -> Result<()> {
+    check_backend("keychain")?;
+    let user = user()?;
+    let args = ["delete-generic-password", "-s", service, "-a", &user];
+    tool_within("security", &args, SECRET_TOOL_LIMIT).map(drop)
 }
 
 /// The browser prompt and private polling code from Microsoft's device flow.

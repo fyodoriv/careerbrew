@@ -129,7 +129,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 **Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins. The `ops.install` result shows Git and npm diagnostics.
 
-- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `jobs.market`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
+- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `jobs.levels-sign-in`, `jobs.market`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
 - **Web views** — `jobs`
 - **Stories** — `US-48`, `US-126`, `US-128`, `US-132`
 - **Skills** — `careerbrew-job-hunt`, `careerbrew-career-ops`, `careerbrew-linkedin-search`, `careerbrew-job-market`

@@ -1,6 +1,7 @@
 //! `jobs levels <company>`: level pay from levels.fyi's official MCP server
 //! (`jobs/levels.py`). What leaves the machine: a location slug, a job family
-//! slug, company slugs, and the user's own sign-in token.
+//! slug, company slugs, and the user's own sign-in token. After
+//! `jobs levels-sign-in` (#414) each request gets a new one first.
 
 use std::collections::BTreeSet;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -25,7 +26,7 @@ use careerbrew_vault::{
 };
 use serde_json::{json, Value};
 
-const ENDPOINT: &str = "https://mcp.levels.fyi/";
+pub(super) const ENDPOINT: &str = "https://mcp.levels.fyi/";
 const TOOL: &str = "get-salaries-by-company-level";
 /// levels.fyi allows 20 calls a minute; this keeps under it.
 const MIN_GAP: Duration = Duration::from_millis(60_000 / 18);
@@ -48,7 +49,7 @@ pub(super) fn slug_of(company: &str) -> String {
 
 /// The server to call. A test names its own with `CAREERBREW_LEVELS_URL`, and
 /// only an address on this machine is taken: the token goes there.
-fn server_from(named: Option<String>) -> (String, Duration) {
+pub(super) fn server_from(named: Option<String>) -> (String, Duration) {
     let url = named
         .filter(|url| http::parse_url(url).is_ok_and(|parsed| parsed.host == "127.0.0.1"))
         .unwrap_or_else(|| ENDPOINT.to_owned());
@@ -237,7 +238,7 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         }
     }
     // `secrets.resolve` comes first in `cmd_jobs_levels`.
-    let token = match secret(reference) {
+    let mut token = match secret(reference) {
         Ok(token) => token,
         Err(error) => {
             if error.class == "MissingSecretError" {
@@ -276,6 +277,27 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             return super::page_proxy_refusal(problem, "jobs levels", terms).map(Err);
         }
     }
+    // A sign-in is used for the default reference only: a token the user names
+    // is sent as it is.
+    let signed_in = (reference == "keychain:levels-fyi")
+        .then(super::levels_sign_in::session)
+        .flatten();
+    // Content-free, for the share of scans that keep pay bands (#414).
+    let note = |bands: &str| {
+        if signed_in.is_some() {
+            let fields = [("auth", "sign-in"), ("bands", bands)];
+            super::rust24::emit(ctx, "jobs.levels", &fields);
+        }
+    };
+    if let Some(session) = signed_in.as_ref().filter(|_| requested) {
+        token = match super::levels_sign_in::renew(session) {
+            Ok(token) => token,
+            Err(message) => {
+                note("failed");
+                return stop(&message);
+            }
+        };
+    }
     // From here on every outcome is answered natively.
     let mut called = false;
     for batch in slugs.chunks(BATCH) {
@@ -303,9 +325,11 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             Err(_) => Err(NOT_SAVED),
         };
         if let Err(message) = saved {
+            note("failed");
             return stop(why.as_deref().unwrap_or(message));
         }
     }
+    note(if requested { "saved" } else { "reused" });
     Some(Ok(()))
 }
 

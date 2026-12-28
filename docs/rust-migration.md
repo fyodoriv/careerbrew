@@ -17183,3 +17183,8 @@ Each case needs a native answer before Python leaves the program.
 It saves a handoff for each open session that was archived in the app, and then ends it.
 The pass JSON adds `sessions` (ids and actions) only when it touched one.
 `work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
+
+## levels.fyi sign-in (#414)
+
+`jobs levels-sign-in` exists only in Rust, so the recorded Python registry has neither its row nor its help.
+`jobs levels` also renews the token of that sign-in, which Python never did.
