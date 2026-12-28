@@ -1,0 +1,2 @@
+crates/vault/src/capture.rs,keep-native,rust-00,One time limit for a child process and the read of its outputs (#704)
+crates/vault/tests/capture.rs,keep-native,rust-00,The read ends at the limit while a child keeps an output open (#704)
