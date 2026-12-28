@@ -47,7 +47,8 @@ fn a_skipped_step_needs_its_reason_and_the_file_has_its_version() {
     assert_eq!(document["version"], json!(1));
     assert_eq!(document["updated_at"], json!(NINE));
     let report = view(&home, NINE);
-    let step = &report["steps"][1];
+    let step = &report["steps"][0];
+    assert_eq!(step["step"], json!("/deploy"));
     assert_eq!(step["status"], json!("skipped"));
     assert_eq!(step["summary"], json!("release freeze"));
     assert_eq!(report["needs_you"], json!([]));
