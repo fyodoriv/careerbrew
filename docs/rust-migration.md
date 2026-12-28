@@ -16878,6 +16878,9 @@ The terminal and JSON diagnostics also hide complete matches.
 
 Rust intentionally differs from Python in two cases.
 `__board` hides sensitive terms in the finished reply even when every post fits.
+For #3136, native `day start --update-only` keeps the selected team when discovering checkouts from work steps.
+The team gate matches `day run`. This intentional difference leaves recorded Python answers unchanged.
+
 `update` and `day start --update-only` replace a checkout path with its label before hiding terms and shortening the repair line to 200 characters.
 The native `board` and `step_map_update` tests cover these cases without changing recorded answers.
 

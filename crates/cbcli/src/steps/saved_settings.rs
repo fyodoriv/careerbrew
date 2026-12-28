@@ -272,7 +272,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             continue;
         }
         // Source discovery tolerates invalid work_steps and retries next time.
-        // It must see the original declaration but no scheduling restrictions.
+        // Keep the team that selects steps, without scheduling restrictions.
         let updates = [
             "work_checkouts",
             "day_branch_return",
@@ -281,7 +281,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             "work_gate_seconds",
         ];
         if updating && !updates.contains(&key.as_str()) {
-            if key == "work_steps" {
+            if key == "work_steps" || (key == "selected_team" && matches!(value, Canon::Str(_))) {
                 values.push((field, value));
             } else {
                 changed = true;
