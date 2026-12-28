@@ -20,6 +20,11 @@ fn each_lost_part_is_named() {
         ("<style>", "<link rel=\"stylesheet\" href=\"a.css\"><style>", "page: loads a second file (<link )"),
         ("href=\"#s3\"", "href=\"#none\"", "slide 3: needs a table-of-contents link to its id"),
         (
+            "id=\"s3\"",
+            "id=\"s2\"",
+            "slide 3: has the same id as a slide before it",
+        ),
+        (
             "<h2>2 teams hold up 19 of our days.</h2>",
             "<h2>Dependencies</h2>",
             "slide 11: needs an action title: one sentence with its numbers, ending with a full stop",

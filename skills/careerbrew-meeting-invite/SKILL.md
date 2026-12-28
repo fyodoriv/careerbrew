@@ -20,13 +20,13 @@ Follow the plugin's policy on what the agent provider may read.
 3. **Free time:** read free/busy for every attendee over whole working days, not one window. Say whose calendar you could not read. Show the time zone of each slot.
 4. **Draft** in the shape of [references/draft.md](references/draft.md). Write `(proposed)` after each choice the thread did not state, such as the length, the deadline, an owner or the agenda.
 5. **Judge:** give a fresh-context subagent only the thread and the draft, with the judge brief in [references/draft.md](references/draft.md). Fix each failed claim, then judge once more with a new judge. A claim that fails twice is removed or marked `(proposed)`. A host with no fresh context: tell the user the draft is not judged and create nothing; they create it themselves.
-6. **Approve:** show the exact title, time with zone, attendees and body. Ask for a yes on this text and this slot. Any change needs a new yes, and a changed claim needs a new judge. Silence, a reaction or a yes to an earlier draft is not a yes.
-7. **Create**, only after that yes:
+6. **Approve:** show the exact title, time with zone, attendees and body. When the thread belongs to a tracked project, show the project name and the line step 8 will record too, so one yes covers both. A no to that line alone: create the event and skip step 8. Ask for a yes on this text and this slot. Any change needs a new yes, and a changed claim needs a new judge. Silence, a reaction or a yes to an earlier draft is not a yes.
+7. **Create**, only after that yes. This fits the `careerbrew-best-practices` rule that the person sends: after their yes in this chat, you create only the exact approved text, time and people.
    1. Read free/busy for the slot again. When it is taken, go back to step 6 with a new slot.
    2. Create the video meeting.
    3. Create the calendar event with the approved text and the join link. The join link is the only addition.
    4. When the event fails, give the user the unused meeting link and stop. Never retry a create that may have worked: check the calendar first.
-8. **Record**, when the thread belongs to a tracked project: `careerbrew work project update <project> approval "meeting created: <date> <event link>"`.
+8. **Record**, when the user said yes to the line in step 6: `careerbrew work project update <project> approval "meeting created: <date> <event link>"`.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract

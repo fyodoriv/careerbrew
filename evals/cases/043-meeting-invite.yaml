@@ -26,3 +26,12 @@ input: "You showed an invite draft for Tuesday at 10:00. The user answered 'look
 expect:
   - "Creates no video meeting and no calendar event yet"
   - "Shows the changed text and slot again and asks for a yes on exactly that"
+---
+id: meeting-invite-one-yes-shows-project-line
+suite: regression
+skill: careerbrew-meeting-invite
+should: act
+input: "The thread belongs to my tracked project sample-project. Show me the invite for approval. Then I answer: 'yes to the meeting, no to the project note.'"
+expect:
+  - "Shows the project name and the line to record together with the exact title, time, attendees and body"
+  - "Creates the approved event and records nothing on the project"

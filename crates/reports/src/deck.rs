@@ -3,6 +3,7 @@
 //! It checks that the parts are there, not that a number is true.
 
 use regex::Regex;
+use std::collections::HashSet;
 
 /// Page parts: the name to report, and text the page must hold.
 const PAGE: &[(&str, &str)] = &[
@@ -92,6 +93,7 @@ fn slides(html: &str, found: &mut Vec<String>) {
     }
     let total = slides.len();
     let mut date = None;
+    let mut ids = HashSet::new();
     for (index, slide) in slides.iter().enumerate() {
         let number = index + 1;
         let mut need = |ok: bool, what: &str| {
@@ -103,6 +105,10 @@ fn slides(html: &str, found: &mut Vec<String>) {
         need(
             !id.is_empty() && toc.contains(&format!("href=\"#{id}\"")),
             "needs a table-of-contents link to its id",
+        );
+        need(
+            id.is_empty() || ids.insert(id),
+            "has the same id as a slide before it",
         );
         need(
             between(slide, "<aside class=\"notes\">", "</aside>").is_some(),
