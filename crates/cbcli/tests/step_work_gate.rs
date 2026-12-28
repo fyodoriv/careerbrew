@@ -144,8 +144,11 @@ fn a_watch_pass_runs_no_cycle_of_a_skipped_step() {
             NOW,
             &["plugin", "add", source.to_str().unwrap(), "--allow-exec"],
         );
-        h.ok(NOW, &["day", "loop", "pass"]);
-        assert_eq!(marker.exists(), runs, "{team}");
+        // The made-up home has no live feed, so the pass exits with a failure.
+        let (_, out, err) = h.run(NOW, &["day", "loop", "pass"]);
+        let ran = format!("watch pass: {} step cycle(s)", u8::from(runs));
+        assert!(out.contains(&ran), "{team}: {out}{err}");
+        assert_eq!(marker.exists(), runs, "{team}: {out}{err}");
     }
 }
 
