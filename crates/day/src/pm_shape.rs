@@ -120,6 +120,14 @@ fn has_status_word(line: &str) -> bool {
     })
 }
 
+/// Whether `text` has `name` as whole words, not as part of another word.
+fn names(text: &str, name: &str) -> bool {
+    let letter = |found: Option<char>| found.is_some_and(char::is_alphanumeric);
+    text.match_indices(name).any(|(at, hit)| {
+        !letter(text[..at].chars().next_back()) && !letter(text[at + hit.len()..].chars().next())
+    })
+}
+
 /// The hints for `draft`, given the newest sent update.
 pub fn checks(draft: &str, last: Option<&str>) -> Vec<Check> {
     let mut found = Vec::new();
@@ -149,7 +157,7 @@ pub fn checks(draft: &str, last: Option<&str>) -> Vec<Check> {
     }
     let named = draft.to_lowercase();
     for name in projects(last.unwrap_or_default(), Section::Tomorrow) {
-        if !named.contains(&name) {
+        if !names(&named, &name) {
             found.push(Check {
                 rule: "dropped-promise",
                 line: name,
