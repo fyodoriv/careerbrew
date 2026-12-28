@@ -11,8 +11,6 @@ use std::path::Path;
 const STATE: &str = "teach/daily.json";
 /// Older mistakes are left to the card and exercise review.
 const RECENT_DAYS: i64 = 7;
-/// Cards read before the work filter drops any.
-const CARDS: usize = 50;
 
 pub fn enabled(root: &Path) -> Result<bool> {
     let settings = careerbrew_tutor::read_yaml(root, "settings.yaml", json!({}))?;
@@ -109,14 +107,26 @@ fn candidates(ctx: &Ctx, work: bool) -> Result<Vec<Value>> {
         &ctx.public,
         careerbrew_tutor::now(),
         None,
-        CARDS,
+        usize::MAX,
         &topics,
         tags.as_ref(),
-    )?
-    .into_iter()
-    // Own and imported cards can hold anything, so they stay off a work machine.
-    .filter(|card| !work || !matches!(text(field(card, "deck")).as_str(), "mine" | "notion"))
-    .collect::<Vec<_>>();
+    )?;
+    // A private deck can have any name, so a work machine takes a card only
+    // when its text is a public card that passes the publish check.
+    let published = if work {
+        careerbrew_tutor::public::verified(&ctx.root, &ctx.public, &ctx.repo)?
+    } else {
+        Vec::new()
+    };
+    let same = |a: &Value, b: &Value| {
+        ["id", "question", "answer"]
+            .iter()
+            .all(|key| text(field(a, key)) == text(field(b, key)))
+    };
+    let cards = cards
+        .into_iter()
+        .filter(|card| !work || published.iter().any(|public| same(card, public)))
+        .collect::<Vec<_>>();
     let card = |mode: &str, why: &str| {
         cards
             .iter()

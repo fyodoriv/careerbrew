@@ -11,8 +11,10 @@ const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 const DAY: &str = "2026-11-20";
 const ON: &str = "timezone: UTC\ncards_new_per_day: 0\ndaily_lesson: true\n";
 /// A card of the owner's own deck, due before `DAY` at 10:00.
-const OWN_DECK: &str = "cards:\n- {id: own-1, question: 'How do you answer the interview question about conflict?', answer: Synthetic, tags: [ai-python]}\n";
+const OWN_DECK: &str = "cards:\n- {id: own-1, question: 'Where does the billing service keep its synthetic retry limit?', answer: Synthetic, tags: [ai-python]}\n";
 const OWN_DUE: &str = r#"{"own-1":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-20T09:00:00+00:00","last_review":"2026-11-19T09:00:00+00:00"}}"#;
+/// A card of `knowledge/cards` with the `ai-python` tag.
+const PUBLISHED: &str = "kb-8e311336a457";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -47,7 +49,12 @@ impl Home {
     }
 
     fn own_card(&self) {
-        self.write("tutor/decks/mine.yaml", OWN_DECK);
+        self.own_deck("mine");
+    }
+
+    /// The same due private card, in a deck with any name.
+    fn own_deck(&self, deck: &str) {
+        self.write(&format!("tutor/decks/{deck}.yaml"), OWN_DECK);
         self.write("tutor/card-state.json", OWN_DUE);
     }
 
@@ -129,6 +136,8 @@ fn it_is_off_by_default() {
         "{text}"
     );
     assert_eq!(home.kept(), None);
+    let listed = home.run(DAY, "10:00", &["config", "show"]);
+    assert!(listed.contains("daily_lesson "), "{listed}");
 }
 
 #[test]
@@ -165,6 +174,7 @@ fn two_days_in_a_row_do_not_repeat_one_topic() {
     home.mistake("calling a model", "off-by-one");
     let first = home.lesson(DAY);
     let next = home.lesson("2026-11-21");
+    assert!(first.is_object() && next.is_object(), "{first} {next}");
     assert_ne!(first["ref"], next["ref"], "{first} {next}");
 }
 
@@ -185,17 +195,32 @@ fn a_work_machine_takes_no_job_search_mistake() {
 }
 
 #[test]
-fn a_work_machine_takes_no_card_of_the_own_deck() {
-    let personal = Home::new(ON);
-    let work = Home::corporate(ON);
-    for home in [&personal, &work] {
-        home.own_card();
+fn a_work_machine_takes_no_private_card_of_any_deck() {
+    // A deck may have any name, also the one that marks published cards.
+    for deck in ["mine", "notion", "team-notes", "public"] {
+        let personal = Home::new(ON);
+        let work = Home::corporate(ON);
+        for home in [&personal, &work] {
+            home.own_deck(deck);
+        }
+        let got = personal.lesson(DAY);
+        assert_eq!(got["ref"], "own-1", "{deck}: {got}");
+        let got = work.lesson(DAY);
+        assert_ne!(got["ref"], "own-1", "{deck}: {got}");
+        assert_no_job_talk(&got);
     }
-    let got = personal.lesson(DAY);
-    assert_eq!(got["ref"], "own-1", "{got}");
-    let got = work.lesson(DAY);
-    assert_ne!(got["ref"], "own-1", "{got}");
-    assert_no_job_talk(&got);
+}
+
+#[test]
+fn a_work_machine_still_reviews_a_published_card() {
+    let home = Home::corporate(ON);
+    home.write(
+        "tutor/card-state.json",
+        &OWN_DUE.replace("own-1", PUBLISHED),
+    );
+    let got = home.lesson(DAY);
+    assert_eq!(got["ref"], PUBLISHED, "{got}");
+    assert_eq!(got["kind"], "card", "{got}");
 }
 
 #[test]

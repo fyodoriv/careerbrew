@@ -1375,8 +1375,6 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "effective" => {
             let mut out: Vec<Value> = rows
                 .iter()
-                // Keep the recorded settings listing until the owner opts in.
-                .filter(|r| r.key != "daily_lesson" || lookup(&map, &r.key).is_some())
                 .map(|r| {
                     let found = lookup(&map, &r.key);
                     let source = if found.is_some() {
