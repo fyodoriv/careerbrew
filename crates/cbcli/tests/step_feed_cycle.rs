@@ -144,3 +144,27 @@ fn named_completion_prunes_old_work_and_keeps_the_default() {
     assert_eq!(left, serde_json::json!({"stored":["mail"],"ids":["m1"]}));
     finish("", "mail");
 }
+
+#[test]
+fn damaged_named_cycles_give_a_repair_without_losing_work() {
+    for record in [
+        r#"{"cycles":[]}"#,
+        r#"{"cycles":{"recent":[]}}"#,
+        r#"{"cycles":{"recent":{"updated":"bad"}}}"#,
+    ] {
+        let h = home(&[PLAIN, ROWS]);
+        let path = h.data.join(BATCH.0);
+        std::fs::write(&path, record).unwrap();
+        let out = native_command(&h, &["work", "feed", "cycle", "--require", "mail"])
+            .env("CAREERBREW_FEED_CYCLE_ID", "recent")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let message = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            message.contains("careerbrew data edit work/feed/feed-cycle.json"),
+            "{message}"
+        );
+        assert_eq!(std::fs::read_to_string(path).unwrap(), record);
+    }
+}

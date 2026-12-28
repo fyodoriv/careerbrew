@@ -12276,6 +12276,7 @@ The web planner releases its server's rebuild lock while reading a subscription 
 `day next` releases the day directory lock and rereads the saved plan after taking it again.
 Each request checks its settings after the wait and reuses its calendar once.
 If the settings changed, the request stops before saving a plan or caching a response.
+The message tells the caller to run the command again or reload the page.
 A link is fetched once: when the native program cannot read what it got, it stops with one sentence and does not hand over to Python.
 A vCard reads as an empty calendar, and a zone block with no `TZOFFSETFROM` is reported as `ValueError`.
 A Windows zone block that differs from its zone gives the times of its events by its own offsets.
@@ -13954,6 +13955,7 @@ A stored direct batch now uses the live declaration and a nonblocking cycle lock
 Rust reads the batch under the feed lock and clears it once.
 Intentional difference from Python (#105): each nonempty `CAREERBREW_FEED_CYCLE_ID` selects its own stored sources, acquisition times, failures and event IDs.
 The feed file keeps the original top-level batch for unnamed calls and old records.
+A damaged named batch stops cleanup and points to `careerbrew data edit work/feed/feed-cycle.json`.
 The feed lock protects the whole update, including removal of named batches after completion or 24 hours of inactivity.
 It promotes only completed, non-personal evidence into each local day, even when another source is missing.
 A gap returns 1 in text and JSON. A busy cycle returns 2 and leaves the batch unchanged.

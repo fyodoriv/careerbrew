@@ -877,28 +877,36 @@ fn keep_old(row: &mut Value, old: Option<&Value>) {
 /// completion or 24 hours after the last store or failure for that ID.
 fn edit_batch<T>(root: &Path, edit: impl FnOnce(&mut Value) -> Result<T>) -> Result<T> {
     const FILE: &str = "work/feed/feed-cycle.json";
+    let damaged = || {
+        FeedError::feed(format!(
+        "Invalid feed cycle record. Run `careerbrew data edit {FILE}`. Restore the record and its cycles as JSON objects. Each named batch needs an updated timestamp with a time zone."
+    ))
+    };
     let id = match std::env::var("CAREERBREW_FEED_CYCLE_ID") {
         Ok(id) => id,
         Err(std::env::VarError::NotPresent) => String::new(),
         Err(_) => return Err(FeedError::feed("feed cycle ID must be UTF-8")),
     };
     let mut record = read_json(root, FILE, json!({}))?;
-    let fields = record
-        .as_object_mut()
-        .ok_or_else(|| FeedError::feed("invalid feed cycle record"))?;
-    let mut named = match fields.remove("cycles") {
+    let fields = record.as_object_mut().ok_or_else(damaged)?;
+    let saved = match fields.remove("cycles") {
         None => Map::new(),
         Some(Value::Object(map)) => map,
-        _ => return Err(FeedError::feed("invalid feed cycles")),
+        _ => return Err(damaged()),
     };
-    let had_record = !fields.is_empty() || !named.is_empty();
+    let had_record = !fields.is_empty() || !saved.is_empty();
     let cutoff = now_utc() - TimeDelta::days(1);
-    named.retain(|_, batch| {
-        batch["updated"]
+    let mut named = Map::new();
+    for (key, batch) in saved {
+        // Only a valid timestamp can establish that a batch expired.
+        let updated = batch["updated"]
             .as_str()
             .and_then(careerbrew_vault::clock::aware_at)
-            .is_some_and(|stamp| stamp > cutoff)
-    });
+            .ok_or_else(damaged)?;
+        if updated > cutoff {
+            named.insert(key, batch);
+        }
+    }
     let result = if id.is_empty() {
         let result = edit(&mut record)?;
         if record.is_null() && !had_record {
@@ -910,10 +918,7 @@ fn edit_batch<T>(root: &Path, edit: impl FnOnce(&mut Value) -> Result<T>) -> Res
         result
     } else {
         let mut batch = named.remove(&id).unwrap_or_else(|| json!({}));
-        batch
-            .as_object_mut()
-            .ok_or_else(|| FeedError::feed("invalid feed batch"))?
-            .remove("updated");
+        batch.as_object_mut().ok_or_else(damaged)?.remove("updated");
         let result = edit(&mut batch)?;
         if !batch.is_null() {
             batch["updated"] = json!(crate::now_utc_iso());

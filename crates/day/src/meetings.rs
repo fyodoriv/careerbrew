@@ -149,7 +149,11 @@ impl SubscriptionSettings {
     }
 
     pub fn unchanged(&self, store: &Store, root: &Path) -> Option<()> {
-        (Self::read(store, root)? == *self).then_some(())
+        if Self::read(store, root)? != *self {
+            LINK_READ.set(LinkRead::SettingsChanged);
+            return None;
+        }
+        Some(())
     }
 }
 
@@ -565,25 +569,44 @@ fn fetched(
     }
 }
 
+#[derive(Clone, Copy)]
+enum LinkRead {
+    Pending,
+    Fetched,
+    SettingsChanged,
+}
+
 thread_local! {
-    static LINK_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LINK_READ: std::cell::Cell<LinkRead> = const { std::cell::Cell::new(LinkRead::Pending) };
 }
 
 /// What a command says when it fetched a link and cannot go on: a hand-over
 /// would make Python fetch the private address a second time.
 pub const LINK_STOP: &str = "could not use a subscribed calendar after reading it, so this stopped and did not fetch it again";
 
+pub fn link_stop(mode: CalendarRead) -> &'static str {
+    match (LINK_READ.get(), mode) {
+        (LinkRead::SettingsChanged, CalendarRead::Web) => {
+            "The settings changed during the calendar read. Reload the page."
+        }
+        (LinkRead::SettingsChanged, _) => {
+            "The settings changed during the calendar read. Run the command again."
+        }
+        _ => LINK_STOP,
+    }
+}
+
 /// Forget earlier fetches on this thread. The owner of this flag is this
 /// module, with thread scope: a server calls this before each request.
 pub fn forget_link() {
     damage::take_problem();
-    LINK_READ.with(|flag| flag.set(false));
+    LINK_READ.set(LinkRead::Pending);
 }
 
 /// Whether this thread fetched a calendar link since `forget_link`. A caller
 /// that may hand over asks this first.
 pub fn link_was_read() -> bool {
-    LINK_READ.with(std::cell::Cell::get)
+    !matches!(LINK_READ.get(), LinkRead::Pending)
 }
 
 /// True when the parser reads every text on every planned day.
@@ -1023,7 +1046,7 @@ pub fn load(
             continue;
         };
         linked.insert(index, *row);
-        LINK_READ.with(|flag| flag.set(true));
+        LINK_READ.set(LinkRead::Fetched);
         if let Some(started) = refresh_started {
             started.store(true, Ordering::Relaxed);
         }

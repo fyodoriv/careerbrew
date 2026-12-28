@@ -763,6 +763,42 @@ fn day_next_unlocks_during_get_and_rejects_changed_settings() {
         "directory waited {waited:?}"
     );
     assert_eq!(output.status.code(), Some(2), "{output:?}");
-    assert!(String::from_utf8_lossy(&output.stdout).contains(careerbrew_day::meetings::LINK_STOP));
+    let message = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        message.contains("settings changed during the calendar read"),
+        "{message}"
+    );
+    assert!(message.contains("Run the command again"), "{message}");
     assert!(!h.data.join("day/plan-2026-11-30.json").exists());
+}
+
+#[test]
+fn a_calendar_settings_change_gives_only_the_current_web_request_a_reload_hint() {
+    use careerbrew_day::meetings::{self, CalendarRead, SubscriptionSettings};
+    strict(NOW);
+    let h = home(
+        "changed-settings".into(),
+        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".into(),
+        &[],
+    );
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store = careerbrew_vault::store::Store::new(&h.data, false, &keys);
+    meetings::forget_link();
+    let settings = SubscriptionSettings::capture(&store, &h.data)
+        .unwrap()
+        .unwrap();
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        "timezone: Etc/UTC\nrun_pages: true\n",
+    )
+    .unwrap();
+    assert!(settings.unchanged(&store, &h.data).is_none());
+    let message = meetings::link_stop(CalendarRead::Web);
+    assert!(message.contains("settings changed during the calendar read"));
+    assert!(message.contains("Reload the page"));
+    meetings::forget_link();
+    assert!(!meetings::link_was_read());
+    assert_eq!(meetings::link_stop(CalendarRead::Web), meetings::LINK_STOP);
 }
