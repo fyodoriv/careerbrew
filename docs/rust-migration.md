@@ -2,6 +2,16 @@
 
 ## Work day consistency (#3131, #3135)
 
+### Reruns and question closure (#3151)
+
+- **Hypothesis**: Keeping a finished result with the day preserves it across a rerun without counting an interrupted completion. Clearing an ask in that write closes it even if the command stops.
+- **Measurement**: `gh workflow run ci.yml --ref fix/day-consistency-3131 -f part=native-cli -f suites=step_work_day_view`
+- **Success**: Both 2 rerun transitions preserve the prior result, the saved replacement matches the page, and 0 open questions remain after clearing the ask.
+- **Pivot**: Revisit the day record if 1 interrupted update contributes a false completion or 1 slow-step median disagrees.
+- **Anchor**: [Review of #3151](https://github.com/fyodoriv/careerbrew/pull/3151), Beck 2002.
+
+### Original cases
+
 Intentional difference from Python (#3135). A day update replaces an open question for the row in the same day file write.
 A late question writer checks the saved ask under the day lock. The history index follows the day commit.
 `day history` uses the committed status and time for each available row and keeps archived entries without a day file.
