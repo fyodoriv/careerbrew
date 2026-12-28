@@ -17573,3 +17573,9 @@ The message for a set company sink no longer says that delivery comes later, bec
 
 The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
 - `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.
+
+## Two commands at the same time keep both changes (#3142): intentional differences from Python
+
+A command that asked questions or worked for a while saved the file it had read before. Each of these commands now does the slow part first, takes the lock the other writers of the file use, reads the file again, changes its own part and saves.
+
+- `import notion` keeps a work note saved while it ran. It leaves `work/.evidence.jsonl.lock`, which the Python record lacks.

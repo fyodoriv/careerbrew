@@ -804,6 +804,7 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
 
     // ---- work evidence and leak terms ----
     let mut evidence = jsonl_keep(files, "work/evidence.jsonl")?;
+    let kept = evidence.len();
     let mut people = BTreeSet::new();
     for p in &data[PAST_JOB] {
         let person = opt_text(p, "person")?;
@@ -835,7 +836,8 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
         ]));
         people.extend([person, employer].into_iter().filter(|v| !v.is_empty()));
     }
-    let evidence_text = jsonl_text(&evidence)?;
+    jsonl_text(&evidence)?; // Refuse before the first write.
+    let notion_rows = evidence.split_off(kept);
     let terms_path = files.root.join("sensitive-terms.txt");
     let old_terms = files
         .vault
@@ -969,9 +971,13 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
             .write_text(&files.root.join("prep/stories.yaml"), &stories_text)
             .ok()?;
         std::fs::create_dir_all(files.root.join("work")).ok()?;
-        store
-            .write_text(&files.root.join("work/evidence.jsonl"), &evidence_text)
-            .ok()?;
+        let evidence_path = files.root.join("work/evidence.jsonl");
+        careerbrew_vault::lock::with_lock(&evidence_path, || {
+            let mut rows = jsonl_keep(files, "work/evidence.jsonl")?;
+            rows.extend(notion_rows);
+            store.write_text(&evidence_path, &jsonl_text(&rows)?).ok()
+        })
+        .ok()??;
         if !new_terms.is_empty() {
             let mut all: Vec<&str> = existing;
             all.extend(new_terms.iter().map(String::as_str));
