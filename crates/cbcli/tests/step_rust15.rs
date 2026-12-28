@@ -3108,6 +3108,10 @@ fn the_work_day_serves_the_used_home() {
         files: &[],
     });
     fill_used(&mut home);
+    // The planted command counts as saved here, so it runs as it did in Python.
+    let state = home.home.join(".local/state");
+    let recheck = "careerbrew work task list";
+    careerbrew_workday::questions::trust_in(&state, &home.data, recheck).unwrap();
     keep(&home);
     for args in [
         &["day", "check"][..],
