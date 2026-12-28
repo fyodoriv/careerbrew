@@ -16798,3 +16798,9 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 - **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
 - **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+### Intentional difference: the start gate (#255)
+
+The Rust planner makes an operator-turn dispatcher wait for a step that runs alone and is declared before it.
+The recorded Python planner put that step after every dispatcher.
+`a_start_gate_runs_before_the_dispatchers_declared_after_it` in `crates/cbcli/tests/common/dispatch.rs` pins the Rust order.
