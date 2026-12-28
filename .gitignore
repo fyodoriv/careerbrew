@@ -333,6 +333,7 @@ __pycache__/
 !/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/day_damaged.rs
+!/crates/cbcli/tests/session_ids.rs
 !/crates/cbcli/tests/map_signal_rules.rs
 !/crates/cbcli/tests/map_c_send_cards.rs
 !/crates/cbcli/tests/map_pm_sent_learn.rs

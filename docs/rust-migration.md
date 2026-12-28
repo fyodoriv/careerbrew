@@ -86,6 +86,7 @@ Intentional differences from Python in the native CLI and web app
 - The web save path also rejects new past dates, including direct requests to replace the upcoming goal. Existing expired entries can stay in the queue.
 - A drill baseline can say `no data yet` until the first measurement. A bet that reads this line explains the missing sample and saves no reading.
 - Numeric YAML card answers are shown as text.
+- `work project set --quiet-until <date>` and `work project show` print the quiet date (#125).
 
 ### Review checks for #2953
 

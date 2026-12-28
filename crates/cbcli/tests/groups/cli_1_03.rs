@@ -32,3 +32,5 @@ mod step_map_mail_marks;
 mod step_report_html;
 #[path = "../step_sink_send.rs"]
 mod step_sink_send;
+#[path = "../session_ids.rs"]
+mod session_ids;
