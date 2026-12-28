@@ -1214,7 +1214,11 @@ pub fn add_promise(
         }
         let mut record = new_record();
         record["kind"] = json!("promise");
-        record["title"] = json!(one_line(&chars(&title, 120), "a promise", 120)?);
+        record["title"] = json!(one_line(
+            &careerbrew_setup::redaction::cut_hidden_or_reason(&title, 120),
+            "a promise",
+            120
+        )?);
         record["promise"] = promise;
         set_optional(&mut record, "parent", parent);
         if !link.is_empty() {

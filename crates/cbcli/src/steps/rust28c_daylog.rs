@@ -560,6 +560,8 @@ fn save<T>(
         _ => read_cfg()?,
     };
     let cfg_days = cfg.inputs.days;
+    // Unread terms hand over here, before any write. Never an empty list.
+    let (terms, _) = ctx.scan_terms()?;
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
     // The watcher rebuilds the log with the same saved due dates as its plan.
@@ -766,6 +768,7 @@ fn save<T>(
         questions,
         advice: &advice,
         zone: careerbrew_tutor::local_zone(root),
+        terms: &terms,
     })
     .ok()?;
     let text = log_view::render(&log_build::log_day(&built));

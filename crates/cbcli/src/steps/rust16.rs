@@ -1044,10 +1044,6 @@ fn simple_repr(text: &str) -> Option<String> {
 
 use careerbrew_policy::outputs::cut;
 
-fn first_chars(text: &str, n: usize) -> String {
-    text.chars().take(n).collect()
-}
-
 /// A `YYYY-MM-DD` day that `date.fromisoformat` and the components accept.
 fn real_day(text: &str) -> bool {
     day_form(text)
@@ -2739,7 +2735,7 @@ fn scanned_promise(
             }
         }
     }
-    let title = first_chars(&py_words(found["what"].as_str()?), TITLE_MAX);
+    let title = cut(&py_words(found["what"].as_str()?), TITLE_MAX, terms);
     let url = optional(&row["url"])?;
     let kind = if row["source"] == "slack" {
         "chat"

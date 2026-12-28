@@ -245,6 +245,26 @@ pub fn terms_for_print(root: &Path) -> Result<Vec<String>, String> {
     terms_or_reason(root)
 }
 
+/// The first `limit` chars of `text`, with no part of a private term left by the
+/// cut. The terms of `CAREERBREW_HOME` are read only when `text` is longer than
+/// the limit; a failed read is an error.
+pub fn cut_hidden(text: &str, limit: usize) -> Result<String, String> {
+    if text.chars().nth(limit).is_none() {
+        return Ok(text.to_owned());
+    }
+    let root = std::env::var_os("CAREERBREW_HOME")
+        .filter(|value| !value.is_empty())
+        .ok_or("cannot read the private terms: CAREERBREW_HOME is not set")?;
+    let terms = terms_for_print(Path::new(&root))?;
+    Ok(careerbrew_policy::outputs::cut(text, limit, &terms))
+}
+
+/// [`cut_hidden`] where the caller cannot fail: an unread term list puts the
+/// reason in the place of the text, never a plain cut.
+pub fn cut_hidden_or_reason(text: &str, limit: usize) -> String {
+    cut_hidden(text, limit).unwrap_or_else(|reason| format!("(not shown: {reason})"))
+}
+
 /// Why one input file gave no text. A sealed file needs its key.
 fn unread(path: &Path, name: &str, fix: &str) -> String {
     match std::fs::read(path) {

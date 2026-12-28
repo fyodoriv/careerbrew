@@ -66,7 +66,7 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
     {
         return Err(live_error(format!(
             "{where_}: name {:?} must be a short lowercase name such as chat or tickets",
-            chars(&name, 40)
+            careerbrew_setup::redaction::cut_hidden_or_reason(&name, 40)
         )));
     }
     let kind = text(field(value, "kind"));

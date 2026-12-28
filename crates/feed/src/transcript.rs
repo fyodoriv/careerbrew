@@ -101,14 +101,15 @@ fn since(given: &str) -> Result<String> {
         };
         return Ok((now_utc() - delta).format("%Y-%m-%dT%H:%M:%SZ").to_string());
     }
-    feed::utc(&json!(value)).map_err(|_| {
-        // `{value!r}` of the first 40 characters, as given.
-        let shown = given.chars().take(40).collect::<String>();
-        FeedError::feed(format!(
-            "--since {}: use an ISO time or a duration such as 30m, 2h, 1d",
-            careerbrew_policy::approvals::py_repr(&shown)
-        ))
-    })
+    if let Ok(at) = feed::utc(&json!(value)) {
+        return Ok(at);
+    }
+    // `{value!r}` of the first 40 characters, as given.
+    let shown = feed::cut(given, 40)?;
+    Err(FeedError::feed(format!(
+        "--since {}: use an ISO time or a duration such as 30m, 2h, 1d",
+        careerbrew_policy::approvals::py_repr(&shown)
+    )))
 }
 
 fn content_text(content: &Value) -> String {

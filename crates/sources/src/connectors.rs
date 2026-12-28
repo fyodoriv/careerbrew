@@ -85,7 +85,7 @@ fn item(
     json!({
         "id": format!("{kind}:{id}"),
         "kind": kind,
-        "title": title.chars().take(200).collect::<String>(),
+        "title": careerbrew_setup::redaction::cut_hidden_or_reason(title, 200),
         "at": at,
         "url": url,
         "tags": all.into_iter().collect::<Vec<_>>(),

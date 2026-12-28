@@ -12,6 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
+/// `text` cut to `limit` chars with no part of a private term left.
+pub(crate) fn cut(text: &str, limit: usize) -> Result<String> {
+    careerbrew_setup::redaction::cut_hidden(text, limit).map_err(FeedError::value)
+}
+
 pub const TRIAGES: &[&str] = &["act", "fyi", "noise", "mine"];
 pub const ACTORS: &[&str] = &["me", "other", "bot"];
 pub const SET_KEYS: &[&str] = &["triage", "personal", "evidence"];
@@ -87,7 +92,7 @@ fn valid_source(source: &str) -> bool {
 pub fn source_name(value: &str) -> Result<String> {
     let source = careerbrew_policy::text::lower(careerbrew_policy::text::strip(value));
     if !valid_source(&source) {
-        let shown = source.chars().take(40).collect::<String>();
+        let shown = cut(&source, 40)?;
         return Err(FeedError::feed(format!(
             "source {} must be a short lowercase name such as slack or jira",
             careerbrew_policy::approvals::py_repr(&shown)
@@ -101,17 +106,18 @@ fn said(value: Option<&Value>) -> String {
     text(value.filter(|value| truthy(Some(value))))
 }
 
-fn short(value: &Value, limit: usize) -> String {
+fn one_spaced(value: &Value) -> String {
     said(Some(value))
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
-        .chars()
-        .take(limit)
-        .collect()
 }
 
-pub fn project_label(value: Option<&Value>) -> String {
+fn short(value: &Value, limit: usize) -> Result<String> {
+    cut(&one_spaced(value), limit)
+}
+
+pub fn project_label(value: Option<&Value>) -> Result<String> {
     let value = match value {
         Some(Value::Object(project)) => project
             .get("title")
@@ -120,14 +126,10 @@ pub fn project_label(value: Option<&Value>) -> String {
         value => value,
     };
     match value {
-        Some(Value::String(value)) => value
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .chars()
-            .take(120)
-            .collect(),
-        _ => String::new(),
+        Some(Value::String(value)) => {
+            cut(&value.split_whitespace().collect::<Vec<_>>().join(" "), 120)
+        }
+        _ => Ok(String::new()),
     }
 }
 
@@ -195,16 +197,14 @@ pub fn utc(value: &Value) -> Result<String> {
                 .map(|value| value.fixed_offset()),
         })
         .map(|value| value.with_timezone(&Utc));
-    parsed
-        .map(|value| value.format("%Y-%m-%dT%H:%M:%SZ").to_string())
-        .ok_or_else(|| {
-            FeedError::feed(format!(
-                "at {} is not an ISO time such as 2026-10-21T14:03:00Z",
-                careerbrew_policy::approvals::py_repr(
-                    &text(Some(value)).chars().take(40).collect::<String>()
-                )
-            ))
-        })
+    let Some(parsed) = parsed else {
+        let shown = cut(&text(Some(value)), 40)?;
+        return Err(FeedError::feed(format!(
+            "at {} is not an ISO time such as 2026-10-21T14:03:00Z",
+            careerbrew_policy::approvals::py_repr(&shown)
+        )));
+    };
+    Ok(parsed.format("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
 pub fn clean(item: &Value, where_: &str) -> Result<Value> {
@@ -215,7 +215,7 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
     };
     let missing = ["id", "at", "title"]
         .iter()
-        .filter(|key| short(object.get(**key).unwrap_or(&Value::Null), 200).is_empty())
+        .filter(|key| one_spaced(object.get(**key).unwrap_or(&Value::Null)).is_empty())
         .map(|key| (*key).to_owned())
         .collect::<Vec<_>>();
     if !missing.is_empty() {
@@ -233,7 +233,7 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
     if !valid_source(&source) {
         return Err(FeedError::feed(format!(
             "{where_}: source {:?} must be a short lowercase name such as slack or pagerduty",
-            source.chars().take(40).collect::<String>()
+            cut(&source, 40)?
         )));
     }
     let actor = said(object.get("actor"));
@@ -260,37 +260,31 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
     }
     let tags = tags
         .iter()
-        .map(|tag| {
-            tag.as_str()
-                .unwrap_or_default()
-                .chars()
-                .take(40)
-                .collect::<String>()
-        })
+        .map(|tag| cut(tag.as_str().unwrap_or_default(), 40))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
     let at = utc(object.get("at").unwrap_or(&Value::Null))?;
     Ok(json!({
-        "id": short(object.get("id").unwrap_or(&Value::Null), 200),
+        "id": short(object.get("id").unwrap_or(&Value::Null), 200)?,
         "source": source,
-        "kind": short(object.get("kind").filter(|value| truthy(Some(value))).unwrap_or(&json!("event")), 40).to_lowercase(),
+        "kind": short(object.get("kind").filter(|value| truthy(Some(value))).unwrap_or(&json!("event")), 40)?.to_lowercase(),
         "at": at,
-        "title": short(object.get("title").unwrap_or(&Value::Null), 200),
+        "title": short(object.get("title").unwrap_or(&Value::Null), 200)?,
         "actor": actor,
-        "actor_id": short(object.get("actor_id").unwrap_or(&Value::Null), 120),
+        "actor_id": short(object.get("actor_id").unwrap_or(&Value::Null), 120)?,
         "to_me": truthy(object.get("to_me")),
-        "url": said(object.get("url")).chars().take(500).collect::<String>(),
-        "thread": short(object.get("thread").unwrap_or(&Value::Null), 200),
+        "url": cut(&said(object.get("url")), 500)?,
+        "thread": short(object.get("thread").unwrap_or(&Value::Null), 200)?,
         "tags": tags,
         "personal": truthy(object.get("personal")),
-        "text": said(object.get("text")).chars().take(20000).collect::<String>(),
+        "text": cut(&said(object.get("text")), 20000)?,
         "original": object.get("original").cloned().unwrap_or_else(|| json!({})),
-        "channel": short(object.get("channel").unwrap_or(&Value::Null), 120),
-        "from": short(object.get("from").unwrap_or(&Value::Null), 120),
-        "status": short(object.get("status").unwrap_or(&Value::Null), 120),
-        "importance": short(object.get("importance").unwrap_or(&Value::Null), 120),
-        "project": project_label(object.get("project")),
+        "channel": short(object.get("channel").unwrap_or(&Value::Null), 120)?,
+        "from": short(object.get("from").unwrap_or(&Value::Null), 120)?,
+        "status": short(object.get("status").unwrap_or(&Value::Null), 120)?,
+        "importance": short(object.get("importance").unwrap_or(&Value::Null), 120)?,
+        "project": project_label(object.get("project"))?,
     }))
 }
 
@@ -642,7 +636,7 @@ fn matches(when: &Value, facts: &Value) -> bool {
     true
 }
 
-pub fn links(value: &str) -> Vec<String> {
+pub fn links(value: &str) -> Result<Vec<String>> {
     let slack = Regex::new(r"(?i)<(https?://[^|>\s]+)(?:\|[^>]*)?>").expect("Slack link regex");
     let bare = Regex::new(r#"(?i)https?://[^\s<>|\"'`,*]+"#).expect("bare link regex");
     let mut found = slack
@@ -678,13 +672,13 @@ pub fn links(value: &str) -> Vec<String> {
                 .trim_end_matches(['.', ',', ';', ':', '!', '?'])
                 .to_owned();
         }
-        url = url.chars().take(500).collect();
+        url = cut(&url, 500)?;
         if !out.contains(&url) {
             out.push(url);
         }
     }
     out.truncate(LINKS_MAX);
-    out
+    Ok(out)
 }
 
 pub fn signal(item: &Value) -> String {
@@ -794,7 +788,7 @@ pub fn analyze(
     row.insert("personal".into(), json!(personal));
     row.insert("personal_by".into(), json!(personal_by));
     row.insert("team".into(), json!(mates));
-    row.insert("links".into(), json!(links(&original_text)));
+    row.insert("links".into(), json!(links(&original_text)?));
     row.insert("signal".into(), json!(signal(item)));
     let evidence_rule = if truthy(decided.get("evidence")) {
         by.get("evidence").cloned().unwrap_or_default()

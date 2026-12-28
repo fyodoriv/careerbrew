@@ -524,7 +524,12 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
         Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
         Some(_) => return None,
     };
-    let title = title.chars().take(200).collect::<String>();
+    // Read before the lock: unread terms stop the save.
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(message) => return Some(Err((500, message))),
+    };
+    let title = careerbrew_policy::outputs::cut(&title, 200, &terms);
     let int_of = |name: &str| match body.get(name) {
         None => Ok(3),
         Some(value) => py_int(value),
@@ -555,7 +560,10 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
             .take(10)
             .collect(),
         // Iterating a text gives its characters.
-        Some(Value::String(s)) => s.chars().take(10).map(|c| text(&c.to_string())).collect(),
+        Some(Value::String(s)) => careerbrew_policy::outputs::cut(s, 10, &terms)
+            .chars()
+            .map(|c| text(&c.to_string()))
+            .collect(),
         Some(_) => return None,
     };
     let due = match body.get("due") {
@@ -851,14 +859,13 @@ fn teach_feedback(ctx: &Context, body: &Body) -> Option<Answer> {
     if words.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
         return None;
     }
-    let words = words
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(2000)
-        .collect::<String>();
-    let step = step.chars().take(30).collect::<String>();
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(message) => return Some(Err((500, message))),
+    };
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = careerbrew_policy::outputs::cut(&words, 2000, &terms);
+    let step = careerbrew_policy::outputs::cut(&step, 30, &terms);
     let row = vec![
         (text("at"), Canon::Str(now_utc_iso(&ctx.root)?)),
         (text("text"), Canon::Str(words)),

@@ -54,7 +54,7 @@ fn refs_and_evidence_links_read_like_python() {
 fn meeting_notes_read_like_python() {
     replay("meeting_notes", |input| {
         let originals: BTreeMap<String, Value> = serde_json::from_value(input[2].clone()).unwrap();
-        log_parts::meeting_notes(rows(&input[0]), rows(&input[1]), &originals)
+        log_parts::meeting_notes(rows(&input[0]), rows(&input[1]), &originals, &[])
             .ok()
             .map(|notes| json!(notes))
     });
@@ -146,4 +146,20 @@ fn a_term_across_a_done_title_cut_is_hidden() {
         assert!(phrase.contains("aaaa"), "{phrase}");
         assert!(!phrase.contains("Blue"), "{phrase}");
     }
+}
+
+#[test]
+fn a_meeting_goal_and_outcome_hold_no_part_of_a_term() {
+    let long = format!("{} Zorblatt", "q".repeat(155));
+    let rows = [json!({"id": "meeting:1", "kind": "meeting", "title": "Planning", "led": true})];
+    let events = [json!({"id": "notes:1", "kind": "meeting-notes", "thread": "meeting:1"})];
+    let originals = BTreeMap::from([(
+        "notes:1".to_owned(),
+        json!({"original": {"goal": long, "outcome": long}}),
+    )]);
+    let terms = ["Zorblatt".to_owned()];
+    let notes = log_parts::meeting_notes(&rows, &events, &originals, &terms).unwrap();
+    let note = &notes["meeting:1"];
+    assert!(note.contains("qqqqqqqq"), "{note}");
+    assert!(!note.to_lowercase().contains("zorb"), "{note}");
 }
