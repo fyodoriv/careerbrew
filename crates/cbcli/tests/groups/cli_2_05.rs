@@ -34,3 +34,5 @@ mod step_map_c4_web;
 mod step_map_c5_slack;
 #[path = "../step_map_c6_cycle.rs"]
 mod step_map_c6_cycle;
+#[path = "../two_writers.rs"]
+mod two_writers;

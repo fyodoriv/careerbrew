@@ -17777,3 +17777,18 @@ These are intentional differences from Python.
 A command that saves stops before its first write and names the file: `learn answer` and `teach complete` over a schedule, override or retest log of the wrong shape, and the web draft save over a draft-time file of the wrong shape.
 A command that only shows keeps its answer and adds what it cannot read: `day handoff show`, `learn list`, `work priority show`, `work tokens` and `teach next`.
 An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.
+
+## Two commands at the same time keep both changes (#3142): intentional differences from Python
+
+A command that asked questions or worked for a while saved the file it had read before. Each of these commands now does the slow part first, takes the lock the other writers of the file use, reads the file again, changes its own part and saves.
+
+- `import notion` keeps a work note saved while it ran. It leaves `work/.evidence.jsonl.lock`, which the Python record lacks.
+- `import notion` adds its skills to the profile as it is now, so a changed employer stays. It leaves `.profile-set.lock`, which the Python record lacks.
+- `import notion` adds its jobs and stories to the log and the bank as they are at the save, so a row from `jobs log` or `prep story` stays. It leaves `jobs/.applications.jsonl.lock`, which the Python record lacks. It and `prep story` take the `prep/` lock.
+- `draft replace` reads the claims again after it waited for the draft, so a claim taken meanwhile refuses it.
+- `sync import` merges into the settings as they are now. It leaves `.settings.yaml.lock`, which the Python record lacks.
+- `prep check` adds its run to the history as it is after the questions, and removes only the warning the person confirmed. `changes` adds each warning to the file of that moment.
+- `cards add` reads the deck under the `tutor/` lock, so two adds at one time keep both cards.
+- `cards unsuspend` reads the suspended list under the grading lock, so a card suspended meanwhile stays suspended.
+- `work live stop` stays in force when a cycle ends at the same time: the end of a cycle reads the switch under the `work/live/` lock that `start` and `stop` take. Lock order: cycle lock, then this one.
+- `learn concepts` and `learn answer` take the lock of the project folder, so an import keeps the retests an answer earned meanwhile. A pretest holds it too, from its first read to its last write. Lock order: project folder, then `srs/`.

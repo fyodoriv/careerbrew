@@ -471,46 +471,67 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let plugins = super::machine_facts::plugins()?;
     let ladders = super::machine_facts::ladders(ctx, &plugins)?;
     let levels_of = |id: &str| ladders.get(id)?.get("levels")?.as_array();
-    let mut pairs = super::rust05::editable_settings(&ctx.root, &store)?;
-    let mut applied: Vec<(&str, String)> = Vec::new();
-    if let Some(ladder) = text_of("ladder").filter(|id| levels_of(id).is_some()) {
-        applied.push(("ladder", ladder.to_owned()));
-    }
-    let ladder_id = match applied.first() {
-        Some((_, id)) => id.clone(),
-        None => match super::rust24::get(&pairs, "ladder") {
-            Some(Canon::Str(value)) => value.clone(),
-            Some(_) => return None,
-            None => match ctx.team_layers()?.get("ladder") {
-                Some((Canon::Str(id), _)) => id.clone(),
-                Some(_) => return None,
-                None => "generic-swe".to_owned(),
-            },
-        },
-    };
-    if let (Some(levels), Some(level)) = (levels_of(&ladder_id), text_of("target_level")) {
-        if levels.iter().any(|known| known.as_str() == Some(level)) {
-            applied.push(("target_level", level.to_owned()));
-        }
-    }
-    for (key, value) in &applied {
-        super::rust24::put(&mut pairs, key, Canon::Str(value.clone()));
-    }
-    let yaml = crate::pyyaml::safe_dump(&Canon::Map(pairs))?;
-    let added = applied.len();
-    let ignored = incoming.len() - added;
+    // Refuses unreadable settings before the lock file exists.
+    super::rust05::editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("settings.yaml");
     let safe = match std::fs::symlink_metadata(&path) {
         Ok(meta) => meta.is_file(),
         Err(error) => error.kind() == std::io::ErrorKind::NotFound,
     };
-    if !safe || store.write_text(&path, &yaml).is_err() {
-        return ctx.python_error(
+    let failed = || {
+        ctx.python_error(
             "sync.import",
             "oserror",
             "could not save settings.yaml; check the settings file and local data key",
-        );
+        )
+    };
+    if !safe {
+        return failed();
     }
+    // Read again under the lock the other settings writers take, so a setting
+    // saved while this command worked stays (#3142).
+    let merge = || -> Option<Option<usize>> {
+        let mut pairs = super::rust05::editable_settings(&ctx.root, &store)?;
+        let mut applied: Vec<(&str, String)> = Vec::new();
+        if let Some(ladder) = text_of("ladder").filter(|id| levels_of(id).is_some()) {
+            applied.push(("ladder", ladder.to_owned()));
+        }
+        let ladder_id = match applied.first() {
+            Some((_, id)) => id.clone(),
+            None => match super::rust24::get(&pairs, "ladder") {
+                Some(Canon::Str(value)) => value.clone(),
+                Some(_) => return None,
+                None => match ctx.team_layers()?.get("ladder") {
+                    Some((Canon::Str(id), _)) => id.clone(),
+                    Some(_) => return None,
+                    None => "generic-swe".to_owned(),
+                },
+            },
+        };
+        if let (Some(levels), Some(level)) = (levels_of(&ladder_id), text_of("target_level")) {
+            if levels.iter().any(|known| known.as_str() == Some(level)) {
+                applied.push(("target_level", level.to_owned()));
+            }
+        }
+        for (key, value) in &applied {
+            super::rust24::put(&mut pairs, key, Canon::Str(value.clone()));
+        }
+        let yaml = crate::pyyaml::safe_dump(&Canon::Map(pairs))?;
+        Some(
+            store
+                .write_text(&path, &yaml)
+                .is_ok()
+                .then_some(applied.len()),
+        )
+    };
+    let added = match careerbrew_vault::lock::with_lock(&path, merge) {
+        Ok(merged) => match merged? {
+            Some(added) => added,
+            None => return failed(),
+        },
+        Err(_) => return failed(),
+    };
+    let ignored = incoming.len() - added;
     if std::env::var("CAREERBREW_EVENTS").as_deref() != Ok("off") {
         let logs = ctx.root.join("logs");
         if std::fs::create_dir_all(&logs).is_ok() {

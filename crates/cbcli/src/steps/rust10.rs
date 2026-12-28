@@ -2123,6 +2123,39 @@ pub(crate) mod work {
         )
     }
 
+    /// The sentence that refuses a draft another session holds, or `Some(None)`.
+    fn claimed_by_another(
+        store: &careerbrew_vault::store::Store,
+        uses: &str,
+        session: &str,
+        ctx: &Ctx,
+    ) -> Option<Option<String>> {
+        let res = resource(uses, &[]).ok()?;
+        // sessions.holder checks expiry without pruning old sessions.
+        let settings = read_map_yaml(store, &ctx.root.join("settings.yaml"))?;
+        let (_, st) = load_sessions(store, &ctx.root.join(SESSIONS))?;
+        let now = clock(&settings)?.at.timestamp();
+        let open = open_ids(&st);
+        let held = list(&st, "claims").iter().find(|c| {
+            matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
+                && holds(c, now, &open)
+        });
+        let Some(Canon::Map(c)) = held else {
+            return Some(None);
+        };
+        let holder = text(c, "session")?;
+        if holder == session {
+            return Some(None);
+        }
+        let hhmm = text(c, "until")?.get(11..16)?;
+        let resource = if show_work_records(ctx, false)? {
+            res.as_str()
+        } else {
+            "slack-draft:(hidden)"
+        };
+        Some(Some(format!("{resource} is claimed by session {holder} until {hhmm}: skip it, or pass that session's --session")))
+    }
+
     /// Replace one draft after checking or taking the session's claim.
     pub(super) fn draft_replace(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let raw_file = args.text("file")?;
@@ -2168,26 +2201,9 @@ pub(crate) mod work {
             store.read_bytes(&path, false).ok()?;
         }
         if session.is_empty() {
-            let res = resource(&uses, &[]).ok()?;
-            // sessions.holder checks expiry without pruning old sessions.
-            let settings = read_map_yaml(&store, &ctx.root.join("settings.yaml"))?;
-            let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
-            let now = clock(&settings)?.at.timestamp();
-            let open = open_ids(&st);
-            let held = list(&st, "claims").iter().find(|c| {
-                matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
-                    && holds(c, now, &open)
-            });
-            if let Some(Canon::Map(c)) = held {
-                let session = text(c, "session")?;
-                let hhmm = text(c, "until")?.get(11..16)?;
-                let resource = if show_work_records(ctx, false)? {
-                    res.as_str()
-                } else {
-                    "slack-draft:(hidden)"
-                };
+            if let Some(message) = claimed_by_another(&store, &uses, session, ctx)? {
                 emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
-                return draft_fail(&format!("{resource} is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
+                return draft_fail(&message, 1);
             }
         } else {
             let claim = take_claim(&uses, session, None, ctx, true)?;
@@ -2208,6 +2224,16 @@ pub(crate) mod work {
                 return draft_fail(&error.message, 2);
             }
         };
+        // Another session can claim the draft while this one waited for the
+        // lock, so the claim is read again before the text is replaced (#3142).
+        match claimed_by_another(&store, &uses, session, ctx) {
+            Some(None) => {}
+            Some(Some(message)) => {
+                emit(ctx, "draft.replace", &[("status", quote("claimed"))]);
+                return draft_fail(&message, 1);
+            }
+            None => return draft_fail("could not read the draft claims, so nothing was saved", 1),
+        }
         // Recheck under the draft lock and never hand over after a claim.
         if store.encryption_enabled() && store.read_bytes(&path, false).is_err() {
             return draft_fail("could not read the saved draft", 1);
