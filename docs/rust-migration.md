@@ -49,6 +49,25 @@ The live version includes the metadata of the root `goals.yaml` file so the firs
 - **Pivot**: Split any single repair above 150 changed lines. Revisit the design if 1 existing case regresses.
 - **Anchor**: Beck 2002, Test-Driven Development. See [the day writes](https://github.com/fyodoriv/careerbrew/issues/3135).
 
+## Promotion documents and weekly reviews (#3133)
+
+Intentional differences from Python. The recorded answers stay unchanged.
+`work promo` names the linked or unwritable document or chart before asking the model.
+Remove the link before retrying. A hard link could otherwise overwrite a task list.
+Both `work promo` and `changes` publish completed documents by rename and use local evidence dates.
+An interrupted write leaves the previous file intact. Replacements keep existing access permissions.
+New files use the normal creation mask. A replan keeps a valid symbolic link and replaces its target.
+The two files and the coverage row are separate writes.
+For example, July 1 at 03:30 UTC is June 30 in Toronto. Scoring still uses the original timestamp.
+
+The weekly review uses the configured ladder and level for both coverage values and the chart.
+Previewing staff no longer changes senior progress. Older rows without labels supply the baseline
+until the first score for the configured target. Later unlabeled scores cannot replace it.
+
+When the review cutoff falls in a missing hour, Rust uses the offset before the clock change
+and shows the resulting instant in local time. In Toronto, March 14, 2027 at 02:30 becomes 03:30.
+The instant agrees with Python. Fixed-offset clocks keep their original arithmetic.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.

@@ -185,6 +185,42 @@ fn changes_replan_after_work_promo_matches_python() {
     }
 }
 
+/// #3133 intentional difference from Python. Replanning must preserve
+/// the previous open document and display the same local day as work promo.
+#[test]
+fn changes_replaces_the_promotion_document_with_local_dates() {
+    use std::fs;
+    use std::io::Read;
+    strict(NOW);
+    let mut home = ladder_home(&[PLAIN, LADDER, SETTINGS, TASKS]);
+    offline(&mut home);
+    restore(&home);
+    fs::write(
+        home.data.join(SETTINGS.0),
+        format!("{}timezone: America/Toronto\n", SETTINGS.1),
+    )
+    .unwrap();
+    fs::write(
+        home.data.join(EVIDENCE.0),
+        EVIDENCE.1.replace("10:30", "03:30"),
+    )
+    .unwrap();
+    fs::create_dir_all(home.data.join("out")).unwrap();
+    let doc = home.data.join(DOCUMENT.0);
+    fs::write(&doc, DOCUMENT.1).unwrap();
+    let mut previous = fs::File::open(&doc).unwrap();
+    let got = observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let mut notes = String::new();
+    previous.read_to_string(&mut notes).unwrap();
+    assert_eq!(notes, DOCUMENT.1);
+    let text = fs::read_to_string(doc).unwrap();
+    assert!(
+        text.contains("2026-11-18 Shipped synthetic feature"),
+        "{text}"
+    );
+}
+
 /// A custom ladder takes the full planner, which reads the home's time zone.
 #[test]
 fn changes_replan_in_another_time_zone_matches_python() {
