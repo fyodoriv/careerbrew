@@ -142,22 +142,23 @@ fn team_home(id: &'static str, teams: &'static str) -> common::Home {
     })
 }
 
-/// A team file that turned invalid after install: both commands name the
-/// plugin and the fix on stderr, with no Python (#2128).
+/// A team file that turned invalid after install. Both commands share an
+/// intentional difference from Python (#2128). Name the file and line instead of the manifest.
 #[test]
 fn a_damaged_team_file_is_refused_with_the_fix() {
     strict("2026-11-20T09:00:00");
-    let home = team_home("damaged-team-file", "team-a: []\n");
+    let home = team_home("damaged-team-file", "other: {}\nteam-a: []\n");
     for args in [&["settings", "team", "team-a"][..], &["config", "show"]] {
         let got = piped(&home, args, false);
         let stderr = String::from_utf8_lossy(&got.stderr);
         assert_eq!(got.status.code(), Some(1), "{args:?}");
         assert!(got.stdout.is_empty(), "{args:?}");
-        assert!(
-            stderr.starts_with("error: installed plugin example-plugin has an invalid manifest: "),
-            "{args:?} {stderr}"
+        assert_eq!(stderr, "error: plugins/example-plugin/teams.yaml, line 2: invalid team_settings mapping (fix: restore the team file from a backup). Nothing was changed.\n", "{args:?}");
+        assert!(!home.data.join("settings.yaml").exists());
+        assert_eq!(
+            home.read("plugins/example-plugin/teams.yaml"),
+            "other: {}\nteam-a: []\n"
         );
-        assert!(stderr.contains("(fix: "), "{args:?}");
     }
 }
 

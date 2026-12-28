@@ -1,5 +1,5 @@
 //! `work feed add` on a terminal next to a project file that is no mapping or
-//! cannot be opened (#2496). A read error stops publication before ingestion.
+//! cannot be opened (#2496). An open error stops publication after ingestion.
 //! For readable files the answers are recorded on Linux.
 //!
 //! Python prints the `added` line, then may crash on the file. A traceback
@@ -180,6 +180,12 @@ fn same_as_python_for(h: &Home, args: &[&str], label: &str, want: &Value) {
         .strip_prefix(python)
         .unwrap_or_else(|| panic!("{label}: {shown}"));
     let lines = usize::from(want["code"] == 1);
+    if lines == 1 {
+        assert!(
+            rest.contains("work/projects.yaml, line 1") && rest.contains("fix: "),
+            "{rest}"
+        );
+    }
     assert_eq!(rest.lines().count(), lines, "{label}: {rest}");
 }
 
@@ -253,7 +259,7 @@ fn a_stopped_import_still_forgets_a_personal_note() {
 }
 
 #[test]
-fn a_folder_stops_the_import_before_the_first_write_only_with_sync_on() {
+fn a_folder_stops_publication_after_import_only_with_sync_on() {
     strict(NOW);
     let folder = ("work/projects.yaml/inside", "x\n");
     let h = home("projects-folder", &[folder]);
@@ -264,18 +270,14 @@ fn a_folder_stops_the_import_before_the_first_write_only_with_sync_on() {
         .unwrap()
         .starts_with("added 2 event(s)"));
     common::restore(&h);
-    let mut before = Vec::new();
-    sealed_day::tree(&h.data, &mut before);
     let stopped = import(&h, true);
     assert_eq!(stopped.status.code(), Some(1), "{stopped:?}");
-    assert!(stopped.stdout.is_empty());
-    assert_eq!(stopped.stderr, b"error: work/projects.yaml: cannot read the project file (fix: restore the file from a backup). Nothing was changed.\n");
-    let mut after = Vec::new();
-    sealed_day::tree(&h.data, &mut after);
-    assert_eq!(after, before);
+    assert!(stopped.stdout.starts_with(b"added 2 event(s)"));
+    // Intentional difference from Python: give a repair instead of a traceback.
+    assert_eq!(stopped.stderr, b"error: work/projects.yaml: cannot read the project file (fix: restore the file from a backup). Events were saved. Project memory was not updated.\n");
     std::fs::rename(h.data.join(PROJECTS), h.data.join("work/saved-folder")).unwrap();
     std::fs::write(h.data.join(PROJECTS), "projects: {}\n").unwrap();
-    assert!(import(&h, true).status.success());
+    assert!(import(&h, true).stdout.starts_with(b"added 0 event(s)"));
     let off = home("folder-sync-off", &[folder, SYNC_OFF]);
     let added = import(&off, true);
     assert!(added.status.success(), "{added:?}");
@@ -309,16 +311,14 @@ fn a_terminal_import_stops_where_python_stops() {
     }
 }
 
-/// A project file that the user may not read stops the import before the
-/// first write, and the repair in the message works. With the sync off the
-/// import saves the events, as Python does.
+/// The terminal reports saved events before a read refusal. A retry adds no duplicates.
 #[test]
 fn a_terminal_import_refuses_a_file_it_may_not_read() {
     use std::os::unix::fs::PermissionsExt;
     strict(NOW);
     let want = concat!(
         "error: work/projects.yaml: no permission to read it ",
-        "(fix: run chmod u+r work/projects.yaml in the data folder). Nothing was changed.\n",
+        "(fix: run chmod u+r work/projects.yaml in the data folder). Events were saved. Project memory was not updated.\n",
     );
     for (id, files, sync) in [
         ("projects-closed", &[][..], true),
@@ -363,12 +363,17 @@ fn a_terminal_import_refuses_a_file_it_may_not_read() {
             continue;
         }
         assert_eq!(refused.code, Some(1), "{id}: {}", refused.stdout);
-        assert_eq!(refused.stdout.replace('\r', ""), want, "{id}");
-        assert_eq!(data(), before, "{id}");
+        assert!(refused.stdout.starts_with("added 2 event(s)"), "{id}");
+        assert!(
+            refused.stdout.replace('\r', "").ends_with(want),
+            "{id}: {}",
+            refused.stdout
+        );
+        assert_eq!(h.read(PROJECTS), "projects: {}\n");
         let added = common::terminal_current(&h, &args);
         assert_eq!(added.code, Some(0), "{id}: {}", added.stdout);
         assert!(
-            added.stdout.starts_with("added 2 event(s)"),
+            added.stdout.starts_with("added 0 event(s)"),
             "{id}: {}",
             added.stdout
         );

@@ -15719,6 +15719,14 @@ A `me` value that is a non-zero number, true or a date, or a list or map that ho
 When the replacement omits the target level, sending skips the grade event.
 Grading saves the draft and reports which levels the ladder offers.
 
+## Installed teams and terminal imports (#2128, #2496)
+
+- **Hypothesis**: Directing team repairs to the file and reporting saved events before a publication error will let users repair and retry without losing settings or duplicating events.
+- **Measurement**: Hosted native-cli suites `step_owner_gate`, `step_team_files`, `step_feed_add_terminal` and `step_map_promise`.
+- **Success**: 2 of 2 team commands name the file and line with 0 settings writes. Both terminal open failures report 2 saved events and exit 1. The retry adds 0 duplicates.
+- **Pivot**: Revisit on 1 wrong result or more than 40 net product lines for feed handling.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
 ## A feed import next to an odd project file (#2496)
 
 When project memory sync is on and the caller can read business data, `work feed add` checks `work/projects.yaml` before saving events.
