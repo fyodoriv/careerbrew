@@ -17430,3 +17430,15 @@ A list that stops earlier prints one `note:` line.
 - `indie bet --users=-1` or `--mrr=-1` names the argument and saves nothing. Python saves the bet and then fails.
 - `indie decide` refuses when the direction of the bet changed while its baseline ran.
 - An exercise run that prints more than 4 MB ends with "too much output". Python keeps it all until the time limit.
+
+## The day commands accept each saved setting value (#3082)
+
+Intentional differences from Python:
+
+- `day start`, `day check`, `day update` and `day render` plan the day in the time zone of the `timezone` setting, also when a ladder, target level or backup target is set.
+  Older notes here say that these keys need the machine's own time zone: that limit is gone.
+- `telemetry_consent` never stops a day command.
+- A work step may spell a field both ways; the later spelling wins.
+  `cycle`, `review_ask_cycle`, `watch` and `operator_turn` do not stop a day command.
+- A Codex settings file with non-ASCII letters is read as UTF-8, and its servers are checked.
+- `day loop pass`, `run` and `catch-up` name an unreadable `work_steps`, `work_step_timeout`, `work_end`, `work_wrap_minutes` or `work_days` value and its repair, not exit code 64.

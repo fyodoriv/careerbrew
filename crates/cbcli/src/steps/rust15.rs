@@ -1445,30 +1445,16 @@ pub(super) fn initial_setting_ok(key: &str, value: &Value) -> bool {
 }
 
 /// Settings with a key `careerbrew init` writes are served only with its
-/// values, in the machine's own time zone.
+/// values.
 pub(super) fn init_settings_ok(settings: &Value) -> bool {
-    let values = INIT_KEYS.iter().all(|key| {
+    INIT_KEYS.iter().all(|key| {
         settings
             .get(key)
             .is_none_or(|value| initial_setting_ok(key, value))
-    });
-    values && init_zone_ok(settings)
+    })
 }
 
 const INIT_KEYS: [&str; 3] = ["ladder", "target_level", "backup_targets"];
-
-/// The zone half of `init_settings_ok`. A promotion plan has a ladder and a
-/// level of its own, and still needs this.
-pub(super) fn init_zone_ok(settings: &Value) -> bool {
-    let present = INIT_KEYS.iter().any(|key| settings.get(key).is_some());
-    let zone = settings
-        .get("timezone")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let utc = |name: &str| matches!(name, "UTC" | "Etc/UTC");
-    let machine = || careerbrew_tutor::system_zone().name();
-    !present || zone.is_empty() || zone == machine() || (utc(zone) && utc(machine()))
-}
 
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
@@ -1913,12 +1899,6 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
     let Some(map) = item.as_object() else {
         return false;
     };
-    // Python resolves aliases in input order. A sorted map loses that order,
-    // so only a caller of `keep_later_aliases` takes both spellings.
-    let both = |(a, b): &(&str, &str)| map.contains_key(*a) && map.contains_key(*b);
-    if !opts.all_step_fields && ALIASES.iter().any(both) {
-        return false;
-    }
     map.get("step").is_some_and(Value::is_string)
         && map.iter().all(|(key, value)| match key.as_str() {
             "step" | "about" => value.is_string(),
@@ -1928,11 +1908,9 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
             }),
             "timeout" => small_int(value),
             "long_running" | "longRunning" => value.is_boolean(),
-            "operator_turn" | "operatorTurn" => {
-                (opts.started || opts.all_step_fields) && value.is_boolean()
-            }
+            "operator_turn" | "operatorTurn" => value.is_boolean(),
             // `steps::declared` checks them, and words what is wrong.
-            "cycle" | "review_ask_cycle" | "watch" => opts.all_step_fields,
+            "cycle" | "review_ask_cycle" | "watch" => true,
             "teams" | "oncall" => true,
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
@@ -1964,7 +1942,6 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         }
         "feed_tool_sources" if opts.clock_end => strings_ok(value),
         "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
-        "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
         "work_end" if opts.clock_end || opts.report_timeout => {
             value.as_str().is_some_and(super::rust16::wrap_clock_form)
         }
@@ -2300,9 +2277,6 @@ pub(super) struct Opts {
     pub(super) empty_days: bool,
     // The plan reports the raw default. Only running steps need arithmetic.
     pub(super) report_timeout: bool,
-    /// Settings work steps may declare every field: `day check` and `day
-    /// update` (#2346).
-    pub(super) all_step_fields: bool,
 }
 
 impl Opts {
@@ -2380,10 +2354,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         super::rust28b::day::projects_ok(root)?;
     }
     let mut settings = pin_clock(root)?;
-    if opts.all_step_fields {
-        keep_later_aliases(root, &mut settings)?;
-    }
-    if !plan_settings_ok(&settings, opts) || !init_zone_ok(&settings) {
+    keep_later_aliases(root, &mut settings)?;
+    if !plan_settings_ok(&settings, opts) {
         return None;
     }
     let layers = if opts.team && !installed.is_empty() {
@@ -2841,7 +2813,6 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let opts = Opts {
         team: true,
         step_errors: true,
-        all_step_fields: true,
         ..day_opts()
     };
     let plan = match plan_result(ctx, opts)? {
@@ -3089,7 +3060,6 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         linked_day: true,
         step_errors: true,
         empty_days: true,
-        all_step_fields: true,
         ..day_opts()
     };
     let Some(result) = plan_result(ctx, opts) else {
@@ -3608,9 +3578,6 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         })?;
     }
     let settings = pin_clock(root)?;
-    if !init_settings_ok(&settings) {
-        return None;
-    }
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let json = args.flag("json");
@@ -4316,9 +4283,6 @@ fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
         return None;
     }
     plan_home_ok(root, root)?;
-    if !init_settings_ok(&super::rust16::zone_settings(root)?) {
-        return None;
-    }
     super::rust16::pin_local_clock(root)?;
     carried_days_with(
         root,

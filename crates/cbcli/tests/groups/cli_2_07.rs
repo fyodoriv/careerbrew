@@ -6,6 +6,8 @@ mod claim_check;
 mod coach_page;
 #[path = "../daily_lesson.rs"]
 mod daily_lesson;
+#[path = "../day_settings_3082.rs"]
+mod day_settings_3082;
 #[path = "../draft_judge_gate.rs"]
 mod draft_judge_gate;
 #[path = "../honest_claims.rs"]

@@ -4335,9 +4335,6 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
             }
         }
     }
-    if !super::rust15::init_zone_ok(&settings) {
-        return None;
-    }
     let at = careerbrew_workday::now();
     let context = inbox_vault()?;
     let sealed = context.store().encryption_enabled();
