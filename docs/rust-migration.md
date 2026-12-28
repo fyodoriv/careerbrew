@@ -17512,3 +17512,11 @@ Intentional difference from Python. Plugin creation holds the settings lock for 
 Intentional difference from Python. Refresh swaps the staged and installed directories atomically on Linux and macOS. If the filesystem cannot swap them, refresh fails with the prior copy intact.
 Intentional difference from Python. Evidence purge skips installed plugins and editable sources in output trees so it cannot change their JSONL files or create sibling locks.
 Removal accepts accented home paths natively and still refuses paths inside Git metadata. Synthetic tests cover the five cases without changing any recorded Python answers.
+
+#### Review of #3155
+
+Hypothesis: removal keeps unowned folders, reports skipped content and refuses unsafe cleanup without handing it off. Refresh can recover without directory exchange.
+Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites="plugin_init_native map_policy_settings step_rust07"`.
+Success: 4 of 4 review cases covered with zero user folders removed.
+Pivot: stop cleanup on 1 unsafe path and preserve the installation.
+Anchor: [PR #3155](https://github.com/fyodoriv/careerbrew/pull/3155), Beck (2002).
