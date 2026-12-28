@@ -114,3 +114,15 @@ fn check_status_counts_characters_of_any_language() {
     assert!(error.contains("at most 200 characters"), "{error}");
     assert_eq!(read(&home, "work/projects.yaml"), before);
 }
+
+#[test]
+fn a_name_that_overlaps_an_archived_project_says_why() {
+    let home = empty_home("archived-overlap");
+    ok(&home, &["work", "project", "add", "alpha-api"]);
+    ok(&home, &["work", "project", "archive", "alpha-api"]);
+    let done = run(&home, &["work", "project", "add", "alpha-api"]);
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+    let said = String::from_utf8_lossy(&done.stdout);
+    assert!(said.starts_with("warning: "), "{said}");
+    assert!(said.contains("error: "), "{said}");
+}

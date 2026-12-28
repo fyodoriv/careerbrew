@@ -4909,16 +4909,17 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = careerbrew_projects::projects::new_record()["incarnation_id"]
         .as_str()?
         .to_owned();
-    project_write_after(
+    let overlapped = std::cell::Cell::new(false);
+    let mut done = project_write_after(
         ctx,
         |store| {
             let mut every = load_projects(store, &ctx.root)?;
             let overlap = overlaps_inactive(&every, name, parent)?;
+            overlapped.set(overlap);
             let parent = if parent == "none" { "" } else { parent.trim() };
             let fields = match add_record(
                 &every, name, stale, title, group, parent, links, kind, event_on,
             )? {
-                Err(_) if overlap => return None,
                 Err(message) => return Some(Change::Error(message)),
                 Ok(fields) => fields,
             };
@@ -4981,7 +4982,12 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             })
         },
         |store| start_log(store, name, memory.as_ref()?),
-    )
+    )?;
+    // A refusal for an overlapping name says why, as a saved project does.
+    if done.code != 0 && overlapped.get() {
+        done.stdout.insert_str(0, OVERLAP_WARNING);
+    }
+    Some(done)
 }
 
 /// Whether `add_project` can read the project records: ask before the first
