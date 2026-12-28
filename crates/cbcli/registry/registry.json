@@ -4989,6 +4989,16 @@
      "default": null
     },
     {
+     "name": "always_on",
+     "flag": "--always-on",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the session keeps one background watch with a 30 minute heartbeat; the watch pass names it when stuck",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -9275,6 +9285,16 @@
      "required": false,
      "many": false,
      "help": "pass, status, end: ids, kinds, counts, and times for an agent",
+     "default": null
+    },
+    {
+     "name": "archived",
+     "flag": "--archived",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": true,
+     "help": "pass: the id of a session the app shows as archived (give it more than once); its handoff is saved, then it is ended",
      "default": null
     }
    ],

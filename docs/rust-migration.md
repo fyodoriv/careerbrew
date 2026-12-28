@@ -17147,3 +17147,10 @@ This is new in Rust, so no recorded Python answer exists for it.
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+
+## The watch pass closes archived sessions: an intentional difference from Python (#145)
+
+`day loop pass` takes `--archived <id>`.
+It saves a handoff for each open session that was archived in the app, and then ends it.
+The pass JSON adds `sessions` (ids and actions) only when it touched one.
+`work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.

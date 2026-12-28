@@ -599,6 +599,11 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
     };
     let id = session["id"].as_str()?;
     let reused = session["reused"].as_bool()?;
+    let always = match careerbrew_sessions::sessions::always_on(root, id, args.flag("always_on")) {
+        Ok(always) => always,
+        Err(error) => return refused_session(error.message),
+    };
+    let rule = always.then(|| careerbrew_workday::work_session::watch_rule(id));
     let status = session["brief_status"].as_str().unwrap_or("");
     let brief = session["brief"].as_str().unwrap_or("");
     let mut stdout = String::new();
@@ -619,6 +624,10 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
             stdout.push_str(", \"brief\": ");
             crate::render::py_string(brief, &mut stdout);
         }
+        if let Some(rule) = &rule {
+            stdout.push_str(", \"always_on\": true, \"watch_rule\": ");
+            crate::render::py_string(rule, &mut stdout);
+        }
         stdout.push_str("}\n");
     } else {
         let how = if reused {
@@ -632,6 +641,9 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
         }
         if show && !brief.is_empty() {
             stdout.push_str(&format!("project handoff: {brief}\n"));
+        }
+        if let Some(rule) = &rule {
+            stdout.push_str(&format!("{rule}\n"));
         }
     }
     let mut answer = out(stdout, 0);
