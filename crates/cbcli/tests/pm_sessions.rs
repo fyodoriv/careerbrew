@@ -1,5 +1,6 @@
 //! `day send --sources` (#103): the update is written from what the day's
-//! sessions did and in the shape of the last sent updates. All data here is
+//! sessions did and in the shape of the last sent updates. The afternoon
+//! phase (#43) asks for it at a set time and sends nothing. All data here is
 //! synthetic.
 
 mod port_home;
@@ -105,4 +106,77 @@ fn an_agent_without_business_access_gets_counts_only() {
     for text in ["parser merged", "ship the importer", "archived-2"] {
         assert!(!out.contains(text), "{out}");
     }
+}
+
+/// Wednesday; `auto` is an hour before the default work end of 17:30.
+const ASK: &str = "2026-12-02T16:35:00+00:00";
+
+fn timed(setting: &str) -> Home {
+    let settings = format!("timezone: Etc/UTC\nrun_pages: false\n{setting}");
+    Home::new(&[("settings.yaml", &settings)])
+}
+
+fn pass(home: &Home, now: &str) -> String {
+    let (code, out, err) = home.run(now, &["day", "watch", "once"]);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+fn day_record(home: &Home) -> Value {
+    serde_json::from_str(&home.read("day/2026-12-02.json")).unwrap()
+}
+
+#[test]
+fn the_afternoon_phase_is_off_by_default_and_on_days_off() {
+    let off = timed("");
+    assert!(!pass(&off, ASK).contains("afternoon update"));
+    let early = timed("pm_draft_at: auto\n");
+    let out = pass(&early, "2026-12-02T16:25:00+00:00");
+    assert!(!out.contains("afternoon update"), "{out}");
+    let saturday = timed("pm_draft_at: auto\n");
+    let out = pass(&saturday, "2026-12-05T16:35:00+00:00");
+    assert!(!out.contains("afternoon update"), "{out}");
+}
+
+#[test]
+fn the_afternoon_phase_asks_once_and_holds_the_wrap_up() {
+    let home = timed("pm_draft_at: auto\n");
+    let first = pass(&home, ASK);
+    assert!(
+        first.contains("afternoon update since 16:35: ask the user once"),
+        "{first}"
+    );
+    assert_eq!(day_record(&home)["wrap_control"]["hold"], true);
+    // Past the wrap-up time and past the work end: still held, not asked again.
+    for now in ["2026-12-02T17:10:00+00:00", "2026-12-02T18:00:00+00:00"] {
+        let out = pass(&home, now);
+        assert!(out.contains("do not ask again"), "{out}");
+        assert!(!out.contains("ask the user once"), "{out}");
+        assert!(!out.contains("wrap-up since"), "{out}");
+        assert!(!out.contains("end of day by clock"), "{out}");
+    }
+    assert!(!home.data.join("day/pm-sending-2026-12-02.json").exists());
+}
+
+#[test]
+fn the_afternoon_phase_keeps_the_users_own_wrap_time() {
+    let home = timed("pm_draft_at: \"16:00\"\n");
+    home.ok(
+        "2026-12-02T15:00:00+00:00",
+        &["day", "wrap", "--at", "17:15"],
+    );
+    let out = pass(&home, "2026-12-02T16:05:00+00:00");
+    assert!(out.contains("ask the user once"), "{out}");
+    assert_eq!(day_record(&home)["wrap_control"]["at"], "17:15");
+    assert_eq!(day_record(&home)["wrap_control"]["hold"], false);
+}
+
+#[test]
+fn the_setting_is_checked_and_listed_only_once_stored() {
+    let home = timed("");
+    assert!(!home.ok(NOW, &["config"]).contains("pm_draft_at"));
+    let (code, out, err) = home.run(NOW, &["config", "set", "pm_draft_at", "4pm"]);
+    assert_ne!(code, 0, "{out}{err}");
+    home.ok(NOW, &["config", "set", "pm_draft_at", "16:15"]);
+    assert!(home.ok(NOW, &["config"]).contains("pm_draft_at"));
 }

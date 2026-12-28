@@ -139,6 +139,17 @@ fn wrap_minutes(root: &Path) -> Result<i64> {
     }
 }
 
+fn work_end(root: &Path) -> Result<NaiveTime> {
+    let end = match inherited_clock(root, "work_end")? {
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| value_error("invalid team work end"))?
+            .to_owned(),
+        None => setting_text(root, "work_end", "17:30")?,
+    };
+    clock_time(&end)
+}
+
 fn window(
     root: &Path,
     schedule: Schedule,
@@ -154,14 +165,7 @@ fn window(
             schedule.resolve(wrap_at + Duration::minutes(wrap))?,
         ));
     }
-    let end = match inherited_clock(root, "work_end")? {
-        Some(value) => value
-            .as_str()
-            .ok_or_else(|| value_error("invalid team work end"))?
-            .to_owned(),
-        None => setting_text(root, "work_end", "17:30")?,
-    };
-    let end_at = day.and_time(clock_time(&end)?);
+    let end_at = day.and_time(work_end(root)?);
     Ok((
         schedule.resolve(end_at - Duration::minutes(wrap))?,
         schedule.resolve(end_at)?,
@@ -316,6 +320,54 @@ pub fn tick(root: &Path, schedule: impl Into<Schedule>, auto_end: bool) -> Resul
     out["wrap_at"] = json!(iso_minutes(&wrap_at));
     out["end_at"] = json!(iso_minutes(&end_at));
     Ok(out)
+}
+
+/// The afternoon update phase (#43), off unless `pm_draft_at` names a time.
+/// The first pass at or after that time asks once and holds the automatic
+/// wrap-up until `day end`; later passes only say that the phase is on. A
+/// `day wrap` choice of the user stays as it is. Nothing is sent.
+pub fn afternoon(root: &Path, schedule: impl Into<Schedule>) -> Result<Option<Value>> {
+    let schedule = schedule.into();
+    let day = schedule.at.date_naive();
+    let choice = setting_text(root, "pm_draft_at", "off")?;
+    if matches!(choice.as_str(), "off" | "false") {
+        return Ok(None);
+    }
+    with_day_lock(root, day, || {
+        let data = day_data(root, day)?;
+        if truthy(field(&data, "end")) {
+            return Ok(None);
+        }
+        let control = control_of(&data);
+        let held = truthy(field(&control, "hold"));
+        if let Some(since) = field(&data, "pm_asked").filter(|v| truthy(Some(v))) {
+            return Ok(Some(json!({"ask": false, "since": since, "held": held})));
+        }
+        let start = if choice == "auto" {
+            day.and_time(work_end(root)?) - Duration::minutes(60)
+        } else {
+            day.and_time(clock_time(&choice)?)
+        };
+        let (_, end_at) = window(root, schedule, &control)?;
+        if !schedule.reached(schedule.resolve(start)?) || schedule.reached(end_at) {
+            return Ok(None);
+        }
+        let since = iso_minutes(&schedule.at);
+        let hold = control == json!({}) && !truthy(field(&data, "wrapup"));
+        let mut document = json!({"rows": [], "handled": {}});
+        for (key, value) in data.as_object().into_iter().flatten() {
+            document[key] = value.clone();
+        }
+        document["day"] = json!(iso_day(day));
+        document["pm_asked"] = json!(since);
+        if hold {
+            document["wrap_control"] = json!({"at": "", "hold": true, "changed_at": since});
+        }
+        write_json(root, &day_relative(day), &document)?;
+        Ok(Some(
+            json!({"ask": true, "since": since, "held": held || hold}),
+        ))
+    })
 }
 
 /// Claim or complete a wrap. As Python does, a first pass after the end time
