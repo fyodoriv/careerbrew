@@ -3,7 +3,7 @@
 //! An ask is the other direction of a promise: the same record, with
 //! `promise.ask` and, for a chat permalink, `promise.thread` in the feed's
 //! thread form (`slack:C1:1700000000.000100`, or `slack:D1` for a DM).
-//! `work promise add` makes one when the line ends with `?`. A reply from
+//! `work promise add --ask` makes one. A reply from
 //! another person in that thread closes it, and `work promise done` and
 //! `dropped` close it by hand.
 
@@ -16,11 +16,6 @@ use std::sync::LazyLock;
 
 /// The most asks one brief names; the rest are a count.
 pub const BRIEF_LIMIT: usize = 5;
-
-/// A promise never ends with a question mark, so a line that does is an ask.
-pub fn is_ask(line: &str) -> bool {
-    line.trim_end().ends_with('?')
-}
 
 /// Where a chat permalink points: the feed thread and the send time.
 #[derive(Debug, Default, PartialEq)]
@@ -107,7 +102,7 @@ pub fn open(every: &Value) -> Vec<(&String, &Value)> {
 }
 
 /// The brief's `waiting` items: the oldest open asks, then a count of the
-/// rest. The caller hides private terms in `text` before it shows it.
+/// rest. A hidden business view holds no text and no link. The caller hides private terms in `text` before it shows it.
 pub fn handoff_items(every: &Value, business: bool, today: NaiveDate) -> Vec<Value> {
     let asks = open(every);
     let mut items = asks
@@ -116,16 +111,16 @@ pub fn handoff_items(every: &Value, business: bool, today: NaiveDate) -> Vec<Val
         .map(|(name, project)| {
             let promise = &project["promise"];
             let mut item = json!({"id": name, "section": "waiting", "live": true});
-            let link = project["sources"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|source| source["kind"] == "chat" || source["kind"] == "url")
-                .map_or_else(String::new, |source| text(field(source, "ref")));
-            if !link.is_empty() {
-                item["link"] = json!(link);
-            }
             if business {
+                let link = project["sources"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|source| source["kind"] == "chat" || source["kind"] == "url")
+                    .map_or_else(String::new, |source| text(field(source, "ref")));
+                if !link.is_empty() {
+                    item["link"] = json!(link);
+                }
                 item["text"] = json!(brief_text(
                     &text(field(project, "title")),
                     &text(field(promise, "to")),
@@ -137,9 +132,10 @@ pub fn handoff_items(every: &Value, business: bool, today: NaiveDate) -> Vec<Val
         })
         .collect::<Vec<_>>();
     if asks.len() > BRIEF_LIMIT {
+        let rest = asks.len() - BRIEF_LIMIT;
         items.push(
             json!({"id": "asks-more", "section": "waiting", "live": true,
-            "text": rest_line(asks.len() - BRIEF_LIMIT)}),
+            "count": rest, "text": rest_line(rest)}),
         );
     }
     items
@@ -182,16 +178,17 @@ pub fn answered_in(every: &Value, rows: &[Value]) -> Vec<String> {
         .collect()
 }
 
-/// Closes each answered ask as `done`, and says how many it closed.
+/// Closes each answered ask as `done`, and says how many it closed. One ask
+/// that does not close stays open and does not stop the others.
 pub fn close_answered(root: &Path, rows: &[Value]) -> Result<usize> {
     if !rows.iter().any(|row| row["actor"] == "other") {
         return Ok(0);
     }
     let names = answered_in(&projects::load(root)?, rows);
-    for name in &names {
-        projects::close_promise(root, name, "done")?;
-    }
-    Ok(names.len())
+    Ok(names
+        .iter()
+        .filter(|name| projects::close_promise(root, name, "done").is_ok())
+        .count())
 }
 
 #[cfg(test)]
@@ -218,6 +215,22 @@ mod tests {
             place(&format!("{base}/C1/p1700000000000100")).sent,
             Some(1_700_000_000)
         );
+    }
+
+    #[test]
+    fn a_damaged_ask_does_not_hide_an_answered_one() {
+        let ask = |thread: Value, made: &str| {
+            json!({"kind": "promise",
+                "promise": {"ask": true, "thread": thread, "made_at": made}})
+        };
+        let every = json!({
+            "bad-time": ask(json!("slack:C1:1.2"), "not a time"),
+            "bad-thread": ask(json!(7), "2026-11-01T00:00:00+00:00"),
+            "good": ask(json!("slack:C1:1.2"), "2026-11-01T00:00:00+00:00"),
+        });
+        let rows = [json!({"actor": "other", "thread": "slack:C1:1.2",
+            "at": "2026-11-02T00:00:00Z"})];
+        assert_eq!(answered_in(&every, &rows), ["good"]);
     }
 
     #[test]

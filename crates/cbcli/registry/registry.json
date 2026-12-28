@@ -4640,6 +4640,16 @@
      "many": false,
      "help": "the project it belongs to",
      "default": null
+    },
+    {
+     "name": "ask",
+     "flag": "--ask",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "you asked and wait for an answer",
+     "default": null
     }
    ],
    "ui": true,

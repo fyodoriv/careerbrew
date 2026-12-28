@@ -2686,8 +2686,6 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         originals.insert(row.get("id")?.as_str()?.to_owned(), row);
     }
     let rows = feed_rows(&store, &root.join("work/feed/events.jsonl"))?;
-    // A failed close leaves the ask open; the scan still runs.
-    let _ = careerbrew_projects::asks::close_answered(root, &rows);
     let mut kept = 0usize;
     let mut pairs = Vec::new();
     for row in &rows {
@@ -2792,6 +2790,9 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    // After the last step that can hand the scan to Python. A failed close
+    // leaves the ask open.
+    let _ = careerbrew_projects::asks::close_answered(root, &rows);
     Some(out(
         format!("promises: {made} new from {kept} sent message(s) still kept\n"),
         0,
@@ -2981,7 +2982,7 @@ fn promise_add_record(
     let to = args.text("to").unwrap_or("");
     // `made_at` (local, with its offset) and `created_at` (UTC) read the
     // same pinned instant.
-    let ask = careerbrew_projects::asks::is_ask(title);
+    let ask = args.flag("ask");
     let place = ask.then(|| careerbrew_projects::asks::place(link));
     let made_at = place
         .as_ref()
@@ -3808,15 +3809,18 @@ fn with_live_asks(
     for item in careerbrew_projects::asks::handoff_items(&every, show, careerbrew_projects::today())
     {
         let mut pairs = Vec::new();
-        for key in ["id", "section", "text", "live", "link"] {
+        for key in ["id", "section", "text", "live", "count", "link"] {
             match &item[key] {
-                // Chat text: the JSON form hides private terms too (#119).
-                Value::String(text) if key == "text" => {
+                // Chat data: the JSON form hides private terms too (#119).
+                Value::String(text) if key == "text" || key == "link" => {
                     let shown = careerbrew_policy::outputs::redact(text, terms);
                     pairs.push((ckey(key), ckey(&shown)));
                 }
                 Value::String(text) => pairs.push((ckey(key), ckey(text))),
                 Value::Bool(flag) => pairs.push((ckey(key), Canon::Bool(*flag))),
+                Value::Number(number) => {
+                    pairs.push((ckey(key), Canon::Int(number.as_u64()?.into())));
+                }
                 _ => {}
             }
         }
@@ -4121,17 +4125,23 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         }
         stdout.push_str(&format!("{title} ({}):\n", mine.len()));
         for i in mine {
+            let Canon::Map(pairs) = i else {
+                return None;
+            };
             let body = if show {
                 // Python stops on an item with no text.
-                let Canon::Map(pairs) = i else {
-                    return None;
-                };
                 match pget(pairs, "text").ok()? {
-                    Some(Canon::Str(text)) => text.as_str(),
+                    Some(Canon::Str(text)) => text.clone(),
                     _ => return None,
                 }
             } else {
-                "(text hidden)"
+                // A count of asks holds no work record, so it stays.
+                match pget(pairs, "count").ok()? {
+                    Some(Canon::Int(rest)) if item_text(i, "id") == "asks-more" => {
+                        careerbrew_projects::asks::rest_line(rest.to_string().parse().ok()?)
+                    }
+                    _ => "(text hidden)".to_owned(),
+                }
             };
             stdout.push_str(&format!("- [{}] {body}", item_text(i, "id")));
             let link = item_text(i, "link");

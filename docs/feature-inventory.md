@@ -135,7 +135,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 <a name="promises"></a>
 ### Personal commitments
 
-**Work · Rank 5.** Dashboard, `careerbrew work promise list`. [Workflow guide](web.md). It also keeps the questions you sent and nobody answered: record one with `careerbrew work promise add "<question?>" --to <who> --link <message link>`.
+**Work · Rank 5.** Dashboard, `careerbrew work promise list`. [Workflow guide](web.md). It also keeps the questions you sent and nobody answered: record one with `careerbrew work promise add "<question>" --ask --to <who> --link <message link>`.
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
