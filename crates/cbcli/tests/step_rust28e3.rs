@@ -227,17 +227,23 @@ fn same(home: &Home, args: &[&str], label: &str) {
     }
     let case = oracle::replay_case(home, args, label);
     let mut native = observe(home, args, &Side::Native);
-    native.stdout = as_recorded(&native.stdout);
-    let review = |row: &str| row.starts_with("review.jsonl ");
-    if let Some(row) = native.files.iter_mut().find(|row| review(row)) {
-        // A sealed row is a length only, so take the recorded one.
-        if row.split(' ').count() == 2 {
-            let recorded = case["python"]["files"].as_array().unwrap();
-            let mut recorded = recorded.iter().filter_map(|row| row.as_str());
-            *row = recorded.find(|row| review(row)).unwrap().to_owned();
-        } else {
-            let text = as_recorded(&plain_text(home, "review.jsonl"));
-            *row = file_line("review.jsonl", text.as_bytes());
+    // A home with no answers never had a retention value.
+    if home.data.join("tutor/attempts.jsonl").exists() {
+        native.stdout = as_recorded(&native.stdout);
+        for row in native.files.iter_mut() {
+            let name = row.split(' ').next().unwrap().to_owned();
+            if name != "review.jsonl" && !name.ends_with("metrics/weekly-2026-W47.json") {
+                continue;
+            }
+            // A sealed row is a length only, so take the recorded one.
+            if row.split(' ').count() == 2 {
+                let recorded = case["python"]["files"].as_array().unwrap();
+                let mut recorded = recorded.iter().filter_map(|row| row.as_str());
+                let same = |row: &&str| row.split(' ').next() == Some(name.as_str());
+                *row = recorded.find(same).unwrap().to_owned();
+            } else {
+                *row = file_line(&name, as_recorded(&plain_text(home, &name)).as_bytes());
+            }
         }
     }
     oracle::compare(&case, &native, true, label);
