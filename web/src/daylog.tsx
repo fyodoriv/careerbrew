@@ -142,15 +142,19 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   // A short pause in typing saves too: a reload while the box has the focus fires no blur. An empty box waits for
   // the blur, so clearing it to type again does not reset it to the draft.
   const pause = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(pause.current), []);
+  const hold = () => { window.clearTimeout(pause.current); pause.current = undefined; };
+  // A box that goes away before the pause ends (a new day, another view) saves its text now, for its own day.
+  const flush = useRef(() => {});
+  flush.current = () => { if (pause.current === undefined) return; hold(); void save(box.current); };
+  useEffect(() => () => flush.current(), []);
   const typed = (text: string) => {
-    window.clearTimeout(pause.current);
+    hold();
     box.current = text;
     setSaved(null);
-    if (text) pause.current = window.setTimeout(() => void save(text), 800);
+    if (text) pause.current = window.setTimeout(() => { pause.current = undefined; void save(text); }, 800);
   };
   const reset = async () => {
-    window.clearTimeout(pause.current);
+    hold();
     setBody(pm.draft ?? pm.body);
     await save("");
   };
@@ -191,7 +195,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       {/* under the card's title, not above the card: there it stacked under Copy update's own line */}
       <About block="pm-update" />
       <label className="sr-only" htmlFor="pm-body">PM update</label>
-      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); typed(e.target.value); setAgain(false); clear(); }} onBlur={() => { window.clearTimeout(pause.current); void save(body); }} />
+      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); typed(e.target.value); setAgain(false); clear(); }} onBlur={() => { hold(); void save(body); }} />
       <div className="quick-add">
         <button type="button" onClick={() => { timeDone("pm_update", "copy"); const payload = pmCopyPayload(pm, body); copy(payload.text, payload.html); }}>{copied?.ok ? "Copied" : "Copy"}</button>
         {pm.via === "slack" ? (

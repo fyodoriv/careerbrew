@@ -380,6 +380,40 @@ describe("views", () => {
     cleanup();
   });
 
+  it("Practice does not show a graded card again when the view is opened before the new queue is there (issue #3101)", async () => {
+    clearCache();
+    const card = (id: string) => ({ id, topic: "arrays", mode: "review", question: `Question ${id}?`, answer: `Answer ${id}` });
+    const cards = (...ids: string[]) => ({ queue: ids.map(card), stats: { total: 2, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } });
+    const releases: (() => void)[] = [];
+    let reads = 0;
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+      const reply = (body: unknown) => new Response(JSON.stringify(body));
+      if (init?.method === "POST") return Promise.resolve(reply({ review: { due: "2026-10-20T09:00:00", leech: false } }));
+      if (!String(url).endsWith("/api/cards")) return Promise.resolve(reply({ reviews_total: 0, weeks: [] }));
+      if (++reads === 1) return Promise.resolve(reply(cards("one")));
+      return new Promise<Response>((resolve) => { releases.push(() => resolve(reply(cards("two")))); });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const posts = () => fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+    const first = render(<PracticeView />);
+    await within(first.container).findByText("Question one?");
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    await waitFor(() => expect(releases).toHaveLength(1));
+    first.unmount();
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    await waitFor(() => expect(releases).toHaveLength(2));
+    expect(page.queryByText("Question one?")).toBeNull();
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    expect(posts()).toHaveLength(1);
+    await act(async () => { releases[1](); });
+    expect(await page.findByText("Question two?")).toBeInTheDocument();
+    cleanup();
+    clearCache();
+  });
+
   it("Practice reads the cards and the study numbers again with one Retry when both failed", async () => {
     let fail = true;
     const cards = { queue: [], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };

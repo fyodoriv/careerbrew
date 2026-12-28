@@ -234,9 +234,11 @@ describe("daily log panel", () => {
 
   it("does not call the first text saved while a later one still waits, when the person types it again (issue #3101)", async () => {
     const answers: (() => void)[] = [];
+    const sent: string[] = [];
     vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
       const reply = () => new Response(JSON.stringify(init?.method === "POST" ? { saved: true, edited: true } : view), { status: 200 });
       if (!String(url).endsWith("/api/pm/draft")) return Promise.resolve(reply());
+      sent.push((JSON.parse(String(init?.body)) as { text: string }).text);
       return new Promise<Response>((resolve) => { answers.push(() => resolve(reply())); });
     }));
     render(<DayLogPanel />);
@@ -251,6 +253,28 @@ describe("daily log panel", () => {
     await waitFor(() => expect(answers).toHaveLength(2));
     await act(async () => { answers[1](); await new Promise((r) => setTimeout(r, 20)); });
     expect(screen.queryByText("Your edits are saved for this day.")).toBeNull(); // the server holds B
+    fireEvent.blur(box);
+    await waitFor(() => expect(answers).toHaveLength(3));
+    expect(sent).toEqual(["Text A", "Text B", "Text A"]);
+    await act(async () => { answers[2](); });
+    expect(await screen.findByText("Your edits are saved for this day.")).toBeInTheDocument();
+  });
+
+  it("saves typed text for its own day when the new day replaces the box before the pause ends (issue #3101)", async () => {
+    clearCache();
+    let today = view;
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/pm/draft")) posts.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? { saved: true, edited: true } : today)));
+    }));
+    render(<DayLogPanel />);
+    fireEvent.change(await screen.findByLabelText("PM update"), { target: { value: "Late words" } });
+    today = { ...view, log: { ...view.log, day: "2026-10-20" }, pm: { ...view.pm, body: "The new day's draft" } };
+    act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
+    await waitFor(() => expect(screen.getByLabelText("PM update")).toHaveValue("The new day's draft"));
+    await waitFor(() => expect(posts).toEqual([{ day: "2026-10-19", text: "Late words" }]));
+    clearCache();
   });
 
   it("shows the log of the day chosen last, when the first choice answers late (issue #3101)", async () => {

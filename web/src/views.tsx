@@ -7,6 +7,7 @@ import type { FeedAsk, FocusBlock, PriorityRow, Horizon, Jobs, Meeting, Metric, 
 import { About } from "./about";
 import { AgentActivity } from "./agents";
 import { explain, useAct } from "./act";
+import { peek, save } from "./cache";
 import { ActStatus } from "./act-status";
 import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { TaskLinks, TaskWhy } from "./links";
@@ -1264,6 +1265,9 @@ export function PracticeView() {
     if (!card || held) return; // one grade per card, even on a double key press
     setBusy(true);
     setErr(null);
+    // A view opened again before the new queue is there shows the kept answer: without this card (issue #3101).
+    const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
+    if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
     try {
       const r = await api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
