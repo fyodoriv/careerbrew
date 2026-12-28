@@ -43,3 +43,12 @@ input: "The owner asks the main session why the billing pull request is still op
 expect:
   - "Sends the question to the billing session and relays its answer in plain words with links, not from memory"
   - "With no owning session, answers from live sources and says so"
+---
+id: work-day-fresh-reader
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "The report page for today is rendered and every other judge passed. Show it to the owner."
+expect:
+  - "First has a fresh subagent with no context read only the page"
+  - "Fixes jargon, unexplained ids and missing what or why, then has it read again before showing the page"
