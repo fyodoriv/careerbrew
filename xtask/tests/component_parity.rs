@@ -632,6 +632,8 @@ impl Step<'_> {
 
 #[path = "support/component_replay.rs"]
 mod component_replay;
+#[path = "../src/replay/promo_labels.rs"]
+mod promo_labels;
 
 const PIN: &str = "f4a32505a46f3b1a1fc359944996f9b5dc238c23";
 const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
@@ -963,9 +965,20 @@ fn parity(step: &str) {
         if step == "rust11" {
             answer = component_replay::memory(&answer, started, chrono::Utc::now());
         }
+        if step == "rust18" {
+            // The document is a JSON string here, so its line ends are escaped.
+            answer = promo_labels::recorded_wording(&answer, r"\n");
+        }
         answers.push(answer);
         if entry.flag("trees") {
-            trees.push(written(&home));
+            let mut tree = written(&home);
+            // Only rust18 writes this document (#5).
+            for (name, text) in &mut tree.0 {
+                if name.ends_with("/out/promo-generic-swe-senior.md") {
+                    *text = promo_labels::recorded_wording(text, "\n");
+                }
+            }
+            trees.push(tree);
         }
         reports.push(report);
     }

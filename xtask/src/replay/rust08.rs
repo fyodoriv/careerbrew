@@ -95,6 +95,9 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
     }
     for entry in std::fs::read_dir(folder).map_err(|_| "cannot list rust-08 files")? {
         let path = entry.map_err(|_| "cannot list rust-08 entry")?.path();
+        if super::run::harness_mark(root, &path) {
+            continue;
+        }
         let metadata =
             std::fs::symlink_metadata(&path).map_err(|_| "cannot inspect rust-08 file")?;
         let relative = path

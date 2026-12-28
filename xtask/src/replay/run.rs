@@ -52,6 +52,16 @@ pub(super) fn execute(mut command: Command) -> Result<(u32, Option<i32>, String,
     Ok((pid, status.code(), read(&mut stdout)?, read(&mut stderr)?))
 }
 
+/// The test-home mark (#1577) that `owned_environment` puts beside its data
+/// root. No recording holds it. A mark anywhere else, and anything but an
+/// empty regular file, stays in the written tree and is compared.
+pub(super) fn harness_mark(owned: &Path, path: &Path) -> bool {
+    path == owned.join(".data.careerbrew-test-owner")
+        && path
+            .symlink_metadata()
+            .is_ok_and(|found| found.is_file() && found.len() == 0)
+}
+
 /// A fresh home with every folder the components read or write.
 pub(super) fn owned_environment(
     root: &Path,
@@ -108,4 +118,37 @@ pub(super) fn owned_environment(
             .into_owned(),
     );
     Ok(environment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::harness_mark;
+    use std::fs;
+
+    #[test]
+    fn only_the_empty_mark_of_the_owned_data_root_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        let mark = owned.join(".data.careerbrew-test-owner");
+        assert!(!harness_mark(owned, &mark), "a missing file");
+        for other in [
+            ".records.careerbrew-test-owner",
+            "data/.data.careerbrew-test-owner",
+            "data.careerbrew-test-owner",
+            "extra",
+        ] {
+            let path = owned.join(other);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "").unwrap();
+            assert!(!harness_mark(owned, &path), "{other}");
+        }
+        fs::write(&mark, "x").unwrap();
+        assert!(!harness_mark(owned, &mark), "a filled file");
+        fs::remove_file(&mark).unwrap();
+        std::os::unix::fs::symlink(owned.join("extra"), &mark).unwrap();
+        assert!(!harness_mark(owned, &mark), "a link");
+        fs::remove_file(&mark).unwrap();
+        fs::write(&mark, "").unwrap();
+        assert!(harness_mark(owned, &mark));
+    }
 }

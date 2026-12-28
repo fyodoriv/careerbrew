@@ -734,6 +734,8 @@ __pycache__/
 !/xtask/src/replay/
 /xtask/src/replay/*
 !/xtask/src/replay/oracle.rs
+!/xtask/src/replay/promo_labels.rs
+!/xtask/src/replay/receipts.rs
 !/xtask/src/replay/run.rs
 !/xtask/src/replay/rust07.rs
 !/xtask/src/replay/rust08.rs
