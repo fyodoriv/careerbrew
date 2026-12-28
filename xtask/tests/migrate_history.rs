@@ -470,6 +470,26 @@ fn old_branch_reset_keeps_its_newer_tip() {
 }
 
 #[test]
+fn an_old_branch_with_the_recovered_name_does_not_replace_the_tip() {
+    let w = World::fixture(None, false);
+    w.git(&["switch", "-q", "-c", "work-reflog"]);
+    write(&w.repo, NOTE, "other work");
+    w.git(&["commit", "-qam", "other work"]);
+    let other = w.rev("work-reflog");
+    w.git(&["switch", "-q", "-c", "work", "main"]);
+    write(&w.repo, NOTE, "newer work");
+    w.git(&["commit", "-qam", "newer work"]);
+    let lost = w.rev("work");
+    w.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    w.git(&["switch", "-q", "main"]);
+    w.run(0);
+    assert_eq!(w.rev("refs/pre-public/work-reflog"), lost);
+    let parked = w.git(&["for-each-ref", "--points-at", &other, "refs/pre-public/"]);
+    assert!(parked.contains("refs/pre-public/work-reflog-"), "{parked}");
+    w.unchanged_on_repeat();
+}
+
+#[test]
 fn deleted_branch_tip_is_named_as_not_looked_at() {
     let w = World::fixture(None, false);
     w.git(&["switch", "-q", "-c", "gone"]);

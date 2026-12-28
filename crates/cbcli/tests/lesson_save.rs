@@ -73,6 +73,13 @@ impl Home {
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
+    /// The private lessons file, opened with this home's key.
+    fn private_text(&self) -> String {
+        let key = std::fs::read_to_string(self.base().join("key/backup.key")).unwrap();
+        let sealed = std::fs::read(self.private()).unwrap();
+        String::from_utf8(careerbrew_vault::open(Some(key.trim()), &sealed).unwrap()).unwrap()
+    }
+
     fn run(&self, args: &[&str]) -> (i32, String) {
         let out = self.command(BIN).args(args).output().unwrap();
         (
@@ -115,6 +122,14 @@ fn a_pull_only_checkout_stays_clean_after_three_lessons() {
     assert_eq!(home.git(&["status", "--porcelain"]), "");
     assert_eq!(home.tracked(), BEFORE);
     assert_sealed(&home.private());
+    // A repeat of the second lesson adds nothing and drops nothing.
+    let (code, said) = home.lesson("synthetic lesson 2");
+    assert_eq!(code, 0, "{said}");
+    let kept = home.private_text();
+    for n in 1..=3 {
+        let line = format!("synthetic lesson {n}");
+        assert_eq!(kept.matches(&line).count(), 1, "{kept}");
+    }
     let repo = home.repo();
     let (code, said) = home.run(&["privacy", "scan", "--repo", repo.to_str().unwrap()]);
     assert_eq!(code, 0, "{said}");
@@ -145,6 +160,29 @@ fn a_checkout_with_push_rights_gets_the_line_once_above_the_peer_rules() {
         "{text}"
     );
     assert!(!home.private().exists());
+}
+
+/// A hard link sees an in-place write, which empties the file first. A rename
+/// over the file leaves the link on the old text.
+#[test]
+fn the_tracked_file_is_replaced_not_emptied_and_rewritten() {
+    let home = Home::new("https://github.example.com/a/b.git", "personal");
+    let link = home.base().join("earlier");
+    std::fs::hard_link(home.repo().join(TRACKED), &link).unwrap();
+    let (code, said) = home.lesson("synthetic lesson");
+    assert_eq!(code, 0, "{said}");
+    assert!(home.tracked().contains("synthetic lesson"));
+    assert_eq!(std::fs::read_to_string(link).unwrap(), BEFORE);
+}
+
+/// git reads a relative push URL from the checkout, not from the caller's folder.
+#[test]
+fn a_relative_push_url_is_read_from_the_checkout() {
+    let home = Home::new("../bare.git", "personal");
+    std::fs::create_dir_all(home.base().join("bare.git")).unwrap();
+    let (code, said) = home.lesson("synthetic lesson");
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains(TRACKED), "{said}");
 }
 
 #[test]
