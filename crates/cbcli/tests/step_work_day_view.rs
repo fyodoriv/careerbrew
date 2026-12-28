@@ -280,9 +280,14 @@ fn a_waiting_draft_needs_you_and_one_that_cannot_be_read_warns() {
     let receipts = || {
         std::fs::read_dir(home.data.join("drafts/waiting"))
             .unwrap()
-            .count()
+            .map(|entry| {
+                let path = entry.unwrap().path();
+                (path.clone(), std::fs::read(path).unwrap())
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
     };
     let before = receipts();
+    assert!(!before.is_empty());
     let sent = json!({"url": target, "actor": "me", "at": "2026-10-28T09:30:00+00:00"});
     home.write("work/feed/events.jsonl", &format!("{sent}\n"));
     assert_eq!(view(&home, TEN)["needs_you"], json!([]));
