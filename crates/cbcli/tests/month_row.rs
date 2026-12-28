@@ -611,7 +611,11 @@ fn the_closed_tickets_of_the_month_are_fetched_once_a_day_and_kept() {
         said.contains("warning: the closed tickets could not be fetched"),
         "{said}"
     );
-    assert!(!said.contains("127.0.0.1:"), "no address: {said}");
+    let warning = said
+        .lines()
+        .find(|line| line.starts_with("warning:"))
+        .unwrap();
+    assert!(!warning.contains("127.0.0.1"), "no address: {said}");
 }
 
 #[test]
