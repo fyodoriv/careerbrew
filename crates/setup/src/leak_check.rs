@@ -172,6 +172,11 @@ const EXTRA_CASES: &[&[u32]] = &[
 /// The `re.IGNORECASE` class of a char: its simple lowercase, mapped to the
 /// smallest member of its `EXTRA_CASES` group.
 fn fold(c: char) -> char {
+    // Most scanned text is ASCII, and ASCII needs no table: an ASCII member
+    // of an `EXTRA_CASES` group is already the smallest one.
+    if c.is_ascii() {
+        return c.to_ascii_lowercase();
+    }
     let lo = c.to_lowercase().next().unwrap_or(c);
     EXTRA_CASES
         .iter()
@@ -225,38 +230,34 @@ fn is_sep(c: char) -> bool {
 
 /// One compiled `privacy.term_pattern`.
 struct Pattern {
-    atoms: Vec<char>,
+    /// The folded chars that each atom accepts. They are built once, because a
+    /// scan asks about every char of every file.
+    atoms: Vec<Vec<char>>,
     spaced: bool,
 }
 
 impl Pattern {
     fn new(term: &str) -> Self {
         let core = normalize(term);
-        if core.chars().count() >= 5 {
-            Pattern {
-                atoms: core.chars().filter(|c| !c.is_whitespace()).collect(),
-                spaced: true,
-            }
-        } else {
-            Pattern {
-                atoms: core.chars().collect(),
-                spaced: false,
-            }
-        }
+        let spaced = core.chars().count() >= 5;
+        let atoms = core
+            .chars()
+            .filter(|c| !spaced || !c.is_whitespace())
+            .map(|want| match leet(want).filter(|_| spaced) {
+                Some(class) => class.iter().map(|&c| fold(c)).collect(),
+                None => vec![fold(want)],
+            })
+            .collect();
+        Pattern { atoms, spaced }
     }
 
-    fn atom(&self, want: char, got: char) -> bool {
-        if self.spaced {
-            if let Some(class) = leet(want) {
-                return class.iter().any(|&c| fold(c) == fold(got));
-            }
-        }
-        fold(want) == fold(got)
+    fn atom(&self, i: usize, got: char) -> bool {
+        self.atoms[i].contains(&fold(got))
     }
 
     /// The end of a greedy match of atoms[i..] from text[p], with backtracking.
     fn from(&self, text: &[char], i: usize, p: usize) -> Option<usize> {
-        if p >= text.len() || !self.atom(self.atoms[i], text[p]) {
+        if p >= text.len() || !self.atom(i, text[p]) {
             return None;
         }
         let p = p + 1;
@@ -1857,6 +1858,33 @@ mod tests {
         let mut ok = Command::new("printf");
         ok.arg("hi");
         assert_eq!(run_bounded(ok, Duration::from_secs(5)).unwrap(), b"hi");
+    }
+
+    #[test]
+    fn the_ascii_fast_path_folds_every_char_as_the_table_does() {
+        for c in (0..=u32::from(char::MAX)).filter_map(char::from_u32) {
+            let lower = c.to_lowercase().next().unwrap_or(c);
+            let by_table = EXTRA_CASES
+                .iter()
+                .find(|group| group.contains(&u32::from(lower)))
+                .and_then(|group| char::from_u32(group[0]))
+                .unwrap_or(lower);
+            assert_eq!(fold(c), by_table, "U+{:04X}", u32::from(c));
+        }
+    }
+
+    #[test]
+    fn a_long_term_takes_leet_and_extra_cases_and_a_short_one_does_not() {
+        let found = |term: &str, text: &str| {
+            let text: Vec<char> = text.chars().collect();
+            !Pattern::new(term).find_all(&text).is_empty()
+        };
+        assert!(found("silos", "$1L0\u{17f}"));
+        assert!(found("silos", "S\u{131}-L O.5"));
+        assert!(!found("silos", "silo"));
+        assert!(found("silo", "S\u{131}LO"));
+        assert!(!found("silo", "s1lo"));
+        assert!(!found("silo", "si-lo"));
     }
 
     #[test]
