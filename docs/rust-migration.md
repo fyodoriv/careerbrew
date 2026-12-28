@@ -17312,3 +17312,27 @@ Python adds them on that second run.
 
 `jobs levels-sign-in` exists only in Rust, so the recorded Python registry has neither its row nor its help.
 `jobs levels` also renews the token of that sign-in, which Python never did.
+
+## A gain saved during a judge stays: an intentional difference from Python (#3061)
+
+`career gain add` and the save of `career gain judge` take the ledger lock and read the ledger again.
+The judge changes only its own row.
+When that row changed while the judges answered, it saves nothing, files no task and says so.
+Python writes its old copy back.
+
+## `data edit` checks every file: an intentional difference from Python (#3061)
+
+A file that another command saved while the editor was open is not overwritten.
+Python compares only the projects file.
+
+## A stopped day end is finished: an intentional difference from Python (#3061)
+
+The claim of an end keeps the process id until the end is complete.
+The next `day end` takes over a claim whose process is gone and writes the missing parts.
+It takes the claim only after its checks, so a run that cannot start leaves the claim as it is.
+Python answers that the day already ended.
+
+## A notes file that is not UTF-8 is left: an intentional difference from Python (#3061)
+
+A memory file outside the data root that is not UTF-8 is never rewritten.
+`work feed mark ID personal` names it, and its notes stay listed for the next run.

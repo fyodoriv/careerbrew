@@ -443,7 +443,8 @@ pub fn claim_clock_end(root: &Path, schedule: impl Into<Schedule>) -> Result<boo
             document[key] = value.clone();
         }
         document["day"] = json!(iso_day(day));
-        document["end"] = json!({"at": iso_minutes(&at), "by": "clock"});
+        // The process id lets a later `day end` finish an end that stopped.
+        document["end"] = json!({"at": iso_minutes(&at), "by": "clock", "pid": std::process::id()});
         careerbrew_workday::status::save_document(root, day, &mut document)?;
         Ok(true)
     })

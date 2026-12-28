@@ -350,6 +350,7 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/no_lost_rows.rs
 !/crates/cbcli/tests/test_switches.rs
 !/crates/cbcli/tests/skill_gaps.rs
 !/crates/cbcli/tests/groups/

@@ -106,19 +106,28 @@ pub fn note(
 }
 
 /// `forget(ids)`: remove rows by id; the file is rewritten only when one went.
+/// The rewrite holds the writers' lock, so a row added meanwhile stays.
 pub fn forget(ids: &BTreeSet<String>) -> Result<usize> {
-    let rows = load()?;
-    let keep = rows
-        .iter()
-        .filter(|row| {
-            !row.get("id")
-                .and_then(Value::as_str)
-                .is_some_and(|id| ids.contains(id))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    if keep.len() != rows.len() {
-        crate::write_jsonl(&path()?, &keep)?;
+    let gone = |row: &Value| {
+        row.get("id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| ids.contains(id))
+    };
+    if !load()?.iter().any(gone) {
+        return Ok(0);
     }
-    Ok(rows.len() - keep.len())
+    let path = path()?;
+    careerbrew_vault::lock::with_lock(&path, || {
+        let rows = load()?;
+        let keep = rows
+            .iter()
+            .filter(|row| !gone(row))
+            .cloned()
+            .collect::<Vec<_>>();
+        if keep.len() != rows.len() {
+            crate::write_jsonl(&path, &keep)?;
+        }
+        Ok(rows.len() - keep.len())
+    })
+    .map_err(|_| crate::Error::new("OSError", "cannot lock the evidence log"))?
 }

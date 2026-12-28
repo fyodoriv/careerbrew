@@ -464,6 +464,21 @@ fn matching_items_become_dated_notes_with_their_link_once() {
 }
 
 #[test]
+fn a_notes_file_that_is_not_utf8_is_left_as_it_is_and_named() {
+    let fx = items();
+    fx.write();
+    let mut bytes = std::fs::read(&fx.mem).unwrap();
+    bytes.extend_from_slice(b"\ncaf\xe9\n");
+    std::fs::write(&fx.mem, &bytes).unwrap();
+    let said = fx.mark_personal(MENTION);
+    assert_eq!(std::fs::read(&fx.mem).unwrap(), bytes, "{said}");
+    assert!(
+        said.contains("is not UTF-8 text, so it was left as it is"),
+        "{said}"
+    );
+}
+
+#[test]
 fn an_event_marked_personal_later_leaves_memory_and_keeps_the_mode() {
     use std::os::unix::fs::PermissionsExt;
     let fx = items();

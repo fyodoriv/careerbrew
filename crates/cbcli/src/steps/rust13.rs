@@ -1627,9 +1627,15 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
             if dropped > 0 {
                 line.push_str(&format!("; {dropped} evidence row(s) removed"));
             }
-            let Ok(removed) = memory_sync::forget(root, &ids) else {
+            let Ok((removed, left)) = memory_sync::forget_reporting(root, &ids) else {
                 return error("oserror", "could not remove project memory notes");
             };
+            for path in &left {
+                line.push_str(&format!(
+                    "; {} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again",
+                    path.display()
+                ));
+            }
             if removed > 0 {
                 emit(
                     ctx,
