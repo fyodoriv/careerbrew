@@ -210,6 +210,57 @@ const TRACKED: (&str, &str) = (
     "projects:\n  alpha:\n    memory: notes/alpha.md\n    sources:\n    - {kind: url, ref: 'https://github.com/example/synthetic/pull/7', checked_at: null, status: ''}\n",
 );
 
+/// Fail just the sync read between settings preflight and event storage.
+/// Named pipes order the reads without sleeps or a race against the importer.
+#[test]
+fn an_unknown_sync_setting_refuses_publication_without_removing_notes() {
+    use std::{fs, io::Write, path::Path};
+    fn pipe(path: &Path) {
+        let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: name is a live, nul-terminated path in the synthetic fixture.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    }
+
+    strict(NOW);
+    let h = home("unknown-sync", &[TRACKED, ("notes/alpha.md", "# alpha\n")]);
+    let input = h.data.join(EVENTS.0);
+    fs::write(&input, NOTED.1).unwrap();
+    assert!(import(&h, true).status.success());
+    let note = h.data.join("notes/alpha.md");
+    let before = fs::read(&note).unwrap();
+    assert_ne!(before, b"# alpha\n");
+    fs::write(input, PERSONAL.1).unwrap();
+    let projects = h.data.join(PROJECTS);
+    let settings = h.data.join("settings.yaml");
+    fs::remove_file(&projects).unwrap();
+    pipe(&projects);
+    let writer = std::thread::spawn(move || {
+        // The YAML validator reads first. The sync decision reads second.
+        for validation in [true, false] {
+            let mut file = fs::File::create(&projects).unwrap();
+            fs::remove_file(&projects).unwrap();
+            if validation {
+                pipe(&projects);
+            } else {
+                fs::write(&projects, "- a list\n").unwrap();
+                pipe(&settings);
+            }
+            file.write_all(b"- a list\n").unwrap();
+        }
+        let mut file = fs::File::create(&settings).unwrap();
+        fs::remove_file(settings).unwrap();
+        file.write_all(&[0xff]).unwrap();
+    });
+    let result = import(&h, true);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(
+        result.stdout.starts_with(b"added 0 event(s), updated 1"),
+        "{result:?}"
+    );
+    writer.join().unwrap();
+    assert_eq!(fs::read(note).unwrap(), before);
+}
+
 /// Python drops the note of an event that became personal, and logs it,
 /// before it reads the project file.
 #[test]
