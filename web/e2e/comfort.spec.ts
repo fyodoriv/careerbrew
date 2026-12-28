@@ -49,7 +49,14 @@ const MODES = [
 ];
 
 async function settle(page: Page, p: (typeof PAGES)[number]) {
-  await page.evaluate((h) => { window.location.hash = h; }, p.hash);
+  const stays = await page.evaluate((h) => {
+    const same = window.location.hash.split("/")[1] === h.split("/")[1];
+    window.location.hash = h;
+    return same;
+  }, p.hash);
+  // A view that is already open keeps its state (the Actions view keeps its picked action), and which lane gets a
+  // page differs from run to run: load it fresh, so every walk sees the same page.
+  if (stays) await page.reload();
   await p.ready(page);
   await expect(page.locator(".skeleton")).toHaveCount(0);
   await expect(page.getByText("refreshing…")).toHaveCount(0);
