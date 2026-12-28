@@ -222,6 +222,8 @@ for (const v of VIEWS) {
       await expect(async () => {
         // first() each time: `all()` gives index locators, and each click shifts the rest, so later ones miss.
         for (let i = 0; i < 20 && (await retry.count()); i++) await retry.first().click({ timeout: 2_000 }).catch(() => missed++);
+        // A block inside another block shows its own Retry only after the outer one has loaded.
+        await expect(page.locator("main .skeleton")).toHaveCount(0, { timeout: 2_000 });
         await expect(retry).toHaveCount(0, { timeout: 2_000 });
       }).toPass({ timeout: 30_000 });
     } catch (e) {

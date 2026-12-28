@@ -265,6 +265,10 @@ pub fn before_816(rel: &str, text: &str) -> String {
     if suite == "step_rust29f_used" && report {
         return text.replace("closes promotion gap delivery;", "closes promotion gap ;");
     }
+    // #816: every task in this suite is untagged.
+    if suite == "step_handover_2171" && report {
+        return text.replace("closes promotion gap delivery;", "closes promotion gap ;");
+    }
     let mut original = text.to_owned();
     if !rel.starts_with("day/plan-") || !text.contains("closes promotion gap ") {
         return original;
@@ -284,7 +288,8 @@ pub fn before_816(rel: &str, text: &str) -> String {
             | ("step_rust28l", "Small synthetic fix")
             | ("step_web_accept_titles", "fix PROJ-123 login timeout")
             | ("rows_2088_component_answers", "beta fix")
-            | ("step_map_day_log", "Fix the flaky checkout test") => "quality",
+            | ("step_map_day_log", "Fix the flaky checkout test")
+            | ("step_handover_2171", "Fix the synthetic alert") => "quality",
             (
                 "step_day_plan_tasks",
                 "Synthetic\nzeta review" | "Synthetic zeta review" | "Synthetic review",
@@ -323,6 +328,7 @@ pub fn before_816(rel: &str, text: &str) -> String {
             ("step_rust28c" | "step_rust28h", "Mentor a synthetic teammate on code review") => {
                 "leadership,collaboration"
             }
+            ("step_rust28c", "Mentor a synthetic newcomer") => "leadership",
             (
                 "step_day_rows"
                 | "step_rust28c_calendar"
@@ -348,12 +354,18 @@ pub fn before_816(rel: &str, text: &str) -> String {
             _ => continue,
         };
         if let Some(reason) = row["reason"].as_str() {
-            let blank = reason.replace(
-                &format!("closes promotion gap {gap};"),
-                "closes promotion gap ;",
-            );
-            if blank != reason {
+            let named = format!("closes promotion gap {gap};");
+            let blank = reason.replace(&named, "closes promotion gap ;");
+            if blank == reason {
+                continue;
+            }
+            if original.contains(reason) {
                 original = original.replacen(reason, &blank, 1);
+            } else if let Some(at) = reason.find(&named) {
+                // #816: JSON escapes a quote or non-ASCII text after the gap.
+                let head = &reason[..at + named.len()];
+                let undone = head.replace(&named, "closes promotion gap ;");
+                original = original.replacen(head, &undone, 1);
             }
         }
     }
@@ -1328,10 +1340,11 @@ fn plain_proof_answer(home: &Home, stdout: &mut String, files: &mut Vec<String>)
         if line.starts_with("work/proofs/records.jsonl ") {
             let raw = std::fs::read(&records).unwrap();
             let text = with_plain_names(&rows, &names);
-            // A sealed line holds only a length, which follows the text.
+            // A sealed line holds only a length, which grows in steps: seal again.
             *line = if raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA") {
-                let length = raw.len() + text.len() - rows.len();
-                format!("work/proofs/records.jsonl {length}")
+                let key = keys(false).unwrap();
+                let sealed = careerbrew_vault::seal(&key, text.as_bytes()).unwrap();
+                file_line("work/proofs/records.jsonl", &sealed)
             } else {
                 let text = portable(text, &home.aliases);
                 file_line("work/proofs/records.jsonl", text.as_bytes())
