@@ -19,7 +19,7 @@ The recordings stay unchanged.
 
 The synthetic cases in `watch_loop`, `step_web_focus` and the calendar parser check these differences.
 Replay checks the old plan digests after accounting for the inferred gap names in synthetic records.
-This includes terminal score explanations, Week responses and encrypted plan sizes.
+This includes terminal score explanations, Week responses, encrypted plan sizes and plans rebuilt after accepting inbox reviews.
 The evening Outlook fixture has 450 free minutes instead of 540.
 The Monday focus fixture ignores Sunday's plan, even with study time and gates.
 In the four-day week fixture, Friday focus picks Wednesday's unfinished review and the next week starts with the migration.
