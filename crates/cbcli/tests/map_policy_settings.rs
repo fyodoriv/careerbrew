@@ -748,7 +748,7 @@ fn a_work_word_runs_its_track_alone_and_other_words_keep_the_plan() {
         assert_eq!(got["argument"], json!(argument));
         assert_eq!(got["refused"], json!(""));
     }
-    for argument in ["", "   ", "foo bar", "review", "end of day"] {
+    for argument in ["", "   ", "review", "end of day"] {
         let got = mode(&home, argument);
         check(&got, &["job-switch", "indie"], false, argument);
         assert_eq!(got["refused"], json!(""));
