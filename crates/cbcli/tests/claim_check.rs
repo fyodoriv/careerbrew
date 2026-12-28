@@ -263,3 +263,26 @@ fn saving_a_rating_with_json_answers_json() {
     let answer: serde_json::Value = serde_json::from_str(&said).expect("JSON");
     assert_eq!(answer["rating_saved"], "2026-11-15", "{said}");
 }
+
+#[test]
+fn monthly_ticket_dates_and_pull_titles_support_a_draft_without_a_log() {
+    let temp = home();
+    let proofs = PROOFS.replace("pull/2", "browse/ACME-8");
+    let (code, said) = save(temp.path(), "proofs.json", &proofs);
+    assert_eq!(code, Some(0), "{said}");
+    put(
+        temp.path(),
+        "work/proofs/months/2026-11-tickets.json",
+        r#"{"sources":[{"url":"https://example.com/browse/ACME-8","at":"2026-10-29T12:00:00Z","title":"cleanup"}]}"#,
+    );
+    put(
+        temp.path(),
+        "work/proofs/months/2026-11.json",
+        r#"{"sources":[{"url":"https://example.com/pull/1","title":"ACME-7 importer"}]}"#,
+    );
+    let (code, said) = check(temp.path(),
+        "- Did it in October, https://example.com/browse/ACME-8\n- ACME-7 importer, https://example.com/pull/1\n");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("line 1: sourced, executed"), "{said}");
+    assert!(said.contains("line 2: sourced, led"), "{said}");
+}

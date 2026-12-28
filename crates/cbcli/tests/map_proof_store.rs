@@ -1417,3 +1417,51 @@ fn a_pipe_with_no_grant_cannot_test_a_guess_with_an_old_id() {
     );
     assert_eq!(code, 0, "{out}");
 }
+
+// #3132 intentional differences from Python. Keep the recorded answers intact.
+#[test]
+fn unreadable_snapshot_directory_stops_legacy_migration() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = open();
+    write_legacy(&fx);
+    let before = stored(&fx);
+    let dir = fx.0.data.join("work/proofs/snapshots");
+    let mode = std::fs::metadata(&dir).unwrap().permissions();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let result = fx.run(&["list"]);
+    std::fs::set_permissions(&dir, mode).unwrap();
+    assert_ne!(result.0, 0);
+    assert_eq!(stored(&fx), before);
+    fx.ok(&["list"]);
+    assert_eq!(fx.snapshot(&fx.only()["sources"][0]["snapshot"]), SNAP);
+}
+
+#[test]
+fn a_repeated_pass_protects_against_an_older_failure() {
+    let fx = open();
+    for (day, verdict, status) in [
+        ("01", "pass", "draft"),
+        ("10", "pass", "merged"),
+        ("05", "fail", "draft"),
+    ] {
+        let item = proof(json!({"role":"executed","status":status,
+            "judged_at":format!("2026-12-{day}T10:00:00Z")}));
+        fx.save(&[item], &["--verdict", verdict, "--round", "1"]);
+    }
+    let row = fx.only();
+    assert_eq!(row["verdict"], "pass");
+    assert_eq!(row["status"], "merged");
+    assert_eq!(row["judged_at"], "2026-12-10T10:00:00Z");
+}
+
+#[test]
+fn calendar_dates_refresh_snapshots_in_order() {
+    let fx = open();
+    let item = |day: &str, text: &str| json!({"claim":"Importer","url":"https://example.com/pull/1","fetched_at":day,"snapshot":text});
+    fx.save(&[item("2026-11-10", "first")], &[]);
+    fx.save(&[item("2026-11-11", "second")], &[]);
+    fx.save(&[item("2026-11-10", "first")], &[]);
+    let row = fx.only();
+    assert_eq!(row["sources"][0]["fetched_at"], "2026-11-11");
+    assert_eq!(fx.snapshot(&row["sources"][0]["snapshot"]), "second");
+}
