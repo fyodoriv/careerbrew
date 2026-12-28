@@ -499,7 +499,81 @@ fn saving_a_job_search_plan_keeps_the_day_actions_available() {
         output.contains("careerbrew config set pm_slack"),
         "{output}"
     );
+    day_command(
+        &home,
+        &["start", "--no-refresh", "--no-web", "--no-watch"],
+        0,
+    );
     assert_eq!(std::fs::read(path).unwrap(), saved);
+}
+
+fn day_command(home: &Home, args: &[&str], expected: i32) -> String {
+    let result = command(home, NOW, args).output().unwrap();
+    assert_eq!(result.status.code(), Some(expected), "{args:?}: {result:?}");
+    String::from_utf8(result.stdout).unwrap()
+}
+
+#[test]
+fn day_commands_still_work_after_a_live_cycle_and_a_sent_update() {
+    let home = action_home("telemetry_consent: 'yes'\n");
+    day_command(&home, &["work", "agent", "event", "reviewer", "Review"], 0);
+    day_command(
+        &home,
+        &["work", "check", "add", "Review", "--every", "1d"],
+        0,
+    );
+    let files = [
+        ("work/live-sources.yaml", "sources: []\n"),
+        ("work/live/cycles.jsonl", "{\"cycle\":1,\"ok\":true}\n"),
+        ("work/live/review-sessions.json", "{}"),
+        ("work/feed/direct-cycle.json", "{\"required\":[\"chat\"]}"),
+        ("day/pm-edits.jsonl", "{\"day\":\"2026-10-01\"}\n"),
+        ("day/pm-sent-2026-10-01.md", "Review complete\n"),
+    ];
+    for (name, text) in files {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let send = day_command(&home, &["day", "send", "--yes"], 2);
+    assert!(send.contains("careerbrew config set pm_slack"), "{send}");
+    for args in [
+        &["work", "focus"][..],
+        &["day", "pm-grade"],
+        &["day", "plan"],
+        &["start", "--no-refresh", "--no-web", "--no-watch"],
+        &["day", "next"],
+        &["day", "run"],
+        &["day", "history"],
+        &["day", "end"],
+    ] {
+        day_command(&home, args, 0);
+    }
+    for (name, text) in files {
+        assert_eq!(
+            std::fs::read_to_string(home.data.join(name)).unwrap(),
+            text,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_team_plugin_allows_personal_previews_and_corporate_pm_updates() {
+    let home = action_home("");
+    day_command(
+        &home,
+        &["plugin", "add", "tests/fixtures/plugin-1249-team"],
+        0,
+    );
+    let preview = day_command(&home, &["jobs", "plan"], 0);
+    assert!(preview.contains("nothing was saved"), "{preview}");
+    assert!(!home.data.join("jobs/search-plan.json").exists());
+    day_command(&home, &["machine", "set", "corporate"], 0);
+    day_command(&home, &["day", "pm-grade"], 0);
+    let send = day_command(&home, &["day", "send", "--yes"], 2);
+    assert!(send.contains("careerbrew config set pm_slack"), "{send}");
+    day_command(&home, &["jobs", "plan"], 2);
 }
 
 #[test]

@@ -16516,6 +16516,14 @@ Focus, PM grade and PM send do not use this file.
 - **Pivot**: If 1 action still fails, check which other input it reads before allowing more files.
 - **Anchor**: The saved plan in [#2767](https://github.com/fyodoriv/careerbrew/issues/2767) and `rust28f::plan`.
 
+## Day commands after another action saves a record (#2767)
+
+- **Hypothesis**: A shared list of records that do not select a plan will stop false refusals after a live cycle, a PM update or a saved search. Validate the machine role and plugin settings separately.
+- **Measurement**: Hosted `native-cli` runs the saved-record cases in `web_actions` against the native executable.
+- **Success**: 0 unsupported-input exits across the day commands, 1 missing-destination message on send and 0 changes to the saved search plan.
+- **Pivot**: For 1 unexpected exit or change to a saved record, isolate the writer and check the reader before expanding the list.
+- **Anchor**: [Day input coverage #2198](https://github.com/fyodoriv/careerbrew/issues/2198) and [the Python removal #2767](https://github.com/fyodoriv/careerbrew/issues/2767).
+
 ## Dated long-term goals in the inbox and add-long-term (#2921)
 
 | Saved `by` in `goals.yaml` | Native answer |
