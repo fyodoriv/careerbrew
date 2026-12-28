@@ -178,7 +178,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
         <ActStatus act={{ busy: act.busy, error: null }} label="Saving…" />
         <ActStatus act={{ busy: sendAct.busy, error: null }} label="Sending…" />
         {pm.via === "slack" && pm.to && pm.slack_configured === false && <span className="muted small">Connect Slack to send: <code>careerbrew connect slack</code>.</span>}
-        {!pm.to && <span className="muted small">{pm.via === "slack" ? <>Set where it goes: <code>careerbrew config set pm_slack #channel-or-member-id</code></> : <>Set your PM's address: <code>careerbrew config set pm_email you@example.com</code></>}, or in Setup (pm_send_via switches Slack or email).</span>}
+        {!pm.to && <span className="muted small">{pm.via === "slack" ? <>Set where it goes: <code>careerbrew config set pm_slack #channel-or-member-id</code></> : <>Set your PM's address: <code>careerbrew config set pm_email you@example.com</code></>}, or in Setup (<code>pm_send_via</code> switches Slack or email).</span>}
       </div>
       {unknown && <p className="muted small pm-cuts">Cannot verify which previously cut labels are absent from this text.</p>}
       {cuts.length > 0 && (
