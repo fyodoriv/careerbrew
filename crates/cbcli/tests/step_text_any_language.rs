@@ -1,7 +1,6 @@
 //! #3083: drafts, plugin names, project names and signals take text in any
 //! language. One table of texts runs through each command; no row may be
-//! refused (exit 64). Native program only: Python refused some of these rows,
-//! and that difference is intentional (`docs/rust-migration.md`).
+//! refused (exit 64). Native program only (`docs/rust-migration.md`).
 mod common;
 
 use common::*;
@@ -67,6 +66,51 @@ fn space(label: &str) -> &'static str {
     }
 }
 
+const ROUTE: &str =
+    "access route: draft the ask in C1 (no open thread: draft the ask in the owning channel)\n";
+
+#[test]
+fn both_judge_paths_and_the_route_take_ids_exactly_as_given() {
+    let home = home_of("draft-exact-ids");
+    let draft = write(
+        &home,
+        "draft.txt",
+        "<@U1> I need access to approve the rename by Friday?\n",
+    );
+    let directory = write(
+        &home,
+        "dir.json",
+        r#"{"channels":[{"id":"C1","owns":["rename"],"members":["U1"]}],"threads":[]}"#,
+    );
+    let judge = [
+        "draft",
+        "judge",
+        "--draft",
+        &draft,
+        "--channel",
+        "C1\t",
+        "--directory",
+        &directory,
+    ];
+    for args in [judge.to_vec(), [&judge[..], &["--scores", PASS]].concat()] {
+        let (code, said) = run(&home, false, &args);
+        assert_eq!(code, 1, "{args:?}: {said}");
+        assert!(
+            said.contains("channel C1\t is not in the directory"),
+            "{said}"
+        );
+        assert!(!said.contains("PASS for"), "{said}");
+    }
+    let route = ["draft", "route", "--ask", &draft, "--directory", &directory];
+    for (teammate, end) in [
+        ("U1", "; teammate: in thread\n"),
+        ("U1\t", "; teammate: link from the original thread\n"),
+    ] {
+        let said = ok(&home, &[&route[..], &["--teammate", teammate]].concat());
+        assert!(said.ends_with(end), "{teammate:?}: {said}");
+    }
+}
+
 #[test]
 fn drafts_take_any_text() {
     let home = home_of("draft-any-language");
@@ -76,14 +120,14 @@ fn drafts_take_any_text() {
         let draft = write(
             &home,
             "draft.txt",
-            &format!("<@U1> can you approve the {text} rename by Friday?{gap}\n"),
+            &format!("<@U1> I need access to approve the {text} rename by Friday?{gap}\n"),
         );
         let topic = serde_json::to_string(text).unwrap();
         let directory = write(
             &home,
             "dir.json",
             &format!(
-                "{{\"channels\":{gap}[{{\"id\":{gap}\"C1\",{gap}\"members\":{gap}[\"U1\"],{gap}\"topic\":{gap}{topic}}}]}}{gap}\n"
+                "{{\"channels\":{gap}[{{\"id\":{gap}\"C1\",{gap}\"members\":{gap}[\"U1\"],{gap}\"owns\":{gap}[\"rename\"],{gap}\"topic\":{gap}{topic}}}],{gap}\"threads\":{gap}[]}}{gap}\n"
             ),
         );
         let judge = [
@@ -101,12 +145,12 @@ fn drafts_take_any_text() {
             wrong.push(format!("{label}: judge --scores: {code} {said}"));
         }
         let (code, said) = run(&home, false, &judge);
-        if !matches!(code, 0 | 1) || said.contains("could not read") {
+        if code != 0 || !said.contains("draft judge: passes for C1") {
             wrong.push(format!("{label}: judge: {code} {said}"));
         }
         let route = ["draft", "route", "--ask", &draft, "--directory", &directory];
         let (code, said) = run(&home, false, &route);
-        if code != 0 || !said.starts_with("access route: ") {
+        if code != 0 || said != ROUTE {
             wrong.push(format!("{label}: route: {code} {said}"));
         }
     }
@@ -122,6 +166,8 @@ fn a_plugin_takes_a_company_name_in_any_language() {
         ("Acme 🎉", "acme"),
         ("José", "jos"),
         ("Nestlé", "nestl"),
+        // The folder name uses the Unicode lowercase, as before.
+        ("İstanbul", "i-stanbul"),
         ("Acme Привет", "acme"),
         ("Acme\tLabs", "acme-labs"),
         ("Acme\r\nLabs", "acme-labs"),
@@ -139,6 +185,11 @@ fn a_plugin_takes_a_company_name_in_any_language() {
         let line = company.replace("\r\n", " ").replace('\t', " ");
         if code != 0 || !terms.lines().any(|saved| saved == line) {
             wrong.push(format!("{company:?}: {code} {said} terms: {terms:?}"));
+        }
+        let manifest =
+            std::fs::read_to_string(made.join("careerbrew-plugin.yaml")).unwrap_or_default();
+        if !manifest.lines().any(|row| row == format!("name: {folder}")) {
+            wrong.push(format!("{company:?}: manifest: {manifest:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -201,6 +252,22 @@ fn a_project_name_in_any_language_is_an_unknown_project() {
     assert_eq!(after, saved);
 }
 
+/// True when some object in `json` holds each field of `want`.
+fn has_row(json: &serde_json::Value, want: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    match json {
+        Value::Object(map) => {
+            want.as_object()
+                .unwrap()
+                .iter()
+                .all(|(key, value)| map.get(key) == Some(value))
+                || map.values().any(|inner| has_row(inner, want))
+        }
+        Value::Array(rows) => rows.iter().any(|inner| has_row(inner, want)),
+        _ => false,
+    }
+}
+
 #[test]
 fn signals_take_a_source_name_in_any_language() {
     let mut wrong = Vec::new();
@@ -220,12 +287,30 @@ fn signals_take_a_source_name_in_any_language() {
             serde_json::json!({ "items": [item] }).to_string(),
         )
         .unwrap();
-        for terminal in [true, false] {
-            for args in [&["signals"][..], &["signals", "--json"]] {
-                let (code, said) = run(&home, terminal, args);
-                if code != 0 {
-                    wrong.push(format!("{label}: {args:?} {terminal}: {code} {said}"));
-                }
+        // A terminal shows the source name; a pipe hides it.
+        for (terminal, shown) in [(true, source.as_str()), (false, "(hidden)")] {
+            let (code, said) = run(&home, terminal, &["signals"]);
+            let row = format!("from {shown}: 0 accepted, 1 dismissed");
+            if code != 0 || !said.contains(&row) || (!terminal && said.contains(&source)) {
+                wrong.push(format!("{label}: signals {terminal}: {code} {said:?}"));
+            }
+            let mut command = native_command(&home, &["signals", "--json"]);
+            if terminal {
+                command.env("CAREERBREW_NATIVE_STDOUT_TTY", "1");
+            }
+            let done = command.output().unwrap();
+            let out = String::from_utf8_lossy(&done.stdout);
+            let json: serde_json::Value = serde_json::from_str(&out).unwrap_or_default();
+            let want = serde_json::json!({
+                "signal": "inbox",
+                "kind": "plugin",
+                "source": shown,
+                "accepted": 0,
+                "dismissed": 1,
+                "muted": false,
+            });
+            if !done.status.success() || !has_row(&json, &want) {
+                wrong.push(format!("{label}: signals --json {terminal}: {out}"));
             }
         }
         let (code, said) = run(&home, true, &["signals", "reset", "plugin", &source]);

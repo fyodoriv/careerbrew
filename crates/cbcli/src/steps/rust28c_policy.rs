@@ -1206,7 +1206,7 @@ fn outer(kind: &str, got: Got) -> Option<Check> {
 
 /// `wizard.slug`: None when Python would raise.
 pub(super) fn slug(company: &str) -> Option<String> {
-    let lower = company.to_ascii_lowercase();
+    let lower = company.to_lowercase();
     let mut out = String::new();
     let mut dash = false;
     for c in lower.chars() {

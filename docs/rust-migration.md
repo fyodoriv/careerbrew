@@ -17169,9 +17169,11 @@ New in Rust, with no Python form and no recorded answer:
 
 ## Text in any language (#3083)
 
-These are intentional differences from the answers recorded from Python.
+The native program now serves this text. Before, it refused the command. Where a recorded answer is a refusal, the served answer is an intentional difference.
 
-- `draft route` and `draft judge` accept letters outside ASCII, emoji, tabs and Windows line ends. A Windows line end is read as a line end. A draft also prints to a pipe when the terminal encoding is UTF-8.
+- `draft route` and `draft judge` accept letters outside ASCII, emoji, tabs and Windows line ends. Python already reads such UTF-8 drafts, and it reads a Windows line end as a line end. The native program now does the same.
+- A draft also prints to a pipe when the terminal encoding is UTF-8.
+- A channel id and a teammate id are compared exactly as given.
 - `plugin new` accepts a company name such as "Nestlé". The short name uses the possible letters only.
 - A project name with such letters is an unknown project, not an unsupported command.
 - `signals` and `signals reset` accept a source name with such letters.

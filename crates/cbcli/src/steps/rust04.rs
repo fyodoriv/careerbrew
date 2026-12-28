@@ -101,12 +101,6 @@ fn universal_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// A typed channel or name, without the line end copied with it.
-fn typed_value(text: &str) -> Option<&str> {
-    let text = text.trim_matches(['\t', '\r', '\n']);
-    text.chars().all(text_char).then_some(text)
-}
-
 /// A path whose reading Python does not change (`expanduser`, `Path("")`).
 fn plain_path(path: &str) -> bool {
     !path.is_empty() && !path.starts_with('~')
@@ -264,7 +258,8 @@ fn draft_route(args: &Parsed) -> Option<Outcome> {
     let ask = args.text("ask")?;
     let path = args.text("directory")?;
     let teammate = optional_text(args, "teammate")?;
-    let teammate = typed_value(teammate)?;
+    // An id is compared exactly as given, as the scored judge compares it.
+    teammate.chars().all(text_char).then_some(())?;
     let ask = match draft_text(ask)? {
         Ok(text) => text,
         Err(message) => return fail(&message, 2),
@@ -307,7 +302,7 @@ pub(super) fn draft_judge(args: &Parsed) -> Option<Outcome> {
     let channel = args.text("channel")?;
     let path = args.text("directory")?;
     let new_thread = args.flag("new_thread");
-    let channel = typed_value(channel)?;
+    channel.chars().all(text_char).then_some(())?;
     let draft = match draft_text(draft)? {
         Ok(text) => text,
         Err(message) => return fail(&message, 2),
