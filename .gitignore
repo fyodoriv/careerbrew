@@ -302,6 +302,7 @@ __pycache__/
 !/crates/cbcli/src/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
+!/crates/cbcli/src/checkup_runs.rs
 !/crates/cbcli/src/interrupt.rs
 !/crates/cbcli/src/linkedin_mcp.rs
 !/crates/cbcli/src/main.rs
@@ -325,6 +326,7 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/day_damaged.rs
 !/crates/cbcli/tests/map_signal_rules.rs
 !/crates/cbcli/tests/map_c_send_cards.rs

@@ -295,6 +295,12 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
             if failure == "ready" { 0 } else { 2 },
             "{failure}: {out}{err}"
         );
+        if failure != "ready" {
+            assert!(
+                format!("{out}{err}").contains("readiness"),
+                "{failure}: {out}{err}"
+            );
+        }
         assert!(home.base.join("queried").is_file(), "{failure}: {out}{err}");
         assert!(!format!("{out}{err}").contains("SYNTH-DEPLOYER-RESPONSE"));
     }

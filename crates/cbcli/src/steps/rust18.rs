@@ -2128,10 +2128,14 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             }
         } else {
             let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+            let day = requested
+                .map(|date| date.to_string())
+                .or_else(|| super::rust28c::wall_now(ctx).map(super::rust28c::wall_day));
             if let Some(stop) = super::rust28c::damaged_day(
                 &vault.store(),
                 &ctx.root,
                 super::rust28c::DayCommand::Log,
+                day.as_deref(),
             ) {
                 return Some(stop);
             }

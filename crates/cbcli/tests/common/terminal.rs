@@ -35,7 +35,25 @@ pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
     assert_eq!(saved["inputs"], inputs, "{key}: stale terminal comparison");
     let direct = observe_tty(h, args, &Side::Native);
     assert_ne!(direct.code, Some(64), "{label}: terminal regression");
-    assert_eq!(result(&direct), saved["python"], "{label}: terminal");
+    let mut expected = saved["python"].clone();
+    if args == ["work", "focus"] {
+        // Intentional difference #1562. These synthetic tasks have unique
+        // sizes. Fill only Python's blank promotion names for those tasks.
+        let mut text = expected["stdout"].as_str().unwrap().to_owned();
+        for (amount, size, name) in [
+            ("1", "0.333333", "collaboration"),
+            ("1", "7", "impact"),
+            ("1.5", "2.5", "design"),
+            ("3", "1", "delivery"),
+        ] {
+            text = text.replace(
+                &format!("promotion bonus {amount} for ) / sqrt({size}h)"),
+                &format!("promotion bonus {amount} for {name}) / sqrt({size}h)"),
+            );
+        }
+        expected["stdout"] = text.into();
+    }
+    assert_eq!(result(&direct), expected, "{label}: terminal");
 }
 
 /// `observe_tty` that answers each `Enter=…) ` prompt with the next reply of

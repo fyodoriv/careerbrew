@@ -2760,6 +2760,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
         return cli_error(ctx, "work.feed", "feederror", &message);
     }
+    let (terms, _) = ctx.scan_terms()?;
     let raw = match serde_json::from_str::<Value>(text) {
         Ok(value) => match feed::raw_events(&value, source) {
             Ok(events) => events.is_some(),
@@ -2807,7 +2808,8 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         });
         if lacks {
             // Python names the missing fields, and no private value.
-            let error = feed::clean(&row, &format!("line {}", index + 1)).err()?;
+            let error =
+                feed::clean_with_terms(&row, &format!("line {}", index + 1), &terms).err()?;
             feed::note_failure(&ctx.root, source).ok()?;
             return cli_error(ctx, "work.feed", "feederror", &error.message);
         }
@@ -2820,7 +2822,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         {
             return refuse("key source is invalid", "use a short lowercase name");
         }
-        let cleaned = match feed::clean(&row, "event") {
+        let cleaned = match feed::clean_with_terms(&row, "event", &terms) {
             Ok(cleaned) => cleaned,
             Err(error) if error.message.contains("actor must be") => {
                 return refuse("key actor is invalid", "write me, other or bot")
@@ -2861,12 +2863,22 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
     // The storage reader accepts duplicate anchors. Validate the saved text
     // independently before it can admit an import. Leave I/O to ready_for_add.
     let projects = "work/projects.yaml";
+    let mut location = String::new();
     if let Ok(Some((saved, sealed))) =
         super::rust12::file_text(&vault_context()?.store(), &ctx.root, projects)
     {
         use careerbrew_vault::pyyaml_read::{read, NoValue};
         match read(&saved) {
-            Ok(_) => {}
+            Ok(_) => {
+                if !sealed {
+                    if let Some(index) = saved.lines().position(|line| {
+                        let line = line.trim();
+                        !line.is_empty() && !line.starts_with('#') && line != "---"
+                    }) {
+                        location = format!(", line {}", index + 1);
+                    }
+                }
+            }
             Err(NoValue::Refused(_)) => return None,
             Err(NoValue::Error) => {
                 let place = if sealed {
@@ -2890,11 +2902,18 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             }
         }
     }
-    let allowed = match ready_for_add(ctx)? {
-        Ok(allowed) => allowed,
+    let import = match ready_for_add(ctx, &location)? {
+        Ok(import) => import,
         Err(stopped) => return Some(stopped),
     };
-    let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
+    let result = match feed::add_lines_with_terms(
+        &ctx.root,
+        text,
+        plugin,
+        source,
+        &Ingest(&ctx.root),
+        &terms,
+    ) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
     };
@@ -2903,10 +2922,16 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         count => format!(", {count} skipped (no id, time, or title)"),
     };
     let mut stdout = format!("added {} event(s), updated {}{skipped}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
-    if let Some(class) = memory_stop(ctx, allowed) {
+    let allowed = import.allowed;
+    if let Some((class, message)) = import.publication_error {
+        if import.forget_personal {
+            memory_stop(ctx);
+        }
         let mut stopped = cli_error(ctx, "work.feed", class, "")?;
         stopped.stdout = stdout;
-        stopped.stderr = "error: work/projects.yaml is a list or a bare value, so the project memory was not updated; fix it.\n".into();
+        let repair =
+            format!("error: {message}. Events were saved. Project memory was not updated.\n");
+        stopped.stderr = careerbrew_policy::outputs::redact_union(&repair, &terms);
         stopped.code = 1;
         return Some(stopped);
     }

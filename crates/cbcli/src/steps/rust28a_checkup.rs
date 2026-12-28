@@ -63,7 +63,7 @@ const TITLE: &str = "careerbrew checkup";
 const AGAIN_OFFLINE: &str = "careerbrew checkup --offline";
 const AGAIN_ONLINE: &str = "careerbrew checkup";
 /// `arch_step`'s fix.
-const ARCH_FIX: &str = "rebuild for this CPU with scripts/build-native.sh in a native terminal";
+const ARCH_FIX: &str = "Install the careerbrew build for this processor.";
 
 /// `platform.machine()` as Python names this binary's CPU.
 fn own_arch() -> Option<&'static str> {
@@ -1072,12 +1072,11 @@ mod tests {
             let found = arch_result(hw, cpu);
             assert!(found.label.starts_with("Rust architecture "));
             assert_eq!(found.ok, ok, "{hw} {cpu}");
-            assert_eq!(
-                found.fix.contains("scripts/build-native.sh"),
-                !ok,
-                "{}",
-                found.fix
-            );
+            assert_eq!(found.fix.is_empty(), ok);
+            assert!(!found.fix.contains(".venv"));
+            if !ok {
+                assert!(found.fix.contains("this processor"));
+            }
         }
     }
 

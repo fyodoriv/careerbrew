@@ -43,7 +43,7 @@ const MENTIONS: &[(&str, &str)] = &[
     // A synthetic board's source label; no file is read.
     ("web/e2e/indie-board.ts", "TASKS.md"),
     // The PR path filter selects the docs checks outside the gate cache.
-    (".github/workflows/public-readiness.yml", "RECURRING.md"),
+    (".github/workflows/ci.yml", "RECURRING.md"),
     // Step names in `CHECK_STEPS` lists, not the folder.
     (".github/workflows/public-readiness.yml", "docs/learnings"),
     (".github/workflows/ci.yml", "docs/learnings"),

@@ -200,7 +200,14 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
         Plan::Raised(_, message) => {
             // A ValueError is a bad request: `f"bad request: {exc}"[:300]`.
             let text = format!("bad request: {message}");
-            return Some(Err((400, text.chars().take(300).collect())));
+            let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                Ok(terms) => terms,
+                Err(reason) => return Some(Err((500, reason))),
+            };
+            return Some(Err((
+                400,
+                careerbrew_policy::outputs::cut(&text, 300, &terms),
+            )));
         }
         Plan::Write(_) => {}
     }
@@ -1370,10 +1377,10 @@ pub(crate) fn notifications_in(
         sent_today += i64::from(crate::token::local_date_of(ctx, at) == today);
     }
     let values = effective_values(ctx)?;
-    let enabled = match value_of(&values, "notify_events")? {
-        Value::Bool(b) => *b,
-        _ => return None,
-    };
+    let enabled = careerbrew_vault::settings::opt_in(
+        "notify_events",
+        value_of(&values, "notify_events")?.as_bool(),
+    );
     let quiet_hours = match value_of(&values, "notify_quiet_hours")? {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),

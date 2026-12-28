@@ -86,7 +86,7 @@ pub(super) mod daylog;
 mod daylog_web;
 #[path = "rust28c_inputs.rs"]
 mod inputs;
-pub(super) use inputs::{goals_queue_reads, stray_mark, DayCommand};
+pub(super) use inputs::{goals_queue_reads, start_damage, stray_mark, DayCommand};
 
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
@@ -1464,8 +1464,15 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if matches!(command, DayCommand::Plan | DayCommand::End) {
+        if let Some(problem) = inputs::check_damage(&store, &ctx.root, day).or_else(|| {
+            inputs::saved_block_damage(&store, &ctx.root, day, command == DayCommand::Plan)
+        }) {
+            return Some(Some(damaged_stop(problem)));
+        }
+    }
     if command != DayCommand::NextAfterHours {
-        if let Some(stop) = damaged_day(&store, &ctx.root, command) {
+        if let Some(stop) = damaged_day(&store, &ctx.root, command, Some(day)) {
             return Some(Some(stop));
         }
     }
@@ -1492,7 +1499,12 @@ pub(super) fn damaged_stop(message: String) -> Outcome {
     }
 }
 
-pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
+pub(super) fn damaged_day(
+    store: &Store,
+    root: &Path,
+    command: DayCommand,
+    day: Option<&str>,
+) -> Option<Outcome> {
     use careerbrew_day::saved_inputs::{self, Reader};
     let log = matches!(command, DayCommand::Log | DayCommand::End);
     if let Some(problem) =
@@ -1502,6 +1514,13 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     }
     if !log {
         return None;
+    }
+    if let (DayCommand::Log, Some(day)) = (command, day) {
+        if let Some(problem) = inputs::check_damage(store, root, day)
+            .or_else(|| inputs::saved_block_damage(store, root, day, false))
+        {
+            return Some(damaged_stop(problem));
+        }
     }
     damaged_loop(store, root)
 }
@@ -2177,7 +2196,7 @@ pub(super) fn calendar_note_events<'a>(ctx: &Ctx, notes: impl IntoIterator<Item 
         let failed = if note == meetings::RECONNECT {
             Some(("graph", "ReconnectNeeded"))
         } else {
-            note.split_once(": ")
+            meetings::damage::event_fields(note)
         };
         if let Some((kind, error)) = failed {
             if error == "ReconnectNeeded" && meetings::sign_in_expired() {

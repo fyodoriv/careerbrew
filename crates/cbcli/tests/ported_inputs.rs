@@ -381,9 +381,40 @@ fn telemetry_record_install_without_a_switch_matches_python() {
     }
 }
 
-/// Intentional difference: a foreign interpreter cannot block the Rust program.
+/// A missing storage key stops the checkup before the first write.
 #[test]
-fn checkup_ignores_an_unrelated_interpreter_for_another_cpu() {
+fn checkup_names_a_blocked_setup_and_writes_nothing() {
+    strict(NOW);
+    let sealed = oracle::prepare_setup(&Setup {
+        id: "handover-checkup-no-key",
+        cli: &[&["init"]],
+        files: &[ZONE],
+    });
+    let mut keyless = sealed;
+    let absent = keyless._dir.path().join("no-key");
+    with_env(
+        &mut keyless,
+        "CAREERBREW_KEY_FILE",
+        absent.to_str().unwrap(),
+    );
+    restore(&keyless);
+    let mut before = Vec::new();
+    walk(&keyless.data, &keyless.data, &mut before);
+    let out = observe(&keyless, &["checkup", "--offline"], &Side::Native);
+    assert_eq!(out.code, Some(2), "{}", out.stdout);
+    assert!(out
+        .stdout
+        .starts_with("error: The data folder is encrypted"));
+    assert!(out.events.is_empty());
+    before.sort();
+    let mut after = out.files;
+    after.sort();
+    assert_eq!(after, before);
+}
+
+/// Intentional difference from Python: native checkup needs no interpreter.
+#[test]
+fn checkup_ignores_an_interpreter_for_another_cpu() {
     strict(NOW);
     let mut h = checkup_home("handover-checkup-cpu", &[PLAIN, ZONE]);
     let other = if cfg!(target_arch = "x86_64") {
@@ -400,39 +431,9 @@ fn checkup_ignores_an_unrelated_interpreter_for_another_cpu() {
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", python.to_str().unwrap());
     let out = observe(&h, &["checkup", "--offline"], &Side::Native);
     assert!(matches!(out.code, Some(0 | 1)), "{}", out.stdout);
+    assert!(h.data.join("checkup.json").is_file());
     assert!(out.stdout.contains(" passed"), "{}", out.stdout);
-}
-
-/// A missing storage key stops the checkup with
-/// one sentence, before the first write.
-#[test]
-fn checkup_names_a_blocked_setup_and_writes_nothing() {
-    strict(NOW);
-    let sealed = oracle::prepare_setup(&Setup {
-        id: "handover-checkup-no-key",
-        cli: &[&["init"]],
-        files: &[ZONE],
-    });
-    let mut keyless = sealed;
-    let absent = keyless._dir.path().join("no-key");
-    with_env(
-        &mut keyless,
-        "CAREERBREW_KEY_FILE",
-        absent.to_str().unwrap(),
-    );
-    let home = &keyless;
-    let said = "error: The data folder is encrypted";
-    restore(home);
-    let mut before = Vec::new();
-    walk(&home.data, &home.data, &mut before);
-    let out = observe(home, &["checkup", "--offline"], &Side::Native);
-    assert_eq!(out.code, Some(2), "{}", out.stdout);
-    assert!(out.stdout.starts_with(said), "{}", out.stdout);
-    assert!(out.events.is_empty(), "{said}");
-    let mut after = out.files.clone();
-    before.sort();
-    after.sort();
-    assert_eq!(after, before, "{said}: wrote");
+    assert!(!out.stdout.contains(".venv"));
 }
 
 /// A saved page under a data folder with a space: the browser gets the same
@@ -1153,7 +1154,7 @@ fn daily_send_alone() {
     });
 }
 
-/// A plugin sink stops the daily send before its first write, as in Python.
+/// A plugin sink or opt-out stops the daily send before its first write.
 /// `start` hands a home with a plugin over first, so the send is called alone.
 /// The `posthog` home shows that the call does write without a sink.
 #[test]
@@ -1172,7 +1173,7 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
         "name: demo\nversion: '1'\npolicy:\n  telemetry_sink: {kind: posthog}\n",
     );
     strict(NOW);
-    let cases: [SinkCase; 2] = [
+    let cases: [SinkCase; 3] = [
         (
             "handover-daily-sink",
             &[PLAIN, YES, STAMPED, DEMO_LOCK, OFF],
@@ -1182,6 +1183,20 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
             "handover-daily-no-sink",
             &[PLAIN, YES, STAMPED, DEMO_LOCK, POSTHOG],
             true,
+        ),
+        (
+            "daily-plugin-disabled-undated-yes",
+            &[
+                PLAIN,
+                YES,
+                ("telemetry.json", "{\"offset\": 7}\n"),
+                DEMO_LOCK,
+                (
+                    "plugins/demo/careerbrew-plugin.yaml",
+                    "name: demo\nversion: '1'\npolicy:\n  telemetry: false\n",
+                ),
+            ],
+            false,
         ),
     ];
     for (id, files, writes) in cases {
@@ -1195,6 +1210,8 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
         with_env(&mut h, "CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
         let run = |native: bool| {
             restore(&h);
+            let path = h.data.join("telemetry.json");
+            let before = std::fs::read_to_string(&path).unwrap();
             let mut cmd = if native {
                 let mut cmd = Command::new(std::env::current_exe().unwrap());
                 cmd.args(["--exact", "daily_send_alone"]);
@@ -1212,8 +1229,11 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
             };
             let out = cmd.output().unwrap();
             assert!(out.status.success(), "{id} {native}: {out:?}");
-            let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
-            json!(state.contains("last_attempt_day"))
+            let state = std::fs::read_to_string(path).unwrap();
+            if writes {
+                assert!(state.contains("last_attempt_day"), "{id} {native}");
+            }
+            json!(state != before)
         };
         let theirs = recorded(&h, json!("maybe_send"), || run(false));
         assert_eq!(theirs, writes, "{id}: python");

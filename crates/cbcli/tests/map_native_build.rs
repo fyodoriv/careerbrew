@@ -264,7 +264,7 @@ fn the_daily_refresh_rebuilds_or_says_which_rust_it_found() {
         let root = temp.path().join("checkout");
         let program = root.join("target/release/careerbrew-native");
         let previous = fs::read(&program).unwrap();
-        let (ok, detail) = careerbrew_setup::preflight::repair_detail(&argv, &root);
+        let (ok, detail) = careerbrew_setup::preflight::repair_detail(&argv, &root, &[]);
         let current = fs::read(&program).unwrap();
         if old {
             assert_eq!(current, previous, "{detail}");

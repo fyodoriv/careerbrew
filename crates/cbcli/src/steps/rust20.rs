@@ -115,7 +115,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "cards.grade" => cards_grade(args, &files, ctx),
         "cards.unsuspend" => cards_unsuspend(args, &files, ctx),
         "cards.stats" => cards_stats(&files),
-        "cards.explain-queue" => explain_queue_cmd(args, &files),
+        "cards.explain-queue" => explain_queue_cmd(args, &files, &terms),
         "library.list" => library_list(&files),
         "library.show" => library_show(args, &files, ctx),
         "drill.list" => drill_list(&files),
@@ -1214,7 +1214,7 @@ fn source_of(card: &Canon) -> String {
 
 /// `public.explain_queue()` in Python's order, or None when Python could
 /// read a file differently or crash on it.
-fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
+fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)> {
     use careerbrew_tutor::public::qhash;
     use std::collections::{HashMap, HashSet};
     let repo = repo()?;
@@ -1365,11 +1365,7 @@ fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
                 let hint = if personal {
                     String::new()
                 } else {
-                    text(card, "answer")
-                        .unwrap_or("")
-                        .chars()
-                        .take(1500)
-                        .collect()
+                    careerbrew_policy::outputs::cut(text(card, "answer").unwrap_or(""), 1500, terms)
                 };
                 items.push(Item {
                     source_id: hash,
@@ -1456,7 +1452,7 @@ fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
 }
 
 /// `cmd_cards_explain_queue`.
-fn explain_queue_cmd(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn explain_queue_cmd(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
     use crate::args::Value;
     let count = args.int("count")?;
     let offset = match args.get("offset") {
@@ -1472,7 +1468,7 @@ fn explain_queue_cmd(args: &Parsed, files: &Files) -> Option<Outcome> {
     // Python's negative slice bounds count from the end: not served.
     let start = usize::try_from(offset).ok()?;
     let count = usize::try_from(count).ok()?;
-    let (items, version) = explain_queue(files)?;
+    let (items, version) = explain_queue(files, terms)?;
     let mut out = String::new();
     if args.flag("json") {
         let folded = careerbrew_tutor::casefold(topic);

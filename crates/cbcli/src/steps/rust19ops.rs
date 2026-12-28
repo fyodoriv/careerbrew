@@ -352,10 +352,11 @@ fn scan_due(ctx: &Ctx, store: &careerbrew_vault::store::Store<'_>) -> Option<Opt
     let settings = store
         .read_yaml(&ctx.root.join("settings.yaml"), Canon::Null, false)
         .ok()?;
-    match super::rust14::get(&settings, "jobs_scan_daily") {
-        None | Some(Canon::Null | Canon::Bool(false)) => return Some(None),
-        Some(Canon::Bool(true)) => {}
-        Some(_) => return None,
+    if !careerbrew_vault::settings::saved_opt_in(
+        "jobs_scan_daily",
+        super::rust14::get(&settings, "jobs_scan_daily"),
+    ) {
+        return Some(None);
     }
     let machine = peek_map_yaml(&ctx.root.join("machine.yaml"))?;
     if let Some(role) = machine.get("role") {
@@ -759,10 +760,9 @@ fn scan_lag(text: &str, today: i64) -> Option<Vec<i64>> {
 
 fn daily_scan(ctx: &Ctx, data: &Path) -> Option<Result<Daily, Outcome>> {
     let settings = peek_map_yaml(&ctx.root.join("settings.yaml"))?;
-    let on = match settings.get("jobs_scan_daily") {
-        None => false,
-        Some(value) => value.as_bool()?,
-    };
+    let on = settings
+        .get("jobs_scan_daily")
+        .is_some_and(|v| careerbrew_vault::settings::opt_in("jobs_scan_daily", v.as_bool()));
     let damaged = || {
         error("the saved daily scan record is damaged; remove jobs/daily-scan.json and let the next scan write it")
             .map(Err)

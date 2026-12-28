@@ -31,7 +31,7 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
         description: Test names for record-steps or short native-cli, oracle-drivers for the pinned fixture recorders, or story names for short e2e
@@ -127,9 +127,49 @@ jobs:
           retention-days: 7
 
   # Not on a draft (#2310): `ready_for_review` starts it with the whole gate.
+  classify:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+      web_only: ${{ steps.paths.outputs.web_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify the complete PR diff
+        id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --no-renames --name-only -z "$BASE" HEAD -- > "$RUNNER_TEMP/paths"
+          docs=false
+          web=false
+          if [ -s "$RUNNER_TEMP/paths" ]; then
+            docs=true
+            web=true
+          fi
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              README.md|CONTRIBUTING.md|INSTALL.md|RECURRING.md|docs/*.md) ;;
+              *) docs=false ;;
+            esac
+            case "$path" in
+              web/*) ;;
+              *) web=false ;;
+            esac
+          done < "$RUNNER_TEMP/paths"
+          printf 'docs_only=%s\nweb_only=%s\n' "$docs" "$web" >> "$GITHUB_OUTPUT"
+
   readiness:
+    needs: classify
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     uses: ./.github/workflows/public-readiness.yml
+    with:
+      docs_only: ${{ needs.classify.outputs.docs_only == 'true' }}
 
   # A draft's one quick job. It never satisfies the required check.
   quick:
@@ -180,11 +220,11 @@ jobs:
           echo "hit=$hit" >> "$GITHUB_OUTPUT"
 
   linux:
-    needs: [readiness, marker]
+    needs: [classify, marker]
     if: >-
       !cancelled() && !github.event.pull_request.draft && needs.marker.outputs.hit != 'true' &&
       (github.event_name != 'pull_request' ||
-        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false'))
+        (needs.classify.result == 'success' && needs.classify.outputs.docs_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
       fail-fast: false
@@ -274,12 +314,12 @@ jobs:
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   linux-rust:
-    needs: [readiness, marker]
+    needs: [classify, marker]
     if: >-
       !cancelled() && !github.event.pull_request.draft && needs.marker.outputs.hit != 'true' &&
       (github.event_name != 'pull_request' ||
-        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false' &&
-          needs.readiness.outputs.web_only == 'false'))
+        (needs.classify.result == 'success' && needs.classify.outputs.docs_only == 'false' &&
+          needs.classify.outputs.web_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
       fail-fast: false
@@ -306,8 +346,8 @@ jobs:
             rust_group: cli-nextest
             shard: 2/2
             skip_release: true
+          # Use the job name for standalone dispatches. Full gates select every row.
           - name: native-cli-census
-            select: native-cli
             steps: rust-test
             rust_group: cli-census
             skip_release: true
@@ -369,8 +409,8 @@ jobs:
   # passed, so a draft and a one-part run must not carry that name at all.
   gate-linux:
     name: ${{ github.event.pull_request.draft && 'draft (no gate yet)' || (inputs.part && inputs.part != 'all' && 'one part (no gate)') || 'local-gate' }}
-    needs: [readiness, marker, linux, linux-rust]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && (!inputs.part || inputs.part == 'all') }}
+    needs: [classify, readiness, marker, linux, linux-rust]
+    if: ${{ always() && !github.event.pull_request.draft && (!inputs.part || inputs.part == 'all') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -379,8 +419,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           GATED: ${{ needs.marker.outputs.hit }}
           READY: ${{ needs.readiness.result }}
-          DOCS: ${{ needs.readiness.outputs.docs_only }}
-          WEB: ${{ needs.readiness.outputs.web_only }}
+          DOCS: ${{ needs.classify.outputs.docs_only }}
+          WEB: ${{ needs.classify.outputs.web_only }}
           RESULT: ${{ needs.linux.result }}
           RUST_RESULT: ${{ needs.linux-rust.result }}
         run: |

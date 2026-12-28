@@ -66,7 +66,7 @@ fn an_odd_application_log_row_is_skipped_and_the_other_rows_still_count() {
         said.contains("names a company from your applications"),
         "{said}"
     );
-    assert!(!said.contains("Warning:"), "{said}");
+    assert!(err.is_empty(), "{err}");
 }
 
 #[test]
@@ -179,6 +179,30 @@ fn a_term_appended_to_the_sealed_terms_file_is_scrubbed_from_the_block() {
     }
 }
 
+static PROOF_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn public_technical_words_leave_no_hold_reason() {
+    let _guard = PROOF_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let rows = evidence(&[
+        "Migrated services to gRPC",
+        "Added server-side rendering",
+        "Built an event-driven pipeline",
+        "Shipped the iPhone app",
+    ]);
+    let home = Home::new(&[("work/evidence.jsonl", &rows)]);
+    let _state = home.front(NOW);
+    let pack = careerbrew_career::linkedin::proof_pack::build(&home.base, "", None, true).unwrap();
+    assert_eq!(pack.rows.len(), 4);
+    for row in pack.rows {
+        assert!(!row.text.is_empty() && row.why.is_empty(), "{}", row.why);
+    }
+    assert!(
+        careerbrew_policy::allow::public_suspects("gRPC iPhone event-driven server-side")
+            .is_empty()
+    );
+}
+
 #[test]
 fn a_rewrite_seals_the_appended_terms_and_both_are_still_scrubbed() {
     let rows = evidence(&[
@@ -195,6 +219,12 @@ fn a_rewrite_seals_the_appended_terms_and_both_are_still_scrubbed() {
     append(&terms, "Betacode\n");
     assert_eq!(read(&terms), "Alphacode\nBetacode\n");
     store.write_text(&terms, &read(&terms)).unwrap();
+    let _guard = PROOF_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let _state = home.front(NOW);
+    assert_eq!(
+        careerbrew_setup::redaction::sensitive_terms(&home.data, &[]).unwrap(),
+        ["Alphacode", "Betacode"]
+    );
     let raw = std::fs::read(&terms).unwrap();
     assert!(raw.starts_with(careerbrew_vault::MAGIC));
     assert!(!raw.windows(8).any(|w| w == b"Betacode"));

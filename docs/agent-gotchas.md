@@ -46,6 +46,11 @@ Signal-only watcher tests pin off-hours and use the default interval. An explici
 interval forces work cycles and measures unrelated source latency. Wait for the
 child's started_at marker before signaling; a held lock alone is not readiness.
 
+To test a binary update during watcher startup (#2884), hold a shared status
+lock until the watcher opens it. Replace the program before releasing the lock.
+Linux appends ` (deleted)` to the old executable path. macOS keeps the launch path.
+An update after startup misses this case because the loop already saved its path.
+
 Published skills load careerbrew-best-practices first. Put their host contract
 before the final Iterate section; appending another section breaks that rule.
 
@@ -461,6 +466,9 @@ A trap that cost time gets a dated row here, or becomes a check.
 | 2026-12-25 | three command tests failed on the hosted Mac only: two in `step_plugin_init`, and `local_calendar_files_match_python` | careerbrew cuts git's error text at 200 characters, and that text starts with a temporary path, which is longer on a Mac: compare it only up to the cut. A Mac has a real `security` tool in `/usr/bin`, and Linux has none: a test for a missing secret tool sets `home.path` to `/nonexistent` |
 | 2026-12-24 | `us-73` said "Timed out waiting 180000ms from config.webServer" on a hosted Mac only, and passed on a second try (#2003) | likely cause, from the timing: `us-117` starts just before it and compiles for about 3 minutes, and the `cargo build` in the Playwright server command waited for cargo's build lock inside the 180 s limit. `browser_story` now builds the helper before Playwright starts, and Playwright runs the built file. Do not put a build in a command that has a start limit |
 | 2026-12-25 | `every_native_routed_command_matches_python_in_every_scenario` failed once on a hosted Mac: the same output, but content digests on one side only | `cargo test` runs one file's tests in one process, and `strict()` switches digests on for all of them, so another test changed the harness between the two sides. In a file whose other tests run without `strict`, call `strict_here` (`crates/cbcli/tests/common/mod.rs`) |
+| 2026-12-28 | a hosted run said `cp: cannot stat … .git/objects/maintenance.lock: No such file or directory` | a `git commit` in a test home starts background maintenance, which removes its lock while the home is copied. `.cargo/config.toml` turns it off for every test (`a_test_repository_never_starts_background_maintenance`) |
+| 2026-12-28 | `eof_and_eio_close_only_the_owned_terminal_before_wait` failed with `WouldBlock` | another test started a program, and the child held a copy of the descriptor until `exec`. Wait for end of stream; never look once with a non-blocking read |
+| 2026-12-28 | the content check said `reference solution misses its own complexity` for a correct reference | it timed up to eight references at once, and the `exercises` gate step timed a build without optimization. Time one at a time, with the build of `[profile.dev.package.careerbrew-exercises]` |
 
 ### Web handler cleanup (#2030)
 

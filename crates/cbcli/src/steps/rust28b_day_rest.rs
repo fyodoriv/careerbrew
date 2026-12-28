@@ -8,6 +8,20 @@ pub(super) use careerbrew_workexec::gate::run_verify as probe;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
+/// A blank sign-in setting disables the probe. Keep nonblank commands
+/// intact so the usual command validation still sees control characters.
+pub(crate) fn signin_probe(settings: &Value) -> Option<&str> {
+    match settings.get("work_signin_probe") {
+        None | Some(Value::Null) => Some(""),
+        Some(Value::String(text)) if text.trim().is_empty() => Some(""),
+        Some(Value::String(text)) => {
+            probe_ok(text)?;
+            Some(text)
+        }
+        Some(_) => None,
+    }
+}
+
 /// A probe command this module runs as Python does: no control character
 /// but a tab, splitting into at least one word. None refuses
 /// (Python's `shlex` and `subprocess.run([])` differ from this reader there).

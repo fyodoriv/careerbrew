@@ -212,10 +212,65 @@ fn an_absolute_skills_pattern_stays_pythons() {
 
 /// The team's work days set the date of the PM lock that `day history` makes.
 #[test]
-fn a_teams_work_days_stay_pythons_history() {
+fn native_history_uses_the_teams_work_days() {
     let manifest = team_manifest("work_days: [5, 6]");
     let h = written_home(&[LOCK, SETTINGS, TEAMS, (MANIFEST, &manifest)]);
-    refuses(&h, &["day", "history"], "team work days");
+    assert_same(&h, &["day", "history"], true, "team work days");
+}
+
+#[test]
+fn history_prefers_saved_work_days_over_the_team() {
+    let manifest = team_manifest("work_days: [5, 6]");
+    let h = written_home(&[
+        LOCK,
+        (
+            "settings.yaml",
+            "timezone: America/New_York\nwork_days: [1]\n",
+        ),
+        TEAMS,
+        (MANIFEST, &manifest),
+    ]);
+    let out = common::observe(&h, &["day", "history", "--json"], &common::Side::Native);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(h.data.join("day/.pm-sent-2026-12-01.lock").exists());
+}
+
+#[test]
+fn competency_answers_use_the_team_ladder_unless_overridden() {
+    let manifest = team_manifest("ladder: generic-swe");
+    let ladder = fs::read_to_string(common::repo().join("knowledge/ladders/generic-swe.yaml"))
+        .unwrap()
+        .replace("id: generic-swe", "id: sample-team")
+        .replace("id: delivery", "id: sample-delivery");
+    for (local, answer) in [
+        ("", "sample-delivery"),
+        ("ladder: generic-swe\n", "delivery"),
+    ] {
+        let settings = format!("timezone: America/New_York\nselected_team: example\n{local}");
+        let h = written_home(&[
+            LOCK,
+            (MANIFEST, &manifest),
+            (TEAMS.0, "example:\n  ladder: sample-team\n"),
+            ("settings.yaml", &settings),
+            ("ladders/sample-team.yaml", &ladder),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Synthetic task\n",
+            ),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"data":{"task":"t001"},"id":"competency-aaaa0000","kind":"competency","status":"open","type":"question"}]}"#,
+            ),
+        ]);
+        let out = common::observe(
+            &h,
+            &["day", "answer", "competency-aaaa0000", answer],
+            &common::Side::Native,
+        );
+        assert_eq!(out.code, Some(0), "{}", out.stdout);
+        let tasks = fs::read_to_string(h.data.join("work/tasks.yaml")).unwrap();
+        assert!(tasks.contains(&format!("- {answer}")), "{tasks}");
+    }
 }
 
 #[test]

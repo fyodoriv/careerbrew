@@ -531,7 +531,7 @@ pub fn check_one(
         "signin" => {
             let settings = crate::read_yaml(root, "settings.yaml", json!({}))?;
             let command = text(field(&settings, "work_signin_probe"));
-            if command.is_empty() {
+            if command.trim().is_empty() {
                 return Ok(("unknown".into(), "no work_signin_probe set".into()));
             }
             let (ok, why) = provider.signin(root, &command)?;

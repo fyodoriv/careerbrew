@@ -84,6 +84,42 @@ fn create(home: &Home, context: &Context) -> Vec<PathBuf> {
 }
 
 #[test]
+fn quoted_settings_cannot_add_cloud_targets_or_open_links() {
+    let _env = lock();
+    let home = home();
+    let context = Context::from_env().unwrap();
+    for value in ["'false'", "'true'", "1", "false", "true"] {
+        context
+            .store()
+            .write_text(
+                &home.root.join("settings.yaml"),
+                &format!("backup_icloud: {value}\nlive_open_links: {value}\n"),
+            )
+            .unwrap();
+        let (_, warnings) = careerbrew_vault::settings::with_repairs(|| {
+            for _ in 0..2 {
+                assert_eq!(
+                    context.configured_targets().unwrap().contains(&home.icloud),
+                    value == "true"
+                );
+                assert_eq!(
+                    careerbrew_live::setting_bool(&home.root, "live_open_links", false).unwrap(),
+                    value == "true"
+                );
+            }
+        });
+        if matches!(value, "false" | "true") {
+            assert!(warnings.is_empty());
+        } else {
+            assert_eq!(warnings.lines().count(), 2);
+            for key in ["backup_icloud", "live_open_links"] {
+                assert!(warnings.contains(&format!("careerbrew config set {key} true")));
+            }
+        }
+    }
+}
+
+#[test]
 fn icloud_backup_is_off_by_default() {
     let _env = lock();
     let home = home();

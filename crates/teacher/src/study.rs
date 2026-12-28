@@ -499,11 +499,13 @@ pub fn record_drill(
     result: &Value,
     seconds: i64,
 ) -> Result<(String, String)> {
-    let answer = text(field(result, "answer"))
-        .trim()
-        .chars()
-        .take(20_000)
-        .collect::<String>();
+    let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+        .map_err(crate::TutorError::value)?;
+    let answer = careerbrew_policy::outputs::cut(
+        careerbrew_policy::text::strip(&text(field(result, "answer"))),
+        20_000,
+        &terms,
+    );
     if answer.is_empty() {
         return Err(err("ValueError", "type your answer first"));
     }

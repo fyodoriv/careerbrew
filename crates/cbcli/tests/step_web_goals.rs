@@ -266,8 +266,28 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[&str]) {
         let (got, answer) =
             native_post(home, zone, GOALS, body).unwrap_or_else(|| panic!("{label}: forwarded"));
         assert_eq!(got, 200, "{label}: {answer}");
-        assert_eq!(step["answer"], answer, "{label}");
-        assert_eq!(step["files"], json!(files(home)), "{label}: files");
+        let mut expected = step["answer"].as_str().unwrap().to_owned();
+        let mut written = files(home);
+        if key == "goal_saves_match_the_python_handler#18" {
+            // #2831 replaces only this subscription error with a repair.
+            const OLD: &str = r#""ics: SecretError""#;
+            const NEW: &str = r#""item 1 could not be read (SecretError). Subscribe again or remove item 1 from day/calendars.yaml.""#;
+            expected = expected.replacen(OLD, NEW, 1);
+
+            // The recording stores the plan's size and digest. Undo just
+            // that replacement in memory before comparing all its bytes.
+            let path = "day/plan-2026-11-20.json";
+            let plan = std::fs::read_to_string(home.data.join(path)).unwrap();
+            let original = plan.replacen(NEW, OLD, 1);
+            assert_ne!(original, plan, "{label}: missing saved repair");
+            let row = written
+                .iter_mut()
+                .find(|line| line.starts_with("day/plan-2026-11-20.json "))
+                .unwrap();
+            *row = file_line(path, original.as_bytes());
+        }
+        assert_eq!(expected, answer, "{label}");
+        assert_eq!(step["files"], json!(written), "{label}: files");
         assert_eq!(step["events"], json!(events(home)), "{label}: events");
     }
 }

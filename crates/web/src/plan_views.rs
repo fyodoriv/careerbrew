@@ -2,8 +2,8 @@
 //! (#1256): `server.week` and `focus.Build`, from `careerbrew_day`.
 //!
 //! The view returns None for any input it does not read as Python does, and
-//! the front then forwards the request. That includes a calendar that gives
-//! an error note: Python logs an event for it. Every input is checked before
+//! the front then forwards the request. Subscription failures stay in the
+//! plan so the reader can see the other calendars. Every input is checked before
 //! the first write (the `work/` and `day/` folders).
 
 use crate::json::{self, J};
@@ -318,7 +318,7 @@ fn parse_qs_word(word: &str) -> String {
 }
 
 /// The day count, as `parse_qs` and Python's `int` read it, or Python's 400.
-pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
+pub(crate) fn asked_days(target: &str, terms: &[String]) -> Option<Result<i64, String>> {
     let query = target.split_once('?').map_or("", |(_, query)| query);
     let value = query
         .split('&')
@@ -341,10 +341,8 @@ pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
         .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
     if !number {
         // `int` cuts the text it names at 200 characters.
-        let named: String = careerbrew_career::py::repr(&value)
-            .chars()
-            .take(200)
-            .collect();
+        let named =
+            careerbrew_policy::outputs::cut(&careerbrew_career::py::repr(&value), 200, terms);
         return refuse(format!("invalid literal for int() with base 10: {named}"));
     }
     let digits = body.replace('_', "");
@@ -421,6 +419,7 @@ pub(crate) fn load_at(
     day_plan.next_step = false;
     day_plan.calendar_notes = notes;
     day_plan.remote_calendars = true;
+    day_plan.calendar_read = careerbrew_day::meetings::CalendarRead::Web;
     day_plan.python_due = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
@@ -694,18 +693,49 @@ pub(crate) fn week(ctx: &Context, dist: &Path, days: i64) -> Option<J> {
     }
     // Python's carry-over lookup makes `day/`.
     work_views::make_dirs(ctx, &["work", "day"])?;
-    Some(json::obj(vec![("days", J::List(out))]))
+    let mut answer = vec![("days", J::List(out))];
+    // A failed subscription affects the whole week. Show its repair once.
+    let notes: Vec<_> = loaded
+        .planner
+        .inputs
+        .calendar
+        .errors_on(loaded.day_plan.day.0)
+        .iter()
+        .filter(|note| careerbrew_day::meetings::damage::is_subscription_note(note))
+        .map(json::s)
+        .collect();
+    if !notes.is_empty() {
+        answer.push(("calendar_errors", J::List(notes)));
+    }
+    Some(json::obj(answer))
 }
 
 #[cfg(test)]
 mod asked_days_tests {
     use super::asked_days;
 
+    #[test]
+    fn invalid_days_keep_a_short_private_term() {
+        let error = asked_days("/api/week?days=Zorblatt", &["Zorblatt".into()])
+            .unwrap()
+            .unwrap_err();
+        assert!(error.ends_with("base 10: 'Zorblatt'"), "{error}");
+    }
+
+    #[test]
+    fn invalid_days_hide_the_term_before_repr_is_cut() {
+        let target = format!("/api/week?days={}+Zorblatt", "q".repeat(194));
+        let error = asked_days(&target, &["Zorblatt".into()])
+            .unwrap()
+            .unwrap_err();
+        assert!(error.contains("qqqq") && !error.contains("Zorb"));
+    }
+
     /// Catches a day count that Python reads and native hands over, and a
     /// refusal in other words than Python's.
     #[test]
     fn asked_days_reads_every_value_as_python_does() {
-        let days = |query: &str| asked_days(&format!("/api/week?{query}")).unwrap();
+        let days = |query: &str| asked_days(&format!("/api/week?{query}"), &[]).unwrap();
         for (query, want) in [
             ("", 7),
             ("days=", 7),

@@ -1535,6 +1535,75 @@ fn day_loop_runs_a_review_ask_step_like_python() {
     assert_eq!(json!(measure(Side::Native)), want);
 }
 
+// Queue both commands behind the day lock, with the owner first.
+#[cfg(target_os = "linux")]
+#[test]
+fn owner_wins_the_clock_end_race() {
+    use std::{fs, process::Stdio};
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "owner-before-clock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:25"},"wrapup":{"at":"2026-11-20T08:25+00:00","reminded":"off"},"rows":[],"handled":{}}"#,
+            ),
+            ("work/live/state.json", r#"{"running":true}"#),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    for _ in 0..20 {
+        restore(&home);
+        // A busy cycle is skipped. An unconfigured feed would exit 1.
+        let cycle = fs::File::create(home.data.join("work/live/.cycle.lock")).unwrap();
+        cycle.lock().unwrap();
+        let lock = home.data.join("day/.work-2026-11-20.json.lock");
+        let day = fs::File::create(&lock).unwrap();
+        day.lock().unwrap();
+        let queue = |args: &[&str]| {
+            let mut child = native_command(&home, args)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            if !waiting_on_lock(&child, &lock) {
+                let _ = child.kill();
+                panic!(
+                    "{args:?} did not open the day lock: {:?}",
+                    child.wait_with_output().unwrap()
+                );
+            }
+            child
+        };
+        // The watcher has read the unended record when it opens the lock
+        // for its wrap check. Its clock claim comes after that check.
+        let owner = queue(&["day", "end"]);
+        let watcher = queue(&["day", "loop", "pass", "--json"]);
+        drop(day);
+        let owner = owner.wait_with_output().unwrap();
+        let watcher = watcher.wait_with_output().unwrap();
+        assert_eq!(owner.status.code(), Some(0), "{owner:?}");
+        assert_eq!(watcher.status.code(), Some(0), "{watcher:?}");
+        let pass: Value = serde_json::from_slice(&watcher.stdout).unwrap();
+        assert_eq!(pass["wrap_up"]["ended"], true);
+        let record: Value =
+            serde_json::from_slice(&fs::read(home.data.join("day/work-2026-11-20.json")).unwrap())
+                .unwrap();
+        assert_eq!(record["end"]["by"], "owner");
+        let events = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+        assert_eq!(
+            events
+                .lines()
+                .filter(|line| line.contains("workday.end"))
+                .count(),
+            1
+        );
+    }
+}
+
 #[test]
 fn day_loop_ends_a_wrapped_day_by_clock() {
     assert_clock_end(ClockEndHome::Empty);

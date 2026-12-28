@@ -317,7 +317,11 @@ const BAD_INPUT: &[&str] = &[
 /// The answer and, for a real failure, the `web.api` row `do_POST` writes.
 /// The teacher may have written by now, so the request never goes to Python.
 fn failed(root: &Path, class: &str, message: &str, since: Instant) -> (u16, String) {
-    let cut = |text: String| text.chars().take(300).collect::<String>();
+    let terms = match careerbrew_setup::redaction::terms_for_print(root) {
+        Ok(terms) => terms,
+        Err(reason) => return (500, reason),
+    };
+    let cut = |text: String| careerbrew_policy::outputs::cut(&text, 300, &terms);
     if BAD_INPUT.contains(&class) {
         return (400, cut(format!("bad request: {message}")));
     }
@@ -536,10 +540,15 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
     })
 }
 
-/// `POST /api/teach/complete`. None, before any write, hands the request to
-/// Python. A failure after that is an error answer: a step is never run twice.
-pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -> Option<Answer> {
-    complete_with_practice(vault, repo, public, body, None)
+/// Complete a CLI step using the seconds already capped under the command lock.
+pub fn complete(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+    body: &Value,
+    credit: i64,
+) -> Option<Answer> {
+    complete_with_practice(vault, repo, public, body, None, Some(credit))
 }
 
 pub(crate) fn complete_with_practice(
@@ -548,6 +557,7 @@ pub(crate) fn complete_with_practice(
     public: PathBuf,
     body: &Value,
     practice: Option<PracticeRunnerFactory>,
+    credit: Option<i64>,
 ) -> Option<Answer> {
     let (step, result) = (&body["step"], &body["result"]);
     if !step.is_object() || !result.is_object() {
@@ -578,7 +588,7 @@ pub(crate) fn complete_with_practice(
     if !ready(&ctx, step, result)? {
         return None;
     }
-    let done = match teacher::complete(&ctx, step, result) {
+    let done = match teacher::complete_with_credit(&ctx, step, result, credit) {
         Ok(done) => done,
         // The runner fails before the first write.
         Err(error) if error.class == "RuntimeError" => return None,

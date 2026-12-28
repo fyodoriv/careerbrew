@@ -202,12 +202,10 @@ fn in_range(h: f64) -> bool {
 
 /// `f"bad request: {exc}"[:300]`: a `ValueError` the handler turns into 400.
 pub(crate) fn bad_request(message: &str) -> Answer {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(|reason| (500, reason))?;
     Err((
         400,
-        format!("bad request: {message}")
-            .chars()
-            .take(300)
-            .collect(),
+        careerbrew_policy::outputs::cut(&format!("bad request: {message}"), 300, &terms),
     ))
 }
 

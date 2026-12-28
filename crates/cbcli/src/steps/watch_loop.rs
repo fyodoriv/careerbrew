@@ -63,8 +63,9 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if interval || clock(at)),
             "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
             "watch_interval_s" => matches!(value, Canon::Int(_)),
-            "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
-            | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
+            "start_watch" | "start_web" | "watch_weekends" | "telemetry" => {
+                matches!(value, Canon::Bool(_))
+            }
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
             "telemetry_consent" => {
                 matches!(value, Canon::Str(v) if matches!(v.as_str(), "unset" | "yes" | "no"))
@@ -127,8 +128,8 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
             list(|i| matches!(i, Canon::Str(_)))
         }
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
-        "notify_events" => matches!(value, Canon::Bool(_)),
         "notify_backend" => matches!(value, Canon::Str(_)),
+        // Opt-in readers handle malformed values as off, even in interval turns.
         _ => true,
     }
 }
@@ -185,7 +186,7 @@ extern "C" fn on_signal(signum: i32) {
 
 /// The command `day watch on` and the bare start run.
 pub(super) fn loop_command(interval: Option<i64>) -> Option<Command> {
-    let mut cmd = Command::new(std::env::current_exe().ok()?);
+    let mut cmd = Command::new(careerbrew_vault::checkout::exe()?);
     cmd.arg("__day-watch")
         .env("CAREERBREW_NATIVE_STDOUT_TTY", "0");
     if let Some(every) = interval.filter(|every| *every > 0) {
@@ -1132,7 +1133,7 @@ fn watch(
     let _announced = announce(root).ok_or(STATE)?;
     let vault = careerbrew_vault::transfer::Context::from_env().map_err(|_| STATE)?;
     let store = vault.store();
-    let binary = std::env::current_exe().map_err(|_| "cannot find this binary")?;
+    let binary = careerbrew_vault::checkout::exe().ok_or("cannot find this binary")?;
     let mut stamp = code_stamp(&binary);
     let mut fields = vec![
         ("pid", Canon::Int(i64::from(std::process::id()).into())),

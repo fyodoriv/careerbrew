@@ -730,12 +730,23 @@ fn set_union(value: &mut Value, key: &str, item: String) {
 
 /// `complete`: record a finished step and return the message and the next step.
 pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
+    complete_with_credit(ctx, step, result, None)
+}
+
+/// Python's optional seconds argument carries the CLI credit. The web timer
+/// measures elapsed time only when no credit was supplied.
+pub fn complete_with_credit(
+    ctx: &Ctx,
+    step: &Value,
+    result: &Value,
+    credit: Option<i64>,
+) -> Result<Value> {
     let kind = text(field(step, "kind"));
     // A skipped step earns no time.
     let seconds = if truthy(field(result, "skip")) {
         0
     } else {
-        started_seconds(step)
+        credit.unwrap_or_else(|| started_seconds(step))
     };
     let mut s = state(ctx)?;
     let (mut message, mut outcome) = (String::new(), "done".to_owned());
@@ -805,10 +816,10 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
                     .split(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
                     .filter(|word| !word.is_empty())
                     .collect::<Vec<_>>()
-                    .join(" ")
-                    .chars()
-                    .take(4000)
-                    .collect::<String>();
+                    .join(" ");
+                let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+                    .map_err(crate::TutorError::value)?;
+                let words = careerbrew_policy::outputs::cut(&words, 4000, &terms);
                 let saved = if words.is_empty() {
                     ""
                 } else {
@@ -1213,10 +1224,12 @@ pub fn summary(ctx: &Ctx) -> Result<Value> {
 
 /// `feedback`.
 pub fn feedback(ctx: &Ctx, words: &str, step_kind: &str, rating: Option<i64>) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+        .map_err(crate::TutorError::value)?;
     let line = words.split_whitespace().collect::<Vec<_>>().join(" ");
     let row = json!({
         "at": stamp(&ctx.root),
-        "text": line.chars().take(2000).collect::<String>(),
+        "text": careerbrew_policy::outputs::cut(&line,2000,&terms),
         "step": step_kind.chars().take(30).collect::<String>(),
         "rating": rating,
     });

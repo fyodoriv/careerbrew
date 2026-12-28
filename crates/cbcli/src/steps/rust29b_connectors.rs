@@ -102,11 +102,12 @@ impl Judge {
     }
 
     /// `analyze(clean(item), ...)` with the owner's mark of the event.
-    fn row(&self, item: &Value, origin: &str) -> R<Value> {
+    fn row(&self, item: &Value, origin: &str, terms: &[String]) -> R<Value> {
         use careerbrew_feed::feed;
         let rules = self.rules()?;
         let mark = item["id"].as_str().and_then(|id| self.marks.get(id));
-        let clean = feed::clean(item, "event").map_err(|error| Fail::Reason(error.message))?;
+        let clean = feed::clean_with_terms(item, "event", terms)
+            .map_err(|error| Fail::Reason(error.message))?;
         Ok(feed::analyze(
             &clean,
             rules,
@@ -586,7 +587,11 @@ impl Conn {
             };
             if let Some(judge) = &self.judge {
                 let event = slack_event(message, channel, ts, &when)?;
-                if truthy(judge.row(&event, &self.origin)?.get("personal")) {
+                if truthy(
+                    judge
+                        .row(&event, &self.origin, &self.terms)?
+                        .get("personal"),
+                ) {
                     continue;
                 }
             }
@@ -927,14 +932,18 @@ impl Conn {
                     "tags": ["ownership"],
                     "text": summary,
                 });
-                if !truthy(judge.row(&event, &self.origin)?.get("evidence")) {
+                if !truthy(
+                    judge
+                        .row(&event, &self.origin, &self.terms)?
+                        .get("evidence"),
+                ) {
                     continue;
                 }
             }
             let at = utc(&at).ok_or(Fail::Refuse)?;
+            let mut tags = tags_for(&short(&title, 200));
             let title =
                 careerbrew_policy::outputs::cut(&short(&title, usize::MAX), 200, &self.terms);
-            let mut tags = tags_for(&title);
             tags.push("ownership".to_owned());
             tags.sort();
             tags.dedup();
@@ -945,7 +954,7 @@ impl Conn {
                 pair("at", Canon::Str(at)),
                 pair(
                     "url",
-                    Canon::Str(careerbrew_policy::outputs::cut(&url, 500, &self.terms)),
+                    Canon::Str(careerbrew_policy::outputs::cut(&url, 500, &[])),
                 ),
                 pair(
                     "tags",

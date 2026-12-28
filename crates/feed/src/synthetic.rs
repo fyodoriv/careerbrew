@@ -674,7 +674,11 @@ fn local_time_and_nan(base: &Path) -> Result<Value> {
     let transcript_results = ["NaN", "inf"]
         .iter()
         .map(|stamp| {
-            match transcript::event(&json!({"id": stamp, "at": stamp, "title": "bad"}), "chat") {
+            match transcript::event(
+                &json!({"id": stamp, "at": stamp, "title": "bad"}),
+                "chat",
+                &[],
+            ) {
                 Ok(Some(_)) => "accepted",
                 Ok(None) => "skipped",
                 Err(error) => error.class,

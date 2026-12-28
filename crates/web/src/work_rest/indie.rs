@@ -216,6 +216,7 @@ fn goal(bet: &Pairs, id: &str) -> Option<J> {
 }
 
 struct Snapshot<'a> {
+    terms: &'a [String],
     ctx: &'a Context,
     at: DateTime<FixedOffset>,
     today: NaiveDate,
@@ -350,6 +351,7 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
             if active { id } else { "" },
             repo,
             red,
+            snapshot.terms,
         )?)
     } else {
         None
@@ -699,6 +701,7 @@ pub(super) fn board(
     income: &[Canon],
     facts: impl FnOnce() -> Option<Vec<Canon>>,
     refresh: bool,
+    terms: &[String],
 ) -> Option<Board> {
     let today = at.date_naive();
     let entries = match bets {
@@ -730,6 +733,7 @@ pub(super) fn board(
         let last = today.with_day(1)?.pred_opt()?;
         let previous = last.with_day(1)?.pred_opt()?;
         let snapshot = Snapshot {
+            terms,
             ctx,
             at,
             today,

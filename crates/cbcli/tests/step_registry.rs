@@ -81,6 +81,24 @@ fn every_command_has_help_and_a_native_route() {
 }
 
 #[test]
+fn web_only_rows_use_the_action_endpoint_and_have_no_cli_help() {
+    let registry = Registry::load().unwrap();
+    // Exercise the checks even when every catalog action has a CLI command.
+    let example = careerbrew_cli::registry::parse(
+        r#"{"name":"jobs.synthetic-count","route":"/api/actions/jobs.synthetic-count"}"#,
+    )
+    .unwrap();
+    for row in registry.rows.iter().chain([&example]) {
+        let Some(route) = row.get("route") else {
+            continue;
+        };
+        let name = row.get("name").unwrap().as_str().unwrap();
+        assert_eq!(route.as_str().unwrap(), format!("/api/actions/{name}"));
+        assert!(registry.help(&name.replace('.', " ")).is_none(), "{name}");
+    }
+}
+
+#[test]
 fn policy_notes_match_the_frozen_catalog() {
     let catalog: Vec<Value> = serde_json::from_str(catalog::ACTIONS).unwrap();
     let registry = committed();

@@ -236,6 +236,11 @@ pub(crate) fn daylog_get(ctx: &Context) -> Option<Result<Vec<u8>, (u16, String)>
         .ok()?;
     match child.wait_with_output() {
         Ok(out) if out.status.success() => Some(Ok(out.stdout)),
+        // The day log child stopped before saving and supplied a repair.
+        Ok(out) if out.status.code() == Some(2) && !out.stdout.is_empty() => Some(Err((
+            400,
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        ))),
         Ok(out) if out.status.code() == Some(64) => None,
         _ => Some(Err((
             500,

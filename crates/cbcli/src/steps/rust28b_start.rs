@@ -10,8 +10,9 @@
 //! runs too long. Each refusal happens before the first git write.
 use crate::args::Parsed;
 use crate::steps::rust14::{get, read_yaml};
-use crate::steps::{say_text, Ctx};
+use crate::steps::{say_union, Ctx};
 use crate::Outcome;
+use careerbrew_setup::preflight::{failure_output, repair_output, RepairDetail};
 use careerbrew_vault::canon::Canon;
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
@@ -510,13 +511,13 @@ fn write_stamp(
 
 /// Refresh local plugins without invoking the console's Python fallback
 /// after checkout updates and the previous success stamp have changed.
-fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
+fn refresh_local_plugins(ctx: &Ctx) -> (bool, RepairDetail) {
     let started = std::time::Instant::now();
     // The lock `plugin add`, `remove` and `refresh` take.
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _plugins = match careerbrew_vault::lock::acquire_parent(&lock_path) {
         Ok(lock) => lock,
-        Err(_) => return (false, "could not lock the data folder".to_owned()),
+        Err(_) => return (false, "could not lock the data folder".into()),
     };
     match careerbrew_setup::plugins::refresh_at(Some(&careerbrew_teacher::stamp(&ctx.root))) {
         Ok(names) => {
@@ -533,14 +534,11 @@ fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
                 true,
                 started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
             );
-            (true, String::new())
+            (true, RepairDetail::default())
         }
         Err(error) => {
             let message = format!("error: {}\n", error.message);
-            (
-                false,
-                careerbrew_setup::preflight::failure_detail("2", message.as_bytes()),
-            )
+            (false, failure_output("2", message.as_bytes()))
         }
     }
 }
@@ -549,7 +547,10 @@ fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let force = args.flag("force");
-    let terms = ctx.say_terms()?;
+    let mut terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
+    };
     let plugins = careerbrew_setup::redaction::installed()?;
     let settings = read_yaml(&ctx.root, "settings.yaml")?;
     let wanted = match get(&settings, "work_checkouts") {
@@ -726,7 +727,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let stdout = if json {
                 format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}}}\n")
             } else {
-                say_text(&format!("refresh: skipped, passed {age} min ago"), &terms)
+                say_union(&format!("refresh: skipped, passed {age} min ago"), &terms)
             };
             return Some(Outcome {
                 stdout,
@@ -783,7 +784,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let refused = refresh.iter().any(|(r, _)| NOT_TOUCHED.contains(&r.status));
     let updated = refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
-    let mut repairs: Vec<(String, bool, String)> = Vec::new();
+    let mut repairs: Vec<(String, bool, RepairDetail)> = Vec::new();
     if !refused {
         let program = std::env::current_exe().ok()?.display().to_string();
         let mut commands: Vec<(&str, Vec<String>)> = vec![
@@ -816,7 +817,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     repairs.push((
                         "agent commands: install agentbrew".into(),
                         false,
-                        String::new(),
+                        RepairDetail::default(),
                     ));
                     blocked = true;
                 }
@@ -834,10 +835,17 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let (mut good, mut detail) = if name == "plugins" && local_refresh {
                     refresh_local_plugins(ctx)
                 } else {
-                    careerbrew_setup::preflight::repair_detail(&argv, &repo)
+                    repair_output(&argv, &repo)
                 };
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
-                    (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
+                    (good, detail) = (false, "exit code 0\nlauncher not ready".into());
+                }
+                if name == "plugins" {
+                    // Later repairs can mention both old and newly installed terms.
+                    match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                        Ok(current) => terms.extend(current),
+                        Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
+                    }
                 }
                 repairs.push((name.to_owned(), good, detail));
                 // The day runs without a new program or new pages.
@@ -882,14 +890,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
-    let mut terms = terms;
-    if let Some(current) = ctx.say_terms() {
-        terms.extend(current);
-    } else {
-        return Some(crate::steps::rust16::fail(
-            "could not read refreshed plugin privacy settings",
-            "US-102",
-        ));
+    // The final repair or a checkout can change the terms again, even on refusal.
+    match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(current) => terms.extend(current),
+        Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
     }
     let redact = |text: &str| super::day::rest::redact_paths(text, &labels);
     for file in &mut changed {
@@ -898,9 +902,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for (result, _) in &mut refresh {
         result.path = redact(&result.path);
     }
-    for (_, _, detail) in &mut repairs {
-        *detail = redact(detail);
-    }
+    let repairs: Vec<_> = repairs
+        .into_iter()
+        .map(|(name, good, detail)| (name, good, detail.render_with_paths(&terms, redact)))
+        .collect();
     let mut stdout = String::new();
     if json {
         let mut out = format!("{{\"ok\": {ok}, \"updated\": {updated}, \"changed_files\": [");
@@ -942,7 +947,8 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             out.push_str(&format!(", \"ok\": {good}"));
             if !detail.is_empty() {
                 out.push_str(", \"detail\": ");
-                crate::render::py_string(detail, &mut out);
+                let shown = careerbrew_policy::outputs::redact_union(detail, &terms);
+                crate::render::py_string(&shown, &mut out);
             }
             out.push('}');
         }
@@ -950,12 +956,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         stdout = out;
     } else {
         let yes = if updated { "yes" } else { "no" };
-        stdout.push_str(&say_text(&format!("updated: {yes}"), &terms));
+        stdout.push_str(&say_union(&format!("updated: {yes}"), &terms));
         for name in &changed {
-            stdout.push_str(&say_text(&format!("  changed: {name}"), &terms));
+            stdout.push_str(&say_union(&format!("  changed: {name}"), &terms));
         }
         for (r, _) in &refresh {
-            stdout.push_str(&say_text(&format!("  {}: {}", r.path, r.status), &terms));
+            stdout.push_str(&say_union(&format!("  {}: {}", r.path, r.status), &terms));
         }
         for (name, good, detail) in &repairs {
             let note = if *good {
@@ -967,12 +973,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 "failed; repair this before starting /work"
             };
-            stdout.push_str(&say_text(&format!("  {name}: {note}"), &terms));
+            stdout.push_str(&say_union(&format!("  {name}: {note}"), &terms));
             for line in detail.lines() {
-                stdout.push_str(&say_text(&format!("    {line}"), &terms));
+                stdout.push_str(&say_union(&format!("    {line}"), &terms));
             }
         }
-        stdout.push_str(&say_text("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
+        stdout.push_str(&say_union("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
     }
     Some(Outcome {
         stdout,

@@ -591,6 +591,7 @@ pub(super) fn collect(
         .with_timezone(&chrono::Utc)
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let request = posting_request(&home, &query.2, &meanings)?;
+    let kept = reads.caches.len();
     let reply = match reads.cached(json!(["profession-postings", commit, request]), DAY, |_| {
         postings(repo, &home, &request, read)
     }) {
@@ -606,6 +607,14 @@ pub(super) fn collect(
         return Some(Err(refuse(
             "no job source could be read, so nothing was saved; check the network and try again",
         )));
+    }
+    // A reply from an outage must not answer for a day.
+    let failed = boards
+        .iter()
+        .filter(|board| careerbrew_day::truthy(board.get("error")))
+        .count();
+    if failed * 2 > boards.len() {
+        reads.caches.truncate(kept);
     }
     let country = super::rules::country(&query.2)?;
     let rows = super::classify::rows(&reply, &meanings, &table, country, &query.3)?;
