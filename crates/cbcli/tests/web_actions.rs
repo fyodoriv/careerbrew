@@ -529,6 +529,7 @@ fn day_commands_still_work_after_a_live_cycle_and_a_sent_update() {
         ("work/feed/direct-cycle.json", "{\"required\":[\"chat\"]}"),
         ("day/pm-edits.jsonl", "{\"day\":\"2026-10-01\"}\n"),
         ("day/pm-sent-2026-10-01.md", "Review complete\n"),
+        ("day/2026-10-01.jsonl", "{\"at\":\"2026-10-01T12:00:00+00:00\",\"id\":\"note:1\",\"kind\":\"note\",\"origin\":\"user\",\"source\":\"evidence\",\"title\":\"Review\"}\n"),
     ];
     for (name, text) in files {
         let path = home.data.join(name);
