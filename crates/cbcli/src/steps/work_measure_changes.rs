@@ -7,6 +7,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+const S29_REPOS: [&str; 4] = [
+    "fyodoriv/agentbrew",
+    "fyodoriv/careerbrew",
+    "fyodoriv/dotfiles",
+    "tasksmd/tasks.md",
+];
+
 fn git(repo: &Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new("git");
     command.current_dir(repo).args(args);
@@ -62,6 +69,11 @@ fn receipt_window(receipt: &Value, since: NaiveDate, through: NaiveDate) -> Opti
     {
         return None;
     }
+    let repos = receipt["repos"].as_array()?;
+    let names: Option<BTreeSet<_>> = repos.iter().map(Value::as_str).collect();
+    if repos.len() != S29_REPOS.len() || names? != BTreeSet::from(S29_REPOS) {
+        return None;
+    }
     let changes = receipt["changes"].as_array()?;
     if receipt["merged"].as_u64()? != changes.len() as u64 {
         return None;
@@ -102,7 +114,7 @@ pub(super) fn median(
     manifest: &Path,
     since: NaiveDate,
     through: NaiveDate,
-) -> Option<u64> {
+) -> Option<f64> {
     let text = std::fs::read_to_string(manifest).ok()?;
     let receipt: Value = serde_json::from_str(&text).ok()?;
     let rows = receipt_window(&receipt, since, through)?;
@@ -152,7 +164,18 @@ pub(super) fn median(
         )?;
         sizes.push(changed_lines(&diff)?);
     }
-    careerbrew_day::token_use::median(sizes)
+    exact_median(sizes)
+}
+
+fn exact_median(mut sizes: Vec<u64>) -> Option<f64> {
+    sizes.sort_unstable();
+    let middle = sizes.len() / 2;
+    let upper = *sizes.get(middle)? as f64;
+    if sizes.len().is_multiple_of(2) {
+        Some((sizes[middle - 1] as f64 + upper) / 2.0)
+    } else {
+        Some(upper)
+    }
 }
 
 #[cfg(test)]
@@ -180,6 +203,8 @@ mod tests {
         let on_limit = changed_lines("70\t10\tsrc/main.rs\0").unwrap();
         assert!(100 * smaller < 80 * baseline);
         assert!(100 * on_limit >= 80 * baseline);
+        assert_eq!(exact_median(vec![100, 101]), Some(100.5));
+        assert!(80.0 < 0.8 * exact_median(vec![100, 101]).unwrap());
     }
 
     #[test]
@@ -223,9 +248,9 @@ mod tests {
         let manifest = repo.join("receipt.json");
         let day = "2026-01-05".parse().unwrap();
         let mut receipt = json!({"counter":"s29","complete":true,"from":"2026-01-05",
-            "through":"2026-01-05","merged":1,"changes":[row]});
+            "through":"2026-01-05","repos":S29_REPOS,"merged":1,"changes":[row]});
         std::fs::write(&manifest, receipt.to_string()).unwrap();
-        assert_eq!(median(repo, &manifest, day, day), Some(3));
+        assert_eq!(median(repo, &manifest, day, day), Some(3.0));
 
         let mut second = receipt["changes"][0].clone();
         second["pr"] = json!(18);
