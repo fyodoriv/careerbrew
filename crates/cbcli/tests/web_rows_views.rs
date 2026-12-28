@@ -619,7 +619,7 @@ fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
         "longest-substring-without-repeating-characters",
         "minimum-window-substring",
     ]
-    .map(|id| json!({"exercise":id,"correct":true,"at":"2026-09-21T13:00:00+00:00"}).to_string())
+    .map(|id| json!({"exercise":id,"correct":true,"at":"2026-09-21T13:00Z"}).to_string())
     .join("\n");
     put(&home, "tutor/exercise-attempts.jsonl", &attempts);
     let next = |now| {

@@ -299,13 +299,16 @@ pub fn review_due(
     allowed: impl Fn(&Value) -> bool,
 ) -> Result<Option<Value>> {
     use careerbrew_tutor::fsrs;
-    use chrono::{DateTime, Duration};
+    use chrono::Duration;
     let mut states = std::collections::BTreeMap::<String, fsrs::CardState>::new();
     for row in attempts(ctx, None)? {
         if !truthy(field(&row, "correct")) {
             continue;
         }
-        let Ok(at) = DateTime::parse_from_rfc3339(&text(field(&row, "at"))) else {
+        let Some(at) = row["at"]
+            .as_str()
+            .and_then(careerbrew_vault::clock::aware_at)
+        else {
             continue;
         };
         let id = text(field(&row, "exercise"));
