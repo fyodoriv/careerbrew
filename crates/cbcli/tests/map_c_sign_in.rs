@@ -201,7 +201,10 @@ esac
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["mail", "scan"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("1 message(s) from 1 account(s)"), "{out}{err}");
+    assert!(
+        out.contains("1 message(s) from 1 of 1 account(s)"),
+        "{out}{err}"
+    );
     assert_eq!(
         fs::read_to_string(home.base.join("lookups")).unwrap(),
         "device\n"
@@ -241,7 +244,10 @@ fn legacy_mail_refreshes_the_short_lived_device_token_once() {
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["mail", "scan"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("1 message(s) from 1 account(s)"), "{out}{err}");
+    assert!(
+        out.contains("1 message(s) from 1 of 1 account(s)"),
+        "{out}{err}"
+    );
     assert_eq!(
         fs::read_to_string(home.base.join("lookups")).unwrap(),
         "device\n"

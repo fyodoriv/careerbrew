@@ -124,7 +124,7 @@ pub fn build(
     // task and builds no plan.
     let window = match planner.moment(day, now) {
         plan::Moment::Free(window) => window,
-        plan::Moment::Meeting | plan::Moment::Prepare(_) => 0,
+        plan::Moment::Away | plan::Moment::Meeting | plan::Moment::Prepare(_) => 0,
     };
     let mut kept: Option<(Canon, usize)> = None;
     let now_task = if window <= 0 {
@@ -462,6 +462,7 @@ pub fn now_step(
         })
     };
     let window = match planner.moment(day, now) {
+        plan::Moment::Away => return clock(advice(plan::AWAY.to_string(), plan::AWAY)),
         plan::Moment::Meeting => return clock(advice(
             "You are in a meeting. Afterwards, log any decision with `careerbrew work note`"
                 .to_string(),

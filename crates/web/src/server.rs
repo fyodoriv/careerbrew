@@ -702,8 +702,17 @@ impl State {
         if !self.host_ok(req) {
             return Err(answer(api_error(403, "bad host")));
         }
-        self.check_token(req.header("X-Careerbrew-Token").unwrap_or(""))
-            .map_err(answer)?;
+        // A normal HTML form uses the signed-in browser's same-site cookie.
+        let cookie;
+        let token = match req.header("X-Careerbrew-Token") {
+            Some(token) => token,
+            None if path == "/exercises" && req.method == "GET" => {
+                cookie = self.cookie_token(req);
+                &cookie
+            }
+            None => "",
+        };
+        self.check_token(token).map_err(answer)?;
         let corporate = match self.machine_role() {
             Role::Corporate => true,
             Role::Other => false,
@@ -1203,11 +1212,48 @@ impl State {
         }
     }
 
+    fn exercise_page(&self, target: &str) -> Response {
+        let mut html = String::from(
+            r#"<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Practice an exercise</title>
+<style>body{font:1.1rem/1.6 system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem}
+pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,button:focus{background:#cef}button:active{transform:scale(.97)}</style>
+<main><a href="/#/teach">Teach me</a><h1>Practice an exercise</h1>
+<form><label>Exercise number <input name="number" inputmode="numeric" pattern="[0-9]+" size="6" placeholder="016" required></label>
+<button>Open</button></form>"#,
+        );
+        if let Some((_, query)) = target.split_once('?') {
+            let prompt = query.strip_prefix("number=").and_then(|number| {
+                let dir = crate::tutor_views::exercises_dir(&self.dist)?;
+                careerbrew_teacher::seams::numbered_prompt(&dir, number)
+            });
+            let Ok(terms) = careerbrew_setup::redaction::terms_for_print(self.root()) else {
+                return send_json(500, &json::error("Cannot check exercise text."), &[]);
+            };
+            let text = careerbrew_policy::outputs::redact_union(
+                prompt
+                    .as_deref()
+                    .unwrap_or("Unknown exercise number. Try another number."),
+                &terms,
+            );
+            html.push_str(&format!("<pre>{}</pre>", crate::http::html_escape(&text)));
+        }
+        html.push_str("</main></html>");
+        send(200, html.into_bytes(), "text/html; charset=utf-8", &[])
+    }
+
     fn handle_once(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
         match req.method.as_str() {
             "GET" if path.starts_with("/api/session") => {
                 Outcome::Answer(self.session("GET", &path, req, body))
+            }
+            "GET" if path == "/exercises" => {
+                if let Err(outcome) = self.guard(req, &path) {
+                    return outcome;
+                }
+                Outcome::Answer(self.exercise_page(&req.target))
             }
             "GET" if !path.starts_with("/api/") => Outcome::Answer(self.static_file(&path)),
             "GET" => {
