@@ -689,6 +689,18 @@ fn a_plain_pr_link_closes_when_the_asked_work_is_done() {
             review("APPROVED", after),
             Some("agent"),
         ),
+        (
+            "Review and approve it?",
+            Some(pull("open")),
+            review("COMMENTED", after),
+            Some("agent"),
+        ),
+        (
+            "Review and approve it?",
+            Some(pull("open")),
+            review("CHANGES_REQUESTED", after),
+            Some("agent"),
+        ),
         ("Review it?", None, json!([]), Some("unknown")),
     ] {
         let home = sealed(&[(

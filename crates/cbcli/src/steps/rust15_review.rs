@@ -226,10 +226,10 @@ fn asked_review(question: &str) -> Option<&'static [&'static str]> {
     let has = |word: &str| words.iter().any(|w| w == word);
     if has("merge") {
         None
-    } else if has("review") {
-        Some(&["APPROVED", "CHANGES_REQUESTED", "COMMENTED"])
     } else if has("approve") {
         Some(&["APPROVED"])
+    } else if has("review") {
+        Some(&["APPROVED", "CHANGES_REQUESTED", "COMMENTED"])
     } else {
         None
     }

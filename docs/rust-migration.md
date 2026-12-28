@@ -16496,7 +16496,6 @@ Intentional difference from Python: Python left every link to the agent.
 Native reads a pull request link on the configured GitHub connector.
 It closes the question when the PR is merged or closed, or when the owner posted the review that the ask names.
 A failed read keeps the question as `unknown` and says so.
-`day question add` and `work session ask` refuse a link to a PR that is already merged or closed.
 `step_map_c4_review.rs` holds the cases.
 
 ## Archived app sessions without a handoff (#60)
@@ -16504,5 +16503,6 @@ A failed read keeps the question as `unknown` and says so.
 Intentional difference from Python: Python did not read the desktop app's records.
 Native marks an open session with an empty handoff that the owner archived in the app.
 `work session list`, `day wrap` and `day end` name it.
+A repeated `day end` names it too, in text and in JSON.
 Output is unchanged when no session matches.
 `step_map_mail_marks.rs` holds the case.

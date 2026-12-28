@@ -1401,4 +1401,15 @@ fn an_archived_app_session_without_a_handoff_is_marked() {
         json_of(&home, NINE, "day wrap --json")["handoff_missing"],
         json!(["local_a1"])
     );
+    // The first end, then the repeated one. The exit code follows running loops.
+    for turn in ["first", "repeated"] {
+        let out = home
+            .command(&["day", "end", "--json"])
+            .env("CAREERBREW_NOW", NINE)
+            .output()
+            .unwrap();
+        let answer: Value =
+            serde_json::from_slice(&out.stdout).unwrap_or_else(|_| panic!("{turn}: {out:?}"));
+        assert_eq!(answer["handoff_missing"], json!(["local_a1"]), "{turn}");
+    }
 }

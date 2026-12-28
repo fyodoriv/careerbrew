@@ -3919,17 +3919,19 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let loops = careerbrew_workexec::watch::status(root).ok()?;
     let running = loops["running"].as_array()?;
     let status = i32::from(!running.is_empty());
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let answer = if args.flag("json") {
-        let json = super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps)?;
+        let json =
+            super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps, &unsaved)?;
         Some(out(json, status))
     } else if running.is_empty() {
         let mut said = say_text(
             &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
             terms,
         );
-        for id in careerbrew_sessions::sessions::unsaved(root).unwrap_or_default() {
+        for id in &unsaved {
             said.push_str(&say_text(
-                &careerbrew_sessions::sessions::rebuild_line(&id),
+                &careerbrew_sessions::sessions::rebuild_line(id),
                 terms,
             ));
         }
