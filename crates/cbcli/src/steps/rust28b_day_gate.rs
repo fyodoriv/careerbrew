@@ -123,8 +123,10 @@ fn checkouts(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
 
 /// One command of a setting, or the launcher check. None when it succeeded. It runs in its
 /// own process group, so the time limit also stops what it started.
-fn sync(command: &str, seconds: u64) -> Option<String> {
-    let could_not = || Some("could not run".to_owned());
+/// A failure is how it ended and, after an exit code, its last output line.
+/// That line can hold a secret: only the sync step shows it.
+fn sync(command: &str, seconds: u64) -> Option<(String, Option<String>)> {
+    let could_not = || Some(("could not run".to_owned(), None));
     let mut shell = Command::new("/bin/sh");
     shell
         .args(["-c", command])
@@ -154,9 +156,9 @@ fn sync(command: &str, seconds: u64) -> Option<String> {
             let text = String::from_utf8_lossy(&text);
             let last = text.trim_end().lines().last().unwrap_or("");
             let code = done.status.code().unwrap_or(-1);
-            Some(format!("exit {code}: {last}"))
+            Some((format!("exit {code}"), Some(last.to_owned())))
         }
-        Ok(None) => Some(format!("stopped at the time limit of {seconds} s")),
+        Ok(None) => Some((format!("stopped at the time limit of {seconds} s"), None)),
         Err(_) => could_not(),
     }
 }
@@ -273,7 +275,10 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let mut synced = Value::Null;
     if let Some(command) = set("work_gate_sync") {
-        let failed = sync(command, seconds);
+        let failed = sync(command, seconds).map(|(how, last)| match last {
+            Some(last) => format!("{how}: {last}"),
+            None => how,
+        });
         synced = json!({"ok": failed.is_none()});
         match failed {
             None => lines.push("  sync: ok".to_owned()),
@@ -312,11 +317,15 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         status = json!({"ok": failed.is_none()});
         match failed {
             None => lines.push("  status: ok".to_owned()),
-            Some(why) => problems.push(format!("status: {why}")),
+            Some((how, _)) => problems.push(format!(
+                "status: {how}; to see more, run the command of `careerbrew config show`"
+            )),
         }
     }
-    if let Some(why) = sync("careerbrew --version", LAUNCHER_SECONDS) {
-        problems.push(format!("launcher: {why}"));
+    if let Some((how, _)) = sync("careerbrew --version", LAUNCHER_SECONDS) {
+        problems.push(format!(
+            "launcher: {how}; to see more, run `careerbrew --version`"
+        ));
     }
 
     // One file for the day. A later run of the day replaces its text.
