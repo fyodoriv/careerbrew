@@ -446,7 +446,7 @@ fn a_long_step_is_recognised_and_only_part_of_it_is_credited() {
 }
 
 #[test]
-fn a_long_claim_cannot_finish_a_step_after_todays_time_is_spent() {
+fn an_unrelated_card_limits_credit_without_consuming_the_open_lesson() {
     let home = Home::ai(10);
     let id = text(&home.next(MONDAY)["id"]);
     home.row("card", "x", "2027-01-04T08:00:00+00:00", 600);
@@ -460,9 +460,12 @@ fn a_long_claim_cannot_finish_a_step_after_todays_time_is_spent() {
         "86400",
     ];
     let (code, said) = home.said(MONDAY, &args);
-    assert_eq!(code, Some(2), "{said}");
-    assert!(said.contains("is not the current step"), "{said}");
-    assert_eq!(home.rows(LOG).len(), 1);
+    // Intentional difference from Python (#1454). A card changes the
+    // remaining budget, but only this lesson can consume its occurrence.
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(home.last_seconds(), 3600);
+    assert_eq!(home.said(MONDAY, &args).0, Some(2));
+    assert_eq!(home.rows(LOG).len(), 2);
 }
 
 #[test]

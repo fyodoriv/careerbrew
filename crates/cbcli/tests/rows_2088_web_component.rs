@@ -1147,40 +1147,87 @@ fn a_new_approval_or_repeat_does_not_discard_an_open_lesson() {
             .to_string(),
         ),
     ] {
-        let home = study_home("lesson");
-        let (_, opened) = view(&home, "/api/teach");
-        let mut step = opened["step"].clone();
-        check_lesson(&step);
-        // The timer uses wall time. The pinned clock says 10:00 at submission.
-        step["started"] = json!((chrono::Utc::now() - chrono::Duration::minutes(10))
-            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
-        home.write(path, &record);
-        assert_eq!(view(&home, "/api/teach").1["step"]["kind"], kind);
-        let body = json!({"step":step, "result":{"confirmed":true,"explanation":"Use a set."}})
-            .to_string();
-        let submit = || post(&home, "/api/teach/complete", &body).expect("native");
-        let (status, answer) = submit();
-        assert_eq!(status, 200, "{kind}: {answer}");
-        assert_eq!(answer["next"]["kind"], kind);
-        assert_eq!(submit().0, 400);
-        let explanations = records(&home, "teach/explanations.jsonl");
-        assert_eq!(explanations.len(), 1);
-        assert_eq!(explanations[0]["text"], "Use a set.");
-        assert_eq!(records(&home, "teach/steps.jsonl").len(), 1);
+        for skip in [false, true] {
+            let home = study_home("lesson");
+            let (_, opened) = view(&home, "/api/teach");
+            let mut step = opened["step"].clone();
+            check_lesson(&step);
+            // The timer uses wall time. The pinned clock says 10:00 at submission.
+            step["started"] = json!((chrono::Utc::now() - chrono::Duration::minutes(10))
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+            home.write(path, &record);
+            let interrupt = view(&home, "/api/teach").1["step"].clone();
+            assert_eq!(interrupt["kind"], kind);
+            if skip {
+                let other = json!({"step": interrupt, "result":{"skip":true}}).to_string();
+                let (status, saved) = post(&home, "/api/teach/complete", &other).unwrap();
+                assert_eq!(status, 200, "{saved}");
+            }
+            let body = json!({"step":step, "result":{"confirmed":true,"explanation":"Use a set."}})
+                .to_string();
+            let submit = || post(&home, "/api/teach/complete", &body).expect("native");
+            let (status, answer) = submit();
+            assert_eq!(status, 200, "{kind}: {answer}");
+            assert_eq!(answer["next"]["kind"], kind);
+            assert_eq!(submit().0, 400);
+            let explanations = records(&home, "teach/explanations.jsonl");
+            assert_eq!(explanations.len(), 1);
+            assert_eq!(explanations[0]["text"], "Use a set.");
+            let rows = records(&home, "teach/steps.jsonl");
+            assert_eq!(rows.len(), 1 + usize::from(skip));
+            let lesson = rows.last().unwrap();
+            assert_eq!(lesson["kind"], "lesson");
+            if skip {
+                // Both saves use the same pinned instant.
+                assert_eq!(lesson["seconds"], 0);
+            }
+        }
     }
+}
+
+#[test]
+fn an_open_exercise_survives_an_unrelated_skip_but_not_its_own() {
+    let _held = env();
+    let home = study_home("exercise");
+    let skip = |step: &Value| {
+        let body = json!({"step":step, "result":{"skip":true}}).to_string();
+        post(&home, "/api/teach/complete", &body).unwrap()
+    };
+    let exercise = view(&home, "/api/teach").1["step"].clone();
+    assert_eq!(exercise["kind"], "exercise");
+    home.write("approvals.json", APPROVAL);
+    assert_eq!(skip(&view(&home, "/api/teach").1["step"]).0, 200);
+    assert_eq!(skip(&exercise).0, 200);
+    assert_eq!(skip(&exercise).0, 400);
+    let rows = records(&home, "teach/steps.jsonl");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1]["ref"], exercise["exercise"]["id"]);
+    assert_eq!(rows[1]["seconds"], 0);
 }
 
 #[test]
 fn a_view_cannot_pair_an_old_exercise_with_a_new_occurrence() {
     let _held = env();
     let home = study_home("exercise");
-    let lock =
-        careerbrew_vault::lock::acquire_exact(&home.data.join(".teach-complete.lock")).unwrap();
-    let (status, body) = home.get(NOW, "/api/teach").unwrap();
-    assert_eq!(status, 409, "{body}");
-    assert!(body["error"].as_str().unwrap().contains("try again"));
-    drop(lock);
-    assert_eq!(teach(&home), Some(200));
+    let path = home.data.join(".teach-complete.lock");
+    let _lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let first = view(&home, "/api/teach").1["step"].clone();
+    assert_eq!(first["exercise"]["id"], "contains-duplicate");
+    assert!(first.get("id").is_none());
+    home.write("teach/steps.jsonl",
+        "{\"kind\":\"exercise\",\"outcome\":\"fail\",\"ref\":\"contains-duplicate\",\"at\":\"2026-11-20T09:00:00Z\",\"seconds\":60}\n");
+    home.write("tutor/exercise-attempts.jsonl",
+        "{\"exercise\":\"contains-duplicate\",\"correct\":false,\"at\":\"2026-11-20T09:00:00Z\",\"score\":0.0,\"seconds\":60}\n");
+    let retry = view(&home, "/api/teach").1["step"].clone();
+    assert_eq!(retry["attempts"], 1);
+    assert_eq!(retry["exercise"]["id"], first["exercise"]["id"]);
+    assert_eq!(retry["id"], "exercise:contains-duplicate#1");
+
+    let other = study_home("exercise");
+    std::fs::create_dir(other.data.join(".teach-complete.lock")).unwrap();
+    let offered = view(&other, "/api/teach").1["step"].clone();
+    assert_eq!(offered["exercise"]["id"], first["exercise"]["id"]);
+    assert!(offered.get("id").is_none());
 }
 
 #[test]
