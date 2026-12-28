@@ -280,6 +280,9 @@ Each had a wall-clock limit that a paused run exceeds. The rules now are:
 
 ### Isolated native test fixtures (#303)
 
+For day-start replay, check that a push to a synthetic upstream leaves the source checkout at its original commit (#2926).
+For random IDs, check a numeric machine ID and a numeric task suffix alongside an eight-digit date.
+
 Use `xtask/tests/support/synthetic_home.rs` in Rust integration tests.
 Each `Home::new()` owns a temporary directory. Its `command` starts
 with an empty environment and adds synthetic paths and test tools.
