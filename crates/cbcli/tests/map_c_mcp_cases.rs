@@ -98,9 +98,9 @@ fn only_the_known_broken_github_connector_is_repaired() {
             "\"changed\": 0",
         ),
         (
-            "token-present",
+            "token-matches",
             plain.clone(),
-            "echo already-set",
+            "echo synthetic-token",
             None,
             0,
             "\"changed\": 0",
@@ -373,5 +373,8 @@ fn the_helper_works_after_the_launcher_that_made_it_is_removed() {
         .unwrap();
     assert!(got.status.success(), "{got:?}");
     let header: Value = serde_json::from_slice(&got.stdout).unwrap();
-    assert_eq!(header["Authorization"], "Bearer synthetic-token");
+    assert!(
+        careerbrew_day::sha256_hex(header["Authorization"].as_str().unwrap())
+            == careerbrew_day::sha256_hex("Bearer synthetic-token")
+    );
 }

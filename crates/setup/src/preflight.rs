@@ -11,6 +11,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// Only compare in-memory digests. An unavailable CLI cannot prove staleness.
+pub fn github_mismatch(launchd: &str, github: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    !launchd.is_empty() && !github.is_empty() && Sha256::digest(launchd) != Sha256::digest(github)
+}
+
 fn value_error(message: impl Into<String>) -> SetupError {
     SetupError::new("ValueError", message)
 }
@@ -232,7 +238,7 @@ pub fn check_rows(servers: &Value, facts: &Value, repair_host: &str) -> Vec<Valu
             .unwrap_or("");
         if repair_host == "claude" && !launchd.is_empty() && github_auth_header(server).is_some() {
             if let Some(github) = value::get(fact, "github_token").and_then(Value::as_str) {
-                if github != launchd {
+                if github_mismatch(launchd, github) {
                     rows.push(json!({"check": format!("mcp {name}"), "value": "GitHub credential mismatch", "ok": false, "safe": "the desktop app and GitHub CLI use different credentials; reconnect the GitHub connector and recheck"}));
                     continue;
                 }
@@ -398,7 +404,7 @@ pub fn fix_github_headers(
         let Some(auth) = github_auth_header(server) else {
             continue;
         };
-        if probe != Some("") {
+        if !probe.is_some_and(str::is_empty) {
             continue;
         }
         check_source_ownership(&home, name)?;
