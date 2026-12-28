@@ -18,7 +18,6 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
 use serde_json::Value;
-use std::path::Path;
 
 /// The result kinds that count as shipped work.
 const SHIPPED: [&str; 4] = ["commit", "pr", "jira", "github"];
@@ -343,9 +342,9 @@ fn next_step(
 }
 
 /// The body of `GET /api/today`, or None to forward.
-pub fn today(ctx: &Context, dist: &Path) -> Option<J> {
+pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) -> Option<J> {
     let at = focus_views::clock(ctx)?;
-    let loaded = load(ctx, dist, &at, 1)?;
+    let loaded = load(ctx, request, &at, 1)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let planner = &loaded.planner;
     let (day, now) = (loaded.day_plan.day.0, loaded.day_plan.now);

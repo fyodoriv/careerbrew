@@ -2733,10 +2733,16 @@ pub(super) fn next_step(
     let plan_path = ctx.root.join("day/plan.json");
     // Refusal must leave a fresh home without a day folder. Lock an existing
     // folder before reading its plan, or create it when the plan is ready.
-    let lock = match std::fs::symlink_metadata(ctx.root.join("day")) {
+    let mut lock = match std::fs::symlink_metadata(ctx.root.join("day")) {
         Ok(meta) if meta.is_dir() => Some(careerbrew_vault::lock::acquire_parent(&plan_path).ok()?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         _ => return None,
+    };
+    let settings = if snapshot.is_none() && mode != meetings::CalendarRead::Check && lock.is_some()
+    {
+        meetings::SubscriptionSettings::capture(&store, &ctx.root)?
+    } else {
+        None
     };
     let cfg =
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
@@ -2749,34 +2755,58 @@ pub(super) fn next_step(
     today.calendar_read = mode;
     today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
-    let home = home(
-        &ctx.root,
-        today.day,
-        true,
-        true,
-        &|rel| {
-            rel == ".plaintext"
-                || rel == PROJECTS
-                || rel == GOALS
-                || rel == meetings::FILE
-                || rel == result_file
-                || matches!(
-                    rel,
-                    "work/sources.yaml"
+    let read_home = || {
+        home(
+            &ctx.root,
+            today.day,
+            true,
+            true,
+            &|rel| {
+                rel == ".plaintext"
+                    || rel == PROJECTS
+                    || rel == GOALS
+                    || rel == meetings::FILE
+                    || rel == result_file
+                    || matches!(
+                        rel,
+                        "work/sources.yaml"
                         | "work/connectors.yaml"
                         // Written when an Outlook sign-in expires.
                         | "work/outlook-auth.json"
                         | "work/feed/events.jsonl"
                         | "work/feed/originals.jsonl"
-                )
-                || planner_records(rel)
-                || output_terms_file(rel)
-                || also(rel)
-        },
-        SavedPlan::Read,
-        false,
-        false,
-    )?;
+                    )
+                    || planner_records(rel)
+                    || output_terms_file(rel)
+                    || also(rel)
+            },
+            SavedPlan::Read,
+            false,
+            false,
+        )
+    };
+    let mut home = read_home()?;
+    if let Some(settings) = settings {
+        drop(lock.take());
+        let calendar = careerbrew_day::loader::subscription_calendar(
+            &ctx.root,
+            &store,
+            &today,
+            home.files,
+            &cfg.inputs,
+        )?;
+        if !std::fs::symlink_metadata(ctx.root.join("day"))
+            .ok()?
+            .is_dir()
+        {
+            return None;
+        }
+        lock = Some(careerbrew_vault::lock::acquire_parent(&plan_path).ok()?);
+        settings.unchanged(&store, &ctx.root)?;
+        // A writer may have saved today's plan while the GET was in flight.
+        home = read_home()?;
+        today.calendar_snapshot = Some(calendar);
+    }
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings = daylog::stale_warnings(

@@ -12205,7 +12205,10 @@ No census row changes: the three commands were already native, for fewer homes.
 Update (#2371): a subscribed calendar link is now read as Python reads it.
 It has no size bound, and its 30 seconds limit each network step, not the whole read.
 The time a link takes does not count against the Outlook sign-in.
-Requests that wait for the same web cache wait with the calendar fetch.
+The web planner releases its server's rebuild lock while reading a subscription (#2763).
+`day next` releases the day directory lock and rereads the saved plan after taking it again.
+Each request checks its settings after the wait and reuses its calendar once.
+If the settings changed, the request stops before saving a plan or caching a response.
 A link is fetched once: when the native program cannot read what it got, it stops with one sentence and does not hand over to Python.
 A vCard reads as an empty calendar, and a zone block with no `TZOFFSETFROM` is reported as `ValueError`.
 A Windows zone block that differs from its zone gives the times of its events by its own offsets.

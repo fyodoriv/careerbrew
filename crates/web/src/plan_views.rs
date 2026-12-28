@@ -45,6 +45,23 @@ fn horizon_item(item: &Item, planner: &Planner, labels: &Labels) -> Option<J> {
 
 /// `focus.Build(at).block(id)` for one of `BLOCKS`, or None to forward.
 pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) -> Option<Block> {
+    request_block(
+        ctx,
+        Request {
+            dist,
+            rebuild: None,
+        },
+        id,
+        at,
+    )
+}
+
+pub(crate) fn request_block(
+    ctx: &Context,
+    request: Request<'_, '_>,
+    id: &str,
+    at: DateTime<FixedOffset>,
+) -> Option<Block> {
     // Python's week plan covers 7 days. Tomorrow reads an eighth when the next
     // workday is a week away.
     let days = if id == "tomorrow" { 8 } else { 7 };
@@ -52,7 +69,7 @@ pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) ->
     if id == "now" {
         schedule_times_ok(ctx, &at, 1)?;
     }
-    let loaded = load(ctx, dist, &at, days)?;
+    let loaded = load(ctx, request, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let (planner, now) = (&loaded.planner, loaded.day_plan.now);
     let mut out = vec![
@@ -146,11 +163,21 @@ fn planned_horizon(
 /// `server.focus()`, which is `focus.build()`: every Dashboard block at one
 /// time. The build is its own, so each plan it computes logs `day.plan`.
 pub fn all(ctx: &Context, dist: &Path) -> Option<J> {
+    request_all(
+        ctx,
+        Request {
+            dist,
+            rebuild: None,
+        },
+    )
+}
+
+pub(crate) fn request_all(ctx: &Context, request: Request<'_, '_>) -> Option<J> {
     let at = focus_views::clock(ctx)?;
     schedule_times_ok(ctx, &at, 1)?;
     // The planner refuses before it writes. Tomorrow reads an eighth day when
     // the next workday is a week away.
-    let loaded = load(ctx, dist, &at, 8)?;
+    let loaded = load(ctx, request, &at, 8)?;
     // These two can make `work/`, so they come after the planner's refusals.
     let stale = focus_views::stale(ctx, &at)?;
     let mut ladder_horizons = Vec::new();
@@ -370,13 +397,31 @@ pub(crate) struct Loaded {
     pub(crate) day_plan: DayPlan,
 }
 
+/// The cache owns the mutex. Only this request can drop and restore its guard.
+type Rebuild<'a, 'm> = (
+    &'m std::sync::Mutex<()>,
+    &'a mut Option<std::sync::MutexGuard<'m, ()>>,
+);
+
+pub(crate) struct Request<'a, 'm> {
+    pub dist: &'a Path,
+    pub rebuild: Option<Rebuild<'a, 'm>>,
+}
+
 pub(crate) fn load(
     ctx: &Context,
-    dist: &Path,
+    request: Request<'_, '_>,
     at: &DateTime<FixedOffset>,
     days: i64,
 ) -> Option<Loaded> {
-    load_at(ctx, || tutor_views::repo(dist), at, days, false)
+    load_with_lock(
+        ctx,
+        || tutor_views::repo(request.dist),
+        at,
+        days,
+        false,
+        request.rebuild,
+    )
 }
 
 /// `load` over a checkout the caller names. `notes` also serves a calendar
@@ -388,6 +433,17 @@ pub(crate) fn load_at(
     days: i64,
     notes: bool,
 ) -> Option<Loaded> {
+    load_with_lock(ctx, checkout, at, days, notes, None)
+}
+
+fn load_with_lock(
+    ctx: &Context,
+    checkout: impl FnOnce() -> Option<std::path::PathBuf>,
+    at: &DateTime<FixedOffset>,
+    days: i64,
+    notes: bool,
+    rebuild: Option<Rebuild<'_, '_>>,
+) -> Option<Loaded> {
     let root = &ctx.root;
     // The planner's crates read the data folder of the environment.
     if Context::from_env().ok()?.root != *root
@@ -397,6 +453,7 @@ pub(crate) fn load_at(
     }
     let store = ctx.store();
     careerbrew_setup::plugins::installed().ok()?;
+    let settings = careerbrew_day::meetings::SubscriptionSettings::capture(&store, root)?;
     let cfg = loader::web_planner_settings(&store, root)?;
     // Python keeps a pin's own offset: it names the day, and it is printed on
     // the blocks that start now. Another offset is Python's.
@@ -423,11 +480,27 @@ pub(crate) fn load_at(
     day_plan.python_due = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
-    let files = Files {
-        tasks: exists("work/tasks.yaml")?,
-        metrics: exists("metrics.jsonl")?,
-        yesterday: exists(&yesterday)?,
+    let read_files = || {
+        Some(Files {
+            tasks: exists("work/tasks.yaml")?,
+            metrics: exists("metrics.jsonl")?,
+            yesterday: exists(&yesterday)?,
+        })
     };
+    if let Some(settings) = settings {
+        let mut rebuild = rebuild;
+        if let Some((_, guard)) = &mut rebuild {
+            drop(guard.take());
+        }
+        let calendar =
+            loader::subscription_calendar(root, &store, &day_plan, read_files()?, &cfg.inputs)?;
+        if let Some((lock, guard)) = rebuild {
+            *guard = Some(lock.lock().expect("response cache rebuild"));
+        }
+        settings.unchanged(&store, root)?;
+        day_plan.calendar_snapshot = Some(calendar);
+    }
+    let files = read_files()?;
     // Only the planner decides whether to open goals. A first save can
     // finish between this setup and that read, so keep the checkout ready.
     let repo = checkout();
@@ -640,10 +713,10 @@ fn schedule_times_ok(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Op
 }
 
 /// The body of `GET /api/week`, or None to forward.
-pub(crate) fn week(ctx: &Context, dist: &Path, days: i64) -> Option<J> {
+pub(crate) fn week(ctx: &Context, request: Request<'_, '_>, days: i64) -> Option<J> {
     let at = focus_views::clock(ctx)?;
     schedule_times_ok(ctx, &at, days)?;
-    let loaded = load(ctx, dist, &at, days)?;
+    let loaded = load(ctx, request, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let plan = loaded
         .planner

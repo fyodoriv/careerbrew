@@ -721,3 +721,48 @@ fn a_start_with_an_unreadable_calendar_is_like_python() {
         refresh::same(&h, START, false, &format!("calendar-{name}"));
     }
 }
+
+#[test]
+fn day_next_unlocks_during_get_and_rejects_changed_settings() {
+    use std::time::{Duration, Instant};
+    strict(NOW);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let h = linked(
+        "slow-next",
+        &format!("http://{}/test.ics", listener.local_addr().unwrap()),
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut request = String::new();
+        BufReader::new(&mut socket).read_line(&mut request).unwrap();
+        assert!(request.starts_with("GET "));
+        tx.send(()).unwrap();
+        std::thread::sleep(Duration::from_secs(5));
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{EVENT}",
+            EVENT.len()
+        )
+        .unwrap();
+    });
+    let child = common::native_command(&h, &["day", "next"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    rx.recv_timeout(Duration::from_secs(10))
+        .expect("calendar GET");
+    let start = Instant::now();
+    let lock = careerbrew_vault::lock::acquire_parent(&h.data.join("day/plan.json")).unwrap();
+    let waited = start.elapsed();
+    std::fs::write(h.data.join("day/calendars.yaml"), "calendars: []\n").unwrap();
+    drop(lock);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        waited < Duration::from_secs(1),
+        "directory waited {waited:?}"
+    );
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains(careerbrew_day::meetings::LINK_STOP));
+    assert!(!h.data.join("day/plan-2026-11-30.json").exists());
+}

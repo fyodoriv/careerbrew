@@ -118,6 +118,41 @@ pub fn any_configured(store: &Store, root: &Path) -> Option<bool> {
     Some(!configured(store, root)?.is_empty())
 }
 
+/// One planner request owns this snapshot until it has its lock back.
+/// Compare the inputs themselves, even for a same-size settings edit.
+#[derive(PartialEq)]
+pub struct SubscriptionSettings(Vec<Option<Vec<u8>>>);
+
+impl SubscriptionSettings {
+    pub fn capture(store: &Store, root: &Path) -> Option<Option<Self>> {
+        if !configured(store, root)?.iter().any(|row| {
+            matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "ics")
+                && link(row).is_some()
+        }) {
+            return Some(None);
+        }
+        Self::read(store, root).map(Some)
+    }
+
+    fn read(store: &Store, root: &Path) -> Option<Self> {
+        [
+            FILE,
+            "settings.yaml",
+            "work/sources.yaml",
+            "work/connectors.yaml",
+            "plugins.lock.json",
+        ]
+        .iter()
+        .map(|path| store.read_bytes(&root.join(path), false).ok())
+        .collect::<Option<Vec<_>>>()
+        .map(Self)
+    }
+
+    pub fn unchanged(&self, store: &Store, root: &Path) -> Option<()> {
+        (Self::read(store, root)? == *self).then_some(())
+    }
+}
+
 /// The text of a calendar, or the name of the error Python's reader raises.
 type Read = std::result::Result<String, &'static str>;
 
