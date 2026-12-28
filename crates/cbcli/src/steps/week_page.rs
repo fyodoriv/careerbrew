@@ -133,10 +133,11 @@ fn item(line: &str) -> Option<(String, &str)> {
     Some((format!("[{status}]"), text))
 }
 
-/// The texts of the sent updates that can have written a line of this page:
+/// The texts of the sent updates that can have written a line of this page,
+/// each with its part of the update:
 /// from the last week before it up to today. An unreadable one is left out,
 /// so its lines count as the person's.
-fn written(ctx: &Ctx, monday: NaiveDate, today: NaiveDate) -> Vec<String> {
+fn written(ctx: &Ctx, monday: NaiveDate, today: NaiveDate) -> Vec<(Part, String)> {
     let first = monday.checked_sub_days(Days::new(LOOK_BACK));
     first
         .into_iter()
@@ -149,7 +150,7 @@ fn written(ctx: &Ctx, monday: NaiveDate, today: NaiveDate) -> Vec<String> {
         .flat_map(|sent| {
             bullets(&sent)
                 .into_iter()
-                .map(|(_, _, item)| item.to_owned())
+                .map(|(part, _, item)| (part, item.to_owned()))
                 .collect::<Vec<_>>()
         })
         .collect()
@@ -402,10 +403,17 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
         directions::prepare(&mut page, own);
     }
     let wrote = written(ctx, monday, today);
+    // A line is compared only with the part that writes lines of its kind.
+    // No line comes from a blocker.
+    let of = |wanted: Part| -> Vec<String> {
+        let texts = wrote.iter().filter(|(part, _)| *part == wanted);
+        texts.map(|(_, text)| text.clone()).collect()
+    };
+    let (did, planned_before) = (of(Part::Now), of(Part::Planned));
     let done: Vec<bool> = sent
         .iter()
         .flat_map(|(_, text)| items(text))
-        .filter_map(|(_, text)| put(&mut page, &proofs, own.as_deref(), &wrote, text))
+        .filter_map(|(_, text)| put(&mut page, &proofs, own.as_deref(), &did, text))
         .collect();
     if let Some(own) = &own {
         if let Some((_, text)) = &sent {
@@ -414,7 +422,7 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
                 .filter(|(part, _, _)| *part == Part::Planned)
                 .map(|(_, _, item)| *item)
                 .collect();
-            directions::plan(&mut page, own, &planned, &wrote);
+            directions::plan(&mut page, own, &planned, &planned_before);
         }
         if met {
             directions::notes(&mut page);

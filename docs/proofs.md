@@ -154,7 +154,8 @@ Run `careerbrew work proofs list --week-page` once a day, before you send the da
 - The status is the label of the judged proof of the link. Without a proof, "In draft" or "almost done" means in progress.
 - An item with the same link is changed, never repeated. Only lines with a status that this step writes change. Your own lines, `- [ ]` and `- [x]` included, stay.
 - Words you add after an item stay when a newer update changes its words. If you change the generated words themselves, your words stay and only the status and place can change.
-- Only lines under headings that this step writes change. A copy of a line under your own heading stays as it is.
+- Only lines under headings that this step writes change. A copy of a line under your own heading stays as it is, and its status does not judge the draft.
+- The words this step wrote are compared by kind: a done line with the done lines of the sent updates, a planned line with their planned lines. Blockers never count.
 - The page, the draft and the index are saved under the lock of `careerbrew data edit`, so a save from the editor is not lost.
 - When today's unsent draft says "shipped" (or a similar word) for an item that is not done, the line is rewritten to "In draft: … worked on …". Check the named lines before you send.
 - A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
