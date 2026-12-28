@@ -119,7 +119,8 @@ actions_json() {
     local capture="$ROOT/xtask/tests/fixtures/capture"
     revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
     [ -n "$revision" ] || fail "no frozen actions revision"
-    cat "$capture/actions-reference-$revision.json"
+    # #57 keeps the recorded catalog bytes inside the CLI object.
+    printf '{"actions": %s}\n' "$(cat "$capture/actions-reference-$revision.json")"
     return
   fi
   if [ -x "$selected" ]; then

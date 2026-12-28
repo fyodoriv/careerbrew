@@ -1147,6 +1147,28 @@ pub fn normalize(row: &str) -> String {
     out
 }
 
+/// Intentional difference #57. Keep Python's row bytes in pipe and terminal
+/// recordings. Only the CLI wraps list answers in an object.
+pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
+    let Some(rows) = answer.as_str().filter(|s| s.starts_with('[')) else {
+        return;
+    };
+    if !args.contains(&"--json") {
+        return;
+    }
+    let key = match args {
+        ["actions", ..] => "actions",
+        ["cards", "next" | "explain-queue", ..] => "cards",
+        ["learn", "replay", "list", ..] => "replays",
+        ["report", "list", ..] => "reports",
+        ["signals", ..] => "signals",
+        ["work", "project", "list", ..] => "projects",
+        ["work", "team", "list", ..] => "members",
+        _ => return,
+    };
+    *answer = format!("{{\"{key}\": {}}}\n", rows.trim_end()).into();
+}
+
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
     restore(home);
     observe_current(home, args, side)

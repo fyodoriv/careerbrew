@@ -2124,10 +2124,10 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 - **As** a careerbrew user, **I want** each action routed to Python or to the native `careerbrew-native` binary one line at a time, with a rollback that needs no code change, **so that** a faster native path can ship without changing what any command prints.
 - **Acceptance criteria**:
   - Given the committed `config/native-routes.txt` (`actions native` since rust-03 activated; every other action `python`), when I run `careerbrew actions --json`, then `careerbrew-native` answers.
-  - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` answers with the same bytes as Python.
-  - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then Python answers with the same bytes; a missing binary logs `cli.native_fallback`.
+  - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` returns the recorded row bytes under `.actions` (#57).
+  - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then the story wraps the recorded rows under `.actions`. A missing binary logs `cli.native_fallback`.
   - Given the native binary refuses the argv (exit 64), when the command runs, then Python runs it and `cli.native_unsupported` is logged.
-- **Metric**: byte differences in `actions --json` between the python, native and rollback routes. **Target**: 0 in the US-111 runs.
+- **Metric**: byte differences in `actions --json` between the wrapped reference, native and rollback routes. **Target**: 0 in the US-111 runs.
 - **Skill**: `skills/careerbrew-best-practices`
 - **Web views**: none
 

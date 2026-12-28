@@ -685,7 +685,22 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         (step.run)(name, &parsed, &ctx)
     });
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
-    Some(outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))))
+    let mut out = outcome.unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler")));
+    // Name CLI lists after redaction. Keep the row bytes and HTTP views intact.
+    // cards next --answer already returns an object.
+    let key = match name {
+        "cards.explain-queue" | "cards.next" => "cards",
+        "learn.replay.list" => "replays",
+        "report.list" => "reports",
+        "signals" => "signals",
+        "work.project.list" => "projects",
+        "work.team.list" => "members",
+        _ => return Some(out),
+    };
+    if parsed.flag("json") && out.stdout.starts_with('[') {
+        out.stdout = format!("{{\"{key}\": {}}}\n", out.stdout.trim_end());
+    }
+    Some(out)
 }
 
 /// Stops a debug build when a handler left a typed argument unread (#1846).

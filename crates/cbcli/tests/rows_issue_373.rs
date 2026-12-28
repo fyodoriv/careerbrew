@@ -306,7 +306,7 @@ fn an_agent_reading_signals_sees_no_label_or_date() {
         assert!(!output.contains(hidden), "{hidden}: {output}");
     }
     let rows: Value = serde_json::from_str(&output).unwrap();
-    assert!(!rows.as_array().unwrap().is_empty(), "{output}");
+    assert!(!rows["signals"].as_array().unwrap().is_empty(), "{output}");
 }
 
 const PM_SECRET: &str = "synthetic-pm-only-canary";

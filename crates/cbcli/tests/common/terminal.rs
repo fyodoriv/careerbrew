@@ -38,6 +38,7 @@ pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
     direct.stdout = common::without_source_counts(&direct.stdout);
     assert_ne!(direct.code, Some(64), "{label}: terminal regression");
     let mut expected = saved["python"].clone();
+    common::named_json_list(args, &mut expected["stdout"]);
     if args == ["work", "focus"] {
         // Intentional difference #1562. These synthetic tasks have unique
         // sizes. Fill only Python's blank promotion names for those tasks.

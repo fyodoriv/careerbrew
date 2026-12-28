@@ -1819,7 +1819,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     };
     let queue = || -> Value {
         let (_, out) = native(&home, STANDUP, &["cards", "explain-queue", "--json"]);
-        serde_json::from_str(&out).unwrap()
+        serde_json::from_str::<Value>(&out).unwrap()["cards"].take()
     };
     let http = |method: &str, target: &str, body: String| -> (u16, Value) {
         let request = Request {

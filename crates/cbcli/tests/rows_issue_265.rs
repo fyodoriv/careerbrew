@@ -982,7 +982,7 @@ fn a_day_check_shows_a_held_clock_end() {
 fn a_day_end_asks_to_confirm_since_it_stops_loops() {
     let home = Home::new(SETTINGS);
     let list: Value = serde_json::from_str(&home.ok("09:00", &["actions", "--json"])).unwrap();
-    let end = list
+    let end = list["actions"]
         .as_array()
         .unwrap()
         .iter()

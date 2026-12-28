@@ -1,5 +1,14 @@
 # Rust migration plan
 
+Intentional difference from Python (#57). Rust wraps these `--json` lists in objects.
+`actions` uses `actions`. Both `cards next` and `cards explain-queue` use `cards`.
+`learn replay list` uses `replays`, `report list` uses `reports`, and `signals` uses `signals`.
+`work project list` uses `projects` and `work team list` uses `members`.
+The row bytes stay the same, including redactions. Empty results contain an empty array.
+Existing objects such as `cards next --answer` and the HTTP API keep their shapes.
+`crates/cbcli/tests/common/mod.rs` maps the recorded pipe and terminal answers at replay time.
+The Python recordings stay unchanged. The registry test excludes the text input `work feed analyze --json`.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
