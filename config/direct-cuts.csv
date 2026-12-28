@@ -23,7 +23,7 @@ crates/cbcli/src/steps/rust19intake.rs,1,trims the trailing slashes of a link
 crates/cbcli/src/steps/rust19ops.rs,1,cuts a date from a time stamp
 crates/cbcli/src/steps/rust19proofs.rs,1,cuts a month from a date
 crates/cbcli/src/steps/rust20.rs,1,only the card identifier stays raw
-crates/cbcli/src/steps/rust20_import.rs,2,file name ids made from page titles
+crates/cbcli/src/steps/rust20_import.rs,3,file name ids made from page titles and short page ids
 crates/cbcli/src/steps/rust24.rs,7,dates and time stamps only
 crates/cbcli/src/steps/rust24_crucial.rs,1,caps the saved update line in the sealed record
 crates/cbcli/src/steps/rust25.rs,2,cuts dates from time stamps
@@ -59,7 +59,6 @@ crates/live/src/lib.rs,1,popup subtitle and message hidden before shortening; di
 crates/live/src/notify.rs,3,popup texts are hidden before shortening
 crates/live/src/review.rs,0,review history stops at 100 full pages with an incomplete result error
 crates/live/src/synthetic.rs,1,cuts a list or number, not text
-crates/policy/src/approvals.rs,1,fixed length id
 crates/policy/src/outputs.rs,4,this is the shared cut itself
 crates/projects/src/growth.rs,2,dates for parsing and comparison; idea reasons now use terms
 crates/projects/src/lib.rs,1,date parsing timestamps links and labels stay raw; promise titles use terms
