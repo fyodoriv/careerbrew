@@ -28,9 +28,9 @@ mod step_rust24_live;
 mod step_rust31;
 #[path = "../step_rust32.rs"]
 mod step_rust32;
+#[path = "../step_rust33.rs"]
+mod step_rust33;
 #[path = "../step_task_links.rs"]
 mod step_task_links;
 #[path = "../story_outcomes.rs"]
 mod story_outcomes;
-#[path = "../step_rust33.rs"]
-mod step_rust33;
