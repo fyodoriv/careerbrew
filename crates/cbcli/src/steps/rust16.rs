@@ -1840,6 +1840,63 @@ fn holds_entries(dir: &Path) -> bool {
     dir.exists() && !std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
 }
 
+/// Only measured days get counters. Old logs have no manual-ask baseline.
+fn ask_counts(
+    root: &Path,
+    since: &str,
+    until: &str,
+    incomplete: &mut bool,
+) -> std::collections::BTreeMap<String, (u64, u64)> {
+    use std::io::{BufRead, BufReader};
+    let mut totals = std::collections::BTreeMap::new();
+    let path = careerbrew_vault::events::log_path(root);
+    if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        return totals;
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        *incomplete = true;
+        return totals;
+    };
+    let zone = careerbrew_tutor::local_zone(root);
+    // Split bytes first so one invalid UTF-8 record cannot hide later counts.
+    for bytes in BufReader::new(file).split(b'\n') {
+        let Ok(bytes) = bytes else {
+            *incomplete = true;
+            break;
+        };
+        let Ok(line) = std::str::from_utf8(&bytes) else {
+            *incomplete = true;
+            continue;
+        };
+        if !line.contains("operator_pointed_asks") {
+            continue;
+        }
+        let Ok(row) = serde_json::from_str::<Value>(line) else {
+            *incomplete = true;
+            continue;
+        };
+        if row["event"] != "work.live.listen" {
+            continue;
+        }
+        let (Some(at), Some(count), Some(tracked)) = (
+            row["ts"]
+                .as_str()
+                .and_then(careerbrew_vault::clock::aware_at),
+            row["operator_pointed_asks"].as_u64(),
+            row["already_tracked_asks"].as_u64(),
+        ) else {
+            continue;
+        };
+        let day = at.with_timezone(&zone).date_naive().to_string();
+        if since <= day.as_str() && day.as_str() <= until && tracked <= count {
+            let entry = totals.entry(day).or_insert((0u64, 0u64));
+            entry.0 = entry.0.saturating_add(count);
+            entry.1 = entry.1.saturating_add(tracked);
+        }
+    }
+    totals
+}
+
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Where business data shows, each step keeps its own name.
     let show = ctx.business_visibility()?;
@@ -1932,6 +1989,13 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if since.as_str() <= day.as_str() && day.as_str() <= until.as_str() {
                 days.push((day, entries));
             }
+        }
+    }
+    let mut incomplete = false;
+    let asks = ask_counts(root, &since, &until, &mut incomplete);
+    for (day, (total, _)) in &asks {
+        if *total > 0 && !days.iter().any(|(stored, _)| *stored == day.as_str()) {
+            days.push((day, &[]));
         }
     }
     days.sort_by(|a, b| b.0.cmp(a.0));
@@ -2046,9 +2110,18 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             stdout.push_str("{\"day\": ");
             crate::render::py_string(day, &mut stdout);
             stdout.push_str(&format!(
-                ", \"steps\": {count}, \"done\": {}, \"blocked\": {}, \"failed\": {}, \"seconds\": {took}}}",
+                ", \"steps\": {count}, \"done\": {}, \"blocked\": {}, \"failed\": {}, \"seconds\": {took}",
                 ends[0], ends[1], ends[2]
             ));
+            if let Some((total, tracked)) = asks.get(*day) {
+                if *count == 0 && *total > 0 {
+                    stdout.push_str(", \"asks_only\": true");
+                }
+                stdout.push_str(&format!(
+                    ", \"operator_pointed_asks\": {total}, \"already_tracked_asks\": {tracked}"
+                ));
+            }
+            stdout.push('}');
         }
         stdout.push_str("], \"steps\": [");
         for (i, (label, p, median)) in steps.iter().enumerate() {
@@ -2073,13 +2146,22 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ));
         }
         for (day, count, ends, took) in &day_rows {
-            stdout.push_str(&format!(
-                "  {day}  {count} step(s): {} done, {} blocked, {} failed, {} of steps\n",
-                ends[0],
-                ends[1],
-                ends[2],
-                shown(*took)
-            ));
+            if *count == 0 && asks.get(*day).is_some_and(|(total, _)| *total > 0) {
+                stdout.push_str(&format!("  {day}  asks only\n"));
+            } else {
+                stdout.push_str(&format!(
+                    "  {day}  {count} step(s): {} done, {} blocked, {} failed, {} of steps\n",
+                    ends[0],
+                    ends[1],
+                    ends[2],
+                    shown(*took)
+                ));
+            }
+            if let Some((total, tracked)) = asks.get(*day) {
+                stdout.push_str(&format!(
+                    "    {total} operator-pointed asks, {tracked} already tracked\n"
+                ));
+            }
         }
         let most = steps
             .iter()
@@ -2089,7 +2171,10 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             });
         stdout.push_str(&format!(
             "work day history {since} to {until}: {} day(s), {} step(s){most}\n",
-            day_rows.len(),
+            day_rows
+                .iter()
+                .filter(|(_, count, _, _)| *count > 0)
+                .count(),
             steps.len()
         ));
     }
@@ -2106,7 +2191,12 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .open(&path)
             .ok()?;
     }
-    Some(out(stdout, 0))
+    let mut result = out(stdout, 0);
+    if incomplete {
+        result.stderr =
+            "warning: incomplete ask counts because part of the event log was unreadable\n".into();
+    }
+    Some(result)
 }
 
 // ---------- work promise done, dropped and step (wave 4) ----------
@@ -4544,6 +4634,9 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             "plan for {day}: {meetings} meeting(s), {} free min, {} focus min, estimates x{}\n",
             data["free_minutes"], data["focus_minutes"], data["calibration"]
         );
+        if careerbrew_day::page::out_all_day(&data) {
+            line.push_str(&format!("  {}\n", careerbrew_day::planner::AWAY));
+        }
         for item in data["schedule"].as_array()? {
             let start = item["start"].as_str()?.get(11..16)?;
             let end = item["end"].as_str()?.get(11..16)?;

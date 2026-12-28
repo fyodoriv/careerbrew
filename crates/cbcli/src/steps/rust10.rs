@@ -2829,11 +2829,23 @@ pub(super) mod hunt {
         let partial = !errors.is_empty() || !cuts.is_empty();
         let groups = mail::classify(&messages);
         let count = |key: &str| groups[key].as_array().map(Vec::len).unwrap_or_default();
-        let mut out = format!(
-            "mail: {} message(s) from {} account(s) in {days} day(s){}: linkedin_alert={}, linkedin_application={}, interview={}, other={}\n",
-            messages.len(), accounts.len(), if partial { " (partial scan)" } else { "" },
+        // Each account adds at most one error: the rest were read.
+        let (read, all) = (accounts.len() - errors.len(), accounts.len());
+        let mut out = String::new();
+        if all > 0 && read == 0 {
+            // Exit 0 stays: scripts run this under `set -e` (#809).
+            out.push_str("mail scan FAILED: no account was read, so this is not an empty inbox\n");
+        }
+        let of = if all > 0 {
+            format!("{read} of {all}")
+        } else {
+            "0".to_owned()
+        };
+        out.push_str(&format!(
+            "mail: {} message(s) from {of} account(s) in {days} day(s){}: linkedin_alert={}, linkedin_application={}, interview={}, other={}\n",
+            messages.len(), if partial { " (partial scan)" } else { "" },
             count("linkedin_alert"), count("linkedin_application"), count("interview"), count("other"),
-        );
+        ));
         for cut in cuts {
             out.push_str(&cut);
         }

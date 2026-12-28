@@ -21,7 +21,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, require_refusal};
+use oracle::{assert_same, compare, compare_live, replay_case, require_refusal};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use terminal::assert_same_tty;
@@ -70,6 +70,17 @@ fn checkout_home(setup: &Setup) -> Home {
 
 fn same(home: &Home, args: &[&str], label: &str) {
     assert_same(home, args, true, label);
+}
+
+/// Intentional difference from the recorded Python (#125): `set` also names
+/// the quiet date it saved.
+fn same_but_quiet_date(home: &Home, args: &[&str], label: &str) {
+    let case = replay_case(home, args, label);
+    let mut seen = observe(home, args, &Side::Native);
+    let tail = format!(", quiet until {}", args.last().unwrap());
+    assert!(seen.stdout.contains(&tail), "{label}: {}", seen.stdout);
+    seen.stdout = seen.stdout.replace(&tail, "");
+    compare(&case, &seen, true, label);
 }
 
 fn refused(home: &Home, args: &[&str], label: &str) {
@@ -6004,13 +6015,9 @@ fn a_quiet_project_can_extend_or_resume_without_changing_its_generation() {
         "quiet-edit",
         "projects:\n  alpha:\n    sources: []\n    quiet_until: '2026-12-01'\n    quiet_generation: ffffffffffffffffffffffffffffffff\n",
     );
-    for date in ["2026-12-04", "none"] {
-        same(
-            &home,
-            &["work", "project", "set", "alpha", "--quiet-until", date],
-            date,
-        );
-    }
+    let args = |date| ["work", "project", "set", "alpha", "--quiet-until", date];
+    same_but_quiet_date(&home, &args("2026-12-04"), "2026-12-04");
+    same(&home, &args("none"), "none");
 }
 
 #[test]
@@ -6151,7 +6158,8 @@ fn a_new_quiet_project_matches_python_except_for_the_generated_id() {
         assert!(id.bytes().all(|byte| byte.is_ascii_hexdigit()));
         (
             seen.code,
-            seen.stdout,
+            // Intentional difference (#125): the native answer names the date.
+            seen.stdout.replace(", quiet until 2026-12-04", ""),
             seen.files
                 .into_iter()
                 .filter(|file| !file.starts_with("work/projects.yaml "))
@@ -6822,7 +6830,7 @@ fn a_compact_or_week_quiet_date_is_read_as_python_reads_it() {
                  quiet_generation: ffffffffffffffffffffffffffffffff\n"
             ),
         );
-        same(
+        same_but_quiet_date(
             &home,
             &[
                 "work",

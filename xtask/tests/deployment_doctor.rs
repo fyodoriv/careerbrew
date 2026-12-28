@@ -37,7 +37,19 @@ fn compare(home: &Path, mode: &str, ok: bool) {
     if mode == "command" {
         cmd.args(["manifest", "commands/example.md"]);
     }
-    assert_eq!(run(&mut cmd), reference);
+    let actual = run(&mut cmd);
+    let recorded = String::from_utf8(reference.stdout.clone()).unwrap();
+    // Intentional Python difference (#23): a known login prompt is advice.
+    if mode == "runtime" && recorded.contains("local auth: needs login") {
+        assert!(actual.status.success());
+        assert_eq!(
+            actual.stdout,
+            recorded.replace("FAIL  ", "warn  ").as_bytes()
+        );
+        assert_eq!(actual.stderr, reference.stderr);
+    } else {
+        assert_eq!(actual, reference);
+    }
 }
 
 #[test]
