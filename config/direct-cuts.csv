@@ -37,7 +37,7 @@ crates/cbcli/src/steps/rust28c_plugin.rs,1,text is hidden before this cut
 crates/cbcli/src/steps/rust28c_ready.rs,1,text is hidden before this cut
 crates/cbcli/src/steps/rust28e2.rs,3,date time stamp and a text hidden before
 crates/cbcli/src/steps/rust28f.rs,1,cuts a list or number, not text
-crates/cbcli/src/steps/rust29b_connectors.rs,2,timestamp and normalized inputs for identifiers and tag matching
+crates/cbcli/src/steps/rust29b_connectors.rs,2,timestamp and normalized inputs for identifiers and tag matching. Review pages stop at 100 with a warning if unmatched
 crates/cbcli/src/steps/rust29f_refresh.rs,1,popup text is hidden before this cut
 crates/cbcli/src/steps/rust29o_day_run.rs,2,cuts a commit hash and a list of promises
 crates/cbcli/src/steps/unowned.rs,2,text is hidden before this cut
@@ -57,6 +57,7 @@ crates/feed/src/sources.rs,2,time stamp and a reason hidden before
 crates/learn/src/explain.rs,1,cuts a list or number, not text
 crates/live/src/lib.rs,1,popup subtitle and message hidden before shortening; diagnostics and saved summaries now use terms
 crates/live/src/notify.rs,3,popup texts are hidden before shortening
+crates/live/src/review.rs,0,review history stops at 100 full pages with an incomplete result error
 crates/live/src/synthetic.rs,1,cuts a list or number, not text
 crates/policy/src/approvals.rs,2,fixed length id and a helper of titles
 crates/policy/src/outputs.rs,4,this is the shared cut itself

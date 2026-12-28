@@ -403,7 +403,8 @@ impl Conn {
                 continue;
             }
             let mut hit = false;
-            for page in 1..=SEARCH_LIMIT / 100 {
+            // The search limit applies to pull requests, not their reviews.
+            for page in 1..=careerbrew_live::review::MAX_REVIEW_PAGES {
                 let reviews = match self.review_page(&page_url(&url, page), &auth) {
                     Ok(reviews) => reviews,
                     Err(fail) if page > 1 => {
@@ -429,6 +430,11 @@ impl Conn {
                 }
                 if hit || reviews.len() < 100 {
                     break;
+                }
+                if page == careerbrew_live::review::MAX_REVIEW_PAGES {
+                    self.events.push(Ev::Cut(
+                        "github: the list of reviews is not complete: page limit reached".into(),
+                    ));
                 }
             }
             if hit {
@@ -981,7 +987,14 @@ impl Conn {
                 iso(start),
                 iso(end)
             );
-            let data = self.http_json(&url, &headers)?;
+            let data = match self.http_json(&url, &headers) {
+                Ok(data) => data,
+                Err(fail) if offset > 0 => {
+                    self.incomplete("pagerduty: the list of log entries", fail);
+                    break;
+                }
+                Err(fail) => return Err(fail),
+            };
             let data = obj(&data)?;
             let entries = list_of(data, "log_entries")?;
             for entry in entries {

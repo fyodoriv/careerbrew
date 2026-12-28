@@ -1,5 +1,18 @@
 # Rust migration plan
 
+Intentional differences from Python (#3137). Recorded answers stay unchanged.
+
+- After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
+  Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
+- If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.
+  Feed pulls keep the same actions and print a note. Live reads report partial status in the connector event.
+  A failed first request still reports a source error.
+- The GitHub search limit applies to pull requests. Evidence and chat read review 1,001 on page eleven.
+  After 100 full pages, collection warns if it has no match and the chat reader returns an incomplete-history error.
+- When a verdict returns, chat confirms the wanted reaction on that message instead of retrying its removal.
+  If the add fails, the next cycle retries confirmation while the verdict still wants that reaction.
+  A pending removal identifies a reaction careerbrew added. Manual reactions and earlier messages keep their own handling.
+
 Intentional difference from Python (#3136). Only a visible watch pass can mark the afternoon question as asked and hold wrap-up.
 `day loop pass` and JSON catch-up show the question. Plain catch-up and the loop runner leave it pending.
 The clock still runs on silent passes. Recorded Python answers stay unchanged.
