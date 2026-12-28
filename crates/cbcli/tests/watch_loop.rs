@@ -4,7 +4,7 @@
 #[path = "common/collector.rs"]
 mod collector;
 mod common;
-#[path = "watch_loop/day_plan.rs"]
+#[path = "common/day_plan.rs"]
 mod day_plan;
 
 use careerbrew_day::watch::{in_work_hours, next_wait};
