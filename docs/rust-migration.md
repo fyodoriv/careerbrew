@@ -1141,6 +1141,15 @@ Damaged files and special machine states have their own `refuse` rows in `config
 The census rows measure one call of each command.
 For these four that call is mostly an error path, so a `native` row does not mean that every form is ported.
 
+### Plugin installs keep settings, tasks and the usage data choice (#3063)
+
+Intentional differences from Python:
+
+- A projects tasks file of another shape is refused with its line and left as it is. Python reads it as empty and writes it again.
+- `plugin add` and `plugin refresh` merge the plugin defaults into the settings under the settings lock, so the lock file `.settings.yaml.lock` stays in the data folder.
+- `day start` refreshes local plugins with `plugin refresh`. It hands that step to Python when `plugin refresh` does.
+- A native refresh of one plugin deploys its first command. Before, it handed that case to Python.
+
 ### `plugin new` and `plugin refresh` (#1517)
 
 A scaffold can add a new name beside a terms-only plugin. Keep the
