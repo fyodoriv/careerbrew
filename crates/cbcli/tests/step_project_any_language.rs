@@ -180,6 +180,26 @@ fn absorb_matches_a_long_lower_case_name_and_reports_a_tie() {
 }
 
 #[test]
+fn check_since_reads_a_link_with_a_tab_and_refuses_a_line_break() {
+    let home = empty_home("since-link-controls");
+    ok(&home, &["work", "project", "add", "alpha"]);
+    let since = |link: &str| {
+        let saved = format!(
+            "projects:\n  alpha:\n    sources:\n    - {{kind: url, ref: \"{link}\", checked_at: '2026-11-18T12:00:00+00:00'}}\n"
+        );
+        std::fs::write(home.data.join("work/projects.yaml"), saved).unwrap();
+        run(&home, &["work", "project", "check", "alpha", "--since"])
+    };
+    // The YAML escapes put a real tab and a real line break in the link.
+    let done = since(r"https://example.org/a\tb");
+    assert_eq!(done.status.code(), Some(0), "{done:?}");
+    let done = since(r"https://example.org/a\nb");
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+    let said = String::from_utf8_lossy(&done.stdout);
+    assert!(said.contains("holds a line break"), "{said}");
+}
+
+#[test]
 fn a_name_that_overlaps_an_archived_project_says_why() {
     let home = empty_home("archived-overlap");
     ok(&home, &["work", "project", "add", "alpha-api"]);

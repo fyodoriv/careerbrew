@@ -2038,8 +2038,17 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
             return None;
         };
         // A link or a path may hold letters outside ASCII. A saved link may
-        // hold a tab too.
-        if !printable(kind) || (!reference.contains("://") && !typed_line(reference)) {
+        // hold a tab too, and no other control character.
+        let checked = if reference.contains("://") {
+            let checked = reference.replace('\t', "");
+            if !one_line(&checked) {
+                return project_error(ctx, &format!("a saved link of {name} holds a line break or another control character (fix: careerbrew data edit work/projects.yaml)"));
+            }
+            checked
+        } else {
+            reference.clone()
+        };
+        if !printable(kind) || !typed_line(&checked) {
             return None;
         }
         let host = if reference.contains("://") {
