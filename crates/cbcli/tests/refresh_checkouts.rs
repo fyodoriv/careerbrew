@@ -325,6 +325,86 @@ fn a_plugin_without_a_digest_hands_over_before_any_switch() {
     }
 }
 
+/// Three missing programs: one install works, one fails, one is too slow.
+/// Each command writes its name to `ran.log` first.
+fn install_settings(root: &Path) -> String {
+    let (log, bin) = (root.join("ran.log"), root.join("bin"));
+    let (log, bin) = (log.display(), bin.display());
+    format!(
+        r#"work_gate_seconds: 1
+day_recommended_items:
+  - "tool-fails=echo tool-fails >> '{log}'; echo CANARY broke >&2; exit 3"
+  - "tool-slow=echo tool-slow >> '{log}'; sleep 30"
+  - "tool-works=echo tool-works >> '{log}'; cp /usr/bin/true '{bin}/tool-works'"
+"#
+    )
+}
+
+fn ran(root: &Path) -> String {
+    fs::read_to_string(root.join("ran.log")).unwrap_or_default()
+}
+
+#[test]
+fn recommended_items_are_only_named_while_the_install_setting_is_off() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let checkout = pair(&root);
+    fixture(&root, &install_settings(&root));
+    let report = report(&day_start(&root, &checkout, &["--force"]));
+    assert_eq!(ran(&root), "");
+    assert_eq!(report["recommended_missing"].as_array().unwrap().len(), 3);
+    assert!(report["recommended_installs"].is_null(), "{report}");
+}
+
+#[test]
+fn a_failed_or_slow_install_does_not_stop_the_start_and_runs_once_a_day() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let checkout = pair(&root);
+    let settings = format!("day_install_recommended: true\n{}", install_settings(&root));
+    fixture(&root, &settings);
+
+    let out = day_start(&root, &checkout, &["--force"]);
+    let first = report(&out);
+    assert_eq!(first["ok"], true, "{first}");
+    assert_eq!(ran(&root), "tool-fails\ntool-slow\ntool-works\n");
+    let results: Vec<&str> = first["recommended_installs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["result"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        results,
+        [
+            "failed (exit 3: CANARY broke)",
+            "failed (stopped at the time limit of 1 s)",
+            "installed",
+        ]
+    );
+    assert_eq!(first["recommended_missing"].as_array().unwrap().len(), 2);
+    // The command shows before its result.
+    let said = String::from_utf8_lossy(&out.stderr);
+    let command = said.find("installing tool-fails: echo tool-fails").unwrap();
+    let result = said.find("tool-fails: failed (exit 3").unwrap();
+    assert!(command < result, "{said}");
+
+    let again = report(&day_start(&root, &checkout, &["--force"]));
+    assert_eq!(ran(&root), "tool-fails\ntool-slow\ntool-works\n");
+    assert!(again["recommended_installs"].is_null(), "{again}");
+    assert_eq!(again["recommended_missing"].as_array().unwrap().len(), 2);
+
+    // A record of another day does not hold the installs back.
+    let record = root.join("records/work/install-tried.json");
+    let text = fs::read_to_string(&record).unwrap();
+    fs::write(&record, text.replace("2026-11-20", "2026-11-19")).unwrap();
+    report(&day_start(&root, &checkout, &["--force"]));
+    assert_eq!(
+        ran(&root),
+        "tool-fails\ntool-slow\ntool-works\ntool-fails\ntool-slow\n"
+    );
+}
+
 #[test]
 fn the_work_day_skill_keeps_lessons_off_a_pull_only_checkout() {
     let skill = include_str!("../../../skills/careerbrew-work-day/SKILL.md");

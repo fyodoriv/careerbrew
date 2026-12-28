@@ -173,7 +173,8 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_slow_percent", D::Int(200), P::Int(110, 1000), "a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)"),
     ("work_checkouts", D::Strs(&["careerbrew"]), P::Delegated, "checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated"),
     ("day_branch_return", D::Bool(false), P::Bool, "`careerbrew day start` brings a clean and fully pushed branch of its checkouts back to the default branch; a branch with unsaved or unpushed work stays and is named"),
-    ("day_recommended_items", D::Strs(&[]), P::List, "programs you want on this computer, comma-separated `program=install command`; `careerbrew day start` names each missing one with its command and installs nothing"),
+    ("day_recommended_items", D::Strs(&[]), P::List, "programs you want on this computer, comma-separated `program=install command`; `careerbrew day start` names each missing one with its command, and installs nothing while `day_install_recommended` is off"),
+    ("day_install_recommended", D::Bool(false), P::Bool, "`careerbrew day start` runs the install command of each missing `day_recommended_items` program, one after the other, each within `work_gate_seconds` (unset: 120) and at most once a day"),
     ("work_signin_probe", D::Str(""), P::Delegated, "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)"),
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
     ("operator_sends_drafts", D::Bool(false), P::Bool, "refuse send-only questions and show saved replies in Drafts waiting for you"),
@@ -1332,6 +1333,7 @@ const HIDDEN: &[&str] = &[
     "coach_source_file",
     "daily_lesson",
     "day_branch_return",
+    "day_install_recommended",
     "day_recommended_items",
     "live_review_queue",
     "one_to_one_predict",
@@ -1442,7 +1444,7 @@ fn outside(key: &str, parser: &P, stored: Option<&Value>) -> String {
 const NATIVE: &[(&str, P, &str)] = &[
     ("work_gate_root", P::Text, "`day start --gate` fast-forwards the clean git checkouts in this folder and reports the others (empty: none)"),
     ("work_gate_sync", P::Text, "the command `day start --gate` runs after the checkouts (empty: none)"),
-    ("work_gate_seconds", P::Int(1, 3600), "seconds each part of `day start --gate` may take (unset: 120)"),
+    ("work_gate_seconds", P::Int(1, 3600), "seconds each part of `day start --gate`, and each install of `day_install_recommended`, may take (unset: 120)"),
     ("sessions_merge_own_approved", P::Bool, "a project session merges its own pull request when it is approved, green, without open review threads and without conflicts (default: false)"),
 ];
 

@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
 /// The time limit of one part when `work_gate_seconds` is not set.
-const SECONDS: u64 = 120;
+pub(crate) const SECONDS: u64 = 120;
 
 /// The seconds left of a part, or None when the limit passed.
 fn left(deadline: Instant) -> Option<u64> {
@@ -111,7 +111,7 @@ fn checkouts(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
 
 /// The sync command of the setting. None when it succeeded. It runs in its
 /// own process group, so the time limit also stops what it started.
-fn sync(command: &str, seconds: u64) -> Option<String> {
+pub(crate) fn sync(command: &str, seconds: u64) -> Option<String> {
     let could_not = || Some("could not run".to_owned());
     let mut shell = Command::new("/bin/sh");
     shell
