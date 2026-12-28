@@ -95,7 +95,8 @@ fn detail_requires_the_same_owner_thread_and_hides_terms_before_cutting() {
     let mut reply = json!({"actor":"me","kind":"reply","id":"slack:t:b","source":"slack",
         "at":"2026-11-04T09:00:00Z","thread":"t"});
     let rows = [first];
-    let prior = |row| promises::clarification(&rows, row, "step A + B", |_| true);
+    let prior =
+        |row: &serde_json::Value| promises::clarification(&rows, row, "step A + B", |_| true);
     assert_eq!(prior(&reply), Some(promises::name_for("slack:t:a")));
     reply["thread"] = json!("unrelated");
     assert_eq!(prior(&reply), None);
