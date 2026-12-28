@@ -10,7 +10,7 @@
 //! runs too long. Each refusal happens before the first git write.
 use crate::args::Parsed;
 use crate::steps::rust14::{get, read_yaml};
-use crate::steps::{say_text, Ctx};
+use crate::steps::{say_union, Ctx};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::io::Read;
@@ -549,7 +549,7 @@ fn refresh_local_plugins(ctx: &Ctx, terms: &[String]) -> (bool, String) {
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let force = args.flag("force");
-    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+    let mut terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
         Ok(terms) => terms,
         Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
     };
@@ -729,7 +729,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let stdout = if json {
                 format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}}}\n")
             } else {
-                say_text(&format!("refresh: skipped, passed {age} min ago"), &terms)
+                say_union(&format!("refresh: skipped, passed {age} min ago"), &terms)
             };
             return Some(Outcome {
                 stdout,
@@ -872,6 +872,13 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         &terms,
                     );
                 }
+                if name == "plugins" {
+                    // Later repairs can mention both old and newly installed terms.
+                    match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                        Ok(current) => terms.extend(current),
+                        Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
+                    }
+                }
                 repairs.push((name.to_owned(), good, detail));
                 // The day runs without a new program or new pages.
                 if !good && !optional(name) {
@@ -915,11 +922,6 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
-    let mut terms = terms;
-    match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
-        Ok(current) => terms.extend(current),
-        Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
-    }
     let redact = |text: &str| super::day::rest::redact_paths(text, &labels);
     for file in &mut changed {
         *file = redact(file);
@@ -979,12 +981,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         stdout = out;
     } else {
         let yes = if updated { "yes" } else { "no" };
-        stdout.push_str(&say_text(&format!("updated: {yes}"), &terms));
+        stdout.push_str(&say_union(&format!("updated: {yes}"), &terms));
         for name in &changed {
-            stdout.push_str(&say_text(&format!("  changed: {name}"), &terms));
+            stdout.push_str(&say_union(&format!("  changed: {name}"), &terms));
         }
         for (r, _) in &refresh {
-            stdout.push_str(&say_text(&format!("  {}: {}", r.path, r.status), &terms));
+            stdout.push_str(&say_union(&format!("  {}: {}", r.path, r.status), &terms));
         }
         for (name, good, detail) in &repairs {
             let note = if *good {
@@ -996,12 +998,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 "failed; repair this before starting /work"
             };
-            stdout.push_str(&say_text(&format!("  {name}: {note}"), &terms));
+            stdout.push_str(&say_union(&format!("  {name}: {note}"), &terms));
             for line in detail.lines() {
-                stdout.push_str(&say_text(&format!("    {line}"), &terms));
+                stdout.push_str(&say_union(&format!("    {line}"), &terms));
             }
         }
-        stdout.push_str(&say_text("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
+        stdout.push_str(&say_union("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
     }
     Some(Outcome {
         stdout,

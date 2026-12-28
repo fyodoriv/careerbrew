@@ -261,22 +261,7 @@ impl ResponseCache {
         target: &str,
         read_version: impl FnOnce(&Path) -> String,
     ) -> Option<CachedResult> {
-        // A cached search must also stop when the terms become unreadable.
-        let search_terms = if matches!(view, View::Search) {
-            match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
-                Ok(terms) => terms,
-                Err(reason) => return Some(Err((500, reason))),
-            }
-        } else {
-            Vec::new()
-        };
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
-        if ttl.is_zero() {
-            return Some(
-                crate::server::once(|| view.build(self, ctx, dist, target, &search_terms))?
-                    .map(|body| (body, false)),
-            );
-        }
         let lock = match view {
             View::Asks => &self.asks_rebuild,
             View::Projects => &self.projects_rebuild,
@@ -292,9 +277,25 @@ impl ResponseCache {
             View::Jobs => &self.jobs_rebuild,
             View::Actions => &self.actions_rebuild,
         };
-        let _rebuild = lock.lock().expect("response cache rebuild");
-        let version = read_version(&ctx.root);
-        self.response(ctx, view, (dist, target), version, ttl, &search_terms)
+        // Never associate terms read before a wait with a newer version.
+        let rebuild = (!ttl.is_zero()).then(|| lock.lock().expect("response cache rebuild"));
+        let version = rebuild.as_ref().map(|_| read_version(&ctx.root));
+        // Even a hit must stop when the terms become unreadable.
+        let search_terms = if matches!(view, View::Search) {
+            match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                Ok(terms) => terms,
+                Err(reason) => return Some(Err((500, reason))),
+            }
+        } else {
+            Vec::new()
+        };
+        match version {
+            Some(version) => self.response(ctx, view, (dist, target), version, ttl, &search_terms),
+            None => Some(
+                crate::server::once(|| view.build(self, ctx, dist, target, &search_terms))?
+                    .map(|body| (body, false)),
+            ),
+        }
     }
 
     pub(crate) fn warm_if_changed(&self, ctx: &Context, last: &mut Option<String>) {

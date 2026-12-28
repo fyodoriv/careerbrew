@@ -115,8 +115,8 @@ fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
         let mut chunk = [0u8; 4096];
         while let Ok(size @ 1..) = stdout.read(&mut chunk) {
             kept.extend_from_slice(&chunk[..size]);
-            if kept.len() > KEPT_BYTES {
-                kept.drain(..kept.len() - KEPT_BYTES);
+            if kept.len() > KEPT_BYTES + 1 {
+                kept.drain(..kept.len() - (KEPT_BYTES + 1));
             }
         }
         let _ = send.send(kept);
@@ -133,7 +133,8 @@ fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => {
-                return Reply::Text(String::from_utf8_lossy(&output).into_owned())
+                let tail = careerbrew_setup::preflight::complete_tail(&output, KEPT_BYTES);
+                return Reply::Text(String::from_utf8_lossy(tail).into_owned());
             }
             Ok(Some(_)) | Err(_) => return Reply::Failed,
             Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),

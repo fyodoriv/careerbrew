@@ -222,7 +222,10 @@ For example, the day log matches tickets against the raw title prefix and displa
 
 `config/direct-cuts.csv` explains each remaining direct cut.
 The board and update command check the terms before collecting output (#2935).
-Job search checks them before serving a cached view.
+Both drop a partial line at the start of a bounded byte buffer.
+After plugin refresh, later repairs use the old and new terms together.
+The update and Indie commands hide overlapping matches together in terminal output.
+Job search locks the cache rebuild, reads the version, then checks the terms even on a cache hit.
 The Indie dashboard checks them before reading local goals.
 Both views return a visible error with a repair step if the check fails.
 The judge loads the terms once per batch and protects evidence after parsing the verdict (#2936).

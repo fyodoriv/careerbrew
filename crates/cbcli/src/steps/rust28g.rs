@@ -347,14 +347,14 @@ fn dashboard(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let data: serde_json::Value = serde_json::from_str(&careerbrew_web::json::dumps(&body)).ok()?;
     let mut text = String::new();
     for project in data["projects"].as_array()? {
-        text.push_str(&super::say_text(&project_line(project, show), terms));
+        text.push_str(&super::say_union(&project_line(project, show), terms));
     }
     let totals = &data["totals"];
     let last = format!(
         "indie dashboard: {} project(s), {} need you now, {} with green CI, {} open task(s); web: careerbrew open --view indie",
         totals["projects"], totals["needs_you"], totals["ci_green"], totals["open_tasks"]
     );
-    text.push_str(&super::say_text(&last, terms));
+    text.push_str(&super::say_union(&last, terms));
     out(text, String::new(), 0)
 }
 

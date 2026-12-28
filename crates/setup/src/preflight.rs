@@ -518,12 +518,25 @@ fn strip_escapes(text: &str) -> String {
     out
 }
 
+/// Keep complete lines within a byte budget. Callers that buffer only a tail
+/// retain one extra byte to distinguish a line boundary from a split line.
+pub fn complete_tail(output: &[u8], limit: usize) -> &[u8] {
+    let start = output.len().saturating_sub(limit);
+    let tail = &output[start..];
+    if start == 0 || matches!(output[start - 1], b'\n' | b'\r') {
+        return tail;
+    }
+    match tail.iter().position(|&byte| matches!(byte, b'\n' | b'\r')) {
+        Some(end) => &tail[end + 1..],
+        None => &[],
+    }
+}
+
 /// `self_update.failure_detail`: the exit code plus the last 3 non-empty output
 /// lines, scrubbed of escapes and control characters, cut to 200 characters,
 /// with the home folder shown as `~`.
 pub fn failure_detail(code: &str, output: &[u8], terms: &[String]) -> String {
-    let start = output.len().saturating_sub(TAIL_BYTES as usize);
-    let text = String::from_utf8_lossy(&output[start..]);
+    let text = String::from_utf8_lossy(complete_tail(output, TAIL_BYTES as usize));
     let home = std::env::var("HOME").unwrap_or_default();
     let mut lines: Vec<String> = Vec::new();
     for raw in strip_escapes(&text).split(['\r', '\n']) {
@@ -614,7 +627,7 @@ pub fn repair_detail(argv: &[String], cwd: &Path, terms: &[String]) -> (bool, St
                 let size = output.metadata().map_or(0, |m| m.len());
                 let mut tail = Vec::new();
                 if output
-                    .seek(SeekFrom::Start(size.saturating_sub(TAIL_BYTES)))
+                    .seek(SeekFrom::Start(size.saturating_sub(TAIL_BYTES + 1)))
                     .is_ok()
                 {
                     let _ = output.read_to_end(&mut tail);
