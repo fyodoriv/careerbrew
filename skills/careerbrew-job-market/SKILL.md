@@ -10,7 +10,13 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 1. **Read the facts.** `careerbrew jobs market [--role R] [--level L] [--city C] [--json]`. It prints pay, the postings behind each median, hiring demand and work-permit facts. If it says the facts are stale, say so.
    Your own rows are hidden. Never pass `--show` yourself: say how many are hidden and let the user run it.
 2. **Fix the exact role in one line before looking at pay.** AI engineer, ML engineer, web developer and "all software" are different roles.
-3. **Fill gaps from public job boards, never from search summaries:**
+3. **Fill gaps from public job boards, never from search summaries.**
+   To refresh the posting sample, run one command from the source checkout:
+   `cargo run --locked --quiet -p careerbrew-reports --bin job-sample -- --live`
+   It applies the rules of `config/job-sample.yaml` and prints `pay` and `postings` rows for `knowledge/job-market.yaml`.
+   `--saved <folder>` reads saved answers instead. A board that is not read is named in a comment: add its ads with `--rows <file>` (the same `postings:` format).
+   Read the comments and check the rows before you copy them into the facts.
+   The boards are:
    - `https://boards-api.greenhouse.io/v1/boards/<company>/jobs?content=true`
    - `https://api.ashbyhq.com/posting-api/job-board/<company>?includeCompensation=true`
    - `https://api.lever.co/v0/postings/<company>?mode=json`

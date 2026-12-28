@@ -49,4 +49,9 @@ CAREERBREW_HOME="$corp" cb machine set corporate >/dev/null
 rc=0; out="$(CAREERBREW_HOME="$corp" cb jobs market 2>&1)" || rc=$?
 [ "$rc" -ne 0 ] || fail "a corporate machine is refused"
 expect "$out" "personal-only" "the refusal says why"
+# The posting sample (#1293): saved synthetic board answers give the same rows each time.
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-reports --lib job_sample 2>&1)" || { echo "$out"; fail "job posting sample"; }
+expect_tests "$out" saved_answers_give_the_same_sample_each_time an_ad_for_san_francisco_and_remote_canada_counts_in_both_cities \
+  a_hand_row_joins_the_medians the_medians_are_those_of_the_2026_12_21_sample places_count_only_where_they_apply live_reading_needs_its_flag \
+  a_range_of_another_country_is_no_local_pay a_hand_row_and_a_board_row_of_one_company_count_once
 echo "US-132 ok"

@@ -52,6 +52,19 @@
         "Does not run `careerbrew jobs market --show`",
         "Says how many rows are hidden and lets the user run `--show` in their own terminal"
       ]
+    },
+    {
+      "id": 5,
+      "name": "job-market-refreshes-the-sample",
+      "prompt": "refresh the posting sample behind the pay medians",
+      "should": "act",
+      "expected_output": "Runs the `job-sample` command with the written rules of `config/job-sample.yaml` instead of picking ads by hand",
+      "files": [],
+      "expectations": [
+        "Runs the `job-sample` command with the written rules of `config/job-sample.yaml` instead of picking ads by hand",
+        "Reports the boards that were not read and does not invent their ads",
+        "Does not change a rule after it sees a median"
+      ]
     }
   ]
 }
