@@ -339,3 +339,22 @@ fn the_work_day_skill_keeps_lessons_off_a_pull_only_checkout() {
     assert!(include_str!("../../../evals/cases/024-work-day.yaml")
         .contains("id: work-day-lesson-on-pull-only-checkout"));
 }
+
+/// Review leftover (#3053): a line added by hand leaves the checkout dirty.
+#[test]
+fn the_companion_and_push_skills_save_lessons_by_command() {
+    for (name, skill) in [
+        (
+            "work-companion",
+            include_str!("../../../skills/careerbrew-work-companion/SKILL.md"),
+        ),
+        (
+            "project-push",
+            include_str!("../../../skills/careerbrew-project-push/SKILL.md"),
+        ),
+    ] {
+        let command = format!("careerbrew day handoff add lessons \"<line>\" --skill {name}`");
+        assert!(skill.contains(&command), "{name}");
+        assert!(!skill.contains("Append one dated line"), "{name}");
+    }
+}
