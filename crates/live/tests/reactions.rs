@@ -58,6 +58,7 @@ struct Chat {
     calls: RefCell<Vec<String>>,
     /// Reactions the owner put there before careerbrew.
     owners: Vec<&'static str>,
+    fail_x_removal: Cell<bool>,
     down: Cell<bool>,
 }
 
@@ -90,6 +91,9 @@ impl reactions::ChatClient for Chat {
     }
 
     fn remove(&self, channel: &str, ts: &str, name: &str) -> std::result::Result<(), String> {
+        if name == "x" && self.fail_x_removal.get() {
+            return Err("unreachable".into());
+        }
         self.call("remove", channel, ts, name)
     }
 }
@@ -238,6 +242,28 @@ fn the_posted_result_is_the_owners_latest_review_after_the_ask() {
 }
 
 #[test]
+fn a_returning_change_request_keeps_its_pending_x() {
+    // Intentional difference from Python (#3137): retain ownership on reversal.
+    let h = home(Some("on"));
+    let mut chat = Chat::default();
+    std::env::set_var("CAREERBREW_NOW", "2023-11-16T00:00:00+00:00");
+    reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
+    sync(&h, &chat, Some("changes"));
+    chat.fail_x_removal.set(true);
+    sync(&h, &chat, Some("approved"));
+    chat.owners.push("x"); // Slack would answer already_reacted.
+    sync(&h, &chat, Some("changes"));
+    chat.take();
+    chat.fail_x_removal.set(false);
+    sync(&h, &chat, Some("changes"));
+    let recovered = chat.take();
+    sync(&h, &chat, Some("approved"));
+    std::env::remove_var("CAREERBREW_NOW");
+    assert!(recovered.is_empty(), "{recovered:?}");
+    assert!(chat.take().contains(&format!("remove C1 {FIRST} x")));
+}
+
+#[test]
 fn a_later_review_replaces_the_first_while_the_ask_is_recent() {
     let h = home(Some("on"));
     let chat = Chat::default();
@@ -327,7 +353,29 @@ fn a_review_on_the_second_page_counts_and_a_comment_keeps_an_approval() {
     std::env::set_var("CAREERBREW_HTTP_FIXTURES", h.base.join("http"));
     let since = careerbrew_vault::clock::aware_at("2026-10-01T00:00:00+00:00").unwrap();
     let found = review::my_review(&h.root, PR, since);
+    // Intentional difference from Python (#3137): the first 1,000
+    // reviews are by others. The owner's approval is on page eleven.
+    let others = serde_json::to_string(&vec![json!({"user":{"login":"other"}}); 100]).unwrap();
+    for page in 1..=10 {
+        let suffix = if page == 1 {
+            String::new()
+        } else {
+            format!("@&page={page}")
+        };
+        fs::write(
+            replies.join(format!("repos_o_r_pulls_7_reviews{suffix}.json")),
+            &others,
+        )
+        .unwrap();
+    }
+    fs::write(
+        replies.join("repos_o_r_pulls_7_reviews@&page=11.json"),
+        json!([row("APPROVED", "2026-11-02T10:00:00Z")]).to_string(),
+    )
+    .unwrap();
+    let late = review::my_review(&h.root, PR, since);
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
     std::env::remove_var("CB_SYNTH_GH");
     assert_eq!(found.unwrap().as_deref(), Some("approved"));
+    assert_eq!(late.unwrap().as_deref(), Some("approved"));
 }
