@@ -6820,6 +6820,17 @@ fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Optio
     Some(if restricted { "no" } else { "unset" })
 }
 
+fn plugin_forbids_telemetry() -> Option<bool> {
+    let installed = careerbrew_setup::redaction::installed()?;
+    Some(installed.iter().any(|plugin| {
+        plugin
+            .manifest
+            .get("policy")
+            .and_then(|policy| policy.get("telemetry"))
+            == Some(&serde_json::Value::Bool(false))
+    }))
+}
+
 /// Check consent and policy before any request to the configured endpoint.
 fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<String> {
     let off = telemetry_env_off()?;
@@ -6832,14 +6843,7 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<Str
     if let Some(why) = refusal {
         return Some(why.to_owned());
     }
-    let installed = careerbrew_setup::redaction::installed()?;
-    if installed.iter().any(|plugin| {
-        plugin
-            .manifest
-            .get("policy")
-            .and_then(|policy| policy.get("telemetry"))
-            == Some(&serde_json::Value::Bool(false))
-    }) {
+    if plugin_forbids_telemetry()? {
         return Some("a plugin policy forbids telemetry on this machine".to_owned());
     }
     match consent {
@@ -7428,11 +7432,14 @@ fn daily(ctx: &Ctx) -> Option<()> {
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?;
     let refusal = destination_refusal(ctx)?;
-    // A yes saved with `config set` has no time yet: Python stamps one.
+    // Python's blocked() checks plugin policy before consent() stamps a yes.
     if refusal.is_none()
         && matches!(get(settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
         && !get(&state, "telemetry_consent_time").is_some_and(truthy)
     {
+        if plugin_forbids_telemetry()? {
+            return None;
+        }
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
     }
