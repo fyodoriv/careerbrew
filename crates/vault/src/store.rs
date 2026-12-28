@@ -79,9 +79,12 @@ pub(crate) fn trace_write(path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// The key of the keyed proof names: sealed also when records are plain (#673).
+const PROOF_ID_KEY: &str = "work/proofs/id.key";
+
 /// The records that hold a secret, a web sign-in token or the proof id key:
 /// mode 0600 (#2063, #673).
-const TOKEN_FILES: [&str; 3] = ["day/web-token.json", "day/web.json", "work/proofs/id.key"];
+const TOKEN_FILES: [&str; 3] = ["day/web-token.json", "day/web.json", PROOF_ID_KEY];
 
 /// Narrows token files that another writer left readable by other accounts.
 /// A link is followed: the file behind it changes. A failure changes nothing.
@@ -317,7 +320,8 @@ impl<'a> Store<'a> {
     }
 
     pub fn write_text(&self, path: &Path, text: &str) -> Result<(), StoreError> {
-        self.replace_text(path, text, self.seal_replacement(path))
+        let seal = self.seal_replacement(path) || path.ends_with(PROOF_ID_KEY);
+        self.replace_text(path, text, seal)
     }
 
     fn replace_text(&self, path: &Path, text: &str, seal: bool) -> Result<(), StoreError> {

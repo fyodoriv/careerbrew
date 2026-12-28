@@ -1,5 +1,6 @@
 //! US-129. Only the public projection leaves the store on a pipe.
 //! Terminals and explicit plugin grants use the full renderer (#1420).
+use super::proof_ids::Key;
 use super::rust16::{out, pin_clock};
 use super::rust24::{emit_json, quoted};
 use super::Ctx;
@@ -41,17 +42,24 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 super::Said::One,
             );
         }
-        let mut rows = load(&store, &path)?;
+        let rows = load(&store, &path)?;
         if super::proof_ids::needs_move(&ctx.root, &rows) {
-            rows = match careerbrew_vault::lock::with_lock(&path, || {
+            // #673: answer first, then move. An answer that is handed to
+            // Python (`None`) must leave the store as it was.
+            return careerbrew_vault::lock::with_lock(&path, || {
                 let mut rows = load(&store, &path)?;
-                Some(settle(&store, &ctx.root, &path, &mut rows).map(|()| rows))
+                let moved = match plan(&store, &ctx.root, &mut rows) {
+                    Ok(moved) => moved,
+                    Err(why) => return super::said(refused(why), &terms, super::Said::One),
+                };
+                let groups = query(args, rows.clone(), &terms, show)?;
+                let shown = render(args, ctx, groups, &terms, show)?;
+                match keep(&store, &ctx.root, &path, &rows, moved) {
+                    Ok(()) => Some(shown),
+                    Err(why) => super::said(refused(why), &terms, super::Said::One),
+                }
             })
-            .ok()??
-            {
-                Ok(rows) => rows,
-                Err(why) => return super::said(refused(why), &terms, super::Said::One),
-            };
+            .ok()?;
         }
         let groups = query(args, rows, &terms, show)?;
         return render(args, ctx, groups, &terms, show);
@@ -67,9 +75,10 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let result = careerbrew_vault::lock::with_lock(&path, || {
         let mut rows = load(&store, &path)?;
-        if let Err(why) = settle(&store, &ctx.root, &path, &mut rows) {
-            return Some(refused(why));
-        }
+        let moved = match plan(&store, &ctx.root, &mut rows) {
+            Ok(moved) => moved,
+            Err(why) => return Some(refused(why)),
+        };
         let id = args.text("id")?;
         // An old id is the plain hash: only the owner may look one up, or it
         // would confirm a guessed address.
@@ -91,6 +100,9 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         let (action, text) = edit(rec, args, reason, &ctx.root)?;
+        if let Err(why) = keep(&store, &ctx.root, &path, &rows, moved) {
+            return Some(refused(why));
+        }
         if let Some(action) = action {
             let data = rows.iter().map(to_canon).collect::<Vec<_>>();
             if store.write_jsonl(&path, &data).is_err() {
@@ -123,13 +135,30 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(result, &terms, super::Said::One)
 }
 
-/// Moves names from before #673. The caller holds the records lock.
-fn settle(store: &Store, root: &Path, path: &Path, rows: &mut [Value]) -> Result<(), &'static str> {
+type Moved = Option<(Key, bool)>;
+
+/// Moves names from before #673 in memory, and returns the key to `keep`
+/// them with and whether a record changed. The caller holds the records lock.
+fn plan(store: &Store, root: &Path, rows: &mut [Value]) -> Result<Moved, &'static str> {
     if !super::proof_ids::needs_move(root, rows) {
-        return Ok(());
+        return Ok(None);
     }
     let key = super::proof_ids::open(store, root, rows)?;
     let changed = super::proof_ids::migrate(rows, &key);
+    Ok(Some((key, changed)))
+}
+
+/// Writes what `plan` moved: the key, the snapshot names, then the records.
+fn keep(
+    store: &Store,
+    root: &Path,
+    path: &Path,
+    rows: &[Value],
+    moved: Moved,
+) -> Result<(), &'static str> {
+    let Some((key, changed)) = moved else {
+        return Ok(());
+    };
     super::proof_ids::move_snapshots(store, root, &key)?;
     if changed {
         let data = rows.iter().map(to_canon).collect::<Vec<_>>();

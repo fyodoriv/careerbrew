@@ -1252,6 +1252,38 @@ fn snapshot_files(fx: &Fx) -> Vec<String> {
 }
 
 #[test]
+fn a_repeated_save_on_an_old_store_counts_no_new_snapshot() {
+    let fx = open();
+    write_legacy(&fx);
+    let got = fx.pass(&[proof(json!({}))]);
+    assert_eq!((&got["added"], &got["snapshots"]), (&json!(0), &json!(0)));
+    assert_eq!(snapshot_files(&fx).len(), 1);
+}
+
+#[test]
+fn a_list_that_is_handed_over_moves_nothing_first() {
+    let fx = open();
+    // A project that is not ASCII is answered by Python.
+    let (_, name, row) = legacy();
+    let row = row.replace("\"parser\"", "\"pars\u{e9}r\"");
+    fx.0.write("work/proofs/records.jsonl", &row);
+    fx.0.write(&format!("work/proofs/snapshots/{name}.txt"), SNAP);
+    let before = stored(&fx);
+    fx.run(&["list"]);
+    assert_eq!(stored(&fx), before);
+}
+
+#[test]
+fn the_proof_id_key_is_sealed_also_when_records_are_plain() {
+    let fx = open();
+    fx.0.write(".plaintext", "");
+    fx.pass(&[proof(json!({}))]);
+    let raw = std::fs::read(fx.0.data.join("work/proofs/id.key")).unwrap();
+    assert!(raw.starts_with(careerbrew_vault::MAGIC));
+    assert_eq!(fx.pass(&[proof(json!({}))])["added"], 0);
+}
+
+#[test]
 fn an_id_and_a_snapshot_name_say_nothing_about_the_address() {
     let fx = open();
     // The worst case: the snapshot text is the address itself.

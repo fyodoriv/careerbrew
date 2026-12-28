@@ -111,8 +111,8 @@ you corrected. `retire` marks a stale proof: it stays in the store, and the list
 - A proof id and a snapshot name are keyed hashes (#673). They say nothing about the link or the text, so a list
   of likely links finds none of them. The random key is made once, in `private/work/proofs/id.key` (mode 0600,
   never printed). It is encrypted with the data key, also when data records are stored as plain text.
-- Keep `id.key` in your backups. When it is lost, unreadable or wrong, `work proofs` stops with an error that says
-  to restore the file. No new key is made over keyed proofs.
+- Keep `id.key` in your backups. When it is lost, unreadable or wrong, a `save` or `import`, and the move of an
+  old store, stop with an error that says to restore the file. No new key is made over keyed proofs.
 - Stores from before this change move on the first `save`, `import`, `list`, `view`, `correct` or `retire`. Each
   record keeps its old id as `old_id`. `view`, `correct` and `retire` find a proof by it in your own terminal, the
   web app, or with a plugin grant. An agent's pipe does not: it could test a guess with an old id.

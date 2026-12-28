@@ -169,11 +169,16 @@ fn store_records(
             .into_iter()
             .map(|(path, text)| {
                 let name = key.snapshot(path.file_stem()?.to_str()?);
-                Some((path.with_file_name(format!("{name}.txt")), text))
+                let keyed = path.with_file_name(format!("{name}.txt"));
+                Some((path, keyed, text))
             })
             .collect::<Option<Vec<_>>>()?
             .into_iter()
-            .filter(|(path, _)| super::rust24::absent(path))
+            // A file with the old plain name is moved below, not new (#673).
+            .filter(|(plain, keyed, _)| {
+                super::rust24::absent(plain) && super::rust24::absent(keyed)
+            })
+            .map(|(_, keyed, text)| (keyed, text))
             .collect::<Vec<_>>();
         let snapshot_count = new_snapshots.len();
         let Intake {
