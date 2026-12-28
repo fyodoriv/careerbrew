@@ -16,7 +16,7 @@ fn missing_measurements_are_reported_as_no_data() {
         &["work", "measure", "--step", "0", "--json"],
         &Side::Native,
     );
-    assert_eq!(got.code, Some(0), "{}", got.stderr);
+    assert_eq!(got.code, Some(0), "{got:?}");
     let report: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
     for field in [
         "baseline_saved",
