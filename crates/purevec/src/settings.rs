@@ -1288,6 +1288,7 @@ const HIDDEN: &[&str] = &[
     "daily_lesson",
     "operator_sends_drafts",
     "pm_standup_draft",
+    "standup_prep_minutes",
     "work_session_reopen",
 ];
 

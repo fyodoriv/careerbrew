@@ -815,16 +815,6 @@ fn recorded_answers_map_only_the_web_server_row() {
     assert_eq!(before_1952(saved), saved);
 }
 
-// Python never had `standup_prep_minutes` (#39): drop its `config show` line
-// and its name in the list of settings.
-fn before_39(stdout: &str) -> String {
-    stdout
-        .replace("standup_prep_minutes, ", "")
-        .split_inclusive('\n')
-        .filter(|line| !line.starts_with("standup_prep_minutes "))
-        .collect()
-}
-
 /// Only answers of an older pin predate US-133. A current one is compared whole.
 fn older_than_us133() -> bool {
     static OLDER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -842,7 +832,7 @@ pub fn result(observed: &Observed) -> Value {
         } else {
             observed.stdout.clone()
         };
-        json!(before_39(&before_1952(&stdout)))
+        json!(before_1952(&stdout))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
