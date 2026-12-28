@@ -323,11 +323,11 @@ fn work_session_handoff_refuses_what_it_cannot_copy() {
         true,
         HANDOFF,
     );
-    assert_same(
+    oracle::same_naming_live(
         &home,
         &["work", "session", "handoff", "sess-9", "status"],
-        true,
         &format!("{HANDOFF} unknown session"),
+        "sess-1",
     );
     let redact = prepare_setup(&Setup {
         id: "handoff-redaction",

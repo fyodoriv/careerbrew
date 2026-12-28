@@ -377,7 +377,12 @@ fn every_command_reads_its_arguments_as_argparse_does() {
                 counts[2] += 1;
                 reg.help(&name.replace('.', " ")).is_some_and(|help| {
                     // Check native additions (#776, #1309) before comparing Python help.
-                    let help = if *name == "cards.next" {
+                    // Intentional difference (#27): the new `day start --fix` help.
+                    let repaired;
+                    let help = if *name == "day.start" {
+                        repaired = common::recorded_repair_help(help);
+                        repaired.as_str()
+                    } else if *name == "cards.next" {
                         help.strip_suffix(
                             "  --answer ID    show the answer and any explanation after recall\n",
                         )
