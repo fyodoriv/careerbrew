@@ -2744,6 +2744,17 @@ fn inbox_decide_checked(
     goal_ui: bool,
     cli: bool,
 ) -> Result<()> {
+    // Resolve the schedule before even creating the inbox lock. Recheck
+    // the proposal under the lock before appending anything to the queue.
+    let goal = if goal_ui
+        && inbox_load(root)?
+            .iter()
+            .any(|item| item["id"] == item_id && item["kind"] == "goal" && item["status"] == "open")
+    {
+        Some(goal_schedule(root, now())?)
+    } else {
+        None
+    };
     inbox_locked(root, || {
         let mut items = inbox_load(root)?;
         let Some(index) = items
@@ -2780,9 +2791,18 @@ fn inbox_decide_checked(
         if action == "accept" {
             match kind.as_str() {
                 "goal" => {
-                    if !goal_ui {
+                    let Some(schedule) = goal else {
                         return Err(notify_error("goal suggestions are approved in the web app only (careerbrew, then the Today view)"));
-                    }
+                    };
+                    let mut goals = read_yaml(root, "goals.yaml", json!({"queue": []}))?;
+                    goals["queue"]
+                        .as_array_mut()
+                        .ok_or_else(|| crate::error("ValueError", "invalid goal queue"))?
+                        .push(clean_goal(&data));
+                    crate::write_yaml(root, "goals.yaml", &goals)?;
+                    replan_goal(root, schedule)?;
+                    std::fs::create_dir_all(root.join("tutor"))?;
+                    std::fs::create_dir_all(root.join("work"))?;
                 }
                 "feed-task" if cli => {
                     let event = text(field(&data, "event"));
@@ -3035,14 +3055,67 @@ fn scheduled_plan_row(row: &Value, placed: &PlanBlock, carry_over: bool) -> Valu
     answer
 }
 
-fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
+struct GoalSchedule {
+    now: DateTime<FixedOffset>,
+    start: DateTime<FixedOffset>,
+    end: DateTime<FixedOffset>,
+    carry: BTreeSet<String>,
+}
+
+fn goal_schedule(root: &Path, now: DateTime<FixedOffset>) -> Result<GoalSchedule> {
+    use careerbrew_setup::value::to_canon;
+
+    // Delivery settings do not affect goal acceptance. Read only the
+    // schedule, retaining the planner's default week when none is set.
+    let context = crate::context()?;
+    let settings = crate::settings(root)?;
+    let mut inputs = careerbrew_day::planner::Inputs::default();
+    let days = match settings.get("work_days") {
+        Some(value) => Some(to_canon(value)),
+        None => {
+            let selected = settings.get("selected_team").map(to_canon);
+            careerbrew_setup::team_settings::layers(&context, selected.as_ref(), false)
+                .ok()
+                .and_then(|mut layers| layers.remove("work_days").map(|(days, _)| days))
+        }
+    };
+    if let Some(days) = days {
+        inputs
+            .set_work_days(&days)
+            .ok_or_else(|| crate::error("ValueError", "invalid goal schedule workdays"))?;
+    }
+    let day = now.date_naive().to_string();
+    let at = |key, default: &str| {
+        let clock = field(&settings, key)
+            .map(|value| text(Some(value)))
+            .unwrap_or_else(|| default.to_owned());
+        plan_at(&day, &clock)
+    };
+    let start = at("work_start", "09:00")?;
+    let end = at("work_end", "17:30")?;
+    let date = careerbrew_day::loader::Day((now.date_naive() - NaiveDate::default()).num_days());
+    let carry = careerbrew_day::loader::prior_tasks(&context.store(), root, date, &inputs)
+        .ok_or_else(|| crate::error("ValueError", "invalid goal schedule carry-over"))?;
+    Ok(GoalSchedule {
+        now,
+        start,
+        end,
+        carry,
+    })
+}
+
+fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<()> {
+    let GoalSchedule {
+        now,
+        start,
+        end,
+        carry,
+    } = schedule;
     let day_date = now.date_naive();
     let day = day_date.format("%Y-%m-%d").to_string();
     let path = format!("day/plan-{day}.json");
     let existing = read_json(root, &path, json!({}))?;
     let existing_empty = existing.as_object().is_none_or(Map::is_empty);
-    let start = plan_at(&day, &setting_text(root, "work_start", "09:00")?)?;
-    let end = plan_at(&day, &setting_text(root, "work_end", "17:30")?)?;
     let elapsed = TimeDelta::seconds(i64::from(now.second()))
         + TimeDelta::nanoseconds(i64::from(now.nanosecond()));
     let remaining_start = if elapsed.is_zero() {
@@ -3088,13 +3161,6 @@ fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
             unplaced.push(text(field(&goal, "task")));
         }
     }
-    let context = crate::context()?;
-    let store = context.store();
-    let cfg = careerbrew_day::loader::web_planner_settings(&store, root)
-        .ok_or_else(|| crate::error("ValueError", "invalid goal schedule settings"))?;
-    let date = careerbrew_day::loader::Day((day_date - chrono::NaiveDate::default()).num_days());
-    let carry = careerbrew_day::loader::prior_tasks(&store, root, date, &cfg.inputs)
-        .ok_or_else(|| crate::error("ValueError", "invalid goal schedule carry-over"))?;
     let mut ranked = careerbrew_projects::priorities::rank(root, day_date)?;
     ranked.sort_by_key(|task| !carry.contains(&text(field(task, "id"))));
     for mut task in ranked {
@@ -3150,27 +3216,6 @@ fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
 }
 
 pub fn inbox_decide_ui(root: &Path, item_id: &str) -> Result<()> {
-    let kind = inbox_load(root)?
-        .into_iter()
-        .find(|item| text(field(item, "id")) == item_id)
-        .map(|item| text(field(&item, "kind")))
-        .unwrap_or_default();
-    if kind == "goal" {
-        let data = inbox_load(root)?
-            .into_iter()
-            .find(|item| text(field(item, "id")) == item_id)
-            .and_then(|item| field(&item, "data").cloned())
-            .unwrap_or_else(|| json!({}));
-        let mut goals = read_yaml(root, "goals.yaml", json!({"queue": []}))?;
-        goals["queue"]
-            .as_array_mut()
-            .expect("goal queue")
-            .push(clean_goal(&data));
-        crate::write_yaml(root, "goals.yaml", &goals)?;
-        replan_goal(root, now())?;
-        std::fs::create_dir_all(root.join("tutor"))?;
-        std::fs::create_dir_all(root.join("work"))?;
-    }
     inbox_decide(root, item_id, "accept", true)
 }
 
@@ -3244,13 +3289,14 @@ mod snooze_tests {
         .unwrap();
         let previous = std::env::var_os("CAREERBREW_HOME");
         std::env::set_var("CAREERBREW_HOME", root);
-        let result = replan_goal(
+        let result = goal_schedule(
             root,
             chrono::Utc
                 .with_ymd_and_hms(2026, 11, 30, 9, 0, 0)
                 .unwrap()
                 .fixed_offset(),
-        );
+        )
+        .and_then(|schedule| replan_goal(root, schedule));
         match previous {
             Some(value) => std::env::set_var("CAREERBREW_HOME", value),
             None => std::env::remove_var("CAREERBREW_HOME"),
