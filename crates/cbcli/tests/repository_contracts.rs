@@ -211,3 +211,10 @@ fn one_file_reads_the_pinned_clock() {
         "read the clock through careerbrew_vault::clock, not in {found:?}"
     );
 }
+
+#[test]
+fn cli_suites_have_explicit_targets() {
+    let manifest = include_str!("../Cargo.toml");
+    assert!(manifest.contains("autotests = false"));
+    assert!(manifest.contains("[[test]]"));
+}
