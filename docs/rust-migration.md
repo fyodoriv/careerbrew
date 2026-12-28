@@ -17090,6 +17090,15 @@ These answers differ on purpose:
 - The recorded registry, help page and `/api/actions` row lack `--skill`.
   The `step_registry`, `cli` and `rows_2088_component_answers` suites remove it before they compare.
 
+## Questions of the work day stay true: an intentional difference from Python (#143)
+
+- A stored recheck command runs only when a command on this machine saved it. Python ran each stored command.
+- `day start` and `day end` run each open recheck and print each question that closed.
+- All the rechecks of one start or end get 20 seconds. The others stay open as `not checked, time limit`.
+- A recheck command runs in its own process group, and the time limit ends the group.
+- A person at a terminal may leave the recheck out of `day question add` and `work session ask`.
+- `work session ask` takes the id of a running session loop (#41).
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

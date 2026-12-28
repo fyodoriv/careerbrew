@@ -1023,28 +1023,43 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     super::rust16::pin_naive_clock(root)?;
     let (stamp, today) = ask_clock()?;
     let sessions = ask_sessions(root)?;
-    // `live`: `_must`, then `state`, then `projects.quiet`.
-    let Some(session) = find(&sessions, target) else {
-        let target = hidden_target(target, &ctx.say_terms()?);
-        return session_error(root, no_session(&target)?);
+    // `live`: `_must`, then `state`, then `projects.quiet`. A running day
+    // loop that records a session asks the same way (#41).
+    let session = find(&sessions, target);
+    let step = match session {
+        Some(session) => {
+            let sid = string(session, "id")?;
+            let day = string(session, "day")?;
+            if !printable(sid) {
+                return None;
+            }
+            if day != today {
+                return session_error(
+                    root,
+                    format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
+                );
+            }
+            if quiet(root, string(session, "project")?, &today)? {
+                return session_error(
+                    root,
+                    "this project is quiet until its saved date; clear --quiet-until to resume it"
+                        .into(),
+                );
+            }
+            format!("session:{sid}")
+        }
+        None => match open_loop(root, target) {
+            Some(id) => format!("loop:{id}"),
+            None => {
+                let target = hidden_target(target, &ctx.say_terms()?);
+                return session_error(root, no_session(&target)?);
+            }
+        },
     };
-    let sid = string(session, "id")?;
-    let day = string(session, "day")?;
-    if !printable(sid) {
-        return None;
-    }
-    if day != today {
-        return session_error(
-            root,
-            format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
-        );
-    }
-    if quiet(root, string(session, "project")?, &today)? {
-        return session_error(
-            root,
-            "this project is quiet until its saved date; clear --quiet-until to resume it".into(),
-        );
-    }
+    // The asker must still be there when the question is saved.
+    let unchanged = |latest: &[Canon]| {
+        find(latest, target) == session && (session.is_some() || open_loop(root, target).is_some())
+    };
     if let Err(error) = careerbrew_workday::work_session::check_send_question(root, raw) {
         return session_error(root, error.message);
     }
@@ -1057,7 +1072,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return Some(cli_error(ctx, "work.session", "valueerror", &message));
         }
     };
-    if recheck.is_empty() {
+    if recheck.is_empty() && !person_at_terminal(ctx) {
         let _lock = lock_beside(root, "work", "projects.yaml")?;
         return Some(cli_error(
             ctx,
@@ -1069,6 +1084,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let recheck = recheck.trim_matches(py_space);
     let kind = careerbrew_workday::questions::kind(recheck);
     let provider = match kind.as_str() {
+        "none" => None,
         "url" if !recheck.chars().any(char::is_whitespace) => None,
         "command" => {
             super::rust28b::day::rest::probe_ok(recheck)?;
@@ -1090,7 +1106,6 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let store = context.store();
     let base = day_number(&today)?;
     let day = careerbrew_workday::day(&today).ok()?;
-    let step = format!("session:{sid}");
     let qid = careerbrew_workday::questions::qid(&step, &text);
     // Refuse malformed carried records before opening the project lock.
     for n in 0..=CARRY_DAYS {
@@ -1130,7 +1145,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             let Some(latest) = ask_sessions(root) else {
                 return Some(day_write_recovery());
             };
-            if find(&latest, target) != Some(session) {
+            if !unchanged(&latest) {
                 return refused_session(
                     "session changed while the question was being saved; list sessions and retry"
                         .into(),
@@ -1158,7 +1173,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let Some(latest) = ask_sessions(root) else {
         return Some(day_write_recovery());
     };
-    if find(&latest, target) != Some(session) {
+    if !unchanged(&latest) {
         return refused_session(
             "session changed while the question was being saved; list sessions and retry".into(),
         );
@@ -1193,6 +1208,9 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         };
         saved
     };
+    // The person approved this command here, also when the question was
+    // already saved.
+    careerbrew_workday::questions::trust(root, recheck);
     let field = |key: &str| saved[key].as_str().unwrap_or("");
     let s = |text: &str| Canon::Str(text.to_owned());
     let _ = careerbrew_feed::emit(
@@ -1207,6 +1225,33 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         field("step"),
     );
     Some(written(ctx, "work.session", started, line))
+}
+
+/// A person who types at a terminal, not an agent that runs one.
+fn person_at_terminal(ctx: &Ctx) -> bool {
+    use std::io::IsTerminal;
+    ctx.env.stdout_is_terminal
+        && std::io::stdin().is_terminal()
+        && !["CLAUDECODE", "CODEX_SANDBOX"]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
+}
+
+/// The id of a running day loop that records a session.
+fn open_loop(root: &Path, target: &str) -> Option<String> {
+    let store =
+        careerbrew_workday::read_json(root, "day/loops.json", serde_json::json!({})).ok()?;
+    store
+        .get("loops")?
+        .as_array()?
+        .iter()
+        .find(|lp| {
+            lp["id"].as_str() == Some(target)
+                && lp["kind"] == "session"
+                && lp["stopped"].as_str().is_none_or(str::is_empty)
+        })
+        .map(|_| target.to_owned())
+        .filter(|id| printable(id))
 }
 
 // ---------- wave 8: the work-day plan (`day check`, `day update`, `day question add`) ----------
@@ -3155,7 +3200,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if kind == "command" {
         super::rust28b::day::rest::probe_ok(recheck)?;
     }
-    if kind == "none" {
+    if kind == "none" && !person_at_terminal(ctx) {
         return fail(MISSING_RECHECK.to_owned());
     }
     let day = careerbrew_workday::today();
@@ -3220,6 +3265,9 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         saved
     };
+    // The person approved this command here, also when the question was
+    // already saved.
+    careerbrew_workday::questions::trust(root, recheck);
     let field = |key: &str| q.get(key).and_then(Value::as_str).unwrap_or("");
     let line = if field("closed").is_empty() {
         format!(
@@ -3506,9 +3554,12 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         None => &super::rust28b::day::rest::StartRechecks,
     };
     let failed = || workday_fail("could not recheck the saved questions", "US-104");
-    let Ok(got) = questions::recheck_records(root, day, provider, open) else {
+    let Ok(mut got) = questions::recheck_records(root, day, provider, open) else {
         return Some(failed());
     };
+    // Off unless the owner sets it: `batched_ask_cap: <n>` in settings.yaml.
+    let limit = settings.get("batched_ask_cap").and_then(Value::as_u64);
+    questions::cap(&mut got, limit.unwrap_or(0) as usize);
     Some(
         render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed),
     )
@@ -3557,6 +3608,10 @@ fn render_question_recheck(
         json_names(&agent, &mut text);
         text.push_str(", \"deferred\": ");
         json_names(&deferred, &mut text);
+        if let Some(waiting) = got.get("waiting") {
+            text.push_str(", \"waiting\": ");
+            json_names(&value_names(Some(waiting))?, &mut text);
+        }
         text.push_str("}\n");
         return Some(out(text, 0));
     }
@@ -3599,6 +3654,13 @@ fn render_question_recheck(
         let line = format!(
             "  check each [agent] item's link yourself, then: careerbrew day question close <id> ({} item(s))",
             agent.len()
+        );
+        text.push_str(&say_text(&line, terms));
+    }
+    if let Some(waiting) = got.get("waiting") {
+        let line = format!(
+            "  {} more wait for the next ask (batched_ask_cap)",
+            value_names(Some(waiting))?.len()
         );
         text.push_str(&say_text(&line, terms));
     }
@@ -3974,7 +4036,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             return Some(stop);
         }
         let taken = std::cell::Cell::new(false);
-        let first = end_first::first_end(args, ctx, pages, &taken);
+        let first = end_first::first_end(args, ctx, pages, &taken, terms);
         if !taken.get() {
             return first;
         }

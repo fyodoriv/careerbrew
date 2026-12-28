@@ -810,14 +810,17 @@ fn a_start_cannot_close_a_question_that_changed_during_its_recheck() {
     assert!(ids(&home.handoff()).contains(&id.as_str()));
 }
 
-/// A saved recheck with no source is not a plugin's, so it runs.
+/// A recheck saved here with no source is not a plugin's, so it runs.
 #[test]
 fn a_handoff_recheck_with_no_source_runs() {
     let home = Home::new(SETTINGS);
     let ran = home.path("ran");
+    let recheck = format!("touch {}", ran.display());
+    let state = home.path(".local/state");
+    careerbrew_workday::questions::trust_in(&state, &home.path("data"), &recheck).unwrap();
     let item = serde_json::json!({"day": DAY, "items": [{
         "id": "h-1", "section": "prs", "text": "PR example/shop#12",
-        "recheck": format!("touch {}", ran.display()),
+        "recheck": recheck,
     }]});
     std::fs::write(
         home.path(&format!("data/day/handoff-{DAY}.json")),

@@ -562,6 +562,12 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
         if recording() {
             common::python_setup(home, scenario);
         }
+        // This setup's recheck command is a file, not a `question add`: mark
+        // it as saved on this machine, or it does not run (#143).
+        if scenario.id == "question-history" {
+            let state = home.home.join(".local/state");
+            careerbrew_workday::questions::trust_in(&state, &home.data, "/usr/bin/false").unwrap();
+        }
         for args in scenario.cli {
             // A source under the synthetic home falls to the native install.
             if let Some(source) = match **args {
