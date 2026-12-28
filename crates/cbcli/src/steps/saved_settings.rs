@@ -277,6 +277,8 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             "work_checkouts",
             "day_branch_return",
             "day_recommended_items",
+            "day_install_recommended",
+            "work_gate_seconds",
         ];
         if updating && !updates.contains(&key.as_str()) {
             if key == "work_steps" {

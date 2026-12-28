@@ -414,15 +414,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
         let mut message = no_session(&hidden_target(target, &terms))?;
-        if let Ok(state) = careerbrew_sessions::sessions::load(root) {
-            let hint = careerbrew_sessions::sessions::live_hint(
-                &state,
-                target,
-                &careerbrew_sessions::app::calling(),
-                ctx.business_visibility()?,
-            );
-            message.push_str(&careerbrew_policy::outputs::redact(&hint, &terms));
-        }
+        message.push_str(&live_names(target, ctx, &terms)?);
         return store_error(root, message);
     }
     if !root.join("work/sessions.json").exists()
@@ -617,6 +609,7 @@ const CARRY_DAYS: i64 = 14;
 /// pinned clock serves only an aware stamp with whole seconds (Python
 /// prints it back as typed); `-00:00` prints as `+00:00`, so it refuses.
 fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Option<Outcome> {
+    use careerbrew_sessions::sessions::{has_goal_line, GOAL_CONTRACT};
     let show = ctx.business_visibility()?;
     if show && !args.flag("json") && !super::unowned::utf8_stdout() {
         return None;
@@ -673,6 +666,8 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
             stdout.push_str(", \"always_on\": true, \"watch_rule\": ");
             crate::render::py_string(rule, &mut stdout);
         }
+        stdout.push_str(", \"goal_contract\": ");
+        crate::render::py_string(GOAL_CONTRACT, &mut stdout);
         stdout.push_str("}\n");
     } else {
         let how = if reused {
@@ -687,12 +682,16 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
         if show && !brief.is_empty() {
             stdout.push_str(&format!("project handoff: {brief}\n"));
         }
+        stdout.push_str(GOAL_CONTRACT);
         if let Some(rule) = &rule {
             stdout.push_str(&format!("{rule}\n"));
         }
     }
     let mut answer = out(stdout, 0);
     answer.stderr = open_notes(ctx, project, args.text("id").unwrap_or("").trim())?;
+    if show && !brief.is_empty() && !has_goal_line(brief) {
+        answer.stderr.push_str("warning: this brief has no `/goal` line. Put line 1 of the goal contract above it before you send it.\n");
+    }
     if show
         && !brief.is_empty()
         && careerbrew_sessions::sessions::contract_missing(brief).contains(&"Pivot")
@@ -834,6 +833,21 @@ pub(super) fn refused_session(message: String) -> Option<Outcome> {
 pub(super) fn no_session(target: &str) -> Option<String> {
     let shown: String = target.chars().take(64).collect();
     Some(no_session_text(&plain_repr(&shown)?))
+}
+
+/// The live sessions that a refusal of a wrong id names, with the saved terms
+/// hidden. The caller pins the local clock first.
+pub(super) fn live_names(target: &str, ctx: &Ctx, terms: &[String]) -> Option<String> {
+    let Ok(state) = careerbrew_sessions::sessions::load(&ctx.root) else {
+        return Some(String::new());
+    };
+    let hint = careerbrew_sessions::sessions::live_hint(
+        &state,
+        target,
+        &careerbrew_sessions::app::calling(),
+        ctx.business_visibility()?,
+    );
+    Some(careerbrew_policy::outputs::redact(&hint, terms))
 }
 
 /// The target with its saved terms hidden, before `no_session` cuts it.
@@ -1472,10 +1486,21 @@ pub(super) fn shared_home_file(root: &Path, rel: &str) -> bool {
         || other_record(root, rel)
 }
 
+/// True for a folder that can hold a file a day command reads. The walkers
+/// open no other folder, so nothing in one can stop the day.
+pub(super) fn day_folder(rel: &str) -> bool {
+    matches!(
+        rel,
+        "day" | "growth" | "jobs" | "out" | "out/reports" | "tutor" | "work"
+    ) || matches!(rel, "work/agents" | "work/feed" | "work/live")
+        || matches!(rel.split('/').next(), Some("ladders" | "plugins"))
+}
+
 /// True when a day command may read `rel`, a path in the data folder, as
 /// input. The one rule of every walker (#2168): a file that no day command
 /// reads is ignored. Each command names the inputs that it can handle, and
-/// hands over only for another input. A symbolic link always hands over.
+/// hands over only for another input. A link in the place of an input hands over, but a linked
+/// `settings.yaml` is followed.
 pub(super) fn day_input(rel: &str) -> bool {
     let (folder, name) = rel.split_once('/').unwrap_or(("", rel));
     let records = |rest: &str| rest.ends_with(".json") || rest.ends_with(".jsonl");
@@ -1515,6 +1540,7 @@ pub(super) fn day_input(rel: &str) -> bool {
                 .iter()
                 .any(|sub| name.strip_prefix(sub).is_some_and(records))
         }
+        "day" if sync_copy(name) => false,
         "day" => {
             matches!(
                 name,
@@ -1535,6 +1561,30 @@ pub(super) fn day_input(rel: &str) -> bool {
         "tutor" => matches!(name, "exercise-attempts.jsonl" | "synced-solved.json"),
         _ => false,
     }
+}
+
+/// A copy a sync program leaves beside a dated day file, such as
+/// `log-2026-12-27 2.md`: more follows the date. No day command reads it.
+fn sync_copy(name: &str) -> bool {
+    // Only the matching prefix is followed by a date.
+    [
+        "log-",
+        "plan-",
+        "pm-",
+        "pm-sending-",
+        "pm-sent-",
+        "pm-sent-outcome-",
+        "pm-sent-receipt-",
+        "pm-shown-",
+        "work-",
+        "handoff-",
+    ]
+    .iter()
+    .filter_map(|prefix| name.strip_prefix(prefix))
+    .any(|rest| {
+        rest.get(..10).is_some_and(day_form)
+            && !matches!(rest.get(10..), Some(".json" | ".jsonl" | ".md"))
+    })
 }
 
 /// A copy a sync tool leaves beside a handoff, such as
@@ -1799,16 +1849,22 @@ fn plan_home_with(
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        let meta = std::fs::symlink_metadata(&path).ok()?;
+        let mut meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.file_type().is_symlink() {
-            if rel != "day"
+            if !day_input(rel) && !day_folder(rel) {
+                continue;
+            }
+            if rel == "settings.yaml" && path.is_file() {
+                meta = std::fs::metadata(&path).ok()?;
+            } else if rel != "day"
                 || std::fs::canonicalize(&path).ok().as_deref() != linked_day
                 || linked_day.is_none()
             {
                 return None;
+            } else {
+                plan_home_with(root, &path, linked_day, extra)?;
+                continue;
             }
-            plan_home_with(root, &path, linked_day, extra)?;
-            continue;
         }
         // A linked day folder inside the root is already checked under day/.
         if meta.is_dir() {
@@ -1820,7 +1876,7 @@ fn plan_home_with(
             {
                 return None;
             }
-            if Some(path.as_path()) != linked_day {
+            if day_folder(rel) && Some(path.as_path()) != linked_day {
                 plan_home_with(root, &path, linked_day, extra)?;
             }
             continue;
@@ -2088,6 +2144,9 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
         // `day end`'s records: only the commands that read them allow them.
         "end" | "wrapup" => opts.ended && value.is_object(),
         "pm_asked" => value.is_string(),
+        "goals" => value
+            .as_object()
+            .is_some_and(|lines| lines.values().all(Value::is_string)),
         "wrap_control" => value.as_object().is_some_and(|control| {
             control.iter().all(|(key, value)| match key.as_str() {
                 "at" => value
@@ -2451,9 +2510,14 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .unwrap_or("");
     // Read before the gate: it starts the on-call command (issue #35).
     let signin = opts.after_start() && signin_failed(root, day)?;
-    let (found, skipped) =
-        careerbrew_workday::gate::apply(root, found, team, &crate::handover::program_started)
-            .ok()?;
+    let (found, skipped) = careerbrew_workday::gate::apply(
+        root,
+        found,
+        team,
+        &crate::handover::program_started,
+        &|| super::oncall::pagerduty(root, &installed),
+    )
+    .ok()?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
     if signin {
@@ -3025,23 +3089,40 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let handled = args.list("handled");
     let class = args.text("error_class");
     let skip = args.text("skip");
-    if skip.is_none()
+    let goal = args.text("goal").map(str::trim);
+    let goal_line = args.text("goal_line");
+    if goal.is_some() != goal_line.is_some() {
+        return Some(workday_fail(
+            "--goal and --goal-line go together: pass both",
+            "US-94",
+        ));
+    }
+    // A goal line alone leaves the step row as it is.
+    let row_unchanged = skip.is_none()
         && status.is_none()
         && summary.is_none()
         && needs_you.is_none()
         && link.is_none()
         && handled.is_empty()
-        && class.is_none()
-    {
+        && class.is_none();
+    if row_unchanged && goal.is_none() {
         return Some(workday_fail(
             "nothing to change: pass --status, --summary, --needs-you, --error-class, --link, or --handled",
             "US-94",
         ));
     }
-    if [Some(raw_step), summary, needs_you, link, skip]
-        .iter()
-        .flatten()
-        .any(|text| odd_space(text))
+    if [
+        Some(raw_step),
+        summary,
+        needs_you,
+        link,
+        skip,
+        goal,
+        goal_line,
+    ]
+    .iter()
+    .flatten()
+    .any(|text| odd_space(text))
     {
         return None;
     }
@@ -3124,6 +3205,28 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         verify: None,
         skip: skip.map(str::to_owned),
     };
+    // Before the verify: Python takes no goal options, so nothing may hand
+    // over once the command has run.
+    if let Some(goal) = goal {
+        let Ok(every) = careerbrew_projects::projects::load(root) else {
+            return Some(workday_fail(
+                "work/projects.yaml cannot be read, so the goal cannot be checked",
+                "US-94",
+            ));
+        };
+        let known = every.as_object().is_some_and(|every| {
+            every
+                .values()
+                .any(|project| project["goal"].as_str() == Some(goal))
+        });
+        // A goal with no project would show nowhere.
+        if !known {
+            return Some(workday_fail(
+                "no project is under this goal (fix: careerbrew work project set <name> --goal \"<text>\")",
+                "US-94",
+            ));
+        }
+    }
     let mut verify_failure = None;
     if let Some(command) = proof {
         let (ok, why) = careerbrew_workexec::gate::run_verify(command);
@@ -3140,7 +3243,20 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             verify_failure = Some(why);
         }
     }
-    let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {
+    if let Some((goal, line)) = goal.zip(goal_line).filter(|_| row_unchanged) {
+        if careerbrew_workday::status::set_goal_line(root, day, goal, line).is_err() {
+            return Some(day_write_recovery());
+        }
+        return Some(out("goal line saved\n".into(), 0));
+    }
+    let row = match careerbrew_workday::status::update_with_goal(
+        root,
+        raw_step,
+        &plan.names,
+        &change,
+        day,
+        goal.zip(goal_line),
+    ) {
         Ok(row) => row,
         Err(error) if error.class == "ValueError" => return Some(day_update_error(&error.message)),
         Err(_) => return Some(day_write_recovery()),
@@ -4205,11 +4321,13 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let state = args.text("state")?;
     read_json(&ctx.root, "work/sessions.json")?;
     let store = sessions::load(&ctx.root).ok()?;
-    if sessions::find(&store, target, true).is_none() {
-        let target = hidden_target(target, &ctx.say_terms()?);
-        return store_error(&ctx.root, no_session(&target)?);
-    }
     super::rust16::pin_local_clock(&ctx.root)?;
+    if sessions::find(&store, target, true).is_none() {
+        let terms = ctx.say_terms()?;
+        let mut message = no_session(&hidden_target(target, &terms))?;
+        message.push_str(&live_names(target, ctx, &terms)?);
+        return store_error(&ctx.root, message);
+    }
     // Resolve again under the session lock. A reused id can also name an
     // ended session, so match the exact row returned by find.
     let changed = sessions::changing(&ctx.root, |data| {

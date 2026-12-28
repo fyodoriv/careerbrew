@@ -103,6 +103,10 @@ fn python_registry() -> &'static str {
             "ISO change time of a crucial remote document, from the agent or a connector",
             "print what to write the update from; sends nothing",
             "skip this step today and say why; pass no --status and no --summary",
+            // #2: goals.
+            "the goal this project is under (none clears)",
+            "a goal of your projects, for its status line",
+            "one line: where that goal stands today (empty clears it)",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();

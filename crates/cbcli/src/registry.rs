@@ -257,6 +257,27 @@ pub struct Registry {
     list_options: Json,
 }
 
+/// Options that only the native program has, in one block below the recorded
+/// help page (#3053). The recorded text above it stays as it is.
+const NATIVE_OPTIONS: &[(&str, &str)] = &[
+    (
+        "day start",
+        "\nnative options:\n  --gate  run alone: update clean checkouts and recall the last work day\n",
+    ),
+    (
+        "teach next",
+        "\nnative options:\n  --daily  show the one lesson of your local day\n",
+    ),
+    (
+        "work proofs list",
+        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n",
+    ),
+    (
+        "work proofs view",
+        "\nnative options:\n  --fill  monthly with --month YYYY-MM: draft the row of that month\n",
+    ),
+];
+
 impl Registry {
     pub fn load() -> Result<Registry, String> {
         let root = parse(REGISTRY)?;
@@ -282,6 +303,11 @@ impl Registry {
         }
         if let Some((_, page)) = help.iter_mut().find(|(path, _)| path == "exercises list") {
             page.push_str("  --number N    open one exercise without its solution\n");
+        }
+        for (path, page) in &mut help {
+            if let Some((_, block)) = NATIVE_OPTIONS.iter().find(|(name, _)| name == path) {
+                page.push_str(block);
+            }
         }
         let exclusive = root
             .get("exclusive")

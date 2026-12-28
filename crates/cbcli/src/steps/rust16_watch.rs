@@ -181,9 +181,14 @@ fn prepare(
     // A step of another team or on-call week runs no cycle (issue #35).
     let team = settings.get("selected_team").and_then(Value::as_str);
     let team = team.unwrap_or_default();
-    let (found, skipped) =
-        careerbrew_workday::gate::apply(root, found, team, &crate::handover::program_started)
-            .ok()?;
+    let (found, skipped) = careerbrew_workday::gate::apply(
+        root,
+        found,
+        team,
+        &crate::handover::program_started,
+        &|| super::super::oncall::pagerduty(root, &plugins),
+    )
+    .ok()?;
     let mut late = BTreeSet::new();
     if signin {
         for step in &found {

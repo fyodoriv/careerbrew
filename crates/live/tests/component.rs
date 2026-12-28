@@ -67,6 +67,13 @@ fn quiet_hours_include_start_and_exclude_end() {
     assert!(notify::in_quiet(at("12:30"), "12:00-13:00"));
     assert!(!notify::in_quiet(at("13:00"), "12:00-13:00"));
     assert!(!notify::in_quiet(at("03:00"), ""));
+    // A time without a leading zero is the same time.
+    for spec in ["19:00-8:00", "19:00-08:00"] {
+        assert!(notify::in_quiet(at("03:00"), spec), "{spec}");
+        assert!(!notify::in_quiet(at("09:00"), spec), "{spec}");
+    }
+    assert!(notify::in_quiet(at("09:30"), "9:00-17:00"));
+    assert_eq!(notify::quiet_at("10:00", "a-b-c"), None);
 }
 
 #[test]

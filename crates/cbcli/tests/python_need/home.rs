@@ -283,35 +283,46 @@ fn pings(h: &Home, port: &u16) -> bool {
 
 /// A start of the web app needs a built one, and a port no other program
 /// holds: a start stops a careerbrew server on its port.
-fn web_app(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> u16 {
+fn web_app(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> (u16, Option<web_peer::Peer>) {
     let checkout = h._dir.path().join("web-checkout");
     fs::create_dir_all(checkout.join("web/dist")).unwrap();
     fs::write(checkout.join("web/dist/index.html"), "<!doctype html>").unwrap();
     cmd.env("CAREERBREW_NATIVE_REPO", checkout);
     if kind == "odd" && name != "serve" {
         // Reuse an answering server. The preferred port stays exactly as typed.
-        static PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
-        let port = *PORT.get_or_init(web_peer::fake_web);
+        let peer = web_peer::fake_web();
+        let port = peer.port;
         let day = h.data.join("day");
         fs::create_dir_all(&day).unwrap();
         fs::write(day.join("web-token.json"), web_peer::TOKEN).unwrap();
         fs::write(
             day.join("web.json"),
-            format!(r#"{{"pid":1,"port":{port},"kind":"native"}}"#),
+            format!(
+                r#"{{"pid":{},"port":{port},"kind":"native","build":"fixture-{}"}}"#,
+                peer.pid(),
+                u128::MAX
+            ),
         )
         .unwrap();
-        return port;
+        return (port, Some(peer));
     }
-    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
     // Leave the setting being tested intact. Only open needs the saved port.
     if name == "serve" {
+        let port = free_port();
         cmd.args(["--port", &port.to_string()]);
-        return port;
+        return (port, None);
     }
+    (own_port(h), None)
+}
+
+fn free_port() -> u16 {
+    let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    held.local_addr().unwrap().port()
+}
+
+/// Saves a free port as the web app's port of this home.
+fn own_port(h: &Home) -> u16 {
+    let port = free_port();
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
     let path = h.data.join("settings.yaml");
@@ -324,7 +335,6 @@ fn web_app(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> u16 {
     }
     settings.push_str(&format!("serve_port: {port}\n"));
     store.write_text(&path, &settings).unwrap();
-
     port
 }
 
@@ -419,14 +429,19 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
             text
         })
     });
-    let free =
-        matches!(name, "open" | "notify.open" | "serve").then(|| web_app(h, cmd, name, kind));
+    let free = match name {
+        "open" | "notify.open" | "serve" => Some(web_app(h, cmd, name, kind)),
+        // Several homes start at the same time. On one port, a start stops
+        // the server that another home just started, and that start fails.
+        "start" if kind != "odd" => Some((own_port(h), None)),
+        _ => None,
+    };
     let port = cmd
         .get_args()
         .skip_while(|arg| *arg != "--port")
         .nth(1)
         .and_then(|port| port.to_str()?.parse::<u16>().ok())
-        .or(free)
+        .or_else(|| free.as_ref().map(|(port, _)| *port))
         .unwrap_or(8765);
     let mut child = cmd.spawn().unwrap();
     let drain = drain.or_else(|| {
@@ -472,7 +487,9 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     let output = drain
         .map(|thread| thread.join().unwrap())
         .unwrap_or_default();
-    stop_web(h);
+    if !matches!(free, Some((_, Some(_)))) {
+        stop_web(h);
+    }
     if answers && !marker.exists() {
         return "ok";
     }

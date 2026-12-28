@@ -15,6 +15,10 @@ const SLACK: &str = "https://slack.com/api";
 /// A posted result is looked up again this long after the ask, so a later
 /// review replaces it.
 const RECENT_DAYS: i64 = 7;
+/// An ask is dropped this long after it, with the reaction it has then.
+const KEEP_DAYS: i64 = 30;
+/// The chat's answer for a message that was deleted.
+const GONE: &str = "message_not_found";
 
 /// The connector of the chat tool. It acts as the owner.
 pub trait ChatClient {
@@ -23,9 +27,8 @@ pub trait ChatClient {
     fn remove(&self, channel: &str, ts: &str, name: &str) -> std::result::Result<(), String>;
 }
 
-/// The posted result of the owner's review of a pull request link, submitted
-/// after `since`: `approved`, `commented` or `changes`.
-pub type Verdict<'a> = dyn Fn(&str, &str) -> Option<String> + 'a;
+/// The owner's review of a pull request link, submitted after `since`.
+pub type Verdict<'a> = dyn Fn(&str, &str) -> review::MyReview + 'a;
 
 /// The reaction name of each status, or `None` when the setting is off.
 fn names(root: &Path) -> Result<Option<[(&'static str, String); 4]>> {
@@ -111,14 +114,18 @@ pub fn record_ask(root: &Path, row: &Value, pr_url: &str) -> Result<()> {
     write_json(root, STATE, &state)
 }
 
-fn recent(asked: &str) -> bool {
+/// The time since the ask; `None` when it cannot be read.
+fn age(asked: &str) -> Option<chrono::Duration> {
     use careerbrew_vault::clock;
     let now = clock::aware().unwrap_or_else(|| chrono::Utc::now().fixed_offset());
-    clock::aware_at(asked).is_some_and(|at| now - at <= chrono::Duration::days(RECENT_DAYS))
+    clock::aware_at(asked).map(|at| now - at)
 }
 
 /// Brings the chat up to the kept state. A call that fails stays planned and is
-/// tried again on the next cycle. Returns what was done.
+/// tried again on the next cycle. An ask is dropped after its pull request is
+/// closed or its message is deleted, once the reactions of earlier asks are
+/// removed, and in any case when it is `KEEP_DAYS` old. The reaction on the
+/// message then stays. Returns what was done.
 pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Result<Vec<String>> {
     let Some(names) = names(root)? else {
         return Ok(Vec::new());
@@ -139,24 +146,48 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
         let ts = text(entry.get("ts"));
         let url = text(entry.get("url"));
         let asked = text(entry.get("asked"));
-        if !url.is_empty() && (text(entry.get("result")).is_empty() || recent(&asked)) {
-            if let Some(found) = verdict(&url, &asked) {
-                entry["result"] = json!(found);
+        let age = age(&asked);
+        if age.is_none_or(|age| age >= chrono::Duration::days(KEEP_DAYS)) {
+            forget(root, &mut state, &key)?;
+            continue;
+        }
+        let look = text(entry.get("result")).is_empty()
+            || age.is_some_and(|age| age <= chrono::Duration::days(RECENT_DAYS));
+        // A closed pull request and a deleted message are not asked about again.
+        let ended = entry["closed"] == true || entry["gone"] == true;
+        if !ended && !url.is_empty() && look {
+            let found = verdict(&url, &asked);
+            if let Some(result) = found.result {
+                entry["result"] = json!(result);
+            }
+            if found.closed {
+                entry["closed"] = json!(true);
             }
         }
+        let closed = entry["closed"] == true;
+        let mut gone = entry["gone"] == true;
         let result = text(entry.get("result"));
         let status = if result.is_empty() { "seen" } else { &result };
-        let Some(wanted) = name_of(status) else {
-            continue;
+        // Without a reaction to show, only the planned removals are left.
+        let wanted = if gone || (closed && result.is_empty()) {
+            None
+        } else {
+            let Some(wanted) = name_of(status) else {
+                continue;
+            };
+            Some(wanted)
         };
+        let mut retry = false;
         let mut added = list(&entry, "added");
         let mut remove = list(&entry, "remove");
-        for name in &added {
-            if name.as_str() != Some(&wanted) {
-                remove.push(json!({"ts": ts, "name": name}));
+        if let Some(wanted) = &wanted {
+            for name in &added {
+                if name.as_str() != Some(wanted) {
+                    remove.push(json!({"ts": ts, "name": name}));
+                }
             }
+            added.retain(|name| name.as_str() == Some(wanted));
         }
-        added.retain(|name| name.as_str() == Some(&wanted));
         remove.retain(|old| {
             let (at, name) = (text(old.get("ts")), text(old.get("name")));
             match client.remove(&channel, &at, &name) {
@@ -164,24 +195,40 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
                     done.push(format!("removed {name}"));
                     false
                 }
+                Err(error) if error == GONE => false,
                 Err(error) => {
                     failed = Some(error);
+                    retry = true;
                     true
                 }
             }
         });
         let mut theirs = list(&entry, "theirs");
-        let wanted_value = json!(wanted);
-        if !added.contains(&wanted_value) && !theirs.contains(&wanted_value) {
-            match client.add(&channel, &ts, &wanted) {
-                Ok(true) => {
-                    done.push(format!("added {wanted}"));
-                    added.push(wanted_value);
+        if let Some(wanted) = wanted {
+            let wanted_value = json!(wanted);
+            if !added.contains(&wanted_value) && !theirs.contains(&wanted_value) {
+                match client.add(&channel, &ts, &wanted) {
+                    Ok(true) => {
+                        done.push(format!("added {wanted}"));
+                        added.push(wanted_value);
+                    }
+                    // The owner put it there, so it is never removed.
+                    Ok(false) => theirs.push(wanted_value),
+                    Err(error) if error == GONE => gone = true,
+                    Err(error) => {
+                        failed = Some(error);
+                        retry = true;
+                    }
                 }
-                // The owner put it there, so it is never removed.
-                Ok(false) => theirs.push(wanted_value),
-                Err(error) => failed = Some(error),
             }
+        }
+        // Nothing is left to do for this ask.
+        if (gone || closed) && !retry {
+            forget(root, &mut state, &key)?;
+            continue;
+        }
+        if gone {
+            entry["gone"] = json!(true);
         }
         entry["added"] = json!(added);
         entry["theirs"] = json!(theirs);
@@ -204,6 +251,14 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
         )?;
     }
     Ok(done)
+}
+
+/// Removes one ask from the kept state. No chat call is made.
+fn forget(root: &Path, state: &mut Value, key: &str) -> Result<()> {
+    if let Some(asks) = state.as_object_mut() {
+        asks.remove(key);
+    }
+    write_json(root, STATE, state)
 }
 
 struct Slack {
@@ -296,8 +351,9 @@ pub fn cycle(root: &Path) -> Result<()> {
         return Ok(());
     };
     sync(root, &slack, &|url, since| {
-        let at = careerbrew_vault::clock::aware_at(since)?;
-        review::my_review(root, url, at).ok().flatten()
+        careerbrew_vault::clock::aware_at(since)
+            .and_then(|at| review::my_review(root, url, at).ok())
+            .unwrap_or_default()
     })?;
     Ok(())
 }

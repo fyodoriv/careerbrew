@@ -8,7 +8,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, control, require_refusal};
+use oracle::{assert_same, compare_live, control, native_stop, require_refusal};
 use serde_json::json;
 use terminal::assert_same_tty;
 
@@ -202,11 +202,16 @@ fn work_gaps_matches_python() {
         ],
     });
     same(&user, &["work", "gaps"], "work.gaps settings ladder");
-    refused(
+    // #3100: Python's record is a refusal; native now names the ladder.
+    let got = native_stop(
         &empty,
         &["work", "gaps", "--ladder", "no-such-ladder"],
         "work.gaps unknown ladder",
     );
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got
+        .stdout
+        .starts_with("error: unknown ladder no-such-ladder; have ["));
 }
 
 #[test]
@@ -229,7 +234,10 @@ fn ladder_list_matches_python() {
         cli: &[],
         files: &[("ladders/broken-ladder.yaml", BAD_LADDER)],
     });
-    refused(&bad, &["ladder", "list"], "ladder.list invalid ladder");
+    // #3100: Python's record is a refusal; native now names the file.
+    let got = native_stop(&bad, &["ladder", "list"], "ladder.list invalid ladder");
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert_eq!(got.stdout, BROKEN_LADDER_LINE);
 }
 
 #[test]
@@ -1214,10 +1222,16 @@ fn day_log_matches_python() {
         &["day", "log", "--date", "2026-11-20"],
         "day.log build an explicit current date",
     );
-    refused(
+    // #3100: Python's record is a refusal; native now says how a date looks.
+    let got = native_stop(
         &kept,
         &["day", "log", "--date", "2026-02-30"],
         "day.log invalid date",
+    );
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert_eq!(
+        got.stdout,
+        "error: the date looks like 2026-11-03, not '2026-02-30' (breaks US-59)\n"
     );
     let many = prepare_setup(&Setup {
         id: "daylog-many",
@@ -2165,4 +2179,242 @@ fn a_term_across_a_replay_git_error_cut_is_not_shown() {
     assert!(shown.contains("git log --first-parent failed"), "{got:?}");
     assert!(shown.contains("aaaa"), "{got:?}");
     assert!(!shown.contains("Blue"), "{got:?}");
+}
+
+// #3100: a small input mistake names its reason. Native answers only: each of
+// these was a refusal in Python's record or has no record.
+
+const BROKEN_LADDER_LINE: &str = "error: ladders/broken-ladder.yaml: a ladder needs id, levels, and competencies; missing: competencies (breaks US-88)\n";
+
+#[test]
+fn a_bad_standup_row_from_a_pipe_is_named_as_in_a_file() {
+    use std::io::Write;
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-named-row",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let cases = [
+        (
+            r#"[{"title":"A"},{"title":"B","mine":"yes"}]"#,
+            "row 2: mine is true or false",
+        ),
+        (
+            r#"[{"title":"A","keys":5}]"#,
+            "row 1: keys is a word or a list of words",
+        ),
+        (
+            r#"[{"title":"A","repos":[1]}]"#,
+            "row 1: repos is a word or a list of words",
+        ),
+        (
+            r#"{"rows":[{"title":"A","mine":1}],"ticket_projects":["UTF-8"]}"#,
+            "ticket_projects: 'UTF-8' is not a project key such as PROJ",
+        ),
+        (
+            r#"{"rows":[{}],"ticket_projects":5}"#,
+            "ticket_projects: ticket_projects is a word or a list of words",
+        ),
+        (
+            r#"{"rows":[{"title":"A"}],"ticket_projects":["UTF-8"]}"#,
+            "ticket_projects: 'UTF-8' is not a project key such as PROJ",
+        ),
+        (
+            r#"["A"]"#,
+            "row 1: a row is a mapping with a title (and status, owner, keys, project, repos, aliases)",
+        ),
+        (
+            r#"{"rows":[{"title":"A","mine":1}],"ticket_projects":["SYN"]}"#,
+            "row 1: mine is true or false",
+        ),
+    ];
+    let file = home.data.join("rows.json");
+    let path = file.display().to_string();
+    for (rows, message) in cases {
+        let want = format!("error: {message}\n");
+        restore(&home);
+        std::fs::write(&file, rows).unwrap();
+        let got = observe_current(&home, &["work", "standup", "--rows", &path], &Side::Native);
+        assert_eq!((got.code, &got.stdout), (Some(2), &want), "file {rows}");
+
+        restore(&home);
+        let (read, mut write) = std::io::pipe().unwrap();
+        write.write_all(rows.as_bytes()).unwrap();
+        drop(write);
+        let got = observe_configured(
+            &home,
+            &["work", "standup", "--rows", "-"],
+            &Side::Native,
+            |cmd| {
+                cmd.stdin(read)
+                    .env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
+            },
+        );
+        assert_eq!((got.code, &got.stdout), (Some(2), &want), "pipe {rows}");
+    }
+}
+
+#[test]
+fn a_standup_row_with_numbers_and_flags_saves_the_text_python_saves() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-number-row",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let rows =
+        r#"[{"title":7,"status":3,"owner":true,"url":2.5},{"title":["a",1,null],"status":false}]"#;
+    let file = home.data.join("rows.json");
+    let path = file.display().to_string();
+    std::fs::write(&file, rows).unwrap();
+    let got = observe_current(&home, &["work", "standup", "--rows", &path], &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/standup.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    let field = |row: usize, name: &str| saved["rows"][row][name].as_str().map(str::to_owned);
+    for (row, name, want) in [
+        (0, "title", "7"),
+        (0, "status", "3"),
+        (0, "owner", "True"),
+        (0, "url", ""),
+        (1, "title", "['a', 1, None]"),
+        (1, "status", "False"),
+    ] {
+        assert_eq!(field(row, name).as_deref(), Some(want), "{row} {name}");
+    }
+}
+
+#[test]
+fn ladder_import_reads_stars_and_marks_inside_text_and_comments() {
+    strict(NOW);
+    let ladder = |name: &str| {
+        format!("id: quoted-ladder\nlevels: [one]\ncompetencies:\n  - id: a\n    name: {name}\n    weight: 1\n    signals: {{}}\n    expect: {{one: 1}}\n")
+    };
+    let texts = [
+        (
+            "stars",
+            ladder("\"Mentors *other* teams\""),
+            "Mentors *other* teams",
+        ),
+        (
+            "bold",
+            ladder("'Owns **hard** !urgent &more work'"),
+            "Owns **hard** !urgent &more work",
+        ),
+        ("comment", ladder("A # see *notes*, !here and &there"), "A"),
+        (
+            "block",
+            ladder("|\n      uses *this* and !that"),
+            "uses *this* and !that",
+        ),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "import-marks",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let source = home.data.join("marks.yaml");
+    let path = source.display().to_string();
+    for (label, text, name) in texts {
+        restore(&home);
+        std::fs::write(&source, text).unwrap();
+        let got = observe_current(&home, &["ladder", "import", &path], &Side::Native);
+        assert_eq!(got.stdout, "imported ladder quoted-ladder\n", "{label}");
+        let saved = std::fs::read_to_string(home.data.join("ladders/quoted-ladder.yaml")).unwrap();
+        let saved = careerbrew_vault::json_yaml::yaml_read(&saved).unwrap();
+        let saved = careerbrew_setup::value::from_canon(&saved);
+        let kept = saved["competencies"][0]["name"].as_str();
+        assert_eq!(kept.map(str::trim_end), Some(name), "{label}");
+    }
+    let real = [
+        ("anchor", ladder("&x A")),
+        ("alias", format!("note: &x A\n{}", ladder("*x"))),
+        ("tag", ladder("!!str A")),
+        ("local tag", ladder("!local A")),
+    ];
+    for (label, text) in real {
+        restore(&home);
+        std::fs::write(&source, text).unwrap();
+        let got = observe_current(&home, &["ladder", "import", &path], &Side::Native);
+        assert_eq!(got.code, Some(64), "{label}: {got:?}");
+        assert!(
+            !home.data.join("ladders/quoted-ladder.yaml").exists(),
+            "{label}"
+        );
+    }
+}
+
+#[test]
+fn a_mistyped_ladder_or_level_names_the_valid_ones() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "mistyped-target",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    for (flag, value, names) in [
+        (
+            "--ladder",
+            "no-such-ladder",
+            "unknown ladder no-such-ladder; have ['generic-swe']",
+        ),
+        (
+            "--level",
+            "principal",
+            "level principal not in ['mid', 'senior', 'staff']",
+        ),
+    ] {
+        let listed = observe(&home, &["ladder", "levels", flag, value], &Side::Native);
+        assert_eq!(listed.code, Some(2), "{listed:?}");
+        assert!(listed.stdout.contains(names), "{listed:?}");
+        for command in ["gaps", "plan"] {
+            let got = observe(&home, &["work", command, flag, value], &Side::Native);
+            assert_eq!(
+                (got.code, &got.stdout),
+                (Some(2), &listed.stdout),
+                "{command} {flag}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_day_word_as_a_log_date_says_how_a_date_looks() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "daylog-day-word",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let got = observe(&home, &["day", "log", "--date", "yesterday"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert_eq!(
+        got.stdout,
+        "error: the date looks like 2026-11-03, not 'yesterday' (breaks US-59)\n"
+    );
+}
+
+#[test]
+fn a_broken_ladder_file_is_named_by_each_command_that_reads_it() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "broken-ladder-named",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("ladders/broken-ladder.yaml", BAD_LADDER)],
+    });
+    for args in [
+        &["ladder", "list"][..],
+        &["ladder", "levels"],
+        &["work", "gaps"],
+        &["work", "plan"],
+    ] {
+        let got = observe(&home, args, &Side::Native);
+        assert_eq!(
+            (got.code, got.stdout.as_str()),
+            (Some(2), BROKEN_LADDER_LINE),
+            "{args:?}"
+        );
+    }
 }

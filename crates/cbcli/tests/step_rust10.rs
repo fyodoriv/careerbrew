@@ -902,12 +902,13 @@ fn work_commands_refuse_what_they_do_not_port() {
         "--session",
         "nobody",
     ];
-    assert!(check(
+    // Intentional difference (#3053): the refusal names the live sessions.
+    oracle::same_naming_live(
         &home,
         &unknown,
-        true,
-        "work.claim.take: an unknown session"
-    ));
+        "work.claim.take: an unknown session",
+        "sess-1, sess-2, sess-3",
+    );
     // A store holding a float or a duplicate key refuses.
     let odd = prepare_setup(&Setup {
         id: "work-odd-records",
@@ -1067,7 +1068,15 @@ fn names_outside_ascii_match_python() {
         ),
     ];
     for (words, label) in cases {
-        check(&home, &words, true, label);
+        // Intentional difference (#3053): a claim names the live sessions.
+        if matches!(
+            label,
+            "claim: no such session" | "claim: a long unknown session" | "claim: a private term"
+        ) {
+            oracle::same_naming_live(&home, &words, label, "sess-1, sess-4");
+        } else {
+            check(&home, &words, true, label);
+        }
     }
     // Every Unicode space around a name goes, and the event is stored.
     let spaced = [

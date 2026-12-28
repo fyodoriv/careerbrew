@@ -8,12 +8,14 @@ import { indieBoard } from "./indie-board";
 // Text in code and pre is a command a person types, so it keeps the id. Names the owner typed are not ids.
 
 const VIEWS = ["dashboard", "teach", "today", "standup", "notifications", "goals", "week", "search", "jobs",
-  "interviews", "practice", "library", "indie", "work", "work/projects", "review", "reports", "actions", "setup"];
+  "interviews", "practice", "library", "indie", "work", "workday", "work/projects", "review", "reports", "actions", "setup"];
 const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage", "area", "role", "topic", "value", "reading",
   "origin", "tier", "chosen", "metric", "health", "allowed", "next_topic"]);
 // English words a view writes itself ("now" on a badge, an action named "open", a "note" count) read as words.
 // "careerbrew" is the product name; here it is also a checkout folder in a setting.
 const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no", "now", "open", "note", "careerbrew"]);
+// Words one view writes itself: the Getting started list marks a finished step "done".
+const OWN_WORDS = new Set(["dashboard: done"]);
 const ID = /^[a-z][a-z0-9._-]{1,59}$/;
 const VERSION = /^v\d+(\.\d+)*$/;
 
@@ -71,6 +73,12 @@ test("Labels: no view shows an id as text", async ({ page }) => {
   // A project folder named like a word in the word list keeps its own name.
   board.projects.push({ ...board.projects[0], id: "gh" });
   await page.route("**/api/indie", (route) => route.fulfill({ json: withLabels(board) }));
+  // The seed has no work steps: two synthetic ones make the page show its state words.
+  await page.route("**/api/workday", async (route) => {
+    const step = { step: "/standup", status: "done", summary: "", needs_you: "", link: "", started: "", ended: "", next: "", seconds: null };
+    const body = await (await route.fetch()).json();
+    await route.fulfill({ json: withLabels({ ...body, steps: [step, { ...step, step: "/inbox", status: "blocked" }] }) });
+  });
   const found = new Map<string, string>();
   const seen: [string, string[]][] = [];
   await page.goto(`/#/dashboard&token=${TOKEN}`);
@@ -93,7 +101,9 @@ test("Labels: no view shows an id as text", async ({ page }) => {
   // A held-open request never sends its body: without a limit this wait ran into the test timeout.
   await Promise.race([Promise.all(reads), page.waitForTimeout(10_000)]);
   // Read the ids after every view: a view may show an id that only another view's answer named.
-  for (const [view, list] of seen) for (const text of list) for (const id of shownIds(text, ids)) found.set(`${view}: ${id}`, text.slice(0, 80));
+  for (const [view, list] of seen) for (const text of list) for (const id of shownIds(text, ids)) {
+    if (!OWN_WORDS.has(`${view}: ${id}`)) found.set(`${view}: ${id}`, text.slice(0, 80));
+  }
   expect(ids.words.size).toBeGreaterThan(20);
   console.log(`visible ids: ${found.size}`);
   // Each entry names the text the id was found in, so one run is enough to repair it.
