@@ -17583,3 +17583,4 @@ The setting `proofs_fetch_tickets` is new and off by default. `config list` name
 `work feed add` keeps two events apart when their IDs share the first 200 characters: the second keeps its whole ID. Python replaced the first with the second. A row whose ID was cut records the whole ID as `full_id`.
 `day log` keeps two rows with one title apart when they name different pull requests. Python kept one row for each title.
 An old single `link` of a task keeps its whole address when the next write moves it to `links`. Python cut it at 300 characters.
+- A lesson explanation is saved whole. Python saved its first 4000 characters and said it was saved.

@@ -915,7 +915,13 @@ pub fn complete_with_credit(
                     .join(" ");
                 let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
                     .map_err(crate::TutorError::value)?;
-                let words = careerbrew_policy::outputs::cut(&words, 4000, &terms);
+                // The explanation stays whole. Its terms are hidden as before: when the old
+                // limit of 4000 characters would split one.
+                let words = if careerbrew_policy::outputs::splits_term(&words, 4000, &terms) {
+                    careerbrew_policy::outputs::redact_union(&words, &terms)
+                } else {
+                    words
+                };
                 let saved = if words.is_empty() {
                     ""
                 } else {
