@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../named_commands.rs"]
+mod named_commands;
 #[path = "../step_replan.rs"]
 mod step_replan;
 #[path = "../step_rust02.rs"]

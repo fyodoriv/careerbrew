@@ -2335,7 +2335,7 @@ pub(super) mod hunt {
             );
         }
         fetch_page(ctx, url).unwrap_or_else(|| {
-            refused("a saved page or setting cannot be read; fix it with careerbrew data edit, then run careerbrew doctor")
+            refused("a saved page or setting cannot be read; find the damaged file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`")
         })
     }
 

@@ -41,10 +41,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     match name {
         "learn.replay.measure" => done.or_else(|| {
-            unreadable("the repository cannot be read; give a git repository as an absolute path, check it with git fsck, then run careerbrew doctor")
+            unreadable("the repository cannot be read; give a git repository as an absolute path, check it with git fsck, then try again")
         }),
         "peer.status" => done.or_else(|| {
-            unreadable("a saved peer record, lesson file or setting cannot be read; fix it with careerbrew data edit, then run careerbrew doctor")
+            unreadable("a saved peer record, lesson file or setting cannot be read; find the damaged file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`")
         }),
         _ => done,
     }

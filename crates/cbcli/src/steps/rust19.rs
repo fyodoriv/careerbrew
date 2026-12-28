@@ -184,7 +184,7 @@ impl Io<'_> {
 fn jobs_stop() -> Option<Outcome> {
     Some(Outcome {
         stdout: String::new(),
-        stderr: "error: a saved career-ops report or job-search file cannot be read; fix it with careerbrew data edit, then run careerbrew doctor\n".into(),
+        stderr: "error: a saved career-ops report or job-search file cannot be read; find the damaged file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`\n".into(),
         code: 2,
         emit_event: false,
     })

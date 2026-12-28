@@ -53,7 +53,7 @@ pub const POST_MAX_BYTES: i64 = 64_000;
 pub const NO_PYTHON: &str = "this view needs Python, which is not installed for this checkout (fix: run `uv sync` in the careerbrew folder, then restart the web app)";
 
 /// The 502 of a write that this server did not run and cannot hand over.
-pub const WRITE_REFUSED: &str = "this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew doctor` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)";
+pub const WRITE_REFUSED: &str = "this change was not made and nothing was saved, because the app cannot apply it to these values or your saved files (fix: check the values, run `careerbrew data show <file> --keys` to find a damaged file, then try again; a checkout without Python also needs `uv sync`)";
 
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;

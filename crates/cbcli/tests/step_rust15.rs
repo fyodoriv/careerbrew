@@ -1317,11 +1317,11 @@ fn day_check_and_update_name_invalid_step_declarations() {
     for (fields, message) in [
         (
             "    verify: 3\n",
-            "`verify` must be a command, such as `careerbrew feed check`",
+            "`verify` must be a command, such as `careerbrew checkup`",
         ),
         (
             "    verify: ''\n",
-            "`verify` must be a command, such as `careerbrew feed check`",
+            "`verify` must be a command, such as `careerbrew checkup`",
         ),
         ("    verify: \"echo '\"\n", "`verify` has an unclosed quote"),
         (

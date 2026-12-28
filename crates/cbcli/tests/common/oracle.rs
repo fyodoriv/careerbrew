@@ -933,6 +933,18 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
     native
 }
 
+/// Intentional difference (#3188): the `verify` error names a command that
+/// exists. The recorded answers name `careerbrew feed check`, which does not.
+fn with_recorded_example(mut native: Value) -> Value {
+    if let Some(text) = native["stdout"].as_str() {
+        let now = "`verify` must be a command, such as `careerbrew checkup`";
+        if text.contains(now) {
+            native["stdout"] = json!(text.replace(now, &now.replace("checkup", "feed check")));
+        }
+    }
+    native
+}
+
 fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
@@ -943,7 +955,11 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     if served {
         assert_eq!(
             case["python"],
-            without_new_lock(&case["args"], &case["python"], result(native)),
+            with_recorded_example(without_new_lock(
+                &case["args"],
+                &case["python"],
+                result(native)
+            )),
             "{label}: observation mismatch"
         );
     } else {

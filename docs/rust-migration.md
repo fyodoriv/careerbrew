@@ -17777,3 +17777,11 @@ These are intentional differences from Python.
 A command that saves stops before its first write and names the file: `learn answer` and `teach complete` over a schedule, override or retest log of the wrong shape, and the web draft save over a draft-time file of the wrong shape.
 A command that only shows keeps its answer and adds what it cannot read: `day handoff show`, `learn list`, `work priority show`, `work tokens` and `teach next`.
 An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.
+
+## Commands a text names (#3188)
+
+Intentional differences from Python: an error text names only a command that exists.
+A damaged file is found with `careerbrew data show <file> --keys`, not with `careerbrew doctor`.
+The `verify` error of a work step shows `careerbrew checkup` as its example.
+The replay compare maps that one example back to the recorded spelling.
+The web app's refused write and the meeting prep page name existing commands too.

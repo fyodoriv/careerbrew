@@ -557,7 +557,7 @@ fn public_dir() -> Option<std::path::PathBuf> {
 fn practice_stop() -> Option<Outcome> {
     Some(Outcome {
         stdout: String::new(),
-        stderr: "error: a saved practice or job-switch file cannot be read; fix it with careerbrew data edit, then run careerbrew doctor\n".into(),
+        stderr: "error: a saved practice or job-switch file cannot be read; find the damaged file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`\n".into(),
         code: 2,
         emit_event: false,
     })
