@@ -298,10 +298,10 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     let _lock = lock_beside(root, "day", &name)?;
     let data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
     let data = data.as_object().cloned().unwrap_or_default();
-    // An end whose process is gone is not there: the claim is free again.
+    // The owner holds the local end lock. A remaining claim is unfinished.
     if only_if_missing
         && careerbrew_day::truthy(data.get(key))
-        && !(key == "end" && stopped(data.get(key)))
+        && !(key == "end" && unfinished(data.get(key)))
     {
         return Some(false);
     }
@@ -325,28 +325,21 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     Some(true)
 }
 
-/// The process that claimed `end` and has not finished it yet.
-fn claim_pid(end: Option<&Value>) -> Option<libc::pid_t> {
-    let pid = end?.get("pid")?.as_u64()?;
-    libc::pid_t::try_from(pid).ok().filter(|pid| *pid > 0)
+/// A synced process ID marks an incomplete write. It cannot identify a local writer.
+fn unfinished(end: Option<&Value>) -> bool {
+    end.is_some_and(|record| {
+        record
+            .get("pid")
+            .and_then(Value::as_u64)
+            .is_some_and(|pid| pid > 0)
+            && !record.get("handoff").is_some_and(Value::is_object)
+    })
 }
 
-fn runs(pid: libc::pid_t) -> bool {
-    // SAFETY: signal 0 sends nothing; it only asks whether the process exists.
-    let found = unsafe { libc::kill(pid, 0) } == 0;
-    found || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
-}
-
-/// An end claimed the day and its process stopped before it finished.
-fn stopped(end: Option<&Value>) -> bool {
-    claim_pid(end).is_some_and(|pid| !runs(pid))
-}
-
-/// True when the day holds such a claim. It writes nothing: the claim step,
-/// after every check, takes the claim over.
+/// Check without writing. The owner rechecks after acquiring the lock.
 pub(super) fn stopped_claim(root: &Path, day: &str) -> bool {
     careerbrew_workday::read_json(root, &format!("day/work-{day}.json"), json!({}))
-        .is_ok_and(|record| stopped(record.get("end")))
+        .is_ok_and(|record| unfinished(record.get("end")))
 }
 
 /// What the checks leave for the rest of the run.
@@ -703,7 +696,14 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     }
     // The owner's end claims the day before it loads the calendar, as Python
     // does: a run that loses asks no calendar and refreshes no sign-in.
+    // Lock the home directory through finish. The plan takes the day directory
+    // lock separately. A crash releases both. The next owner rechecks in put.
+    let _owner_lock;
     if let EndBy::Owner(taken, _) = by {
+        _owner_lock = match careerbrew_vault::lock::acquire_parent(&root.join("day")) {
+            Ok(lock) => lock,
+            Err(_) => return failed(),
+        };
         let claim = json!({"at": at, "by": "owner", "pid": std::process::id()});
         match put(root, &iso, "end", claim, true) {
             Some(true) => {}

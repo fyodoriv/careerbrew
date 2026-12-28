@@ -17387,9 +17387,16 @@ Python compares only the projects file.
 ## A stopped day end is finished: an intentional difference from Python (#3061)
 
 The claim of an end keeps the process id until the end is complete.
-The next `day end` takes over a claim whose process is gone and writes the missing parts.
+The next `day end` takes over an unfinished claim after the local writer releases its lock.
 It takes the claim only after its checks, so a run that cannot start leaves the claim as it is.
 Python answers that the day already ended.
+
+## Synced and damaged days (#3138, intentional differences from Python)
+
+- A row update reads rows and handled items together. If either changes while the update waits for history, the command stops. Read the day again and retry.
+- A question without an ID stays in the file when you close another question. It still stays out of the list.
+- A missing version still means an old day. A malformed version stops the write so you can restore the file before retrying.
+- A process ID without a handoff marks an unfinished end. Another Mac can reuse that ID. The owner command locks the local home directory until it finishes and checks the claim again under the day file lock. This coordinates local writers only.
 
 ## A notes file that is not UTF-8 is left: an intentional difference from Python (#3061)
 
