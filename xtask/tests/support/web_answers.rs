@@ -63,6 +63,40 @@ fn portable_length(line: &str, portable: String, roots: [&str; 2]) -> String {
     portable.replace(&field(length), &field(&fixed.to_string()))
 }
 
+/// The action catalog of the last recorded Python run.
+const PYTHON_CATALOG: &str = "work-usage-v28";
+/// Every later catalog, the newest first. `catalog_successors.rs` proves each step.
+const CATALOG_CHAIN: &str = include_str!("../fixtures/capture/catalog-chain.in");
+
+/// Intentional difference: the actions changed after Python was recorded.
+/// The answer must hold the newest frozen catalog, byte length included.
+/// Then the recorded catalog takes its place, so the rest is still compared.
+fn recorded_catalog(line: &str) -> String {
+    let frozen = |revision: &str| -> Value {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/capture")
+            .join(format!("http-reference-{revision}.json"));
+        let answers: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        answers[0].clone()
+    };
+    let newest = frozen(CATALOG_CHAIN.split('"').nth(1).unwrap());
+    let python = frozen(PYTHON_CATALOG);
+    let mut row: Value = serde_json::from_str(line).unwrap();
+    assert!(
+        row["body"] == newest["body"],
+        "the action catalog has no frozen successor"
+    );
+    row["body"] = python["body"].clone();
+    let headers = row["headers"].as_array_mut().unwrap();
+    let length = headers
+        .iter_mut()
+        .find(|header| header[0] == "content-length")
+        .unwrap();
+    assert_eq!(length[1], newest["headers"]["content-length"]);
+    length[1] = python["headers"]["content-length"].clone();
+    row.to_string()
+}
+
 // The change token hashes inodes and mtimes. During recording compare
 // it byte for byte on a shared seed. A fresh replay has a new token.
 fn capture(rows: &Rows, scratch: &Path) -> Rows {
@@ -75,6 +109,9 @@ fn capture(rows: &Rows, scratch: &Path) -> Rows {
             .replace(real.to_str().unwrap(), "<root>")
             .replace(base, "<root>");
         portable = portable_length(line, portable, [real.to_str().unwrap(), base]);
+        if id == "actions-catalog" {
+            portable = recorded_catalog(&portable);
+        }
         if matches!(
             id.as_str(),
             "changes-ok" | "changes-localhost-host" | "changes-bad-days-setting"
