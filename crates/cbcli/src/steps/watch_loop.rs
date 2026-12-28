@@ -176,6 +176,8 @@ fn log(line: &str) {
 static WAKE: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
 static RELOAD: AtomicBool = AtomicBool::new(false);
+/// A wake that came after a stop: `day watch on` after `off` (#3058).
+static CALLED_BACK: AtomicBool = AtomicBool::new(false);
 
 const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
@@ -196,12 +198,18 @@ extern "C" {
 
 extern "C" fn on_signal(signum: i32) {
     match signum {
-        SIGUSR1 => WAKE.store(true, Ordering::SeqCst),
+        SIGUSR1 => {
+            CALLED_BACK.store(STOP.load(Ordering::SeqCst), Ordering::SeqCst);
+            WAKE.store(true, Ordering::SeqCst);
+        }
         SIGUSR2 => {
             RELOAD.store(true, Ordering::SeqCst);
             WAKE.store(true, Ordering::SeqCst);
         }
-        _ => STOP.store(true, Ordering::SeqCst),
+        _ => {
+            STOP.store(true, Ordering::SeqCst);
+            CALLED_BACK.store(false, Ordering::SeqCst);
+        }
     }
 }
 
@@ -1161,8 +1169,12 @@ fn precheck() -> bool {
             let Some(dir) = code_dir() else {
                 return false;
             };
-            // A checkout without `src/` has no Python code to break (#2244).
-            if !dir.is_dir() {
+            // Without a Python file there is nothing to check: a checkout
+            // without `src/` (#2244), or the `__pycache__` folders that stay
+            // after Python leaves (#3058).
+            let mut sources = Vec::new();
+            walk(&dir, &mut sources);
+            if sources.is_empty() {
                 return true;
             }
             let mut cmd = Command::new(python);
@@ -1307,7 +1319,7 @@ fn watch(
     let base = interval.unwrap_or_else(|| saved_interval(&store));
     let mut every = base;
     let mut ran = 0;
-    while !STOP.load(Ordering::SeqCst) {
+    while !STOP.load(Ordering::SeqCst) || called_back(&store, root) {
         // Cleared before any read: a signal during this pass skips the sleep.
         WAKE.store(false, Ordering::SeqCst);
         if RELOAD.swap(false, Ordering::SeqCst) || code_stamp(&binary) != stamp {
@@ -1349,6 +1361,18 @@ fn watch(
         log(r#"{"exit": "ok"}"#);
     }
     Ok(0)
+}
+
+/// `off`, then `on` during a long turn: `on` saw this loop's lock and only
+/// woke it, so this loop stays (#3058).
+fn called_back(store: &Store<'_>, root: &Path) -> bool {
+    let back = CALLED_BACK.swap(false, Ordering::SeqCst)
+        && read_state(store, root)
+            .is_some_and(|state| get_pair(&state, "state") == Some(&key("on")));
+    if back {
+        STOP.store(false, Ordering::SeqCst);
+    }
+    back
 }
 
 /// Replace this process with the updated code when it passes the check:

@@ -17358,3 +17358,24 @@ Measurement: `day_clock_change.rs`, on 2026-10-25 and 2027-03-28 in Europe/Paris
 Success: 0 hand-overs, 0 blocks in a missing hour and 0 double blocks.
 Pivot: more than 300 changed lines for the doubled hour means: use the first hour only.
 Anchor: the IANA time zone database and RFC 5545 section 3.3.5 (2009).
+
+## A reload without a Python file checks no Python: an intentional difference from Python (#3058)
+
+The watcher checks an update before it reloads. It compiles and imports the Python code first.
+With no `.py` file in the code folder, the native watcher now skips this check.
+The update that removes Python leaves `__pycache__` folders in `src/careerbrew`. The import then failed, and the old program kept running.
+Python ran the import for every code folder.
+
+## An old `running` catch-up claim is not trusted: an intentional difference from Python (#3058)
+
+A killed catch-up leaves its claim `running`, and another program can get its process id.
+The native pass trusts a `running` claim when it is of the same day and at most one hour old.
+It trusts an older one only while a pass holds the pass lock.
+Python trusted any living process with the saved id, which could block every later catch-up.
+
+## A step over its time limit ends what it started: an intentional difference from Python (#3058)
+
+At the time limit, the native code kills the command and every program below it, found by parent id.
+Python killed only the command.
+The command stays in the process group of careerbrew, so Ctrl-C ends it too.
+A program whose parent ended before the limit is not found.

@@ -12,7 +12,7 @@ use crate::{
     digest16, emit, end, error, field, gate, iso_day, iso_micros, iso_minutes, iso_seconds, now,
     parse_date, parse_iso, read_json, text, today, write_json, Result,
 };
-use chrono::{Duration, Timelike};
+use chrono::{DateTime, Duration, FixedOffset, Timelike};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::fs::{File, OpenOptions, TryLockError};
@@ -1057,19 +1057,46 @@ fn process_alive(pid: &Value) -> bool {
     unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
 }
 
-fn claim_still_current(state: &Value, due: &str) -> bool {
+/// A running claim holds only for a pass that can still run: of today, and
+/// no older than one hour (the watcher ends a turn after 45 minutes). Another
+/// program can have the saved process id by then (#3058).
+fn claim_is_fresh(claim: &Value, at: DateTime<FixedOffset>) -> bool {
+    match parse_iso(&text(claim.get("at"))) {
+        Some(crate::Stamp::Aware(claimed)) => {
+            claimed.with_timezone(&at.timezone()).date_naive() == at.date_naive()
+                && at - claimed <= Duration::hours(1)
+        }
+        _ => false,
+    }
+}
+
+fn claim_still_current(state: &Value, due: &str, at: DateTime<FixedOffset>) -> bool {
     let claim = &state["catchup"];
     due.is_empty()
-        || (claim["status"] == "running" && process_alive(claim.get("pid").unwrap_or(&Value::Null)))
+        || (claim["status"] == "running"
+            && claim_is_fresh(claim, at)
+            && process_alive(claim.get("pid").unwrap_or(&Value::Null)))
         || (claim["due"] == due && claim["status"] == "done")
+}
+
+/// A live claimant of any age holds while a pass holds the pass lock: a
+/// catch-up started by hand has no watcher limit (#3058). Not for a caller
+/// that holds the pass lock itself.
+fn claim_has_a_pass(root: &Path, state: &Value) -> bool {
+    let claim = &state["catchup"];
+    claim["status"] == "running"
+        && process_alive(claim.get("pid").unwrap_or(&Value::Null))
+        && File::open(lock_path(root)).is_ok_and(|file| held(&file))
 }
 
 /// Recheck a late but already claimed catch-up under the loop store lock.
 /// Leave a runnable claim for the full pass to handle, without writing it back.
 pub fn keep_current_claim(root: &Path, schedule: impl Into<end::Schedule>) -> Result<bool> {
+    let schedule: end::Schedule = schedule.into();
     careerbrew_vault::lock::with_lock(&root.join(STATE), || {
         let state = load(root)?;
-        if !claim_still_current(&state, &catchup_due(root, &state, schedule)?) {
+        let at = schedule.at;
+        if !claim_still_current(&state, &catchup_due(root, &state, schedule)?, at) {
             return Ok(false);
         }
         write_json(root, STATE, &state)?;
@@ -1097,7 +1124,7 @@ pub fn catch_up_at(
     }
     let owned = changing(root, |state| {
         let due = catchup_due(root, state, schedule)?;
-        if claim_still_current(state, &due) {
+        if claim_still_current(state, &due, schedule.at) || claim_has_a_pass(root, state) {
             return Ok(None);
         }
         let owned = json!({"due": due, "pid": std::process::id(), "at": iso_micros(&schedule.at)});
