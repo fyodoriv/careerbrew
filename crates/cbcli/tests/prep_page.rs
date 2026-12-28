@@ -293,7 +293,7 @@ fn a_second_run_keeps_the_lines_of_the_person() {
     put(
         home.path(),
         "work/tasks.yaml",
-        "tasks:\n- id: t1\n  title: synthetic later task\n  status: todo\n",
+        "tasks:\n- id: t1\n  title: synthetic later task\n  status: open\n",
     );
     prep(home.path());
     let (_, page) = prep(home.path());

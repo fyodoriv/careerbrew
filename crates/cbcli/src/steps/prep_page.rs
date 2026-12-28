@@ -427,7 +427,10 @@ pub(super) fn run(ctx: &Ctx, store: &Store, visible: bool, terms: &[String]) -> 
         ));
     }
     pin_clock(&ctx.root)?;
-    let now = careerbrew_teacher::now_local(&ctx.root);
+    // A pinned clock keeps its own offset, so move it to the folder's zone.
+    let now = careerbrew_teacher::now_local(&ctx.root)
+        .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
+        .fixed_offset();
     let page = match build(ctx, store, now, terms) {
         Ok(page) => page,
         Err(why) => return Some(fail(why)),
