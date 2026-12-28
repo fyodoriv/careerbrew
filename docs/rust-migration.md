@@ -17188,8 +17188,8 @@ The pass JSON adds `sessions` (ids and actions) only when it touched one.
 
 No shell reads a saved measure, so `$HOME` reaches the program as text.
 `indie bet --measure` now refuses it with a line that asks for an absolute or repo-relative path.
-This covers unquoted and double-quoted paths, and `${HOME}`.
-The script after `-c` is left alone, because a shell reads it.
+This covers unquoted and double-quoted paths, `name=` values, and `${HOME}`.
+The script of a shell (`sh`, `bash`, `zsh`, `dash`) right after a flag group with `c` is left alone, because the shell reads it.
 Python refuses `~` only.
 
 ## The weekly Mac pass starts from a work session (#1167)

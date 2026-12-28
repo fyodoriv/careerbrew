@@ -760,6 +760,11 @@ fn a_measure_with_a_home_path_is_refused_when_it_is_saved() {
         ("node \"$HOME/x.mjs\"", "$HOME"),
         ("node ${HOME}/x.mjs", "$HOME"),
         ("node x.mjs --out=$HOME", "$HOME"),
+        ("node x.mjs --out=\"$HOME/result\"", "$HOME"),
+        ("node x.mjs '--out=${HOME}'", "$HOME"),
+        // `-c` is a script only for a shell, and only right after the flag.
+        ("node x.mjs -c \"$HOME/settings\"", "$HOME"),
+        ("sh -c true $HOME/x", "$HOME"),
     ] {
         let got = save(command);
         assert_ne!(got.code, Some(0), "{command}: {}", got.stdout);
@@ -768,7 +773,14 @@ fn a_measure_with_a_home_path_is_refused_when_it_is_saved() {
         assert_eq!(bets(), BETS_STORED.1, "{command}: the bet changed");
     }
     // A shell reads the script after `-c`, and a longer name is another one.
-    for command in ["sh -c '$HOME/x'", "node x.mjs '$HOMEPAGE'"] {
+    for command in [
+        "sh -c '$HOME/x'",
+        "sh -c $HOME/bin/metric",
+        "bash -lc '$HOME/bin/metric'",
+        "/bin/zsh -ec \"${HOME}/bin/metric\"",
+        "env dash -c $HOME/bin/metric",
+        "node x.mjs '$HOMEPAGE'",
+    ] {
         let got = save(command);
         assert_eq!(got.code, Some(0), "{command}: {}", got.stdout);
     }
