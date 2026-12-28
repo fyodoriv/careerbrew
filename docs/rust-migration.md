@@ -16527,6 +16527,7 @@ This does not change telemetry delivery.
 
 PM grade and send accept both machine roles.
 A personal job plan can preview with an installed team plugin because the plugin cannot set job search preferences.
+The report page uses the same team validation as the JSON preview.
 The corporate job restriction still runs first.
 No recorded Python answers changed.
 

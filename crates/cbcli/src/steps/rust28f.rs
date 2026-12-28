@@ -1629,7 +1629,7 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
         } else {
             String::new()
         };
-        (head, Some((run_page::open(ctx)?, run, steps)))
+        (head, Some((run_page::open_for_any_team(ctx)?, run, steps)))
     };
     let end = |text: String| match page {
         Some((pages, run, steps)) => finish_page(ctx, pages, &run, text, &steps, terms),
