@@ -81,3 +81,47 @@ fn two_notion_pages_with_one_short_name_both_stay() {
     assert_eq!(code, 1, "{said}");
     assert!(said.contains("pages 2/3"), "{said}");
 }
+
+#[test]
+fn two_events_whose_long_ids_share_a_start_both_stay() {
+    let start = "a".repeat(200);
+    let (planning, appointment) = (format!("{start}1"), format!("{start}2"));
+    let home = home(&[]);
+    let event = |id: &str, title: &str, personal: bool| {
+        json!({"source": "chat", "id": id, "at": "2026-10-20T08:00:00Z", "title": title,
+            "personal": personal})
+        .to_string()
+    };
+    let add = |line: String| {
+        home.write("event.jsonl", &line);
+        let path = home.data.join("event.jsonl");
+        home.ok(NOW, &["work", "feed", "add", path.to_str().unwrap()]);
+    };
+    let rows = || -> Vec<Value> {
+        let text = home.read("work/feed/events.jsonl");
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    add(event(&planning, "Planning", false));
+    home.ok(NOW, &["work", "feed", "mark", &start, "work"]);
+    add(event(&appointment, "Personal appointment", true));
+    add(event(&planning, "Planning", false));
+    add(event(&appointment, "Personal appointment", true));
+
+    let rows = rows();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let row = |id: &str| rows.iter().find(|row| row["id"] == id).unwrap().clone();
+    let (first, second) = (row(&start), row(&appointment));
+    assert_eq!(
+        (&first["title"], &first["marked"]),
+        (&json!("Planning"), &json!(false))
+    );
+    assert_eq!(first["personal"], json!(false));
+    assert_eq!(second["title"], json!("Personal appointment"));
+    assert_eq!(second["personal"], json!(true));
+    assert!(
+        second.get("marked").map_or(true, Value::is_null),
+        "{second}"
+    );
+}
