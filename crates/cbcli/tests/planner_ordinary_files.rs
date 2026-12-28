@@ -86,3 +86,31 @@ fn a_real_task_title_link_or_field_reaches_the_draft_and_the_grade() {
         same_as_control(NO_PAGES, &["day", "pm-grade"], &add);
     }
 }
+
+#[test]
+fn a_damaged_old_report_is_skipped_and_the_new_one_is_written_whole() {
+    let damaged = [
+        ("out/reports/day-plan-20261118-090000.json", ""),
+        (
+            "out/reports/day-plan-20261119-090000.json",
+            "{\"run\": \"day-p",
+        ),
+    ];
+    let add = |home: &Path| {
+        for (name, text) in damaged {
+            put(home, name, text);
+        }
+    };
+    for args in [&["day", "plan"][..], &["day", "end"]] {
+        let (odd, said) = same_as_control(PAGES, args, &add);
+        let pages = odd.path().join("data/out/reports");
+        for (name, text) in damaged {
+            let kept = std::fs::read_to_string(odd.path().join("data").join(name)).unwrap();
+            assert_eq!(kept, text, "{args:?}: {said}");
+        }
+        for entry in std::fs::read_dir(&pages).unwrap() {
+            let name = entry.unwrap().file_name();
+            assert!(!name.to_string_lossy().ends_with(".tmp"), "{name:?}");
+        }
+    }
+}

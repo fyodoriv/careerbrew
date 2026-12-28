@@ -1,6 +1,7 @@
 //! Run pages for the day commands, as `report.render`, `report.summary` and
 //! `report.write` make them. Tables and logs are not needed here.
 
+use careerbrew_vault::atomic::write_bytes;
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -385,37 +386,43 @@ struct Kept {
     id: String,
 }
 
-/// `report.all_summaries`, newest first. None for a row Python would order or
-/// read another way.
+/// `report.all_summaries`, newest first. A file that is not a whole record (a
+/// folder, a link, an empty or cut write) is skipped and left as it is. None:
+/// the folder cannot be read.
 fn kept(folder: &Path) -> Option<Vec<Kept>> {
-    let mut rows = Vec::new();
-    for entry in std::fs::read_dir(folder).ok()? {
-        let path = entry.ok()?.path();
-        if !std::fs::symlink_metadata(&path).ok()?.is_file() {
-            return None;
-        }
-        let Some(id) = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_suffix(".json"))
-            .filter(|id| is_id(id))
-        else {
-            continue;
-        };
-        let data: Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
-        let data = data.as_object()?;
-        rows.push(Kept {
-            seq: match data.get("seq") {
-                None => 0,
-                Some(seq) => seq.as_i64()?,
-            },
-            at: data.get("at").and_then(Value::as_str)?.to_owned(),
-            run: data.get("run").and_then(Value::as_str)?.to_owned(),
-            id: id.to_owned(),
-        });
-    }
+    let mut rows: Vec<Kept> = std::fs::read_dir(folder)
+        .ok()?
+        .map(|entry| entry.map(|entry| record(&entry.path())))
+        .collect::<std::io::Result<Vec<_>>>()
+        .ok()?
+        .into_iter()
+        .flatten()
+        .collect();
     rows.sort_by(|a, b| (b.seq, &b.at).cmp(&(a.seq, &a.at)));
     Some(rows)
+}
+
+/// The record of one `<id>.json`; None for any other or damaged file.
+fn record(path: &Path) -> Option<Kept> {
+    let id = path
+        .file_name()?
+        .to_str()?
+        .strip_suffix(".json")
+        .filter(|id| is_id(id))?;
+    if !std::fs::symlink_metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let data: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let data = data.as_object()?;
+    Some(Kept {
+        seq: match data.get("seq") {
+            None => 0,
+            Some(seq) => seq.as_i64()?,
+        },
+        at: data.get("at").and_then(Value::as_str)?.to_owned(),
+        run: data.get("run").and_then(Value::as_str)?.to_owned(),
+        id: id.to_owned(),
+    })
 }
 
 /// Whether `write` can serve this home. A caller asks before its own writes.
@@ -463,6 +470,7 @@ pub fn write_with_drafts(
     drafts: &[Value],
 ) -> Option<Written> {
     let folder = root.join("out").join("reports");
+    // Each file is replaced whole, so a stopped run leaves no cut record.
     std::fs::create_dir_all(&folder).ok()?;
     let old = kept(&folder)?;
     let seq = 1 + old.iter().map(|row| row.seq).max().unwrap_or(0);
@@ -473,15 +481,17 @@ pub fn write_with_drafts(
     let taken = old
         .iter()
         .any(|row| row.id == base || row.id.starts_with(&prefix))
-        || folder.join(format!("{base}.html")).exists();
+        || ["html", "json"]
+            .iter()
+            .any(|kind| folder.join(format!("{base}.{kind}")).exists());
     let id = if taken { format!("{base}-{seq}") } else { base };
     let page = folder.join(format!("{id}.html"));
     let html = render(run, &now, &id, version, drafts);
     let data = dumps(&summary(run, &at, &id, page.to_str()?, seq, redact))?;
-    std::fs::write(&page, &html).ok()?;
-    std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
-    std::fs::write(folder.join("latest.html"), &html).ok()?;
-    std::fs::write(folder.join("latest.json"), &data).ok()?;
+    write_bytes(&page, html.as_bytes()).ok()?;
+    write_bytes(&folder.join(format!("{id}.json")), data.as_bytes()).ok()?;
+    write_bytes(&folder.join("latest.html"), html.as_bytes()).ok()?;
+    write_bytes(&folder.join("latest.json"), data.as_bytes()).ok()?;
     for row in old
         .iter()
         .filter(|row| row.run == run.run)
