@@ -587,7 +587,7 @@ A missing probe or a failed check still changes the result.
 Its two halves do not need each other, so they run at the same time.
 `NATIVE_SHARD=1/2` and `2/2` select Cargo targets before the build.
 The first share also runs library, binary and doc tests.
-The initial split uses test counts and durations from [main run 52227497491](https://github.com/fyodoriv/careerbrew/actions/runs/52227497491).
+The initial split uses test counts and durations from main run 52227497491.
 To add a suite, keep its file in `crates/cbcli/tests` and add these lines in alphabetical order to one file in `tests/groups` of that crate:
 
 ```rust

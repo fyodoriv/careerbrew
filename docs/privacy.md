@@ -202,7 +202,7 @@ Rust uses the same repository scanner as `cargo xtask leak-check`.
 A finding or an incomplete scan exits 1.
 The report identifies matches by term ID and line number.
 
-One kind of match warns and does not block (`WARN` line, [issue #4](https://github.com/fyodoriv/careerbrew/issues/4)).
+One kind of match warns and does not block (`WARN` line, issue #4).
 All of these must be true:
 - the match is the term spelled plainly, letters only, inside a longer ordinary word (no digit, no capital after the first letter);
 - the file is tracked, and byte for byte the same as at the merge base of `origin/main` and `HEAD`;

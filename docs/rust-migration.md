@@ -93,7 +93,7 @@ Hypothesis: The CLI, web form and saved plan give consistent answers for missing
 Measurement: Run hosted native-cli, native and the US-47 goals browser story.
 Success: All 5 review cases pass with 0 saved readings for missing data and 0 goal changes after a refused date.
 Pivot: Revisit validation if 1 case fails or an existing expired queue entry prevents a valid edit.
-Anchor: https://github.com/fyodoriv/careerbrew/issues/1928 and https://github.com/fyodoriv/careerbrew/issues/769
+Anchor: #1928 and #769
 
 ### Follow-up review for #2953
 
@@ -101,7 +101,7 @@ Hypothesis: A saved expired date stays editable when only the minutes change, an
 Measurement: Hosted web checks, US-47 and native CLI argument and report tests.
 Success: 1 successful minutes edit, 0 changed past dates accepted and 0 false weekly zero scores.
 Pivot: Revisit the validation or rendering if 1 case fails.
-Anchor: https://github.com/fyodoriv/careerbrew/issues/1928 and https://github.com/fyodoriv/careerbrew/issues/769
+Anchor: #1928 and #769
 
 ## Explicit opt-ins (#2890)
 
@@ -16751,7 +16751,7 @@ The new cases are in `xtask/tests/leak_check.rs`.
 - **Measurement**: Hosted `cargo test --locked -p careerbrew-projects --test chat_promises -- --nocapture` counts matches in two fixed groups of 30. The US-99 day plan case checks session order.
 - **Success**: At least 27 hits, at most 2 false hits and 1 due chat project ahead of PM work.
 - **Pivot**: Below 27 hits, above 2 false hits or 0 due chat projects, inspect missed cases and narrow or extend the rules.
-- **Anchor**: [US-99 thread example](https://github.com/fyodoriv/careerbrew/issues/38).
+- **Anchor**: the US-99 thread example of #38.
 
 Rust intentionally differs from the recorded Python answers. It recognizes owner plans, dated wishes, team commitments and short acknowledgments. It skips quoted and conditional examples. An explicit scope reply such as “step A + B” can extend the previous owner promise in the same thread. Redaction precedes truncation.
 
