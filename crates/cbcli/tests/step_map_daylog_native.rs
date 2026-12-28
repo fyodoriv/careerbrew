@@ -592,3 +592,22 @@ fn tomorrow_leaves_out_what_today_still_holds_until_work_ends() {
         assert_eq!(planned, want, "{now}: {log}");
     }
 }
+
+#[test]
+fn history_sums_only_live_ask_counts_in_range() {
+    // Intentional Python difference (#55): measured days include numeric ask totals.
+    common::strict_here(FRIDAY);
+    let h = home("live-ask-history", false, &[]);
+    let log = h.data.join("logs/events.jsonl");
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    let row = json!({"event":"work.live.listen","ts":"2026-10-16T10:00:00Z",
+        "operator_pointed_asks":1,"already_tracked_asks":1});
+    std::fs::write(log, format!("{row}\n{row}\n")).unwrap();
+    let output = common::native_command(&h, &["day", "history", "--days", "1", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let view: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(view["days"][0]["operator_pointed_asks"], 2);
+    assert_eq!(view["days"][0]["already_tracked_asks"], 2);
+}

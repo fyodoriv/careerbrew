@@ -1,5 +1,7 @@
 # Rust migration plan
 
+Rust adds two counts to `work.live.listen` and measured days in `day history` (#55). This intentionally extends the recorded Python output. Days without samples retain their old shape.
+
 For #27, Rust intentionally extends the Python repair to confirmed credential mismatches. Empty values still need no credential lookup. Unknown values never trigger an edit.
 
 The Rust deployment doctor intentionally differs from the Python recording for #23. A known CLI login prompt prints `warn` and exits successfully if no other check failed. Combined checks carry the warning after the shell doctor’s required `ok` prefix.
