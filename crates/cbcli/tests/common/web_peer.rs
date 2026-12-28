@@ -3,12 +3,16 @@ use std::net::TcpListener;
 use std::time::Duration;
 
 /// The saved token of `fake_web`'s home.
+#[allow(dead_code)]
 pub const TOKEN: &str =
     "{\n  \"created\": \"2026-11-29T07:00:00+00:00\",\n  \"token\": \"synthetic_token_0123456789abcdef\"\n}";
 
 pub struct Peer {
     pub port: u16,
     child: std::process::Child,
+    /// Held open: after 60 seconds libtest prints that the peer still runs,
+    /// and a closed pipe would end it.
+    _output: std::io::Lines<std::io::BufReader<std::process::ChildStdout>>,
 }
 
 impl Drop for Peer {
@@ -55,26 +59,47 @@ pub fn fake_web() -> Peer {
             "--nocapture",
             &format!("{module}::serve_peer"),
         ])
-        .env("STEP_SERVE_PEER", "1")
+        .env("STEP_SERVE_PEER", "0")
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    let output = child.stdout.take().unwrap();
-    let mut peer = Peer { port: 0, child };
-    peer.port = BufReader::new(output)
-        .lines()
+    let output = BufReader::new(child.stdout.take().unwrap()).lines();
+    let mut peer = Peer {
+        port: 0,
+        child,
+        _output: output,
+    };
+    peer.port = peer
+        ._output
+        .by_ref()
         .map_while(Result::ok)
         .find_map(|line| line.strip_prefix("peer-port=")?.parse().ok())
         .expect("loopback fixture did not start");
     peer
 }
 
+/// The script lines of a named web server that takes `port` after `secs`.
+/// A start sends the token only to the process it launched, so the script
+/// becomes the listener (#3064). It writes its pid to `$HOME/pid`.
+#[allow(dead_code)]
+pub fn server_lines(dir: &std::path::Path, port: u16, secs: u64) -> String {
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let peer = dir.join("web-component");
+    std::os::unix::fs::symlink(std::env::current_exe().unwrap(), &peer).unwrap();
+    format!(
+        "echo $$ > \"$HOME/pid\"\n/bin/sleep {secs}\nexport STEP_SERVE_PEER={port}\nexec \"{}\" serve --exact {module}::serve_peer",
+        peer.display()
+    )
+}
+
+/// Serves on the port in `STEP_SERVE_PEER`; 0 takes a free one.
 #[test]
 fn serve_peer() {
-    if std::env::var_os("STEP_SERVE_PEER").is_none() {
+    let Ok(port) = std::env::var("STEP_SERVE_PEER") else {
         return;
-    }
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    };
+    let port: u16 = port.parse().unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
     println!("\npeer-port={}", listener.local_addr().unwrap().port());
     for stream in listener.incoming().flatten() {
         let mut stream = stream;

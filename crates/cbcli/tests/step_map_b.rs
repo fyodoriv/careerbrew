@@ -603,7 +603,8 @@ fn same(flow: Flow) {
         want
     };
     let want = match_key_problem(mail_counts(want), &flow.name);
-    let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
+    let mut got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
+    flow_before_session_contract(&mut got);
     let linked = want["files"].as_object().is_some_and(|files| {
         files.iter().any(|(name, text)| {
             name.contains("public-cards/") && text.as_str().unwrap().contains("\n  match:\n")

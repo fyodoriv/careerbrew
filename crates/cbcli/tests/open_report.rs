@@ -1,5 +1,7 @@
 //! `careerbrew open --report` with no built web app: the run page file opens
 //! in the browser. A checkout with no `web/dist` stands in for that.
+#[path = "common/web_peer.rs"]
+mod web_peer;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -122,8 +124,9 @@ fn a_built_web_app_opens_the_newest_page_with_its_token() {
     let dist = base.join("repo/web/dist");
     std::fs::create_dir_all(&dist).unwrap();
     std::fs::write(dist.join("index.html"), "").unwrap();
+    let server = web_peer::server_lines(&base, port, 0);
     for (name, body) in [
-        ("server", "echo $$ > \"$HOME/pid\"\nexec /bin/sleep 40"),
+        ("server", server.as_str()),
         ("browser", "echo \"$1\" >> \"$HOME/seen\""),
     ] {
         let path = base.join(name);
@@ -131,19 +134,6 @@ fn a_built_web_app_opens_the_newest_page_with_its_token() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     let pid = base.join("pid");
-    let started = pid.clone();
-    std::thread::spawn(move || {
-        use std::io::{Read, Write};
-        while !started.is_file() {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let held = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
-        for stream in held.incoming() {
-            let mut stream = stream.unwrap();
-            let _ = stream.read(&mut [0u8; 4096]);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
-        }
-    });
     let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .args(["open", "--report", "latest"])
         .env_clear()
