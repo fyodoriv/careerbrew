@@ -941,7 +941,19 @@ pub fn contract_start(raw: &str) -> Option<usize> {
     let starts = contract_starts(&line);
     let (first, name, _) = *starts.first()?;
     if starts.iter().any(|(_, other, _)| *other != name) {
-        return Some(first);
+        // A label word in a sentence comes before the contract: it follows no
+        // sentence end, and the labels from it on are out of their order.
+        let order = |name: &str| HANDOFF_LINES.iter().position(|label| *label == name);
+        let begins = |index: usize| {
+            let before = line[..starts[index].0].trim_end();
+            before.is_empty()
+                || before.ends_with(['.', '!', '?', ';'])
+                || starts[index..]
+                    .windows(2)
+                    .all(|pair| order(pair[0].1) < order(pair[1].1))
+        };
+        let at = (0..starts.len()).find(|index| begins(*index));
+        return Some(at.map_or(first, |index| starts[index].0));
     }
     let lines: Vec<&str> = raw.lines().collect();
     let at = lines.iter().position(|text| {

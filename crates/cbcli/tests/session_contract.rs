@@ -234,3 +234,21 @@ fn the_shared_rules_keep_a_session_going_until_a_fresh_judge_says_stop() {
         }
     }
 }
+
+/// Review leftover (#3053): a label word in a sentence is not the contract.
+#[test]
+fn a_label_word_in_a_sentence_stays_in_the_status() {
+    for (status, contract) in [
+        ("renamed the Metric: column.", "Theory: a Metric: b"),
+        ("the Now: marker is gone", "Theory: a Pivot: b"),
+        ("the Theory: part moved", "Theory: a Metric: b"),
+    ] {
+        let raw = format!("{status} {contract}");
+        assert_eq!(careerbrew_sessions::sessions::status_part(&raw), status);
+    }
+    // A contract in another order is still cut at its first sentence.
+    assert_eq!(
+        careerbrew_sessions::sessions::status_part("done. Metric: b Theory: a"),
+        "done."
+    );
+}
