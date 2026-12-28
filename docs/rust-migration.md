@@ -17510,3 +17510,17 @@ The cases are in `crates/cbcli/tests/step_project_any_language.rs` and in `rust2
 - `day loop pass` and `catch-up` ask for at least `work_loop_min_seconds` (default 600); Python's floor was 60. `day loop run` keeps 60. The text then names the setting in place of `1.2 x the median pass`, and `day loop status` shows the wait the last pass asked for.
 - `day start` ends or archives the loop records of earlier days and prints one line (`earlier_loops` in JSON). Python left them listed. A live `day loop run` holds a shared lock on the `day` folder, so its record stays.
 - The setting `work_loop_min_seconds` is new. `config list` names it only after `config set` stored it.
+
+## A small input mistake names its reason: an intentional difference from Python (#3100)
+
+Python answered each of these with a traceback, a general line or an import.
+The command now ends with one line and exit 2:
+
+- A `--rows` row with a field of the wrong kind is named by its number, from a pipe and from a file.
+  A number, true or false, list or mapping as a title, status, owner or URL is saved as its text, as Python saves it; a date there is still left unread.
+- `work gaps` and `work plan` answer an unknown `--ladder` or `--level` as `ladder levels` does.
+- `day log --date` with a word such as `yesterday` shows the date form.
+- A ladder file that lacks a part is named by `ladder list`, `ladder levels`, `work gaps` and `work plan`.
+
+`ladder import` refuses only a real anchor, alias or tag.
+A `*`, `&` or `!` in quoted text, block text or a comment is content, as in PyYAML.
