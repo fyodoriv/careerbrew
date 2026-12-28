@@ -500,6 +500,78 @@ mod tests {
     use std::sync::Barrier;
 
     #[test]
+    fn a_slow_subscription_does_not_block_the_stale_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("day")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "response_cache::tests::slow_subscription_child",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env_clear()
+            .env("HOME", root)
+            .env("CAREERBREW_HOME", root)
+            .env("CAREERBREW_NOW", "2026-11-30T10:00:00+00:00")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "the parent supplies an isolated synthetic home"]
+    fn slow_subscription_child() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let ctx = Context::from_env().unwrap();
+        std::fs::write(
+            ctx.root.join("day/calendars.yaml"),
+            format!(
+                "calendars:\n- {{kind: ics, url: 'http://{}/test.ics'}}\n",
+                listener.local_addr().unwrap()
+            ),
+        )
+        .unwrap();
+        let cache = ResponseCache::default();
+        let (started, received) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            assert!(socket.read(&mut [0; 4096]).unwrap() > 0);
+            started.send(()).unwrap();
+            std::thread::sleep(Duration::from_secs(5));
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .unwrap();
+        });
+        std::thread::scope(|scope| {
+            let slow = scope.spawn(|| {
+                cache.respond(&ctx, View::Plan("today"), Path::new(""), "/api/focus/today")
+            });
+            received
+                .recv_timeout(Duration::from_secs(10))
+                .expect("calendar GET");
+            let start = Instant::now();
+            let other = cache.respond(
+                &ctx,
+                View::Focus("stale"),
+                Path::new(""),
+                "/api/focus/stale",
+            );
+            let elapsed = start.elapsed();
+            assert!(elapsed < Duration::from_secs(1), "stale waited {elapsed:?}");
+            other.unwrap().unwrap();
+            slow.join().unwrap().unwrap().unwrap();
+        });
+    }
+
+    #[test]
     fn cached_search_reads_terms_after_the_locked_version() {
         let dir = tempfile::tempdir().unwrap();
         let out = std::process::Command::new(std::env::current_exe().unwrap())

@@ -2221,3 +2221,77 @@ pub fn cycle_json(result: &Value) -> Result<String> {
         compact(field(result, "not_stored").unwrap_or(&json!([])))?,
     ))
 }
+
+#[cfg(test)]
+mod cycle_tests {
+    use super::*;
+
+    struct Provider;
+    impl ComponentProvider for Provider {
+        fn declaration(&self, _: &Path) -> Result<crate::Declaration> {
+            Ok(crate::Declaration::default())
+        }
+        fn complete(&self, _: &Path, _: &[String], _: &Value) -> Result<()> {
+            Ok(())
+        }
+        fn required_gaps(&self, _: &Path) -> Result<Vec<String>> {
+            Ok(vec![])
+        }
+        fn track_fresh(&self, _: &[(Value, String)]) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn overlapping_cycles_preserve_the_legacy_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(feed_dir(root)).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(cycle_path(root), r#"{"stored":["mail"],"ids":["old"]}"#).unwrap();
+        for (id, action) in [
+            ("a", "add"),
+            ("b", "add"),
+            ("a", "finish"),
+            ("", "finish"),
+            ("b", "finish"),
+        ] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "feed::cycle_tests::cycle_child",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env("HOME", root)
+                .env("CAREERBREW_HOME", root)
+                .env("CAREERBREW_FEED_CYCLE_ID", id)
+                .env("ACTION", action)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+                "{id} {action}: {out:?}"
+            );
+        }
+        let left: Value =
+            serde_json::from_slice(&std::fs::read(cycle_path(root)).unwrap()).unwrap();
+        assert_eq!(left, json!({"stored":[]}));
+    }
+
+    #[test]
+    #[ignore = "the parent supplies an isolated synthetic home"]
+    fn cycle_child() {
+        let root = crate::root().unwrap();
+        let id = std::env::var("CAREERBREW_FEED_CYCLE_ID").unwrap();
+        let source = if id.is_empty() { "mail" } else { &id }.to_owned();
+        if std::env::var("ACTION").unwrap() == "add" {
+            note_stored(&root, &BTreeSet::from([source]), &[id], &Provider).unwrap();
+        } else {
+            let result = mark_cycle(&root, Some(std::slice::from_ref(&source)), &Provider).unwrap();
+            assert_eq!(result["stored"], json!([source]));
+            assert_eq!(result["not_stored"], json!([]));
+        }
+    }
+}
