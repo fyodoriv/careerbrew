@@ -841,8 +841,8 @@ fn teach_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     let times_path = sub(&ctx.root, careerbrew_teacher::teacher::DRAFT_TIMES)?;
     let mut times = match store.read_json(&times_path, Canon::Map(Vec::new()), true) {
         Ok(Canon::Map(pairs)) if keys_unique(&pairs) => pairs,
-        Ok(_) => Vec::new(),
-        Err(_) => {
+        Ok(other) if !truthy(&other) => Vec::new(),
+        _ => {
             return Some(Err((
                 500,
                 "the code is not saved: teach/draft-times.json cannot be read (fix: repair or remove that file, then save again)".into(),

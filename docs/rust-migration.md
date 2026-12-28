@@ -17573,3 +17573,10 @@ The message for a set company sink no longer says that delivery comes later, bec
 
 The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
 - `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.
+
+## Files of the wrong shape (#3143)
+
+These are intentional differences from Python.
+A command that saves stops before its first write and names the file: `learn answer` and `teach complete` over a schedule, override or retest log of the wrong shape, and the web draft save over a draft-time file of the wrong shape.
+A command that only shows keeps its answer and adds what it cannot read: `day handoff show`, `learn list`, `work priority show`, `work tokens` and `teach next`.
+An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.
