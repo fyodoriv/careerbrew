@@ -7719,7 +7719,7 @@ fn record_week(
                     })
                     && in_week(row, "ts")
             })
-            .filter_map(|row| text(row, "ts")?.get(..10).map(str::to_owned))
+            .filter_map(|row| clock.local_day(&text(row, "ts")?).ok().flatten())
             .collect::<std::collections::BTreeSet<_>>()
             .len()
     });
