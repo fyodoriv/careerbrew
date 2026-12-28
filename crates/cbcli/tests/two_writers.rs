@@ -267,3 +267,22 @@ fn unsuspend_keeps_a_card_suspended_meanwhile() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(json(&path)["suspended"], serde_json::json!(["c2"]));
 }
+
+#[test]
+fn a_feed_stopped_during_a_cycle_stays_stopped() {
+    let h = home(&[
+        (
+            "work/live-sources.yaml",
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n",
+        ),
+        ("work/live/state.json", r#"{"running": true}"#),
+    ]);
+    let path = h.data.join("work/live/state.json");
+    let argv = ["work", "live", "cycle"];
+    let out = behind(&h, folder_lock(&path), &argv, || {
+        fs::write(&path, r#"{"running": false}"#).unwrap();
+    });
+    let saved = json(&path);
+    assert_eq!(saved["cycles"], 1, "{saved} {out:?}");
+    assert_eq!(saved["running"], false, "{saved}");
+}
