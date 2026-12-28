@@ -9603,6 +9603,16 @@ Git may access only that clone and its command directory. The installer
 and dependency commands are stubs. The test reads the index directly
 to check that a staged edit remains staged after a fast-forward.
 
+**`day.start --update-only` work-start recovery (#249).** Native only, and both
+settings are off by default. `day_branch_return true` switches a checkout from a
+branch back to the default branch when it has no unsaved file (untracked ones
+count), tracks an upstream and holds no commit that is on no remote; any other
+branch stays and is named. It deletes, resets and stashes nothing.
+`day_recommended_items "program=install command,…"` names each program that is
+not installed, with its command, and installs nothing. A crashed session's
+claim needs no new step: it ends after `work_claim_minutes` (`work claim take`,
+`a_claim_expires_and_ends_with_its_session`).
+
 **`day.start --update-only` refresh stamp (2026-12-13, #477).** A successful
 refresh writes the encrypted `work/update-success.json` (Unix seconds from the shared calendar clock,
 checkout heads, and agent client roots) under an exclusive lock on the data

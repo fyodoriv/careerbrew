@@ -149,6 +149,8 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "project_memory_sync",
     "standup_me",
     "work_checkouts",
+    "day_branch_return",
+    "day_recommended_items",
     "work_days",
     "standup_days",
     "questions_per_day",

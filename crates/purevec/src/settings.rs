@@ -152,6 +152,8 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_step_timeout", D::Int(30), P::Int(1, 1440), "minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)"),
     ("work_slow_percent", D::Int(200), P::Int(110, 1000), "a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)"),
     ("work_checkouts", D::Strs(&["careerbrew"]), P::Delegated, "checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated"),
+    ("day_branch_return", D::Bool(false), P::Bool, "`careerbrew day start` brings a clean and fully pushed branch of its checkouts back to the default branch; a branch with unsaved or unpushed work stays and is named"),
+    ("day_recommended_items", D::Strs(&[]), P::List, "programs you want on this computer, comma-separated `program=install command`; `careerbrew day start` names each missing one with its command and installs nothing"),
     ("work_signin_probe", D::Str(""), P::Delegated, "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)"),
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
@@ -1277,6 +1279,10 @@ struct Row {
 
 const BASELINE: P = P::Int(0, 600);
 
+/// Settings newer than the recorded answers: the list and the `known:` text
+/// name one only after `config set` stored it. `get`, `set` and `unset` work.
+const HIDDEN: &[&str] = &["day_branch_return", "day_recommended_items"];
+
 fn rows() -> Vec<Row> {
     let encode = |d: &D| match d {
         D::Str(v) => s(v),
@@ -1374,6 +1380,7 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "effective" => {
             let mut out: Vec<Value> = rows
                 .iter()
+                .filter(|r| !HIDDEN.contains(&r.key.as_str()) || lookup(&map, &r.key).is_some())
                 .map(|r| {
                     let found = lookup(&map, &r.key);
                     let source = if found.is_some() {
@@ -1417,7 +1424,11 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
             let key = key()?;
             let raw = input["raw"].as_str().ok_or("no raw value")?;
             let Some(r) = known(key) else {
-                let names: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
+                let names: Vec<&str> = rows
+                    .iter()
+                    .map(|r| r.key.as_str())
+                    .filter(|key| !HIDDEN.contains(key))
+                    .collect();
                 return Ok(raised(
                     "KeyError",
                     format!("unknown setting {key}; known: {}", names.join(", ")),
