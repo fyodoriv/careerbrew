@@ -959,7 +959,14 @@ impl Conn {
                 iso(start),
                 iso(end)
             );
-            let data = self.http_json(&url, &headers)?;
+            let data = match self.http_json(&url, &headers) {
+                Ok(data) => data,
+                Err(fail) if offset > 0 => {
+                    self.incomplete("pagerduty: the list of log entries", fail);
+                    break;
+                }
+                Err(fail) => return Err(fail),
+            };
             let data = obj(&data)?;
             let entries = list_of(data, "log_entries")?;
             for entry in entries {

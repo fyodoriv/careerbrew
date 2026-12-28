@@ -4,6 +4,8 @@ Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
 - After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
   Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
+- If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.
+  A failed first request still reports a source error.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
