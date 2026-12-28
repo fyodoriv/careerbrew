@@ -616,7 +616,7 @@ fn a_lesson_finished_with_its_time_opens_the_exercise() {
 }
 
 /// `POST /api/teach/complete` on the native front, for a step done right.
-fn post(home: &Home, now: &str, mut step: Value) {
+fn post(home: &Home, now: &str, mut step: Value, seconds: i64) -> (u16, String) {
     let root = home.dir.path();
     for (name, value) in [
         ("HOME", root.as_os_str()),
@@ -639,7 +639,7 @@ fn post(home: &Home, now: &str, mut step: Value) {
         "card" => json!({"rating": "easy"}),
         _ => json!({"code": solution(&step)}),
     };
-    let started = chrono::Utc::now() - chrono::Duration::seconds(600);
+    let started = chrono::Utc::now() - chrono::Duration::seconds(seconds);
     step["started"] = json!(started.to_rfc3339_opts(chrono::SecondsFormat::Micros, false));
     let body = json!({"step": step, "result": result}).to_string();
     let request = Request {
@@ -654,11 +654,9 @@ fn post(home: &Home, now: &str, mut step: Value) {
         http09: false,
     };
     match state.handle(&request, body.as_bytes()) {
-        Outcome::Answer(response) => assert_eq!(
+        Outcome::Answer(response) => (
             response.status,
-            200,
-            "{}",
-            String::from_utf8_lossy(&response.body)
+            String::from_utf8_lossy(&response.body).into_owned(),
         ),
         Outcome::Forward(why) => panic!("the front forwards: {why}"),
     }
@@ -668,6 +666,29 @@ fn post(home: &Home, now: &str, mut step: Value) {
 /// once through `teach complete`. The one test here that sets the process env.
 #[test]
 fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
+    // Intentional difference from Python (#1454). The web checks the same
+    // lock, credit and occurrence as the command, even without a CLI id.
+    let home = Home::ai(600);
+    let mut lesson = home.next(MONDAY);
+    lesson.as_object_mut().unwrap().remove("id");
+    let lock = careerbrew_vault::lock::acquire_exact(&home.path(".teach-complete.lock")).unwrap();
+    let since = std::time::Instant::now();
+    let (status, body) = post(&home, MONDAY, lesson.clone(), 9000);
+    assert_eq!(status, 409, "{body}");
+    assert!(
+        body.contains("try again") && since.elapsed().as_secs() < 7,
+        "{body}"
+    );
+    assert!(!home.path(LOG).exists());
+    drop(lock);
+    let (status, body) = post(&home, MONDAY, lesson.clone(), 9000);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(home.last_seconds(), 7200);
+    let (status, body) = post(&home, MONDAY, lesson, 9000);
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("current step"), "{body}");
+    assert_eq!(home.rows(LOG).len(), 1);
+
     let run = |web: bool| {
         let home = Home::ai(600);
         let mut kinds = Vec::new();
@@ -676,7 +697,8 @@ fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
             let step = home.next(&now);
             kinds.push(text(&step["kind"]));
             if web {
-                post(&home, &now, step);
+                let (status, body) = post(&home, &now, step, 600);
+                assert_eq!(status, 200, "{body}");
             } else {
                 home.finish(&now, &step, 600);
             }
@@ -692,4 +714,31 @@ fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
     assert_eq!(by_web.0, ["lesson", "exercise", "card"]);
     assert_eq!(by_command, by_web);
     assert_eq!(by_command.2, Some(0.5));
+}
+
+#[test]
+fn legacy_skips_and_invalid_dates_do_not_spend_the_budget() {
+    let home = Home::ai(30);
+    let skipped = json!({"kind":"lesson","ref":"old","outcome":"skipped",
+        "seconds":3600,"at":"2027-01-04T08:55:00Z"});
+    home.write(LOG, &format!("{skipped}\n"));
+    assert_eq!(home.hours(MONDAY), Some(0.0));
+    let mut invalid = skipped.clone();
+    invalid["at"] = json!("bad-date");
+    let mut missing = skipped.clone();
+    missing.as_object_mut().unwrap().remove("at");
+    home.write(LOG, &format!("{skipped}\n{invalid}\n{missing}\n"));
+    let lesson = home.next(MONDAY);
+    assert_eq!(lesson["kind"], "lesson");
+    home.finish(MONDAY, &lesson, 9000);
+    assert_eq!(home.last_seconds(), 300);
+}
+
+#[test]
+fn a_day_that_starts_at_one_credits_only_the_elapsed_half_hour() {
+    let home = Home::ai(600);
+    home.write("settings.yaml", "timezone: America/Sao_Paulo\n");
+    let now = "2018-11-04T01:30:00-02:00";
+    home.finish(now, &home.next(now), 9000);
+    assert_eq!(home.last_seconds(), 1800);
 }
