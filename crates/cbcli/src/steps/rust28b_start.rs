@@ -340,7 +340,7 @@ impl Notes {
     fn json(&self, terms: &[String]) -> String {
         let text = |value: &str| {
             let mut out = String::new();
-            let shown = careerbrew_policy::outputs::redact_union(value.to_owned(), terms);
+            let shown = careerbrew_policy::outputs::redact_union(value, terms);
             crate::render::py_string(&shown, &mut out);
             out
         };
