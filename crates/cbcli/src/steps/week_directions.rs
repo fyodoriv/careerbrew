@@ -4,7 +4,7 @@
 //! page stays as `week_page` writes it without this module.
 
 use super::week_page::{DONE, LED};
-use careerbrew_vault::store::Store;
+use careerbrew_vault::{lock, store::Store};
 use chrono::{Days, NaiveDate};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -187,13 +187,40 @@ pub(super) fn add(
     page.insert(last + 1, line);
 }
 
-/// Whether a line stands in a section whose text is the person's.
-pub(super) fn theirs(page: &[String], at: usize) -> bool {
-    over(page, at).0.is_some_and(|name| NOTES.contains(&name))
+/// Whether this step wrote the section of a `##` heading. A direction that has
+/// a new name since is known by its three parts.
+fn wrote_section(page: &[String], directions: Option<&[Direction]>, name: &str) -> bool {
+    if [LED, DONE].contains(&name) {
+        return true;
+    }
+    if directions.is_some_and(|own| name == OTHER || own.iter().any(|d| d.name == name)) {
+        return true;
+    }
+    let start = position(page, name).unwrap_or(0);
+    let body: Vec<&str> = page[start + 1..]
+        .iter()
+        .take_while(|line| !line.starts_with("## "))
+        .filter_map(|line| line.strip_prefix("### "))
+        .collect();
+    [LED, DONE, NEXT].iter().all(|part| body.contains(part))
 }
 
-/// Make the planned lines of the page those of the last sent update.
-pub(super) fn plan(page: &mut Vec<String>, directions: &[Direction], planned: &[&str]) {
+/// Whether a line is the person's: it stands in "Notes", in "Action items", or
+/// under no heading that this step writes.
+pub(super) fn theirs(page: &[String], at: usize, own: Option<&[Direction]>) -> bool {
+    over(page, at)
+        .0
+        .is_none_or(|name| NOTES.contains(&name) || !wrote_section(page, own, name))
+}
+
+/// Make the planned lines of the page those of the last sent update. A line
+/// that is not the text of a sent update holds words of the person and stays.
+pub(super) fn plan(
+    page: &mut Vec<String>,
+    directions: &[Direction],
+    planned: &[&str],
+    wrote: &[String],
+) {
     let mut wanted: Vec<(&str, String)> = Vec::new();
     for text in planned {
         let row = (of(directions, text), format!("{PLANNED}{text}"));
@@ -205,16 +232,30 @@ pub(super) fn plan(page: &mut Vec<String>, directions: &[Direction], planned: &[
     let mut at = 0;
     while at < page.len() {
         let (name, part) = over(page, at);
-        if part == Some(NEXT) && page[at].starts_with(PLANNED) && !theirs(page, at) {
-            let row = wanted
-                .iter()
-                .position(|(n, line)| Some(*n) == name && *line == page[at]);
-            match row.filter(|row| !kept.contains(row)) {
-                Some(row) => kept.push(row),
-                None => {
-                    page.remove(at);
-                    continue;
+        if part == Some(NEXT)
+            && page[at].starts_with(PLANNED)
+            && !theirs(page, at, Some(directions))
+        {
+            let words = &page[at][PLANNED.len()..];
+            if wrote.iter().any(|text| text == words) {
+                let row = wanted
+                    .iter()
+                    .position(|(n, line)| Some(*n) == name && *line == page[at]);
+                match row.filter(|row| !kept.contains(row)) {
+                    Some(row) => kept.push(row),
+                    None => {
+                        page.remove(at);
+                        continue;
+                    }
                 }
+            } else {
+                // A planned line with a note after it is not planned twice.
+                let noted = wanted.iter().position(|(_, line)| {
+                    page[at]
+                        .strip_prefix(line.as_str())
+                        .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+                });
+                kept.extend(noted);
             }
         }
         at += 1;
@@ -268,6 +309,7 @@ pub(super) fn index(store: &Store, root: &Path) -> Option<()> {
         .collect();
     weeks.sort_unstable_by(|a, b| b.cmp(a));
     let path = root.join(INDEX);
+    let _lock = lock::acquire_exact(&lock::lock_path(&path)).ok()?;
     let saved = store.read_text(&path, None, false).ok()?;
     let start = format!("{TITLE}\n\n");
     let mut lines: Vec<String> = saved

@@ -110,3 +110,54 @@ fn a_day_end_that_cannot_start_leaves_the_stopped_claim_as_it_is() {
     assert!(day["end"]["handoff"].is_object(), "{day}");
     assert!(day["end"]["pid"].is_null(), "{day}");
 }
+
+/// #3141: the week refresh takes the lock the editor takes on each file it
+/// writes, so a save of the editor stays.
+#[test]
+fn a_week_refresh_keeps_what_the_editor_saves_meanwhile() {
+    const WEEK: &str = "work/one-to-one/week-2026-11-30.md";
+    const DRAFT: &str = "day/pm-2026-12-01.md";
+    const INDEX: &str = "work/one-to-one/index.md";
+    const OWN: &str = "My own synthetic paragraph\n";
+    let files = [
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\none_to_one_week_page: true\n",
+        ),
+        (
+            "work/one-to-one/directions.yaml",
+            "- name: Zyqx\n  words: [search]\n",
+        ),
+        (
+            "day/pm-sent-2026-11-30.md",
+            "Today\n- search: In draft: synthetic change https://example.com/pull/2\n",
+        ),
+        (WEEK, "# One-to-one, week of 2026-11-30\n"),
+        (
+            DRAFT,
+            "Today\n- search: Shipped the synthetic change https://example.com/pull/2\n",
+        ),
+        (INDEX, "# One-to-one weeks\n\n"),
+    ];
+    for (name, added) in [
+        (WEEK, "pull/2"),
+        (DRAFT, "worked on"),
+        (INDEX, "week-2026-11-30"),
+    ] {
+        let home = Home::new(&files);
+        let old = home.read(name);
+        let mut child = with_lock(&home.data.join(name), || {
+            let mut command = home.command(NOW, &[], &["work", "proofs", "list", "--week-page"]);
+            let child = command.stdout(Stdio::null()).spawn().unwrap();
+            std::thread::sleep(WAIT);
+            assert_eq!(home.read(name), old, "{name}: no save while it is locked");
+            home.write(name, &format!("{old}{OWN}"));
+            child
+        })
+        .unwrap();
+        assert!(child.wait().unwrap().success(), "{name}");
+        let kept = home.read(name);
+        assert!(kept.contains(OWN), "{name}: {kept}");
+        assert!(kept.contains(added), "{name}: {kept}");
+    }
+}

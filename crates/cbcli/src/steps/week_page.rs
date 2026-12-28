@@ -13,7 +13,7 @@ use super::week_directions::{self as directions, Direction};
 use super::Ctx;
 use crate::Outcome;
 use careerbrew_career::claims::{self, Proof};
-use careerbrew_vault::store::Store;
+use careerbrew_vault::{lock, store::Store};
 use chrono::{Datelike, Days, NaiveDate};
 
 const SETTING: &str = "one_to_one_week_page";
@@ -133,18 +133,60 @@ fn item(line: &str) -> Option<(String, &str)> {
     Some((format!("[{status}]"), text))
 }
 
+/// The texts of the sent updates that can have written a line of this page,
+/// each with its part of the update:
+/// from the last week before it up to today. An unreadable one is left out,
+/// so its lines count as the person's.
+fn written(ctx: &Ctx, monday: NaiveDate, today: NaiveDate) -> Vec<(Part, String)> {
+    let first = monday.checked_sub_days(Days::new(LOOK_BACK));
+    first
+        .into_iter()
+        .flat_map(|day| day.iter_days().take_while(|day| *day <= today))
+        .filter_map(|day| {
+            careerbrew_day::pm_learn::pm_sent_text(&ctx.root, &day.to_string())
+                .ok()
+                .flatten()
+        })
+        .flat_map(|sent| {
+            bullets(&sent)
+                .into_iter()
+                .map(|(part, _, item)| (part, item.to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The text of an item after a refresh. The words of a line change only when
+/// this step wrote them; words added after them stay.
+fn reworded(said: &str, text: &str, wrote: &[String]) -> String {
+    let wanted = key(text);
+    let added = wrote
+        .iter()
+        .filter(|old| key(old) == wanted)
+        .filter_map(|old| said.strip_prefix(old.as_str()))
+        .filter(|rest| !rest.starts_with(char::is_alphanumeric))
+        .min_by_key(|rest| rest.len());
+    match added {
+        Some(rest) if text.ends_with(rest.trim()) => text.to_owned(),
+        Some(rest) => format!("{text}{rest}"),
+        None => said.to_owned(),
+    }
+}
+
 /// Put one item on the page. True when it changed the page, and whether the
 /// item is new.
 fn put(
     page: &mut Vec<String>,
     proofs: &[Proof],
     own: Option<&[Direction]>,
+    wrote: &[String],
     text: &str,
 ) -> Option<bool> {
     let wanted = key(text);
-    // A line under "Notes" or "Action items" is the person's own.
+    // Only a line under a heading that this step writes can be its line.
     let old = (0..page.len()).find(|at| {
-        item(&page[*at]).is_some_and(|(_, t)| key(t) == wanted) && !directions::theirs(page, *at)
+        item(&page[*at]).is_some_and(|(_, t)| key(t) == wanted)
+            && !directions::theirs(page, *at, own)
     });
     let lower = text.to_lowercase();
     let status = proven(proofs, text)
@@ -159,7 +201,9 @@ fn put(
     } else {
         DONE
     };
-    let line = format!("- {status} {text}");
+    let said = old.and_then(|at| item(&page[at]));
+    let words = said.map_or_else(|| text.to_owned(), |(_, t)| reworded(t, text, wrote));
+    let line = format!("- {status} {words}");
     // With directions, the section is the direction and `section` its part.
     let name = own.map(|own| directions::of(own, text));
     if let Some(at) = old {
@@ -250,11 +294,12 @@ fn several(text: &str) -> bool {
 }
 
 /// Whether the proofs or the page say that this work is not done.
-fn open(page: &[String], proofs: &[Proof], text: &str) -> bool {
+fn open(page: &[String], own: Option<&[Direction]>, proofs: &[Proof], text: &str) -> bool {
     let wanted = key(text);
     let status = proven(proofs, text).or_else(|| {
-        page.iter()
-            .filter_map(|line| item(line))
+        (0..page.len())
+            .filter(|at| !directions::theirs(page, *at, own))
+            .filter_map(|at| item(&page[at]))
             .find(|(_, t)| key(t) == wanted)
             .map(|(status, _)| status)
     });
@@ -267,7 +312,12 @@ fn open(page: &[String], proofs: &[Proof], text: &str) -> bool {
 
 /// Correct the draft in place; the numbers of the changed lines, and of the
 /// lines that are left for a person to check.
-fn correct(draft: &str, page: &[String], proofs: &[Proof]) -> (String, Vec<usize>, Vec<usize>) {
+fn correct(
+    draft: &str,
+    page: &[String],
+    own: Option<&[Direction]>,
+    proofs: &[Proof],
+) -> (String, Vec<usize>, Vec<usize>) {
     let mut lines: Vec<String> = draft.split('\n').map(str::to_owned).collect();
     let (mut changed, mut unsure) = (Vec::new(), Vec::new());
     for (number, text) in items(draft) {
@@ -277,10 +327,10 @@ fn correct(draft: &str, page: &[String], proofs: &[Proof]) -> (String, Vec<usize
         if several(text) {
             // Any one of its links can be the work that is not done.
             let mut words = text.split_whitespace().filter(|w| w.contains("://"));
-            if open(page, proofs, text) || words.any(|word| open(page, proofs, word)) {
+            if open(page, own, proofs, text) || words.any(|word| open(page, own, proofs, word)) {
                 unsure.push(number);
             }
-        } else if open(page, proofs, text) {
+        } else if open(page, own, proofs, text) {
             let line = &mut lines[number - 1];
             *line = line.replacen(text, &softer, 1);
             changed.push(number);
@@ -331,6 +381,10 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
     };
     let relative = format!("work/one-to-one/week-{monday}.md");
     let path = ctx.root.join(&relative);
+    // The lock of `data edit`, so that a save of the editor stays (#3141).
+    let Ok(_page_lock) = lock::acquire_exact(&lock::lock_path(&path)) else {
+        return fail("could not lock the week page");
+    };
     let Ok(saved) = store.read_text(&path, None, false) else {
         return fail("the week page cannot be read");
     };
@@ -348,10 +402,18 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
     if let Some(own) = &own {
         directions::prepare(&mut page, own);
     }
+    let wrote = written(ctx, monday, today);
+    // A line is compared only with the part that writes lines of its kind.
+    // No line comes from a blocker.
+    let of = |wanted: Part| -> Vec<String> {
+        let texts = wrote.iter().filter(|(part, _)| *part == wanted);
+        texts.map(|(_, text)| text.clone()).collect()
+    };
+    let (did, planned_before) = (of(Part::Now), of(Part::Planned));
     let done: Vec<bool> = sent
         .iter()
         .flat_map(|(_, text)| items(text))
-        .filter_map(|(_, text)| put(&mut page, &proofs, own.as_deref(), text))
+        .filter_map(|(_, text)| put(&mut page, &proofs, own.as_deref(), &did, text))
         .collect();
     if let Some(own) = &own {
         if let Some((_, text)) = &sent {
@@ -360,7 +422,7 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
                 .filter(|(part, _, _)| *part == Part::Planned)
                 .map(|(_, _, item)| *item)
                 .collect();
-            directions::plan(&mut page, own, &planned);
+            directions::plan(&mut page, own, &planned, &planned_before);
         }
         if met {
             directions::notes(&mut page);
@@ -389,13 +451,16 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
         return out(said, 0);
     }
     let draft_path = ctx.root.join(format!("day/pm-{today}.md"));
+    let Ok(_draft_lock) = lock::acquire_exact(&lock::lock_path(&draft_path)) else {
+        return fail("could not lock today's draft");
+    };
     let Ok(draft) = store.read_text(&draft_path, None, false) else {
         return fail("today's draft cannot be read");
     };
     let Some(draft) = draft else {
         return out(said, 0);
     };
-    let (softer, lines, unsure) = correct(&draft, &page, &proofs);
+    let (softer, lines, unsure) = correct(&draft, &page, own.as_deref(), &proofs);
     let listed = |numbers: &[usize]| {
         let numbers: Vec<String> = numbers.iter().map(usize::to_string).collect();
         numbers.join(", ")
@@ -434,7 +499,6 @@ pub(super) fn run(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if std::fs::create_dir_all(&folder).is_err() {
         return Some(fail("could not save the week page"));
     }
-    let locked =
-        careerbrew_vault::lock::with_lock(&folder.join("week.md"), || sync(ctx, store, today));
+    let locked = lock::with_lock(&folder.join("week.md"), || sync(ctx, store, today));
     Some(locked.unwrap_or_else(|_| fail("could not lock the week page")))
 }
