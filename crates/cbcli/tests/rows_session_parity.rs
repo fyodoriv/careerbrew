@@ -1,6 +1,8 @@
 //! The session contract and attention states of
 //! `tests/unit/test_session_parity.py` (#2075). Synthetic data only.
 
+mod common;
+
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
@@ -65,7 +67,10 @@ fn both_plans_carry_the_shared_rules_and_a_measurable_goal() {
         serde_json::from_str(include_str!("common/oracle/step_rust29o.json")).unwrap();
     let case = &records["cases"]["day_run_labels_every_checkout_natively#0"];
     let recorded: Value = serde_json::from_str(case["python"]["stdout"].as_str().unwrap()).unwrap();
-    assert_eq!(sessions, recorded["sessions"].as_str().unwrap());
+    assert_eq!(
+        common::before_session_contract(sessions),
+        recorded["sessions"].as_str().unwrap()
+    );
     let shared = sessions
         .strip_suffix(careerbrew_sessions::sessions::CONTRACT)
         .expect("the work contract keeps matching its Rust copy");
