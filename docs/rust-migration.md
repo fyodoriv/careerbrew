@@ -16491,7 +16491,7 @@ These are intentional differences from the retired Python program.
 | Case | Native answer |
 |---|---|
 | A helper ends, but a child of its own keeps an output open | The helper counts as run past its time limit. Its output is dropped. |
-| `agentbrew sync` stops during a plugin command change | The error adds agentbrew's stop line, moved sources with revisions, and its fix line. Every other line is dropped. |
+| `agentbrew sync` stops during a plugin command change | The error adds agentbrew's stop line, moved sources with revisions, and its fix line. Each line is written again from checked parts. Every other line and word is dropped. |
 | A command of the same name and content comes from another source | Readiness passes when that copy is ready for each primary agent. |
 | A command of the same name with other content wins in agentbrew | The plugin command names the command, the plugin and the other source's folder. |
 

@@ -891,13 +891,24 @@ impl Deployment {
 fn name_clash(report: &Value, ours: &str, home: &str) -> Option<String> {
     let name = Path::new(ours).file_name()?;
     let rows = report.get("commands")?.as_array()?;
-    let mut paths = rows
+    let paths = rows
         .iter()
         .filter_map(|row| row.get("sourcePath")?.as_str());
     if paths.clone().any(|path| path == ours) {
         return None;
     }
-    let other = paths.find(|path| Path::new(path).file_name() == Some(name))?;
+    // Report a clash only when the bytes differ. A same-content row that is
+    // not ready is an ordinary failed deployment.
+    let want = std::fs::read(ours).ok()?;
+    let mut other = None;
+    for path in paths.filter(|path| Path::new(path).file_name() == Some(name)) {
+        match std::fs::read(path) {
+            Ok(bytes) if bytes == want => return None,
+            Ok(_) => other = other.or(Some(path)),
+            Err(_) => {}
+        }
+    }
+    let other = other?;
     let plugin = Path::new(ours)
         .components()
         .map(|part| part.as_os_str().to_str())
@@ -967,26 +978,30 @@ fn run_agentbrew(tool: &Path, folder: &Path, args: &[&str]) -> Result<std::fs::F
 }
 
 /// Why agentbrew stopped: its stop line, the items that moved (source names
-/// and revisions) and its fix line (#141). Every other line is dropped, so
-/// no private path and no rule text is shown.
+/// and revisions) and its fix line (#141). Each line is written again from
+/// checked parts, so no text of agentbrew's line passes through unchecked.
 fn stop_reason(said: &str) -> Vec<String> {
+    const STOPPED: &str = "Sync stopped: these items no longer match agentbrew.lock";
+    const REPAIR: &str = "Run `agentbrew sync --pull` to re-lock sources, or `agentbrew plugin update` / `plugin rollback` to re-pin a plugin.";
+    let revision = |text: &str| {
+        let short = (1..=40).contains(&text.len());
+        (short && text.bytes().all(|byte| byte.is_ascii_alphanumeric())).then(|| text.to_owned())
+    };
     said.lines()
         .filter_map(|line| {
             let line = line.trim();
-            if line.starts_with("Run `agentbrew ") {
-                return Some(hide_paths(line));
+            if line.starts_with("Run `agentbrew sync --pull`") {
+                return Some(REPAIR.to_owned());
             }
             let rest = line.strip_prefix("✗ ")?;
-            if rest.starts_with("Sync stopped: ") {
-                return Some(format!("✗ {}", hide_paths(rest)));
+            if rest == STOPPED {
+                return Some(format!("✗ {STOPPED}"));
+            }
+            if rest.starts_with("Sync stopped") {
+                return Some("✗ Sync stopped".to_owned());
             }
             let (name, revisions) = rest.split_once(" — locked ")?;
             let (locked, now) = revisions.split_once(", now ")?;
-            let revision = |text: &str| {
-                text.chars()
-                    .all(|c| c.is_ascii_alphanumeric())
-                    .then(|| text.to_owned())
-            };
             Some(format!(
                 "✗ {} — locked {}, now {}",
                 source_name(name),
@@ -998,37 +1013,49 @@ fn stop_reason(said: &str) -> Vec<String> {
         .collect()
 }
 
-fn hide_paths(line: &str) -> String {
-    line.split_whitespace()
-        .map(|word| {
-            let bare = word.trim_start_matches(['`', '(', '"', '\'']);
-            let path = bare.len() > 1 && (bare.starts_with('/') || bare.starts_with("~/"));
-            if path || bare.contains("file:") {
-                "<path>"
-            } else {
-                word
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// A URL is cut to its owner and repository; a local folder is not named.
+/// A source that is none of the known forms is not named either.
 fn source_name(source: &str) -> String {
-    let source = source.trim_end_matches('/').trim_end_matches(".git");
-    if source.contains("file:")
-        || source.starts_with(['/', '~', '.'])
-        || source.contains(char::is_whitespace)
-    {
+    let safe = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with('.')
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    };
+    let unnamed = || "a source".to_owned();
+    if source.contains("file:") || source.starts_with(['/', '~', '.']) {
         return "a local source".to_owned();
     }
-    if source.contains("://") || source.starts_with("git@") {
-        let mut parts = source.rsplit(['/', ':']);
-        let repo = parts.next().unwrap_or_default();
-        let owner = parts.next().unwrap_or_default();
-        return format!("{owner}/{repo}");
+    if let Some(plugin) = source.strip_prefix("plugin ") {
+        return if safe(plugin) {
+            source.to_owned()
+        } else {
+            unnamed()
+        };
     }
-    source.to_owned()
+    let source = source.trim_end_matches('/');
+    let source = source.strip_suffix(".git").unwrap_or(source);
+    let remote = source
+        .split_once("://")
+        .map(|(_, rest)| rest.split_once('/'))
+        .or_else(|| source.strip_prefix("git@").map(|rest| rest.split_once(':')));
+    let parts: Vec<&str> = match remote {
+        // A URL has its owner and its repository after the host.
+        Some(Some((_, path))) => {
+            let parts: Vec<&str> = path.split('/').collect();
+            if parts.len() < 2 {
+                return unnamed();
+            }
+            parts[parts.len() - 2..].to_vec()
+        }
+        Some(None) => return unnamed(),
+        None => source.split('/').collect(),
+    };
+    if parts.len() > 2 || !parts.iter().all(|part| safe(part)) {
+        return unnamed();
+    }
+    parts.join("/")
 }
 
 fn command_outputs() -> Option<PathBuf> {
@@ -1202,9 +1229,14 @@ fn serve_renamed(
     let terms = prepared.terms_after(ctx)?;
     let line = format!("refreshed 1 plugin(s): {name}");
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
-    if prepared.apply(ctx).is_none() {
-        return Some(super::recovery(
-            "could not finish refreshing the plugins; check the installed copies before retrying",
+    if let Err(message) = prepared.apply_checked(ctx) {
+        return Some(refresh_failure(
+            ctx,
+            &message,
+            &terms,
+            super::recovery(
+                "could not finish refreshing the plugins; check the installed copies before retrying",
+            ),
         ));
     }
     super::unowned::ok(text, 0)
@@ -1388,8 +1420,14 @@ pub(super) fn serve_refresh(
     }
     // Once writes begin, neither an IO error nor a redaction error can
     // return exit 64. The console would replay the refresh in Python.
+    if let Err(message) = prepared.apply_checked(ctx) {
+        let failed = super::unowned::ok(
+            "plugin refresh failed; check the installed copy before retrying\n".into(),
+            1,
+        )?;
+        return Some(refresh_failure(ctx, &message, &terms, failed));
+    }
     let finish = || {
-        prepared.apply(ctx)?;
         let installed = ctx.root.join("plugins").join(name);
         let mut terms = prepared.terms_at(ctx, &installed)?;
         terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
@@ -1402,6 +1440,15 @@ pub(super) fn serve_refresh(
             "plugin refresh failed; check the installed copy before retrying\n".into(),
             1,
         ),
+    }
+}
+
+/// A refresh that failed shows why agentbrew stopped, when it said why (#141).
+fn refresh_failure(ctx: &Ctx, message: &str, terms: &[String], otherwise: Outcome) -> Outcome {
+    if message == INSTALL_FAILED {
+        otherwise
+    } else {
+        ctx.error_with_terms("plugin.refresh", "pluginerror", message, terms)
     }
 }
 
@@ -1573,9 +1620,14 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let mut entries = installed.entries;
     for mut plan in plans {
         plan.prior_entries = entries;
-        if plan.apply(ctx).is_none() {
-            return Some(super::recovery(
-                "could not finish refreshing the plugins; check the installed copies before retrying",
+        if let Err(message) = plan.apply_checked(ctx) {
+            return Some(refresh_failure(
+                ctx,
+                &message,
+                &terms,
+                super::recovery(
+                    "could not finish refreshing the plugins; check the installed copies before retrying",
+                ),
             ));
         }
         let Some(installed) = read_installed(&ctx.root, &store) else {

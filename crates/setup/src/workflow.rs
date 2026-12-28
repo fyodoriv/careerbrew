@@ -212,7 +212,10 @@ pub fn command_rows<'a>(commands: &'a [Value], source: &str) -> Vec<&'a Value> {
         .filter(|row| path_of(row) == Some(source))
         .collect();
     let name = Path::new(source).file_name();
-    let (true, Ok(want)) = (own.is_empty(), std::fs::read(source)) else {
+    if !own.is_empty() {
+        return own;
+    }
+    let Ok(want) = std::fs::read(source) else {
         return own;
     };
     commands

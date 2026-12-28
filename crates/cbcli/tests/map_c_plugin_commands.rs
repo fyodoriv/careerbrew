@@ -234,6 +234,7 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
         "numeric-path",
         "relative-path",
         "same-content",
+        "same-content-unready",
         "clash",
     ] {
         let home = Home::new(&[]);
@@ -279,7 +280,10 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
             "numeric-path" => targets[1]["path"] = json!(123),
             "relative-path" => targets[1]["path"] = json!("relative/target"),
             // #46: agentbrew reports the command from another source.
-            "same-content" | "clash" => {
+            "same-content" | "same-content-unready" | "clash" => {
+                if failure == "same-content-unready" {
+                    targets[1]["ready"] = json!(false);
+                }
                 let other = home.base.join("other/commands");
                 fs::create_dir_all(&other).unwrap();
                 let body = if failure == "clash" {
@@ -315,6 +319,9 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
         );
         assert!(home.base.join("queried").is_file(), "{failure}: {out}{err}");
         assert!(!format!("{out}{err}").contains("SYNTH-DEPLOYER-RESPONSE"));
+        if failure == "same-content-unready" {
+            assert!(!out.contains("two sources"), "{out}{err}");
+        }
         if failure == "clash" {
             assert!(
                 out.contains("command sample-ready.md comes from two sources")
@@ -377,7 +384,12 @@ fn a_stopped_sync_shows_the_reason_without_paths_or_rule_text() {
         "  ✗ https://token@example.com/synth-owner/synth-url.git — locked 3333cccc, now 4444dddd",
         "  ✗ /synthetic/private/folder — locked 5555eeee, now 6666ffff",
         "  ✗ SYNTH-OTHER-FAILURE /synthetic/private/file",
-        "  Run `agentbrew sync --pull` to re-lock sources.",
+        "  Run `agentbrew sync --pull` to re-lock sources. SYNTH-TAIL /synthetic/My Private folder",
+        // Private text inside lines that have a known start.
+        "✗ Sync stopped: \"/synthetic/My Private folder\" changed",
+        "  ✗ https://user:SYNTH-SECRET@host.invalid/synth-single — locked 7777aaaa, now 8888bbbb",
+        "  ✗ SYNTH private words — locked 9999aaaa, now aaaa9999",
+        "  ✗ plugin synth-plugin — locked bbbb1111, now cccc2222",
     ]
     .join("\n");
     fs::write(home.base.join("said"), said).unwrap();
@@ -396,16 +408,51 @@ fn a_stopped_sync_shows_the_reason_without_paths_or_rule_text() {
         "✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb",
         "✗ synth-owner/synth-url — locked 3333cccc, now 4444dddd",
         "✗ a local source — locked 5555eeee, now 6666ffff",
-        "Run `agentbrew sync --pull` to re-lock sources.",
+        "✗ a source — locked 7777aaaa, now 8888bbbb",
+        "✗ a source — locked 9999aaaa, now aaaa9999",
+        "✗ plugin synth-plugin — locked bbbb1111, now cccc2222",
+        "Run `agentbrew sync --pull` to re-lock sources, or `agentbrew plugin update` / `plugin rollback` to re-pin a plugin.",
     ] {
         assert!(out.contains(shown), "{shown}: {out}{err}");
     }
-    for hidden in ["SYNTH-RULE-TEXT", "SYNTH-OTHER", "/synthetic", "token@"] {
+    for hidden in [
+        "SYNTH-RULE-TEXT",
+        "SYNTH-OTHER",
+        "SYNTH-TAIL",
+        "SYNTH-SECRET",
+        "SYNTH private",
+        "Private folder",
+        "host.invalid",
+        "/synthetic",
+        "token@",
+    ] {
         assert!(
             !format!("{out}{err}").contains(hidden),
             "{hidden}: {out}{err}"
         );
     }
+}
+
+/// #141: `plugin refresh` shows the same reason as `plugin add`.
+#[test]
+fn a_stopped_refresh_shows_the_reason() {
+    let (home, path, _) = legacy_home();
+    let source = home.base.join("source");
+    let env = [("PATH", path.as_str())];
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let (code, out, err) = home.run_with(NOW, &env, &add);
+    assert_eq!(code, 0, "{out}{err}");
+    fs::write(
+        home.base.join("agentbrew"),
+        "#!/bin/sh\necho '✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb' >&2\nexit 1\n",
+    )
+    .unwrap();
+    let (code, out, err) = home.run_with(NOW, &env, &["plugin", "refresh"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb"),
+        "{out}{err}"
+    );
 }
 
 /// A command file that is a sealed record of other text: the plain archive is
