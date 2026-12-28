@@ -112,3 +112,35 @@ fn declared_source_without_acquisition_is_a_gap() {
     assert!(out.stdout.contains("[REDACTED]"));
     assert!(!out.stdout.contains("mail"));
 }
+
+// Intentional difference from the single Python batch. A named completion
+// must leave legacy work alone and discard abandoned cycles after one day.
+#[test]
+fn named_completion_prunes_old_work_and_keeps_the_default() {
+    let h = home(&[
+        PLAIN,
+        ROWS,
+        (
+            "work/feed/feed-cycle.json",
+            r#"{
+        "stored":["mail"],"ids":["m1"],
+        "cycles":{
+            "recent":{"updated":"2026-11-20T08:00:00Z","stored":["chat"]},
+            "old":{"updated":"2026-11-19T08:59:59Z","stored":["mail"]}
+        }
+    }"#,
+        ),
+    ]);
+    let finish = |id: &str, source: &str| {
+        let out = native_command(&h, &["work", "feed", "cycle", "--require", source])
+            .env("CAREERBREW_FEED_CYCLE_ID", id)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    finish("recent", "chat");
+    let left: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(h.data.join(BATCH.0)).unwrap()).unwrap();
+    assert_eq!(left, serde_json::json!({"stored":["mail"],"ids":["m1"]}));
+    finish("", "mail");
+}

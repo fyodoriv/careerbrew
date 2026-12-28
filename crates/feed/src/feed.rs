@@ -872,52 +872,110 @@ fn keep_old(row: &mut Value, old: Option<&Value>) {
     }
 }
 
+/// The caller holds the feed lock. The top level remains the unnamed batch
+/// so old records and callers need no migration. Named batches live until
+/// completion or 24 hours after the last store or failure for that ID.
+fn edit_batch<T>(root: &Path, edit: impl FnOnce(&mut Value) -> Result<T>) -> Result<T> {
+    const FILE: &str = "work/feed/feed-cycle.json";
+    let id = match std::env::var("CAREERBREW_FEED_CYCLE_ID") {
+        Ok(id) => id,
+        Err(std::env::VarError::NotPresent) => String::new(),
+        Err(_) => return Err(FeedError::feed("feed cycle ID must be UTF-8")),
+    };
+    let mut record = read_json(root, FILE, json!({}))?;
+    let fields = record
+        .as_object_mut()
+        .ok_or_else(|| FeedError::feed("invalid feed cycle record"))?;
+    let mut named = match fields.remove("cycles") {
+        None => Map::new(),
+        Some(Value::Object(map)) => map,
+        _ => return Err(FeedError::feed("invalid feed cycles")),
+    };
+    let had_record = !fields.is_empty() || !named.is_empty();
+    let cutoff = now_utc() - TimeDelta::days(1);
+    named.retain(|_, batch| {
+        batch["updated"]
+            .as_str()
+            .and_then(|stamp| DateTime::parse_from_rfc3339(stamp).ok())
+            .is_some_and(|stamp| stamp > cutoff)
+    });
+    let result = if id.is_empty() {
+        let result = edit(&mut record)?;
+        if record.is_null() && !had_record {
+            return Ok(result);
+        }
+        if record.is_null() {
+            record = json!({"stored":[]});
+        }
+        result
+    } else {
+        let mut batch = named.remove(&id).unwrap_or_else(|| json!({}));
+        batch
+            .as_object_mut()
+            .ok_or_else(|| FeedError::feed("invalid feed batch"))?
+            .remove("updated");
+        let result = edit(&mut batch)?;
+        if !batch.is_null() {
+            batch["updated"] = json!(crate::now_utc_iso());
+            named.insert(id, batch);
+        }
+        result
+    };
+    if !named.is_empty() {
+        record["cycles"] = Value::Object(named);
+    }
+    if had_record || !record.as_object().is_some_and(Map::is_empty) {
+        write_json_if_changed(root, FILE, &record)?;
+    }
+    Ok(result)
+}
+
 fn note_stored(
     root: &Path,
     sources: &BTreeSet<String>,
     ids: &[String],
     components: &dyn ComponentProvider,
 ) -> Result<()> {
-    let mut batch = read_json(root, "work/feed/feed-cycle.json", json!({}))?;
     let declaration = components.declaration(root)?;
-    if text(field(&batch, "identity")) != declaration.identity {
-        batch = json!({});
-    }
-    let mut have = field(&batch, "stored")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|value| text(Some(value)))
-        .collect::<BTreeSet<_>>();
-    have.extend(sources.iter().cloned());
-    let mut acquired = field(&batch, "acquired")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    for source in sources {
-        acquired.insert(source.clone(), json!(crate::now_utc_iso()));
-    }
-    let mut known_ids = field(&batch, "ids")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|value| text(Some(value)))
-        .collect::<BTreeSet<_>>();
-    known_ids.extend(ids.iter().cloned());
-    let failed = field(&batch, "failed_sources")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|value| text(Some(value)))
-        .filter(|source| !sources.contains(source))
-        .collect::<BTreeSet<_>>();
-    batch["identity"] = json!(declaration.identity);
-    batch["stored"] = json!(have.into_iter().collect::<Vec<_>>());
-    batch["acquired"] = Value::Object(acquired);
-    batch["ids"] = json!(known_ids.into_iter().collect::<Vec<_>>());
-    batch["failed_sources"] = json!(failed.into_iter().collect::<Vec<_>>());
-    write_json_if_changed(root, "work/feed/feed-cycle.json", &batch)?;
-    Ok(())
+    edit_batch(root, |batch| {
+        if text(field(batch, "identity")) != declaration.identity {
+            *batch = json!({});
+        }
+        let mut have = field(batch, "stored")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|value| text(Some(value)))
+            .collect::<BTreeSet<_>>();
+        have.extend(sources.iter().cloned());
+        let mut acquired = field(batch, "acquired")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        for source in sources {
+            acquired.insert(source.clone(), json!(crate::now_utc_iso()));
+        }
+        let mut known_ids = field(batch, "ids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|value| text(Some(value)))
+            .collect::<BTreeSet<_>>();
+        known_ids.extend(ids.iter().cloned());
+        let failed = field(batch, "failed_sources")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|value| text(Some(value)))
+            .filter(|source| !sources.contains(source))
+            .collect::<BTreeSet<_>>();
+        batch["identity"] = json!(declaration.identity);
+        batch["stored"] = json!(have.into_iter().collect::<Vec<_>>());
+        batch["acquired"] = Value::Object(acquired);
+        batch["ids"] = json!(known_ids.into_iter().collect::<Vec<_>>());
+        batch["failed_sources"] = json!(failed.into_iter().collect::<Vec<_>>());
+        Ok(())
+    })
 }
 
 fn save(
@@ -1395,17 +1453,17 @@ pub fn note_failure(root: &Path, source: &str) -> Result<()> {
         return Ok(());
     }
     careerbrew_vault::lock::with_exact_lock(&feed_dir(root).join(".lock"), || -> Result<()> {
-        let mut batch = read_json(root, "work/feed/feed-cycle.json", json!({}))?;
-        let mut failed = field(&batch, "failed_sources")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|value| text(Some(value)))
-            .collect::<BTreeSet<_>>();
-        failed.insert(source.to_owned());
-        batch["failed_sources"] = json!(failed.into_iter().collect::<Vec<_>>());
-        write_json_if_changed(root, "work/feed/feed-cycle.json", &batch)?;
-        Ok(())
+        edit_batch(root, |batch| {
+            let mut failed = field(batch, "failed_sources")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|value| text(Some(value)))
+                .collect::<BTreeSet<_>>();
+            failed.insert(source.to_owned());
+            batch["failed_sources"] = json!(failed.into_iter().collect::<Vec<_>>());
+            Ok(())
+        })
     })?
 }
 
@@ -2149,16 +2207,9 @@ pub fn mark_cycle(
         return Err(FeedError::feed("no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)"));
     }
     let _lock = CycleLock::new(root)?;
-    let batch = careerbrew_vault::lock::with_exact_lock(
-        &feed_dir(root).join(".lock"),
-        || -> Result<Value> {
-            let batch = read_json(root, "work/feed/feed-cycle.json", json!({}))?;
-            if !batch.as_object().is_some_and(Map::is_empty) {
-                write_json_if_changed(root, "work/feed/feed-cycle.json", &json!({"stored": []}))?;
-            }
-            Ok(batch)
-        },
-    )??;
+    let batch = careerbrew_vault::lock::with_exact_lock(&feed_dir(root).join(".lock"), || {
+        edit_batch(root, |batch| Ok(batch.take()))
+    })??;
     components.complete(root, &required, &batch)?;
     let gaps = components
         .required_gaps(root)?
@@ -2220,4 +2271,92 @@ pub fn cycle_json(result: &Value) -> Result<String> {
         compact(field(result, "stored").unwrap_or(&json!([])))?,
         compact(field(result, "not_stored").unwrap_or(&json!([])))?,
     ))
+}
+
+#[cfg(test)]
+mod cycle_tests {
+    use super::*;
+
+    struct Provider;
+    impl ComponentProvider for Provider {
+        fn declaration(&self, _: &Path) -> Result<crate::Declaration> {
+            Ok(crate::Declaration::default())
+        }
+        fn complete(&self, _: &Path, required: &[String], batch: &Value) -> Result<()> {
+            let id = if required[0] == "mail" {
+                "old"
+            } else {
+                required[0].as_str()
+            };
+            assert_eq!(batch["ids"], json!([id]));
+            assert!(batch.get("cycles").is_none());
+            Ok(())
+        }
+        fn required_gaps(&self, _: &Path) -> Result<Vec<String>> {
+            Ok(vec![])
+        }
+        fn track_fresh(&self, _: &[(Value, String)]) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn overlapping_cycles_preserve_the_legacy_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(feed_dir(root)).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(cycle_path(root), r#"{"stored":["mail"],"ids":["old"]}"#).unwrap();
+        for (id, action) in [
+            ("a", "add"),
+            ("b", "add"),
+            ("b", "failure"),
+            ("a", "finish"),
+            ("", "finish"),
+            ("b", "finish"),
+        ] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "feed::cycle_tests::cycle_child",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env("HOME", root)
+                .env("CAREERBREW_HOME", root)
+                .env("CAREERBREW_FEED_CYCLE_ID", id)
+                .env("ACTION", action)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+                "{id} {action}: {out:?}"
+            );
+        }
+        let left: Value =
+            serde_json::from_slice(&std::fs::read(cycle_path(root)).unwrap()).unwrap();
+        assert_eq!(left, json!({"stored":[]}));
+    }
+
+    #[test]
+    #[ignore = "the parent supplies an isolated synthetic home"]
+    fn cycle_child() {
+        let root = crate::root().unwrap();
+        let id = std::env::var("CAREERBREW_FEED_CYCLE_ID").unwrap();
+        let source = if id.is_empty() { "mail" } else { &id }.to_owned();
+        let action = std::env::var("ACTION").unwrap();
+        if action == "failure" {
+            note_failure(&root, &source).unwrap();
+        } else if action == "add" {
+            note_stored(&root, &BTreeSet::from([source]), &[id], &Provider).unwrap();
+        } else {
+            let result = mark_cycle(&root, Some(std::slice::from_ref(&source)), &Provider).unwrap();
+            assert_eq!(result["stored"], json!([source]));
+            assert_eq!(
+                result["not_stored"],
+                if id == "b" { json!(["b"]) } else { json!([]) }
+            );
+        }
+    }
 }

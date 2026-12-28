@@ -13882,6 +13882,9 @@ A save error after that point ends the command with exit 1. It never starts a se
 
 A stored direct batch now uses the live declaration and a nonblocking cycle lock.
 Rust reads the batch under the feed lock and clears it once.
+Intentional difference from Python (#105): each nonempty `CAREERBREW_FEED_CYCLE_ID` selects its own stored sources, acquisition times, failures and event IDs.
+The feed file keeps the original top-level batch for unnamed calls and old records.
+The feed lock protects the whole update, including removal of named batches after completion or 24 hours of inactivity.
 It promotes only completed, non-personal evidence into each local day, even when another source is missing.
 A gap returns 1 in text and JSON. A busy cycle returns 2 and leaves the batch unchanged.
 Saved standup rows still need Python to decide whether to publish. An unreadable batch hands over before locking.
