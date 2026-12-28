@@ -406,9 +406,7 @@ fn checklist_matches_python() {
         ],
     });
     same(&partial, &["checklist"], "checklist partly done");
-    // Shapes the shared view leaves to Python: a goal date YAML reads as a
-    // date (Python compares it with text and raises), and a task in the old
-    // one-`link` form (`priorities._migrate` rewrites it).
+    // Python compares the YAML date with text and raises.
     let dated = checkout_home(&Setup {
         id: "checklist-yaml-date",
         cli: &[],
@@ -434,7 +432,7 @@ fn checklist_matches_python() {
             ),
         ],
     });
-    refused(&legacy, &["checklist"], "checklist task with a legacy link");
+    same(&legacy, &["checklist"], "checklist task with a legacy link");
 }
 
 #[test]

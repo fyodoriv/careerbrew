@@ -16491,6 +16491,18 @@ Both answers should match the previous web server.
 - **Pivot**: If 1 count, file comparison or response differs, isolate that input before extending the reader.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://dl.acm.org/doi/10.5555/1110647.1110656).
 
+## Confirmed web actions without an amount and older tasks (#2767)
+
+The Actions form sends confirmation even when an Indie goal or income has no amount.
+Both commands should show progress without writing an amount.
+The checklist action should count an older task without rewriting its link.
+
+- **Hypothesis**: Checking confirmation on both paths prevents the debug assertion. Reading the old link in memory restores the checklist.
+- **Measurement**: Hosted `native-cli` runs `web_actions` and `step_rust24`.
+- **Success**: Both empty forms exit 0, create 0 amount files and the checklist matches 1 recorded Python answer.
+- **Pivot**: Investigate any 1 panic, write or recording mismatch before changing more handlers.
+- **Anchor**: The unread argument guard in [#1846](https://github.com/fyodoriv/careerbrew/issues/1846).
+
 ## Dated long-term goals in the inbox and add-long-term (#2921)
 
 | Saved `by` in `goals.yaml` | Native answer |

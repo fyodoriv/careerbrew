@@ -476,6 +476,17 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+#[test]
+fn confirming_an_empty_indie_form_only_shows_progress() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    for (name, file) in [("indie.goal", "goal.yaml"), ("indie.income", "income.jsonl")] {
+        let (code, output) = ran(&server, name, json!({"values": {}, "confirm": true}));
+        assert_eq!(code, 0, "{name}: {output}");
+        assert!(!home.data.join("indie").join(file).exists());
+    }
+}
+
 /// The web form's confirm is the owner's yes for the goal, an income and a
 /// typed reading.
 #[test]
