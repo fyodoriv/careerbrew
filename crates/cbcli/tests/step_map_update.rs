@@ -241,10 +241,9 @@ fn repairs_after_plugin_refresh_use_new_terms_and_hide_overlaps() {
         &mut h,
         &[
             (
-                "uv",
-                r#"case "$*" in *"plugin refresh")
-printf 'Zorblatt\nabc def\ndef ghi\n' > "$CAREERBREW_HOME/sensitive-terms.txt"
-;; esac"#,
+                "bash",
+                r#"[ "$1" = scripts/install-launcher.sh ] || exit 0
+printf 'Zorblatt\nabc def\ndef ghi\n' > "$CAREERBREW_HOME/sensitive-terms.txt""#,
             ),
             (
                 "agentbrew",
@@ -292,8 +291,9 @@ fn failed_repair_labels_the_checkout_before_hiding_terms() {
         &[
             ("git", &git),
             (
-                "uv",
-                r#"printf '%0182d %s\n' 0 "$HOME/canary-root/Zorblatt/tail"
+                "bash",
+                r#"[ "$1" = scripts/install-launcher.sh ] || exit 0
+printf '%0182d %s\n' 0 "$HOME/canary-root/Zorblatt/tail"
 echo 'retry Zorblatt'
 exit 2"#,
             ),
@@ -332,13 +332,12 @@ printf '%0195d Zorblatt\n' 0
 exit 1"#,
         ),
         (
-            "uv",
-            r#"case "$*" in *"plugin refresh")
+            "bash",
+            r#"[ "$1" = scripts/install-launcher.sh ] || exit 0
 echo Zorblatt > "$CAREERBREW_HOME/sensitive-terms.txt"
 echo 'late diagnostic Zorblatt'
 printf '%0195d Zorblatt\n' 0
-exit 1
-;; esac"#,
+exit 1"#,
         ),
     ] {
         let mut h = home("map-update-late", "current", MARK);
@@ -346,7 +345,7 @@ exit 1
         fake_tools(&mut h, &[(tool, script)]);
         let mut command = std::process::Command::new(BIN);
         base(&mut command, &h);
-        let args = if tool == "uv" { UPDATE } else { &UPDATE[..3] };
+        let args = if tool == "bash" { UPDATE } else { &UPDATE[..3] };
         let out = command.args(args).output().unwrap();
         let text = String::from_utf8(out.stdout).unwrap();
         assert!(

@@ -318,25 +318,15 @@ fn off_by_default_and_silent_with_no_standup() {
     }
 }
 
-/// A later check of the same turn hands it to Python. The page step comes
-/// after that hand-over, so it has written nothing when Python starts.
+/// A malformed cycle setting no longer hands the turn to Python (#2767).
 #[test]
-fn a_turn_handed_to_python_builds_the_page_only_after_it() {
-    // The cycle reads this switch and only Python takes a text there.
+fn a_refused_cycle_still_builds_the_standup_page_natively() {
     let home = Home::new(&format!(
         "{ON}watch_weekends: maybe\nwatch_interval_s: 3600\n"
     ));
     home.meeting("1000", "1015");
-    let script = home.dir.path().join("python");
-    fs::write(
-        &script,
-        "#!/bin/sh\nif [ -e \"$CAREERBREW_HOME/out/standup.html\" ]; then echo after; \
-         else echo before; fi >> \"$HOME/python.log\"\n",
-    )
-    .unwrap();
     home.watch_until("09:30:00+00:00", || home.page().exists());
-    let python = fs::read_to_string(home.dir.path().join("python.log")).unwrap();
-    assert_eq!(python, "before\n");
+    assert!(!home.dir.path().join("python.log").exists());
 }
 
 /// A calendar subscription is asked at most once in the calendar source's
