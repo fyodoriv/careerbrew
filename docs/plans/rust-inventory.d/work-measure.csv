@@ -1,3 +1,6 @@
 crates/cbcli/src/steps/work_measure.rs,keep-native,rust-00,Native work measurement action (US-3159)
 crates/cbcli/src/steps/work_measure_surface.rs,keep-native,rust-00,Live surface groups for work measurement (US-3159)
 tests/e2e/us-3159-work-measure.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+crates/cbcli/src/steps/work_measure_chats.rs,keep-native,rust-00,Read comparable priced calls for work measurement (US-3159)
+crates/cbcli/src/steps/work_measure_changes.rs,keep-native,rust-00,Measure the changed lines of work plan integrations (US-3159)
+crates/cbcli/tests/step_work_measure.rs,keep-native,rust-00,Native cases for work plan measurements (US-3159)

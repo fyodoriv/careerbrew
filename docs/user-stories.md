@@ -2807,12 +2807,16 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 ## US-3159: Measure the changes to /work
 
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
 - **Mode**: job helper
 - **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
 - **Acceptance criteria**:
-  - Given a complete work chat, the report shows its first input context. A cut or missing chat gives `no data`.
-  - Given a plan-only invocation, the report leaves the full-start count unreadable until there is a full attempt.
-  - Given a full attempt, `work measure --json` counts its recorded result.
+  - Given a complete work chat, when I run `work measure`, then it shows the first input context. A cut or missing chat gives `no data`.
+  - Given only a plan dispatch, when I read the report, then it gives `no data` for the full-start count.
+  - Given a full attempt, when I run `work measure --json`, then it counts the recorded result.
+  - Given a saved start value and a runner reading 26% higher, when I read the change, then the 25% guard fails.
+  - Given matching delivery receipts, when I compare changed lines, then both windows use the same exclusions and a median below 80% of the start value fails the size guard.
 - **Metric**: fields readable in `careerbrew work measure --json` as defined in issue #3159. **Target**: at least 9 measures and 7 guards.
 - **Skill**: `skills/careerbrew-work-day`
 - **Web views**: none (the Actions view runs it)

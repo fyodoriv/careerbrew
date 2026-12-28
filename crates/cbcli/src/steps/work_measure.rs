@@ -1,5 +1,5 @@
 //! Local measurements for the /work change plan.
-use super::{rust31, unowned, work_measure_surface, Ctx};
+use super::{rust31, unowned, work_measure_changes, work_measure_chats, work_measure_surface, Ctx};
 use crate::{args::Parsed, Outcome};
 use careerbrew_tutor as data;
 use chrono::{DateTime, Days, FixedOffset, NaiveDate, Utc};
@@ -116,6 +116,9 @@ fn tooling() -> Option<PathBuf> {
 fn counter(program: &Path, args: &[&str]) -> Option<Value> {
     let mut command = Command::new(program);
     command.args(args);
+    if program == Path::new("agentsview") {
+        command.env("AGENTSVIEW_NO_DAEMON", "1").env("TZ", "UTC");
+    }
     let (status, stdout) =
         careerbrew_sources::transport::quiet_tool(command, std::time::Duration::from_secs(30))?;
     status
@@ -222,12 +225,9 @@ fn runner_minutes(text: &str, since: Option<NaiveDate>, now: DateTime<FixedOffse
         }
     }
     let (stamp, reading) = latest?;
-    let today = stamp.with_timezone(&Utc).date_naive();
-    let window = today.checked_sub_days(Days::new(7))?;
-    if stamp > now
-        || (now - stamp).num_seconds() > 7 * 24 * 60 * 60
-        || since.is_some_and(|since| window < since)
-    {
+    let recorded_day = stamp.with_timezone(&Utc).date_naive();
+    let window = recorded_day.checked_sub_days(Days::new(7))?;
+    if stamp > now || (now - stamp).num_hours() >= 48 || since.is_some_and(|since| window < since) {
         return None;
     }
     reading
@@ -235,7 +235,17 @@ fn runner_minutes(text: &str, since: Option<NaiveDate>, now: DateTime<FixedOffse
 
 fn runner_change(current: Option<f64>, baseline: Option<f64>) -> Option<f64> {
     let start = baseline.filter(|start| *start > 0.0)?;
-    Some((current? - start) / start * 100.0)
+    let current = current?;
+    // The shared receipt rounds to one decimal. Withhold an ambiguous guard
+    // verdict when the unrounded increase could fall on either side of 25%.
+    let rounding = 0.05;
+    let minimum = (current - rounding) / (start + rounding);
+    let smallest_start = (start - rounding).max(0.0);
+    let maximum = (current + rounding) / smallest_start;
+    if minimum <= 1.25 && maximum > 1.25 {
+        return None;
+    }
+    Some((current - start) / start * 100.0)
 }
 
 fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
@@ -264,9 +274,7 @@ fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
 
 fn study_days(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
     let path = "teach/steps.jsonl";
-    if careerbrew_vault::store::on_disk(&root.join(path)).is_none() {
-        return None;
-    }
+    careerbrew_vault::store::on_disk(&root.join(path))?;
     let zone = data::local_zone(root);
     let mut days = BTreeSet::new();
     for row in data::read_jsonl(root, path).ok()? {
@@ -324,7 +332,33 @@ fn baseline_read(root: &Path) -> Option<Value> {
     Some(json!({"from": FIRST, "through": LAST, "metrics": metrics}))
 }
 
-fn cost_report(source: &Path, report: &mut Value) -> Option<()> {
+fn frozen_merge_export(source: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
+    let plan: Value =
+        serde_json::from_slice(&std::fs::read(source.join("baseline.json")).ok()?).ok()?;
+    let export: Value =
+        serde_json::from_slice(&std::fs::read(source.join("merges.json")).ok()?).ok()?;
+    let days = export["days"].as_object()?;
+    let totals = first.iter_days().take_while(|day| *day <= last);
+    let mut total = 0u64;
+    let mut count = 0;
+    for day in totals {
+        total = total.checked_add(days.get(&day.to_string())?.as_u64()?)?;
+        count += 1;
+    }
+    (count == days.len() && export["total"] == total && plan["merged_prs"] == total)
+        .then_some(total)
+}
+
+fn measured_long_chats(first: NaiveDate, last: NaiveDate) -> Option<f64> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    work_measure_chats::long_chat_percent(first, last, |args| {
+        (std::time::Instant::now() < deadline)
+            .then(|| counter(Path::new("agentsview"), args))
+            .flatten()
+    })
+}
+
+fn cost_report(source: &Path, frozen_merges: u64, report: &mut Value) -> Option<()> {
     // The plan exporter already prices each call at list price. Read totals only.
     let rows: Value =
         serde_json::from_slice(&std::fs::read(source.join("cost-by-session.json")).ok()?).ok()?;
@@ -332,24 +366,22 @@ fn cost_report(source: &Path, report: &mut Value) -> Option<()> {
     if rows.is_empty() {
         return None;
     }
-    let (mut cost, mut big, mut coordinator) = (0.0, 0.0, 0.0);
+    let (mut cost, mut coordinator) = (0.0, 0.0);
     for row in rows.values() {
         let total = row["cost"].as_f64().filter(|n| *n >= 0.0)?;
-        let over = row["bigcost"]
-            .as_f64()
-            .filter(|n| (0.0..=total).contains(n))?;
         cost += total;
-        big += over;
         if row["role"].as_str()? == "coordinator" {
             coordinator += total;
         }
     }
-    set(report, "long_chat_percent", percent(big, cost));
     set(report, "coordinator_percent", percent(coordinator, cost));
-    let delivered = historical_merges(source)?;
     let plan: Value =
         serde_json::from_slice(&std::fs::read(source.join("baseline.json")).ok()?).ok()?;
-    if plan["merged_prs"].as_u64()? != delivered {
+    if plan["merge_counter"] != "s29" {
+        return None;
+    }
+    let delivered = historical_merges(source)?;
+    if frozen_merges != delivered {
         return None;
     }
     set(report, "cost_per_merge", Some(cost / delivered as f64));
@@ -470,6 +502,9 @@ fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<()> {
     }
     let first: NaiveDate = FIRST.parse().ok()?;
     let last: NaiveDate = LAST.parse().ok()?;
+    let frozen_merges = frozen_merge_export(source, first, last)?;
+    let lines =
+        work_measure_changes::median(repo?, &source.join("delivered-changes.json"), first, last)?;
     let mut report = measure_slots();
     starts(&mut report, &ctx.root, first, last);
     set(
@@ -487,7 +522,13 @@ fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<()> {
         "surface",
         repo.and_then(|repo| work_measure_surface::read(repo, ctx.reg)),
     );
-    cost_report(source, &mut report)?;
+    let _ = cost_report(source, frozen_merges, &mut report);
+    set(
+        &mut report,
+        "long_chat_percent",
+        measured_long_chats(first, last),
+    );
+    set(&mut report, "lines_per_merge", Some(lines));
     // Require all four weeks from the shared owner meter; an unreadable
     // week or a conflicting independent reading cannot become a number.
     let owner = tooling()
@@ -503,9 +544,9 @@ fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<()> {
             .zip(second)
             .and_then(|(a, b)| (b >= 0.0 && (a - b).abs() <= a.max(b) * 0.05).then_some(a)),
     );
-    let baseline_runner = last.succ_opt().and_then(|day| {
-        let through = day.and_hms_opt(23, 59, 59)?.and_utc().fixed_offset();
-        let first = day.checked_sub_days(Days::new(7))?;
+    let baseline_runner = last.and_hms_opt(23, 59, 59).and_then(|through| {
+        let through = through.and_utc().fixed_offset();
+        let first = last.checked_sub_days(Days::new(7))?;
         let archive = std::fs::read_to_string(source.join("metrics-last-sent.jsonl")).ok()?;
         runner_minutes(&archive, Some(first), through)
     });
@@ -658,6 +699,29 @@ fn report(
             let now = careerbrew_teacher::now_utc(&ctx.root);
             let cutoff = step_window.then_some(since);
             tooling_numbers(&mut report, cutoff, now);
+            if let Some(through) = now.date_naive().pred_opt() {
+                set(
+                    &mut report,
+                    "lines_per_merge",
+                    repo.and_then(|repo| {
+                        let receipt = std::env::var_os("REVAMP_DELIVERED_CHANGES")
+                            .filter(|path| !path.is_empty())
+                            .map(PathBuf::from)
+                            .or_else(|| {
+                                runner_receipt()
+                                    .map(|path| path.with_file_name("delivered-changes.json"))
+                            })?;
+                        work_measure_changes::median(repo, &receipt, since, through)
+                    }),
+                );
+                if !careerbrew_vault::test_home::is_marked(&ctx.root) {
+                    set(
+                        &mut report,
+                        "long_chat_percent",
+                        measured_long_chats(since, through),
+                    );
+                }
+            }
             let runner = runner_receipt()
                 .and_then(|path| std::fs::read_to_string(path).ok())
                 .and_then(|text| runner_minutes(&text, cutoff, now));
@@ -844,6 +908,7 @@ mod tests {
         let unreadable = r#"{"timestamp":"2026-08-17T10:00:00Z","properties":{"name":"ci_runner_min_per_merge_7d","readable":false}}"#;
         let current = runner_minutes(reading, None, now);
         assert!(runner_change(current, Some(100.0)).is_some_and(|value| value > 25.0));
+        assert_eq!(runner_change(Some(125.0), Some(100.0)), None);
         assert_eq!(
             runner_minutes(&format!("{reading}\n{unreadable}"), None, now),
             None

@@ -1,0 +1,237 @@
+//! Changed-line size for the same deliveries the shared S29 counter used.
+
+use chrono::NaiveDate;
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+fn git(repo: &Path, args: &[&str]) -> Option<String> {
+    let mut command = Command::new("git");
+    command.current_dir(repo).args(args);
+    let (status, text) =
+        careerbrew_sources::transport::quiet_tool(command, Duration::from_secs(30))?;
+    status.success().then_some(text)
+}
+
+fn generated(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    matches!(
+        name,
+        "Cargo.lock" | "package-lock.json" | "pnpm-lock.yaml" | "uv.lock" | "yarn.lock"
+    ) || name.contains(".generated.")
+        || name.ends_with(".snap")
+        || path.starts_with("crates/cbcli/tests/common/oracle/") && name.ends_with(".json")
+        || path.starts_with("web/visual/__screenshots__/")
+        || path.starts_with("xtask/tests/fixtures/capture/") && name.ends_with(".json")
+        || matches!(
+            path,
+            "config/native-routes.txt"
+                | "config/python-need.csv"
+                | "crates/cbcli/registry/registry.json"
+                | "xtask/tests/fixtures/capture/catalog-chain.in"
+        )
+}
+
+fn changed_lines(numstat: &str) -> Option<u64> {
+    let mut total = 0u64;
+    for row in numstat.split_terminator('\0') {
+        let mut fields = row.splitn(3, '\t');
+        let added = fields.next()?;
+        let removed = fields.next()?;
+        let path = fields.next()?;
+        if path.is_empty() {
+            return None;
+        }
+        if generated(path) || (added == "-" && removed == "-") {
+            continue;
+        }
+        total = total
+            .checked_add(added.parse().ok()?)?
+            .checked_add(removed.parse().ok()?)?;
+    }
+    Some(total)
+}
+
+fn receipt_window(receipt: &Value, since: NaiveDate, through: NaiveDate) -> Option<&[Value]> {
+    if receipt["counter"] != "s29"
+        || receipt["complete"] != true
+        || receipt["from"] != since.to_string()
+        || receipt["through"] != through.to_string()
+    {
+        return None;
+    }
+    let changes = receipt["changes"].as_array()?;
+    if receipt["merged"].as_u64()? != changes.len() as u64 {
+        return None;
+    }
+    Some(changes)
+}
+
+fn sha(value: &Value) -> Option<&str> {
+    value.as_str().filter(|sha| {
+        [40, 64].contains(&sha.len()) && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
+}
+
+fn checkout(config: &Value, primary: &Path, name: &str) -> Option<PathBuf> {
+    let agentbrew = std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT");
+    let path = match name {
+        "fyodoriv/careerbrew" => primary.to_owned(),
+        "fyodoriv/agentbrew" if agentbrew.is_some() => agentbrew?.into(),
+        "fyodoriv/agentbrew" | "fyodoriv/dotfiles" | "tasksmd/tasks.md" => {
+            config[name].as_str()?.into()
+        }
+        _ => return None,
+    };
+    if !path.is_absolute() {
+        return None;
+    }
+    let remote = git(&path, &["config", "--get", "remote.origin.url"])?;
+    let remote = remote.trim();
+    let slug = remote
+        .strip_prefix("https://github.com/")
+        .or_else(|| remote.strip_prefix("git@github.com:"))
+        .or_else(|| remote.strip_prefix("ssh://git@github.com/"))?;
+    (slug.strip_suffix(".git").unwrap_or(slug) == name).then_some(path)
+}
+
+pub(super) fn median(
+    primary: &Path,
+    manifest: &Path,
+    since: NaiveDate,
+    through: NaiveDate,
+) -> Option<u64> {
+    let text = std::fs::read_to_string(manifest).ok()?;
+    let receipt: Value = serde_json::from_str(&text).ok()?;
+    let rows = receipt_window(&receipt, since, through)?;
+    let config = std::env::var("CAREERBREW_MEASURE_CHECKOUTS")
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .unwrap_or(Value::Null);
+    let mut seen_prs = BTreeSet::new();
+    let mut seen_commits = BTreeSet::new();
+    let mut checkouts = std::collections::BTreeMap::new();
+    let mut sizes = Vec::new();
+    for row in rows {
+        let name = row["repo"].as_str()?;
+        let pr = row["pr"].as_u64().filter(|n| *n > 0)?;
+        let commit = sha(&row["commit"])?;
+        let parent = sha(&row["parent"])?;
+        if !seen_prs.insert((name, pr)) || !seen_commits.insert((name, commit)) {
+            // One commit cannot supply an independent size for two PRs.
+            return None;
+        }
+        let path = match checkouts.entry(name) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(checkout(&config, primary, name)?)
+            }
+        };
+        let actual_parent = git(path, &["rev-parse", &format!("{commit}^")])?;
+        if actual_parent.trim() != parent {
+            return None;
+        }
+        let diff = git(
+            path,
+            &[
+                "--attr-source",
+                commit,
+                "diff",
+                "--numstat",
+                "-z",
+                "--no-renames",
+                parent,
+                commit,
+                "--",
+                ".",
+                ":(exclude,attr:linguist-generated)",
+                ":(exclude,attr:linguist-generated=true)",
+            ],
+        )?;
+        sizes.push(changed_lines(&diff)?);
+    }
+    careerbrew_day::token_use::median(sizes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn generated_churn_does_not_count_towards_change_size() {
+        let rows = concat!(
+            "10\t2\tsrc/main.rs\0",
+            "500\t300\tCargo.lock\0",
+            "50\t5\txtask/tests/fixtures/capture/actions-reference.json\0",
+            "8\t0\ttests/example with spaces.rs\0",
+            "-\t-\tdocs/diagram.png\0",
+        );
+        assert_eq!(changed_lines(rows), Some(20));
+        assert_eq!(changed_lines("12\tgarbled\tsrc/lib.rs\0"), None);
+    }
+
+    #[test]
+    fn smaller_changes_cannot_clear_the_twenty_percent_size_guard() {
+        let baseline = changed_lines("80\t20\tsrc/main.rs\0").unwrap();
+        let smaller = changed_lines("70\t9\tsrc/main.rs\0").unwrap();
+        let on_limit = changed_lines("70\t10\tsrc/main.rs\0").unwrap();
+        assert!(100 * smaller < 80 * baseline);
+        assert!(100 * on_limit >= 80 * baseline);
+    }
+
+    #[test]
+    fn delivery_receipt_keeps_generated_lines_out_and_rejects_one_diff_for_two_prs() {
+        let home = tempfile::tempdir().unwrap();
+        let repo = home.path();
+        let run = |args: &[&str]| {
+            let status = Command::new("git")
+                .current_dir(repo)
+                .args(args)
+                .env("GIT_AUTHOR_NAME", "Fixture")
+                .env("GIT_AUTHOR_EMAIL", "fixture@example.com")
+                .env("GIT_COMMITTER_NAME", "Fixture")
+                .env("GIT_COMMITTER_EMAIL", "fixture@example.com")
+                .status()
+                .unwrap();
+            assert!(status.success(), "synthetic Git operation failed");
+        };
+        run(&["init", "-q", "-b", "main"]);
+        run(&[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/fyodoriv/careerbrew.git",
+        ]);
+        std::fs::write(
+            repo.join(".gitattributes"),
+            "generated.txt linguist-generated=true\n",
+        )
+        .unwrap();
+        run(&["add", ".gitattributes"]);
+        run(&["commit", "-qm", "initial"]);
+        std::fs::write(repo.join("source.txt"), "one\ntwo\nthree\n").unwrap();
+        std::fs::write(repo.join("generated.txt"), "generated\n".repeat(40)).unwrap();
+        run(&["add", "source.txt", "generated.txt"]);
+        run(&["commit", "-qm", "a squash-shaped delivery"]);
+
+        let commit = git(repo, &["rev-parse", "HEAD"]).unwrap();
+        let parent = git(repo, &["rev-parse", "HEAD^"]).unwrap();
+        let row = json!({"repo":"fyodoriv/careerbrew","pr":17,"commit":commit.trim(),"parent":parent.trim()});
+        let manifest = repo.join("receipt.json");
+        let day = "2026-01-05".parse().unwrap();
+        let mut receipt = json!({"counter":"s29","complete":true,"from":"2026-01-05",
+            "through":"2026-01-05","merged":1,"changes":[row]});
+        std::fs::write(&manifest, receipt.to_string()).unwrap();
+        assert_eq!(median(repo, &manifest, day, day), Some(3));
+
+        let mut second = receipt["changes"][0].clone();
+        second["pr"] = json!(18);
+        receipt["changes"].as_array_mut().unwrap().push(second);
+        receipt["merged"] = json!(2);
+        std::fs::write(&manifest, receipt.to_string()).unwrap();
+        assert_eq!(median(repo, &manifest, day, day), None);
+    }
+}
