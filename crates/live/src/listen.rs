@@ -973,6 +973,8 @@ fn review_followup(root: &Path, rec: &mut Value, row: &Value, original_text: &st
             .push(json!(format!("review notes not saved: {}", error.class))),
     }
     let (key, opened) = open_review(root, row, original_text)?;
+    let url = review_sessions(root)?[&key]["url"].clone();
+    crate::reactions::record_ask(root, row, &text(Some(&url)))?;
     rec["actions"]
         .as_array_mut()
         .expect("actions")

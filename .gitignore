@@ -761,6 +761,10 @@ __pycache__/
 !/crates/live/tests/private_terms.rs
 !/crates/live/tests/port_267.rs
 !/crates/live/tests/port_408.rs
+!/crates/live/tests/reactions.rs
+!/crates/live/src/
+/crates/live/src/*
+!/crates/live/src/reactions.rs
 !/crates/cbcli/tests/map_406.rs
 !/crates/cbcli/tests/map_memory_sync.rs
 !/crates/cbcli/tests/one_reader.rs

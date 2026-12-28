@@ -126,6 +126,39 @@ fn open(root: &Path, url: &str) -> Result<(Value, String, Value, ReviewRead)> {
     ))
 }
 
+/// The result of the review that the connector's user posted on `url` after
+/// `since`: `approved`, `commented` or `changes`. `None` before one is posted.
+pub fn my_review(
+    root: &Path,
+    url: &str,
+    since: chrono::DateTime<chrono::FixedOffset>,
+) -> Result<Option<String>> {
+    let (reference, repo_api, _, reader) = open(root, url)?;
+    let api = repo_api
+        .rsplit_once("/repos/")
+        .map_or(repo_api.as_str(), |(api, _)| api);
+    let me = text(field(&reader.get(&format!("{api}/user"))?, "login"));
+    let number = reference["number"].as_i64().unwrap_or_default();
+    let reviews = reader.get(&format!("{repo_api}/pulls/{number}/reviews?per_page=100"))?;
+    Ok(reviews
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| !me.is_empty() && text(row["user"].get("login")) == me)
+        .filter_map(|row| {
+            let at = chrono::DateTime::parse_from_rfc3339(&text(row.get("submitted_at"))).ok()?;
+            let result = match text(row.get("state")).as_str() {
+                "APPROVED" => "approved",
+                "CHANGES_REQUESTED" => "changes",
+                "COMMENTED" => "commented",
+                _ => return None,
+            };
+            (at > since).then(|| (at, result.to_owned()))
+        })
+        .max_by_key(|(at, _)| *at)
+        .map(|(_, result)| result))
+}
+
 fn optional(result: careerbrew_sources::Result<Value>) -> Result<Option<Value>> {
     match result {
         Ok(value) => Ok(Some(value)),

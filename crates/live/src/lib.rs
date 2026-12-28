@@ -9,6 +9,7 @@ pub mod health;
 pub mod listen;
 pub mod live;
 pub mod notify;
+pub mod reactions;
 pub mod review;
 pub mod synthetic;
 

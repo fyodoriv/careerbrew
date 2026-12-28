@@ -1,0 +1,281 @@
+//! Review status as emoji reactions on the chat message that asked for it.
+//! Off until `review_status_reactions` is set. This module plans the reactions
+//! and keeps the state in `work/live/reactions.json`; a [`ChatClient`] does them.
+
+use crate::{emit, read_json, review, setting_text, text, write_json, Result};
+use careerbrew_sources::transport::{self, Transport};
+use careerbrew_vault::canon::Canon;
+use chrono::DateTime;
+use serde_json::{json, Map, Value};
+use std::path::Path;
+use std::time::Duration;
+
+const SETTING: &str = "review_status_reactions";
+const STATE: &str = "work/live/reactions.json";
+const SLACK: &str = "https://slack.com/api";
+
+/// The connector of the chat tool. It acts as the owner.
+pub trait ChatClient {
+    /// `false`: the owner's reaction of this name was on the message already.
+    fn add(&self, channel: &str, ts: &str, name: &str) -> std::result::Result<bool, String>;
+    fn remove(&self, channel: &str, ts: &str, name: &str) -> std::result::Result<(), String>;
+}
+
+/// The posted result of the owner's review of a pull request link, submitted
+/// after `since`: `approved`, `commented` or `changes`.
+pub type Verdict<'a> = dyn Fn(&str, &str) -> Option<String> + 'a;
+
+/// The reaction name of each status, or `None` when the setting is off.
+fn names(root: &Path) -> Result<Option<[(&'static str, String); 4]>> {
+    let value = setting_text(root, SETTING, "")?;
+    let value = value.trim();
+    if matches!(value, "" | "off" | "false" | "None") {
+        return Ok(None);
+    }
+    let mut names = [
+        ("seen", "eyes".to_owned()),
+        ("approved", "white_check_mark".to_owned()),
+        ("commented", "speech_balloon".to_owned()),
+        ("changes", "x".to_owned()),
+    ];
+    for part in value.split(',') {
+        if let Some((status, name)) = part.split_once('=') {
+            let name = name.trim().trim_matches(':');
+            for row in &mut names {
+                if row.0 == status.trim() && !name.is_empty() {
+                    row.1 = name.to_owned();
+                }
+            }
+        }
+    }
+    Ok(Some(names))
+}
+
+/// Channel, message time and thread time of a chat permalink.
+fn message(url: &str) -> Option<(String, String, String)> {
+    let (_, tail) = url.split_once("/archives/")?;
+    let (channel, tail) = tail.split_once("/p")?;
+    let (digits, query) = tail.split_once('?').unwrap_or((tail, ""));
+    if digits.len() < 7 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let (seconds, micros) = digits.split_at(digits.len() - 6);
+    let ts = format!("{seconds}.{micros}");
+    let thread = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("thread_ts="))
+        .unwrap_or(&ts)
+        .to_owned();
+    Some((channel.to_owned(), ts, thread))
+}
+
+fn number(ts: &str) -> f64 {
+    ts.parse().unwrap_or_default()
+}
+
+fn list(entry: &Value, key: &str) -> Vec<Value> {
+    entry[key].as_array().cloned().unwrap_or_default()
+}
+
+/// Keeps one review ask. A newer ask by the same person in the same thread
+/// takes its place, and the earlier reactions of careerbrew are to be removed.
+pub fn record_ask(root: &Path, row: &Value, pr_url: &str) -> Result<()> {
+    if names(root)?.is_none() {
+        return Ok(());
+    }
+    let Some((channel, ts, thread)) = message(&text(row.get("url"))) else {
+        return Ok(());
+    };
+    let mut asker = text(row.get("actor_id"));
+    if asker.is_empty() {
+        asker = text(row.get("actor"));
+    }
+    let key = format!("{channel}:{thread}:{asker}");
+    let mut state = read_json(root, STATE, json!({}))?;
+    let mut remove = list(&state[&key], "remove");
+    if let Some(old) = state.get(&key) {
+        let old_ts = text(old.get("ts"));
+        if number(&ts) <= number(&old_ts) {
+            return Ok(());
+        }
+        for name in list(old, "added") {
+            remove.push(json!({"ts": old_ts, "name": name}));
+        }
+    }
+    state[&key] = json!({
+        "channel": channel, "ts": ts, "url": pr_url, "asked": text(row.get("at")),
+        "added": [], "theirs": [], "remove": remove, "result": "",
+    });
+    write_json(root, STATE, &state)
+}
+
+/// Brings the chat up to the kept state. A call that fails stays planned and is
+/// tried again on the next cycle. Returns what was done.
+pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Result<Vec<String>> {
+    let Some(names) = names(root)? else {
+        return Ok(Vec::new());
+    };
+    let name_of = |status: &str| {
+        names
+            .iter()
+            .find(|row| row.0 == status)
+            .map(|row| row.1.clone())
+    };
+    let mut state = read_json(root, STATE, json!({}))?;
+    let mut done = Vec::new();
+    let mut failed = None;
+    let entries: Map<String, Value> = state.as_object().cloned().unwrap_or_default();
+    for (key, mut entry) in entries {
+        let before = entry.clone();
+        let channel = text(entry.get("channel"));
+        let ts = text(entry.get("ts"));
+        let url = text(entry.get("url"));
+        if text(entry.get("result")).is_empty() && !url.is_empty() {
+            if let Some(found) = verdict(&url, &text(entry.get("asked"))) {
+                entry["result"] = json!(found);
+            }
+        }
+        let result = text(entry.get("result"));
+        let status = if result.is_empty() { "seen" } else { &result };
+        let Some(wanted) = name_of(status) else {
+            continue;
+        };
+        let mut added = list(&entry, "added");
+        let mut remove = list(&entry, "remove");
+        for name in &added {
+            if name.as_str() != Some(&wanted) {
+                remove.push(json!({"ts": ts, "name": name}));
+            }
+        }
+        added.retain(|name| name.as_str() == Some(&wanted));
+        remove.retain(|old| {
+            let (at, name) = (text(old.get("ts")), text(old.get("name")));
+            match client.remove(&channel, &at, &name) {
+                Ok(()) => {
+                    done.push(format!("removed {name}"));
+                    false
+                }
+                Err(error) => {
+                    failed = Some(error);
+                    true
+                }
+            }
+        });
+        let mut theirs = list(&entry, "theirs");
+        let wanted_value = json!(wanted);
+        if !added.contains(&wanted_value) && !theirs.contains(&wanted_value) {
+            match client.add(&channel, &ts, &wanted) {
+                Ok(true) => {
+                    done.push(format!("added {wanted}"));
+                    added.push(wanted_value);
+                }
+                // The owner put it there, so it is never removed.
+                Ok(false) => theirs.push(wanted_value),
+                Err(error) => failed = Some(error),
+            }
+        }
+        entry["added"] = json!(added);
+        entry["theirs"] = json!(theirs);
+        entry["remove"] = json!(remove);
+        if entry != before {
+            state[&key] = entry;
+            // Saved after each ask, so a stop cannot lose what was added.
+            write_json(root, STATE, &state)?;
+        }
+    }
+    if let Some(error) = failed {
+        emit(
+            root,
+            "work.live.error",
+            vec![
+                ("source_kind", Canon::Str("reactions".into())),
+                ("error", Canon::Str(error)),
+                ("story", Canon::Str("us-101".into())),
+            ],
+        )?;
+    }
+    Ok(done)
+}
+
+struct Slack {
+    transport: Transport,
+    allowed: Option<Vec<String>>,
+    auth: Vec<(&'static str, String)>,
+}
+
+impl Slack {
+    fn open(root: &Path) -> Option<Self> {
+        let connector = careerbrew_feed::sources::inventory(root)
+            .ok()?
+            .into_iter()
+            .find(|row| text(row.get("kind")) == "slack")?;
+        let token = transport::secret(&text(connector.get("token"))).ok()?;
+        Some(Self {
+            transport: Transport::from_env().within(Duration::from_secs(20)),
+            allowed: careerbrew_sources::allowed_hosts().ok()?,
+            auth: vec![("Authorization", format!("Bearer {token}"))],
+        })
+    }
+
+    /// `Ok(false)` when Slack refused with `expected`.
+    fn call(
+        &self,
+        method: &str,
+        body: &Value,
+        expected: &str,
+    ) -> std::result::Result<bool, String> {
+        let reply = self
+            .transport
+            .post_json(
+                &format!("{SLACK}/{method}"),
+                &self.auth,
+                body,
+                self.allowed.as_deref(),
+            )
+            .map_err(|_| "unreachable".to_owned())?;
+        if reply["ok"] == json!(true) {
+            return Ok(true);
+        }
+        let code = text(reply.get("error"));
+        if code == expected {
+            return Ok(false);
+        }
+        let plain = !code.is_empty()
+            && code.len() <= 40
+            && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+        Err(if plain { code } else { "unknown".into() })
+    }
+}
+
+impl ChatClient for Slack {
+    fn add(&self, channel: &str, ts: &str, name: &str) -> std::result::Result<bool, String> {
+        let body = json!({"channel": channel, "timestamp": ts, "name": name});
+        self.call("reactions.add", &body, "already_reacted")
+    }
+
+    fn remove(&self, channel: &str, ts: &str, name: &str) -> std::result::Result<(), String> {
+        let body = json!({"channel": channel, "timestamp": ts, "name": name});
+        self.call("reactions.remove", &body, "no_reaction")
+            .map(|_| ())
+    }
+}
+
+/// The live cycle's step. Without the setting, an ask or a chat connector it
+/// does nothing.
+pub fn cycle(root: &Path) -> Result<()> {
+    if names(root)?.is_none() {
+        return Ok(());
+    }
+    let state = read_json(root, STATE, json!({}))?;
+    if state.as_object().is_none_or(Map::is_empty) {
+        return Ok(());
+    }
+    let Some(slack) = Slack::open(root) else {
+        return Ok(());
+    };
+    sync(root, &slack, &|url, since| {
+        let at = DateTime::parse_from_rfc3339(since).ok()?;
+        review::my_review(root, url, at).ok().flatten()
+    })?;
+    Ok(())
+}

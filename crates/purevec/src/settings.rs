@@ -118,6 +118,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("feed_tool_sources", D::Strs(&[]), P::ToolSources, "MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)"),
     ("live_source_max_age_minutes", D::Int(15), P::Int(1, 10080), "maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it"),
     ("live_open_links", D::Bool(false), P::Bool, "the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page"),
+    ("review_status_reactions", D::Str(""), P::Text, "show a review ask's status as your own emoji reactions on the chat message (needs the slack scope reactions:write): on, or seen=eyes,approved=white_check_mark,commented=speech_balloon,changes=x"),
     ("feed_ask_overdue_hours", D::Int(8), P::Int(1, 168), "work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue"),
     ("project_memory_sync", D::Bool(true), P::Bool, "a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes"),
     ("stt_command", D::Str(""), P::Stt, "local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)"),
@@ -156,6 +157,10 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
 ];
+
+/// Opt-in keys that the settings list shows only once settings.yaml has them,
+/// so the listing of an untouched app stays the same.
+const HIDDEN: &[&str] = &["review_status_reactions"];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
 const BASELINE_ACTIONS: &[&str] = &[
@@ -1374,6 +1379,7 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "effective" => {
             let mut out: Vec<Value> = rows
                 .iter()
+                .filter(|r| !HIDDEN.contains(&r.key.as_str()) || lookup(&map, &r.key).is_some())
                 .map(|r| {
                     let found = lookup(&map, &r.key);
                     let source = if found.is_some() {
@@ -1417,7 +1423,11 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
             let key = key()?;
             let raw = input["raw"].as_str().ok_or("no raw value")?;
             let Some(r) = known(key) else {
-                let names: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
+                let names: Vec<&str> = rows
+                    .iter()
+                    .map(|r| r.key.as_str())
+                    .filter(|key| !HIDDEN.contains(key))
+                    .collect();
                 return Ok(raised(
                     "KeyError",
                     format!("unknown setting {key}; known: {}", names.join(", ")),

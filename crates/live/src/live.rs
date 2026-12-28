@@ -1331,6 +1331,17 @@ pub fn cycle_with_publish(
         .into_iter()
         .rev()
         .collect::<Map<_, _>>());
+    if let Err(error) = crate::reactions::cycle(root) {
+        emit(
+            root,
+            "work.live.error",
+            vec![
+                ("source_kind", Canon::Str("reactions".into())),
+                ("error", Canon::Str(error.class.into())),
+                ("story", Canon::Str("us-101".into())),
+            ],
+        )?;
+    }
     let goal_updates = listen::goal_updates(root, &state["attached"]).unwrap_or_default();
     let fresh = feed::load(root)?
         .into_iter()
