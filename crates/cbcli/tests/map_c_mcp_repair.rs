@@ -198,8 +198,9 @@ fn stale_header_changes_only_after_a_successful_independent_probe() {
     let home = Home::new(&[]);
     let config = home.base.join("repair.json");
     fs::write(&config, CONFIG).unwrap();
-    let path = format!("{}:/usr/bin:/bin", home.base.display());
-    executable(&home.base.join("launchctl"), "echo synthetic-old");
+    let bin = &home.base;
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    executable(&bin.join("launchctl"), "echo synthetic-old");
     for (script, changed) in [
         ("echo synthetic-new; exit 7", 0),
         ("echo synthetic-old", 0),

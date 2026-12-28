@@ -44,6 +44,11 @@ fn served(home: &Home, args: &[&str]) {
     oracle::assert_same(home, args, true, "native answer");
 }
 
+/// A wrong id beside the one live session of `SESSION`.
+fn unknown(home: &Home, args: &[&str]) {
+    oracle::same_naming_live(home, args, "native answer", "sess-1");
+}
+
 const CONCEPTS: &str = "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}]}\n";
 
 #[test]
@@ -100,10 +105,10 @@ fn session_writes_read_a_time_without_a_zone() {
 fn an_unknown_session_and_a_valid_one() {
     strict(NOW);
     homes(&[], SESSION, |home| {
-        served(home, &["work", "session", "pr-state", "nope", "ready"]);
-        served(home, &["work", "session", "handoff", "nope", "Next."]);
+        unknown(home, &["work", "session", "pr-state", "nope", "ready"]);
+        unknown(home, &["work", "session", "handoff", "nope", "Next."]);
         served(home, &["work", "session", "pr-state", "sess-1", "ready"]);
-        served(
+        unknown(
             home,
             &["work", "claim", "take", "browser:sso", "--session", "nope"],
         );

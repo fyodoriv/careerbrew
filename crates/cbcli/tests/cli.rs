@@ -731,11 +731,18 @@ fn where_uses_the_running_checkout_and_never_guesses_for_a_copy() {
     std::fs::write(root.join("config/native-routes.txt"), "").unwrap();
     std::fs::write(root.join("Cargo.toml"), "").unwrap();
     std::fs::copy(BIN, &bin).unwrap();
-    let direct = Command::new(&bin)
-        .env_clear()
-        .arg("where")
-        .output()
-        .unwrap();
+    // Another test can fork while the copy is open for writing, so Linux
+    // may refuse the first start for a moment.
+    let mut tries = 0;
+    let direct = loop {
+        match Command::new(&bin).env_clear().arg("where").output() {
+            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => break result.unwrap(),
+        }
+    };
     assert!(direct.status.success());
     assert_eq!(text(&direct.stdout), format!("{}\n", root.display()));
     let copy = root.join("standalone");

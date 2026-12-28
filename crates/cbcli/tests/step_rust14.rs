@@ -1840,7 +1840,16 @@ fn live_cycle_opens_public_links_and_reports_private_links_like_python() {
         assert_eq!(without_live_digests(console), python);
         json!({"result": python, "live": live})
     });
-    let native = observe_tty(&home, &args, &Side::Native);
+    let mut native = observe_tty(&home, &args, &Side::Native);
+    // Intentional difference (#55): the listen event also counts manual asks.
+    // Both counts are zero here; any other value stays in the comparison.
+    for row in &mut native.events {
+        if row.contains("event\": \"work.live.listen\";") {
+            let asks = ["already_tracked_asks\": 0;", "operator_pointed_asks\": 0;"];
+            assert!(asks.iter().all(|ask| row.contains(ask)), "{row}");
+            *row = row.replace(asks[0], "").replace(asks[1], "");
+        }
+    }
     assert_eq!(without_live_digests(native), saved["result"]);
     assert_eq!(saved_live(&home, &reply), saved["live"]);
     let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
