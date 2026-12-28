@@ -17509,3 +17509,5 @@ These are intentional differences from Python.
   local changes. Nonconflicting updates still fast-forward.
 - A manual `h-` question with no linked record stays open until the user
   marks it done. Linked questions still follow their saved record.
+- The morning gate shows only handoff IDs and counts when business text
+  is hidden. The owner can still read the full handoff at a terminal.

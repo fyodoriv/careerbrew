@@ -129,6 +129,15 @@ fn the_setting_asks_the_agent_to_reopen_each_one() {
 }
 
 #[test]
+fn the_gate_still_shows_the_handoff_to_the_owner() {
+    let h = home("");
+    h.ok(FRI, &["day", "handoff", "add", "waiting", NEXT]);
+    let (code, out) = h.tty(MON, &[], &["day", "start", "--gate"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(NEXT), "{out}");
+}
+
+#[test]
 fn a_recreated_project_does_not_inherit_a_session() {
     // Intentional difference from Python: the same name is not enough.
     let h = home("");
