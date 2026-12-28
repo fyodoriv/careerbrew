@@ -4,7 +4,7 @@
 //! page stays as `week_page` writes it without this module.
 
 use super::week_page::{DONE, LED};
-use careerbrew_vault::store::Store;
+use careerbrew_vault::{lock, store::Store};
 use chrono::{Days, NaiveDate};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -268,6 +268,7 @@ pub(super) fn index(store: &Store, root: &Path) -> Option<()> {
         .collect();
     weeks.sort_unstable_by(|a, b| b.cmp(a));
     let path = root.join(INDEX);
+    let _lock = lock::acquire_exact(&lock::lock_path(&path)).ok()?;
     let saved = store.read_text(&path, None, false).ok()?;
     let start = format!("{TITLE}\n\n");
     let mut lines: Vec<String> = saved

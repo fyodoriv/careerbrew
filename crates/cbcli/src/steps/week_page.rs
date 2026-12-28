@@ -13,7 +13,7 @@ use super::week_directions::{self as directions, Direction};
 use super::Ctx;
 use crate::Outcome;
 use careerbrew_career::claims::{self, Proof};
-use careerbrew_vault::store::Store;
+use careerbrew_vault::{lock, store::Store};
 use chrono::{Datelike, Days, NaiveDate};
 
 const SETTING: &str = "one_to_one_week_page";
@@ -331,6 +331,10 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
     };
     let relative = format!("work/one-to-one/week-{monday}.md");
     let path = ctx.root.join(&relative);
+    // The lock of `data edit`, so that a save of the editor stays (#3141).
+    let Ok(_page_lock) = lock::acquire_exact(&lock::lock_path(&path)) else {
+        return fail("could not lock the week page");
+    };
     let Ok(saved) = store.read_text(&path, None, false) else {
         return fail("the week page cannot be read");
     };
@@ -389,6 +393,9 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
         return out(said, 0);
     }
     let draft_path = ctx.root.join(format!("day/pm-{today}.md"));
+    let Ok(_draft_lock) = lock::acquire_exact(&lock::lock_path(&draft_path)) else {
+        return fail("could not lock today's draft");
+    };
     let Ok(draft) = store.read_text(&draft_path, None, false) else {
         return fail("today's draft cannot be read");
     };
