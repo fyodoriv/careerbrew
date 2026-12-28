@@ -18,6 +18,11 @@ The `corporate-setup` skill runs these steps. The `corporate-plugin` skill runs 
 - Anything an agent reads with its own tools (work chat, tickets, mail, links, internal docs) goes to that agent's provider. Use those agent flows (the live feed, the work companion, promotion research on an internal ladder) only when your employer approved that provider for that data. careerbrew itself sends no work data to a provider. The plugin policy field `agent_may_read_business` (default `false`) limits what careerbrew itself shows or writes for an agent (command output, watcher research, project memory notes); it does not limit the agent's own tools.
 - Read internal docs (ladders, wikis) only for the plugin. Keep them out of chat logs that leave the machine. Your company's AI policy sets `agent_may_read_business`.
 
+## A runbook change
+
+A change to this runbook must keep `tests/e2e/us-40-corporate-rehearsal.sh` green.
+The test must use synthetic names made at runtime: a fixed name in a tracked file fails the repo-term check.
+
 ## 1. Get the code
 
 Pick the option your company allows.
