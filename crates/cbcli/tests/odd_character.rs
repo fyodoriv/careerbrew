@@ -44,10 +44,14 @@ fn a_sharp_s_or_final_sigma_keeps_the_profession_report() {
     }
     assert!(changed);
     let now = fixture["now"].as_str().unwrap();
+    // The report shows counts, not the company names, so its id is the proof
+    // that every row was read.
+    let id = "2026-11-20-64a87152";
     let shown = home.ok(now, &["jobs", "profession", "--json"]);
-    assert!(shown.contains("Straße Sample"), "{shown}");
-    let view = page(&home, now, "/api/jobs/profession").to_string();
-    assert!(view.contains("Straße Sample"), "{view}");
+    let shown: Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(shown["id"], id, "{shown}");
+    let view = page(&home, now, "/api/jobs/profession");
+    assert_eq!(view["report"]["id"], id, "{view}");
 }
 
 #[test]
