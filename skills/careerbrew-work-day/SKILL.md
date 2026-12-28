@@ -54,6 +54,8 @@ Keep this block the same in both skills (`crates/cbcli/tests/wrong_answers.rs::w
 
 The main session runs only the work process: stages, rows, the watch loop, and the one batched ask. Project work goes to project sessions, so project detail stays out of the main session's context (issue #274; the plan's `sessions` field).
 
+Merging: only when the `sessions` text of `day run --json` ends with a merge rule (the owner turned `sessions_merge_own_approved` on), copy it into each brief. A project session then merges its own pull request without asking when it is approved, green, without open review threads and without conflicts, and reports the merge with the link. With no merge rule in that text, this paragraph does not apply.
+
 Before selecting or dispatching project work, read `careerbrew work project list --json`. Skip a project while its `quiet` field is true, even if it has an open PM promise. Report that promise as deferred, not done. Do not send new project work or owner questions during the quiet period. Have a running one save its handoff and stop. On the return date, include the saved project handoff below the goal line in the brief. Set the date with `careerbrew work project set <name> --quiet-until YYYY-MM-DD`; use `--quiet-until none` to clear it.
 
 Agent-provider gate: before you read work data with your own tools, follow rule 1 of `careerbrew-best-practices`.
