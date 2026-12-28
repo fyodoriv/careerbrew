@@ -1496,3 +1496,81 @@ fn public_wire(home: &mut Home, private: &[&str], mine: Value) {
         );
     }
 }
+
+// #1223: small misreads. The native answer differs from the Python one on
+// purpose: see docs/rust-migration.md.
+
+#[test]
+fn a_label_string_may_start_with_an_unmarked_row() {
+    let home = Home::new();
+    let report = home.check();
+    let rows = report["samples"][MEANING].as_array().unwrap().len();
+    // Python's argparse read `-r...` as an option and refused it.
+    for first in ["-", "--"] {
+        let letters = format!("{first}{}", "r".repeat(rows - first.len()));
+        let (code, said) = home.cli(&[
+            "jobs", "profession", "label", "--rule", MEANING, "--labels", &letters,
+        ]);
+        assert_eq!(code, 0, "{letters}: {said}");
+    }
+}
+
+#[test]
+fn a_cleared_label_does_not_return_from_an_older_report() {
+    let mut home = Home::new();
+    let report = home.check();
+    let id = report["samples"][MEANING][0]["id"].clone();
+    let mark = |home: &Home, report: &Value, letter: &str| {
+        let marks: serde_json::Map<_, _> =
+            [(id.as_str().unwrap().to_owned(), json!(letter))].into_iter().collect();
+        home.post(&json!({"action": "label", "id": report["id"], "rule": MEANING, "marks": marks}));
+    };
+    let label_of = |report: &Value| {
+        let rows = report["samples"][MEANING].as_array().unwrap();
+        rows.iter().find(|row| row["id"] == id).unwrap()["label"].clone()
+    };
+    mark(&home, &report, "r");
+    home.now = "2026-12-22T10:00".to_owned();
+    let second = home.check();
+    assert_eq!(label_of(&second), "right");
+    mark(&home, &second, "-");
+    home.now = "2026-12-23T10:00".to_owned();
+    // Python copied the label of the first day back.
+    assert_eq!(label_of(&home.check()), "");
+}
+
+#[test]
+fn a_reply_where_most_boards_failed_is_not_kept_for_a_day() {
+    let home = Home::new();
+    let failed = |name: &str| json!({"name": name, "provider": "ashby", "read": 0, "error": "503"});
+    home.reply(
+        json!([
+            {"name": "Quiet Board", "provider": "ashby", "read": 0, "error": ""},
+            failed("Broken One"),
+            failed("Broken Two"),
+        ]),
+        vec![],
+    );
+    assert!(home.post(&cached_question())["report"]["id"].is_string());
+    home.postings(usual());
+    // The outage is over. Python answered from the empty reply until the next day.
+    let page = home.post(&cached_question());
+    let report = home.saved(page["report"]["id"].as_str().unwrap());
+    assert!(!report["rows"].as_array().unwrap().is_empty(), "{report}");
+}
+
+#[test]
+fn wrong_pay_rows_do_not_advise_other_job_titles() {
+    let home = Home::new();
+    home.postings(many(10, |n, company| paid(n, company, 150_000)));
+    home.inputs("pay_floor: 100000\ncurrency: CAD\n");
+    let report = home.check();
+    let labeled = home.label(&report, "pay", &[0, 1, 2, 3, 4, 5]);
+    // The answer after a mark, and the answer of a new check.
+    for report in [labeled, home.check()] {
+        let text = text_of(&verdict(&report)["text"]).to_owned();
+        assert!(text.contains("wrong for pay."), "{text}");
+        assert!(text.contains("Other job titles do not fix this"), "{text}");
+        assert!(!text.contains("Change the job titles"), "{text}");
+    }
+}

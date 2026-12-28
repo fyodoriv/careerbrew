@@ -1179,4 +1179,98 @@ mod tests {
             "url":"https://example.com/1","location":"Remote - Canada","source":"synthetic"});
         assert_eq!(open(json!({"hn":[], "postings":[posting]})).len(), 1);
     }
+
+    // #1223: the tests below name inputs the Python rules misread. The native
+    // answer differs from the Python one on purpose.
+
+    fn titles_kept(titles: &[&str]) -> Vec<String> {
+        let meanings = [Meaning {
+            name: "Work".into(),
+            titles: ["data scientist", "machine learning engineer", "ai engineer"]
+                .map(String::from)
+                .to_vec(),
+            soc: String::new(),
+            slug: "work".into(),
+        }];
+        let postings: Vec<_> = titles
+            .iter()
+            .enumerate()
+            .map(|(i, title)| {
+                json!({"title":title,"company":"Sample","url":format!("https://example.com/{i}"),
+                    "location":"Canada","workplace":"remote","text":""})
+            })
+            .collect();
+        let canada = rules::country("CA").unwrap();
+        let reply = json!({"postings":postings,"hn":[]});
+        rows(&reply, &meanings, &BTreeMap::new(), canada, "any")
+            .unwrap()
+            .iter()
+            .map(|row| field(row, "title").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_team_named_after_a_separator_is_not_another_job() {
+        let kept = [
+            "Data Scientist, Marketing",
+            "Machine Learning Engineer, Sales Platform",
+            "AI Engineer (Customer Success)",
+            "AI Engineer - Marketing",
+        ];
+        let dropped = [
+            "AI Engineer Sales Lead",
+            "Marketing Data Scientist",
+            "Data Scientist, Intern",
+            "AI Engineer - Recruiter",
+            "Sales, AI Engineer",
+        ];
+        assert_eq!(titles_kept(&kept), kept);
+        assert_eq!(titles_kept(&dropped), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_job_title_inside_a_link_is_not_an_opening() {
+        let phrases = compile(r"(?<!\w)ai[\s/-]+engineer(?!\w)", true);
+        let post = |text: &str| {
+            json!({"company":"Sample","url":"https://news.example.com/1","text":text})
+        };
+        let link = post("Sample | Remote\nRead https://example.com/blog/ai-engineer today");
+        assert_eq!(hn_post(&link, &phrases), None);
+        let both = post("Sample | Remote\nhttps://example.com/ai-engineer\nAI Engineer | Canada");
+        assert_eq!(hn_post(&both, &phrases).unwrap()["title"], "AI Engineer");
+    }
+
+    #[test]
+    fn a_bare_required_degree_is_read_and_a_time_or_a_name_is_not() {
+        for (text, level) in [
+            ("BS required", 2),
+            ("BA is required", 2),
+            ("MS required", 3),
+            ("Join us at 6 p.m. a few days a week", 0),
+            ("Ask for Dr. M. A. Jones", 0),
+            ("M.S. in Computer Science", 3),
+            ("B.A. or equivalent experience required", 0),
+        ] {
+            assert_eq!(education(text)["level"], level, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_later_sentence_that_welcomes_your_country_opens_the_job() {
+        let canada = rules::country("CA").unwrap();
+        for welcome in [
+            "US residents only. Canadian applicants are welcome.",
+            "US residents only. Candidates in Canada are also eligible.",
+        ] {
+            assert_eq!(eligible(welcome, canada), "", "{welcome}");
+        }
+        for closed in [
+            "US residents only.",
+            "US residents only. No Canadian applicants are eligible.",
+            "US residents only. Canadian applicants are not eligible.",
+            "US residents only. German applicants are welcome.",
+        ] {
+            assert_ne!(eligible(closed, canada), "", "{closed}");
+        }
+    }
 }

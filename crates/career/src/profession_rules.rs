@@ -493,3 +493,44 @@ pub fn unmodelled(said: &str, modelled: impl Fn(&str) -> bool) -> bool {
         .iter()
         .any(|(key, words)| words.is_match(said) && !modelled(key))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #1223: Python matched inside words and places. The native answer differs
+    // on purpose.
+
+    #[test]
+    fn a_skill_is_a_whole_word_of_your_skills() {
+        let skills = "django | c++ | python3 | rest apis | node.js";
+        for (name, known) in [
+            ("go", false),
+            ("django", true),
+            ("c++", true),
+            ("python", true),
+            ("rest api", true),
+            ("node.js", true),
+            ("api", true),
+            ("ode.js", false),
+        ] {
+            assert_eq!(names_skill(skills, name), known, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_region_name_does_not_add_a_second_country() {
+        for (place, countries) in [
+            ("Sydney, New South Wales", vec!["AU"]),
+            ("New South Wales", vec!["AU"]),
+            ("Cardiff, Wales", vec!["GB"]),
+            ("Munich, Bavaria, DE", vec!["DE"]),
+            ("Frankfurt, Hesse, DE", vec!["DE"]),
+            ("Wilmington, DE", vec!["US"]),
+            ("Berlin, DE", vec!["DE"]),
+        ] {
+            let read: Vec<_> = countries_in(place).into_iter().collect();
+            assert_eq!(read, countries, "{place}");
+        }
+    }
+}
