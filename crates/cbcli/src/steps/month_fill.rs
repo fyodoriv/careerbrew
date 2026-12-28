@@ -3,16 +3,19 @@
 //! row it collects the month's merged pull requests, closed tickets and
 //! threads. It changes no score and writes to no document.
 
+use super::rust14::get;
 use super::rust16::out;
 use super::rust28b2_collect::Source;
+use super::rust29b_connectors::Conn;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
 use careerbrew_career::month_row::{self, link, Month, Note, Sources, When};
 use careerbrew_policy::outputs::cut;
 use careerbrew_setup::value::from_canon;
+use careerbrew_vault::canon::Canon;
 use careerbrew_vault::clock::aware_at;
 use careerbrew_vault::store::Store;
-use chrono::{DateTime, Duration, FixedOffset, Months, NaiveDate};
+use chrono::{DateTime, FixedOffset, Months, NaiveDate};
 use chrono_tz::Tz;
 use serde_json::{json, Value};
 use std::process::{Command, Stdio};
@@ -102,14 +105,12 @@ fn saved_items(evidence: &[Value], zone: Tz) -> Vec<Item> {
 
 /// The `gh` sources, and the errors of those that are not valid.
 fn gh_sources(ctx: &Ctx, store: &Store) -> Option<(Vec<Source>, Vec<&'static str>)> {
-    use super::rust14::get;
     let plugins = careerbrew_setup::redaction::installed()?;
     let items = super::rust28b2_collect::evidence_sources(&ctx.root, store, &plugins)?;
     let mut sources = Vec::new();
     let mut errors = Vec::new();
     for (origin, item) in &items {
-        if !matches!(get(item, "kind"), Some(careerbrew_vault::canon::Canon::Str(kind)) if kind == "gh")
-        {
+        if !matches!(get(item, "kind"), Some(Canon::Str(kind)) if kind == "gh") {
             continue;
         }
         match super::rust28b2_collect::source(item, origin) {
@@ -152,8 +153,59 @@ fn gh_items(sources: &[Source], from: NaiveDate, to: NaiveDate) -> (Vec<Value>, 
     (rows, errors)
 }
 
-/// The pull requests merged from the month before up to today. The list of
-/// the last 24 hours is used again; a fetch that fails leaves the saved list.
+/// The rows of one saved list of the month. The list of this local day is used
+/// again; a fetch that fails leaves the saved list. A saved list answers only
+/// for the question (`asked`) that made it.
+fn month_list(
+    store: &Store,
+    path: &std::path::Path,
+    asked: &[Value],
+    now: DateTime<FixedOffset>,
+    zone: Tz,
+    errors: &mut Vec<&'static str>,
+    fetch: impl FnOnce() -> (Vec<Value>, Vec<&'static str>),
+) -> Option<Vec<Value>> {
+    let saved: Option<Value> = store
+        .read_text(path, None, false)
+        .ok()?
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .filter(|saved: &Value| saved["asked"].as_array().map(Vec::as_slice) == Some(asked));
+    let kept = saved.as_ref().and_then(|saved| saved["sources"].as_array());
+    let fresh = saved
+        .as_ref()
+        .and_then(|saved| aware_at(saved["fetched_at"].as_str()?))
+        .is_some_and(|at| {
+            at.with_timezone(&zone).date_naive() == now.with_timezone(&zone).date_naive()
+        });
+    if let (true, true, Some(rows)) = (fresh, errors.is_empty(), kept) {
+        return Some(rows.clone());
+    }
+    let (rows, failed) = fetch();
+    errors.extend(failed);
+    if !errors.is_empty() {
+        return Some(kept.cloned().unwrap_or(rows));
+    }
+    // An empty answer is saved too, or a later outage brings old rows back.
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    let text = json!({"fetched_at":now.to_rfc3339(),"asked":asked,"sources":rows}).to_string();
+    store.write_text(path, &text).ok()?;
+    Some(rows)
+}
+
+fn items(rows: &[Value], kind: &'static str, at: &str, zone: Tz) -> Vec<Item> {
+    rows.iter()
+        .filter_map(|row| Item::read(row, kind, at, zone))
+        .collect()
+}
+
+/// The first day a list of the month asks for. From the month before: a proof
+/// dated in this month may have merged then. The lists run up to today: a
+/// later merge or close moves a claim to its own month.
+fn list_start(month: Month) -> Option<NaiveDate> {
+    month.first.checked_sub_months(Months::new(1))?.pred_opt()
+}
+
+/// The pull requests merged in the days of the month's list.
 fn merged(
     ctx: &Ctx,
     store: &Store,
@@ -165,44 +217,169 @@ fn merged(
         .root
         .join(format!("work/proofs/months/{}.json", month.name()));
     let (sources, mut errors) = gh_sources(ctx, store)?;
-    // A saved list answers only for the sources and the days that made it.
     let asked: Vec<Value> = sources
         .iter()
         .map(|source| json!([source.author, source.limit, source.host, "to today"]))
         .collect();
-    let saved: Option<Value> = store
-        .read_text(&path, None, false)
-        .ok()?
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .filter(|saved: &Value| saved["asked"].as_array() == Some(&asked));
-    let items = |rows: &[Value]| {
-        rows.iter()
-            .filter_map(|row| Item::read(row, "pull request", "closedAt", zone))
-            .collect::<Vec<_>>()
+    let from = list_start(month)?;
+    let to = now.date_naive().succ_opt()?;
+    let rows = month_list(store, &path, &asked, now, zone, &mut errors, || {
+        gh_items(&sources, from, to)
+    })?;
+    Some((items(&rows, "pull request", "closedAt", zone), errors))
+}
+
+/// A JQL filter without its `ORDER BY`, which cannot stand in brackets.
+fn without_order(jql: &str) -> &str {
+    let mut quote = None;
+    let lower = jql.to_ascii_lowercase();
+    for (at, c) in jql.char_indices() {
+        match quote {
+            Some(open) if c == open => quote = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if lower[at..].starts_with("order by") => return jql[..at].trim(),
+            None => {}
+        }
+    }
+    jql.trim()
+}
+
+/// The source's own filter, or the connector's default one, for the tickets
+/// resolved from `from` up to the day before `to`.
+fn bounded_jql(own: Option<&str>, from: NaiveDate, to: NaiveDate) -> String {
+    let days = format!("resolved >= \"{from}\" AND resolved < \"{to}\"");
+    match own.map(without_order) {
+        None => format!("assignee = currentUser() AND statusCategory = Done AND {days}"),
+        Some("") => days,
+        Some(filter) => format!("({filter}) AND {days}"),
+    }
+}
+
+/// The jira sources of `work collect`, each with the jql of these days, and the
+/// question a saved list answers. The days are not part of it: they move.
+fn jira_sources(
+    sources: &[(String, Canon)],
+    from: NaiveDate,
+    to: NaiveDate,
+) -> (Vec<Canon>, Vec<Value>, Vec<&'static str>) {
+    let mut ready = Vec::new();
+    let mut asked = Vec::new();
+    let mut errors = Vec::new();
+    let policy = careerbrew_setup::plugins::effective_policy().ok();
+    let allowed: Option<Vec<String>> = policy.as_ref().and_then(|policy| {
+        let list = policy.get("allowed_connectors")?.as_array()?;
+        Some(
+            list.iter()
+                .filter_map(|entry| entry.as_str().map(str::to_owned))
+                .collect(),
+        )
+    });
+    for (_, item) in sources {
+        if !is_kind(item, "jira") {
+            continue;
+        }
+        if policy.is_none()
+            || super::rust28b2_collect::refusal("jira", allowed.as_deref()).is_some()
+        {
+            errors.push("closed tickets were not fetched: the plugin policy does not allow jira");
+            continue;
+        }
+        let Canon::Map(pairs) = item else { continue };
+        let own = match get(item, "jql") {
+            None => None,
+            Some(Canon::Str(jql)) => Some(jql.as_str()),
+            Some(_) => {
+                errors.push("a jira source is not valid (fix: `careerbrew config`)");
+                continue;
+            }
+        };
+        if super::rust29b_connectors::validate_settings("jira", item, false).is_err() {
+            errors.push("a jira source is not valid (fix: `careerbrew config`)");
+            continue;
+        }
+        let text = |key: &str| match get(item, key) {
+            Some(Canon::Str(text)) => text.as_str(),
+            _ => "",
+        };
+        // The person's own filter, whole: it may hold any text of the days.
+        asked.push(json!([
+            text("base_url"),
+            text("email"),
+            own.map(without_order)
+        ]));
+        let mut pairs: Vec<(Canon, Canon)> = pairs
+            .iter()
+            .filter(|(key, _)| !matches!(key, Canon::Str(key) if key == "jql"))
+            .cloned()
+            .collect();
+        pairs.push((
+            Canon::Str("jql".to_owned()),
+            Canon::Str(bounded_jql(own, from, to)),
+        ));
+        ready.push(Canon::Map(pairs));
+    }
+    (ready, asked, errors)
+}
+
+/// The tickets each source closed. An error is a list that is not complete.
+fn jira_items(ctx: &Ctx, sources: &[Canon]) -> (Vec<Value>, Vec<&'static str>) {
+    let failed = "the closed tickets could not be fetched (fix: run `careerbrew connect jira`)";
+    let (Some(mut conn), Some((terms, _))) = (Conn::new(), ctx.scan_terms()) else {
+        return (Vec::new(), vec![failed]);
     };
-    let kept = saved.as_ref().and_then(|saved| saved["sources"].as_array());
-    let fresh = saved
-        .as_ref()
-        .and_then(|saved| aware_at(saved["fetched_at"].as_str()?))
-        .is_some_and(|at| (Duration::zero()..Duration::hours(24)).contains(&(now - at)));
-    if let (true, true, Some(rows)) = (fresh, errors.is_empty(), kept) {
-        return Some((items(rows), errors));
+    conn.terms = terms;
+    let mut rows = Vec::new();
+    let mut errors = Vec::new();
+    for source in sources {
+        // The reason may quote the company's address, so it is not printed.
+        match conn.run(source, "jira", &mut false) {
+            Ok(found) => rows.extend(found.iter().map(from_canon)),
+            Err(_) => errors.push(failed),
+        }
     }
-    // From the month before: a proof dated in this month may have merged then.
-    // Up to today: a later merge moves a claim to its own month.
-    let from = month.first.checked_sub_months(Months::new(1))?.pred_opt()?;
-    let (rows, failed) = gh_items(&sources, from, now.date_naive().succ_opt()?);
-    errors.extend(failed);
-    if !errors.is_empty() {
-        let rows = kept.map_or(rows.as_slice(), Vec::as_slice);
-        return Some((items(rows), errors));
+    (rows, errors)
+}
+
+fn is_kind(item: &Canon, kind: &str) -> bool {
+    matches!(get(item, "kind"), Some(Canon::Str(found)) if found == kind)
+}
+
+/// The closed tickets of the month's list, when `proofs_fetch_tickets` is on.
+/// Chat threads are named as not fetched: the Slack connector has one search
+/// text and no dates.
+fn tickets(
+    ctx: &Ctx,
+    store: &Store,
+    month: Month,
+    now: DateTime<FixedOffset>,
+    zone: Tz,
+) -> Option<(Vec<Item>, Vec<&'static str>)> {
+    let settings = super::rust14::read_yaml(&ctx.root, "settings.yaml")?;
+    if !matches!(
+        get(&settings, "proofs_fetch_tickets"),
+        Some(Canon::Bool(true))
+    ) {
+        return Some((Vec::new(), Vec::new()));
     }
-    if !rows.is_empty() {
-        std::fs::create_dir_all(path.parent()?).ok()?;
-        let text = json!({"fetched_at":now.to_rfc3339(),"asked":asked,"sources":rows}).to_string();
-        store.write_text(&path, &text).ok()?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let sources = super::rust28b2_collect::evidence_sources(&ctx.root, store, &plugins)?;
+    let (from, to) = (list_start(month)?, now.date_naive().succ_opt()?);
+    let (ready, asked, mut errors) = jira_sources(&sources, from, to);
+    let path = ctx
+        .root
+        .join(format!("work/proofs/months/{}-tickets.json", month.name()));
+    let mut found = Vec::new();
+    if !ready.is_empty() {
+        let rows = month_list(store, &path, &asked, now, zone, &mut errors, || {
+            jira_items(ctx, &ready)
+        })?;
+        found = items(&rows, "ticket", "at", zone);
     }
-    Some((items(&rows), errors))
+    if sources.iter().any(|(_, item)| is_kind(item, "slack")) {
+        errors.push("chat threads were not fetched: the Slack connector cannot ask for one month");
+    }
+    Some((found, errors))
 }
 
 pub(super) fn fill(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
@@ -243,6 +420,11 @@ fn answer(
         };
         items.extend(pulls);
         errors = failed;
+        let Some((closed, failed)) = tickets(ctx, store, month, now, zone) else {
+            return Some(fail("the sources of the month cannot be read"));
+        };
+        items.extend(closed);
+        errors.extend(failed);
     }
     let sources = Sources {
         done: items

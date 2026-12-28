@@ -109,18 +109,23 @@ pub fn settings(root: &Path) -> Result<Value> {
 }
 
 pub fn in_quiet(now_: DateTime<FixedOffset>, spec: &str) -> bool {
+    quiet_at(&now_.format("%H:%M").to_string(), spec).unwrap_or(false)
+}
+
+/// [`in_quiet`] for an `HH:MM` clock. Each time is read as numbers, so `8:00`
+/// is `08:00`. `None` when the range cannot be read; an empty one is never quiet.
+pub fn quiet_at(clock: &str, spec: &str) -> Option<bool> {
+    use careerbrew_day::watch::python_hour;
     if spec.is_empty() {
-        return false;
+        return Some(false);
     }
-    let Some((start, end)) = spec.split_once('-') else {
-        return false;
-    };
-    let time = now_.format("%H:%M").to_string();
-    if start < end {
-        start <= time.as_str() && time.as_str() < end
+    let (start, end) = spec.split_once('-')?;
+    let (start, end, time) = (python_hour(start)?, python_hour(end)?, python_hour(clock)?);
+    Some(if start < end {
+        start <= time && time < end
     } else {
-        time.as_str() >= start || time.as_str() < end
-    }
+        time >= start || time < end
+    })
 }
 
 pub fn kind_of(row: &Value) -> String {

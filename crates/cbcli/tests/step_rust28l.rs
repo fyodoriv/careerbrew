@@ -336,6 +336,13 @@ fn a_home_used_day_after_day_is_served() {
                 assert!(assert_same(&home, args, true, id));
                 continue;
             }
+            // A task with a link is drafted too (#3071). Python has no
+            // recorded answer for it here.
+            if id == "rust28l-links" {
+                let code = observe(&home, args, &Side::Native).code;
+                assert_ne!(code, Some(64), "{id}: {args:?}");
+                continue;
+            }
             match id {
                 "rust28l-int-start" => {
                     restore(&home);

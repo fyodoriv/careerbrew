@@ -910,13 +910,18 @@ fn review_selection(base: &Path) -> Result<Value> {
     let workspace = Workspace::new(base, "review-selection", false)?;
     let root = &workspace.root;
     github(root)?;
-    let shop = review::build(root, SHOP, &[])?;
-    let tools = review::build(root, TOOLS, &[])?;
-    let extra = review::build(
-        root,
-        TOOLS,
-        &["@eli-dev".into(), "example/maintainers".into()],
-    )?;
+    // The recorded answers are older than `files_cut`. Every list here is whole.
+    let build = |url: &str, extra: &[String]| -> Result<Value> {
+        let mut answer = review::build(root, url, extra)?;
+        let cut = answer
+            .as_object_mut()
+            .and_then(|row| row.remove("files_cut"));
+        debug_assert_eq!(cut, Some(json!(false)));
+        Ok(answer)
+    };
+    let shop = build(SHOP, &[])?;
+    let tools = build(TOOLS, &[])?;
+    let extra = build(TOOLS, &["@eli-dev".into(), "example/maintainers".into()])?;
     let checks = vec![
         review::check(root, "Please review @ana-dev and @example/backend", 2, "")?,
         review::check_pr(root, SHOP, "@author-dev @ana-dev")?,

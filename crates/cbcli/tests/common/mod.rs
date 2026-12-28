@@ -1807,6 +1807,23 @@ pub fn still(body: &str) -> String {
 /// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
 /// recorded text.
 const NEWER_OPTIONS: &[(&str, &str)] = &[
+    // #3053: the block of native options below four recorded help pages.
+    (
+        "\nnative options:\n  --gate  run alone: update clean checkouts and recall the last work day\n",
+        "",
+    ),
+    (
+        "\nnative options:\n  --daily  show the one lesson of your local day\n",
+        "",
+    ),
+    (
+        "\nnative options:\n  --check DRAFT  give each claim of a draft file a status and a rating\n  --one-to-one   show the manager-review predictions and their misses\n  --week-page    put the last sent update on the week page\n",
+        "",
+    ),
+    (
+        "\nnative options:\n  --fill  monthly with --month YYYY-MM: draft the row of that month\n",
+        "",
+    ),
     // #33: crucial documents.
     (
         "\n                                      [--crucial {on,off}]\n                                      [--changed-at CHANGED_AT]",
@@ -1858,6 +1875,20 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
         "",
     ),
+    // #2: a project's goal and its status line of the day.
+    ("\n                                   [--goal GOAL]", ""),
+    (
+        "  --goal GOAL           the goal this project is under (none clears)\n",
+        "",
+    ),
+    (
+        " [--goal GOAL]\n                             [--goal-line GOAL_LINE]",
+        "",
+    ),
+    (
+        "  --goal GOAL           a goal of your projects, for its status line\n  --goal-line GOAL_LINE\n                        one line: where that goal stands today (empty clears\n                        it)\n",
+        "",
+    ),
     // #414: the native command `jobs levels-sign-in`.
     (",levels,levels-sign-in,", ",levels,"),
     (", levels, levels-sign-in, ", ", levels, "),
@@ -1898,11 +1929,19 @@ pub fn recorded_repair_help(text: &str) -> String {
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
 }
 
-/// The recorded work-day contract is older than #50, which changed two phrases.
+/// The recorded work-day contract is older than #50, which changed two phrases,
+/// and `work session open` now also prints the goal contract (#40).
 pub fn before_session_contract(text: &str) -> String {
-    text.replace(
-        "agent session `<emoji> <project>: <goal>`",
-        "agent session `<emoji> <name>`",
-    )
-    .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+    let goal = careerbrew_sessions::sessions::GOAL_CONTRACT;
+    let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
+    // #35 added the default work scope sentence.
+    let scope = " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.";
+    text.replace(goal, "")
+        .replace(&key, "")
+        .replace(scope, "")
+        .replace(
+            "agent session `<emoji> <project>: <goal>`",
+            "agent session `<emoji> <name>`",
+        )
+        .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
 }

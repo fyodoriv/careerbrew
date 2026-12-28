@@ -1,8 +1,9 @@
 import type { ReactElement } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Goal, Goals, Step, Teach } from "./api";
 import { GoalsView, TeachView } from "./teach";
+import { clearCache } from "./cache";
 
 // Task goals-form-keeps-typed-text: a form in a block that shows the page's cached answer first (issue #142) keeps
 // what the owner typed when the fresh answer replaces the cached one, and still takes the fresh lists.
@@ -274,5 +275,27 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     rejectFirst(new TypeError("Failed to fetch"));
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// Issue #3101: a box whose read fails says so, with Retry; it never just disappears.
+describe("Teach boxes show a failed read", () => {
+  it.each([
+    ["what the teacher noticed", "/api/teach/improvements", TeachView, { improvements: [{ signal: "slow", proposal: "Shorter drills" }] }, /What the teacher noticed/],
+    ["Growing into AI engineering", "/api/growth", GoalsView, { error: "The growth report is empty." }, /The growth report is empty/],
+  ] as const)("%s", async (label, path, View, answer, shown) => {
+    clearCache();
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      const p = String(url);
+      if (p === path) return Promise.resolve(fail ? new Response(JSON.stringify({ error: "boom" }), { status: 500 }) : json(answer));
+      const others: Record<string, unknown> = { "/api/goals": goals([]), "/api/teach": { step: { kind: "lesson", title: "Lesson", why: "w", started: "2026-10-19T09:00:00+00:00", lesson: "l", prompt: "p" }, summary: { steps: 0, minutes: 0, by_kind: {}, mistake_repeat_rate: null }, rules_version: "1" }, "/api/teach/improvements": { improvements: [] } };
+      return Promise.resolve(json(others[p] ?? {}));
+    }));
+    render(<View />);
+    const box = (await screen.findByText(`Could not load ${label}:`, { exact: false })).closest<HTMLElement>(".block-error")!;
+    fail = false;
+    fireEvent.click(within(box).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(shown)).toBeInTheDocument();
   });
 });

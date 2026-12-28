@@ -230,3 +230,168 @@ fn a_field_of_the_wrong_kind_stops_the_plan() {
         assert_ne!(code, 0, "{bad}: {out}{err}");
     }
 }
+
+/// A local fake of the PagerDuty API: `on_calls` answers `/oncalls`, with the
+/// status line, and every request line is kept.
+fn fake_pagerduty(
+    status: &'static str,
+    on_calls: &'static str,
+) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = seen.clone();
+    std::thread::spawn(move || {
+        for stream in server.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut head = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                head.push(byte[0]);
+            }
+            let head = String::from_utf8_lossy(&head);
+            let line = head.lines().next().unwrap_or_default().to_owned();
+            let (status, body) = if line.starts_with("GET /users/me ") {
+                ("200 OK", r#"{"user": {"id": "PSYNTH1"}}"#)
+            } else {
+                (status, on_calls)
+            };
+            kept.lock().unwrap().push(line);
+            let length = body.len();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n\
+                 Content-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            );
+        }
+    });
+    (url, seen)
+}
+
+fn pagerduty_home(api: &str) -> Home {
+    let h = home(ONCALL_STEP);
+    h.write("oncall.yaml", "check: pagerduty\n");
+    h.write("work/connectors.yaml", &pagerduty_connectors(api));
+    h
+}
+
+fn pagerduty_connectors(api: &str) -> String {
+    format!("connectors:\n- {{kind: pagerduty, token: 'env:SYNTH_PD_TOKEN', api: '{api}'}}\n")
+}
+
+/// Whether the on-call step is planned at `now`, and why not.
+fn paged(h: &Home, now: &str) -> (bool, Option<String>) {
+    let token = [("SYNTH_PD_TOKEN", "synth-not-a-token")];
+    let (code, out, err) = h.run_with(now, &token, &["day", "run", "--json"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let got: Value = serde_json::from_str(&out).unwrap();
+    let why = got["skipped"][0]["why"].as_str().map(str::to_owned);
+    (names(&got).contains(&"/synth-pager"), why)
+}
+
+const SCHEDULED: &str = r#"{"oncalls": [{"schedule": {"id": "SSYNTH1"}}], "more": false}"#;
+/// A policy level with no schedule is a standing assignment, not a shift.
+const STANDING: &str = r#"{"oncalls": [{"schedule": null}], "more": false}"#;
+
+#[test]
+fn the_built_in_pagerduty_check_reads_the_schedule_once_per_cache_time() {
+    for (body, runs) in [(SCHEDULED, true), (STANDING, false)] {
+        let (api, seen) = fake_pagerduty("200 OK", body);
+        let h = pagerduty_home(&api);
+        let want = (runs, (!runs).then(|| OFF_CALL.to_owned()));
+        assert_eq!(paged(&h, NOW), want, "{body}");
+        let asked = seen.lock().unwrap().clone();
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        assert!(
+            asked[1].starts_with("GET /oncalls?user_ids%5B%5D=PSYNTH1&"),
+            "{asked:?}"
+        );
+        assert_eq!(paged(&h, "2026-10-28T09:04:00+00:00"), want);
+        assert_eq!(seen.lock().unwrap().len(), 2, "cached");
+        assert_eq!(paged(&h, "2026-10-28T09:05:00+00:00"), want);
+        assert_eq!(seen.lock().unwrap().len(), 4, "read again");
+    }
+}
+
+#[test]
+fn an_unread_pagerduty_schedule_skips_with_one_line_and_is_not_kept() {
+    for (status, body) in [
+        ("500 Internal Server Error", "{}"),
+        ("200 OK", r#"{"other": []}"#),
+        ("200 OK", r#"{"oncalls": [], "more": true}"#),
+    ] {
+        let (api, seen) = fake_pagerduty(status, body);
+        let h = pagerduty_home(&api);
+        let want = (false, Some(UNREADABLE.to_owned()));
+        assert_eq!(paged(&h, NOW), want, "{status} {body}");
+        assert_eq!(paged(&h, NOW), want, "{status} {body}");
+        assert_eq!(seen.lock().unwrap().len(), 4, "{status} {body}");
+    }
+}
+
+#[test]
+fn the_built_in_pagerduty_check_without_a_connector_skips_with_one_line() {
+    let h = home(ONCALL_STEP);
+    h.write("oncall.yaml", "check: pagerduty\n");
+    assert_eq!(paged(&h, NOW), (false, Some(UNREADABLE.to_owned())));
+}
+
+#[test]
+fn a_cached_pagerduty_answer_belongs_to_one_connector() {
+    let (first, _) = fake_pagerduty("200 OK", SCHEDULED);
+    let (second, seen) = fake_pagerduty("200 OK", STANDING);
+    let h = pagerduty_home(&first);
+    assert_eq!(paged(&h, NOW), (true, None));
+    // Another connector within the cache time is read again.
+    h.write("work/connectors.yaml", &pagerduty_connectors(&second));
+    let off = (false, Some(OFF_CALL.to_owned()));
+    assert_eq!(paged(&h, "2026-10-28T09:01:00+00:00"), off);
+    assert_eq!(seen.lock().unwrap().len(), 2, "read the new connector");
+    // No connector: the cache gives no answer.
+    h.write("work/connectors.yaml", &pagerduty_connectors(&first));
+    assert_eq!(paged(&h, "2026-10-28T09:02:00+00:00"), (true, None));
+    h.write("work/connectors.yaml", "connectors: []\n");
+    let unread = (false, Some(UNREADABLE.to_owned()));
+    assert_eq!(paged(&h, "2026-10-28T09:03:00+00:00"), unread);
+}
+
+#[test]
+fn a_path_to_a_program_named_pagerduty_runs_that_program() {
+    use std::os::unix::fs::PermissionsExt;
+    let (api, seen) = fake_pagerduty("200 OK", SCHEDULED);
+    let h = pagerduty_home(&api);
+    let own = h.base.join("pagerduty");
+    std::fs::write(&own, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755)).unwrap();
+    h.write("oncall.yaml", &format!("check: {}\n", own.display()));
+    assert_eq!(paged(&h, NOW), (false, Some(OFF_CALL.to_owned())));
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        0,
+        "the built-in check did not run"
+    );
+}
+
+#[test]
+fn day_run_puts_the_work_scope_into_the_session_contract() {
+    let h = home("work_steps: [/synth-plain]\n");
+    let contract = || {
+        let got = h.json(NOW, &["day", "run", "--json"]);
+        got["sessions"].as_str().unwrap().to_owned()
+    };
+    // The whole rule, so a weaker one under the same label fails.
+    let own = "Work scope (`work_scope: own`): act only on issues and pull requests the user \
+               wrote or is assigned to, and draft only the reviews asked of them; show any other \
+               item and stop.";
+    let all = "Work scope (`work_scope: all`): the owner opted in to work on other people's \
+               issues and pull requests too; public posts still wait for the user's yes.";
+    let got = contract();
+    assert!(got.contains(own) && !got.contains(all), "{got}");
+    h.ok(NOW, &["config", "set", "work_scope", "all"]);
+    let got = contract();
+    assert!(got.contains(all) && !got.contains(own), "{got}");
+    let (code, out, err) = h.run(NOW, &["config", "set", "work_scope", "everyone"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(contract().contains(all));
+}

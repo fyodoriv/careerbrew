@@ -212,8 +212,24 @@ fn run(root: &Path, args: &[String], input: &str) -> Result<(Value, i32), String
 
 /// `careerbrew status-sheet plan|check`: JSON in, JSON out.
 pub fn execute(args: &[String]) -> i32 {
+    execute_from(args, std::io::stdin())
+}
+
+/// [`execute`] with a given input, which is read only for `plan` and `check`.
+pub fn execute_from(args: &[String], mut stdin: impl Read) -> i32 {
+    match args {
+        [flag] if flag == "--help" || flag == "-h" => {
+            println!("{USAGE}");
+            return 0;
+        }
+        [step] if step == "plan" || step == "check" => {}
+        _ => {
+            eprintln!("status-sheet: {USAGE}");
+            return 2;
+        }
+    }
     let mut input = String::new();
-    let outcome = std::io::stdin()
+    let outcome = stdin
         .read_to_string(&mut input)
         .map_err(|error| error.to_string())
         .and_then(|_| {

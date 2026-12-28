@@ -314,7 +314,8 @@ fn return_branch(top: &Path) -> Option<(String, String)> {
 }
 
 /// `day_recommended_items` (`program=install command`): the programs that are
-/// not installed, each with its command. It installs nothing.
+/// not installed, each with its command. It only looks; [`install_missing`]
+/// runs the commands.
 fn missing_items(entries: &[&str], found: impl Fn(&str) -> bool) -> Vec<(String, String)> {
     entries
         .iter()
@@ -326,12 +327,108 @@ fn missing_items(entries: &[&str], found: impl Fn(&str) -> bool) -> Vec<(String,
         .collect()
 }
 
+/// The programs of `day_install_recommended` whose install ran today.
+const TRIED: &str = "work/install-tried.json";
+
+/// One install command and what it did.
+struct Install {
+    name: String,
+    command: String,
+    result: String,
+}
+
+/// The names tried on `day`. None: the record does not read.
+fn tried_on(
+    store: &careerbrew_vault::store::Store<'_>,
+    record: &Path,
+    day: &str,
+) -> Option<Vec<String>> {
+    let saved = store
+        .read_json(record, Canon::Map(Vec::new()), false)
+        .ok()?;
+    if get(&saved, "day") != Some(&Canon::Str(day.to_owned())) {
+        return Some(Vec::new());
+    }
+    match get(&saved, "names")? {
+        Canon::List(names) => names
+            .iter()
+            .map(|name| match name {
+                Canon::Str(text) => Some(text.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
+    }
+}
+
+/// #249, `day_install_recommended`: runs the owner's install command of each
+/// missing program, one after the other, and drops the programs that it then
+/// finds from `missing`. Each try is saved before its command runs, so a
+/// failed, slow or stopped install runs once a day. `say` shows the command
+/// before it runs and its result after. The caller holds the update lock.
+fn install_missing(
+    store: &careerbrew_vault::store::Store<'_>,
+    record: &Path,
+    day: &str,
+    seconds: u64,
+    missing: &mut Vec<(String, String)>,
+    say: impl Fn(&str),
+) -> Vec<Install> {
+    let mut done = Vec::new();
+    if missing.iter().all(|(_, command)| command.is_empty()) {
+        return done;
+    }
+    let Some(mut tried) = tried_on(store, record, day) else {
+        say(&format!(
+            "recommended: nothing installed: {TRIED} does not read; delete it"
+        ));
+        return done;
+    };
+    missing.retain(|(name, command)| {
+        // An earlier install can bring this program too.
+        if which(name).is_some() {
+            return false;
+        }
+        if command.is_empty() || tried.contains(name) {
+            return true;
+        }
+        tried.push(name.clone());
+        let names = tried.iter().cloned().map(Canon::Str).collect();
+        let value = Canon::Map(vec![
+            (Canon::Str("day".into()), Canon::Str(day.to_owned())),
+            (Canon::Str("names".into()), Canon::List(names)),
+        ]);
+        if store.write_json(record, &value).is_err() {
+            say(&format!(
+                "recommended: {name} not installed: could not write {TRIED}"
+            ));
+            return true;
+        }
+        say(&format!("recommended: installing {name}: {command}"));
+        // The last output line of an installer can hold a secret: not shown.
+        let (found, result) = match super::day::sync(command, seconds) {
+            Some((how, _)) => (false, format!("failed ({how})")),
+            None if which(name).is_some() => (true, "installed".to_owned()),
+            None => (false, format!("ran, but {name} is still not found")),
+        };
+        say(&format!("recommended: {name}: {result}"));
+        done.push(Install {
+            name: name.clone(),
+            command: command.clone(),
+            result,
+        });
+        !found
+    });
+    done
+}
+
 /// What #249 adds to the answer. Empty while its settings are off.
 #[derive(Default)]
 struct Notes {
     /// Checkout, branch and what happened to it.
     branches: Vec<(String, String, String)>,
     missing: Vec<(String, String)>,
+    installs: Vec<Install>,
 }
 
 impl Notes {
@@ -353,7 +450,15 @@ impl Notes {
                 format!("recommended: {name} is missing. Install: {install}")
             }
         });
-        branches.chain(missing).collect()
+        let installs = self.installs.iter().map(|done| {
+            let Install {
+                name,
+                command,
+                result,
+            } = done;
+            format!("install of {name} ran: {command}: {result}")
+        });
+        branches.chain(installs).chain(missing).collect()
     }
 
     /// The JSON members after the ones every answer has.
@@ -386,6 +491,21 @@ impl Notes {
                 })
                 .collect();
             out.push_str(&format!(", \"recommended_missing\": [{}]", rows.join(", ")));
+        }
+        if !self.installs.is_empty() {
+            let rows: Vec<String> = self
+                .installs
+                .iter()
+                .map(|done| {
+                    let (name, command) = (text(&done.name), text(&done.command));
+                    let result = text(&done.result);
+                    format!("{{\"name\": {name}, \"command\": {command}, \"result\": {result}}}")
+                })
+                .collect();
+            out.push_str(&format!(
+                ", \"recommended_installs\": [{}]",
+                rows.join(", ")
+            ));
         }
         out
     }
@@ -851,8 +971,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .flatten()
     };
     // Python takes over only before a checkout changes: each hand-over check
-    // runs before the branch return.
-    if hands_over && (returning || recent().is_none()) {
+    // runs before the branch return. The answer that decides it is kept, so no
+    // installer runs before a hand-over.
+    let before = (hands_over && !returning).then(recent).flatten();
+    if hands_over && before.is_none() {
         return None;
     }
     if step_file.is_some() {
@@ -885,7 +1007,36 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .collect();
         notes.missing = missing_items(&entries, |name| which(name).is_some());
     }
-    if let Some(age) = recent() {
+    // Read before the installs: a slow one must not age the last success, or
+    // this start would hand over to Python after it ran them.
+    let recent_age = before.or_else(recent);
+    if matches!(
+        get(&settings, "day_install_recommended"),
+        Some(Canon::Bool(true))
+    ) {
+        // One path redaction for stderr, the JSON answer and the plain text.
+        let hide = |text: &str| super::day::rest::redact_paths(text, &labels);
+        let seconds = match get(&settings, "work_gate_seconds") {
+            Some(Canon::Int(n)) => n.to_string().parse().ok(),
+            _ => None,
+        };
+        let today = careerbrew_teacher::now_local(&ctx.root).date_naive();
+        notes.installs = install_missing(
+            &store,
+            &ctx.root.join(TRIED),
+            &today.to_string(),
+            seconds.unwrap_or(super::day::SECONDS),
+            &mut notes.missing,
+            |line| eprint!("{}", say_union(&hide(line), &terms)),
+        );
+        for done in &mut notes.installs {
+            done.command = hide(&done.command);
+        }
+        for (_, command) in &mut notes.missing {
+            *command = hide(command);
+        }
+    }
+    if let Some(age) = recent_age {
         let mut changed = Vec::new();
         for (top, before) in &switched {
             changed_markdown(top, before, &commit(Path::new(top)), &mut changed);
@@ -924,14 +1075,11 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             emit_event: true,
         });
     }
-    // Reached with `hands_over` only when nothing was returned.
-    if hands_over {
-        return None;
-    }
+
     match std::fs::remove_file(&stamp) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) if !notes.returned() => return None,
+        Err(_) if !notes.returned() && notes.installs.is_empty() => return None,
         Err(error) => {
             let message = format!("could not remove work/update-success.json: {error}");
             return Some(crate::steps::rust14::cli_error(
