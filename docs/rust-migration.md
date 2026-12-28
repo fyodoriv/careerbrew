@@ -16504,6 +16504,8 @@ Learner exercises can still run Python code.
 The last registry recording is archived unchanged at `crates/cbcli/tests/common/step_registry.json` outside the replay directory.
 Other suites retain their pinned reference commands and recorded answers.
 Native setup and terminal input use Rust. The obsolete `python-growth` task and its timing output are gone.
+The shell timing report still prints the old Python line count.
+The Rust parity test accepts just that intentional difference when the count is zero.
 
 For each wrapper comparison the probe has the same timestamp as the real xtask executable.
 It records dispatch outside the checkout and then runs xtask with the original arguments.
