@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHANGED_EVENT } from "./live";
+import { clearCache } from "./cache";
 import { keepDates } from "./text";
 import { PmCopyBar, PmUpdate } from "./daylog";
 import { useDayLog } from "./useDayLog";
@@ -329,6 +330,90 @@ describe("views", () => {
     await waitFor(() => expect(page.queryByRole("region", { name: "Active now" })).toBeNull());
   });
 
+  it("Practice leaves browser shortcuts and focused controls their keys (issue #3079)", async () => {
+    const card = { id: "c1", topic: "arrays", mode: "review", question: "Synthetic question?", answer: "Synthetic answer" };
+    const cards = { queue: [card], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => Promise.resolve(new Response(JSON.stringify(String(url).includes("/api/study") ? { reviews_total: 0, weeks: [] } : cards))));
+    vi.stubGlobal("fetch", fetch);
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    const summary = await page.findByText("All numbers");
+    for (const key of ["Enter", " "]) expect(fireEvent.keyDown(summary, { key })).toBe(true);
+    expect(page.queryByText("Synthetic answer")).toBeNull();
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(page.getByText("Synthetic answer")).toBeInTheDocument();
+    for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) fireEvent.keyDown(document.body, { key: "1", ...held });
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
+    cleanup();  // the next test counts every alert on the page
+  });
+
+  it("Practice grades and opens nothing until the new queue is there (issue #3101)", async () => {
+    clearCache();
+    const card = (id: string) => ({ id, topic: "arrays", mode: "review", question: `Question ${id}?`, answer: `Answer ${id}` });
+    const cards = (id: string) => ({ queue: [card(id)], stats: { total: 2, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } });
+    let release: (() => void) | undefined;
+    let reads = 0;
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+      const reply = (body: unknown) => new Response(JSON.stringify(body));
+      if (init?.method === "POST") return Promise.resolve(reply({ review: { due: "2026-10-20T09:00:00", leech: false } }));
+      if (!String(url).endsWith("/api/cards")) return Promise.resolve(reply({ reviews_total: 0, weeks: [] }));
+      if (++reads === 1) return Promise.resolve(reply(cards("one")));
+      return new Promise<Response>((resolve) => { release = () => resolve(reply(cards("two"))); });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const posts = () => fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    await page.findByText("Question one?");
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    await waitFor(() => expect(release).toBeDefined()); // the grade is in, the new queue is not
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(page.queryByText("Answer one")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "3" });
+    expect(posts()).toHaveLength(1);
+    await act(async () => { release!(); });
+    await page.findByText("Question two?");
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(page.getByText("Answer two")).toBeInTheDocument();
+    cleanup();
+  });
+
+  it("Practice does not show a graded card again when the view is opened before the new queue is there (issue #3101)", async () => {
+    clearCache();
+    const card = (id: string) => ({ id, topic: "arrays", mode: "review", question: `Question ${id}?`, answer: `Answer ${id}` });
+    const cards = (...ids: string[]) => ({ queue: ids.map(card), stats: { total: 2, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } });
+    const releases: (() => void)[] = [];
+    let reads = 0;
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+      const reply = (body: unknown) => new Response(JSON.stringify(body));
+      if (init?.method === "POST") return Promise.resolve(reply({ review: { due: "2026-10-20T09:00:00", leech: false } }));
+      if (!String(url).endsWith("/api/cards")) return Promise.resolve(reply({ reviews_total: 0, weeks: [] }));
+      if (++reads === 1) return Promise.resolve(reply(cards("one")));
+      return new Promise<Response>((resolve) => { releases.push(() => resolve(reply(cards("two")))); });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const posts = () => fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+    const first = render(<PracticeView />);
+    await within(first.container).findByText("Question one?");
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    await waitFor(() => expect(releases).toHaveLength(1));
+    first.unmount();
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    await waitFor(() => expect(releases).toHaveLength(2));
+    expect(page.queryByText("Question one?")).toBeNull();
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    expect(posts()).toHaveLength(1);
+    await act(async () => { releases[1](); });
+    expect(await page.findByText("Question two?")).toBeInTheDocument();
+    cleanup();
+    clearCache();
+  });
+
   it("Practice reads the cards and the study numbers again with one Retry when both failed", async () => {
     let fail = true;
     const cards = { queue: [], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
@@ -344,23 +429,6 @@ describe("views", () => {
     fireEvent.click(page.getByRole("button", { name: "Retry" }));
     expect(await page.findByText("No reviews yet. Answer the card to start your numbers.")).toBeInTheDocument();
     expect(page.queryByRole("alert")).toBeNull();
-    cleanup();  // the next test counts every alert on the page
-  });
-
-  it("Practice leaves browser shortcuts and focused controls their keys (issue #3079)", async () => {
-    const card = { id: "c1", topic: "arrays", mode: "review", question: "Synthetic question?", answer: "Synthetic answer" };
-    const cards = { queue: [card], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
-    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => Promise.resolve(new Response(JSON.stringify(String(url).includes("/api/study") ? { reviews_total: 0, weeks: [] } : cards))));
-    vi.stubGlobal("fetch", fetch);
-    const { container } = render(<PracticeView />);
-    const page = within(container);
-    const summary = await page.findByText("All numbers");
-    for (const key of ["Enter", " "]) expect(fireEvent.keyDown(summary, { key })).toBe(true);
-    expect(page.queryByText("Synthetic answer")).toBeNull();
-    fireEvent.keyDown(document.body, { key: " " });
-    expect(page.getByText("Synthetic answer")).toBeInTheDocument();
-    for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) fireEvent.keyDown(document.body, { key: "1", ...held });
-    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
     cleanup();  // the next test counts every alert on the page
   });
 
