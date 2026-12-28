@@ -187,6 +187,11 @@ pub(super) fn add(
     page.insert(last + 1, line);
 }
 
+/// Whether a line stands in a section whose text is the person's.
+pub(super) fn theirs(page: &[String], at: usize) -> bool {
+    over(page, at).0.is_some_and(|name| NOTES.contains(&name))
+}
+
 /// Make the planned lines of the page those of the last sent update.
 pub(super) fn plan(page: &mut Vec<String>, directions: &[Direction], planned: &[&str]) {
     let mut wanted: Vec<(&str, String)> = Vec::new();
@@ -200,7 +205,7 @@ pub(super) fn plan(page: &mut Vec<String>, directions: &[Direction], planned: &[
     let mut at = 0;
     while at < page.len() {
         let (name, part) = over(page, at);
-        if part == Some(NEXT) && page[at].starts_with(PLANNED) {
+        if part == Some(NEXT) && page[at].starts_with(PLANNED) && !theirs(page, at) {
             let row = wanted
                 .iter()
                 .position(|(n, line)| Some(*n) == name && *line == page[at]);
@@ -241,31 +246,59 @@ pub(super) fn met(rows: &[Value], monday: NaiveDate) -> bool {
     })
 }
 
-/// The index page: each week page, newest first. Other lines of it stay.
+/// The week that a line of the index links.
+fn linked(line: &str) -> Option<NaiveDate> {
+    let (_, rest) = line.strip_prefix("- [Week of ")?.split_once("](week-")?;
+    rest.split_once(".md)")?.0.parse().ok()
+}
+
+/// The index page: each week page, newest first. It only adds the links that
+/// are missing, so every line of the person stays as it is.
 pub(super) fn index(store: &Store, root: &Path) -> Option<()> {
     let folder = root.join("work/one-to-one");
-    let mut weeks: Vec<String> = std::fs::read_dir(folder)
+    let mut weeks: Vec<NaiveDate> = std::fs::read_dir(folder)
         .ok()?
         .filter_map(|entry| {
             let name = entry.ok()?.file_name().into_string().ok()?;
-            let day = name.strip_prefix("week-")?.strip_suffix(".md")?;
-            day.parse::<NaiveDate>().ok().map(|_| day.to_owned())
+            name.strip_prefix("week-")?
+                .strip_suffix(".md")?
+                .parse()
+                .ok()
         })
         .collect();
     weeks.sort_unstable_by(|a, b| b.cmp(a));
     let path = root.join(INDEX);
     let saved = store.read_text(&path, None, false).ok()?;
-    let mut lines = vec![TITLE.to_owned(), String::new()];
-    lines.extend(
-        weeks
+    let start = format!("{TITLE}\n\n");
+    let mut lines: Vec<String> = saved
+        .as_deref()
+        .unwrap_or(&start)
+        .split('\n')
+        .map(str::to_owned)
+        .collect();
+    if !lines.iter().any(|line| line.trim_end() == TITLE) {
+        lines.splice(0..0, [TITLE.to_owned(), String::new()]);
+    }
+    for week in weeks {
+        let target = format!("](week-{week}.md)");
+        if lines.iter().any(|line| line.contains(&target)) {
+            continue;
+        }
+        let older = lines
             .iter()
-            .map(|day| format!("- [Week of {day}](week-{day}.md)")),
-    );
-    let own = saved.as_deref().unwrap_or("").lines().filter(|line| {
-        !line.trim().is_empty() && *line != TITLE && !line.starts_with("- [Week of ")
-    });
-    lines.extend(own.map(str::to_owned));
-    let text = lines.join("\n") + "\n";
+            .position(|line| linked(line).is_some_and(|other| other < week));
+        let last = lines.iter().rposition(|line| linked(line).is_some());
+        let at = older.or(last.map(|at| at + 1)).unwrap_or_else(|| {
+            let after = lines
+                .iter()
+                .position(|line| line.trim_end() == TITLE)
+                .map_or(0, |at| at + 1);
+            let blank = lines.get(after).is_some_and(|line| line.trim().is_empty());
+            after + usize::from(blank)
+        });
+        lines.insert(at, format!("- [Week of {week}](week-{week}.md)"));
+    }
+    let text = lines.join("\n");
     if saved.as_deref() != Some(text.as_str()) {
         store.write_text(&path, &text).ok()?;
     }

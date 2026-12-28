@@ -175,7 +175,8 @@ Without the file the page is as above. With it:
 - A line belongs to the first direction whose word it names, as a whole word, in any letter case. The rest go under "Other".
 - "Next" holds the lines under Tomorrow, Next and Plan of the last sent update, marked `[next]`. A newer update replaces them. Blockers are left out.
 - A week with a record in the [one-to-one log](#predict-a-one-to-one) gets "Notes" and "Action items" headings. careerbrew never changes the text under them.
-- `work/one-to-one/index.md` links each week page, newest first. Your other lines in it stay.
+- `work/one-to-one/index.md` links each week page, newest first. careerbrew only adds missing links, so your lines and notes beside a link stay.
+- Lines under "Notes" and "Action items" are never moved, changed or removed.
 
 ## Check a draft
 

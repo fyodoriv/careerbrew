@@ -142,9 +142,10 @@ fn put(
     text: &str,
 ) -> Option<bool> {
     let wanted = key(text);
-    let old = page
-        .iter()
-        .position(|line| item(line).is_some_and(|(_, t)| key(t) == wanted));
+    // A line under "Notes" or "Action items" is the person's own.
+    let old = (0..page.len()).find(|at| {
+        item(&page[*at]).is_some_and(|(_, t)| key(t) == wanted) && !directions::theirs(page, *at)
+    });
     let lower = text.to_lowercase();
     let status = proven(proofs, text)
         .or_else(|| {
