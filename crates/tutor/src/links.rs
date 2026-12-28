@@ -6,6 +6,7 @@
 
 use crate::{field, read_json, strings, text, write_json, Result};
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::write_mark;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -36,7 +37,13 @@ pub fn read(root: &Path, public_dir: &Path) -> Result<Links> {
         return Ok(Links::new());
     };
     // A store that cannot write now reads the history again next time.
+    // Running this copy again is safe, so it does not count as a data change:
+    // a web request can still hand over after it.
+    let changed = write_mark::started();
     let _ = write_json(root, FILE, &json!(old));
+    if !changed {
+        write_mark::reset();
+    }
     Ok(old)
 }
 

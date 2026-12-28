@@ -17028,7 +17028,8 @@ New in Rust. These answers differ from Python on purpose:
 - The replay test `step_map_b` removes `match` and renames `prompt` in the recorded public card
   files before it compares them. It adds the new check line for a `match` key.
 - The replay snapshot leaves out `tutor/public-links.json`.
-
+- The card files changed, so two tests no longer compare the recorded Python digests of them.
+  `committed_deck_fields` and `every_committed_card_passes_the_public_check` check the new files.
 
 ## Intentional practice differences from Python
 

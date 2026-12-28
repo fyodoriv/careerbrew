@@ -1037,7 +1037,12 @@ pub fn walk_with(
         } else {
             let bytes = std::fs::read(&path).unwrap_or_default();
             let rel = path.strip_prefix(root).unwrap().display().to_string();
-            if rel != "logs/events.jsonl" && rel != SOURCE_COUNTS_FILE {
+            // Intentional difference #3: only Rust keeps the private links of
+            // the public cards.
+            if rel != "logs/events.jsonl"
+                && rel != SOURCE_COUNTS_FILE
+                && rel != "tutor/public-links.json"
+            {
                 let bytes = match std::str::from_utf8(&bytes) {
                     Ok(text) if run_page_summary(&rel) => without_source_counts(text).into_bytes(),
                     _ => bytes,
