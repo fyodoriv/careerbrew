@@ -38,7 +38,10 @@ fn run(base: &Path, files: &[(&str, &str)], args: &[&str]) -> Output {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", base)
         .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&data),
+        )
         .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
         .env("CAREERBREW_NOW", "2026-11-30T09:00:00")
         .env("CAREERBREW_ENCRYPT", "off")

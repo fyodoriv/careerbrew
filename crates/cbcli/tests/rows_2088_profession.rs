@@ -153,7 +153,10 @@ impl Home {
         let text = |name: &str| self.path(name).to_str().unwrap().to_owned();
         vec![
             ("HOME", text("")),
-            ("CAREERBREW_HOME", text("data")),
+            (
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(text("data")),
+            ),
             ("CAREERBREW_KEY_FILE", text("key")),
             ("CAREERBREW_CAREER_OPS_DIR", text("checkout")),
             (

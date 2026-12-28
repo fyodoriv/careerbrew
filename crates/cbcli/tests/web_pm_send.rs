@@ -28,7 +28,10 @@ fn with_settings<T>(
     static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _held = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut set = vec![
-        ("CAREERBREW_HOME", root.to_str().unwrap()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(root.to_str().unwrap()),
+        ),
         ("CAREERBREW_NOW", now),
         ("CAREERBREW_EVENTS", "on"),
         ("CAREERBREW_LLM", "off"),

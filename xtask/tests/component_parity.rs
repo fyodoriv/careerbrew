@@ -526,7 +526,10 @@ impl Step<'_> {
             .current_dir(&checkout)
             .env_clear()
             .env("HOME", home.join("home"))
-            .env("CAREERBREW_HOME", home.join("data"));
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(home.join("data")),
+            );
         if !self.flag("bare") {
             command
                 .env("TZ", "UTC")

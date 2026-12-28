@@ -16715,6 +16715,13 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
 
+## Test-only switches need the test mark (#1577)
+
+Intentional difference from the recorded Python answers: Python obeys a test switch such as `CAREERBREW_NOW` in every home.
+The native programs remove it unless the data root has the test mark ([test-switches.md](test-switches.md)).
+`crates/cbcli/tests/test_switches.rs` names both sides.
+The Python day plan and log pass their day to `work check list` in `CAREERBREW_CHECK_DAY`, not in `CAREERBREW_NOW`.
+
 ## Concurrent profession marks (#1568)
 
 Rust intentionally differs from Python when saves overlap.

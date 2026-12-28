@@ -18,7 +18,10 @@ fn run_with_env(root: &Path, tmp: &Path, args: &[&str], vars: &[(&str, &str)]) -
         .args(args)
         .envs(vars.iter().copied())
         .env("CAREERBREW_RUST23_REPO", root)
-        .env("CAREERBREW_HOME", tmp.join("private"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(tmp.join("private")),
+        )
         .env("HOME", tmp)
         .env("EVALS_LABELS", tmp.join("labels.jsonl"))
         .env("EVALS_CACHE", tmp.join("cache"))
@@ -468,7 +471,7 @@ fn shown_answer_label_and_cached_agreement() {
         base.current_dir(ROOT)
             .env("CAREERBREW_RUST23_REPO", ROOT)
             .env("HOME", root)
-            .env("CAREERBREW_HOME", root.join("private"))
+            .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root.join("private")))
             .env("CAREERBREW_NOW", "2026-10-22T10:00")
             .env("EVALS_LABELS", &labels)
             .env("EVALS_CACHE", &cache)

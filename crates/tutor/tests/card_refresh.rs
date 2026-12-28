@@ -102,7 +102,10 @@ impl Case {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
             .env("HOME", home)
-            .env("CAREERBREW_HOME", &self.root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.root),
+            )
             .env("CAREERBREW_PUBLIC_CARDS", &self.public)
             .env("CAREERBREW_KEY_FILE", &self.key)
             .env("CAREERBREW_PAIR_KEY_FILE", home.join("keys/pair.key"))

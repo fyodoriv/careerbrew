@@ -230,18 +230,8 @@ impl Ctx<'_> {
 
     /// The marked test home alone, as `cli._test_owner` reads it.
     pub(super) fn test_owner(&self) -> bool {
-        if std::env::var("CAREERBREW_TEST_OWNER").as_deref() != Ok("1") {
-            return false;
-        }
-        let Some(name) = self.root.file_name().and_then(|s| s.to_str()) else {
-            return false;
-        };
-        !self.root.with_file_name(name).is_symlink()
-            && self
-                .root
-                .with_file_name(format!(".{name}.careerbrew-test-owner"))
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file() && m.len() == 0)
+        std::env::var("CAREERBREW_TEST_OWNER").as_deref() == Ok("1")
+            && careerbrew_vault::test_home::is_marked(&self.root)
     }
 
     pub fn team_defaults_present(&self) -> bool {

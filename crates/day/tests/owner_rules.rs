@@ -18,7 +18,10 @@ fn root_in(home: &Path, name: &str, files: &[(&str, &str)]) -> PathBuf {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     root
 }
 

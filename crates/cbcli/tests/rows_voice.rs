@@ -35,7 +35,10 @@ fn world() -> World {
     let root = base.join("data");
     fs::create_dir_all(&root).unwrap();
     env::set_var("HOME", &base);
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     env::set_var("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
     env::set_var("CAREERBREW_EVENTS", "off");

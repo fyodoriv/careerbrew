@@ -990,7 +990,10 @@ fn invalid_proxy_settings_stop_before_refresh_and_collect() {
             .arg("checkup")
             .env_clear()
             .env("HOME", &home.base)
-            .env("CAREERBREW_HOME", &home.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&home.data),
+            )
             .env("CAREERBREW_NOW", NOW)
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
             .env("DO_NOT_TRACK", "1")

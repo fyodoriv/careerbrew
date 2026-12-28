@@ -47,7 +47,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
-            .env("CAREERBREW_HOME", self.dir.path().join("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.dir.path().join("data")),
+            )
             .env("CAREERBREW_NATIVE_REPO", repo())
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
             .env("CAREERBREW_NOW", "2026-10-21T16:00")

@@ -68,7 +68,10 @@ fn front(recorded: &Value, now: &str, home: &Home) -> State {
     let root = home.dir.path();
     for (name, value) in [
         ("HOME", root.join("home").into_os_string()),
-        ("CAREERBREW_HOME", home.data.clone().into_os_string()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data.clone().into_os_string()),
+        ),
         ("CAREERBREW_KEY_FILE", root.join("key").into_os_string()),
         ("CAREERBREW_NOW", now.into()),
         ("TZ", recorded["zone"].as_str().unwrap().into()),

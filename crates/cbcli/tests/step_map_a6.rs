@@ -600,7 +600,10 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
     fs::write(h.data.join("day/web-token.json"), token).unwrap();
     for (key, value) in [
         ("HOME", h.home.as_os_str()),
-        ("CAREERBREW_HOME", h.data.as_os_str()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(h.data.as_os_str()),
+        ),
         ("CAREERBREW_KEY_FILE", std::ffi::OsStr::new(&h.key)),
         ("CAREERBREW_NOW", std::ffi::OsStr::new(NOW)),
         ("CAREERBREW_NATIVE_BIN", std::ffi::OsStr::new(common::BIN)),
@@ -660,7 +663,13 @@ fn the_web_app_imports_shows_the_tree_and_closes_a_promise() {
     // Imported dates do not break Today.
     let h = notion("a6-notion-today");
     restore(&h);
-    for (key, value) in [("HOME", &h.home), ("CAREERBREW_HOME", &h.data)] {
+    for (key, value) in [
+        ("HOME", &h.home),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&h.data),
+        ),
+    ] {
         std::env::set_var(key, value);
     }
     std::env::set_var("CAREERBREW_KEY_FILE", &h.key);

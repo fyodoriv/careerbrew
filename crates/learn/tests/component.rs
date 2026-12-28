@@ -180,7 +180,10 @@ fn sealed_home(scratch: &Path) -> std::path::PathBuf {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::set_permissions(&root, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
     std::env::set_var("HOME", scratch.join("home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", scratch.join("keys/backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_ENCRYPT", "on");
@@ -265,7 +268,10 @@ fn retention_excludes_reviews_of_removed_concepts() {
     let scratch = tempfile::tempdir().unwrap();
     let root = scratch.path().join("data");
     std::env::set_var("HOME", scratch.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", scratch.path().join("backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_ENCRYPT", "off");

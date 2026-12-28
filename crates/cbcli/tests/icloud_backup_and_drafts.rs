@@ -42,7 +42,10 @@ fn home() -> Home {
     let key = base.join("key/backup.key");
     let icloud = base.join("icloud/careerbrew");
     std::env::set_var("HOME", base.join(".test-client-home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", &key);
     std::env::set_var("CAREERBREW_PAIR_KEY_FILE", base.join("key/pair.key"));
     std::env::set_var("CAREERBREW_BACKUP_DIRS", base.join("backups"));

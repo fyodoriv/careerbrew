@@ -38,7 +38,10 @@ fn lines(text: &str) -> Vec<String> {
 fn root(dir: &tempfile::TempDir, name: &str) -> PathBuf {
     let root = dir.path().canonicalize().unwrap().join(name);
     fs::create_dir_all(root.join("day")).unwrap();
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     env::set_var("CAREERBREW_NOW", "2026-10-21T16:00:00+00:00");
     fs::write(root.join(".plaintext"), "").unwrap();
     fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
@@ -209,7 +212,10 @@ fn the_report_the_web_save_and_signals_use_the_lessons() {
     assert!(rebuild(), "the day log builds before the damage");
     fs::write(control.join("day/2026-10-21.jsonl"), damaged).unwrap();
     assert!(!rebuild(), "a rebuild must fail on the damaged results");
-    env::set_var("CAREERBREW_HOME", &data);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&data),
+    );
     fs::write(data.join("day/2026-10-21.jsonl"), damaged).unwrap();
     let rows = save("My own words.");
     let row = rows.iter().find(|r| r["day"] == "2026-10-21").unwrap();

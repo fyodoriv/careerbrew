@@ -65,7 +65,10 @@ fn saved_bets_with_missing_checkouts_match_python() {
         std::fs::write(root.join(name), text).unwrap();
     }
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
@@ -158,7 +161,10 @@ fn three_checkouts_keep_their_facts_and_refresh_once_each() {
         .unwrap(),
     );
     std::env::set_var("HOME", temp.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", temp.path().join("key"));
     let context = Context::from_env().unwrap();
     let board = |refresh| {
@@ -285,7 +291,10 @@ fn saved_inputs_match_python(request: &Request) {
     )
     .unwrap();
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     let state = State::new(
         Context::from_env().unwrap(),

@@ -6,6 +6,8 @@ mod draft_judge_gate;
 mod strategy_contracts;
 #[path = "../task_lock_proofs.rs"]
 mod task_lock_proofs;
+#[path = "../test_switches.rs"]
+mod test_switches;
 #[path = "../voice_grade.rs"]
 mod voice_grade;
 #[path = "../watch_signal.rs"]

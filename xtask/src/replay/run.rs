@@ -80,6 +80,7 @@ pub(super) fn owned_environment(
             owned.join(suffix).to_string_lossy().into_owned(),
         );
     }
+    careerbrew_vault::test_home::marked(owned.join("data"));
     for folder in [
         "home", "data", "tmp", "config", "cache", "state", "keys", "commands", "backups",
     ] {

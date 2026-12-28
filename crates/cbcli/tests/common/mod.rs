@@ -117,6 +117,17 @@ pub fn fake_tools(home: &mut Home, tools: &[(&str, &str)]) {
     home.path = format!("{}:{}", bin.display(), home.path);
 }
 
+/// A test-only switch works only in a marked home (#1577), so `base` marks
+/// it. A test of the missing mark sets `UNMARKED` in `home.env` instead.
+pub const UNMARKED: &str = "CAREERBREW_TEST_UNMARKED";
+
+fn mark_unless_told(home: &Home) -> &Path {
+    if !home.env.iter().any(|(key, _)| key == UNMARKED) {
+        careerbrew_vault::test_home::marked(&home.data);
+    }
+    &home.data
+}
+
 /// Mark only this temporary CLI fixture, outside its saved records.
 pub fn mark_test_owner(data: &Path) {
     std::fs::write(data.with_file_name(".data.careerbrew-test-owner"), "").unwrap();
@@ -188,7 +199,7 @@ pub fn base(cmd: &mut Command, home: &Home) {
         .current_dir(repo())
         .env("PATH", &home.path)
         .env("HOME", &home.home)
-        .env("CAREERBREW_HOME", &home.data)
+        .env("CAREERBREW_HOME", mark_unless_told(home))
         .env("CAREERBREW_KEY_FILE", &home.key)
         .env("CAREERBREW_EVENTS", "on")
         .env("DO_NOT_TRACK", "1")
@@ -855,8 +866,18 @@ pub fn keep(home: &Home) {
 
 pub fn restore(home: &Home) {
     let live = home.home.parent().unwrap();
+    let mark = home.data.file_name().map(|name| {
+        let name = name.to_string_lossy();
+        home.data
+            .with_file_name(format!(".{name}.careerbrew-test-owner"))
+    });
+    let marked = mark.is_some_and(|mark| mark.is_file());
     std::fs::remove_dir_all(live).unwrap();
     copy_tree(&live.with_file_name("snap"), live);
+    // The snapshot can be older than the mark (#1577).
+    if marked {
+        careerbrew_vault::test_home::marked(&home.data);
+    }
 }
 
 #[allow(dead_code)]

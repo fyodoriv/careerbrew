@@ -111,7 +111,10 @@ fn environment(cmd: &mut Command, home: &Home, events: &str) {
         .current_dir(repo())
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home.base.join("home"))
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("TMPDIR", home.base.join("tmp"))
         .env("CAREERBREW_KEY_FILE", home.base.join("keys/backup.key"))
         .env("CAREERBREW_EVENTS", events)

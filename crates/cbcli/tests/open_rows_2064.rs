@@ -35,7 +35,10 @@ fn run(home: &Path, now: &str, args: &[&str]) -> (Option<i32>, String) {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
-        .env("CAREERBREW_HOME", home.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.join("data")),
+        )
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_LLM", "off")
@@ -292,7 +295,10 @@ impl Feed {
             "timezone: Etc/GMT+4\nwork_start: '09:00'\nwork_end: '17:30'\nfeed_ask_overdue_hours: 8\n",
         )]);
         std::env::set_var("HOME", temp.path());
-        std::env::set_var("CAREERBREW_HOME", temp.path().join("data"));
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(temp.path().join("data")),
+        );
         std::env::set_var("CAREERBREW_KEY_FILE", temp.path().join("synthetic.key"));
         std::env::set_var("CAREERBREW_EVENTS", "off");
         std::env::set_var("CAREERBREW_NOW", AS_OF);

@@ -7,7 +7,7 @@ fn goal_blocks(home: &Path, root: &Path, date: &str) -> Vec<String> {
     let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .env_clear()
         .env("HOME", home)
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_KEY_FILE", home.join("keys/backup.key"))
         .env("CAREERBREW_NOW", "2026-12-28T09:00:00")
         .env("CAREERBREW_EVENTS", "off")

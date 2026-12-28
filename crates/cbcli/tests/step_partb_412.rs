@@ -250,7 +250,10 @@ fn the_web_action_hides_the_values() {
     fs::create_dir_all(plain.data.join("day")).unwrap();
     fs::write(plain.data.join("day/web-token.json"), token).unwrap();
     std::env::set_var("HOME", &plain.home);
-    std::env::set_var("CAREERBREW_HOME", &plain.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&plain.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", &plain.key);
     std::env::set_var("CAREERBREW_NOW", NOW);
     std::env::set_var("CAREERBREW_NATIVE_BIN", clean_program(&plain));
