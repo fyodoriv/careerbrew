@@ -735,6 +735,23 @@ mod tests {
     }
 
     #[test]
+    fn a_number_before_the_result_keeps_the_round_of_a_score() {
+        let coding = "no Top pick week has a scored coding mock; add one";
+        for (named, result, expected) in [
+            ("coding", "4 of 5", Vec::new()),
+            ("coding", "4/5", Vec::new()),
+            ("behavioral", "4 of 5", vec![coding]),
+        ] {
+            let mut plan = sample();
+            plan["weeks"][11]["side"] = json!("Behavioral: mock interview on scope");
+            plan["weeks"][11]["check"] = json!(format!(
+                "Your practice partner scores the 45-minute {named} mock {result}, below 4: redo it"
+            ));
+            assert_eq!(problems(&plan), expected, "{named} {result}");
+        }
+    }
+
+    #[test]
     fn a_warm_up_pivot_fails_when_no_warm_up_is_listed() {
         let mut plan = sample();
         for company in plan["companies"].as_array_mut().unwrap() {
