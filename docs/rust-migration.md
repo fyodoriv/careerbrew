@@ -17716,3 +17716,12 @@ earlier handoff containing that ID. It locks and rereads the selected file.
 Tracked promises keep their existing close path. When the morning budget
 expires, questions without a check stay open and plain links go to the
 agent without a provider call.
+
+## The leak check's own program (#3179)
+
+`careerbrew-scan` (crate `setup`) runs a finished `privacy scan` with the code
+that `careerbrew-native` also calls.
+Its terms, findings, text, exit codes and `cli.run` row are the same.
+Intentional differences: it sends no daily telemetry (the next command sends
+the queue), and it records no handover count.
+

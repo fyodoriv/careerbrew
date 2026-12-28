@@ -219,11 +219,18 @@ Otherwise it tries the primary worktree's release, then up to three programs in
 `${XDG_CACHE_HOME:-~/.cache}/careerbrew/leak-check`.
 Each needs a matching SHA-256 digest, a successful version probe and the same
 `scripts/build-native.sh --scan-key` as this checkout.
-The key covers the CLI and registry, setup, vault, policy, purevec and sources
-code, crate manifests, Cargo.lock, toolchain, host and embedded release inputs.
+The key covers the code of the setup, vault, policy and purevec crates, their
+manifests, the workspace manifest, Cargo.lock, toolchain and host.
+A change in `crates/cbcli` therefore builds nothing before a scan (#3179).
 An older release without a scan stamp cannot be shared across worktrees.
 The launcher removes temporary links and copies left by stopped processes.
-On a miss the local Rust launcher builds this checkout's scanner.
+On a miss the local Rust launcher builds this checkout's `careerbrew-scan`.
+That program and `careerbrew privacy scan` call one implementation,
+`careerbrew_setup::scan`.
+The small program answers only a scan that finishes.
+For every other case (unreadable input, a refused or unknown request, help) it
+prints nothing, exits 75, and the launcher runs the full `careerbrew-native`,
+which may build it first.
 It reads terms and settings each time. It never caches findings or personal data.
 Hosted CI uses its own checkout and skips this cache.
 

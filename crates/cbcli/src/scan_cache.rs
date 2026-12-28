@@ -1,4 +1,6 @@
 //! Local privacy scan launcher. No Cargo dependencies on the warm path.
+//! It builds and saves `careerbrew-scan` (`crates/setup`), which answers only
+//! a scan that finishes; `careerbrew-native` answers the rest (#3179).
 use std::env;
 use std::fs;
 use std::io::{self, Error};
@@ -14,6 +16,9 @@ fn output(command: &mut Command) -> io::Result<String> {
         .trim_end()
         .to_owned())
 }
+
+/// `careerbrew-scan` exits with this before it prints: run the whole program.
+const FULL: i32 = 75;
 
 fn key() -> io::Result<String> {
     output(Command::new("bash").args(["scripts/build-native.sh", "--scan-key"]))
@@ -35,7 +40,14 @@ fn primary() -> Option<PathBuf> {
 }
 
 // Pin the checked inode until exec, even if another build replaces the original.
-fn run(program: &Path, expected: &str, cache: &Path) -> io::Result<()> {
+// `lock` is released before the scan, so that waiting scans do not queue
+// behind it.
+fn run(
+    program: &Path,
+    expected: &str,
+    cache: &Path,
+    lock: &mut Option<fs::File>,
+) -> io::Result<()> {
     let saved = fs::read_to_string(program.with_extension("scan"))?;
     if !saved.starts_with(expected) || !program.symlink_metadata()?.is_file() {
         return Err(Error::other("different scanner"));
@@ -55,13 +67,27 @@ fn run(program: &Path, expected: &str, cache: &Path) -> io::Result<()> {
         if key()? != expected {
             return Err(Error::other("scanner inputs changed during verification"));
         }
+        drop(lock.take());
         let status = Command::new(&pinned)
             .args(env::args_os().skip(2))
             .status()?;
         Ok(status.code().unwrap_or(1))
     })();
     let _ = fs::remove_file(pinned);
-    std::process::exit(result?);
+    match result? {
+        FULL => full_program(),
+        code => std::process::exit(code),
+    }
+}
+
+/// The scan did not finish, so `careerbrew-native` runs it and prints why.
+fn full_program() -> ! {
+    let status = Command::new("cargo")
+        .args(["run", "--quiet", "--locked", "--target-dir", "target"])
+        .args(["-p", "careerbrew-cli", "--bin", "careerbrew-native", "--"])
+        .args(env::args_os().skip(2))
+        .status();
+    std::process::exit(status.ok().and_then(|s| s.code()).unwrap_or(1));
 }
 
 // Interrupted launches can leave hard links and partial copies outside
@@ -96,19 +122,23 @@ fn main() -> io::Result<()> {
     remove_abandoned(&cache)?;
     let before = key()?;
     if let Some(program) = primary() {
-        let _ = run(&program, &before, &cache);
+        let _ = run(&program, &before, &cache, &mut None);
     }
     let program = cache.join(format!("{before}.bin"));
-    let _ = run(&program, &before, &cache);
+    let _ = run(&program, &before, &cache, &mut None);
 
     // Serialize publication and eviction across worktrees, then recheck.
     let lock = fs::File::create(cache.join("build.lock"))?;
     lock.lock()?;
+    let mut lock = Some(lock);
     if key()? != before {
         return Err(Error::other("scanner inputs changed while waiting"));
     }
-    let _ = run(&program, &before, &cache);
-    eprintln!("native.sh: building careerbrew-native for privacy scan");
+    let _ = run(&program, &before, &cache, &mut lock);
+    if lock.is_none() {
+        return Err(Error::other("the saved scanner did not run"));
+    }
+    eprintln!("native.sh: building careerbrew-scan for privacy scan");
     // As in build-native.sh, defeat Cargo's mtime shortcut on changed inputs.
     for entry in fs::read_dir("crates")? {
         let root = entry?.path();
@@ -119,7 +149,7 @@ fn main() -> io::Result<()> {
             }
         }
     }
-    let built = Path::new("target/debug/careerbrew-native");
+    let built = Path::new("target/debug/careerbrew-scan");
     // A cross-target build must never republish an old host executable.
     let previous = fs::metadata(built).and_then(|m| m.modified()).ok();
     let status = Command::new("cargo")
@@ -130,9 +160,9 @@ fn main() -> io::Result<()> {
             "--target-dir",
             "target",
             "-p",
-            "careerbrew-cli",
+            "careerbrew-setup",
             "--bin",
-            "careerbrew-native",
+            "careerbrew-scan",
         ])
         .status()?;
     if !status.success() || previous == Some(built.metadata()?.modified()?) || key()? != before {
@@ -155,6 +185,5 @@ fn main() -> io::Result<()> {
         fs::remove_file(old)?;
         let _ = fs::remove_file(old.with_extension("scan"));
     }
-    drop(lock);
-    run(&program, &before, &cache)
+    run(&program, &before, &cache, &mut lock)
 }

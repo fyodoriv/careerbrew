@@ -335,10 +335,14 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
             if [ "$1" = run ]; then echo hosted; exit 0; fi
             [ ! -f "$HOME/break-build" ] || exit 101
             mkdir -p target/debug
-            cp "$HOME/tools/scanner" target/debug/careerbrew-native'
+            cp "$HOME/tools/scanner" target/debug/careerbrew-scan'
         tool scanner 'if [ "$1" = --version ]; then [ ! -f "$HOME/bad-version" ]; exit; fi
             [ "$CAREERBREW_NATIVE_REPO" = "$PWD" ] || exit 9
             echo "$*"
+            if [ -f "$HOME/slow" ]; then
+                touch "$HOME/started-$$"
+                while [ ! -f "$HOME/go" ]; do sleep 0.1; done
+            fi
             exit "${SCAN_STATUS:-0}"'
         scan() { bash scripts/native.sh privacy scan --staged; }
         cache="$HOME/.cache/careerbrew/leak-check"
@@ -350,6 +354,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         [ ! -e "$cache/.build-99999999" ]
         [ -e "$cache/.run-$$" ]
         echo edit >>crates/teacher/src/lib.rs
+        echo edit >>crates/cbcli/src/lib.rs  # a command change builds nothing (#3179)
         start=$SECONDS
         [ "$(scan)" = built ]
         [ "$((SECONDS-start))" -lt 5 ]
@@ -380,28 +385,38 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         rm "$HOME/bad-version" "$HOME/break-build"
         [ "$(CI=true scan)" = hosted ]
         builds 9
+        # An unfinished scan goes to the whole program.
+        [ "$(SCAN_STATUS=75 scan)" = "$(printf 'privacy scan --staged\nhosted')" ]
+        builds 10
+        # A scan that waits builds nothing again, and does not wait for a scan.
+        echo edit >>crates/setup/src/leak_check.rs
+        touch "$HOME/slow"
+        scan & one=$!
+        scan & two=$!
+        for i in $(seq 100); do
+            set -- "$HOME"/started-*
+            [ "$#" = 2 ] && break
+            sleep 0.1
+        done
+        touch "$HOME/go"
+        [ "$#" = 2 ]
+        wait "$one"
+        wait "$two"
+        builds 11
     "#,
         true,
     );
 }
 
 #[test]
-fn scanner_key_covers_dispatch_terms_plugins_storage_and_settings() {
+fn scanner_key_covers_terms_plugins_storage_and_settings_but_no_command() {
     let inputs = [
         "Cargo.lock",
         "Cargo.toml",
         "rust-toolchain.toml",
-        "config/native-routes.txt",
-        "crates/cbcli/build.rs",
-        "crates/cbcli/registry/registry.json",
-        "crates/cbcli/src/main.rs",
-        "crates/cbcli/src/scan_cache.rs",
-        "crates/cbcli/src/routed.rs",
-        "crates/cbcli/src/lib.rs",
-        "crates/cbcli/src/args.rs",
-        "crates/cbcli/src/steps/mod.rs",
-        "crates/cbcli/src/steps/rust04.rs",
-        "crates/cbcli/src/steps/rust28a.rs",
+        "crates/setup/src/bin/careerbrew-scan.rs",
+        "crates/setup/src/scan.rs",
+        "crates/setup/src/entry.rs",
         "crates/setup/src/leak_check.rs",
         "crates/setup/src/redaction.rs",
         "crates/setup/src/plugins.rs",
@@ -412,12 +427,13 @@ fn scanner_key_covers_dispatch_terms_plugins_storage_and_settings() {
         "crates/policy/src/canary.rs",
         "crates/policy/src/outputs.rs",
         "crates/purevec/src/settings.rs",
-        "crates/sources/src/lib.rs",
     ];
     // A new local dependency of the step or its libraries must also affect
     // the real key, even if the named regression cases above stay unchanged.
     let root = repo();
-    let step = fs::read_to_string(root.join("crates/cbcli/src/steps/rust04.rs")).unwrap();
+    let step = ["scan.rs", "bin/careerbrew-scan.rs"]
+        .map(|file| fs::read_to_string(root.join("crates/setup/src").join(file)).unwrap())
+        .concat();
     let mut pending: Vec<String> = regex::Regex::new(r"careerbrew_(\w+)::")
         .unwrap()
         .captures_iter(&step)
@@ -457,8 +473,12 @@ fn scanner_key_covers_dispatch_terms_plugins_storage_and_settings() {
             [ "$key" != "$next" ]
             key=$next
         done
-        echo unrelated >crates/teacher/src/lib.rs
-        [ "$key" = "$(build --scan-key)" ]
+        for file in crates/teacher/src/lib.rs crates/sources/src/lib.rs \
+            crates/cbcli/src/lib.rs crates/cbcli/src/steps/rust04.rs config/native-routes.txt; do
+            mkdir -p "$(dirname "$file")"
+            echo unrelated >>"$file"
+            [ "$key" = "$(build --scan-key)" ]
+        done
     "#,
         files = files.join(" ")
     ));
