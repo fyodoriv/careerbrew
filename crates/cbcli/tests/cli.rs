@@ -200,7 +200,15 @@ fn native_help_matches_every_pinned_parser_page() {
                     .unwrap(),
             );
         } else {
-            expected.push_str(&before_223(page));
+            if path == "day start" {
+                // Intentional Python difference #27: disclose both repair cases.
+                assert!(page
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("empty or differs from the gh login"));
+            }
+            expected.push_str(&common::recorded_repair_help(&before_223(page)));
         }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
         for flag in ["--he", "--hel", "--help", "-h"] {

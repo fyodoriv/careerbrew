@@ -51,6 +51,14 @@ The Monday focus fixture ignores Sunday's plan, even with study time and gates.
 In the four-day week fixture, Friday focus picks Wednesday's unfinished review and the next week starts with the migration.
 An empty Thursday plan restores the recorded PM output.
 
+For #27, Rust help, Actions and mismatch advice disclose that an approved repair can replace a different credential with the gh login. Tests account for that exact wording change against the unchanged Python recordings. For #55, dates with only positive ask counts carry `asks_only: true` and do not increase workday totals. A damaged event line warns on stderr and leaves later counts readable.
+
+Rust adds two counts to `work.live.listen` and measured days in `day history` (#55). This intentionally extends the recorded Python output. Days without samples retain their old shape.
+
+For #27, Rust intentionally extends the Python repair to confirmed credential mismatches. Empty values still need no credential lookup. Unknown values never trigger an edit.
+
+The Rust deployment doctor intentionally differs from the Python recording for #23. A known CLI login prompt prints `warn` and exits successfully if no other check failed. Combined checks carry the warning after the shell doctor’s required `ok` prefix.
+
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.

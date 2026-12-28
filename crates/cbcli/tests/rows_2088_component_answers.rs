@@ -1150,7 +1150,11 @@ fn a_team_home_view_answers_as_python() {
     let server = native(&home, "off");
     let mut wrong = Vec::new();
     for path in TEAM_GETS {
-        let got = answered(&home, server.1, &signed("GET", path, ""));
+        let mut got = answered(&home, server.1, &signed("GET", path, ""));
+        if *path == "/api/actions" {
+            // Intentional difference #27. The current confirmation covers stale headers.
+            got = serde_json::from_str(&common::recorded_repair_help(&got.to_string())).unwrap();
+        }
         // Intentional difference #1562. The untagged task matches quality.
         let mut expected = want[*path].clone();
         if path.starts_with("/api/focus") {
