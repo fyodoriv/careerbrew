@@ -268,7 +268,7 @@ fn a_fix_over_damaged_overrides_writes_neither_file() {
         .unwrap();
 
     assert!(!out.status.success(), "{out:?}");
-    let said = String::from_utf8_lossy(&out.stderr);
+    let said = String::from_utf8_lossy(&out.stdout);
     assert!(said.contains("card-overrides.json"), "{out:?}");
     assert_eq!(fs::read(&deck).unwrap(), before);
     assert_eq!(fs::read_to_string(&overrides).unwrap(), damaged);

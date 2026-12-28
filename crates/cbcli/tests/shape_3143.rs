@@ -160,7 +160,7 @@ fn an_answer_keeps_a_damaged_schedule_file() {
     let (code, said, error) = home.run(NOW, &answer("wrong", "quiz"));
 
     assert_ne!(code, 0, "{said}{error}");
-    assert!(error.contains("card-state.json"), "{said}{error}");
+    assert!(said.contains("card-state.json"), "{said}{error}");
     assert_eq!(home.read(file), damaged);
 }
 
@@ -174,7 +174,7 @@ fn a_retest_keeps_a_damaged_retest_log() {
     let (code, said, error) = home.run(NOW, &answer("wrong", "retest"));
 
     assert_ne!(code, 0, "{said}{error}");
-    assert!(error.contains("retest_log"), "{said}{error}");
+    assert!(said.contains("retest_log"), "{said}{error}");
     assert_eq!(home.read(file), damaged);
 }
 
