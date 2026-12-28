@@ -972,6 +972,14 @@ fn day_loop_dispatch_matches_python() {
     ] {
         let measure = |side| {
             restore(&home);
+            // An agent's pass waits 600 s by default (#57), an intentional
+            // difference from Python: the lowest setting keeps its 60 s.
+            if matches!(side, Side::Native) {
+                let path = home.data.join("settings.yaml");
+                let mut text = std::fs::read_to_string(&path).unwrap();
+                text.push_str("work_loop_min_seconds: 60\n");
+                std::fs::write(path, text).unwrap();
+            }
             let state = home.data.join("day/loops.json");
             let stop = (action == "run").then(|| {
                 let state = state.clone();
@@ -1002,8 +1010,9 @@ fn day_loop_dispatch_matches_python() {
             }
             saved["passes"][0] = 0.into();
             saved["last"]["seconds"] = 0.into();
-            got.files
-                .retain(|line| !line.starts_with("day/loops.json "));
+            got.files.retain(|line| {
+                !line.starts_with("day/loops.json ") && !line.starts_with("settings.yaml ")
+            });
             let duration =
                 regex::Regex::new(r#""?seconds": [0-9.]+|[0-9.]+ s; next pass"#).unwrap();
             got.stdout = duration.replace_all(&got.stdout, "<seconds>").into_owned();
@@ -1012,9 +1021,17 @@ fn day_loop_dispatch_matches_python() {
             }
             (oracle::result(&got), saved)
         };
-        let python = python_side(&home, &["day", "loop", action], || {
+        let mut python = python_side(&home, &["day", "loop", action], || {
             json!(measure(Side::Python))
         });
+        // The setting line is the one file the two sides hold differently.
+        if let Some(files) = python[0]["files"].as_array_mut() {
+            files.retain(|line| {
+                !line
+                    .as_str()
+                    .is_some_and(|line| line.starts_with("settings.yaml "))
+            });
+        }
         assert_eq!(
             json!(measure(Side::Native)),
             python,
@@ -1096,7 +1113,7 @@ printf "%s\n" "2026-11-20T12:00:01" > "$CAREERBREW_HOME/watch-clock"
     std::fs::write(
         home.data.join("settings.yaml"),
         format!(
-            "timezone: Etc/UTC\nwork_end: '18:00'\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
+            "timezone: Etc/UTC\nwork_end: '18:00'\nwork_loop_min_seconds: 60\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
             cycle.display()
         ),
     )

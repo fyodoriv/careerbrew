@@ -493,6 +493,7 @@ fn day_start_closes_the_loops_of_earlier_days() {
         "settings.yaml",
         "timezone: Etc/UTC\nnotify_events: false\nwork_checkouts: []\n",
     )]);
+    home.ok(BEFORE, &["work", "project", "add", "alpha"]);
     home.ok(
         BEFORE,
         &["work", "session", "open", "alpha", "--id", "s-alpha"],
