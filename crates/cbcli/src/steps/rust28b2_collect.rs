@@ -2142,6 +2142,13 @@ fn collect(
         }
         out
     };
+    // The run page text ends with its status line, which stays the last line.
+    let status = if stdout.starts_with("page: ") {
+        let body = stdout.trim_end_matches('\n');
+        stdout.split_off(body.rfind('\n').map_or(0, |at| at + 1))
+    } else {
+        String::new()
+    };
     for source in &sources {
         let line = match source.count {
             Some((new, total)) => format!("source {}: {new} new, {total} total", source.id),
@@ -2156,6 +2163,7 @@ fn collect(
         );
         stdout.push_str(&say(&line, &terms));
     }
+    stdout.push_str(&status);
     let code = i32::from(errors > 0);
     // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
     let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(0);
