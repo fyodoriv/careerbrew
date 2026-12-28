@@ -1177,6 +1177,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 &plan.steps,
                 &agents,
                 &plan.installed,
+                &plan.skipped,
             )?);
             checks.push(cron_row(&goal, root)?);
             O::L(checks.iter().map(from_j).collect())

@@ -782,6 +782,35 @@ fn day_start_refuses_an_unopenable_feed_lock_before_reconciling_promises() {
 }
 
 #[test]
+fn a_skipped_step_of_the_agentfile_is_not_a_lost_step() {
+    strict(NOW);
+    let h = plain_home(
+        "start-gated-step",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps:\n- {step: /synth-b, teams: [team-b]}\n",
+            ),
+        ],
+        "current",
+    );
+    for args in [&["day", "run", "--json"][..], PLAIN_FORMS[0]] {
+        restore(&h);
+        let agentbrew = h.home.join(".config/agentbrew");
+        std::fs::create_dir_all(&agentbrew).unwrap();
+        std::fs::write(agentbrew.join("Agentfile.yaml"), "workSteps: [/synth-b]\n").unwrap();
+        let got = observe_current(&h, args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(
+            got.stdout.contains("0 missing legacy step(s)"),
+            "{args:?}: {got:?}"
+        );
+        assert!(!got.stdout.contains("1 missing legacy step(s)"), "{got:?}");
+    }
+}
+
+#[test]
 fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
     strict(NOW);
     let h = plain_home("start-record-lock-directory", START_PM_FILES, "current");

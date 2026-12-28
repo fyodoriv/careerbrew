@@ -112,12 +112,57 @@ fn an_on_call_check_that_hangs_leaves_the_schedule_unread() {
 fn a_plan_without_the_fields_is_as_before() {
     let h = home("work_steps: [/synth-plain]\n");
     // A check file alone changes nothing: no step asks for it.
-    h.write("oncall.yaml", "check: /nonexistent/synth-pager\n");
+    let marker = h.base.join("check-ran");
+    h.write(
+        "oncall.yaml",
+        &format!("check: touch {}\n", marker.display()),
+    );
     let got = h.json(NOW, &["day", "run", "--json"]);
     assert_eq!(names(&got), ["/careerbrew", "/synth-plain"]);
     assert_eq!(got.get("skipped"), None);
     let shown = h.ok(NOW, &["day", "run"]);
     assert!(!shown.contains("skipped "), "{shown}");
+    assert!(!marker.exists(), "the on-call check ran for no step");
+}
+
+#[test]
+fn a_watch_pass_refuses_a_watch_path_before_the_on_call_check() {
+    let h = home("");
+    let source = h.base.join("source");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: steps-co\nversion: 1.0.0\nwork_steps:\n\
+         - {step: pager-sweep, oncall: true, watch: ['file:~synthother/notes']}\n",
+    )
+    .unwrap();
+    h.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
+    let marker = h.base.join("check-ran");
+    h.write(
+        "oncall.yaml",
+        &format!("check: touch {}\n", marker.display()),
+    );
+    let (code, out, err) = h.run(NOW, &["day", "loop", "pass"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(!marker.exists(), "{out}{err}");
+}
+
+#[test]
+fn no_hand_over_follows_an_on_call_check_that_ran() {
+    // The two waiting steps fail the stages, which only the gated plan has.
+    let h = home(
+        "work_steps:\n- {step: /synth-pager, oncall: true}\n\
+         - {step: /synth-a, after: [/synth-b]}\n- {step: /synth-b, after: [/synth-a]}\n",
+    );
+    let marker = h.base.join("check-ran");
+    h.write(
+        "oncall.yaml",
+        &format!("check: touch {}\n", marker.display()),
+    );
+    let (code, out, err) = h.run(NOW, &["day", "loop", "pass"]);
+    assert!(marker.exists(), "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("the on-call check ran"), "{out}{err}");
 }
 
 #[test]
