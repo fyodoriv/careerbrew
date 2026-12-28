@@ -361,6 +361,11 @@ fn prepare_checkout(
     }))
 }
 
+pub(super) enum RefreshError {
+    Checkout(String),
+    Settings(String),
+}
+
 pub(super) fn prepare_refresh(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store,
@@ -368,12 +373,15 @@ pub(super) fn prepare_refresh(
     allow_exec: bool,
     existing: Existing<'_>,
     release: Option<Release<'_>>,
-) -> Option<Result<plugin_install::Prepared, String>> {
+) -> Option<Result<plugin_install::Prepared, RefreshError>> {
     let checkout =
         match prepare_checkout(&ctx.say_terms()?, source, release.as_ref(), existing.pin)? {
             Ok(checkout) => checkout,
-            Err(message) => return Some(Err(message)),
+            Err(message) => return Some(Err(RefreshError::Checkout(message))),
         };
+    if let Err(message) = plugin_install::add_settings_preflight(ctx, store, &checkout.root)? {
+        return Some(Err(RefreshError::Settings(message)));
+    }
     // A plain source whose manifest was renamed is a new plugin.
     let renamed = release.is_none()
         && plugin_install::manifest_name(store, &checkout.root)
@@ -468,10 +476,8 @@ pub(super) fn install(
     {
         return failed(&message);
     }
-    if command == "plugin.add" {
-        if let Err(message) = plugin_install::add_settings_preflight(ctx, &store, &checkout.root)? {
-            return Some(super::rust05::settings_refusal(message));
-        }
+    if let Err(message) = plugin_install::add_settings_preflight(ctx, &store, &checkout.root)? {
+        return Some(super::rust05::settings_refusal(message));
     }
     let mut prepared = plugin_install::prepare_source(
         ctx,

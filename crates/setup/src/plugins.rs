@@ -1778,6 +1778,28 @@ pub fn add_source(source: &str, allow_exec: bool) -> Result<Value> {
     add_source_at(source, allow_exec, None)
 }
 
+fn checked_defaults<'a>(
+    ctx: &Context,
+    manifest: &'a Value,
+) -> Result<Option<&'a Map<String, Value>>> {
+    let defaults = value::get(manifest, "settings_defaults")
+        .filter(|_| value::get(manifest, "team_settings").is_none())
+        .and_then(Value::as_object)
+        .filter(|items| !items.is_empty());
+    if defaults.is_some() {
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store())
+            .ok_or_else(|| SetupError::new("OSError", "could not read settings.yaml"))?
+            .map_err(|message| SetupError::new("SettingsRewriteError", message))?;
+    }
+    Ok(defaults)
+}
+
+pub(crate) fn check_reinstall_settings(ctx: &Context, folder: &Path) -> Result<()> {
+    let source = read_manifest(ctx, folder, false)?;
+    checked_defaults(ctx, &source)?;
+    Ok(())
+}
+
 fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> Result<Value> {
     let ctx = context()?;
     let home = std::env::var_os("HOME")
@@ -1823,15 +1845,7 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
             return Err(problem);
         }
     };
-    let defaults = value::get(&manifest, "settings_defaults")
-        .filter(|_| value::get(&manifest, "team_settings").is_none())
-        .and_then(Value::as_object)
-        .filter(|items| !items.is_empty());
-    if defaults.is_some() {
-        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store())
-            .ok_or_else(|| SetupError::new("OSError", "could not read settings.yaml"))?
-            .map_err(|message| SetupError::new("SettingsRewriteError", message))?;
-    }
+    let defaults = checked_defaults(&ctx, &manifest)?;
     let staging = plugins_dir(&ctx)?.join(".staging");
     let _ = std::fs::remove_dir_all(&staging);
     match std::fs::rename(&candidate, &staging) {

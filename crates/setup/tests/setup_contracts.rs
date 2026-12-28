@@ -4,6 +4,50 @@ use serde_json::{json, Value};
 use std::{fs, process::Command};
 
 #[test]
+fn component_split_checks_source_defaults_before_moving_evidence() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("records");
+    let source = tmp.path().join("source");
+    fs::create_dir(&data).unwrap();
+    fs::create_dir(&source).unwrap();
+    fs::write(data.join(".plaintext"), "").unwrap();
+    let manifest = source.join(plugins::MANIFEST);
+    let base = "name: sample\nversion: '1'\nprovides: {evidence_sources: evidence.yaml}\n";
+    fs::write(&manifest, base).unwrap();
+    let evidence = source.join("evidence.yaml");
+    let rows =
+        "sources: [{kind: git, path: /srv/repo, authors: [a@example.com]}]\nconnectors: []\n";
+    fs::write(&evidence, rows).unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_setup-component"))
+            .env_clear()
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", &data)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let added = run(&["plugin", "add", source.to_str().unwrap()]);
+    assert!(added.status.success(), "{added:?}");
+    fs::write(
+        &manifest,
+        format!("{base}settings_defaults: {{target_level: staff}}\n"),
+    )
+    .unwrap();
+    let settings = data.join("settings.yaml");
+    let text = "timezone: UTC\n\t\n";
+    fs::write(&settings, text).unwrap();
+    let output = run(&["machine", "split-plugin-evidence"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("settings.yaml line 2 has a tab"));
+    assert_eq!(fs::read_to_string(settings).unwrap(), text);
+    assert_eq!(fs::read_to_string(evidence).unwrap(), rows);
+    assert!(!data.join("work/sources.yaml").exists());
+}
+
+#[test]
 fn component_plugin_add_refuses_settings_tabs_before_installing() {
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
