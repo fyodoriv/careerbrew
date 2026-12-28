@@ -595,3 +595,5 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .workday details[open] > :not(summary) { animation: workday-in 160ms ease-out; }
 @keyframes workday-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .workday details[open] > :not(summary) { animation: none; } }
+/* a low desktop window: less space between the side bar groups, so every link stays in view with compact rows */
+@media (min-width: 761px) and (max-height: 1099px) { .side, nav { gap: var(--space-2); } .side { padding-block: var(--space-2); } }
