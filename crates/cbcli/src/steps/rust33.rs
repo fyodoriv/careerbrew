@@ -37,7 +37,7 @@ fn when(given: Option<&str>, now: DateTime<FixedOffset>) -> Option<DateTime<Fixe
         let noon = day.and_hms_opt(12, 0, 0)?;
         return now.offset().from_local_datetime(&noon).single();
     }
-    let at = DateTime::parse_from_rfc3339(text).ok()?;
+    let at = careerbrew_vault::clock::aware_at(text)?;
     (at <= now + TimeDelta::minutes(5)).then_some(at)
 }
 
@@ -46,7 +46,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "day.budget" {
         return None;
     }
-    let now = careerbrew_workday::now();
+    // A pin with no zone is in the settings zone, as `day start` reads it.
+    let now = careerbrew_teacher::now_local(&ctx.root);
     let terms = ctx.say_terms()?;
     let given = [
         args.text("spent"),

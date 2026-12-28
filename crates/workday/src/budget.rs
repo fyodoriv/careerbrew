@@ -172,7 +172,7 @@ fn damaged() -> careerbrew_projects::ProjectError {
 
 fn parsed(row: &Value) -> Option<Point> {
     Some(Point {
-        at: DateTime::parse_from_rfc3339(row.get("at")?.as_str()?).ok()?,
+        at: careerbrew_vault::clock::aware_at(row.get("at")?.as_str()?)?,
         spent: row.get("spent")?.as_f64()?,
         limit: row.get("limit")?.as_f64()?,
         currency: row.get("currency")?.as_str()?.to_owned(),
@@ -263,7 +263,7 @@ mod tests {
     use super::*;
 
     fn at(text: &str) -> DateTime<FixedOffset> {
-        DateTime::parse_from_rfc3339(text).unwrap()
+        careerbrew_vault::clock::aware_at(text).unwrap()
     }
 
     fn point(when: &str, spent: f64, limit: f64) -> Point {
