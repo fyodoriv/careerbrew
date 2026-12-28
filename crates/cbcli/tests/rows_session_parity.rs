@@ -74,8 +74,10 @@ fn both_plans_carry_the_shared_rules_and_a_measurable_goal() {
         common::before_session_contract(sessions),
         recorded["sessions"].as_str().unwrap()
     );
+    // The default work scope sentence (#35) follows the sessions text.
     let shared = sessions
-        .strip_suffix(careerbrew_sessions::sessions::CONTRACT)
+        .split_once(" Work scope (`work_scope: own`)")
+        .and_then(|(head, _)| head.strip_suffix(careerbrew_sessions::sessions::CONTRACT))
         .expect("the work contract keeps matching its Rust copy");
     assert!(shared.starts_with("/goal "), "{shared}");
     let bet = indie["contract"].as_str().unwrap();
