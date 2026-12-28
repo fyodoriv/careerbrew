@@ -35,4 +35,4 @@ Use `careerbrew where` to locate the checkout and read `docs/agent-hosts.md` bef
 
 ## Iterate
 
-Append one dated, content-free workflow lesson to this skill's `LESSONS.md`. Keep names, links and meeting topics out of it.
+Save one content-free workflow lesson with `careerbrew day handoff add lessons "<the lesson>" --skill meeting-invite`. Keep names, links and meeting topics out of it.
