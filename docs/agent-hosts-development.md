@@ -78,7 +78,7 @@ catalogue entries. Published repository skills use `careerbrew-*` names and
 
 Run `cargo run -p careerbrew-xtask --bin deployment-doctor -- command STATE MANIFEST SOURCE` with the state YAML, deployment manifest JSON and one source command. It checks copies and native prompt and skill wrappers without changing the files. For a full deployment check, use `check STATE MANIFEST REPO` after `--`. Rust selects the registered checkout by its shared Git directory, checks branch drift against the local origin/main ref and compares declared skill resources.
 
-Use `runtime STATE` after `--` to check configured CLI status. Each status probe has a two-second deadline. It reports only the status category and the fix. It skips authentication checks for optional or opted-out clients.
+Use `runtime STATE` after `--` to check configured CLI status. A known sign-in prompt is a warning because a desktop host can use its own login. A missing required CLI or an unknown response still fails. Each status probe has a two-second deadline. It reports only the status category and the fix. It skips authentication checks for optional or opted-out clients.
 
 - **Hypothesis**: A Rust doctor can identify command drift and classify local CLI status without leaking account output or modifying deployed files. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test deployment_doctor` on synthetic homes, manifests and agent commands covering edited, missing and stale copies, prompt transforms, explicit invocation, opt-out, login failures and unknown responses.

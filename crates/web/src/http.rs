@@ -93,7 +93,7 @@ pub struct Refusal {
 }
 
 /// `html.escape(text, quote=False)`.
-fn html_escape(text: &str) -> String {
+pub(crate) fn html_escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
