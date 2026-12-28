@@ -4,7 +4,7 @@ import { CHANGED_EVENT } from "./live";
 import { keepDates } from "./text";
 import { PmCopyBar, PmUpdate } from "./daylog";
 import { useDayLog } from "./useDayLog";
-import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
+import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
 // The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
 const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, planned: [], blockers: [], questions: [], advice: [] }, markdown: "", pm: { subject: "Daily update", body: "", to: "" }, inbox: [], history: [] };
