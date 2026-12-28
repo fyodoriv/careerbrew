@@ -146,6 +146,7 @@ Anchor: https://web.dev/articles/cls and the interview drill skill's recall step
 
 Intentional differences from Python in the native CLI and web app
 
+- `standup_prep_minutes` (#39) is a native-only setting, off by default. When it is set, the day watcher builds the standup page before the standup, and `day watch status` adds a `standup page:` line. The replay of recorded answers removes the setting from today's settings lists.
 - With zero samples, `jobs metric drill-score` and `card-retention` print `no data yet` and return JSON null for value. A measured zero stays numeric. The weekly report also says `no data yet` for each missing score. Weekly JSON keeps its numeric values and sample counts. Pivot checks require observations.
 - `cards next --answer ID` reveals one answer and its explanation, when available, without grading. The native help page lists the flag. Spell out `--answer` to reveal it. The ordinary queue still hides answers, and ambiguous prefixes keep the recorded Python diagnostics.
 - `goals set` rejects dates earlier than today in the configured time zone. The upcoming goal and queue stay unchanged.

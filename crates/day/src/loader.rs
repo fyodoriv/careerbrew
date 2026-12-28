@@ -212,6 +212,7 @@ const UNREAD: &[&str] = &[
     "standup_window",
     "standup_minutes",
     "standup_proof_minutes",
+    "standup_prep_minutes",
     "agent_quiet_minutes",
     "work_session_cap",
     "operator_sends_drafts",
