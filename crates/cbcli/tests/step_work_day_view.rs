@@ -623,3 +623,73 @@ fn a_goal_that_cannot_be_checked_runs_no_verify() {
     assert_ne!(home.run(NINE, &done).0, 0);
     assert!(!marker.exists());
 }
+
+#[test]
+fn the_view_leaves_out_a_step_of_another_team() {
+    let steps = "work_steps:\n  - step: /synth-a\n    teams: [team-a]\n  \
+                 - step: /synth-b\n    teams: [team-b]\n";
+    for (team, shown, left_out) in [
+        ("selected_team: team-a\n", &["/synth-a"][..], "/synth-b"),
+        ("", &[][..], "/synth-a"),
+    ] {
+        let home = Home::new(&[(
+            "settings.yaml",
+            &format!("timezone: Etc/UTC\n{team}{steps}"),
+        )]);
+        let report = view(&home, NINE);
+        let names = column(&report["steps"], "step");
+        for name in shown {
+            assert!(names.contains(name), "{names:?}");
+        }
+        assert!(!names.contains(&left_out), "{names:?}");
+    }
+}
+
+#[test]
+fn a_team_switch_hides_the_saved_rows_and_asks_of_the_other_team() {
+    let steps = "work_steps:\n  - step: /synth-a\n    teams: [team-a]\n  \
+                 - step: /synth-b\n    teams: [team-b]\n";
+    let settings = |team: &str| format!("timezone: Etc/UTC\nselected_team: {team}\n{steps}");
+    let home = Home::new(&[("settings.yaml", &settings("team-b"))]);
+    home.ok(
+        NINE,
+        &[
+            "day",
+            "update",
+            "/synth-b",
+            "--status",
+            "blocked",
+            "--needs-you",
+            "approve the draft",
+        ],
+    );
+    assert_eq!(
+        column(&view(&home, NINE)["needs_you"], "step"),
+        ["/synth-b"]
+    );
+    home.write("settings.yaml", &settings("team-a"));
+    let report = view(&home, TEN);
+    let names = column(&report["steps"], "step");
+    assert!(names.contains(&"/synth-a"), "{names:?}");
+    assert!(!names.contains(&"/synth-b"), "{names:?}");
+    assert_eq!(report["needs_you"], json!([]));
+}
+
+#[test]
+fn a_row_written_after_the_file_stamp_counts_as_the_last_update() {
+    let home = home();
+    // An older program moves a row and keeps the stamp of the file.
+    let later = "2026-10-28T11:00:00+00:00";
+    home.write(
+        FILE,
+        &json!({"day": "2026-10-28", "version": 1, "updated_at": NINE, "rows": [
+            {"step": "/standup", "status": "done", "at": NINE},
+            {"step": "/deploy", "status": "done", "at": later},
+        ]})
+        .to_string(),
+    );
+    let report = view(&home, "2026-10-28T11:01:00+00:00");
+    assert_eq!(report["updated_at"], json!(later));
+    // Stale comes 30 minutes after the newer row, not after the file stamp.
+    assert_eq!(report["refresh_in_seconds"], json!(29 * 60 + 1));
+}

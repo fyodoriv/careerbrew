@@ -472,6 +472,10 @@ pub fn write_with_drafts(
     let folder = root.join("out").join("reports");
     // Each file is replaced whole, so a stopped run leaves no cut record.
     std::fs::create_dir_all(&folder).ok()?;
+    // The name is chosen and the files are written under one lock, so two
+    // writers in one second take two names (#3139). The collect page holds
+    // the same lock.
+    let _lock = careerbrew_vault::lock::acquire_parent(&folder.join("latest.json")).ok()?;
     let old = kept(&folder)?;
     let mut seq = 1 + old.iter().map(|row| row.seq).max().unwrap_or(0);
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();

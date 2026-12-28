@@ -37,11 +37,11 @@ fn older_than_limit(at: &str, now: DateTime<FixedOffset>) -> bool {
         .is_some_and(|at| (now - at).num_minutes() >= STALE_AFTER_MINUTES)
 }
 
-/// The step names of today's plan in plan order, as `day update` builds them.
-/// None when the settings or a plugin give no plan: the saved rows then stand
-/// alone.
-fn planned(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
-    use careerbrew_workday::{read_json, read_yaml, stages, steps};
+/// The step names of today's plan in plan order, as `day update` builds them,
+/// and the names it leaves out for the selected team. None when the settings or
+/// a plugin give no plan: the saved rows then stand alone.
+fn planned(root: &Path, day: NaiveDate) -> Option<(Vec<String>, Vec<String>)> {
+    use careerbrew_workday::{gate, read_json, read_yaml, stages, steps};
     let settings = read_yaml(root, "settings.yaml", value!({})).ok()?;
     let sets: Vec<(String, Value)> = careerbrew_setup::plugins::installed()
         .ok()?
@@ -63,6 +63,13 @@ fn planned(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
         .cloned()
         .unwrap_or_else(|| value!(30));
     let found = steps::declared(root, &configured, &sets, timeout).ok()?;
+    // As `day update` does: a step of another team is not part of the day.
+    let team = settings.get("selected_team").and_then(Value::as_str);
+    let name = |step: &Value| text(step, "step");
+    let mut left_out: Vec<String> = found.iter().map(name).collect();
+    let found = gate::for_team(found, team.unwrap_or_default());
+    let kept: Vec<String> = found.iter().map(name).collect();
+    left_out.retain(|step| !kept.contains(step));
     // A failed sign-in probe moves the browser steps last.
     let data = read_json(root, &format!("day/work-{day}.json"), value!({})).ok()?;
     let mut late = BTreeSet::new();
@@ -78,7 +85,10 @@ fn planned(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
         }
     }
     let (plan, _) = stages::build(&found, &late).ok()?;
-    Some(plan.iter().map(|step| text(step, "step")).collect())
+    Some((
+        plan.iter().map(|step| text(step, "step")).collect(),
+        left_out,
+    ))
 }
 
 /// Seconds until the view changes with no write: a running step or the page
@@ -198,12 +208,27 @@ pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
     let root = ctx.root.as_path();
     let day = now.date_naive();
     let (version, updated_at) = status::header(root, day).map_err(|error| error.message)?;
-    let rows = status::stored(root, day).map_err(|error| error.message)?;
+    let mut rows = status::stored(root, day).map_err(|error| error.message)?;
+    // An older program moves a row and keeps the stamp of the file.
+    let updated_at = rows
+        .values()
+        .map(|row| text(row, "at"))
+        .fold(updated_at, |last, at| {
+            let aware = careerbrew_vault::clock::aware_at;
+            if aware(&at) > aware(&last) {
+                at
+            } else {
+                last
+            }
+        });
     let records = questions::listed(root, day, true).map_err(|error| error.message)?;
-    let (closed, open): (Vec<Value>, Vec<Value>) = records
+    let (closed, mut open): (Vec<Value>, Vec<Value>) = records
         .into_iter()
         .partition(|q| !text(q, "closed").is_empty());
-    let plan = planned(root, day).unwrap_or_default();
+    let (plan, left_out) = planned(root, day).unwrap_or_default();
+    // A row or an ask saved before a team switch is not part of this day.
+    rows.retain(|name, _| !left_out.contains(name));
+    open.retain(|q| !left_out.contains(&text(q, "step")));
     let shown: Vec<(String, Value)> = plan
         .iter()
         .map(|name| {

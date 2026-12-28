@@ -59,6 +59,25 @@ fn on_call(root: &Path, on_launch: &dyn Fn(), pagerduty: &dyn Fn() -> Option<boo
     }
 }
 
+/// Why `teams:` keeps a step from running for `team`.
+fn team_reason(teams: Option<&Value>, team: &str) -> Option<&'static str> {
+    let teams = teams?.as_array()?;
+    if team.is_empty() {
+        Some(NO_TEAM)
+    } else if teams.iter().any(|t| t.as_str() == Some(team)) {
+        None
+    } else {
+        Some(OTHER_TEAM)
+    }
+}
+
+/// `found` without the steps of other teams, for a reader that starts no
+/// command: an `oncall:` step stays.
+pub fn for_team(mut found: Vec<Value>, team: &str) -> Vec<Value> {
+    found.retain(|step| team_reason(step.get("teams"), team).is_none());
+    found
+}
+
 /// The steps that may run for `team`, and the skipped ones. The check runs
 /// at most once, and only when a step asks for on-call. `on_launch` is
 /// called before the owner's command starts. `pagerduty` is the built-in
@@ -79,14 +98,7 @@ pub fn apply(
         };
         let teams = map.remove("teams");
         let needs_oncall = map.remove("oncall") == Some(Value::Bool(true));
-        let mut why = None;
-        if let Some(teams) = teams.as_ref().and_then(Value::as_array) {
-            if team.is_empty() {
-                why = Some(NO_TEAM);
-            } else if !teams.iter().any(|t| t.as_str() == Some(team)) {
-                why = Some(OTHER_TEAM);
-            }
-        }
+        let mut why = team_reason(teams.as_ref(), team);
         if why.is_none() && needs_oncall {
             why = match *state.get_or_insert_with(|| on_call(root, on_launch, pagerduty)) {
                 OnCall::Yes => None,
