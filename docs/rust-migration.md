@@ -745,6 +745,10 @@ Release builds skip the check.
 
 ## Python dependency census (#1236, #1237)
 
+Each worker copies its synthetic snapshot to a sibling folder before it stops leftover writers and replaces the live home (#2767).
+This keeps a late writer from creating the work folder in the middle of the copy.
+The writer test checks that the restored home contains the saved version and no late file.
+
 **Hypothesis.** A checked table of actual refusals will catch a new Python
 dependency even when the command still has a native route.
 **Measurement.** Run `cargo xtask python-need` on main each Monday. Count

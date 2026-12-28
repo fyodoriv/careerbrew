@@ -681,16 +681,19 @@ fn a_file_that_no_command_reads_sends_no_command_to_python() {
 #[test]
 fn a_leftover_writer_is_stopped() {
     use std::os::unix::process::{CommandExt, ExitStatusExt};
-    let dir = tempfile::tempdir().unwrap();
-    let data = dir.path().join("records");
-    fs::create_dir(&data).unwrap();
+    let home = home::snapshot(false);
+    let work = home.data.join("work");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(work.join("saved"), "before").unwrap();
+    common::keep(&home);
+    fs::write(work.join("saved"), "after").unwrap();
     let mut writer = Command::new("/bin/sh")
         .args(["-c", r#"while :; do : > "$CAREERBREW_HOME/late"; done"#])
-        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_HOME", &home.data)
         .process_group(0)
         .spawn()
         .unwrap();
-    let late = data.join("late");
+    let late = home.data.join("late");
     for _ in 0..500 {
         if late.exists() {
             break;
@@ -698,9 +701,10 @@ fn a_leftover_writer_is_stopped() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(late.exists(), "the writer did not start");
-    writers::stop_writers(&data);
+    writers::restore(&home);
     assert_eq!(writer.wait().unwrap().signal(), Some(libc::SIGKILL));
-    fs::remove_dir_all(&data).unwrap();
+    assert!(!late.exists());
+    assert_eq!(fs::read_to_string(work.join("saved")).unwrap(), "before");
 }
 
 const HOMES: [&str; 5] = ["init", "plugin", "tty", "used", "seeded"];
