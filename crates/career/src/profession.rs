@@ -830,7 +830,7 @@ fn gaps(
         for (tool, n) in asked {
             let mut known = false;
             for name in tool_names(tool) {
-                known |= skills.contains(&folded(&name)?);
+                known |= rules::names_skill(&skills, &folded(&name)?);
             }
             if !known && missing < 5 {
                 missing += 1;
@@ -1144,7 +1144,12 @@ fn compute(report: &Report) -> Option<Computed> {
         if !(openings.found > 0 || !again.is_empty() || !ask.is_empty()) {
             said = format!("{}: no opening found here in the sources read, so there is no estimate. It does not mean that there are no jobs.", m.name);
         } else if !stopped.is_empty() {
-            said = format!("{}: not shown. 6 or more sample rows were wrong for {}. Change the job titles of this meaning and check again.", m.name, stopped.join(", "));
+            said = format!(
+                "{}: not shown. 6 or more sample rows were wrong for {}. {}",
+                m.name,
+                stopped.join(", "),
+                rules::after_wrong_rows(&stopped)
+            );
         } else if !waiting.is_empty() {
             said = format!(
                 "{}: not checked. Label the samples first: {}.",
