@@ -231,6 +231,8 @@ pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
             continue;
         };
         put_rows(&mut data, rows);
+        // Both files are checked before the first write.
+        crate::check_entries(root, overrides_path())?;
         write_stored_deck(root, &relative, data)?;
         let mut overrides = read_json(root, overrides_path(), json!({}))?
             .as_object()
