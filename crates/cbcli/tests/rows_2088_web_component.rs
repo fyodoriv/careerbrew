@@ -1129,6 +1129,63 @@ fn teach_keeps_stored_records_and_step_key_order() {
 }
 
 #[test]
+fn a_new_approval_or_repeat_does_not_discard_an_open_lesson() {
+    let _held = env();
+    for (kind, path, record) in [
+        ("approve", "approvals.json", APPROVAL.replace("08:00:00", "09:55:00")),
+        ("mistake", "tutor/mistakes.jsonl", json!({
+            "at":"2026-11-20T09:55:00Z", "repeat":true, "kind":"concept",
+            "pattern":"sets", "tip":"Check the empty list."
+        }).to_string()),
+    ] {
+        let home = study_home("lesson");
+        let (_, opened) = view(&home, "/api/teach");
+        let mut step = opened["step"].clone();
+        check_lesson(&step);
+        // The timer uses wall time. The pinned clock says 10:00 at submission.
+        step["started"] = json!((chrono::Utc::now() - chrono::Duration::minutes(10))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+        home.write(path, &record);
+        assert_eq!(view(&home, "/api/teach").1["step"]["kind"], kind);
+        let body = json!({"step":step, "result":{"confirmed":true,"explanation":"Use a set."}}).to_string();
+        let submit = || post(&home, "/api/teach/complete", &body).expect("native");
+        let (status, answer) = submit();
+        assert_eq!(status, 200, "{kind}: {answer}");
+        assert_eq!(answer["next"]["kind"], kind);
+        assert_eq!(submit().0, 400);
+        let explanations = records(&home, "teach/explanations.jsonl");
+        assert_eq!(explanations.len(), 1);
+        assert_eq!(explanations[0]["text"], "Use a set.");
+        assert_eq!(records(&home, "teach/steps.jsonl").len(), 1);
+    }
+}
+
+#[test]
+fn a_view_cannot_pair_an_old_exercise_with_a_new_occurrence() {
+    let _held = env();
+    let home = study_home("exercise");
+    let lock = careerbrew_vault::lock::acquire_exact(&home.data.join(".teach-complete.lock")).unwrap();
+    let (status, body) = home.get(NOW, "/api/teach").unwrap();
+    assert_eq!(status, 409, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("try again"));
+    drop(lock);
+    assert_eq!(teach(&home), Some(200));
+}
+
+#[test]
+fn an_empty_exercise_override_declines_the_post_without_saving() {
+    let _held = env();
+    let home = study_home("lesson");
+    let step = view(&home, "/api/teach").1["step"].clone();
+    let body = json!({"step": step, "result":{"confirmed":true}}).to_string();
+    std::env::set_var("CAREERBREW_EXERCISES", "");
+    let response = post(&home, "/api/teach/complete", &body);
+    std::env::remove_var("CAREERBREW_EXERCISES");
+    assert!(response.is_none(), "{response:?}");
+    assert!(!home.data.join("teach/steps.jsonl").exists());
+}
+
+#[test]
 fn teach_completion_records_one_outcome_and_returns_the_next_step() {
     let _held = env();
     let validate = json!({"kind":"validate","card":{"id":"c1","mode":"new"}});
