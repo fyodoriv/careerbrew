@@ -17019,3 +17019,10 @@ These answers differ on purpose:
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+
+## Career coach page check (#199)
+
+This is an intentional difference from the recorded Python answers, which have no such check.
+Three settings are new: `coach_page_id`, `coach_source_file` and `coach_published_at`.
+`config show` and the `known:` list name one only after it is set, so the recorded answers stay as they are.
+With the page id and source file set, `work session handoff` and `work session end` of a `career-coach` session exit 1 while the page is older than the last change.

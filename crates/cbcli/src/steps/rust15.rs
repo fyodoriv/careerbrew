@@ -462,7 +462,15 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let line = format!(
         "handoff written for session {id} (Project sessions in careerbrew day handoff show); end it: careerbrew work session end {id}\n"
     );
-    Some(written(ctx, "work.session", started, line))
+    let mut outcome = written(ctx, "work.session", started, line);
+    if project == super::coach_page::SESSION {
+        if let Some(reason) = super::coach_page::stale(&ctx.root) {
+            outcome.stderr =
+                format!("careerbrew: handoff saved, but the session is not done: {reason}\n");
+            outcome.code = 1;
+        }
+    }
+    Some(outcome)
 }
 
 // ---------- work session open ----------

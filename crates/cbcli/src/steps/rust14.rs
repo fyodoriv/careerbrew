@@ -2513,6 +2513,11 @@ fn session_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::rust16::pin_local_clock(root)?;
     super::rust15::ask_sessions(root)?;
     int_setting(&read_yaml(root, "settings.yaml")?, "agent_keep_days", 7)?;
+    if let Some(reason) = super::coach_page::blocks_end(root, id, every) {
+        let mut refused = super::rust16::out(String::new(), 1);
+        refused.stderr = format!("careerbrew: nothing ended, the session is not done: {reason}\n");
+        return Some(refused);
+    }
     let result = careerbrew_workday::work_session::end_cli(root, id, every, args.flag("json"));
     let code = result["exit"].as_i64()? as i32;
     let stdout = if code <= 1 && args.flag("json") {

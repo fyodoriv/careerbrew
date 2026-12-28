@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../coach_page.rs"]
+mod coach_page;
 #[path = "../draft_judge_gate.rs"]
 mod draft_judge_gate;
 #[path = "../strategy_contracts.rs"]
