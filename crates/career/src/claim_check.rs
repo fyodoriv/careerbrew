@@ -328,10 +328,12 @@ fn period_holds(spans: &[Span], prose: &str) -> bool {
         r"\b(?:in|during)\s+(?:{})\b(?:\s+\d{{4}})?",
         MONTHS.join("|")
     ));
-    iso.find_iter(prose)
+    let holds = iso
+        .find_iter(prose)
         .chain(named.find_iter(prose))
         .flat_map(|found| named_dates(found.as_str()))
-        .all(|date| on(spans, date))
+        .all(|date| on(spans, date));
+    holds
 }
 
 /// The day of each linked Slack message: a permalink ends in `p` and the
