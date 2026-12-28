@@ -110,3 +110,83 @@ fn a_day_end_that_cannot_start_leaves_the_stopped_claim_as_it_is() {
     assert!(day["end"]["handoff"].is_object(), "{day}");
     assert!(day["end"]["pid"].is_null(), "{day}");
 }
+
+const WORK: &str = "day/work-2026-12-01.json";
+
+// Intentional differences from Python (#3138). Never drop a synced or damaged record.
+#[test]
+fn update_keeps_a_day_synced_while_waiting_for_history() {
+    let home = Home::new(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\nwork_steps: [/deploy, /standup]\n",
+    )]);
+    let incoming = r#"{"day":"2026-12-01","rows":[{"step":"/standup","status":"done"}],"handled":{"checkout:sample":"/standup"}}"#;
+    let history = home.data.join("day/work-history.json");
+    std::fs::create_dir_all(history.parent().unwrap()).unwrap();
+    let child = with_lock(&history, || {
+        let mut cmd = home.command(NOW, &[], &["day", "update", "/deploy", "--status", "done"]);
+        let child = cmd
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(WAIT);
+        home.write(WORK, incoming);
+        child
+    })
+    .unwrap();
+    let result = child.wait_with_output().unwrap();
+    let saved = home.read(WORK);
+    if result.status.success() {
+        let day: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        assert_eq!(day["handled"]["checkout:sample"], "/standup");
+        for step in ["/standup", "/deploy"] {
+            assert!(
+                day["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["step"] == step && row["status"] == "done"),
+                "{day}"
+            );
+        }
+    } else {
+        assert_eq!(saved, incoming);
+        assert!(format!("{result:?}").contains("changed"), "{result:?}");
+    }
+}
+
+#[test]
+fn close_keeps_the_question_without_an_id() {
+    let day = r#"{"questions":[{"id":"q-aaaa1111","step":"/deploy","text":"Approve?"},{"step":"/review","text":"Who reviews this?"}]}"#;
+    let home = Home::new(&[SETTINGS, (WORK, day)]);
+    home.ok(NOW, &["day", "question", "close", "q-aaaa1111"]);
+    let saved: serde_json::Value = serde_json::from_str(&home.read(WORK)).unwrap();
+    assert!(saved["questions"][0]["closed"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty()));
+    assert_eq!(
+        saved["questions"][1],
+        serde_json::json!({"step":"/review","text":"Who reviews this?"})
+    );
+}
+
+#[test]
+fn wrap_hold_refuses_a_text_version_without_removing_the_wrap() {
+    let day = r#"{"day":"2026-12-01","version":"2","rows":[],"wrapup":{"at":"2026-12-01T16:00:00+00:00"}}"#;
+    let home = Home::new(&[SETTINGS, (WORK, day)]);
+    let (code, out, err) = home.run(NOW, &["day", "wrap", "--hold"]);
+    assert_eq!(home.read(WORK), day);
+    assert_ne!(code, 0);
+    assert!(format!("{out}{err}").contains("version"), "{out}{err}");
+}
+
+#[test]
+fn end_recovers_a_synced_claim_even_when_its_pid_is_in_use_here() {
+    let claim = serde_json::json!({"day":"2026-12-01","end":{"by":"owner","at":"2026-12-01T16:00:00+00:00","pid":std::process::id()}});
+    let home = Home::new(&[SETTINGS, (WORK, &claim.to_string())]);
+    let said = home.ok(NOW, &["day", "end"]);
+    let saved: serde_json::Value = serde_json::from_str(&home.read(WORK)).unwrap();
+    assert!(saved["end"]["handoff"].is_object(), "{said}");
+    assert!(saved["end"]["pid"].is_null());
+}
