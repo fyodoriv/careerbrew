@@ -560,10 +560,14 @@ A changed argument must fail the planted stale-record test. See the
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `native`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
+Linux `checks`, `native`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
 `SETUP_SKIP_RELEASE=1`. Setup still fetches the locked Rust dependencies, and
 each part builds its test binaries. Normal setup and all other gate parts
-build the release CLI.
+build the release CLI; the e2e parts run every story with it.
+
+In `checks` only two steps run the program: `leaks` and `public-cards`.
+They go through `scripts/native.sh`, which builds a debug program on the first of them (#3056).
+The release build took 240 of the 291 setup seconds there (run 52312655799).
 
 The workspace libraries run the policy controls directly in Rust. Day log,
 PM report and claim-audit tests compare Rust output with checked-in answers.

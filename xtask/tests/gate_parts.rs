@@ -676,7 +676,7 @@ fn cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch() {
 }
 
 #[test]
-fn only_workspace_test_parts_skip_the_release_build() {
+fn only_parts_that_run_no_stories_skip_the_release_build() {
     let skipping = |os: &str| -> BTreeSet<String> {
         parts(os)
             .iter()
@@ -687,6 +687,7 @@ fn only_workspace_test_parts_skip_the_release_build() {
     assert_eq!(
         skipping("linux"),
         set(&[
+            "checks",
             "native",
             "native-cli-1",
             "native-cli-2",
@@ -702,8 +703,11 @@ fn only_workspace_test_parts_skip_the_release_build() {
     );
     assert_eq!(skipping("macos"), set(&["native-2"]));
     let flag = "${{ matrix.part.skip_release == true }}";
+    for name in ["linux", "linux-rust"] {
+        let job = &workflow(CI)["jobs"][name];
+        assert_eq!(text(&job["with"]["skip_release"]), flag);
+    }
     let job = &workflow(CI)["jobs"]["linux-rust"];
-    assert_eq!(text(&job["with"]["skip_release"]), flag);
     let nightly = &workflow(NIGHTLY)["jobs"]["macos"];
     assert_eq!(text(&nightly["with"]["skip_release"]), flag);
     let flow = called(text(&job["uses"]));
