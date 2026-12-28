@@ -694,16 +694,18 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     if !passes {
         return None;
     }
-    // The owner's end claims the day before it loads the calendar, as Python
-    // does: a run that loses asks no calendar and refreshes no sign-in.
-    // Lock the home directory through finish. The plan takes the day directory
-    // lock separately. A crash releases both. The next owner rechecks in put.
-    let _owner_lock;
-    if let EndBy::Owner(taken, _) = by {
-        _owner_lock = match careerbrew_vault::lock::acquire_parent(&root.join("day")) {
-            Ok(lock) => lock,
-            Err(_) => return failed(),
+    // Owner and clock share this local lock through finish. A crash releases it.
+    // The read-only clock check must not create a lock or wait on its caller.
+    let _end_lock = if matches!(by, EndBy::Check(_)) {
+        None
+    } else {
+        let Some(lock) = lock_beside(root, "logs", "day-end") else {
+            return failed();
         };
+        Some(lock)
+    };
+    // A losing owner asks no calendar and refreshes no sign-in.
+    if let EndBy::Owner(taken, _) = by {
         let claim = json!({"at": at, "by": "owner", "pid": std::process::id()});
         match put(root, &iso, "end", claim, true) {
             Some(true) => {}

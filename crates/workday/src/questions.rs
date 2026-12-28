@@ -445,7 +445,8 @@ pub fn records(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
         .collect())
 }
 
-fn change<T>(
+/// Edit the complete question array under the day lock, including records the list skips.
+pub fn change<T>(
     root: &Path,
     day: NaiveDate,
     f: impl FnOnce(&mut Vec<Value>) -> Result<T>,

@@ -17460,9 +17460,9 @@ Python answers that the day already ended.
 ## Synced and damaged days (#3138, intentional differences from Python)
 
 - A row update reads rows and handled items together. If either changes while the update waits for history, the command stops. Read the day again and retry.
-- A question without an ID stays in the file when you close another question. It still stays out of the list.
+- A question without an ID stays in the file when you close another question. It still stays out of the list. A live stamp also keeps questions that arrive while it waits for the day lock.
 - A missing version still means an old day. A malformed version stops the write so you can restore the file before retrying.
-- A process ID without a handoff marks an unfinished end. Another Mac can reuse that ID. The owner command locks the local home directory until it finishes and checks the claim again under the day file lock. This coordinates local writers only.
+- A process ID without a handoff marks an unfinished end. Another Mac can reuse that ID. The clock and owner take the same local lock before claiming the end and hold it through the handoff and final write. They check the claim under the day file lock. The empty `logs/.day-end.lock` stays for the next run. Other saves can still lock the home directory. This coordinates local writers only.
 
 ## A notes file that is not UTF-8 is left: an intentional difference from Python (#3061)
 
