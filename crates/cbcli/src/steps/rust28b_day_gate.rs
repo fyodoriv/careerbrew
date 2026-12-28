@@ -192,7 +192,10 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     let root = ctx.root.as_path();
-    let today = careerbrew_workday::today();
+    // The local day, as the day log names it. A pin without a zone counts.
+    let today = crate::steps::rust16::local_now(root)
+        .and_then(|(_, date, _)| date.parse().ok())
+        .unwrap_or_else(careerbrew_workday::today);
     let mut problems = Vec::new();
     let settings =
         careerbrew_workday::read_yaml(root, "settings.yaml", json!({})).unwrap_or_else(|_| {
