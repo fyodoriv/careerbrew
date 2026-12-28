@@ -133,6 +133,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "notify_quiet_hours"
         | "work_signin_probe"
         | "work_gate_root"
+        | "work_gate_status"
         | "work_gate_sync" => {
             matches!(value, Canon::Str(_))
         }

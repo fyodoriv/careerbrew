@@ -1442,6 +1442,7 @@ fn outside(key: &str, parser: &P, stored: Option<&Value>) -> String {
 const NATIVE: &[(&str, P, &str)] = &[
     ("work_gate_root", P::Text, "`day start --gate` fast-forwards the clean git checkouts in this folder and reports the others (empty: none)"),
     ("work_gate_sync", P::Text, "the command `day start --gate` runs after the checkouts (empty: none)"),
+    ("work_gate_status", P::Text, "the status command `day start --gate` runs; a failure goes to the fixes file (empty: none)"),
     ("work_gate_seconds", P::Int(1, 3600), "seconds each part of `day start --gate` may take (unset: 120)"),
     ("sessions_merge_own_approved", P::Bool, "a project session merges its own pull request when it is approved, green, without open review threads and without conflicts (default: false)"),
 ];

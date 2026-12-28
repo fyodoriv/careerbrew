@@ -1528,6 +1528,10 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("attention", attention),
         ("dashboard", dashboard),
     ]);
+    let (_, fixes) = super::gate_part::fixes_file(root);
+    if fixes.is_file() {
+        fields.push(("fixes", st(shown(&fixes.to_string_lossy()))));
+    }
     let plan_o = obj(fields);
     let mut got = if hidden {
         redact(&plan_o, &labels)
