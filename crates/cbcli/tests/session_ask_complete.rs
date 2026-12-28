@@ -26,11 +26,11 @@ fn waiting_drafts_follow_verified_saves_and_owner_replies() {
     let later = "2026-10-28T10:00:00+00:00";
     let (code, out) = home.tty(later, &[], &list);
     assert_eq!(code, 0, "{out}");
-    assert_eq!(out.matches("Release schedule").count(), 1, "{out}");
+    assert_eq!(out.matches("Saved reply").count(), 1, "{out}");
     for word in ["Drafts waiting for you", link, "1h", "not checked"] {
         assert!(out.contains(word), "{out}");
     }
-    assert!(!out.contains("Do not preview"));
+    assert!(!out.contains("Release schedule") && !out.contains("Do not preview"));
     let (status, work) = home.get(later, "/api/work").unwrap();
     assert_eq!(status, 200, "{work}");
     let (_, json) = home.tty(later, &[], &["work", "session", "list", "--json"]);
@@ -39,9 +39,9 @@ fn waiting_drafts_follow_verified_saves_and_owner_replies() {
     assert_eq!(work["waiting_drafts"][0]["url"], link);
     home.ok(later, &["day", "render"]);
     let html = home.read("out/reports/latest.html");
-    assert!(html.contains("Drafts waiting for you") && html.contains("Release schedule"));
+    assert!(html.contains("Drafts waiting for you") && html.contains("Saved reply"));
     assert!(html.contains(&format!("href=\"{link}\"")));
-    assert!(!html.contains("Do not preview"));
+    assert!(!html.contains("Release schedule") && !html.contains("Do not preview"));
     let feed = "work/feed/events.jsonl";
     let event = |actor: &str, thread: &str, at: &str| {
         serde_json::json!({"actor":actor,"thread":thread,"at":at}).to_string()
@@ -71,6 +71,37 @@ fn waiting_drafts_follow_verified_saves_and_owner_replies() {
     assert!(home.tty(later, &[], &list).1.contains("not checked"));
     std::fs::remove_file(path).unwrap();
     assert!(!home.tty(later, &[], &list).1.contains(link));
+}
+
+#[test]
+fn damaged_receipts_do_not_hide_other_targets() {
+    let home = Home::new(&[("reply.txt", "Unpublished opening line")]);
+    let file = home.data.join("reply.txt");
+    home.ok(
+        NOW,
+        &[
+            "draft",
+            "replace",
+            "chat:ok",
+            "--file",
+            file.to_str().unwrap(),
+        ],
+    );
+    for (i, broken) in ["{", "{}", "{\"target\":\"../bad\"}"].iter().enumerate() {
+        home.write(&format!("drafts/waiting/{i:024}.json"), broken);
+    }
+    let digest = careerbrew_sessions::digest("chat:bad");
+    home.write(
+        &format!("drafts/waiting/{}.json", &digest[..24]),
+        r#"{"target":"chat:bad","saved":"broken"}"#,
+    );
+    std::fs::write(home.data.join("drafts/waiting/unreadable.json"), [0xff]).unwrap();
+    let (code, out) = home.tty(NOW, &[], &["work", "session", "list"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("chat:ok"), "{out}");
+    let (status, work) = home.get(NOW, "/api/work").unwrap();
+    assert_eq!(status, 200);
+    assert_eq!(work["waiting_drafts"][0]["target"], "chat:ok");
 }
 
 // US-75. Exercise the actual work-day report at both widths on hosted Linux.

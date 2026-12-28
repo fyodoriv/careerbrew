@@ -2009,13 +2009,7 @@ pub(crate) mod work {
 
     /// `drafts.TARGET` and its `..` rule, for printable ASCII.
     fn target_ok(target: &str) -> bool {
-        let b = target.as_bytes();
-        !b.is_empty()
-            && b.len() <= 128
-            && b[0].is_ascii_alphanumeric()
-            && b.iter()
-                .all(|c| c.is_ascii_alphanumeric() || b"._:/#@-".contains(c))
-            && !target.contains("..")
+        careerbrew_sessions::drafts::check_target(target).is_ok()
     }
 
     enum Target {

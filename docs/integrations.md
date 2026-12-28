@@ -9,7 +9,8 @@ The [feature inventory](feature-inventory.md#connect) lists what connector setup
 Run `careerbrew config set operator_sends_drafts true` to stop questions such as “Send this draft?”.
 The default is off. Questions about edits and other decisions still go through.
 Use the HTTPS thread link as the target of `careerbrew draft replace <target> --file <file>`.
-The first line supplies the topic. For a short target, a matching feed event can supply the link and recipient.
+The feed supplies the sender and topic. Without a matching event, the list shows the target and “Saved reply”.
+Reply text stays out of the report. Slack links keep their original destination, even when a later reply has a different link.
 The main session reads `careerbrew work session list --json` and shows one footer. The work-day page refreshes with `careerbrew day render`.
 The list never sends. A missing or cleared local draft, or a later message from you in the same target, removes its row.
 Without confirmation the row says “not checked”. A remote deletion that the local store cannot see stays unverified.

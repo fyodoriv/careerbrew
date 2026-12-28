@@ -18,10 +18,37 @@ fn regex(pattern: &str) -> Regex {
 
 pub fn check_target(target: &str) -> Result<String> {
     let target = target.trim();
-    if !regex(r"^[A-Za-z0-9][A-Za-z0-9._:/#@-]{0,127}$").is_match(target) || target.contains("..") {
+    if target.len() > 128
+        || target.contains("..")
+        || (!regex(r"^[A-Za-z0-9][A-Za-z0-9._:/#@-]*$").is_match(target)
+            && slack_thread(target).is_none())
+    {
         return Err(error("DraftError", format!("draft target {:?}: use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -)", careerbrew_projects::chars(target, 40))));
     }
     Ok(target.to_owned())
+}
+
+/// Slack removes the decimal point from the timestamp in a permalink.
+/// A reply's thread_ts names its parent. Direct messages share a channel key.
+fn slack_thread(target: &str) -> Option<String> {
+    static LINK: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        regex(
+            r"^https://(?:[a-zA-Z0-9-]+\.)*slack\.com/archives/([A-Z0-9]+)/p([0-9]{10})([0-9]{6})(?:\?thread_ts=([0-9]{10}\.[0-9]{6})(?:&cid=([A-Z0-9]+))?)?$",
+        )
+    });
+    let parts = LINK.captures(target)?;
+    let channel = &parts[1];
+    if parts.get(5).is_some_and(|cid| cid.as_str() != channel) {
+        return None;
+    }
+    if channel.starts_with('D') {
+        return Some(format!("slack:{channel}"));
+    }
+    let root = parts.get(4).map_or_else(
+        || format!("{}.{}", &parts[2], &parts[3]),
+        |ts| ts.as_str().to_owned(),
+    );
+    Some(format!("slack:{channel}:{root}"))
 }
 
 pub fn uses_entry(target: &str) -> Result<String> {
@@ -231,6 +258,17 @@ pub fn send_only(question: &str) -> bool {
     regex(r"(?ix)^\s*(?:please\s+|(?:should|can|could|may|shall|would)\s+(?:i|we|you)\s+|(?:do\s+you\s+)?want\s+me\s+to\s+)?send\s+(?:(?:this|that|the|my|your)\s+)?(?:saved\s+)?draft(?:\s+now)?[?!.]*\s*$").is_match(question)
 }
 
+fn receipt_at(store: &Store<'_>, path: &Path) -> Option<(String, DateTime<FixedOffset>, String)> {
+    let raw = store.read_text(path, None, false).ok()??;
+    let receipt: Value = serde_json::from_str(&raw).ok()?;
+    let target = check_target(receipt["target"].as_str()?).ok()?;
+    if path.file_stem()?.to_str()? != target_digest(&target) {
+        return None;
+    }
+    let saved = careerbrew_vault::clock::aware_at(receipt["saved"].as_str()?)?;
+    Some((target, saved, raw))
+}
+
 /// Both owner surfaces use this projection. A positive match retires only
 /// the receipt. The saved text remains under the owner's control.
 pub fn waiting(
@@ -253,52 +291,53 @@ pub fn waiting(
         .map(careerbrew_setup::value::from_canon)
         .collect();
     let mut rows = Vec::new();
-    for file in files {
-        let file = file?;
+    for file in files.flatten() {
         let path = file.path();
-        if !file.file_type()?.is_file() || path.extension().is_none_or(|ext| ext != "json") {
+        if !file.file_type().is_ok_and(|kind| kind.is_file())
+            || path.extension().is_none_or(|ext| ext != "json")
+        {
             continue;
         }
-        let Some(raw) = store.read_text(&path, None, false)? else {
+        // Preserve damaged receipts for repair without hiding healthy siblings.
+        let Some((target, saved, raw)) = receipt_at(store, &path) else {
             continue;
         };
-        let receipt: Value = serde_json::from_str(&raw)
-            .map_err(|_| error("DraftError", "invalid waiting draft receipt"))?;
-        let target = check_target(&text(receipt.get("target")))?;
-        if path.file_stem().and_then(|s| s.to_str()) != Some(target_digest(&target).as_str()) {
-            continue;
-        }
-        let saved = receipt["saved"]
-            .as_str()
-            .and_then(careerbrew_vault::clock::aware_at)
-            .ok_or_else(|| error("DraftError", "invalid draft time"))?;
         let lock = locked(&target, Duration::ZERO, backend.root());
         let mut topic = String::from("Saved reply");
         let mut link = target.clone();
         let mut recipient = redact(&target);
         if lock.is_ok() {
             // A new save may have replaced this receipt before we got the lock.
-            if store.read_text(&path, None, false)?.as_ref() != Some(&raw) {
+            if store.read_text(&path, None, false).ok().flatten().as_ref() != Some(&raw) {
                 continue;
             }
             let draft = store.read_text(&backend.path(&target), None, false);
             let deleted = matches!(&draft,Ok(body) if normalize(body.as_deref()).is_empty());
             let mut sent = false;
+            let slack = slack_thread(&target);
+            let mut exact = false;
             for event in &feed {
-                if !["thread", "url", "id"]
-                    .iter()
-                    .any(|key| event[*key].as_str() == Some(target.as_str()))
-                {
+                let direct = event["url"] == target || event["id"] == target;
+                let related = event["source"] == "slack"
+                    && slack.as_ref().is_some_and(|key| event["thread"] == *key);
+                if !direct && !related && event["thread"] != target {
                     continue;
                 }
-                if let Some(actor) = event["actor"]
-                    .as_str()
-                    .filter(|s| !s.is_empty() && *s != "me")
-                {
-                    recipient = careerbrew_projects::chars(&crate::one_line(&redact(actor)), 60);
-                }
-                if let Some(url) = event["url"].as_str().filter(|s| s.starts_with("https://")) {
-                    link = url.to_owned();
+                if event["actor"] != "me" && (direct || !exact) {
+                    exact = direct;
+                    if let Some(name) = event["from"].as_str().filter(|s| !s.trim().is_empty()) {
+                        recipient = careerbrew_projects::chars(&crate::one_line(&redact(name)), 60);
+                    }
+                    if let Some(title) = event["title"].as_str().filter(|s| !s.trim().is_empty()) {
+                        topic = careerbrew_projects::chars(&crate::one_line(&redact(title)), 80);
+                    }
+                    if !target.starts_with("https://") {
+                        if let Some(url) =
+                            event["url"].as_str().filter(|s| s.starts_with("https://"))
+                        {
+                            link = url.to_owned();
+                        }
+                    }
                 }
                 if event["actor"] == "me"
                     && event["at"]
@@ -310,14 +349,8 @@ pub fn waiting(
                 }
             }
             if deleted || sent {
-                std::fs::remove_file(path)?;
+                let _ = std::fs::remove_file(path);
                 continue;
-            }
-            if let Ok(Some(body)) = draft {
-                topic = careerbrew_projects::chars(
-                    redact(&body).trim().lines().next().unwrap_or("Saved reply"),
-                    80,
-                );
             }
         }
         let minutes = (now - saved).num_minutes().max(0);
