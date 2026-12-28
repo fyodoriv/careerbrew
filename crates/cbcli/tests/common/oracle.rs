@@ -143,7 +143,7 @@ pub fn snapshot(
                     }
                     // Intentional difference (#1): the saved work day says its
                     // schema version and when it was written.
-                    Ok(text) if name.starts_with("day/work-2") => {
+                    Ok(text) if name.contains("day/work-2") => {
                         json!(mask(&name, normalize(&common::before_schema(text))))
                     }
                     Ok(text) => json!(mask(&name, normalize(text))),

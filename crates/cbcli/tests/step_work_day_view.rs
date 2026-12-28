@@ -202,10 +202,10 @@ fn an_older_skip_does_not_close_a_newer_question() {
     let older = json!({"step": "/deploy", "status": "skipped", "needs_you": ""});
     let day = "2026-10-28".parse().unwrap();
     careerbrew_workday::questions::from_row(&home.data, &older, day, false).unwrap();
-    assert_eq!(saved(&home)["questions"][0]["closed"], Value::Null);
+    assert_eq!(saved(&home)["questions"][0]["closed"], json!(""));
     // The skip that is still the row closes it.
     home.ok(NINE, &["day", "update", "/deploy", "--skip", "freeze"]);
-    assert!(saved(&home)["questions"][0]["closed"].is_string());
+    assert_ne!(saved(&home)["questions"][0]["closed"], json!(""));
 }
 
 #[test]

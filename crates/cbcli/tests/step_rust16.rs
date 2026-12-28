@@ -1438,7 +1438,11 @@ fn assert_due_wrap(
             "work/sessions.json",
         ]
         .map(record);
-        let day_record = mask_log_time(&saved[0], &home.data.join("day/log-2026-11-20.md"));
+        // Only native stamps the schema version and write time (#1).
+        let day_record = before_schema(&mask_log_time(
+            &saved[0],
+            &home.data.join("day/log-2026-11-20.md"),
+        ));
         let (repeat, events) = pass(false);
         assert_eq!(once, events);
         assert_eq!(
@@ -1798,7 +1802,8 @@ fn assert_clock_end(fixture: ClockEndHome) {
         let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
         let first = std::fs::read_to_string(&path).unwrap();
         let log = home.data.join("day/log-2026-11-20.md");
-        let day: serde_json::Value = serde_json::from_str(&mask_log_time(&first, &log)).unwrap();
+        let day: serde_json::Value =
+            serde_json::from_str(&before_schema(&mask_log_time(&first, &log))).unwrap();
         assert_eq!(day["end"]["by"], "clock");
         assert_eq!(day["end"]["pm"]["updated_at"], "log mtime");
         let loops: serde_json::Value = serde_json::from_str(&saved("day/loops.json")).unwrap();
@@ -1989,7 +1994,7 @@ fn day_loop_ends_a_due_day_with_default_settings_like_python() {
             let got = observe(&home, &["day", "loop", action], &side);
             let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
             let mut day: serde_json::Value =
-                serde_json::from_str(&saved("day/work-2026-11-20.json")).unwrap();
+                serde_json::from_str(&before_schema(&saved("day/work-2026-11-20.json"))).unwrap();
             assert_eq!(day["end"]["by"], "clock", "{action}: {got:?}");
             // The time the log file was written.
             day["end"]["pm"]["updated_at"] = "log mtime".into();
