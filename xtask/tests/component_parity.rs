@@ -1196,11 +1196,13 @@ fn an_error_is_found_the_way_python_finds_it() {
 }
 
 /// Issue #349: only the synthetic driver reads a plant; shipped crate code never does.
+/// `test_home.rs` names each switch to remove it from an unmarked run (#1577).
 #[test]
 fn only_the_synthetic_drivers_read_the_plants() {
     let mut paths = Vec::new();
     files(&root().join("crates"), &mut paths);
     paths.retain(|path| path.extension().is_some_and(|kind| kind == "rs"));
+    paths.retain(|path| !path.ends_with("crates/vault/src/test_home.rs"));
     for (plant, driver) in [
         (
             "CAREERBREW_RUST21_PLANT_UTC",

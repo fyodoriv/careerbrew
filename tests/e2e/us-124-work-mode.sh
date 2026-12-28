@@ -23,6 +23,7 @@ expect "$out" '"id": "indie"' "indie still runs after the study session"
 # 3. A corporate machine with no company plugin: setup first, then the work day; never indie or job-switch.
 corp="$SCRATCH/corporate"
 mkdir -p "$corp"
+: > "$SCRATCH/.corporate.careerbrew-test-owner"  # #1577: test-only switches need the mark
 CAREERBREW_HOME="$corp" cb init >/dev/null
 CAREERBREW_HOME="$corp" cb machine set corporate --label synthetic >/dev/null
 out="$(CAREERBREW_HOME="$corp" cb day run --json)"

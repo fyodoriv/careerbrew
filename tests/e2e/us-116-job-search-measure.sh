@@ -124,6 +124,7 @@ expect "$(cb report latest)" "target 120 from the saved plan" "the weekly page s
 # 7d. A saved plan longer than the 2x pivot never reports pivot before its own target (issue 763).
 plan_home="$SCRATCH/plan-pivot"
 mkdir -p "$plan_home"
+: > "$SCRATCH/.plan-pivot.careerbrew-test-owner"  # #1577: test-only switches need the mark
 CAREERBREW_HOME="$plan_home" cb init >/dev/null
 CAREERBREW_HOME="$plan_home" cb jobs search-start --date 2026-11-30 >/dev/null
 printf '{"version": 1, "companies": [], "weeks": [%s]}' "$rows" | CAREERBREW_HOME="$plan_home" data_write out/reports/job-switch-2026-11-30.json
@@ -175,6 +176,7 @@ expect "$(CAREERBREW_HOME="$corp" cb jobs week 2>&1 || true)" "corporate" "error
 
 # 10. Issue 715: career-ops's tracker is the one application tracker. Its rows reach the funnel with no `jobs log`.
 ops="$SCRATCH/ops"
+: > "$SCRATCH/.ops.careerbrew-test-owner"  # #1577: test-only switches need the mark
 mkdir -p "$ops"
 CAREERBREW_HOME="$ops" cb init >/dev/null
 CAREERBREW_HOME="$ops" cb jobs search-start --date 2026-11-30 >/dev/null
