@@ -1945,3 +1945,16 @@ pub fn before_session_contract(text: &str) -> String {
         )
         .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
 }
+
+/// [`before_session_contract`] for every text of a played flow (#40).
+#[allow(dead_code)]
+pub fn flow_before_session_contract(seen: &mut serde_json::Value) {
+    match seen {
+        serde_json::Value::String(text) => *text = before_session_contract(text),
+        serde_json::Value::Array(rows) => rows.iter_mut().for_each(flow_before_session_contract),
+        serde_json::Value::Object(rows) => {
+            rows.values_mut().for_each(flow_before_session_contract);
+        }
+        _ => {}
+    }
+}

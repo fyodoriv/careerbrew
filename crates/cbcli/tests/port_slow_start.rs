@@ -1,8 +1,9 @@
 //! Server start checks with no
 //! Python. A shell script stands for the server, so no web build is needed.
 mod port_home;
+#[path = "common/web_peer.rs"]
+mod web_peer;
 use port_home::Home;
-use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
@@ -56,21 +57,8 @@ fn a_server_that_answers_late_is_used() {
     let port = free_port();
     let home = home(port);
     let pid = home.base.join("pid");
-    let seen = pid.clone();
     // The server takes its port after 8 s, past the old 5 s wait.
-    std::thread::spawn(move || {
-        while !seen.is_file() {
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        std::thread::sleep(Duration::from_secs(8));
-        let held = TcpListener::bind(("127.0.0.1", port)).unwrap();
-        for stream in held.incoming() {
-            let mut stream = stream.unwrap();
-            let _ = stream.read(&mut [0u8; 4096]);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
-        }
-    });
-    let (code, out, _) = open(&home, "echo $$ > \"$HOME/pid\"\nexec /bin/sleep 40");
+    let (code, out, _) = open(&home, &web_peer::server_lines(&home.base, port, 8));
     assert_eq!(code, 0, "{out}");
     let opened = std::fs::read_to_string(home.base.join("opened")).unwrap();
     let want = format!("http://127.0.0.1:{port}/#");
