@@ -17826,3 +17826,22 @@ that `careerbrew-native` also calls.
 Its terms, findings, text, exit codes and `cli.run` row are the same.
 Intentional differences: it sends no daily telemetry (the next command sends
 the queue), and it records no handover count.
+
+## Saved checks from before the update (#3189)
+
+An intentional difference from Python, which ran every saved recheck command.
+Native runs a command only with a mark on this machine (#143).
+The update saves no marks, so each command check from before it waits for a yes.
+So does a check from another machine, and every check after the data folder moves.
+
+- `careerbrew day question recheck` at a terminal shows each waiting command and runs it only after the answer `yes`.
+- It covers open questions and the checks of the last handoff.
+- A command that the screen would hide in part (a private term) gets no `yes`; the line names the file to read.
+- An agent, a pipe and `--json` get no prompt, and those checks stay closed to running.
+- `day start` and `day end` print one line with the number of waiting checks and that command.
+
+- **Hypothesis**: a person can approve the older checks of this machine with one named command, and no check from another machine runs before that.
+- **Measurement**: `question_trust` on hosted CI.
+- **Success**: the older-program case and the other-machine case pass, and no command runs before the `yes`.
+- **Pivot**: if the repair needs more than about 150 changed lines, it gets its own issue.
+- **Anchor**: Beck 2002, test first.

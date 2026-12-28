@@ -3746,6 +3746,10 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         None if has_reviews => return None,
         None => &super::rust28b::day::rest::StartRechecks,
     };
+    if show && !json && person_at_terminal(ctx) && ask_yes_for_checks(root, day, terms).is_err() {
+        let failed = "could not read your answer at the terminal, so no check was approved";
+        return Some(workday_fail(failed, "US-104"));
+    }
     let failed = || workday_fail("could not recheck the saved questions", "US-104");
     let Ok(mut got) = questions::recheck_records(root, day, provider, open) else {
         return Some(failed());
@@ -3753,9 +3757,121 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
     // Off unless the owner sets it: `batched_ask_cap: <n>` in settings.yaml.
     let limit = settings.get("batched_ask_cap").and_then(Value::as_u64);
     questions::cap(&mut got, limit.unwrap_or(0) as usize);
-    Some(
-        render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed),
-    )
+    let mut outcome =
+        render_question_recheck(got, json, show, owner_keys.as_ref(), terms).unwrap_or_else(failed);
+    if let Some(line) = waiting_line(root, day).filter(|_| !json && outcome.code == 0) {
+        outcome.stdout.push_str(&say_text(&line, terms));
+    }
+    Some(outcome)
+}
+
+/// The saved command checks that wait for a yes on this machine, as an id, a
+/// command and the file that holds it: of the open questions, and of the
+/// handoffs a day start reads.
+fn unapproved_checks(root: &Path, day: chrono::NaiveDate) -> Vec<(String, String, String)> {
+    use careerbrew_day::handoff;
+    let mut items = Vec::new();
+    for item in careerbrew_workday::questions::open_records(root, day).unwrap_or_default() {
+        let saved = item["day"].as_str().unwrap_or("").to_owned();
+        items.push((item, format!("day/work-{saved}.json")));
+    }
+    let older = handoff::latest_before(root, day)
+        .ok()
+        .and_then(|(saved, items)| Some((saved?, items)));
+    let today = handoff::load(root, day).ok().map(|items| (day, items));
+    for (saved, handed) in older.into_iter().chain(today) {
+        let file = format!("day/handoff-{}.json", saved.format("%Y-%m-%d"));
+        // A handoff question is checked from its own record above.
+        for item in handed {
+            if item["section"] != "questions" {
+                items.push((item, file.clone()));
+            }
+        }
+    }
+    let mut found: Vec<(String, String, String)> = Vec::new();
+    for (item, file) in items {
+        let text = |key: &str| item[key].as_str().unwrap_or("");
+        let (id, recheck) = (text("id"), text("recheck"));
+        if found.iter().all(|(_, known, _)| known != recheck)
+            && careerbrew_workday::questions::waits_for_yes(
+                root,
+                recheck,
+                text("source"),
+                &super::rust28b::day::rest::StartRechecks,
+            )
+        {
+            found.push((id.to_owned(), recheck.to_owned(), file));
+        }
+    }
+    found
+}
+
+/// The one line that says how many checks wait, and names the command.
+pub(super) fn waiting_line(root: &Path, day: chrono::NaiveDate) -> Option<String> {
+    let count = unapproved_checks(root, day).len();
+    (count > 0).then(|| {
+        format!(
+            "  {count} saved check(s) wait for your yes on this machine: run careerbrew day question recheck at a terminal"
+        )
+    })
+}
+
+/// Show each waiting command to the person, and run none without a `yes`. A
+/// command that the screen would not show in full gets no yes.
+fn ask_yes_for_checks(
+    root: &Path,
+    day: chrono::NaiveDate,
+    terms: &[String],
+) -> std::io::Result<()> {
+    use std::io::Write;
+    let waiting = unapproved_checks(root, day);
+    if waiting.is_empty() {
+        return Ok(());
+    }
+    let mut text = say_text(
+        "These saved checks have no yes on this machine (saved before the update, or on another machine):",
+        terms,
+    );
+    let mut readable = Vec::new();
+    for (id, command, file) in &waiting {
+        // Stored text must not move the cursor or hide a part of itself.
+        let plain: String = command
+            .chars()
+            .flat_map(|c| match c {
+                '\'' | '"' | '\\' => vec![c],
+                _ => c.escape_debug().collect(),
+            })
+            .collect();
+        let line = format!("  {id}  {plain}");
+        let said = say_text(&line, terms);
+        if said == format!("{line}\n") && say_text(command, terms) == format!("{command}\n") {
+            text.push_str(&said);
+            readable.push(command);
+        } else {
+            let elsewhere = format!(
+                "  {id}  not shown in full here, so a yes does not cover it: read it with careerbrew data edit {file}"
+            );
+            text.push_str(&say_text(&elsewhere, terms));
+        }
+    }
+    let mut stdout = std::io::stdout().lock();
+    write!(stdout, "{text}")?;
+    if readable.is_empty() {
+        return stdout.flush();
+    }
+    write!(
+        stdout,
+        "Type yes to approve and run the commands shown on this machine: "
+    )?;
+    stdout.flush()?;
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    if answer.trim() == "yes" {
+        for command in readable {
+            careerbrew_workday::questions::trust(root, command);
+        }
+    }
+    Ok(())
 }
 
 fn render_question_recheck(
