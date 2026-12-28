@@ -89,27 +89,7 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
                 .iter()
                 .map(|arg| arg.as_str().unwrap())
                 .collect();
-            let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-                .args(&args)
-                .env_clear()
-                .env("PATH", "/usr/bin:/bin")
-                .env("HOME", root.join("home"))
-                .env("CAREERBREW_HOME", &data)
-                .env("TMPDIR", root.join("tmp"))
-                .env("CAREERBREW_KEY_FILE", root.join("keys/backup.key"))
-                .env("CAREERBREW_HTTP_FIXTURES", root.join("replies"))
-                .env("CAREERBREW_EVENTS", "on")
-                .env("CAREERBREW_LLM", "off")
-                .env("CAREERBREW_NOTIFY", "off")
-                .env("CAREERBREW_NOW", now)
-                .env("CAREERBREW_NATIVE_STDOUT_TTY", if tty { "1" } else { "0" })
-                .env("CB_SYNTH_SLACK", "synthetic")
-                .env("DO_NOT_TRACK", "1")
-                .env("COLUMNS", "80")
-                .env("TZ", "UTC")
-                .env("LC_ALL", "C.UTF-8")
-                .output()
-                .unwrap();
+            let out = command(root, now, tty, &args).output().unwrap();
             let label = format!("{name}, run {nth}");
             let stdout = String::from_utf8(out.stdout).unwrap();
             assert_eq!(json!(out.status.code()), run["code"], "{label}: {stdout}");
@@ -119,5 +99,109 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
             assert_eq!(Value::Object(held), run["files"], "{label}");
             assert_eq!(json!(events(&data)), run["events"], "{label}");
         }
+    }
+}
+
+fn command(root: &Path, now: &str, tty: bool, args: &[&str]) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+    cmd.args(args)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", root.join("home"))
+        .env("CAREERBREW_HOME", root.join("data"))
+        .env("TMPDIR", root.join("tmp"))
+        .env("CAREERBREW_KEY_FILE", root.join("keys/backup.key"))
+        .env("CAREERBREW_HTTP_FIXTURES", root.join("replies"))
+        .env("CAREERBREW_EVENTS", "on")
+        .env("CAREERBREW_LLM", "off")
+        .env("CAREERBREW_NOTIFY", "off")
+        .env("CAREERBREW_NOW", now)
+        .env("CAREERBREW_NATIVE_STDOUT_TTY", if tty { "1" } else { "0" })
+        .env("CB_SYNTH_SLACK", "synthetic")
+        .env("DO_NOT_TRACK", "1")
+        .env("COLUMNS", "80")
+        .env("TZ", "UTC")
+        .env("LC_ALL", "C.UTF-8");
+    cmd
+}
+
+// Intentional difference from Python (#1766). Each command starts a new
+// process. The Slack fixture always succeeds, so each post emits one send.
+#[test]
+fn confirm_only_the_previewed_slack_update() {
+    let record: Value = serde_json::from_str(FIXTURE).unwrap();
+    let now = record["now"].as_str().unwrap();
+    let case = record["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "sent")
+        .unwrap();
+    for change in [
+        "channel",
+        "text",
+        "subject",
+        "damaged",
+        "unchanged",
+        "direct",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for folder in ["home", "keys", "tmp", "data"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        write(
+            &root.join("replies/slack.com/api_chat.postMessage.json"),
+            case["reply"].as_str().unwrap(),
+        );
+        let data = root.join("data");
+        for (path, text) in case["home"].as_object().unwrap() {
+            write(&data.join(path), text.as_str().unwrap());
+        }
+        let run = |text: &str, yes: bool, code: i32, posts: usize| {
+            let mut args = vec!["day", "send", "--text", text];
+            if yes {
+                args.push("--yes");
+            }
+            let out = command(root, now, true, &args).output().unwrap();
+            let stdout = String::from_utf8(out.stdout).unwrap();
+            let count = events(&data)
+                .iter()
+                .filter(|row| row["event"] == "day.pm.send")
+                .count();
+            assert_eq!(count, posts, "{change}: {stdout}");
+            assert_eq!(out.status.code(), Some(code), "{change}: {stdout}");
+            stdout
+        };
+        let mut text = "Shipped a synthetic change.";
+        if change != "direct" {
+            let preview = run(text, false, 2, 0);
+            assert!(preview.contains("#synthetic") && preview.contains(text));
+        }
+        match change {
+            "channel" => write(&data.join("settings.yaml"), "pm_slack: '#other'\n"),
+            "text" => text = "Shipped a different change.",
+            "subject" => write(
+                &data.join("settings.yaml"),
+                "pm_slack: '#synthetic'\npm_report_title: Weekly\n",
+            ),
+            "damaged" => write(&data.join("day/pm-preview.json"), "{"),
+            _ => {}
+        }
+        if !matches!(change, "unchanged" | "direct") {
+            let refusal = run(text, true, 2, 0);
+            assert!(refusal.contains("careerbrew day send"), "{refusal}");
+            assert!(!refusal.contains(text));
+            if change == "channel" {
+                assert!(
+                    refusal.contains("#synthetic") && refusal.contains("#other"),
+                    "{refusal}"
+                );
+            }
+            // A refused confirmation must not become the new preview.
+            run(text, true, 2, 0);
+            assert!(run(text, false, 2, 0).contains(text));
+        }
+        run(text, true, 0, 1);
     }
 }
