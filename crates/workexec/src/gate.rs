@@ -62,7 +62,7 @@ pub fn run_verify(command: &str) -> (bool, String) {
 
 /// Run only a command already approved by the caller's plugin gate.
 pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, String) {
-    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    use std::os::unix::process::ExitStatusExt;
     use std::process::{Command, Stdio};
     use std::time::Duration;
     use wait_timeout::ChildExt;
@@ -82,8 +82,6 @@ pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, St
     }
     let child = child
         .args(rest)
-        // Its own group, so a time limit ends what it started too (#3058).
-        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -99,10 +97,7 @@ pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, St
     };
     match child.wait_timeout(timeout) {
         Ok(None) | Err(_) => {
-            if let Ok(group) = i32::try_from(child.id()) {
-                // SAFETY: the child is not reaped yet, so its group id is its own.
-                unsafe { libc::kill(-group, libc::SIGKILL) };
-            }
+            kill_tree(child.id());
             let _ = child.wait();
             (false, format!("timed out after {seconds} s"))
         }
@@ -114,6 +109,53 @@ pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, St
             (false, format!("exit {code}"))
         }
     }
+}
+
+/// Kill `root` and every program below it, found by parent id (#3058). The
+/// command stays in the group of careerbrew, so Ctrl-C still reaches it. A
+/// program whose parent ended before the limit is not found.
+fn kill_tree(root: u32) {
+    let Ok(root) = i32::try_from(root) else {
+        return;
+    };
+    // Stop each one first, so that it starts nothing between two lists.
+    // SAFETY: kill reads no memory; the caller has not reaped `root` yet.
+    unsafe { libc::kill(root, libc::SIGSTOP) };
+    let mut found = vec![root];
+    loop {
+        let before = found.len();
+        for (pid, parent) in processes() {
+            if found.contains(&parent) && !found.contains(&pid) {
+                // SAFETY: kill reads no memory.
+                unsafe { libc::kill(pid, libc::SIGSTOP) };
+                found.push(pid);
+            }
+        }
+        if found.len() == before {
+            break;
+        }
+    }
+    for pid in found {
+        // SAFETY: kill reads no memory.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+}
+
+/// (process id, parent id) of every process. Empty when `ps` does not run.
+fn processes() -> Vec<(i32, i32)> {
+    let listed = std::process::Command::new("/bin/ps")
+        .args(["-A", "-o", "pid=,ppid="])
+        .output();
+    let Ok(listed) = listed else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+        })
+        .collect()
 }
 
 /// A `running` row whose start is more than `minutes` ago, or that cannot prove its start.

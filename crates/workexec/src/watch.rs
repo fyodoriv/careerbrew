@@ -1079,6 +1079,16 @@ fn claim_still_current(state: &Value, due: &str, at: DateTime<FixedOffset>) -> b
         || (claim["due"] == due && claim["status"] == "done")
 }
 
+/// A live claimant of any age holds while a pass holds the pass lock: a
+/// catch-up started by hand has no watcher limit (#3058). Not for a caller
+/// that holds the pass lock itself.
+fn claim_has_a_pass(root: &Path, state: &Value) -> bool {
+    let claim = &state["catchup"];
+    claim["status"] == "running"
+        && process_alive(claim.get("pid").unwrap_or(&Value::Null))
+        && File::open(lock_path(root)).is_ok_and(|file| held(&file))
+}
+
 /// Recheck a late but already claimed catch-up under the loop store lock.
 /// Leave a runnable claim for the full pass to handle, without writing it back.
 pub fn keep_current_claim(root: &Path, schedule: impl Into<end::Schedule>) -> Result<bool> {
@@ -1114,7 +1124,7 @@ pub fn catch_up_at(
     }
     let owned = changing(root, |state| {
         let due = catchup_due(root, state, schedule)?;
-        if claim_still_current(state, &due, schedule.at) {
+        if claim_still_current(state, &due, schedule.at) || claim_has_a_pass(root, state) {
             return Ok(None);
         }
         let owned = json!({"due": due, "pid": std::process::id(), "at": iso_micros(&schedule.at)});

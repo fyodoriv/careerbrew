@@ -1169,10 +1169,12 @@ fn precheck() -> bool {
             let Some(dir) = code_dir() else {
                 return false;
             };
-            // Without the Python watcher there is nothing to check: a
-            // checkout without `src/` (#2244), or the `__pycache__` folders
-            // that stay after Python leaves (#3058).
-            if !dir.join("day/watch.py").is_file() {
+            // Without a Python file there is nothing to check: a checkout
+            // without `src/` (#2244), or the `__pycache__` folders that stay
+            // after Python leaves (#3058).
+            let mut sources = Vec::new();
+            walk(&dir, &mut sources);
+            if sources.is_empty() {
                 return true;
             }
             let mut cmd = Command::new(python);
