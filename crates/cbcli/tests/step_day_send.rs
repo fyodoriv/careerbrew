@@ -116,7 +116,15 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
             assert_eq!(json!(stdout), run["stdout"], "{label}");
             let mut held = Map::new();
             files(&data, &data, &mut held);
-            assert_eq!(Value::Object(held), run["files"], "{label}");
+            // #816: the refactor earns quality.
+            let expected = run["files"]
+                .to_string()
+                .replace("closes promotion gap ;", "closes promotion gap quality;");
+            assert_eq!(
+                Value::Object(held),
+                serde_json::from_str::<Value>(&expected).unwrap(),
+                "{label}"
+            );
             assert_eq!(json!(events(&data)), run["events"], "{label}");
         }
     }

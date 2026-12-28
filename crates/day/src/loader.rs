@@ -359,21 +359,7 @@ fn planner_settings(
             "selected_team" if matches!(value, Canon::Str(_) | Canon::Null) => {}
             "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
             "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
-            "work_days" => {
-                let Canon::List(items) = value else {
-                    return None;
-                };
-                let mut days = [false; 7];
-                for item in items {
-                    let Canon::Int(n) = item else {
-                        return None;
-                    };
-                    let n: usize = n.to_string().parse().ok()?;
-                    *days.get_mut(n)? = true;
-                }
-                // An explicit empty schedule has no working days.
-                cfg.inputs.days = days;
-            }
+            "work_days" => cfg.inputs.set_work_days(value)?,
             "ladder" => cfg.ladder = display()?,
             "target_level" => cfg.level = display()?,
             "pm_report_title" => cfg.title = display()?,
@@ -433,8 +419,6 @@ pub struct Files {
     pub tasks: bool,
     /// `metrics.jsonl`.
     pub metrics: bool,
-    /// Yesterday's plan file.
-    pub yesterday: bool,
 }
 
 /// The `timezone` setting `calendar.local_tz()` reads the same way here:
@@ -446,7 +430,23 @@ fn zone_ok(name: &str) -> bool {
             .is_ok_and(|tz| tz.name() == name)
 }
 
-/// The planner inputs the home holds: yesterday's plan and the ratios.
+/// A saved empty plan ends the search too.
+pub fn prior_tasks(
+    store: &Store,
+    root: &Path,
+    day: Day,
+    inputs: &plan::Inputs,
+) -> Option<std::collections::BTreeSet<String>> {
+    for prior in inputs.previous_workdays(day.0) {
+        let path = root.join(format!("day/plan-{}.json", Day(prior)));
+        if path.try_exists().ok()? {
+            return plan::load_carry(store, &path);
+        }
+    }
+    Some(Default::default())
+}
+
+/// The planner inputs the home holds: the last plan and the ratios.
 fn inputs(
     store: &Store,
     root: &Path,
@@ -454,10 +454,7 @@ fn inputs(
     files: Files,
     mut inputs: plan::Inputs,
 ) -> Option<plan::Inputs> {
-    if files.yesterday {
-        let path = root.join(format!("day/plan-{}.json", day.plus(-1)));
-        inputs.carry = plan::load_carry(store, &path)?;
-    }
+    inputs.carry = prior_tasks(store, root, day, &inputs)?;
     if files.metrics {
         inputs.ratios = plan::load_ratios(store, root)?;
     }

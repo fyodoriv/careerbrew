@@ -834,6 +834,7 @@ fn span(event: &Component, tz: Tz) -> Result<(DateTime<Tz>, DateTime<Tz>, bool)>
 struct Facts {
     title: String,
     transparent: bool,
+    blocks_day: bool,
     personal: bool,
     led: bool,
 }
@@ -847,6 +848,10 @@ fn facts(event: &Component, me: &[String]) -> Facts {
         title: property_text(event, "SUMMARY").unwrap_or_default(),
         transparent: property_text(event, "TRANSP")
             .is_some_and(|value| value.eq_ignore_ascii_case("TRANSPARENT")),
+        blocks_day: property_text(event, "TRANSP")
+            .is_some_and(|v| v.eq_ignore_ascii_case("OPAQUE"))
+            || property_text(event, "X-MICROSOFT-CDO-BUSYSTATUS")
+                .is_some_and(|v| v.eq_ignore_ascii_case("OOF")),
         personal: property_text(event, "CLASS")
             .is_some_and(|value| value.eq_ignore_ascii_case("PRIVATE")),
         led: !me.is_empty() && me.iter().any(|address| address == organizer),
@@ -1130,7 +1135,7 @@ fn occurrences(
                 start,
                 end,
                 &text.title,
-                !whole_day && !text.transparent,
+                !text.transparent && (!whole_day || text.blocks_day),
                 text.personal,
                 text.led,
                 recurring,
@@ -1331,8 +1336,11 @@ pub fn graph_calendar_window(
         .unwrap_or(&[])
     {
         let show = text(field(event, "showAs"));
-        let busy = !matches!(show.as_str(), "free" | "workingElsewhere")
-            && field(event, "isAllDay") != Some(&Value::Bool(true));
+        let busy = if field(event, "isAllDay") == Some(&Value::Bool(true)) {
+            matches!(show.as_str(), "oof" | "busy")
+        } else {
+            !matches!(show.as_str(), "free" | "workingElsewhere")
+        };
         let id = text(field(event, "id"));
         let start = graph_time(object_field(event, "start"), tz);
         let end = graph_time(object_field(event, "end"), tz);

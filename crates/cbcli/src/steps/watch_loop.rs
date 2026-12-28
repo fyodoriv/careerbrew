@@ -293,6 +293,7 @@ struct Settings {
     start: String,
     end: String,
     weekends: bool,
+    schedule: careerbrew_day::planner::Inputs,
 }
 
 /// `planner.settings()`: the saved settings over the plugin and team
@@ -314,7 +315,14 @@ fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
         Some(Canon::Bool(on)) => *on,
         Some(_) => return None,
     };
+    let mut schedule = careerbrew_day::planner::Inputs::default();
+    if let Some(value) = crate::steps::rust28a::field(&saved, "work_days")
+        .or_else(|| layers.get("work_days").map(|(value, _)| value))
+    {
+        schedule.set_work_days(value)?;
+    }
     Some(Settings {
+        schedule,
         start: text("work_start", "09:00")?,
         end: text("work_end", "17:30")?,
         weekends,
@@ -358,18 +366,23 @@ type SuggestionNotifier<'a> = &'a dyn Fn(&Path, &str) -> Option<()>;
 /// The turn in Rust. None before any write: Python runs it. Some(rows) once
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
-fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Option<u64> {
+fn native_turn(
+    ctx: &Ctx,
+    interval: bool,
+    hours: &Settings,
+    notify: SuggestionNotifier<'_>,
+) -> Option<u64> {
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let examples = super::examples()?;
-    let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    let date = crate::steps::rust18::py_now(ctx)?.date_naive();
+    let workday = hours
+        .schedule
+        .workday((date - chrono::NaiveDate::default()).num_days());
+    let today = date.to_string();
     let plan = root.join(format!("day/plan-{today}.json"));
-    let invalid_hours = interval
-        .then(|| settings(ctx, &store))
-        .flatten()
-        .filter(|s| stops_python(&s.start) || stops_python(&s.end));
-    if let Some(hours) = invalid_hours {
+    if interval && (stops_python(&hours.start) || stops_python(&hours.end)) {
         // A bad team default is outside the local settings repair.
         if stops_python(&hours.start) && !stops_python(&hours.end) && plan.exists() {
             return None;
@@ -401,7 +414,7 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
         });
     }
     if work_home(ctx, &store)? {
-        return work_turn(ctx, &vault, &examples, notify);
+        return work_turn(ctx, &vault, &examples, workday, notify);
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
@@ -414,7 +427,10 @@ fn native_turn(ctx: &Ctx, interval: bool, notify: SuggestionNotifier<'_>) -> Opt
             return Some(0);
         }
     };
-    if cycle.calendar_error.is_none() && maybe_plan(ctx, &store, &today, &plan, notify).is_none() {
+    if workday
+        && cycle.calendar_error.is_none()
+        && maybe_plan(ctx, &store, &today, &plan, notify).is_none()
+    {
         log("watcher: the plan step failed; the next turn tries again");
     }
     Some(stats.added as u64)
@@ -465,6 +481,7 @@ fn work_turn(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     examples: &[(String, String)],
+    workday: bool,
     notify: SuggestionNotifier<'_>,
 ) -> Option<u64> {
     if !crate::steps::rust18::same_repo() || !review_clock_ok() {
@@ -486,9 +503,10 @@ fn work_turn(
     // write, and before `plan_work` starts `git`.
     let day = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let planned = get_pair(&read_state(&store, root)?, "last_plan_day") == Some(&key(&day));
-    if crate::steps::rust28c::watch_source(&store, root, "calendar")?
-        .failure()
-        .is_none()
+    if workday
+        && crate::steps::rust28c::watch_source(&store, root, "calendar")?
+            .failure()
+            .is_none()
     {
         if !planned && !promo_failed {
             crate::steps::rust28c::task_plan_with(ctx, Some(&day), &extra)?;
@@ -512,7 +530,8 @@ fn work_turn(
             return Some(0);
         }
     };
-    if cycle.calendar_error.is_some() {
+    // Collection can run on a day off without plan or suggestion notices.
+    if cycle.calendar_error.is_some() || !workday {
         return Some(stats.added as u64);
     }
     // A promise in a message learned just now makes the project file.
@@ -912,16 +931,16 @@ fn turn(
         log(stop.stderr.trim_end());
         return Some(0);
     }
+    let Some(s) = settings(ctx, store) else {
+        if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
+            log(&problem);
+            return Some(0);
+        }
+        return python_turn(store, &ctx.root, interval, lock);
+    };
     if interval.is_none() {
-        let Some(s) = settings(ctx, store) else {
-            if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
-                log(&problem);
-                return Some(0);
-            }
-            return python_turn(store, &ctx.root, interval, lock);
-        };
         let now = crate::steps::rust18::py_now(ctx)?.naive_local();
-        match in_work_hours(now, &s.start, &s.end, s.weekends) {
+        match in_work_hours(now, &s.start, &s.end, s.weekends, &s.schedule) {
             Some(true) => {}
             Some(false) => return None,
             // Python's turn stops here before it writes; no need to start it.
@@ -943,7 +962,7 @@ fn turn(
         log(&error);
         return Some(0);
     }
-    native_turn(ctx, interval.is_some(), notify)
+    native_turn(ctx, interval.is_some(), &s, notify)
         .or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
 

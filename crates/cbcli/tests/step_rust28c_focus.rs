@@ -227,6 +227,24 @@ fn serve(id: &'static str, files: &'static [(&'static str, &'static str)], forms
             cli: &[],
             files,
         });
+        // #817: Sunday is not a workday. Monday matches the no-carry
+        // recording and leaves the extra Sunday file untouched.
+        if id == "focus-carry" && !oracle::recording() {
+            let original = oracle::replay_case(&home, args, id);
+            let mut expected = oracle::recorded_case("focus-tasks", args);
+            let sunday = original["python"]["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|v| v.as_str().unwrap().starts_with("day/plan-2026-11-29.json "))
+                .unwrap();
+            let files = expected["python"]["files"].as_array_mut().unwrap();
+            files.push(sunday.clone());
+            files.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+            let got = common::observe(&home, args, &common::Side::Native);
+            oracle::compare(&expected, &got, true, id);
+            continue;
+        }
         assert_same(&home, args, true, id);
     }
 }

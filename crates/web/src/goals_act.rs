@@ -1130,11 +1130,9 @@ fn inbox_plan(
             .collect(),
     );
     day.interview_loops = Some(crate::jobs_views::planning_loops(ctx, &teacher.repo));
-    let yesterday = format!("day/plan-{}.json", day.day.plus(-1));
     let files = loader::Files {
         tasks: root.join("work/tasks.yaml").try_exists().ok()?,
         metrics: root.join("metrics.jsonl").try_exists().ok()?,
-        yesterday: root.join(yesterday).try_exists().ok()?,
     };
     let planner = loader::planner(
         root,

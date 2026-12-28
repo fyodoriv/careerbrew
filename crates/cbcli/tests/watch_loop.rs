@@ -228,7 +228,13 @@ fn work_hours_and_waits_are_pythons() {
         let now = chrono::NaiveDateTime::parse_from_str(text("now"), "%Y-%m-%dT%H:%M:%S").unwrap();
         let weekends = row["weekends"].as_bool().unwrap();
         assert_eq!(
-            in_work_hours(now, text("start"), text("end"), weekends),
+            in_work_hours(
+                now,
+                text("start"),
+                text("end"),
+                weekends,
+                &Default::default()
+            ),
             row["work"].as_bool(),
             "{row}"
         );
@@ -331,7 +337,15 @@ fn twenty_turns_with_work_need_no_python() {
         let saved = || {
             for (file, content) in want["saved"].as_object().unwrap() {
                 let got = fs::read_to_string(home.data().join(file)).unwrap();
-                assert_eq!(got, content.as_str().unwrap(), "{name}: {file}");
+                // #816: the parser shipment earns delivery.
+                assert_eq!(
+                    got,
+                    content
+                        .as_str()
+                        .unwrap()
+                        .replace("closes promotion gap ;", "closes promotion gap delivery;"),
+                    "{name}: {file}"
+                );
             }
         };
         saved();

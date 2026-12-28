@@ -369,7 +369,12 @@ fn an_open_priority_bracket_is_literal_during_acceptance() {
     let (status, answer) = served(&home.post(case["path"].as_str().unwrap(), &case["body"]));
     assert_eq!(json!(status), case["status"]);
     assert_eq!(answer, case["answer"].as_str().unwrap());
-    let mut expected_files = case["files"].clone();
+    // #816: the review titles earn collaboration.
+    let mut expected_files: Value = serde_json::from_str(&case["files"].to_string().replace(
+        "closes promotion gap ;",
+        "closes promotion gap collaboration;",
+    ))
+    .unwrap();
     expected_files["settings.yaml"] = settings.into();
     assert_eq!(home.files(), expected_files);
     assert_eq!(home.events(), case["events"]);

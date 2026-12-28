@@ -22,9 +22,8 @@ const RULE: &str = "If needs_recording is true, run day start then read the plan
 /// The nearest workday in one direction, or the next calendar day when a
 /// week has none.
 fn workday(day: NaiveDate, is_workday: Workdays, step: i64) -> NaiveDate {
-    (1..8)
-        .map(|n| day + Duration::days(step * n))
-        .find(|date| is_workday(*date))
+    crate::planner::workdays(|n| day + Duration::days(step * n), |date| is_workday(*date))
+        .next()
         .unwrap_or(day + Duration::days(step))
 }
 

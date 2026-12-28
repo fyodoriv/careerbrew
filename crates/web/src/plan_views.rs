@@ -422,11 +422,9 @@ pub(crate) fn load_at(
     day_plan.calendar_read = careerbrew_day::meetings::CalendarRead::Web;
     day_plan.python_due = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
-    let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
     let files = Files {
         tasks: exists("work/tasks.yaml")?,
         metrics: exists("metrics.jsonl")?,
-        yesterday: exists(&yesterday)?,
     };
     // Only the planner decides whether to open goals. A first save can
     // finish between this setup and that read, so keep the checkout ready.

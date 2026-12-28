@@ -367,7 +367,10 @@ fn check_team_schedule() {
     let (_, answer) = cached(&state, "/api/week?days=2");
     assert_eq!(
         answer,
-        include_str!("fixtures/web_team_week.json").trim_end()
+        // #816: both ladders infer design from the title.
+        include_str!("fixtures/web_team_week.json")
+            .trim_end()
+            .replace("closes promotion gap ;", "closes promotion gap design;")
     );
     for (name, value) in files {
         assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), value);
@@ -430,7 +433,11 @@ fn check_replacement_ladder(fixture: &serde_json::Value) {
     let (_, answer) = cached(&state, "/api/week?days=2");
     assert_eq!(
         answer,
-        fixture["answer"].as_str().unwrap(),
+        // #816: both ladders infer design from the title.
+        fixture["answer"]
+            .as_str()
+            .unwrap()
+            .replace("closes promotion gap ;", "closes promotion gap design;"),
         "{}",
         fixture["name"]
     );
@@ -575,6 +582,28 @@ fn check_focus_plans() {
             "projects:\n  billing: {tasks: [t003]}\n",
         ),
     ];
+    // #817: a weekend cannot consume Friday's unfinished task.
+    for now in ["2026-11-22T09:00", "2026-11-23T09:00"] {
+        let _carry = planned_home(
+            &[
+                ("work/tasks.yaml", three),
+                (
+                    "day/plan-2026-11-20.json",
+                    r#"{"schedule":[{"task":"t002"}]}"#,
+                ),
+            ],
+            now,
+        );
+        let week = focus_response("/api/week?days=7");
+        let monday = week["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["day"] == "2026-11-23")
+            .unwrap();
+        assert_eq!(monday["schedule"][0]["task"], "t002");
+        assert_eq!(monday["schedule"][0]["carry_over"], true);
+    }
     let home = planned_home(&files, "2026-11-23T09:00");
     let tomorrow = view("tomorrow");
     assert_eq!(tomorrow["day"], "2026-11-24", "{tomorrow}");

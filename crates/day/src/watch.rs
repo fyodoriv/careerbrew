@@ -4,7 +4,7 @@
 use crate::{results, value_error, Result};
 use careerbrew_feed::{emit, read_json, write_json};
 use careerbrew_vault::{canon::Canon, lock::with_exact_lock};
-use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -88,9 +88,14 @@ pub fn python_hour(text: &str) -> Option<(u32, u32)> {
 
 /// `watch._in_work_hours`: from 30 minutes before `start` to 30 minutes
 /// after `end` (`HH:MM`). None for a time Python would refuse.
-pub fn in_work_hours(now: NaiveDateTime, start: &str, end: &str, weekends: bool) -> Option<bool> {
-    // Monday to Friday, not the `work_days` setting: Python's answer (#819).
-    if now.weekday().num_days_from_monday() >= 5 && !weekends {
+pub fn in_work_hours(
+    now: NaiveDateTime,
+    start: &str,
+    end: &str,
+    weekends: bool,
+    schedule: &crate::planner::Inputs,
+) -> Option<bool> {
+    if !weekends && !schedule.workday((now.date() - NaiveDate::default()).num_days()) {
         return Some(false);
     }
     let at = |text: &str| {

@@ -99,17 +99,36 @@ fn only_busy_dates_block_the_day() {
 
 #[test]
 fn watcher_uses_the_planners_week() {
-    for (date, on) in [("29", true), ("27", false)] {
+    let schedule = careerbrew_day::planner::Inputs {
+        days: [true, true, true, true, false, false, true],
+        ..Default::default()
+    };
+    for (date, on) in [(29, true), (27, false)] {
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 11, date)
+            .unwrap()
+            .and_hms_opt(10, 0, 0)
+            .unwrap();
+        assert_eq!(
+            super::in_work_hours(now, "09:00", "17:30", false, &schedule),
+            Some(on)
+        );
         let h = Home::new();
         h.write(
             "settings.yaml",
-            "run_pages: false\nwork_days: [6,0,1,2,3]\n",
+            "run_pages: false\nwork_days: [6,0,1,2,3]\nwatch_weekends: true\n",
         );
         run(
             &h,
             &format!("2026-11-{date}T10:00:00"),
-            &["__day-watch", "--turns=1"],
+            &["__day-watch", "--turns=1", "--interval=1"],
         );
-        assert_eq!(h.cycles(), usize::from(on));
+        assert_eq!(h.cycles(), 1);
+        assert_eq!(h.state()["last_plan_day"].is_string(), on);
+        assert_eq!(
+            h.data()
+                .join(format!("day/plan-2026-11-{date}.json"))
+                .exists(),
+            on
+        );
     }
 }

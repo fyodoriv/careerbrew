@@ -8,6 +8,18 @@
 - **Pivot**: Revisit the affected rule if fewer than 5 cases pass or at least 1 unrelated answer changes.
 - **Anchor**: [Day planner audit](https://github.com/fyodoriv/careerbrew/issues/815).
 
+Rust intentionally differs from the recorded Python answers in five places.
+The recordings stay unchanged.
+
+- **#815** Day Next and Focus stop at `work_end`. An evening meeting cannot extend a task window or cause an after-hours suggestion.
+- **#816** The plan, reports and fallback suggestions name the promotion gap that earned the bonus. A title can supply the gap. Day Next repairs a blank gap in a saved reason when it displays the task.
+- **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday.
+- **#818** An explicitly opaque all-day ICS event or an Outlook all-day event marked busy or out of office blocks work. Transparent events and ordinary all-day reminders leave the day open.
+- **#819** The watcher uses `work_days`. With `watch_weekends` enabled it can still collect on a day off without saving a work plan or sending plan and suggestion notices.
+
+The synthetic cases in `watch_loop`, `step_web_focus` and the calendar parser check these differences.
+Replay checks the old plan digests after accounting for the inferred gap names in synthetic records.
+
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
