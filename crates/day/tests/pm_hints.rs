@@ -56,7 +56,7 @@ fn the_standup_board_is_the_backbone_of_the_draft() {
         "board",
         &[
             ("work/standup.json", &saved),
-            ("settings.yaml", "standup_me: Sam Doe\n"),
+            ("settings.yaml", "standup_me: [Sam Doe]\n"),
         ],
     );
     assert_eq!(
@@ -93,7 +93,7 @@ fn the_standup_board_is_the_backbone_of_the_draft() {
     assert_eq!(pm_hints::arrange(&root, DAY, &[], lines()), lines());
     fs::write(
         root.join("settings.yaml"),
-        "standup_me: Sam Doe\npm_standup_draft: true\n",
+        "standup_me: [Sam Doe]\npm_standup_draft: true\n",
     )
     .unwrap();
     assert_eq!(
