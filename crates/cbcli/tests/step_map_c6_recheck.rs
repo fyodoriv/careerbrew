@@ -114,7 +114,7 @@ fn a_command_recheck_stores_the_command_and_gives_it_no_stdio() {
 fn a_hung_command_recheck_ends_unknown_after_120_seconds() {
     deadline::in_child(&["day", "question", "recheck", "--json"], |limit| {
         assert_eq!(limit, Duration::from_secs(120));
-        limit / 60
+        limit / 30
     });
     let home = Home::new(&[]);
     let script = home.base.join("fixture-review");
@@ -130,7 +130,7 @@ fn a_hung_command_recheck_ends_unknown_after_120_seconds() {
 
     assert_eq!(result["ask"][0]["state"], "unknown", "{result}");
     assert!(
-        took >= Duration::from_secs(115) / 60 && took < Duration::from_secs(170) / 60,
+        took >= Duration::from_secs(115) / 30 && took < Duration::from_secs(170) / 30,
         "{took:?}"
     );
     assert_eq!(stored(&home)["closed"], "");

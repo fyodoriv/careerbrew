@@ -198,6 +198,18 @@ fn the_cycle_ends_within_the_budget(github: [Duration; 2], op: Option<[u64; 2]>,
     assert_eq!(result["steps"][0]["result"], "failed", "{said}");
     assert!(!listed.exists(), "the listing ran after the deadline");
     assert!(pulls.load(Ordering::SeqCst) >= 2, "the slow reads began");
+    let third = if op.is_some() {
+        fs::read_to_string(home.base.join("op.calls"))
+            .unwrap()
+            .lines()
+            .count()
+    } else {
+        pulls.load(Ordering::SeqCst)
+    };
+    assert_eq!(
+        third, 3,
+        "the last slow read must start before the deadline"
+    );
     assert!(
         took < Duration::from_secs(limit),
         "a 60 s budget took {took:?}"
