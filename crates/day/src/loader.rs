@@ -223,6 +223,7 @@ const UNREAD: &[&str] = &[
     "work_session_cap",
     "operator_sends_drafts",
     "work_session_reopen",
+    "work_weekly_maintenance",
     "pm_standup_draft",
     "coach_page_id",
     "coach_source_file",

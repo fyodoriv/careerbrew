@@ -140,6 +140,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
+    ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
     ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
     ("coach_page_id", D::Str(""), P::Text, "the published page of your career coach (#199); with coach_source_file, a `career-coach` session is not done while the page is older than your last change; empty: off"),
     ("coach_source_file", D::Str(""), P::Text, "the file that page is built from (holds your top action); `~/` is your home folder, else relative to the data folder"),
@@ -1310,6 +1311,7 @@ const HIDDEN: &[&str] = &[
     "review_status_reactions",
     "standup_prep_minutes",
     "work_session_reopen",
+    "work_weekly_maintenance",
 ];
 
 fn rows() -> Vec<Row> {

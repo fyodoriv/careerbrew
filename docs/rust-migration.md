@@ -17231,3 +17231,17 @@ Three settings are new: `coach_page_id`, `coach_source_file` and `coach_publishe
 With the page id and source file set, `work session handoff` and `work session end` of a `career-coach` session exit 1 while the page is older than the last change.
 Such a handoff is saved with `page_stale`, so `end` and the next-day sweep leave the session open until a new handoff.
 `end --all` ends every other session.
+
+## A saved measure with `$HOME` is refused: an intentional difference from Python (#393)
+
+No shell reads a saved measure, so `$HOME` reaches the program as text.
+`indie bet --measure` now refuses it with a line that asks for an absolute or repo-relative path.
+This covers unquoted and double-quoted paths, `name=` values, and `${HOME}`.
+The script of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh`) right after a flag group with `c` is left alone, because the shell reads it.
+Python refuses `~` only.
+
+## The weekly Mac pass starts from a work session (#1167)
+
+The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
+On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
+Python does not have this.
