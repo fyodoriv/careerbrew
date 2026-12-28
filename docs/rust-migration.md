@@ -14448,6 +14448,8 @@ A new profession search applies the shared privacy rules to the source, target a
 
 Intentional difference from Python (#1289). Rust selects enabled boards from the scan list and names the list and board count in Sources. The example list is a fallback only. Rust accepts a short occupation code when the table lists the corresponding `.00` code.
 
+Intentional differences from Python (#1292). The web and command reports use the same one-way skill pairs in `crates/career/src/profession_skills.tsv`. The left tool covers the right skill. For a range wider than 50 percentage points, the verdict explains the uncertainty. The inputs table and saved estimate keep the numbers. The web replay checks the changed text and restores only that text for the recorded report digest.
+
 The native profession reader builds reports from O*NET, exchange rates, job postings and Hacker News replies. It classifies location and eligibility, reads pay, education and tool facts, and draws the same seeded samples as Python. The existing career-ops posting tool runs with an empty home and receives only public search fields. The native route keeps each public cache and reuses it on the next request. The comparison checks the response, samples and saved report for an empty result and for postings and replies with pay and qualification details.
 
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.

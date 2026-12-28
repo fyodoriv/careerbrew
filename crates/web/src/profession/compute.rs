@@ -3,6 +3,7 @@
 use super::model::{Meaning, Private, Report, Row, Sample};
 use super::rules::{self, Country, ASK_FIRST, LEVELS, WRONG_MAX};
 use careerbrew_career::career_ops::company_key;
+use careerbrew_career::profession_rules;
 use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -816,7 +817,7 @@ fn gaps(
                 .filter(|(tool, _)| {
                     !tool_names(tool).iter().any(|name| {
                         let name = rules::casefold(name);
-                        careerbrew_career::profession_rules::names_skill(&skills, &name)
+                        profession_rules::names_skill(&skills, &name)
                     })
                 })
                 .take(5)
@@ -924,17 +925,25 @@ impl Estimate {
             formula: FORMULA,
         }
     }
+    pub fn wide(&self) -> bool {
+        profession_rules::wide(self.low, self.high)
+    }
     pub fn range(&self) -> String {
         format!("{:.0}% to {:.0}%", self.low * 100.0, self.high * 100.0)
     }
     pub fn explanation(&self) -> String {
-        if self.limited_by_jobs {
+        let formula = if self.limited_by_jobs {
             format!(
                 "{}; few jobs limit n to {} to {}",
                 self.formula, self.n_low, self.n_high
             )
         } else {
             self.formula.into()
+        };
+        if self.wide() {
+            format!("{formula} = {}", self.range())
+        } else {
+            formula
         }
     }
 }
@@ -1179,11 +1188,20 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
                 if !inputs["pay_floor"].is_null() {
                     clauses.push("posted base pay at or above your floor".into());
                 }
-                let text = format!(
-                    "Estimate: {} chance of at least one offer as {name} ({}).",
-                    value.range(),
-                    clauses.join("; ")
-                );
+                let text = if value.wide() {
+                    profession_rules::wide_verdict(
+                        name,
+                        (offer.low, offer.high),
+                        (value.n_low as f64, value.n_high as f64),
+                        SWITCH,
+                    )
+                } else {
+                    format!(
+                        "Estimate: {} chance of at least one offer as {name} ({}).",
+                        value.range(),
+                        clauses.join("; ")
+                    )
+                };
                 estimate = Some(value);
                 text
             } else {

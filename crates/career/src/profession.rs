@@ -1231,12 +1231,21 @@ fn compute(report: &Report) -> Option<Computed> {
                 if person.floor.is_some() && inputs.iter().any(|(k, _)| *k == "pay_floor") {
                     clauses.push("posted base pay at or above your floor".into());
                 }
-                said = format!(
-                    "Estimate: {} chance of at least one offer as {} ({}).",
-                    rules::range_text(found.low, found.high),
-                    m.name,
-                    clauses.join("; ")
-                );
+                said = if rules::wide(found.low, found.high) {
+                    rules::wide_verdict(
+                        &m.name,
+                        (offer.low, offer.high),
+                        (n_low as f64, n_high as f64),
+                        SWITCH,
+                    )
+                } else {
+                    format!(
+                        "Estimate: {} chance of at least one offer as {} ({}).",
+                        rules::range_text(found.low, found.high),
+                        m.name,
+                        clauses.join("; ")
+                    )
+                };
                 // Python raises here: a condition with no input behind it.
                 if m.name.is_empty() || rules::unmodelled(&said.replace(&m.name, ""), modelled) {
                     return None;
@@ -1539,7 +1548,13 @@ fn tables(report: &Report, result: &Computed) -> Option<Vec<Canon>> {
             text(&v.name),
             text(v.estimate.map_or_else(
                 || v.state.to_owned(),
-                |e| format!("{} (estimate)", rules::range_text(e.low, e.high)),
+                |e| {
+                    if rules::wide(e.low, e.high) {
+                        "Too uncertain".into()
+                    } else {
+                        format!("{} (estimate)", rules::range_text(e.low, e.high))
+                    }
+                },
             )),
             text(&v.openings_text),
             text(&v.text),
@@ -1619,7 +1634,14 @@ fn tables(report: &Report, result: &Computed) -> Option<Vec<Canon>> {
                     general(s.hours_application)?
                 )),
                 text(format!("{} to {}", s.jobs_low, s.jobs_high)),
-                text(format!("{FORMULA}{limited}")),
+                text(if rules::wide(est.low, est.high) {
+                    format!(
+                        "{FORMULA}{limited} = {}",
+                        rules::range_text(est.low, est.high)
+                    )
+                } else {
+                    format!("{FORMULA}{limited}")
+                }),
             ]);
         }
     }
@@ -1742,6 +1764,7 @@ fn page(report: &Report, result: &Computed) -> Option<Canon> {
                 (
                     "estimate",
                     v.estimate
+                        .filter(|e| !rules::wide(e.low, e.high))
                         .map_or(Canon::Null, |e| text(rules::range_text(e.low, e.high))),
                 ),
             ])

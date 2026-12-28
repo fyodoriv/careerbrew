@@ -23,7 +23,8 @@ This step comes before `careerbrew-switch-strategy`: first decide if the target 
    - Openings: a title search misses jobs with a plain title (such as Staff Software Engineer) whose duties are the target work. Search the boards for two or three duties of the meaning too. List those jobs apart from the count: they can be the best fits.
    - A count stays "not checked", with no likelihood, until its sample is complete.
    - 4 or 5 wrong of 30: say so next to the count. 6 or more wrong of 30: fix the titles of the meaning and check again. careerbrew withholds the count at 6 wrong rows. If it is still 6 or more, do not use that count.
-6. **Give the answer.** Open the report page and say, for each meaning: the range with the word "estimate", its inputs, how many postings your education is enough for, pay against pay now (base and total apart), the gaps, the first step, and the number of silent applications after which to change course. Then read out what was not read or not checked.
+6. **Give the answer.** Open the report page and say, for each meaning: the verdict in the report, its inputs, how many postings your education is enough for, pay against pay now (base and total apart), the gaps, the first step, and the number of silent applications after which to change course. Then read out what was not read or not checked.
+   - When the verdict explains why the chance is uncertain, use that sentence and leave the range in the inputs table.
    - A middle pay with "without <company>" next to it rests on that one employer. Say both numbers.
    - Before you say that a job fits, read its hard must-haves (years with a language, a second required language). A right title and enough education do not make a fit.
 7. **Hand over.** When the owner picks a meaning, go to `careerbrew-switch-strategy` with it.

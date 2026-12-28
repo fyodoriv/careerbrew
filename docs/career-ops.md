@@ -421,6 +421,7 @@ career-ops's own providers read every board. `crates/web/src/profession/career_o
 
 - If the posting reader takes more than 10 minutes, the native check stops and suggests asking about fewer meanings. It saves no partial report.
 - The command and web page read enabled boards from the scan’s `career-ops/portals.yml`. With none enabled, Sources names `templates/portals.example.yml` and explains that counts are a lower bound. Use title phrases from real postings. A short occupation code such as `15-1252` selects `15-1252.00` when listed.
+- A tool can cover a skill. For example, a TypeScript user already has JavaScript. A range wider than 50 percentage points stays in the inputs table. The verdict explains which input varies most relative to its lower bound.
 - When a career-ops release closes a gap, delete that part of the bridge.
 - Sources and terms: O*NET 31.1 (CC BY 4.0, credit and "modified" note), Bank of Canada rates (named as the source), Job Bank Canada (non-commercial use, 5-second crawl delay), Hacker News (no republishing, so posts stay in the private report). Each report saves this list.
 

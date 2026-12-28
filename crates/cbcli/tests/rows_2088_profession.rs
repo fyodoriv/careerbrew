@@ -954,6 +954,40 @@ fn education_and_estimates() {
     assert!(rate("offer_rate_low") < 1.0 / 40.0 && 1.0 / 40.0 < rate("offer_rate_high"));
 }
 
+// Intentional differences from Python (#1292) on the same saved facts.
+fn wide_odds_and_implied_skills() {
+    let home = Home::new();
+    home.postings(many(20, job));
+    let mut report = home.check();
+    report["private"]["skills"] = json!(["TypeScript", "React"]);
+    report["private"]["funnel"] = json!({"applied":20,"screen":3,"onsite":2,"offer":1});
+    for row in report["rows"].as_array_mut().unwrap() {
+        row["tools"] = json!(["JavaScript", "Docker"]);
+    }
+    let id = text_of(&report["id"]);
+    home.write(
+        &format!("data/jobs/profession/{id}.json"),
+        &report.to_string(),
+    );
+    let saved = home.label_all(&report);
+    let page = home.view();
+    let web = &page["report"]["verdicts"][0];
+    assert!(web["estimate"].is_null());
+    let (code, output) = home.cli(&["jobs", "profession", "show", "--json"]);
+    assert_eq!(code, 0, "{output}");
+    let cli: Value = serde_json::from_str(&output).unwrap();
+    for seen in [verdict(&saved), verdict(&cli)] {
+        assert_eq!(seen["text"], web["text"]);
+        assert!(text_of(&seen["text"]).contains("past applications"));
+        assert!(!text_of(&seen["text"]).contains('%'));
+        assert!(!seen["gaps"].to_string().contains("JavaScript"));
+        assert!(seen["gaps"].to_string().contains("Docker"));
+        assert_eq!(seen["first_step"], web["first_step"]);
+        assert!(!text_of(&seen["first_step"]).contains("JavaScript"));
+        assert!(seen["estimate"]["high"].as_f64().unwrap() > 0.5);
+    }
+}
+
 fn ask_first_jobs() {
     let home = Home::new();
     let other = with(
@@ -1505,6 +1539,7 @@ fn the_profession_report_from_the_public_reads_to_the_verdict() {
     concurrent_marks();
     pay_and_currency();
     education_and_estimates();
+    wide_odds_and_implied_skills();
     ask_first_jobs();
     sources_that_fail();
     sensitive_terms_and_the_saved_files();
