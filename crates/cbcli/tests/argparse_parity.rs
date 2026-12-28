@@ -371,7 +371,13 @@ fn every_command_reads_its_arguments_as_argparse_does() {
             Read::Error(message) if native_only(message) => want.get("ok").is_some(),
             Read::Error(message) => {
                 counts[1] += 1;
-                want.get("error").and_then(J::as_str) == Some(message)
+                // `--ask` is native (#119), so it joins the ambiguous options.
+                let message = if *name == "work.promise.add" {
+                    message.replace(", --ask", "")
+                } else {
+                    message.clone()
+                };
+                want.get("error").and_then(J::as_str) == Some(message.as_str())
             }
             Read::Help => {
                 counts[2] += 1;
