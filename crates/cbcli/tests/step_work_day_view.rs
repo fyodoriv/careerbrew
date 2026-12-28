@@ -154,7 +154,7 @@ fn an_interrupted_replacement_shows_the_current_question() {
 fn a_delayed_writer_cannot_replace_a_newer_question() {
     let home = home();
     block(&home, NINE, "Approve build A?");
-    let older = step(&view(&home, NINE), "/deploy").clone();
+    let older = saved(&home)["rows"][0].clone();
     let ask = "Approve build B?";
     block(&home, TEN, ask);
     home.front(TEN);
@@ -180,9 +180,14 @@ fn history_does_not_count_an_uncommitted_completion() {
     home.ok(TEN, &["day", "update", "/careerbrew", "--status", "done"]);
     let history = || home.json(TEN, &["day", "history", "--days", "1", "--json"]);
     assert_eq!(history()["days"][0]["done"], 1);
+    let done = home.read(FILE);
     // The history rename survived, but the day rename did not.
     home.write(FILE, &running);
     assert_eq!(history()["steps"], json!([]));
+    // A stop after the day commit but before indexing must also be safe.
+    home.write(FILE, &done);
+    home.write("day/work-history.json", "{}");
+    assert_eq!(history()["days"][0]["done"], 1);
 }
 
 #[test]

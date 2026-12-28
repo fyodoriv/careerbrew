@@ -165,8 +165,21 @@ fn write_document(
     rows: &[Value],
     owners: &BTreeMap<String, String>,
     goal: Option<(&str, &str)>,
+    changed: &Value,
 ) -> Result<()> {
     let mut document = data(root, day)?;
+    // Replace today's open row question in the same rename as its row.
+    // Leave manual questions, creation times and explicit closures alone.
+    if let Some(ask) = changed["needs_you"].as_str().filter(|s| !s.is_empty()) {
+        let id = crate::questions::row_id(&text(field(changed, "step")));
+        if let Some(question) = document
+            .get_mut("questions")
+            .and_then(Value::as_array_mut)
+            .and_then(|qs| qs.iter_mut().find(|q| q["id"] == id && q["closed"] == ""))
+        {
+            question["text"] = json!(ask);
+        }
+    }
     if let Some((goal, line)) = goal {
         let mut lines = goal_lines(root, day)?;
         set_line(&mut lines, goal, line);
@@ -474,8 +487,8 @@ pub fn update_with_goal(
         } else {
             have.push(row.clone());
         }
+        write_document(root, day, &have, &owners, goal, &row)?;
         record_history(root, day, &row)?;
-        write_document(root, day, &have, &owners, goal)?;
         Ok(row)
     })?;
     let changed = before != text(field(&row, "status"));
@@ -543,8 +556,8 @@ pub fn timed_out(
         row["at"] = json!(at);
         close(&mut row, "running", &at);
         have[position] = row.clone();
+        write_document(root, day, &have, &owners, None, &row)?;
         record_history(root, day, &row)?;
-        write_document(root, day, &have, &owners, None)?;
         Ok(Some(row))
     })?;
     if let Some(row) = &row {

@@ -487,6 +487,16 @@ fn find(root: &Path, ident: &str, day: NaiveDate) -> Result<Option<(NaiveDate, V
 }
 
 pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result<Value> {
+    save_record(root, record, day, reopen, false)
+}
+
+fn save_record(
+    root: &Path,
+    record: &Value,
+    day: NaiveDate,
+    reopen: bool,
+    row_ask: bool,
+) -> Result<Value> {
     let ident = text(field(record, "id"));
     let found = find(root, &ident, day)?;
     if let Some((found_day, old)) = &found {
@@ -504,7 +514,17 @@ pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result
         .map(|(day, _)| *day)
         .unwrap_or(day);
     let mut added = true;
-    let got = change(root, home, |have| {
+    let replace = |have: &mut Vec<Value>| {
+        // A newer update may have committed between the row and this call.
+        // Check while holding today's lock, including for a carried question.
+        if row_ask
+            && !crate::status::stored(root, day)?
+                .get(&text(field(record, "step")))
+                .is_some_and(|row| row["needs_you"] == record["text"])
+        {
+            added = false;
+            return Ok(record.clone());
+        }
         for question in have.iter_mut() {
             if text(field(question, "id")) == ident && text(field(question, "closed")).is_empty() {
                 let created = field(question, "createdAt")
@@ -522,7 +542,12 @@ pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result
         have.retain(|question| text(field(question, "id")) != ident);
         have.push(record.clone());
         Ok(record.clone())
-    })?;
+    };
+    let got = if row_ask && home != day {
+        crate::status::with_day_lock(root, day, || change(root, home, replace))?
+    } else {
+        change(root, home, replace)?
+    };
     // Only a saved question approves its command: a refused add leaves no mark.
     trust(root, &text(field(record, "recheck")));
     if added {
@@ -635,7 +660,7 @@ pub fn from_row(root: &Path, row: &Value, day: NaiveDate, reopen: bool) -> Resul
     let needs_you = text(field(row, "needs_you"));
     if !needs_you.is_empty() {
         let record = record(&step, &needs_you, None, "", "", "row", &ident, None)?;
-        save(root, &record, day, reopen)?;
+        save_record(root, &record, day, reopen, true)?;
     } else {
         close_for_row(root, row, day)?;
     }

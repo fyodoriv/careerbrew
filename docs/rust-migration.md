@@ -2,6 +2,11 @@
 
 ## Work day consistency (#3131, #3135)
 
+Intentional difference from Python (#3135). A day update replaces an open question for the row in the same day file write.
+A late question writer checks the saved ask under the day lock. The history index follows the day commit.
+`day history` uses the committed status and time for each available row and keeps archived entries without a day file.
+The synthetic cases in `step_work_day_view` cover both interruption orders. Recorded answers stay unchanged.
+
 - **Hypothesis**: Using the committed day as the source of truth prevents obsolete questions and false completions. Work day should also preserve goal text, notice goal writes and flag uncertain delivery.
 - **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_work_day_view` on the topic branch, with synthetic interruptions and a delayed writer.
 - **Success**: Both 2 of 2 consistency cases and 4 Rust cases of the 6 Work day cases pass. The PM editor and local date grouping need TypeScript.

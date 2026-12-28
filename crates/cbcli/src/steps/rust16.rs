@@ -1976,19 +1976,47 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for _ in 1..n_days {
         since = since.pred_opt()?;
     }
+    let first = since;
     let (since, until) = (since.to_string(), today.to_string());
     let stored: &[(Canon, Canon)] = match get(&data, "days") {
         Some(Canon::Map(pairs)) => pairs,
         _ => &[],
     };
-    let mut days: Vec<(&str, &[(Canon, Canon)])> = Vec::new();
+    let mut by_day = std::collections::BTreeMap::new();
     for (day, entries) in stored {
         if let (Canon::Str(day), Canon::Map(entries)) = (day, entries) {
             if since.as_str() <= day.as_str() && day.as_str() <= until.as_str() {
-                days.push((day, entries));
+                by_day.insert(day.clone(), entries.clone());
             }
         }
     }
+    // History is an index. A stop can leave either side of a day save
+    // missing. Prefer committed rows and keep days archived without them.
+    for date in first.iter_days().take_while(|date| *date <= today) {
+        if !careerbrew_workday::status::path_for(root, date).is_file() {
+            continue;
+        }
+        let Ok(rows) = careerbrew_workday::status::stored(root, date) else {
+            continue;
+        };
+        let key = date.to_string();
+        let entries = by_day.entry(key.clone()).or_default();
+        for (name, row) in rows {
+            let step = Canon::Str(name);
+            entries.retain(|(k, _)| *k != step);
+            if ENDS.iter().any(|end| row["status"] == *end) {
+                let entry = serde_json::json!({"status": row["status"], "seconds": row["seconds"]});
+                entries.push((step, careerbrew_setup::value::to_canon(&entry)));
+            }
+        }
+        if entries.is_empty() {
+            by_day.remove(&key);
+        }
+    }
+    let mut days: Vec<(&str, &[(Canon, Canon)])> = by_day
+        .iter()
+        .map(|(day, entries)| (day.as_str(), entries.as_slice()))
+        .collect();
     let mut incomplete = false;
     let asks = ask_counts(root, &since, &until, &mut incomplete);
     for (day, (total, _)) in &asks {
