@@ -52,6 +52,9 @@ struct Ad {
 struct Posting {
     /// Positions in the rules: role (0 ai, 1 ml), city, level (0 senior, 1 staff).
     group: (usize, usize, usize),
+    /// The company's name in one form, so that each company counts once.
+    company: String,
+    /// The name in the row's id: the board's, when the company has one.
     slug: String,
     title: String,
     low: i64,
@@ -64,6 +67,8 @@ struct City {
     short: String,
     currency: String,
     places: Regex,
+    /// The words that say a pay range is for this city or its country.
+    marks: Regex,
     country_wide: Option<String>,
 }
 
@@ -136,11 +141,22 @@ fn parse_rules(source: &str) -> Result<Rules, String> {
             text(row, "currency"),
             places.join(", ")
         ));
+        let currency = text(row, "currency");
+        // "US" counts in capitals only: "join us" names no country.
+        let nation = match currency {
+            "USD" => r"\bUS\b|\bU\.S\.|\bUSA\b|(?i:\bUnited States\b)",
+            "CAD" => r"(?i:\bCanad(?:a|ian)\b)",
+            _ => return Err(format!("the rules have no country words for {currency}")),
+        };
+        let found = any_word(&places)?;
+        let marks = Regex::new(&format!("{nation}|(?:{})", found.as_str()))
+            .map_err(|error| error.to_string())?;
         cities.push(City {
+            marks,
             name: text(row, "name").into(),
             short: text(row, "short").into(),
-            currency: text(row, "currency").into(),
-            places: any_word(&places)?,
+            currency: currency.into(),
+            places: found,
             country_wide: country.map(str::to_lowercase),
         });
     }
@@ -368,15 +384,29 @@ fn in_city(city: &City, places: &[String]) -> bool {
     found
 }
 
+/// Whether the country or city that a range's label names last has another
+/// currency. A range with no currency code is then not this city's pay.
+fn elsewhere(rules: &Rules, city: &City, label: &str) -> bool {
+    rules
+        .cities
+        .iter()
+        .filter_map(|other| {
+            let last = other.marks.find_iter(label).last()?;
+            Some((last.start(), other.currency != city.currency))
+        })
+        .max()
+        .is_some_and(|(_, other_currency)| other_currency)
+}
+
 /// The range for a city: in its currency, and the one whose label names it when
 /// there are several (else the highest). A range with no currency code counts
-/// only when the ad counts in one city.
-fn pay_for<'a>(city: &City, pay: &'a [Pay], only_city: bool) -> Option<&'a Pay> {
+/// only when the ad counts in one city and its label names no other country.
+fn pay_for<'a>(rules: &Rules, city: &City, pay: &'a [Pay], only_city: bool) -> Option<&'a Pay> {
     let fits: Vec<&Pay> = pay
         .iter()
         .filter(|p| match &p.currency {
             Some(currency) => *currency == city.currency,
-            None => only_city,
+            None => only_city && !elsewhere(rules, city, &p.label),
         })
         .collect();
     let named = fits.iter().find(|p| {
@@ -444,9 +474,20 @@ fn hand_rows(rules: &Rules, source: &str) -> Result<Vec<Posting>, String> {
             .iter()
             .position(|(level, _)| level == text(row, "level"))
             .ok_or_else(|| bad("level"))?;
+        // A board's company by its name or its board name, as one company.
+        let typed = company_slug(company);
+        let (name, slug) = rules
+            .boards
+            .iter()
+            .find(|(_, slug, name)| company_slug(name) == typed || company_slug(slug) == typed)
+            .map_or_else(
+                || (typed.clone(), typed.clone()),
+                |(_, slug, name)| (company_slug(name), company_slug(slug)),
+            );
         found.push(Posting {
             group: (role, city, level),
-            slug: company_slug(company),
+            company: name,
+            slug,
             title: title.into(),
             low: number(row.get("low")).ok_or_else(|| bad("low"))?,
             high: number(row.get("high")).ok_or_else(|| bad("high"))?,
@@ -461,7 +502,7 @@ fn middle_ones(postings: Vec<Posting>) -> Vec<Posting> {
     let mut companies: BTreeMap<_, Vec<Posting>> = BTreeMap::new();
     for posting in postings {
         companies
-            .entry((posting.group, posting.slug.clone()))
+            .entry((posting.group, posting.company.clone()))
             .or_default()
             .push(posting);
     }
@@ -585,12 +626,14 @@ pub fn sample(
                 .filter(|&at| in_city(&rules.cities[at], &ad.places))
                 .collect();
             for &city in &cities {
-                let Some(pay) = pay_for(&rules.cities[city], &ad.pay, cities.len() == 1) else {
+                let Some(pay) = pay_for(&rules, &rules.cities[city], &ad.pay, cities.len() == 1)
+                else {
                     unpaid += 1;
                     continue;
                 };
                 postings.push(Posting {
                     group: (kept.role, city, kept.level),
+                    company: company_slug(company),
                     slug: company_slug(slug),
                     title: format!("{company}, {}", ad.title.trim()),
                     low: pay.low,
@@ -750,6 +793,40 @@ mod tests {
         let medians = line(&out, "toronto-ai-engineer-senior");
         assert!(medians.contains("low: 180000"), "{medians}");
         assert!(medians.contains("reports: 3"), "{medians}");
+    }
+
+    #[test]
+    fn a_range_of_another_country_is_no_local_pay() {
+        let rules = parse_rules(RULES).expect("the written rules parse");
+        let low = |city: usize, text: &str| {
+            let pay = pay_in_text(text);
+            pay_for(&rules, &rules.cities[city], &pay, true).map(|pay| pay.low)
+        };
+        let (toronto, sf) = (0, 1);
+        for abroad in [
+            "US: $200,000 - $250,000",
+            "United States pay range: $200,000 - $250,000",
+            "San Francisco: $200,000 - $250,000",
+        ] {
+            assert_eq!(low(toronto, abroad), None, "{abroad}");
+        }
+        assert_eq!(low(sf, "Canada: $150,000 - $180,000"), None);
+        let both = "US: $200,000 - $250,000 Canada: $150,000 - $180,000";
+        assert_eq!(low(toronto, both), Some(150_000));
+        let ours = "Join us in Toronto. Pay: $150,000 - $170,000";
+        assert_eq!(low(toronto, ours), Some(150_000));
+    }
+
+    #[test]
+    fn a_hand_row_and_a_board_row_of_one_company_count_once() {
+        let board = "  - {kind: greenhouse, slug: exampleco, company: Example Labs}";
+        for company in ["Example Labs", "ExampleCo"] {
+            let hand = format!("postings:\n  - {{city: toronto, role: ai-engineer, level: senior, title: \"{company}, Senior AI Engineer\", low: 300000, high: 320000, source: \"https://example.com/1\"}}\n");
+            let out = saved(&rules(&[board]), Some(&hand));
+            let medians = line(&out, "toronto-ai-engineer-senior");
+            assert!(medians.contains("reports: 1,"), "{company}: {medians}");
+            line(&out, "toronto-ai-senior-exampleco");
+        }
     }
 
     #[test]
