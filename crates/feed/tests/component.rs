@@ -141,7 +141,7 @@ fn malformed_times_and_link_boundaries_fail_closed() {
     let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     assert!(feed::utc(&json!("not-a-time")).is_err());
     assert_eq!(
-        feed::links("see <https://example.com/a|doc> and https://example.com/b.").unwrap(),
+        feed::links("see <https://example.com/a|doc> and https://example.com/b."),
         ["https://example.com/a", "https://example.com/b"],
     );
 }

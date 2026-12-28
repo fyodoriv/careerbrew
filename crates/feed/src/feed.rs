@@ -261,7 +261,7 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
     let tags = tags
         .iter()
         .map(|tag| cut(tag.as_str().unwrap_or_default(), 40))
-        .collect::<BTreeSet<_>>()
+        .collect::<Result<BTreeSet<_>>>()?
         .into_iter()
         .collect::<Vec<_>>();
     let at = utc(object.get("at").unwrap_or(&Value::Null))?;
@@ -636,7 +636,7 @@ fn matches(when: &Value, facts: &Value) -> bool {
     true
 }
 
-pub fn links(value: &str) -> Result<Vec<String>> {
+pub fn links(value: &str) -> Vec<String> {
     let slack = Regex::new(r"(?i)<(https?://[^|>\s]+)(?:\|[^>]*)?>").expect("Slack link regex");
     let bare = Regex::new(r#"(?i)https?://[^\s<>|\"'`,*]+"#).expect("bare link regex");
     let mut found = slack
@@ -672,13 +672,13 @@ pub fn links(value: &str) -> Result<Vec<String>> {
                 .trim_end_matches(['.', ',', ';', ':', '!', '?'])
                 .to_owned();
         }
-        url = cut(&url, 500)?;
+        url = careerbrew_setup::redaction::cut_hidden_or_reason(&url, 500);
         if !out.contains(&url) {
             out.push(url);
         }
     }
     out.truncate(LINKS_MAX);
-    Ok(out)
+    out
 }
 
 pub fn signal(item: &Value) -> String {
@@ -788,7 +788,7 @@ pub fn analyze(
     row.insert("personal".into(), json!(personal));
     row.insert("personal_by".into(), json!(personal_by));
     row.insert("team".into(), json!(mates));
-    row.insert("links".into(), json!(links(&original_text)?));
+    row.insert("links".into(), json!(links(&original_text)));
     row.insert("signal".into(), json!(signal(item)));
     let evidence_rule = if truthy(decided.get("evidence")) {
         by.get("evidence").cloned().unwrap_or_default()

@@ -1,9 +1,8 @@
 //! Live source configuration, one-lock cycles, verdicts and acquisition receipts.
 
 use crate::{
-    chars, compact, emit, field, health, json_digest, listen, live_error, live_stamp, now_utc,
-    read_json, read_jsonl, setting_i64, text, truthy, typed, write_json, write_jsonl, write_yaml,
-    Result,
+    compact, emit, field, health, json_digest, listen, live_error, live_stamp, now_utc, read_json,
+    read_jsonl, setting_i64, text, truthy, typed, write_json, write_jsonl, write_yaml, Result,
 };
 use careerbrew_feed::{feed, transcript, ComponentProvider, Declaration};
 use careerbrew_vault::canon::Canon;

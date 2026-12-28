@@ -1,8 +1,8 @@
 //! Draft-only live follow-up: replies, links, reviews, projects and goal lines.
 
 use crate::{
-    chars, digest, emit, field, local_day, now, one_line, read_json, read_yaml, setting_bool,
-    stamp, text, truthy, write_json, FeedError, Result,
+    digest, emit, field, local_day, now, one_line, read_json, read_yaml, setting_bool, stamp, text,
+    truthy, write_json, FeedError, Result,
 };
 use careerbrew_feed::feed;
 use careerbrew_sessions::drafts;
