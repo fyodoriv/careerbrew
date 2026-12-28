@@ -92,6 +92,15 @@ fn a_web_run_captures_the_script_and_leaves_the_server_stdout_alone() {
     );
     assert!(output.contains("warn: one board timed out"), "{output}");
 
+    // US-138: the owner sees the original short answer in the web app.
+    fs::write(temp.path().join("data/sensitive-terms.txt"), "Zorblatt\n").unwrap();
+    fs::write(
+        temp.path().join("bin/npm"),
+        "#!/bin/sh\necho 'Zorblatt gap'\n",
+    )
+    .unwrap();
+    assert_eq!(web_run()["output"], "Zorblatt gap\n");
+
     // While one run is captured, the server keeps its own standard output,
     // and the script writes to a file of its own.
     let temp = home(
