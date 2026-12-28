@@ -1281,6 +1281,11 @@ fn removable_tree(path: &Path) -> Option<bool> {
     }
 }
 
+/// A removal that worked, or that had nothing to remove.
+fn gone(removal: std::io::Result<()>) -> bool {
+    removal.map_or_else(|error| error.kind() == std::io::ErrorKind::NotFound, |()| true)
+}
+
 /// Every entry under `dir` (relative to `base`), each folder before its
 /// contents. None on a link, a special file, a non-UTF-8 name, a `.git`
 /// entry (which `copytree`'s ignore and `tree_hash` treat apart) or a read
@@ -1903,10 +1908,15 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return failed();
         }
     }
+    // A file that stays stops the removal: it must not be reported as gone.
     for derived in ["out", "cache"] {
-        let _ = std::fs::remove_dir_all(ctx.root.join(derived));
+        if !gone(std::fs::remove_dir_all(ctx.root.join(derived))) {
+            return failed();
+        }
     }
-    let _ = std::fs::remove_file(&strategy);
+    if !gone(std::fs::remove_file(&strategy)) {
+        return failed();
+    }
     let previous = scratch.path().join("previous");
     let removed = match std::fs::rename(&folder, &previous) {
         Ok(()) => true,

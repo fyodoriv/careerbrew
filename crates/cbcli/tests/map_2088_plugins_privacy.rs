@@ -106,6 +106,32 @@ fn a_command_source_needs_allow_exec_and_its_records_are_purged() {
 }
 
 #[test]
+fn a_derived_file_that_cannot_be_deleted_stops_the_removal() {
+    let home = home("map-plugin-derived");
+    let source = home.home.join("source");
+    plugin(&source);
+    ok(&home, None, &["plugin", "add", source.to_str().unwrap()]);
+    let remove = ["plugin", "remove", "sample", "--purge-data"];
+    let derived = ["out/report.html", "cache/row.json", "jobs/strategy.json"];
+    for file in derived {
+        let file = home.data.join(file);
+        let folder = file.parent().unwrap();
+        fs::create_dir_all(folder).unwrap();
+        fs::write(&file, "{}").unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).unwrap();
+        let (code, said) = run(&home, None, &remove);
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_ne!(code, Some(0), "{said}");
+        assert!(said.contains("could not finish"), "{said}");
+        assert!(file.exists());
+    }
+    ok(&home, None, &remove);
+    for file in derived {
+        assert!(!home.data.join(file).exists(), "{file}");
+    }
+}
+
+#[test]
 fn a_plugin_installs_from_a_git_url() {
     let home = home("map-plugin-git");
     let source = home.home.join("source");
