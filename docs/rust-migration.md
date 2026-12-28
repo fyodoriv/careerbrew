@@ -16967,6 +16967,14 @@ These are intentional differences from the answers recorded from Python.
 - **Pivot**: if 1 or more bet commands wait more than 5 seconds for the lock, move the slow work outside it.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
 
+## Day start carries pending sessions over (#32, #48)
+
+These are intentional differences from the answers recorded from Python.
+
+- `day start` names first the pending sessions of the last work day and each session archived in the app without a handoff. Its JSON gets `carried` and `handoff_missing` only when they hold a row.
+- `work session handoff <id> template` prints the filled handoff sections. Python saved the word `template` as the handoff.
+- The setting `work_session_reopen` is new. `config list` names it only after `config set` stored it.
+
 ## Keyed proof ids and snapshot names (#673)
 
 An intentional difference from Python.

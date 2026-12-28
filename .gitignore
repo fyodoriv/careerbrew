@@ -85,6 +85,11 @@ __pycache__/
 /crates/*
 !/crates/setup/
 !/crates/setup/tests/plugin_lock.rs
+!/crates/workday/
+/crates/workday/*
+!/crates/workday/src/
+/crates/workday/src/*
+!/crates/workday/src/morning.rs
 !/crates/sources/
 !/crates/career/
 /crates/career/*

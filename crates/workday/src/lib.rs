@@ -4,6 +4,7 @@
 //! lifecycle. Every day-file writer uses the canonical day lock, then the
 //! history lock when needed; question and session writes preserve foreign keys.
 
+pub mod morning;
 pub mod questions;
 pub mod stages;
 pub mod status;

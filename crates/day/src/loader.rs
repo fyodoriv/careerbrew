@@ -214,6 +214,7 @@ const UNREAD: &[&str] = &[
     "standup_proof_minutes",
     "agent_quiet_minutes",
     "work_session_cap",
+    "work_session_reopen",
     "indie_roots",
     "indie_repos",
     "indie_red_first",

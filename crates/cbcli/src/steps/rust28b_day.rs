@@ -1506,6 +1506,52 @@ fn morning_plan(root: &Path, today: NaiveDate, probe: &str) -> Option<Morning> {
     })
 }
 
+/// One pending session of the last work day. Its saved next step shows only
+/// where business text may show.
+fn carried_j(pending: &careerbrew_workday::morning::Pending, hidden: bool, terms: &[String]) -> J {
+    let mut row = vec![
+        ("project", s(pending.project.clone())),
+        ("id", s(pending.id.clone())),
+        ("day", s(pending.day.clone())),
+        ("handoff", J::B(!pending.next.is_empty())),
+    ];
+    if !hidden && !pending.next.is_empty() {
+        let next = careerbrew_policy::outputs::redact(&pending.next, terms);
+        row.push(("next", s(next)));
+    }
+    J::M(row)
+}
+
+fn say_carried(rows: &[J], reopen: bool, say: &mut impl FnMut(&str)) {
+    let Some(first) = rows.first() else {
+        return;
+    };
+    let ask = if reopen {
+        "reopen each one now (work_session_reopen is on)"
+    } else {
+        "offer them to the user; open none until the user picks"
+    };
+    say(&format!(
+        "pending from {}: {} session(s); {ask}",
+        jt(first, "day"),
+        rows.len()
+    ));
+    for row in rows {
+        let (project, id) = (jt(row, "project"), jt(row, "id"));
+        let next = match jf(row, "handoff") {
+            Some(J::B(true)) if jt(row, "next").is_empty() => {
+                "a handoff is saved: careerbrew work session list --json"
+            }
+            Some(J::B(true)) => jt(row, "next"),
+            _ => "no handoff yet",
+        };
+        say(&format!("  {project} ({id}): {next}"));
+        say(&format!(
+            "    careerbrew work session open {project} --id <new session id>; sections: careerbrew work session handoff {id} template"
+        ));
+    }
+}
+
 /// The text lines `cmd_day_start` prints for the morning recheck: a count
 /// line, each item that did not close, and where to see the open items.
 fn say_handoff(handoff: &J, say: &mut impl FnMut(&str)) {
@@ -2190,6 +2236,26 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ));
     }
 
+    // #32: what the last work day left, and the sessions that lost their
+    // handoff (#60). The text names both first; it opens nothing.
+    let carried = careerbrew_workday::morning::carried(root, day).ok()?;
+    if !carried.is_empty() {
+        record.push((
+            "carried",
+            J::L(
+                carried
+                    .iter()
+                    .map(|p| carried_j(p, hidden, &terms))
+                    .collect(),
+            ),
+        ));
+    }
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).ok()?;
+    if !unsaved.is_empty() {
+        record.push(("handoff_missing", names(&unsaved)));
+    }
+    let reopen = settings.get("work_session_reopen") == Some(&Value::Bool(true));
+
     let stderr = if growth {
         crate::steps::rust30::keep_proposal(ctx, &repo)
     } else {
@@ -2207,6 +2273,10 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     } else {
         // Match cmd_day_start's say calls. A value can itself contain a newline.
         let mut say = |text: &str| stdout.push_str(&crate::steps::say_text(text, &terms));
+        say_carried(jl(&got, "carried"), reopen, &mut say);
+        for id in &unsaved {
+            say(&careerbrew_sessions::sessions::rebuild_line(id));
+        }
         for r in jl(&got, "refresh") {
             let st = jt(r, "status");
             let note = if super::start::moved(st) {

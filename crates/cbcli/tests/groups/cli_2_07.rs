@@ -26,3 +26,5 @@ mod wrong_answers;
 mod wrong_answers_1812c;
 #[path = "../z_pin.rs"]
 mod z_pin;
+#[path = "../step_pending_handoffs.rs"]
+mod step_pending_handoffs;
