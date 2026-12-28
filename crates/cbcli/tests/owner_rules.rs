@@ -28,7 +28,10 @@ fn root_in(home: &Path, name: &str) -> PathBuf {
     let root = home.join(name);
     fs::create_dir(&root).unwrap();
     fs::write(root.join(".plaintext"), "").unwrap();
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     root
 }
 
@@ -93,7 +96,10 @@ fn every_seeded_loop_renders_with_tips_and_one_source_list() {
             .current_dir(repo)
             .env("HOME", home)
             .env("PATH", "/usr/bin:/bin")
-            .env("CAREERBREW_HOME", &root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&root),
+            )
             .env("CAREERBREW_EXTRA_KNOWLEDGE", extra)
             .env("CAREERBREW_EVENTS", "off")
             .args(args)

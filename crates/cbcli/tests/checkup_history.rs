@@ -12,7 +12,10 @@ fn isolated(root: &Path, program: &str) -> Command {
         .env("HOME", root.join("home"))
         .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
         .env("XDG_STATE_HOME", root.join("state"))
-        .env("CAREERBREW_HOME", root.join("synthetic"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(root.join("synthetic")),
+        )
         .env("CAREERBREW_NOW", FIRST)
         .env("TZ", "UTC")
         .current_dir(root);

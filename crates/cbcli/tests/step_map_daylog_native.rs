@@ -406,7 +406,10 @@ fn the_web_app_explains_rows_and_suggestions_and_approves_a_goal() {
     run(&h, &["day", "inbox"]);
     for (key, value) in [
         ("HOME", h.home.as_os_str()),
-        ("CAREERBREW_HOME", h.data.as_os_str()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(h.data.as_os_str()),
+        ),
         ("CAREERBREW_KEY_FILE", std::ffi::OsStr::new(&h.key)),
         ("CAREERBREW_NOW", std::ffi::OsStr::new(FRIDAY_EVENING)),
     ] {
@@ -539,7 +542,10 @@ fn a_page_without_blockers_or_tables_keeps_its_three_sections() {
         .current_dir(dir.path())
         .env_clear()
         .env("HOME", dir.path().join("home"))
-        .env("CAREERBREW_HOME", dir.path().join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(dir.path().join("data")),
+        )
         .env("DO_NOT_TRACK", "1")
         .output()
         .unwrap();

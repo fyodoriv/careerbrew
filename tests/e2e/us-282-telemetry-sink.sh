@@ -206,6 +206,7 @@ expect "$(run send)" "sent 1 event(s)" "a saved yes and backlog for the default 
 [ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"
 
 # A real add/use/remove cycle ends the old PostHog consent.
+: > "$SCRATCH/.lifecycle.careerbrew-test-owner"  # #1577: test-only switches need the mark
 export CAREERBREW_HOME="$SCRATCH/lifecycle"
 cb init >/dev/null
 log="$CAREERBREW_HOME/logs/events.jsonl"
@@ -255,6 +256,7 @@ week_step 2026-01-19
 # Follow-up cases (#1885), each in a fresh data root.
 fresh_home() {
   export CAREERBREW_HOME="$SCRATCH/$1"
+  : > "$SCRATCH/.$1.careerbrew-test-owner"
   cb init >/dev/null
   printf 'role: corporate\n' | data_write machine.yaml
   log="$CAREERBREW_HOME/logs/events.jsonl"

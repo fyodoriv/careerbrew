@@ -22,7 +22,7 @@ fn native(root: &Path, key: &Path, args: &[&str]) {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", root.parent().unwrap())
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_KEY_FILE", key)
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")

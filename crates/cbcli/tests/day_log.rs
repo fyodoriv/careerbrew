@@ -66,7 +66,7 @@ fn native(root: &Path, base: &Path, now: &str, args: &[&str]) -> Command {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", base)
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
         .env("CAREERBREW_NOW", now)
         .env("CAREERBREW_EVENTS", "on")

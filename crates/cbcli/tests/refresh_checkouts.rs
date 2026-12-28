@@ -84,7 +84,10 @@ exec git "$@"
         .env("HOME", home)
         .env("CAREERBREW_BIN_DIR", bin)
         .env("CAREERBREW_NATIVE_REPO", checkout)
-        .env("CAREERBREW_HOME", records)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(records),
+        )
         .env("CAREERBREW_NOW", "2026-11-20T09:00:00")
         .env("CAREERBREW_EVENTS", "off")
         .env("DO_NOT_TRACK", "1")

@@ -152,7 +152,7 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", home)
-            .env("CAREERBREW_HOME", home)
+            .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(home))
             .env("CAREERBREW_KEY_FILE", home.join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", now)
@@ -620,7 +620,10 @@ fn post(home: &Home, now: &str, mut step: Value) {
     let root = home.dir.path();
     for (name, value) in [
         ("HOME", root.as_os_str()),
-        ("CAREERBREW_HOME", root.as_os_str()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(root.as_os_str()),
+        ),
         ("CAREERBREW_KEY_FILE", root.join("backup.key").as_os_str()),
         ("CAREERBREW_EVENTS", "off".as_ref()),
         ("CAREERBREW_NOW", now.as_ref()),

@@ -289,7 +289,10 @@ fn the_web_action_lists_the_repair_and_runs_it_only_when_confirmed() {
         .env("PATH", &path)
         .env("HOME", &home.base)
         .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
         .env("CAREERBREW_NOW", NOW)
         .env("CAREERBREW_MODEL_SERVERS", "")
@@ -352,7 +355,10 @@ fn the_helper_works_after_the_launcher_that_made_it_is_removed() {
         .env_clear()
         .env("PATH", &path)
         .env("HOME", &home.base)
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_CLAUDE_CONFIG", &file)
         .env("CAREERBREW_NOW", NOW)
         .env("DO_NOT_TRACK", "1")

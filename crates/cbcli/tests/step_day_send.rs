@@ -94,7 +94,10 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
                 .env_clear()
                 .env("PATH", "/usr/bin:/bin")
                 .env("HOME", root.join("home"))
-                .env("CAREERBREW_HOME", &data)
+                .env(
+                    "CAREERBREW_HOME",
+                    careerbrew_vault::test_home::marked(&data),
+                )
                 .env("TMPDIR", root.join("tmp"))
                 .env("CAREERBREW_KEY_FILE", root.join("keys/backup.key"))
                 .env("CAREERBREW_HTTP_FIXTURES", root.join("replies"))

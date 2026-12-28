@@ -1551,7 +1551,10 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     }
     for (key, value) in [
         ("HOME", home.home.clone()),
-        ("CAREERBREW_HOME", data.clone()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(data.clone()),
+        ),
         ("CAREERBREW_KEY_FILE", PathBuf::from(&home.key)),
         ("CAREERBREW_NATIVE_BIN", PathBuf::from(BIN)),
         ("CAREERBREW_NATIVE_REPO", repo()),

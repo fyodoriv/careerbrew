@@ -57,7 +57,10 @@ fn home(now: &str, case: &Value) -> Home {
         std::fs::write(path, body).unwrap();
     }
     for (name, value) in [
-        ("CAREERBREW_HOME", data.to_str().unwrap()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(data.to_str().unwrap()),
+        ),
         ("CAREERBREW_KEY_FILE", key.to_str().unwrap()),
         ("CAREERBREW_NOW", now),
         ("CAREERBREW_EVENTS", "on"),

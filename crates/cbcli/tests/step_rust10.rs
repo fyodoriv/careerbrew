@@ -1133,7 +1133,10 @@ fn quoted_agent_settings_answer_in_the_web_view() {
         assert!(out.status.success(), "{out:?}");
         serde_json::json!(String::from_utf8(out.stdout).unwrap().trim_end())
     });
-    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&home.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     std::env::set_var("CAREERBREW_NOW", NOW);
     let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();

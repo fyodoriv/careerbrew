@@ -58,7 +58,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
-            .env("CAREERBREW_HOME", self.dir.path().join("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.dir.path().join("data")),
+            )
             .env(
                 "CAREERBREW_NATIVE_REPO",
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
@@ -357,7 +360,10 @@ fn inside<T>(home: &Home, call: impl FnOnce(&Path) -> T) -> T {
     let _one = ONE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    std::env::set_var("CAREERBREW_HOME", home.path(""));
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.path("")),
+    );
     call(&home.path(""))
 }
 
@@ -1056,7 +1062,10 @@ fn bad_claims_are_refused_with_the_fix() {
 fn agents_view(home: &Home) -> Value {
     for (name, value) in [
         ("HOME", home.dir.path().to_path_buf()),
-        ("CAREERBREW_HOME", home.dir.path().join("data")),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.dir.path().join("data")),
+        ),
         ("CAREERBREW_NOW", PathBuf::from(NINE)),
     ] {
         std::env::set_var(name, value);

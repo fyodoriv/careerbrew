@@ -233,7 +233,10 @@ impl Repo {
             .args(args)
             .env("EVALS_BIN", env!("CARGO_BIN_EXE_eval-cases"))
             .env("CAREERBREW_RUST23_REPO", self.path("repo"))
-            .env("CAREERBREW_HOME", self.path("private"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.path("private")),
+            )
             .env("HOME", self.tmp.path())
             .env("EVALS_FROZEN", self.path("repo/evals/frozen.yaml"))
             .env("EVALS_LABELS", self.path("labels.jsonl"))
@@ -510,7 +513,10 @@ fn regression_skips_frozen_prompts_but_still_validates_their_labels() {
         let output = Command::new(env!("CARGO_BIN_EXE_eval-cases"))
             .args(["--cli", "/usr/bin/false"])
             .env("CAREERBREW_RUST23_REPO", repo.path("repo"))
-            .env("CAREERBREW_HOME", repo.path("private"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(repo.path("private")),
+            )
             .env("HOME", repo.tmp.path())
             .env("EVALS_LABELS", repo.path("labels.jsonl"))
             .env("EVALS_CACHE", repo.path("cache"))

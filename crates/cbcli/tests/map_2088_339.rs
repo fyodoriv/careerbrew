@@ -31,7 +31,10 @@ impl Home {
             "timezone: Etc/UTC\nrun_pages: false\nwork_end: '17:30'\nwork_wrap_minutes: 30\n",
         )
         .unwrap();
-        std::env::set_var("CAREERBREW_HOME", dir.path());
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(dir.path()),
+        );
         clock("09:00:00");
         Home { dir, _one: one }
     }
@@ -58,7 +61,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.root())
-            .env("CAREERBREW_HOME", self.root())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.root()),
+            )
             .env("CAREERBREW_NOW", std::env::var("CAREERBREW_NOW").unwrap())
             .output()
             .unwrap();

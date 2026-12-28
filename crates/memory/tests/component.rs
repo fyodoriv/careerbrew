@@ -46,7 +46,10 @@ fn workspace(encrypt: &str) -> Workspace {
             .collect(),
     );
     std::env::set_var("HOME", base.join("home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("keys/backup.key"));
     std::env::set_var("CAREERBREW_ENCRYPT", encrypt);
     std::env::set_var("CAREERBREW_EVENTS", "off");
@@ -256,7 +259,10 @@ fn external_rewrite_preserves_mode_and_carries_an_owner_append() {
         .collect(),
     );
     std::env::set_var("HOME", scratch.path().join("home"));
-    std::env::set_var("CAREERBREW_HOME", &data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&data),
+    );
     std::env::set_var(
         "CAREERBREW_KEY_FILE",
         scratch.path().join("keys/backup.key"),

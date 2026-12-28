@@ -162,7 +162,10 @@ fn python_post(home: &Home, zone: &str, path: &str, body: &str) -> (u16, String)
 fn front(home: &Home, zone: &str) -> State {
     for (name, value) in [
         ("HOME", home.home.as_os_str()),
-        ("CAREERBREW_HOME", home.data.as_os_str()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data.as_os_str()),
+        ),
         ("CAREERBREW_KEY_FILE", home.key.as_ref()),
         ("CAREERBREW_EVENTS", "on".as_ref()),
         ("CAREERBREW_NOW", NOW.as_ref()),

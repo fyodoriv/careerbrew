@@ -1777,7 +1777,10 @@ fn a_refused_note_on_a_redirected_stdin_reaches_python_whole() {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", dir.path())
-            .env("CAREERBREW_HOME", &data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&data),
+            )
             .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
             .env("CAREERBREW_NATIVE_PYTHON", &python)
             .env("CAREERBREW_LLM", "off")
@@ -1927,7 +1930,10 @@ fn a_failed_rows_save_ends_without_python() {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", dir.path())
-        .env("CAREERBREW_HOME", &data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&data),
+        )
         .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
         .env("CAREERBREW_NATIVE_PYTHON", &python)
         // A folder cannot take the receipt line.

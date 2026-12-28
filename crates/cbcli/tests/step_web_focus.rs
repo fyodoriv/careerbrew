@@ -266,7 +266,10 @@ fn check_focus_projects() {
         std::fs::write(path, text.as_str().unwrap()).unwrap();
     }
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_NOW", case["now"].as_str().unwrap());
     let state = State::new(
@@ -299,7 +302,10 @@ fn check_plugin_ticket_links() {
             std::fs::write(path, text.as_str().unwrap()).unwrap();
         }
         std::env::set_var("HOME", home.path());
-        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&root),
+        );
         std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
         std::env::set_var("CAREERBREW_NOW", "2026-11-20T10:00");
         let state = State::new(
@@ -355,7 +361,10 @@ fn check_team_schedule() {
         std::fs::write(root.join(name), value).unwrap();
     }
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_NOW", PINS[0].1);
     let state = State::new(
@@ -381,7 +390,10 @@ fn check_saved_plan_does_not_forward() {
     std::fs::write(root.join(".plaintext"), "").unwrap();
     std::fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_NOW", PINS[0].1);
     let state = State::new(
@@ -418,7 +430,10 @@ fn check_replacement_ladder(fixture: &serde_json::Value) {
         std::fs::write(path, text.as_str().unwrap()).unwrap();
     }
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_NOW", PINS[0].1);
     let state = State::new(
@@ -452,7 +467,10 @@ fn check_local_calendar_text() {
     )
     .unwrap();
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_NOW", PINS[0].1);
     let state = State::new(
@@ -502,7 +520,10 @@ fn check_plugin_calendar() {
     )
     .unwrap();
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_NOW", PINS[0].1);
     std::env::set_var("CAREERBREW_HTTP_FIXTURES", fixtures);
@@ -533,7 +554,10 @@ fn planned_home(files: &[(&str, &str)], now: &str) -> tempfile::TempDir {
         std::fs::write(path, text).unwrap();
     }
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
     std::env::set_var("CAREERBREW_NOW", now);
     std::env::set_var("CAREERBREW_TEST_NOW", now);
@@ -817,7 +841,10 @@ fn the_focus_blocks_answer_as_python() {
             }
         }
         std::env::set_var("HOME", &home.home);
-        std::env::set_var("CAREERBREW_HOME", &home.data);
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        );
         std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
         std::env::set_var("CAREERBREW_EVENTS", "off");
         std::env::set_var("TZ", "UTC");

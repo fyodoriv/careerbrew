@@ -63,7 +63,10 @@ impl Home {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", self.base.join("home"))
-            .env("CAREERBREW_HOME", &self.root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.root),
+            )
             .env("CAREERBREW_NATIVE_REPO", repo.canonicalize().unwrap())
             .env("CAREERBREW_KEY_FILE", &self.key)
             .env("CAREERBREW_EVENTS", "off")

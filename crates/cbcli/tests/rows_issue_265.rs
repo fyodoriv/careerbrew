@@ -73,7 +73,10 @@ impl Home {
                 format!("{}:/usr/bin:/bin", self.path("bin").display()),
             )
             .env("HOME", self.temp.path())
-            .env("CAREERBREW_HOME", self.path("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.path("data")),
+            )
             .env("CAREERBREW_KEY_FILE", self.path("synthetic.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_LLM", "off")

@@ -42,7 +42,10 @@ fn variables(home: &Path) -> Vec<(&'static str, String)> {
     vec![
         ("HOME", home.display().to_string()),
         ("PATH", format!("{}:/usr/bin:/bin", at("bin"))),
-        ("CAREERBREW_HOME", at("data")),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(at("data")),
+        ),
         ("CAREERBREW_KEY_FILE", at("synthetic.key")),
         ("CAREERBREW_CAREER_OPS_DIR", at("code")),
         ("CAREERBREW_EVENTS", "off".into()),

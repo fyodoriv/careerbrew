@@ -16483,3 +16483,10 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Test-only switches need the test mark (#1577)
+
+Intentional difference from the recorded Python answers: Python obeys a test switch such as `CAREERBREW_NOW` in every home.
+The native programs remove it unless the data root has the test mark ([test-switches.md](test-switches.md)).
+`crates/cbcli/tests/test_switches.rs` names both sides.
+One case to watch: the Python growth step passes `CAREERBREW_NOW` to the native program, which now ignores it in an unmarked home.

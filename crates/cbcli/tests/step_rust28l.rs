@@ -556,7 +556,10 @@ fn opened(home: &Home, args: &[&str], native: bool) -> Vec<(String, String)> {
             .unwrap()
     };
     assert_ne!(done.status.code(), Some(64), "{args:?}: {done:?}");
-    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&home.data),
+    );
     std::env::set_var("HOME", &home.home);
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();

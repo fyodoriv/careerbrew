@@ -485,7 +485,10 @@ fn a_fresh_home_answers_natively() {
             .current_dir(common::repo())
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", dir.path())
-            .env("CAREERBREW_HOME", dir.path().join("data"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(dir.path().join("data")),
+            )
             .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2026-11-20T09:20")

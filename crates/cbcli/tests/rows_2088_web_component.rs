@@ -378,7 +378,10 @@ fn serve_names_its_address_and_never_prints_a_pinned_token() {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home.base)
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
         .env("CAREERBREW_SERVE_TOKEN", token)
         .env("BROWSER", "/usr/bin/true")
@@ -850,7 +853,10 @@ fn serve(home: &Home) -> Served {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home.base)
         .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
         .env("CAREERBREW_NOW", NOW)
         .env("CAREERBREW_SERVE_TOKEN", TOKEN)

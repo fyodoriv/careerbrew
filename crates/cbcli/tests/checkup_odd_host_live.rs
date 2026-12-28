@@ -100,7 +100,10 @@ fn checkup(home: &Home, mut command: Command, reference: bool, env: &[(&str, &st
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home.base)
         .env("TZ", "UTC")
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
         .env("CAREERBREW_NOW", NOW)
         .env("CAREERBREW_MODEL_SERVERS", "")

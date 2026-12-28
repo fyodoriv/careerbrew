@@ -91,7 +91,10 @@ fn a_second_add_updates_the_open_question_and_keeps_its_age() {
     let home = Home::new(&[]);
     for (name, value) in [
         ("HOME", home.base.clone()),
-        ("CAREERBREW_HOME", home.data.clone()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data.clone()),
+        ),
         ("CAREERBREW_KEY_FILE", home.base.join("backup.key")),
     ] {
         std::env::set_var(name, value);
@@ -256,7 +259,10 @@ fn a_fallback_command_description_is_visible_only_with_the_grant() {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &home.base)
-            .env("CAREERBREW_HOME", &home.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&home.data),
+            )
             .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
             .env("CAREERBREW_NOW", now)
             .env("DO_NOT_TRACK", "1")

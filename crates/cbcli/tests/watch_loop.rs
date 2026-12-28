@@ -90,7 +90,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
-            .env("CAREERBREW_HOME", self.data())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data()),
+            )
             .env("CAREERBREW_NATIVE_REPO", repo())
             .env("CAREERBREW_NATIVE_PYTHON", self.dir.path().join("python"))
             .env("CAREERBREW_NOTIFY", "off")
@@ -1241,7 +1244,10 @@ fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
         ])
         .env_clear()
         .env("HOME", home.dir.path())
-        .env("CAREERBREW_HOME", home.data())
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data()),
+        )
         .env("CB_WATCH_EDIT_HOME", home.data())
         .output()
         .unwrap();
