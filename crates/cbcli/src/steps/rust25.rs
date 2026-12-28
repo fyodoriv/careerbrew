@@ -3911,11 +3911,18 @@ fn promo_output_ok(path: &Path) -> bool {
 /// Stage beside the destination so a stopped write leaves the old file intact.
 fn publish_promo(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::{ErrorKind, Write};
-    let mut staged =
-        tempfile::NamedTempFile::new_in(path.parent().ok_or(ErrorKind::InvalidInput)?)?;
+    let mut staged = tempfile::NamedTempFile::new_in(path.parent().ok_or(ErrorKind::InvalidInput)?)
+        .map_err(|error| {
+            // tempfile adds its own path. Report the destination and OS errno instead.
+            if error.kind() == ErrorKind::PermissionDenied && error.raw_os_error().is_none() {
+                std::io::Error::from_raw_os_error(libc::EACCES)
+            } else {
+                error
+            }
+        })?;
     staged.write_all(text.as_bytes())?;
     if !promo_output_ok(path) {
-        return Err(ErrorKind::PermissionDenied.into());
+        return Err(std::io::Error::from_raw_os_error(libc::EACCES));
     }
     staged.persist(path).map_err(|error| error.error)?;
     Ok(())
