@@ -17,6 +17,12 @@ const NOTE_BEFORE_223: &str = "agents: run it on every draft before `draft repla
 /// recorded Python registry has neither its row nor its help.
 const BUDGET: &str = "day.budget";
 
+/// Only the native program has this command (#414).
+const SIGN_IN: &str = "jobs.levels-sign-in";
+
+/// The commands that the recorded Python registry does not have.
+const NEW_COMMANDS: [&str; 2] = [BUDGET, SIGN_IN];
+
 fn without_budget(mut text: String) -> String {
     let row = text.find("  {\n   \"name\": \"day.budget\",").unwrap();
     let row_end = row + text[row..].find("\n  },\n").unwrap() + "\n  },\n".len();
@@ -24,18 +30,41 @@ fn without_budget(mut text: String) -> String {
     let help = text.find("  \"day budget\": ").unwrap();
     let help_end = help + text[help..].find('\n').unwrap() + 1;
     text.replace_range(help..help_end, "");
-    let rows = serde_json::from_str::<Value>(REGISTRY).unwrap()["meta"]["rows"]
-        .as_u64()
-        .unwrap();
-    text.replacen(
-        &format!("\"rows\": {rows},"),
-        &format!("\"rows\": {},", rows - 1),
-        1,
-    )
-    .replace(",loop,budget}", ",loop}")
+    text.replace(",loop,budget}", ",loop}")
     .replace(
         r"\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
         "",
+    )
+}
+
+/// The registry without `jobs levels-sign-in`.
+fn without_levels_sign_in(mut text: String) -> String {
+    let start = text
+        .find("  {\n   \"name\": \"jobs.levels-sign-in\",")
+        .unwrap();
+    let end = start + text[start..].find("\n  },\n").unwrap() + "\n  },\n".len();
+    text.replace_range(start..end, "");
+    let line = text.find("  \"jobs levels-sign-in\": ").unwrap();
+    let next = line + text[line..].find('\n').unwrap() + 1;
+    text.replace_range(line..next, "");
+    let note = text.find("\"jobs.levels-sign-in\": ").unwrap();
+    let from = text[..note].rfind('\n').unwrap() + 1;
+    let to = note + text[note..].find('\n').unwrap() + 1;
+    text.replace_range(from..to, "");
+    text.replace(",levels,levels-sign-in,", ",levels,")
+    .replace(
+        r"    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
+        "",
+    )
+}
+
+/// The recorded count of rows.
+fn with_the_old_count(text: String) -> String {
+    let rows = committed()["rows"].as_array().unwrap().len();
+    text.replacen(
+        &format!("\"rows\": {rows},"),
+        &format!("\"rows\": {},", rows - NEW_COMMANDS.len()),
+        1,
     )
 }
 
@@ -101,7 +130,7 @@ fn python_registry() -> &'static str {
         ] {
             text = text.replace(new, old);
         }
-        without_budget(text)
+        with_the_old_count(without_levels_sign_in(without_budget(text)))
     });
     &TEXT
 }
@@ -386,7 +415,11 @@ print(json.dumps([catalog, walk, fallback, json.dumps(catalog, indent=1) + "\n",
     let expected = python_committed();
     let recorded = expected["rows"].as_array().unwrap().len();
     assert_eq!(expected["meta"]["rows"], recorded);
-    assert_eq!(recorded + 1, registry.rows.len(), "only {BUDGET} is added");
+    assert_eq!(
+        recorded + NEW_COMMANDS.len(),
+        registry.rows.len(),
+        "only {NEW_COMMANDS:?} are added"
+    );
     for (i, label) in ["catalog", "parser", "missing registry"].iter().enumerate() {
         let actual = result[i].as_array().unwrap();
         assert_eq!(actual.len(), recorded, "{label}");
@@ -424,7 +457,10 @@ print(json.dumps([list(gen.read_routes(Path("config/native-routes.txt").read_tex
 "#,
         &[],
     );
-    let recorded_table: Vec<_> = table.iter().filter(|(name, _)| name != BUDGET).collect();
+    let recorded_table: Vec<_> = table
+        .iter()
+        .filter(|(name, _)| !NEW_COMMANDS.contains(&name.as_str()))
+        .collect();
     assert_eq!(result[0], json!(recorded_table));
     let recorded: Value = serde_json::from_str(&common::recorded_repair_help(
         &python_committed()["notes"].to_string(),

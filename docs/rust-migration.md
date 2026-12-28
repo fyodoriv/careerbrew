@@ -17292,3 +17292,8 @@ Python adds them on that second run.
   A file without `version` still loads; a newer version is refused.
 - `day update --skip "<reason>"` writes the status `skipped`.
 - `GET /api/workday` and the web Work day view exist in the Rust program only.
+
+## levels.fyi sign-in (#414)
+
+`jobs levels-sign-in` exists only in Rust, so the recorded Python registry has neither its row nor its help.
+`jobs levels` also renews the token of that sign-in, which Python never did.

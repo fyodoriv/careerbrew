@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/levels_sign_in.rs,keep-native,rust-00,jobs levels-sign-in: the levels.fyi OAuth sign-in and the token renewal (issue 414)
+crates/cbcli/tests/step_levels_sign_in.rs,keep-native,rust-00,the sign-in and the renewal against a made-up server on the loopback address (issue 414)
