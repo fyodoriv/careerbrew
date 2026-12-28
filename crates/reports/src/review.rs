@@ -455,11 +455,9 @@ pub fn charts(r: &Reader, clock: &Clock, repo: &Path, page: &mut Report) -> Opti
         percent,
     );
     let mut promo = Vec::new();
-    for row in r.rows(&r.path("metrics.jsonl"))? {
-        if str_of(&row, "metric") == Some("promo_coverage") {
-            let day = str_of(&row, "at")?.chars().take(10).collect();
-            promo.push((day, need_number(get(&row, "value"))?.f()));
-        }
+    for row in promotion_history(r, &r.rows(&r.path("metrics.jsonl"))?)? {
+        let day = str_of(row, "at")?.chars().take(10).collect();
+        promo.push((day, need_number(get(row, "value"))?.f()));
     }
     page.line("Promotion coverage over time", &promo, 1.0, percent);
     Some(())
@@ -500,6 +498,32 @@ pub fn evidence_time_error(r: &Reader, clock: &Clock) -> Option<&'static str> {
     error
 }
 
+/// Prefer the saved target over previews. A legacy history has no target
+/// labels. Keep it usable without mixing it into a known target's series.
+fn promotion_history<'a>(r: &Reader, rows: &'a [Pairs]) -> Option<Vec<&'a Pairs>> {
+    let mut history: Vec<_> = rows
+        .iter()
+        .filter(|row| str_of(row, "metric") == Some("promo_coverage"))
+        .collect();
+    let unlabelled = |row: &Pairs| get(row, "ladder").is_none() && get(row, "level").is_none();
+    if history.iter().all(|row| unlabelled(row)) {
+        return Some(history);
+    }
+    let saved = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
+    let mut settings = careerbrew_setup::value::from_canon(&Canon::Map(saved));
+    careerbrew_setup::team_settings::under_saved(&r.root, &mut settings).ok()?;
+    let ladder = settings["ladder"].as_str().unwrap_or("generic-swe");
+    let level = settings["target_level"].as_str().unwrap_or("senior");
+    let matches =
+        |row: &Pairs| str_of(row, "ladder") == Some(ladder) && str_of(row, "level") == Some(level);
+    if history.iter().any(|row| matches(row)) {
+        history.retain(|row| matches(row));
+    } else {
+        history.retain(|row| unlabelled(row));
+    }
+    Some(history)
+}
+
 /// `promo_coverage`, `gap_closure` and `estimate_ratio`, from `metrics.jsonl`.
 fn upkeep_before_evidence(r: &Reader, clock: &Clock) -> Option<Metrics> {
     let mut out = Metrics::new();
@@ -510,7 +534,7 @@ fn upkeep_before_evidence(r: &Reader, clock: &Clock) -> Option<Metrics> {
             .filter(|row| matches!(get(row, "metric"), Some(Canon::Str(m)) if m == name))
             .collect::<Vec<_>>()
     };
-    let promo = of("promo_coverage");
+    let promo = promotion_history(r, &metric_rows)?;
     let mut promo_values = Vec::new();
     let six = clock.minus_days(6)?;
     let mut week_ago = None;

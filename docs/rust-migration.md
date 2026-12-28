@@ -9,6 +9,10 @@ The two files and the coverage row are separate writes.
 `work promo` shows the evidence day in the configured time zone.
 For example, July 1 at 03:30 UTC is June 30 in Toronto. Scoring still uses the original timestamp.
 
+The weekly review uses the configured ladder and level for both coverage values and the chart.
+Previewing staff no longer changes senior progress. When no row matches the target, the review
+can still use older rows without either label. It never compares those rows with labeled scores.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
