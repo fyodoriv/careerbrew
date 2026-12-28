@@ -483,7 +483,7 @@ fn saving_a_job_search_plan_keeps_the_day_actions_available() {
     let empty = json!({"values": {}});
     let (code, before) = ran(&server, "work.focus", empty.clone());
     assert_eq!(code, 0, "{before}");
-    let start = json!({"values": {"start": "2026-10-05"}});
+    let start = json!({"values": {"start": &NOW[..10]}});
     let (code, output) = ran(&server, "jobs.plan", start);
     assert_eq!(code, 0, "{output}");
     let path = home.data.join("jobs/search-plan.json");
