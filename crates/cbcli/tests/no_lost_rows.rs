@@ -2,6 +2,8 @@
 //! Each case starts the second writer between the read and the write of the
 //! first one, or stops the first one there.
 
+#[cfg(target_os = "linux")]
+mod common;
 mod port_home;
 
 use careerbrew_vault::lock::with_lock;
@@ -114,6 +116,7 @@ fn a_day_end_that_cannot_start_leaves_the_stopped_claim_as_it_is() {
 const WORK: &str = "day/work-2026-12-01.json";
 
 // Intentional differences from Python (#3138). Never drop a synced or damaged record.
+#[cfg(target_os = "linux")]
 #[test]
 fn update_keeps_a_day_synced_while_waiting_for_history() {
     let home = Home::new(&[(
@@ -130,7 +133,10 @@ fn update_keeps_a_day_synced_while_waiting_for_history() {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        std::thread::sleep(WAIT);
+        assert!(common::waiting_on_lock(
+            &child,
+            &careerbrew_vault::lock::lock_path(&history)
+        ));
         home.write(WORK, incoming);
         child
     })
@@ -189,4 +195,105 @@ fn end_recovers_a_synced_claim_even_when_its_pid_is_in_use_here() {
     let saved: serde_json::Value = serde_json::from_str(&home.read(WORK)).unwrap();
     assert!(saved["end"]["handoff"].is_object(), "{said}");
     assert!(saved["end"]["pid"].is_null());
+}
+
+// Intentional difference from Python (#3138). Sync can add a damaged
+// question after stamp has checked the day and before it takes the lock.
+#[cfg(target_os = "linux")]
+#[test]
+fn stamp_keeps_a_question_synced_after_validation() {
+    let mut day = serde_json::json!({"questions":[{"id":"q-aaaa1111","step":"/deploy","text":"Approve?","recheck":"https://example.com/check"}]});
+    let home = Home::new(&[SETTINGS, (WORK, &day.to_string())]);
+    let path = home.data.join(WORK);
+    let evidence = "https://example.com/proof";
+    let child = with_lock(&path, || {
+        let child = home
+            .command(
+                NOW,
+                &[],
+                &[
+                    "day",
+                    "question",
+                    "stamp",
+                    "q-aaaa1111",
+                    "--evidence",
+                    evidence,
+                ],
+            )
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        assert!(common::waiting_on_lock(
+            &child,
+            &careerbrew_vault::lock::lock_path(&path)
+        ));
+        day["questions"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"step":"/review","text":"Who reviews this?"}));
+        home.write(WORK, &day.to_string());
+        child
+    })
+    .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let saved: serde_json::Value = serde_json::from_str(&home.read(WORK)).unwrap();
+    assert_eq!(saved["questions"][0]["evidence"], evidence);
+    assert_eq!(saved["questions"][1], day["questions"][1]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn owner_waits_for_clock_handoff_without_locking_the_home() {
+    let home = Home::new(&[
+        ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        (
+            WORK,
+            r#"{"wrap_control":{"at":"16:25"},"wrapup":{"at":"2026-12-01T16:25+00:00","reminded":"off"},"rows":[],"handled":{}}"#,
+        ),
+    ]);
+    let start = |args: &[&str]| {
+        home.command(NOW, &[], args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap()
+    };
+    let handoff = home.data.join("day/handoff-2026-12-01.json");
+    let (clock, owner) = with_lock(&handoff, || {
+        let clock = start(&["day", "loop", "pass", "--json"]);
+        assert!(common::waiting_on_lock(
+            &clock,
+            &careerbrew_vault::lock::lock_path(&handoff)
+        ));
+        let claim: serde_json::Value = serde_json::from_str(&home.read(WORK)).unwrap();
+        assert_eq!(claim["end"]["by"], "clock");
+        let owner = start(&["day", "end"]);
+        let lock = home.data.join("logs/.day-end.lock");
+        assert!(common::waiting_on_lock(&owner, &lock));
+        assert!(matches!(
+            std::fs::File::open(lock).unwrap().try_lock(),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
+        std::fs::File::open(&home.data).unwrap().try_lock().unwrap();
+        (clock, owner)
+    })
+    .unwrap();
+    let pass = clock.wait_with_output().unwrap();
+    let owner = owner.wait_with_output().unwrap();
+    assert!(
+        owner.status.success() && String::from_utf8_lossy(&owner.stdout).contains("already ended"),
+        "{owner:?} {pass:?}"
+    );
+    let saved: serde_json::Value = serde_json::from_str(&home.read(WORK)).unwrap();
+    assert_eq!(saved["end"]["by"], "clock");
+    assert!(saved["end"]["handoff"].is_object());
+    assert_eq!(
+        home.read("logs/events.jsonl")
+            .lines()
+            .filter(|line| line.contains("workday.end"))
+            .count(),
+        1
+    );
 }
