@@ -15,6 +15,7 @@ pub mod checklist;
 pub mod field;
 pub mod funnel;
 pub mod handovers;
+pub mod job_sample;
 pub mod plan_checks;
 mod plan_rules;
 pub mod plant;
