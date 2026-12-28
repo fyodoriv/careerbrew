@@ -10,7 +10,7 @@ use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use common::{
-    base, mark_test_owner, native_checkout, normalize, observe, repo, restore, strict, walk,
+    base, keep, mark_test_owner, native_checkout, normalize, observe, repo, restore, strict, walk,
     with_env, Home, Setup, Side, BIN,
 };
 use oracle::{assert_same, prepare_setup};
@@ -33,7 +33,7 @@ const DATED: (&str, &str) = (
 #[test]
 fn a_source_ref_outside_ascii_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "source-outside-ascii",
         cli: &[
             &["work", "project", "add", "demo"],
@@ -45,6 +45,15 @@ fn a_source_ref_outside_ascii_matches_python() {
             ("notes/résumé.md", "synthetic\n"),
         ],
     });
+    // The temporary folder and the project's id are new in each recording.
+    let root = home._dir.path().to_str().unwrap().to_owned();
+    home.aliases.push((root, "<root>"));
+    let ledger = home.data.join("work/projects.yaml");
+    let saved = std::fs::read_to_string(&ledger).unwrap();
+    let id = regex::Regex::new(r"(?m)^( +incarnation_id: ).*$").unwrap();
+    let saved = id.replace(&saved, "${1}abcdefabcdefabcdefabcdefabcdefab");
+    std::fs::write(&ledger, saved.as_bytes()).unwrap();
+    keep(&home);
     let file = home.data.join("notes/résumé.md");
     let file = file.to_str().unwrap();
     for (kind, reference) in [
@@ -61,7 +70,12 @@ fn a_source_ref_outside_ascii_matches_python() {
         ("tracker", "PROJ-١"),
     ] {
         let args = &["work", "project", "source", "demo", kind, reference];
-        assert_same(&home, args, true, reference);
+        let label = if reference == file {
+            "the absolute file"
+        } else {
+            reference
+        };
+        assert_same(&home, args, true, label);
     }
 }
 
