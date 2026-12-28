@@ -1921,3 +1921,26 @@ fn us_99_promises_thread_drives_a_session_before_pm() {
     let next: serde_json::Value = serde_json::from_str(&run(&["day", "run", "--json"])).unwrap();
     assert_eq!(next["chat_promises"]["items"][0]["covered"], true);
 }
+
+#[test]
+fn us_99_current_chat_work_survives_an_overdue_backlog() {
+    strict(NOW);
+    let h = start_home("chat-backlog", &[PLAIN, ZONE], "current", "0", false);
+    restore(&h);
+    let mut records = String::from("projects:\n");
+    for i in 1..=6 {
+        let event = format!("slack:t:{i}");
+        let name = careerbrew_projects::promises::name_for(&event);
+        let date = if i == 6 { 21 } else { i };
+        records.push_str(&format!("  {name}:\n    title: Review synthetic notes\n    kind: promise\n    promise:\n      event: '{event}'\n      due: '2026-11-{date:02}'\n"));
+    }
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::write(h.data.join("work/projects.yaml"), records).unwrap();
+    let out = observe_current(&h, &["day", "run", "--json"], &Side::Native);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let plan: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    let chat = &plan["chat_promises"];
+    assert_eq!(chat["items"][0]["due"], "2026-11-21");
+    assert_eq!(chat["items"].as_array().unwrap().len(), 4);
+    assert_eq!(chat["more_overdue"], 2);
+}

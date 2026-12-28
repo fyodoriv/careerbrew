@@ -98,6 +98,10 @@ fn detail_requires_the_same_owner_thread_and_hides_terms_before_cutting() {
     let prior =
         |row: &serde_json::Value| promises::clarification(&rows, row, "step A + B", |_| true);
     assert_eq!(prior(&reply), Some(promises::name_for("slack:t:a")));
+    assert_eq!(
+        promises::clarification(&rows, &reply, "Step 1 is done", |_| true),
+        None
+    );
     reply["thread"] = json!("unrelated");
     assert_eq!(prior(&reply), None);
     reply["thread"] = json!("t");
@@ -115,4 +119,29 @@ fn detail_requires_the_same_owner_thread_and_hides_terms_before_cutting() {
         promises::detect_hidden("I plan to review synthetic marker tomorrow", said, &terms)
             .unwrap();
     assert!(!hidden["what"].as_str().unwrap().contains("synthetic"));
+}
+
+#[test]
+fn commitments_keep_context_without_treating_negatives_as_actions() {
+    let day = NaiveDate::from_ymd_opt(2026, 11, 4).unwrap();
+    for line in [
+        "I can't join today",
+        "I can’t join today",
+        "I can’t ship it Friday",
+        "They said, I'll fix it tomorrow",
+        "I'll check if it passed unless blocked",
+        "The job is on it",
+        "I will fix it if approved",
+    ] {
+        assert_eq!(promises::detect(line, day), None, "{line}");
+    }
+    for line in [
+        "Yeah I'll send the patch tomorrow",
+        "Is CI red? I'll check it today",
+        "Notes: I'll post them Friday",
+        "I'll check if the deploy finished today",
+        r#"The "retry" job failed, I'll fix it tomorrow"#,
+    ] {
+        assert!(promises::detect(line, day).is_some(), "{line}");
+    }
 }
