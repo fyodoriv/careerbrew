@@ -220,6 +220,42 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
     done(out, if dirty { FF_KEPT } else { FAST_FORWARDED })
 }
 
+/// Refreshes all checkouts at once, so the fetches wait together, not one
+/// after the other (#30). Results keep the order of `tops`. Checkouts that
+/// share one git folder (worktrees) stay in turn: their fetches share refs.
+fn refresh_all(tops: &[&str]) -> Vec<Refresh> {
+    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+    for (index, top) in tops.iter().enumerate() {
+        let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+        let (rc, folder) = git(Path::new(top), &args, 10);
+        let key = if rc == 0 { folder } else { (*top).to_owned() };
+        match groups.iter_mut().find(|(known, _)| *known == key) {
+            Some((_, members)) => members.push(index),
+            None => groups.push((key, vec![index])),
+        }
+    }
+    let mut results: Vec<(usize, Refresh)> = std::thread::scope(|scope| {
+        let running: Vec<_> = groups
+            .iter()
+            .map(|(_, members)| {
+                scope.spawn(move || {
+                    let refresh = |&index: &usize| (index, refresh_one(tops[index]));
+                    members.iter().map(refresh).collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|thread| match thread.join() {
+                Ok(done) => done,
+                Err(panic) => std::panic::resume_unwind(panic),
+            })
+            .collect()
+    });
+    results.sort_by_key(|(index, _)| *index);
+    results.into_iter().map(|(_, result)| result).collect()
+}
+
 /// `start.moved`: a refresh moved the checkout, with or without local changes kept.
 pub(crate) fn moved(status: &str) -> bool {
     status == FAST_FORWARDED || status == FF_KEPT
@@ -741,8 +777,8 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let mut refresh = Vec::new();
     let mut changed = Vec::new();
-    for (top, why) in &found {
-        let result = refresh_one(top);
+    let tops: Vec<&str> = found.iter().map(|(top, _)| top.as_str()).collect();
+    for ((top, why), result) in found.iter().zip(refresh_all(&tops)) {
         if moved(result.status) {
             let (rc, names) = git(
                 Path::new(top),
@@ -1083,5 +1119,36 @@ mod start_of_day_tests {
         assert_eq!(source(file("plugins/start-co/copied.md")), Some(None));
         let own = root.to_str().map(str::to_owned);
         assert_eq!(source(file("own.md")), Some(own));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn checkouts_fetch_at_the_same_time_and_keep_their_order() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let seed = root.join("seed");
+        git(&root, "init -q --bare -b main remote.git");
+        git(&root, "clone -q remote.git seed");
+        git(&seed, "checkout -q -b main");
+        commit(&seed, "README.md");
+        git(&seed, "push -q -u origin main");
+        // Each fetch waits until the other one has started.
+        let wait = root.join("upload-pack");
+        let script = format!(
+            "#!/bin/sh\nd='{}'\n: >\"$d/in.$$\"\nn=0\nwhile [ \"$(ls \"$d\" | grep -c '^in[.]')\" -lt 2 ]; do\n  n=$((n + 1))\n  [ $n -gt 100 ] && exit 1\n  sleep 0.1\ndone\nexec git-upload-pack \"$1\"\n",
+            root.display()
+        );
+        std::fs::write(&wait, script).unwrap();
+        std::fs::set_permissions(&wait, std::fs::Permissions::from_mode(0o755)).unwrap();
+        for name in ["one", "two"] {
+            git(&root, &format!("clone -q remote.git {name}"));
+            let set = format!("config remote.origin.uploadpack {}", wait.display());
+            git(&root.join(name), &set);
+        }
+        let tops = [root.join("one"), root.join("gone"), root.join("two")];
+        let tops: Vec<&str> = tops.iter().map(|top| top.to_str().unwrap()).collect();
+        let got: Vec<&str> = super::refresh_all(&tops).iter().map(|r| r.status).collect();
+        assert_eq!(got, ["current", "missing", "current"]);
     }
 }
