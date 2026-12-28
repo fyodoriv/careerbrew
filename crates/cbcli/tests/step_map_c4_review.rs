@@ -641,3 +641,102 @@ fn the_saved_review_follows_the_watcher_measure() {
         assert_eq!((listed("done"), listed("next")), (done, !done), "{cpu} ms");
     }
 }
+
+/// A question with a plain PR link (#118): what GitHub answers, and the
+/// state, or None when the question is dropped.
+#[test]
+fn a_plain_pr_link_closes_when_the_asked_work_is_done() {
+    const API: &str = "https://api.github.com/repos/example/review-demo/pulls/41";
+    let pull = |state: &str| {
+        json!({"html_url": URL, "number": 41, "state": state, "merged": state == "closed",
+            "user": {"login": "fixture-author", "type": "User"}})
+    };
+    let review = |state: &str, at: &str| {
+        json!([{"state": state, "submitted_at": at,
+        "user": {"login": "fixture-owner", "type": "User"}}])
+    };
+    let after = "2026-11-03T18:00:00Z";
+    let before = "2026-11-01T18:00:00Z";
+    for (ask, pr, reviews, expected) in [
+        ("Merge it?", Some(pull("closed")), json!([]), None),
+        (
+            "Review it?",
+            Some(pull("open")),
+            review("COMMENTED", after),
+            None,
+        ),
+        (
+            "Approve it?",
+            Some(pull("open")),
+            review("APPROVED", after),
+            None,
+        ),
+        (
+            "Approve it?",
+            Some(pull("open")),
+            review("COMMENTED", after),
+            Some("agent"),
+        ),
+        (
+            "Review it?",
+            Some(pull("open")),
+            review("APPROVED", before),
+            Some("agent"),
+        ),
+        (
+            "Merge after review?",
+            Some(pull("open")),
+            review("APPROVED", after),
+            Some("agent"),
+        ),
+        ("Review it?", None, json!([]), Some("unknown")),
+    ] {
+        let home = sealed(&[(
+            "work/connectors.yaml",
+            "connectors:\n- {kind: github, token: 'env:FIXTURE_REVIEW_AUTH'}\n",
+        )]);
+        let http = home.base.join("http");
+        fs::create_dir(&http).unwrap();
+        let envs = [
+            ("CAREERBREW_HTTP_FIXTURES", http.to_str().unwrap()),
+            ("FIXTURE_REVIEW_AUTH", TOKEN),
+        ];
+        let args = [
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            ask,
+            "--recheck",
+            URL,
+        ];
+        let (code, out, err) = home.run_with(CLOCK, &envs, &args);
+        assert_eq!(code, 0, "{out}{err}");
+        let answer = |url: &str, body: Value| {
+            let file = fixture_path(&http, url, ".json").unwrap();
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, body.to_string()).unwrap();
+        };
+        answer(API, pr.unwrap_or_else(|| json!({"__status": 500})));
+        answer(&format!("{API}/reviews?per_page=100"), reviews);
+        answer(
+            "https://api.github.com/user",
+            json!({"login": "fixture-owner"}),
+        );
+
+        let (out, result) = recheck(&home, &envs);
+
+        match expected {
+            None => assert_eq!(result["ask"], json!([]), "{ask}: {out}"),
+            Some(state) => assert_eq!(result["ask"][0]["state"], state, "{ask}: {out}"),
+        }
+        if expected == Some("unknown") {
+            let why = result["ask"][0]["why"].as_str().unwrap();
+            assert!(why.contains("could not read GitHub"), "{why}");
+        }
+        assert!(
+            !out.contains(TOKEN) && !out.contains("fixture-owner"),
+            "{out}"
+        );
+    }
+}

@@ -3390,6 +3390,7 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         (questions::open_records(root, day).ok()?, None)
     };
     let mut has_reviews = false;
+    let mut has_links = false;
     for q in &open {
         if show {
             super::rust16::question_text(q)?;
@@ -3404,18 +3405,22 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
             "command" => super::rust28b::day::rest::probe_ok(recheck)?,
             "signin" => probe_preflight(&settings)?,
             "review-pr" => has_reviews = true,
+            "url" => has_links = true,
             _ => {}
         }
     }
     if !ordinary_home && !has_reviews {
         return None;
     }
-    let reviews;
-    let provider: &dyn questions::RecheckProvider = if has_reviews {
-        reviews = reviews::Reviews::prepare(ctx)?;
-        &reviews
-    } else {
-        &super::rust28b::day::rest::StartRechecks
+    // A link needs GitHub only to close early: without it the agent looks.
+    let reviews = match has_reviews || has_links {
+        true => reviews::Reviews::prepare(ctx),
+        false => None,
+    };
+    let provider: &dyn questions::RecheckProvider = match &reviews {
+        Some(reviews) => reviews,
+        None if has_reviews => return None,
+        None => &super::rust28b::day::rest::StartRechecks,
     };
     let failed = || workday_fail("could not recheck the saved questions", "US-104");
     let Ok(got) = questions::recheck_records(root, day, provider, open) else {

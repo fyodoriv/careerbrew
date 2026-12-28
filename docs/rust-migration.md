@@ -16489,3 +16489,12 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 Intentional difference from Python: Python read only the previous workday's sent update.
 Native reads the last configured workday, at most 14 calendar days back, that has one; without one, `from` is the previous workday and `missing` is true.
 `map_331.rs` holds both cases.
+
+## Plain pull request links in question rechecks (#118)
+
+Intentional difference from Python: Python left every link to the agent.
+Native reads a pull request link on the configured GitHub connector.
+It closes the question when the PR is merged or closed, or when the owner posted the review that the ask names.
+A failed read keeps the question as `unknown` and says so.
+`day question add` and `work session ask` refuse a link to a PR that is already merged or closed.
+`step_map_c4_review.rs` holds the cases.
