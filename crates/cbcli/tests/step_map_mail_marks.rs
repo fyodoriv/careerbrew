@@ -1411,6 +1411,71 @@ fn the_watch_pass_hands_off_an_archived_session_and_then_ends_it() {
 }
 
 #[test]
+fn an_always_on_session_is_saved_listed_briefed_and_named_when_stuck() {
+    let home = sessions_home(false);
+    let opened = on(
+        &home,
+        "work session open billing --id sess-a1 --always-on",
+        0,
+    );
+    says(
+        &opened,
+        &[
+            "one background watch with a heartbeat of 30 minutes",
+            "work agent event <agent> \"heartbeat\" --session sess-a1",
+        ],
+    );
+    // The skills that brief sessions carry the same rule.
+    for skill in ["careerbrew-work-day", "careerbrew-indie"] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../skills")
+            .join(skill)
+            .join("SKILL.md");
+        says(
+            &std::fs::read_to_string(path).unwrap(),
+            &["heartbeat of 30 minutes", "--always-on"],
+        );
+    }
+    // A later open without the flag keeps it.
+    says(
+        &on(&home, "work session open billing --id sess-a1", 0),
+        &["always on:"],
+    );
+    open(&home, "ledger", "sess-b2");
+    let rows = listed(&home, NINE);
+    let always: Vec<&str> = rows
+        .iter()
+        .filter(|row| row["always_on"] == true)
+        .filter_map(|row| row["id"].as_str())
+        .collect();
+    assert_eq!(always, ["sess-a1"], "{rows:?}");
+    says(&on(&home, "work session list", 0), &[", always-on"]);
+
+    // Exactly two heartbeats is not stuck; one minute more is.
+    let quiet = json_of(&home, "2026-10-28T10:00:00", "day loop pass --json");
+    assert!(quiet.get("sessions").is_none(), "{quiet}");
+    let late = json_of(&home, "2026-10-28T10:01:00", "day loop pass --json");
+    assert_eq!(
+        late["sessions"],
+        json!([{"id": "sess-a1", "action": "stuck"}]),
+        "{late}"
+    );
+    says(
+        &at(&home, "2026-10-28T10:02:00", "day loop pass", 0),
+        &["sess-a1 is always on and stuck", "send it one message"],
+    );
+    // A beat is a sign of life; careerbrew never restarts the session itself.
+    at(
+        &home,
+        "2026-10-28T10:05:00",
+        "work agent event claude-code heartbeat --session sess-a1",
+        0,
+    );
+    let beat = json_of(&home, "2026-10-28T10:30:00", "day loop pass --json");
+    assert!(beat.get("sessions").is_none(), "{beat}");
+}
+
+#[test]
 fn an_archived_app_session_without_a_handoff_is_marked() {
     let home = sessions_home(false);
     open(&home, "billing", "local_a1");

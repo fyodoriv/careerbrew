@@ -2378,6 +2378,9 @@ fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         if row.get("handoff_missing").is_some() {
             pairs.push("\"handoff_missing\": true".to_owned());
         }
+        if row.get("always_on").is_some() {
+            pairs.push("\"always_on\": true".to_owned());
+        }
         if let Some(actual) = row.get("session_start_actual") {
             pairs.push(format!(
                 "\"session_start_actual\": {{\"effort\": {}, \"model\": {}}}",
@@ -2478,6 +2481,9 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         });
         if row.get("handoff_missing").is_some() {
             out.push_str(", \"handoff_missing\": true");
+        }
+        if row.get("always_on").is_some() {
+            out.push_str(", \"always_on\": true");
         }
         for key in ["wrap_requested_at", "handoff_at"] {
             out.push_str(&format!(", \"{key}\": "));

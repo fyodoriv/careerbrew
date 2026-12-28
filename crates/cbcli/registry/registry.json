@@ -4949,6 +4949,16 @@
      "default": null
     },
     {
+     "name": "always_on",
+     "flag": "--always-on",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the session keeps one background watch with a 30 minute heartbeat; the watch pass names it when stuck",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",

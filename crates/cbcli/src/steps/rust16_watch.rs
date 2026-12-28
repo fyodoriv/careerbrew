@@ -276,6 +276,9 @@ impl Prepared {
                 // Under the pass lock, so two passes cannot close one session.
                 closed = careerbrew_workday::work_session::close_archived(root, archived)
                     .unwrap_or_else(|_| vec![json!({"id": "", "action": "failed"})]);
+                closed.extend(
+                    careerbrew_workday::work_session::stuck_always_on(root).unwrap_or_default(),
+                );
                 rust15::lock_plan_inputs(root, &self.prior).ok_or_else(unavailable)?;
                 Ok(watch::PassInputs {
                     steps: &self.steps,
@@ -653,6 +656,7 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
             "asked" => format!(
                 "  session {id} was archived with no report: its question is in the batched ask"
             ),
+            "stuck" => format!("  session {id} is always on and stuck (no sign of life for over {} minutes): send it one message to run a full pass and re-arm its watch; if it cannot respond, write its handoff, end it and open it again", 2 * careerbrew_sessions::sessions::HEARTBEAT_MINUTES),
             _ => format!(
                 "  session {id} is archived and still open: check careerbrew work session list"
             ),

@@ -315,13 +315,61 @@ fn close_one(root: &Path, row: &Value) -> Result<&'static str> {
     Ok("ended")
 }
 
+/// The rule in the brief of an always-on session (#144).
+pub fn watch_rule(id: &str) -> String {
+    format!(
+        "always on: keep one background watch with a heartbeat of {} minutes (each beat: careerbrew work agent event <agent> \"heartbeat\" --session {id}); stop only at the operator's wrap-up",
+        sessions::HEARTBEAT_MINUTES
+    )
+}
+
+/// The open always-on sessions with no sign of life (an agent event, a
+/// handoff, or the open) for more than two heartbeats. careerbrew names them
+/// and does not restart them.
+pub fn stuck_always_on(root: &Path) -> Result<Vec<Value>> {
+    let state = sessions::load(root).map_err(|error| crate::error(error.class, error.message))?;
+    let watched: Vec<&Value> = state["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| {
+            text(field(row, "ended")).is_empty()
+                && field(row, "always_on") == Some(&Value::Bool(true))
+                // A handoff that answers a wrap-up request ends the watch.
+                && (text(field(row, "wrap_requested_at")).is_empty()
+                    || !sessions::fresh_handoff(row))
+        })
+        .collect();
+    if watched.is_empty() {
+        return Ok(Vec::new());
+    }
+    let now = careerbrew_sessions::now();
+    let limit = Duration::minutes(2 * sessions::HEARTBEAT_MINUTES);
+    let events = agents::load(root).map_err(|error| crate::error(error.class, error.message))?;
+    Ok(watched
+        .into_iter()
+        .filter(|row| {
+            let id = text(field(row, "id"));
+            let last = events
+                .iter()
+                .filter(|event| text(field(event, "run")) == id)
+                .map(|event| text(field(event, "at")))
+                .chain([text(field(row, "started")), text(field(row, "handoff_at"))])
+                .filter_map(|stamp| sessions::claim_time(&stamp, *now.offset()))
+                .max();
+            last.is_none_or(|last| now - last > limit)
+        })
+        .map(|row| json!({"id": field(row, "id"), "action": "stuck"}))
+        .collect())
+}
+
 /// The newest line this session sent with `work agent event`.
 fn last_report(root: &Path, id: &str) -> Result<String> {
     let events = agents::load(root).map_err(|error| crate::error(error.class, error.message))?;
     Ok(events
         .iter()
         .filter(|row| text(field(row, "run")) == id)
-        .filter(|row| !text(field(row, "title")).is_empty())
+        .filter(|row| !["", "heartbeat"].contains(&text(field(row, "title")).as_str()))
         .max_by_key(|row| text(field(row, "at")))
         .map(|row| text(field(row, "title")))
         .unwrap_or_default())
@@ -578,6 +626,9 @@ pub fn listing_rows(
         if sessions::handoff_missing(session, &archived) {
             row["handoff_missing"] = json!(true);
         }
+        if session.get("always_on") == Some(&Value::Bool(true)) {
+            row["always_on"] = json!(true);
+        }
         row["attention"] = json!(attention(&row));
         out.push(row);
     }
@@ -627,6 +678,9 @@ fn session_line(row: &Value, show: bool) -> String {
             .map_or(0, Vec::len),
         field(row, "questions").and_then(Value::as_i64).unwrap_or(0),
     );
+    if field(row, "always_on").is_some() {
+        head.push_str(", always-on");
+    }
     if show && !text(field(row, "handoff")).is_empty() {
         head.push_str(&format!("  handoff: {}", text(field(row, "handoff"))));
     }

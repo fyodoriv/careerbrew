@@ -17024,3 +17024,4 @@ These answers differ on purpose:
 `day loop pass` takes `--archived <id>`.
 It saves a handoff for each open session that was archived in the app, and then ends it.
 The pass JSON adds `sessions` (ids and actions) only when it touched one.
+`work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
