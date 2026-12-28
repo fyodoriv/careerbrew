@@ -224,6 +224,8 @@ the whole gate.
 
 ### Run only some stories
 
+Browser stories log `using current release CLI` when the release matches the source key. A missing or stale release falls back to the debug CLI.
+
 A whole `e2e` part runs every story file in two shares. `suites` can name story
 files of `tests/e2e/` without `.sh`, separated by spaces:
 

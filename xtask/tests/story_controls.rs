@@ -326,6 +326,48 @@ done"#,
 }
 
 #[test]
+fn browser_story_reuses_only_a_current_release() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    stub(
+        &dir.join("target/release/careerbrew-native"),
+        "echo release",
+    );
+    stub(
+        &dir.join("scripts/build-native.sh"),
+        r#"[ "$1" = --check-source ] && [ -f current ]"#,
+    );
+    stub(&dir.join("fake/cargo"), r#"echo "$*" >> builds"#);
+    for tool in ["live-health-fixture", "web-seed", "web-component"] {
+        stub(&dir.join("built/debug").join(tool), "exit 0");
+    }
+    stub(&dir.join("built/debug/story-data"), "echo 8123");
+    for current in [true, false] {
+        if current {
+            fs::write(dir.join("current"), "").unwrap();
+        } else {
+            fs::remove_file(dir.join("current")).unwrap();
+        }
+        let (_, err) = run(
+            &mut library(
+                dir,
+                r#"
+ROOT="$TMPDIR"
+NATIVE="$ROOT/target/release/careerbrew-native"
+export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built"
+browser_story
+"#,
+            ),
+            60,
+            0,
+        );
+        let builds = fs::read_to_string(dir.join("builds")).unwrap();
+        assert_eq!(builds.contains("--bin careerbrew-native"), !current);
+        assert_eq!(err.contains("using current release CLI"), current);
+    }
+}
+
+#[test]
 fn story_cache_and_cli_home_are_in_scratch() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
@@ -341,6 +383,7 @@ fn story_cache_and_cli_home_are_in_scratch() {
         &mut library(
             dir,
             r#"
+NATIVE="$TMPDIR/absent"
 export PATH="$TMPDIR/fake:$PATH" CARGO_TARGET_DIR="$TMPDIR/built" CAREERBREW_NATIVE=off
 browser_story
 printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
