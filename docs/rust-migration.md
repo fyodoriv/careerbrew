@@ -17546,3 +17546,7 @@ The report files are written through a temporary file and a rename.
 A new report never takes the name of a file that is there, and a write number saved as text counts.
 A dated file in `day/` with more after its date, such as `log-2026-12-27 2.md`, is a sync copy, and no day command reads it.
 The day walkers open only the folders with day input, ignore a link in any other place, and follow a linked `settings.yaml`.
+
+## Closed tickets of a grading month (#8)
+
+The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
