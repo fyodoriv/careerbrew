@@ -38,7 +38,8 @@ fn session() -> tempfile::TempDir {
     fs::write(data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
     let_business(&data);
     run(temp.path(), DAY, &["work", "project", "add", "alpha"]);
-    open(temp.path(), DAY, "sess-a");
+    let first = open(temp.path(), DAY, "sess-a");
+    assert!(text(&first.stdout).ends_with(EXPECTED));
     temp
 }
 
@@ -113,7 +114,62 @@ fn a_full_handoff_keeps_the_contract_for_the_next_brief() {
         brief.contains(&format!("project handoff: {FULL}")),
         "{brief}"
     );
-    assert_eq!(text(&next.stderr), "");
+    let warning = text(&next.stderr);
+    assert!(!warning.contains("Pivot"), "{warning}");
+}
+
+const EXPECTED: &str = "goal contract (start each brief with these lines, filled in):
+/goal <end state>, each item as a link and how to check it
+Theory: <the hypothesis this work proves>
+Metric: start <value>, goal <value>, command <what prints the value>
+Pivot: <the number that changes the approach, not one more retry>
+Ambition: <the goal beyond this goal>
+";
+
+#[test]
+fn open_prints_the_goal_contract_and_refuses_nothing() {
+    // The skill's brief template and the printed lines stay the same.
+    for name in ["careerbrew-work-day", "careerbrew-indie"] {
+        let block = block(name);
+        for line in EXPECTED.lines().skip(2) {
+            assert!(block.contains(line), "{name}: {line}");
+        }
+    }
+    let temp = session();
+    let again = open(temp.path(), DAY, "sess-a");
+    assert!(text(&again.stdout).ends_with(EXPECTED));
+    assert_eq!(text(&again.stderr), "");
+
+    let args = [
+        "work", "session", "open", "alpha", "--id", "sess-a", "--json",
+    ];
+    let answer: serde_json::Value =
+        serde_json::from_slice(&run(temp.path(), DAY, &args).stdout).unwrap();
+    assert_eq!(answer["goal_contract"], EXPECTED);
+    assert_eq!(answer["id"], "sess-a");
+}
+
+#[test]
+fn a_brief_with_no_goal_line_gives_a_warning() {
+    for (saved, warns) in [
+        (FULL.to_owned(), true),
+        (format!("remember to add /goal tomorrow. {FULL}"), true),
+        (format!("parser merged\n/goal docs merged\n{FULL}"), false),
+        (format!("/goal README: add steps\n{FULL}"), false),
+        (format!("/goal\nTheory: try. {FULL}"), true),
+        (
+            format!("parser merged.\n/goal docs merged, check: link check\n{FULL}"),
+            false,
+        ),
+    ] {
+        let temp = session();
+        handoff(temp.path(), &saved);
+        let next = open(temp.path(), NEXT, "sess-b");
+        let warning = text(&next.stderr);
+        assert_eq!(warning.contains("no `/goal` line"), warns, "{warning}");
+        let reused = open(temp.path(), NEXT, "sess-b");
+        assert_eq!(text(&reused.stderr).contains("no `/goal` line"), warns);
+    }
 }
 
 #[test]
@@ -229,6 +285,43 @@ fn the_shared_rules_keep_a_session_going_until_a_fresh_judge_says_stop() {
             "A turn ends only when every item is done or waits on someone else.",
             "On `CONTINUE`, do those steps and ask a new judge; do not say done or waiting.",
             "Say done or waiting only after `STOP`, or after two `CONTINUE` rounds",
+        ] {
+            assert!(shared.contains(phrase), "{name}: {phrase}");
+        }
+    }
+}
+
+/// Review leftover (#3053): a label word in a sentence is not the contract.
+#[test]
+fn a_label_word_in_a_sentence_stays_in_the_status() {
+    for (status, contract) in [
+        ("renamed the Metric: column.", "Theory: a Metric: b"),
+        ("the Now: marker is gone", "Theory: a Pivot: b"),
+        ("the Theory: part moved", "Theory: a Metric: b"),
+    ] {
+        let raw = format!("{status} {contract}");
+        assert_eq!(careerbrew_sessions::sessions::status_part(&raw), status);
+    }
+    // A contract in another order is still cut at its first sentence.
+    assert_eq!(
+        careerbrew_sessions::sessions::status_part("done. Metric: b Theory: a"),
+        "done."
+    );
+    // A label at the start of a line begins the contract in any order.
+    assert_eq!(
+        careerbrew_sessions::sessions::status_part("Tests pass\nMetric: 90 s\nTheory: cache"),
+        "Tests pass"
+    );
+}
+
+#[test]
+fn the_shared_rules_describe_the_watch_while_the_eval_checks_the_verdict() {
+    for name in ["careerbrew-work-day", "careerbrew-indie"] {
+        let shared = block(name);
+        for phrase in [
+            "--always-on",
+            "one background watch with a heartbeat of 30 minutes",
+            "reject an always-on turn with no live watch id and heartbeat id",
         ] {
             assert!(shared.contains(phrase), "{name}: {phrase}");
         }

@@ -416,7 +416,8 @@ pub fn review_ask_with_view(
             let people = result["people"].as_array().map_or(0, Vec::len);
             let needed = result["needed"].as_i64().unwrap_or_default();
             let status = text(field(&result, "status"));
-            let mut out = say(format!("review ask: {status}; needs {needed} approvals ({source}; never fewer than {}); names {people} person(s); {} group handle(s) not counted; {} changed file(s)", review::MIN_PEOPLE, result["groups"].as_array().map_or(0, Vec::len), result["files"].as_i64().unwrap_or_default()));
+            let cut = if truthy(field(&result, "files_cut")) { " read; the list is cut" } else { "" };
+            let mut out = say(format!("review ask: {status}; needs {needed} approvals ({source}; never fewer than {}); names {people} person(s); {} group handle(s) not counted; {} changed file(s){cut}", review::MIN_PEOPLE, result["groups"].as_array().map_or(0, Vec::len), result["files"].as_i64().unwrap_or_default()));
             if status == "short" {
                 out.push_str(&say(format!("refused: {} more person(s) needed (fix: add --reviewer <login> per person) (breaks US-90)", needed - people as i64)));
             }

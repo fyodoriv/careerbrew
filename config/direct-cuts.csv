@@ -91,3 +91,4 @@ crates/web/src/work_page.rs,1,cuts a list or number, not text
 crates/web/src/work_rest/indie/local.rs,1,classify the license from raw text
 crates/workday/src/steps.rs,2,raw front matter parsing limit preserves workflow flags; description hidden before sentence cut
 crates/workexec/src/lib.rs,1,cuts a digest hash to short form
+crates/cbcli/src/steps/prep_page.rs,2,cuts lists of lines that are already redacted and cut

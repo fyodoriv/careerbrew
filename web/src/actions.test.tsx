@@ -21,6 +21,15 @@ afterEach(() => {
 });
 
 describe("Actions view", () => {
+  it("shows the connector name and keeps its command value", async () => {
+    const args = [{ name: "kind", name_label: "Kind", kind: "choice", choices: ["pagerduty"], choices_labels: { pagerduty: "PagerDuty" } }];
+    const actions = [{ ...catalog.actions[0], name: "connect", name_label: "Connect", args }];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ actions }))));
+    render(<ActionsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
+    expect(await screen.findByRole("option", { name: "PagerDuty" })).toHaveValue("pagerduty");
+  });
+
   it("builds a form per action, runs it, asks to confirm, and points terminal-only actions to the terminal", async () => {
     const posts: { url: string; body: string }[] = [];
     vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {

@@ -1254,7 +1254,7 @@ impl Planner {
     /// Places `gates`, then `order` (indexes into `ranked`), into `blocks`
     /// first-fit; `free` is the whole day's free minutes.
     fn place(&self, mut blocks: Vec<Block>, gates: &[Gate], order: &[usize]) -> Built {
-        let free: i64 = blocks.iter().map(|b| b.minutes()).sum();
+        let free = free_minutes(&blocks);
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let mut budget = (free as f64 * 0.8) as i64;
         let (mut schedule, mut left) = (Vec::new(), Vec::new());
@@ -1366,6 +1366,44 @@ fn free_blocks(inputs: &Inputs, day: i64, now: Option<i64>) -> Vec<Block> {
     blocks
 }
 
+fn free_minutes(blocks: &[Block]) -> i64 {
+    blocks.iter().map(|b| b.minutes()).sum()
+}
+
+impl Inputs {
+    /// The short plan uses the same work hours and missing times as build.
+    pub fn free_minutes(&self, day: i64, now: Option<i64>) -> i64 {
+        free_minutes(&free_blocks(self, day, now))
+    }
+
+    /// Keep the ordinary pre-work countdown unless the work window
+    /// crosses a clock change. Then count only scheduled wall minutes,
+    /// stopping at the next meeting even if more blocks follow.
+    pub fn next_minutes(&self, day: i64, now: i64, end: i64) -> i64 {
+        use chrono::{Offset, TimeZone};
+        let changes = self.skips.is_some_and(|zone| {
+            let offset = |minute| {
+                let wall = chrono::DateTime::from_timestamp_micros(at(day, 0, minute))?;
+                zone.from_local_datetime(&wall.naive_utc())
+                    .single()
+                    .map(|t| t.offset().fix())
+            };
+            !matches!((offset(self.start_min), offset(self.end_min)), (Some(a), Some(b)) if a == b)
+        });
+        // A meeting before the shift still has a countdown. Zero would
+        // tell the caller that work hours are over.
+        if !changes || end <= at(day, 0, self.start_min) {
+            return (end - now).div_euclid(MIN_US);
+        }
+        let mut blocks = free_blocks(self, day, Some(now));
+        blocks.retain(|b| b.start < end);
+        if let Some(last) = blocks.last_mut() {
+            last.end = last.end.min(end);
+        }
+        free_minutes(&blocks)
+    }
+}
+
 /// One built day plan (`planner.build(day, now)`).
 pub struct Built {
     pub schedule: Vec<(usize, i64, i64)>,
@@ -1391,11 +1429,8 @@ impl Built {
 impl Planner {
     /// Whether `now` is in a meeting, just before one, or free.
     pub fn moment(&self, day: i64, now: i64) -> Moment {
-        Self::calendar_moment(&self.inputs.calendar, day, now, self.inputs.end_min)
-    }
-
-    /// Decide if a saved schedule is read using only local calendar inputs.
-    pub fn calendar_moment(calendar: &Calendar, day: i64, now: i64, end_min: i64) -> Moment {
+        let calendar = &self.inputs.calendar;
+        let end_min = self.inputs.end_min;
         let end = at(day, 0, end_min);
         if now >= end {
             return Moment::Free(0);
@@ -1421,7 +1456,7 @@ impl Planner {
             }
             _ => {
                 let end = next.unwrap_or(end);
-                Moment::Free((end - now).div_euclid(MIN_US))
+                Moment::Free(self.inputs.next_minutes(day, now, end))
             }
         }
     }
@@ -1774,7 +1809,7 @@ impl Planner {
             let workday = self.inputs.workday(d);
             if workday {
                 let whole = free_blocks(&self.inputs, d, None);
-                let free: i64 = whole.iter().map(|b| b.minutes()).sum();
+                let free = free_minutes(&whole);
                 #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
                 let focus = (free as f64 * 0.8) as i64;
                 let longest = whole.iter().map(|b| b.minutes()).max().unwrap_or(0);

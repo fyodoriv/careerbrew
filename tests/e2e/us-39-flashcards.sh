@@ -7,7 +7,7 @@ cb cards add "What does a load balancer do?" "Spreads requests across servers." 
 cb cards add "What is a heap?" "A tree where each parent beats its children." --tags "Computer Science" >/dev/null
 out="$(cb cards next --json)"
 expect "$out" '"mode": "new"' "new cards queued"
-id="$(echo "$out" | jq -er '.[0].id')"
+id="$(echo "$out" | jq -er '.cards[0].id')"
 expect "$(cb cards grade "$id" good)" "next review" "grade schedules the next review"
 expect "$(cb cards stats)" "reviewed today 1" "stats count the review"
 expect "$(cb cards grade "$id" meh 2>&1 || true)" "invalid choice" "error case: unknown grade refused"

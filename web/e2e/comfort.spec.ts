@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { test } from "./comfort-fixtures";
+import { openScreens } from "./comfort-screen";
 import { inLanes, LANES } from "./lanes";
 import { company, switchData } from "./switch-data";
 import type { Payload } from "./switch-data";
@@ -170,7 +171,7 @@ for (const mode of MODES) {
       return page;
     };
     // The checks only read, so a few browser pages walk the views at once (lanes.ts).
-    const pages = await Promise.all(Array.from({ length: LANES }, open));
+    const pages = await openScreens(LANES, open);
     const dir = `${OUT}/comfort/${mode.name}`;
     mkdirSync(dir, { recursive: true });
     const found: Record<string, { axe: string[]; text: string[]; targets: string[]; spills: string[]; dates?: string[]; sideways: boolean }> = {};

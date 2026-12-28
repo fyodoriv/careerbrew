@@ -1,11 +1,13 @@
 //! `GET /api/workday` (#1, #2): the state of the work day that `day update`
 //! writes. It reads only. The web view adds goals, promises, projects and
-//! the day log from their own routes, in the order of `SECTIONS`.
+//! the day log from their own routes, in the order of `SECTIONS`. It adds the
+//! drafts that wait to be sent, and which goal each project is under (#2).
 
 use crate::json::{self, J};
-use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
-use serde_json::{json as value, Value};
-use std::collections::BTreeSet;
+use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Offset};
+use serde_json::{json as value, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// The sections of the Work day view, in page order.
@@ -83,14 +85,17 @@ fn planned(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
 /// reaches the stale limit, or the day ends.
 fn refresh_in<'a>(
     now: DateTime<FixedOffset>,
+    zone: chrono_tz::Tz,
     stamps: impl Iterator<Item = &'a str>,
 ) -> Option<i64> {
-    let midnight = now
-        .date_naive()
-        .succ_opt()?
-        .and_hms_opt(0, 0, 0)?
-        .and_local_timezone(*now.offset())
-        .single()?;
+    let next = now.date_naive().succ_opt()?.and_hms_opt(0, 0, 0)?;
+    // The zone knows the clock change of the day. A pinned clock with an
+    // offset that the zone does not have keeps its own offset.
+    let zoned = now.with_timezone(&zone).offset().fix() == *now.offset();
+    let midnight = match next.and_local_timezone(zone).earliest() {
+        Some(at) if zoned => at.fixed_offset(),
+        _ => next.and_local_timezone(*now.offset()).single()?,
+    };
     stamps
         .filter_map(careerbrew_vault::clock::aware_at)
         .map(|at| at + Duration::minutes(STALE_AFTER_MINUTES))
@@ -109,10 +114,81 @@ fn need(step: &str, words: String, link: String, age: String) -> J {
     ])
 }
 
+fn draft(words: String, link: String, age: String) -> J {
+    json::obj(vec![
+        ("step", json::s("")),
+        ("text", json::s(words)),
+        ("link", json::s(link)),
+        ("age", json::s(age)),
+        ("draft", J::Bool(true)),
+    ])
+}
+
+/// The drafts that wait for the owner to send them, with the private terms
+/// hidden. One that cannot be read is a warning row. None is sent from here.
+fn drafts(ctx: &Context, now: DateTime<FixedOffset>) -> Vec<J> {
+    if !ctx.root.join("drafts/waiting").exists() {
+        return Vec::new();
+    }
+    let rows = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+        .ok()
+        .and_then(|terms| careerbrew_workday::work_session::peek_drafts(ctx, now, &terms).ok());
+    let Some(rows) = rows else {
+        let words = "Saved drafts could not be read. Run careerbrew work session list.";
+        return vec![draft(words.into(), String::new(), String::new())];
+    };
+    rows.iter()
+        .map(|row| {
+            let warning = text(row, "warning");
+            if !warning.is_empty() {
+                return draft(warning, String::new(), String::new());
+            }
+            let words = format!(
+                "Send your draft to {}: {}",
+                text(row, "recipient"),
+                text(row, "topic")
+            );
+            draft(words, text(row, "url"), text(row, "age"))
+        })
+        .collect()
+}
+
+/// The goal of each project that is under one: its own, or the nearest
+/// parent's, so a promise goes with its project.
+fn goals_of(ctx: &Context) -> BTreeMap<String, String> {
+    let every = crate::work_views::read_stored(ctx, "work/projects.yaml", true)
+        .map(|data| careerbrew_setup::value::from_canon(&data))
+        .and_then(|data| data.get("projects").and_then(Value::as_object).cloned())
+        .unwrap_or_default();
+    every
+        .keys()
+        .filter_map(|name| Some((name.clone(), goal_of(&every, name)?)))
+        .collect()
+}
+
+fn goal_of(every: &Map<String, Value>, name: &str) -> Option<String> {
+    let mut seen = BTreeSet::new();
+    let mut name = name.to_owned();
+    while seen.insert(name.clone()) {
+        let project = every.get(&name)?;
+        let goal = text(project, "goal");
+        if !goal.is_empty() {
+            return Some(goal);
+        }
+        name = text(project, "parent");
+    }
+    None
+}
+
+fn strings(rows: BTreeMap<String, String>) -> J {
+    J::Obj(rows.into_iter().map(|(k, v)| (k, json::s(v))).collect())
+}
+
 /// The view of one day. An error is the text the reader needs: a damaged
 /// file, or a schema version that is too new.
-pub fn view(root: &Path, now: DateTime<FixedOffset>) -> Result<J, String> {
+pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
     use careerbrew_workday::{questions, status};
+    let root = ctx.root.as_path();
     let day = now.date_naive();
     let (version, updated_at) = status::header(root, day).map_err(|error| error.message)?;
     let rows = status::stored(root, day).map_err(|error| error.message)?;
@@ -179,13 +255,17 @@ pub fn view(root: &Path, now: DateTime<FixedOffset>) -> Result<J, String> {
         steps.push(json::obj(item));
     }
 
+    needs.extend(drafts(ctx, now));
+    let goal_lines = status::goal_lines(root, day).map_err(|error| error.message)?;
+
     let stamps: Vec<String> = shown
         .iter()
         .filter(|(_, row)| text(row, "status") == "running")
         .map(|(_, row)| text(row, "at"))
         .chain([updated_at.clone()])
         .collect();
-    let refresh = refresh_in(now, stamps.iter().map(String::as_str));
+    let zone = careerbrew_tutor::local_zone(root);
+    let refresh = refresh_in(now, zone, stamps.iter().map(String::as_str));
     let sections = SECTIONS
         .iter()
         .map(|(id, title)| json::obj(vec![("id", json::s(*id)), ("title", json::s(*title))]))
@@ -198,6 +278,8 @@ pub fn view(root: &Path, now: DateTime<FixedOffset>) -> Result<J, String> {
         ("refresh_in_seconds", refresh.map_or(J::Null, J::Int)),
         ("sections", J::List(sections)),
         ("needs_you", J::List(needs)),
+        ("goal_of", strings(goals_of(ctx))),
+        ("goal_lines", strings(goal_lines)),
         ("steps", J::List(steps)),
     ]))
 }

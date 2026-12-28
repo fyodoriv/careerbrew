@@ -439,6 +439,9 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
         let mut out = String::from_utf8_lossy(&got.stdout).into_owned();
         let err = String::from_utf8_lossy(&got.stderr).into_owned();
         if matches!(side, Side::Native) {
+            if got.status.success() {
+                common::recorded_flow_rows(&args, &mut out);
+            }
             // Intentional difference (#101): only Rust counts each source.
             if args == ["work", "collect"] {
                 out = common::without_source_counts(&out);
@@ -603,7 +606,8 @@ fn same(flow: Flow) {
         want
     };
     let want = match_key_problem(mail_counts(want), &flow.name);
-    let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
+    let mut got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
+    flow_before_session_contract(&mut got);
     let linked = want["files"].as_object().is_some_and(|files| {
         files.iter().any(|(name, text)| {
             name.contains("public-cards/") && text.as_str().unwrap().contains("\n  match:\n")
@@ -1819,7 +1823,7 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     };
     let queue = || -> Value {
         let (_, out) = native(&home, STANDUP, &["cards", "explain-queue", "--json"]);
-        serde_json::from_str(&out).unwrap()
+        serde_json::from_str::<Value>(&out).unwrap()["cards"].take()
     };
     let http = |method: &str, target: &str, body: String| -> (u16, Value) {
         let request = Request {

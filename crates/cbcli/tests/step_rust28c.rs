@@ -1654,10 +1654,10 @@ fn a_home_with_tasks_is_served_for_work_focus() {
         true,
         "rust28c-tasks-kept"
     ));
-    // A title with a word a content check reads ("estimate") goes to Python
-    // for the PM grade and send.
+    // A title with a word a content check reads ("estimate") is served for the
+    // PM grade and send too (#3071).
     for args in &FORMS[1..] {
-        assert!(!assert_same(&home, args, false, "rust28c-tasks-kept"));
+        assert!(assert_same(&home, args, true, "rust28c-tasks-kept"));
     }
 
     // Values this port could read differently go to Python.
@@ -1947,8 +1947,8 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
         assert!(assert_same(&home, args, true, "rust28c-day-kept"));
     }
 
-    // A task this port could draft differently goes to Python.
-    const REFUSED: &[(&str, &[(&str, &str)])] = &[
+    // A real title or a link is drafted too (#3071).
+    const SERVED: &[(&str, &[(&str, &str)])] = &[
         (
             "rust28c-day-digit",
             &[(
@@ -1971,14 +1971,15 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
             )],
         ),
     ];
-    for &(id, files) in REFUSED {
+    for &(id, files) in SERVED {
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
         for args in DAY_FORMS {
-            assert_refused(&home, args, id);
+            let code = observe(&home, args, &Side::Native).code;
+            assert_ne!(code, Some(64), "{id}: {args:?}");
         }
     }
 }

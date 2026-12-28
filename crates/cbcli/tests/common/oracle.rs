@@ -1075,7 +1075,8 @@ pub fn same_but_settings_lock(home: &Home, args: &[&str], label: &str) {
 /// Apply the same input and usage checks before a platform-specific comparison.
 pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     let key = next_case();
-    let case = lookup(&key, &start(home, args));
+    let mut case = lookup(&key, &start(home, args));
+    common::named_json_list(args, &mut case["python"]["stdout"]);
     assert_eq!(
         case["args"],
         json!(portable_args(home, args)),

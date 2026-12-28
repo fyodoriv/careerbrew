@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# US-111: a per-action native route with rollback. `careerbrew actions --json` prints the same bytes on the
-# Python route, through careerbrew-native, and after a rollback (rust-03, docs/rust-migration.md).
+# US-111: native actions wrap the recorded Python rows. Rollback keeps the bare list.
 source "$(dirname "$0")/lib.sh"
 export COLUMNS=80 LINES=24  # the native help and registry are pinned at 80 columns
 unset CAREERBREW_NATIVE CAREERBREW_NATIVE_BIN CAREERBREW_ROUTE_ACTIONS
@@ -19,11 +18,13 @@ grep -qx "actions native" "$ROOT/config/native-routes.txt" || fail "the committe
 CAREERBREW_ROUTE_ACTIONS=python CAREERBREW_NATIVE_BIN="$wrapper" cb actions --json > "$SCRATCH/python.json"
 [ ! -e "$SCRATCH/native-ran" ] || fail "the python override ran the native binary"
 [ "$(wc -c < "$SCRATCH/python.json")" -gt 1000 ] || fail "python actions --json printed too little"
+jq -e 'type == "array"' "$SCRATCH/python.json" >/dev/null || fail "Python rollback needs the recorded list"
 
 # 2. Native: the committed route table sends actions to careerbrew-native.
 CAREERBREW_NATIVE_BIN="$wrapper" cb actions --json > "$SCRATCH/native.json"
 [ "$(wc -l < "$SCRATCH/native-ran")" -eq 1 ] || fail "the default route did not run careerbrew-native once"
-cmp -s "$SCRATCH/python.json" "$SCRATCH/native.json" || fail "native actions --json differs from the python route"
+printf '{"actions": %s}\n' "$(cat "$SCRATCH/python.json")" > "$SCRATCH/expected.json"
+cmp -s "$SCRATCH/expected.json" "$SCRATCH/native.json" || fail "native .actions must preserve the recorded rows"
 
 # 3. Rollback: the kill switch and a missing binary each print the same bytes from Python.
 CAREERBREW_NATIVE=off CAREERBREW_NATIVE_BIN="$wrapper" cb actions --json > "$SCRATCH/off.json"

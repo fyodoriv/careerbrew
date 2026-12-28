@@ -1565,8 +1565,8 @@ fn the_catalog_adds_only_the_profession_report() {
     assert_eq!(added.len(), 1);
     let (code, out) = Home::new().cli(&["actions", "jobs.profession", "--json"]);
     assert_eq!(code, 0, "{out}");
-    let live: Vec<Value> = serde_json::from_str(&out).unwrap();
-    assert_eq!(live, added);
+    let live: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(live["actions"].as_array().unwrap(), &added);
 }
 
 /// The one test here: the web app reads this process's environment.

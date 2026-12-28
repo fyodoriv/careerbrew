@@ -20,7 +20,8 @@ Load this first. Every other skill builds on it.
 
 These rules are for every weekly review, promotion draft, PM update and manager draft.
 
-1. Build one list of sourced claims first. Every output of the run reads only from that list.
+1. Build one list of sourced claims first. Every output of the run reads only from that list. Use a source's snapshot
+   again when its `fetched_at` is under 24 hours old; read the source again only when it is older.
 2. Show at most 3 items in each section, the ones a leader cares about. Put the rest in an appendix.
 3. Each item shows its state (done, in progress, planned) and the user's part (led, helped). Take both from
    `careerbrew work proofs list`. An item with no proof says `self-reported`.
