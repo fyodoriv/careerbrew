@@ -11998,7 +11998,7 @@ native control, a path mismatch or a single failure in isolated replay.
 
 A pinned `CAREERBREW_NOW` without a zone is local time.
 A final `Z` reads as `+00:00` in `careerbrew_vault::clock`, so no reader refuses it (#2081).
-A planner read such as `day plan` takes a pin with an offset only when the local zone has that offset all that day; any other offset stays with Python (#2111).
+A planner read such as `day plan` takes a pin with an offset only when the local zone has that offset at that instant; any other offset stays with Python (#2111, #3059).
 That holds in a home with no task list too (#2450).
 `rust16::pin_naive_clock` writes it back with the zone's offset.
 A value that is not a time stays with Python, which prints its own error.
@@ -17336,3 +17336,25 @@ Python answers that the day already ended.
 
 A memory file outside the data root that is not UTF-8 is never rewritten.
 `work feed mark ID personal` names it, and its notes stay listed for the next run.
+
+## Day commands work on the days when the clock changes (#3059)
+
+Before, `pin_clock` stopped on a day whose UTC offset changes, and the day commands handed over to Python on those two days a year.
+Now they answer natively.
+
+- A clock time with no offset reads as Python `replace(tzinfo=zone)` reads it: the first of a doubled time, and the offset before the change for a missing time.
+- Wrap-up and end times take the offset of their own time of day.
+- The session handoff template takes the local date, not the UTC date.
+
+Two answers differ from Python on purpose:
+
+- A day command places no block in the hour that does not exist, and counts that hour as not free.
+  Python places a block there.
+  The web views keep Python's answer.
+- A block in the hour that comes twice is placed once, at the first of the two hours.
+
+Pre-registration: Hypothesis: the day commands answer on both clock-change days of a year as on any other day.
+Measurement: `day_clock_change.rs`, on 2026-10-25 and 2027-03-28 in Europe/Paris and on 2027-03-14 and 2027-11-07 in America/Toronto.
+Success: 0 hand-overs, 0 blocks in a missing hour and 0 double blocks.
+Pivot: more than 300 changed lines for the doubled hour means: use the first hour only.
+Anchor: the IANA time zone database and RFC 5545 section 3.3.5 (2009).

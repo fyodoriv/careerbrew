@@ -363,6 +363,7 @@ __pycache__/
 !/crates/cbcli/tests/month_row.rs
 !/crates/cbcli/tests/honest_claims.rs
 !/crates/cbcli/tests/day_damaged.rs
+!/crates/cbcli/tests/day_clock_change.rs
 !/crates/cbcli/tests/coach_page.rs
 !/crates/cbcli/tests/pm_sessions.rs
 !/crates/cbcli/tests/session_ids.rs

@@ -356,6 +356,8 @@ fn session_template(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
             "the handoff sections hold business text, hidden from agents here: run this command in your terminal".into(),
         );
     }
+    // The local day: unpinned, `today` reads the UTC date.
+    super::rust16::pin_local_clock(&ctx.root)?;
     let today = careerbrew_workday::today();
     let filled = match careerbrew_workday::morning::template(&ctx.root, target, today) {
         Ok(filled) => filled,

@@ -1523,15 +1523,20 @@ pub(super) fn report_wall(root: &Path) -> Option<i64> {
 }
 
 fn local_now(root: &Path) -> Option<i64> {
-    use chrono::Offset;
     let pin = careerbrew_vault::clock::read().ok();
     let zone = careerbrew_tutor::local_zone(root);
     careerbrew_day::loader::local_now(pin.as_deref(), zone).or_else(|| {
         // Python picks the day from the pin, but compares instants against
         // local meetings and work hours. Keep both on the same day.
         let at = careerbrew_vault::clock::aware_at(pin.as_deref()?)?;
+        // `pin_clock` gives a time that the clock skips the offset before the
+        // change. Python keeps its wall time.
+        let wall = careerbrew_memory::memory_sync::local_naive(zone, at.naive_local())?;
+        if wall.offset() == at.offset() {
+            return Some(at.naive_local().and_utc().timestamp_micros());
+        }
         let local = at.with_timezone(&zone);
-        (at.date_naive() == local.date_naive() && at.offset() != &local.offset().fix())
+        (at.date_naive() == local.date_naive())
             .then(|| local.naive_local().and_utc().timestamp_micros())
     })
 }
@@ -1555,9 +1560,10 @@ fn planner_with_sources(
     store: &Store,
     day_plan: &DayPlan,
     home: &Home,
-    inputs: plan::Inputs,
+    mut inputs: plan::Inputs,
     plain: bool,
 ) -> Option<(plan::Planner, Option<Canon>)> {
+    inputs.skips = Some(careerbrew_tutor::local_zone(&ctx.root));
     if home.files.tasks && plain {
         plain_tasks(&ctx.root)?;
     }

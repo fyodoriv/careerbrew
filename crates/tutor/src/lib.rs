@@ -149,7 +149,9 @@ pub fn pinned(value: &str, zone: chrono_tz::Tz) -> Option<DateTime<FixedOffset>>
     let (naive, offset) = careerbrew_vault::clock::parse(value).ok()?;
     match offset {
         Some(offset) => offset.from_local_datetime(&naive).single(),
-        None => Some(zone.from_local_datetime(&naive).earliest()?.fixed_offset()),
+        // Python's `fold=0`: the first of a doubled time, and the offset
+        // before the change for a time the clock skips.
+        None => careerbrew_memory::memory_sync::local_naive(zone, naive),
     }
 }
 

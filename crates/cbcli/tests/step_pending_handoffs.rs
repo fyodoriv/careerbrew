@@ -211,6 +211,29 @@ fn the_template_fills_sections_from_the_session_and_leaves_out_empty_ones() {
     assert_eq!(h.read("work/sessions.json"), before, "it saves nothing");
 }
 
+/// East of UTC, the early morning is still the day before in UTC (#3059).
+#[test]
+fn the_template_keeps_the_early_morning_asks_east_of_utc() {
+    let h = home("timezone: Europe/Paris\n");
+    let early = "2026-10-23T00:30:00";
+    open(&h, early, "alpha", "s-alpha");
+    h.ok(
+        early,
+        &[
+            "work",
+            "session",
+            "ask",
+            "s-alpha",
+            "SYNTHETIC-ASK",
+            "--recheck",
+            "https://example.com/thread",
+        ],
+    );
+    let (code, out) = h.tty(early, &[], &TEMPLATE);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("SYNTHETIC-ASK"), "{out}");
+}
+
 #[test]
 fn an_agent_gets_no_template_text() {
     let h = home("");
