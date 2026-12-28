@@ -95,6 +95,8 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 Native `day wrap` uses the selected team's end time and wrap duration when there is no personal override.
 
+`day handoff add lessons <text> --skill <name>` saves a skill's run lesson. On a pull-only or corporate checkout it goes to your private store, so the checkout stays clean.
+
 - **Actions** — `day.handoff`, `day.end`, `day.wrap`, `day.sessions-page`
 - **Stories** — `US-85`, `US-106`, `US-115`
 
@@ -135,7 +137,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 <a name="promises"></a>
 ### Personal commitments
 
-**Work · Rank 5.** Dashboard, `careerbrew work promise list`. [Workflow guide](web.md).
+**Work · Rank 5.** Dashboard, `careerbrew work promise list`. [Workflow guide](web.md). It also keeps the questions you sent and nobody answered: record one with `careerbrew work promise add "<question>" --ask --to <who> --link <message link>`.
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
@@ -185,6 +187,8 @@ report and lists only counts in the report summary.
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
 
 Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default. The native ranking accepts simple bracket classes and repeated stars.
+`work project set <name> --focus focus|background|none` sets which projects matter now; lists, the session list and the day brief put focus first.
+`work project set <name> --window-before <text> --window-days <n>` opens sessions only before a matching calendar meeting. Public holidays count as workdays when they are in `work_days`.
 `work project source --remove` prints a command that restores the last source removed from that project.
 On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
@@ -220,6 +224,7 @@ key before reading it. Neither the results reader nor watcher status creates a k
 A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
+`work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
@@ -561,6 +566,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Learning · Rank 36.** Goals, Teach me, `careerbrew teach next`. [Workflow guide](practice.md).
 Teach me shows the current step when another tab already saved the answer.
+With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one lesson a day](practice.md#one-short-lesson-a-day).
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
@@ -571,6 +577,9 @@ Teach me shows the current step when another tab already saved the answer.
 
 <a name="sessions"></a>
 ### Project sessions and claims
+
+**Drafts waiting for you** lists saved replies in the main session footer and on the work-day page.
+Set `operator_sends_drafts` to `true` to skip send-only questions.
 
 **Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
 

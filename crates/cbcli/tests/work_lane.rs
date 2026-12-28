@@ -15,7 +15,7 @@ fn run(home: &Path, now: &str, args: &[&str]) -> Value {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
-        .env("CAREERBREW_HOME", home)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(home))
         .env("CAREERBREW_KEY_FILE", home.join("backup.key"))
         .env("CAREERBREW_EXERCISES", home.join("exercises"))
         .env("CAREERBREW_EVENTS", "off")

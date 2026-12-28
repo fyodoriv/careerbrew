@@ -57,7 +57,10 @@ fn run(home: &Path, now: &str, args: &[&str]) -> (Option<i32>, String, String) {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
-        .env("CAREERBREW_HOME", home.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.join("data")),
+        )
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_LLM", "off")
@@ -374,7 +377,10 @@ fn the_plan_next_step_and_dashboard_follow_the_project_priority() {
     assert!(next.contains("project tooling (priority 1 of 2)"), "{next}");
 
     std::env::set_var("HOME", home);
-    std::env::set_var("CAREERBREW_HOME", home.join("data"));
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.join("data")),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.join("synthetic.key"));
     std::env::set_var("CAREERBREW_NOW", NOW);
     std::env::set_var("CAREERBREW_EVENTS", "off");

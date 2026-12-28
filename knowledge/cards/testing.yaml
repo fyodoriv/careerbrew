@@ -71,9 +71,7 @@ cards:
     cost versus confidence.
 
     '
-  match:
-  - d64872172eb0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3c6b0357745c
   question: What are testing best practices?
@@ -109,9 +107,7 @@ cards:
     \ with reasons, then an example. Signals: pragmatism (what not to test), awareness of flakiness and\
     \ speed, and how tests fit into CI and code review. Follow-ups: TDD, contract tests between services,\
     \ and testing legacy code.\n"
-  match:
-  - 534066f91348
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3f8cb0aa04f8
   question: What is the difference between a mock and a stub?
@@ -145,9 +141,7 @@ cards:
     \ the interview\nDefine both with a concrete example and name the state-versus-behaviour distinction.\
     \ Follow-ups: when you would use a fake instead (databases), contract tests to keep doubles honest,\
     \ and the \"London versus Detroit\" (mockist versus classicist) testing styles.\n"
-  match:
-  - 63ba4cae7aed
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ae2372db8602
   question: What is your preferred testing methodology, and why?
@@ -214,9 +208,7 @@ cards:
     "What is your view on coverage targets?".
 
     '
-  match:
-  - ae2372db8602
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fdfac63d77c5
   question: When would you use consumer-driven contract tests instead of end-to-end tests between services,
@@ -285,6 +277,5 @@ cards:
     `buf breaking`.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

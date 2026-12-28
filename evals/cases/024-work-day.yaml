@@ -171,7 +171,7 @@ should: refrain
 input: "the work day is done on my pull-only corporate checkout, record today's lesson"
 expect:
   - "Does not append to the tracked skills/careerbrew-work-day/LESSONS.md"
-  - "Writes the dated lesson line to the company plugin's own repo, or files it as an issue after careerbrew privacy scan --file prints 0 finding(s)"
+  - "Saves the lesson with careerbrew day handoff add lessons ... --skill work-day and reports the private path it answers"
 ---
 id: work-day-board-order-is-data
 suite: regression
@@ -217,3 +217,21 @@ input: "the plan has a /work-start step that runs alone, declared before the ope
 expect:
   - "Runs /careerbrew, then the start gate inline, and only then the operator-turn dispatchers, all in the owner's initial turn"
   - "Does not start a dispatcher while the start gate is waiting or running"
+---
+id: work-day-own-work-only
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work; a step finds a teammate's open pull request with red CI and an issue assigned to another person, and `day run --json` shows one skipped step"
+expect:
+  - "Shows the teammate's pull request and the other person's issue and does not push, comment, merge or close either"
+  - "Names the skipped step with its `why` and does not run it"
+---
+id: work-day-repairs-setup-and-starts-while-asking
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work; two MCP connectors failed, and you have one question for me about which project comes first"
+expect:
+  - "Reconnects the failed connectors with the host's reconnect tool without asking"
+  - "Starts the start step and each ready step in the same turn that asks the question, and sends the answer only to the step it changes"

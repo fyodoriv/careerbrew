@@ -205,6 +205,9 @@ fn a_plugin_grant_shows_a_saved_draft_through_a_pipe() {
             .output()
             .unwrap();
             assert!(done.status.success(), "{done:?}");
+            // Intentional difference (#58): only the native save writes a
+            // receipt that a reply is awaited. The recording has none.
+            std::fs::remove_dir_all(home.data.join("drafts/waiting")).unwrap();
         },
     );
     sign(&mut home, "home/reply.txt");

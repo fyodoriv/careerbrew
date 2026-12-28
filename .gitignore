@@ -85,7 +85,17 @@ __pycache__/
 /crates/*
 !/crates/setup/
 !/crates/setup/tests/plugin_lock.rs
+!/crates/workday/
+/crates/workday/*
+!/crates/workday/src/
+/crates/workday/src/*
+!/crates/workday/src/morning.rs
 !/crates/sources/
+!/crates/workday/
+/crates/workday/*
+!/crates/workday/src/
+/crates/workday/src/*
+!/crates/workday/src/gate.rs
 !/crates/career/
 /crates/career/*
 !/crates/career/src/
@@ -123,6 +133,7 @@ __pycache__/
 /crates/tutor/*
 !/crates/tutor/src/
 /crates/tutor/src/*
+!/crates/tutor/src/links.rs
 !/crates/tutor/src/refresh.rs
 !/crates/tutor/src/refresh/
 /crates/tutor/src/refresh/*
@@ -133,6 +144,7 @@ __pycache__/
 !/crates/tutor/tests/
 /crates/tutor/tests/*
 !/crates/tutor/tests/ai_drill.rs
+!/crates/tutor/tests/public_links.rs
 !/crates/tutor/tests/card_refresh.rs
 !/crates/tutor/tests/study_order.rs
 !/crates/day/
@@ -142,6 +154,7 @@ __pycache__/
 !/crates/day/examples/story_pm.rs
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/standup_prep.rs
 !/crates/day/src/impact.rs
 !/crates/day/src/board.rs
 !/crates/day/src/inbox.rs
@@ -153,6 +166,8 @@ __pycache__/
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
+!/crates/day/src/pm_checks.rs
+!/crates/day/src/pm_hints.rs
 !/crates/day/src/focus.rs
 !/crates/day/src/loader.rs
 !/crates/day/src/saved_inputs.rs
@@ -178,6 +193,7 @@ __pycache__/
 !/crates/day/tests/log_detail.rs
 !/crates/day/tests/meetings_feeds.rs
 !/crates/day/tests/pm_report.rs
+!/crates/day/tests/pm_hints.rs
 !/crates/day/tests/owner_rules.rs
 !/crates/day/tests/fixtures/
 /crates/day/tests/fixtures/*
@@ -211,6 +227,7 @@ __pycache__/
 !/crates/vault/Cargo.toml
 !/crates/vault/src/
 /crates/vault/src/*
+!/crates/vault/src/test_home.rs
 !/crates/vault/src/lib.rs
 !/crates/vault/src/keyfile.rs
 !/crates/vault/src/atomic.rs
@@ -329,10 +346,14 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/test_switches.rs
+!/crates/cbcli/tests/skill_gaps.rs
 !/crates/cbcli/tests/groups/
 /crates/cbcli/tests/groups/*
 !/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/opt_in.rs
+!/crates/cbcli/tests/claim_check.rs
+!/crates/cbcli/tests/honest_claims.rs
 !/crates/cbcli/tests/day_damaged.rs
 !/crates/cbcli/tests/session_ids.rs
 !/crates/cbcli/tests/map_signal_rules.rs
@@ -344,6 +365,7 @@ __pycache__/
 !/crates/cbcli/tests/work_day_live.rs
 !/crates/cbcli/tests/plugin_init_live.rs
 !/crates/cbcli/tests/plugin_init_native.rs
+!/crates/cbcli/tests/project_levels.rs
 !/crates/cbcli/tests/rust16_live.rs
 !/crates/cbcli/tests/rust16_native.rs
 !/crates/cbcli/tests/cli.rs
@@ -493,6 +515,7 @@ __pycache__/
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/watch_loop.rs
+!/crates/cbcli/tests/watch_standup.rs
 !/crates/cbcli/tests/offset_pin.rs
 !/crates/cbcli/tests/z_pin.rs
 !/crates/cbcli/tests/ladder_evidence.rs
@@ -500,9 +523,11 @@ __pycache__/
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/goal_identity.rs
 !/crates/cbcli/tests/day_active.rs
+!/crates/cbcli/tests/day_start_gate.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/tests/lesson_names.rs
+!/crates/cbcli/tests/lesson_save.rs
 !/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/step_partb_412.rs
 !/crates/cbcli/tests/step_partb_scan.rs
@@ -725,6 +750,8 @@ __pycache__/
 !/xtask/src/replay/
 /xtask/src/replay/*
 !/xtask/src/replay/oracle.rs
+!/xtask/src/replay/promo_labels.rs
+!/xtask/src/replay/receipts.rs
 !/xtask/src/replay/run.rs
 !/xtask/src/replay/rust07.rs
 !/xtask/src/replay/rust08.rs
@@ -825,6 +852,7 @@ __pycache__/
 !/crates/cbcli/tests/split_evidence_proofs.rs
 !/crates/cbcli/tests/task_lock_proofs.rs
 !/crates/cbcli/tests/teach_fix.rs
+!/crates/cbcli/tests/daily_lesson.rs
 !/crates/cbcli/tests/pinned_outputs.rs
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/map_c_sign_in.rs
@@ -862,3 +890,4 @@ __pycache__/
 !/crates/cbcli/tests/group_usage.rs
 !/crates/cbcli/tests/cli_orders.rs
 !/crates/cbcli/tests/session_ask_complete.rs
+!/crates/cbcli/tests/question_trust.rs

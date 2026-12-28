@@ -65,7 +65,10 @@ fn edit_and_reset_keep_times_and_notes_attached_to_the_displayed_lines() {
             .env_clear()
             .env("CB_PM_PROJECTION_CHILD", "1")
             .env("HOME", temp.path())
-            .env("CAREERBREW_HOME", temp.path().join("records"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(temp.path().join("records")),
+            )
             .env("CAREERBREW_KEY_FILE", temp.path().join("key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_ENCRYPT", "off")

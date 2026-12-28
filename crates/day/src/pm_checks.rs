@@ -57,6 +57,135 @@ pub fn no_action(value: &str, labeled: bool) -> bool {
     )
 }
 
+/// Words that name no object of work (#44).
+const FILLER: &[&str] = &[
+    "a",
+    "and",
+    "as",
+    "continue",
+    "do",
+    "doing",
+    "finish",
+    "follow",
+    "followup",
+    "i",
+    "it",
+    "keep",
+    "make",
+    "misc",
+    "more",
+    "of",
+    "on",
+    "ongoing",
+    "other",
+    "progress",
+    "remaining",
+    "rest",
+    "same",
+    "some",
+    "stuff",
+    "tasks",
+    "tbd",
+    "the",
+    "things",
+    "this",
+    "that",
+    "to",
+    "today",
+    "up",
+    "various",
+    "will",
+    "with",
+    "work",
+    "working",
+    "wrap",
+];
+
+/// True when a Tomorrow item is filler words only.
+fn vague(item: &str) -> bool {
+    let item = casefold_full(&Re::new(r"\bin draft[.!]?\s*$", true).sub(item, ""));
+    let item = match item.split_once(": ") {
+        Some((_, tail)) => tail,
+        None => &item,
+    };
+    let mut words = item
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .peekable();
+    words.peek().is_some() && words.all(|word| FILLER.contains(&word))
+}
+
+/// Verbs that only say the result went somewhere (#53).
+const SHARE: &[&str] = &["shared", "posted", "sent", "published"];
+/// After one of these, a word is an adjective, not the line's action.
+const DETERMINERS: &[&str] = &[
+    "the", "a", "an", "my", "our", "its", "this", "that", "these", "those", "another",
+];
+/// Past forms without `ed` that name work.
+const PAST: &[&str] = &[
+    "built", "found", "wrote", "made", "cut", "ran", "led", "set", "got", "drew", "took", "gave",
+    "put", "split", "broke", "began", "chose", "sped", "kept", "held", "met", "taught", "rewrote",
+    "rebuilt", "won", "drove", "grew", "brought",
+];
+
+/// True when the line's only action is that something was shared, posted or
+/// sent (#53). It stays silent on any other verb that may name work.
+fn shared_only(line: &str) -> bool {
+    let body = strip(py::strip_chars(line, " -*•◦·"));
+    let body = match body.split_once(':') {
+        Some((label, tail))
+            if label.chars().count() <= 40
+                && !casefold_full(label)
+                    .split_whitespace()
+                    .any(|word| SHARE.contains(&word)) =>
+        {
+            tail
+        }
+        _ => body,
+    };
+    let head = Re::new(r";\s*(?:next|overdue|impact):", true)
+        .span(body)
+        .map_or_else(
+            || body.to_owned(),
+            |(at, _)| body.chars().take(at).collect(),
+        );
+    let head = casefold_full(&Re::new(WEB, false).sub(&head, ""));
+    let head = Re::new(r"\bin draft[.!]?\s*$", true).sub(&head, "");
+    let head = strip(&head).trim_end_matches(['.', '!', ' ']);
+    let tokens = head
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>();
+    let other_work = tokens.iter().enumerate().any(|(at, word)| {
+        let verb = PAST.contains(word)
+            || (word.len() > 3 && word.ends_with("ed") && !SHARE.contains(word));
+        let adjective = at > 0 && DETERMINERS.contains(&tokens[at - 1]);
+        let during = at > 0
+            && word.ends_with("ing")
+            && ["after", "before", "by", "while", "and", "then"].contains(&tokens[at - 1]);
+        during || (verb && !adjective)
+    });
+    if other_work {
+        return false;
+    }
+    let mut lead = tokens
+        .iter()
+        .skip_while(|word| ["i", "have", "also"].contains(word));
+    if lead.next().is_some_and(|word| SHARE.contains(word)) {
+        let object = lead.find(|word| !SHARE.contains(word) && !["and", "out"].contains(word));
+        return object.is_none_or(|word| {
+            DETERMINERS.contains(word)
+                || ["it", "them", "with", "to", "in"].contains(word)
+                || word.starts_with(|c: char| c.is_ascii_digit())
+        });
+    }
+    Re::new(
+        r"\b(?:shared|posted|published)(?:$| (?:with|in|on|to|for) [^,;]*$)|\bsent for review\b",
+        false,
+    )
+    .search(head)
+}
+
 /// The items of the line's `next:` part, split on commas and "and":
 /// `\bnext:\s*(.+?)(?:;\s*(?:overdue|impact):|$)`. The shared matcher has
 /// no lazy repeat, so the end is searched apart.
@@ -97,6 +226,8 @@ fn fix(rule: &str) -> &'static str {
         }
         "next-done" => "next lists only work that is not done",
         "no-action" => "drop a status check that found no action or outcome",
+        "shared-only" => "lead with the work itself; put sharing last",
+        "vague-tomorrow" => "name the thing you will work on and its next step",
         _ => "this source is unfinished: end its line with In draft",
     }
 }
@@ -161,6 +292,9 @@ pub fn content_checks_for(
         if no_action(line, true) {
             rules.push("no-action");
         }
+        if shared_only(line) {
+            rules.push("shared-only");
+        }
         let (label, labeled) = match line.split_once(':') {
             Some((label, _)) => (label, true),
             None => (line, false),
@@ -187,12 +321,25 @@ pub fn content_checks_for(
         {
             rules.push("next-done");
         }
+        if next_items(line).iter().any(|item| vague(item)) {
+            rules.push("vague-tomorrow");
+        }
         out.extend(rules.into_iter().map(|rule| Check {
             rule,
             line: line.to_owned(),
             fix: fix(rule),
         }));
     }
+    out.extend(
+        crate::promises::bullets(value)
+            .into_iter()
+            .filter(|item| vague(item))
+            .map(|line| Check {
+                rule: "vague-tomorrow",
+                line,
+                fix: fix("vague-tomorrow"),
+            }),
+    );
     out
 }
 
@@ -232,6 +379,66 @@ pub fn unlinked_lines(text: &str, ranked: &[Value]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_that_only_says_it_was_shared_gets_a_hint() {
+        for line in [
+            "Shared the design doc with the team",
+            "billing: posted the RFC in the channel.",
+            "- I sent the weekly summary to the leads",
+            "search: published the dashboard",
+            "cache: design note shared with the team",
+            "Posted and shared the updated plan; next: retries. In draft",
+            "onboarding: rollout plan sent for review",
+            "Shared https://example.com/doc",
+        ] {
+            assert_eq!(content_checks(line), ["shared-only"], "{line}");
+        }
+        for line in [
+            "billing: fixed the export and shared the notes",
+            "Shared the notes after testing the fix",
+            "Shared the proposal and won approval",
+            "Posted the RFC, merged the parser change",
+            "Built the retry queue and posted the results",
+            "Found the leak, wrote it up, shared it with the team",
+            "cache: shared state no longer leaks between requests",
+            "search: moved both pages to the shared config",
+            "Published pages load without a flash",
+            "billing: export (1 PR); next: share the notes",
+            "Sent mail is now retried once",
+            "Reviewed the plan that was shared with the team",
+            "ledger: posted entries now balance",
+        ] {
+            assert!(content_checks(line).is_empty(), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_tomorrow_item_without_an_object_gets_a_hint() {
+        for text in [
+            "billing: export (1 PR); next: continue the work.",
+            "billing: next: more of the same",
+            "Today\n- billing: fixed the export\nTomorrow\n- keep working on it",
+            "Tomorrow:\n- billing: follow up",
+        ] {
+            assert_eq!(content_checks(text), ["vague-tomorrow"], "{text}");
+        }
+        for text in [
+            "billing: export (1 PR); next: retries.",
+            "billing: next: finish the export retries",
+            "search: next: rank tests and 2 more",
+            "cache: next: follow up on the eviction bug",
+            "docs: next: wrap up the setup guide. In draft",
+            "Tomorrow\n- billing: add retries to the export",
+            "Tomorrow\n- more tests for the parser",
+            "Tomorrow\n- continue the login migration",
+            "Today\n- keep working on it",
+            "ledger: close the books (1 ticket).",
+            "Other: 3 meetings.",
+        ] {
+            assert!(content_checks(text).is_empty(), "{text}");
+        }
+    }
 
     #[test]
     fn rules_and_refs_read_like_python() {

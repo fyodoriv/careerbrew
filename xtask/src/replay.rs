@@ -4,6 +4,8 @@
 //! Exit 0 when every phase matches, 1 on a difference or a refusal, 2 on usage.
 
 mod oracle;
+mod promo_labels;
+mod receipts;
 mod run;
 mod rust07;
 mod rust08;

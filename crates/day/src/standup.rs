@@ -18,6 +18,10 @@ pub struct StandupCfg {
     pub tz: String,
     pub proof_minutes: i64,
     pub me: Vec<String>,
+    /// Minutes before the standup the day watcher builds the page; 0: off.
+    pub prep_minutes: i64,
+    /// The owner or the team set `standup_time`.
+    pub time_set: bool,
     ranked: Vec<Value>,
 }
 
@@ -119,6 +123,12 @@ pub fn cfg(root: &Path) -> Option<StandupCfg> {
         }
         name.to_owned()
     };
+    let prep_minutes = settings
+        .get("standup_prep_minutes")
+        .and_then(Value::as_i64)
+        .filter(|m| (0..=240).contains(m))
+        .unwrap_or(0);
+    let time_set = settings.contains_key("standup_time");
     Some(StandupCfg {
         days,
         hh,
@@ -128,6 +138,8 @@ pub fn cfg(root: &Path) -> Option<StandupCfg> {
         tz,
         proof_minutes,
         me,
+        prep_minutes,
+        time_set,
         ranked,
     })
 }

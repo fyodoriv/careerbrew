@@ -1,5 +1,6 @@
 //! Recorded replay of the rust-18 component phases.
 
+use super::promo_labels::recorded_wording;
 use super::run::{digest, execute};
 use super::{Violations, NO_PYTHON_HOME};
 use serde_json::{json, Map, Value};
@@ -16,6 +17,7 @@ const CASE_IDS: &[&str] = &[
     "linkedin-block",
 ];
 const PRIVATE_MARKERS: &[&str] = &["SYNTHCANARY"];
+const PROMO_DOC: &str = "data/rust18-workload/promo-assess/data/out/promo-generic-swe-senior.md";
 
 #[derive(Clone, PartialEq)]
 struct TraceEntry {
@@ -95,6 +97,9 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
     }
     for entry in std::fs::read_dir(folder).map_err(|_| "cannot list rust-18 files")? {
         let path = entry.map_err(|_| "cannot list rust-18 entry")?.path();
+        if super::run::harness_mark(root, &path) {
+            continue;
+        }
         let metadata =
             std::fs::symlink_metadata(&path).map_err(|_| "cannot inspect rust-18 file")?;
         let relative = path
@@ -154,6 +159,10 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
                         )
                     })
                     .unwrap_or_else(|| digest(&bytes))
+            } else if relative == PROMO_DOC {
+                std::str::from_utf8(&bytes)
+                    .map(|text| digest(recorded_wording(text, "\n").as_bytes()))
+                    .unwrap_or_else(|_| digest(&bytes))
             } else {
                 digest(&bytes)
             };
@@ -253,7 +262,11 @@ fn component_side(root: &Path, program: &Path, plant: Option<&str>) -> Result<Ve
         let (_, exit, stdout, stderr) = execute(command)?;
         let after = observed_files(&owned, &owned)?;
         let counts = write_counts(&state, &after);
-        let stdout = normalized_text(&stdout, &owned);
+        let mut stdout = normalized_text(&stdout, &owned);
+        if *id == "promo-assess" {
+            // The document is a JSON string here, so its line ends are escaped.
+            stdout = recorded_wording(&stdout, r"\n");
+        }
         let operations = logs.appended(&owned, normalized_text)?;
         let leaked = PRIVATE_MARKERS
             .iter()

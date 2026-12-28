@@ -15,11 +15,13 @@ Morning:
 During the day, when asked "what next" (or when the watcher notifies):
 1. `careerbrew day next`. Say the suggestion and its reason in two lines.
 2. If the user picks something else, accept it; do not argue twice.
-3. After a task ends: `careerbrew work done <id> <actual hours>`. That keeps calibration honest.
+3. After a task ends: `careerbrew work done <id> <actual hours>`. That keeps calibration honest. It takes task ids only:
+   - A `goal:*` study block has no done command. Do its step (`careerbrew teach next` names it); the block closes at its planned end.
+   - A `gate:<project>:<gate>` block closes when the gate passes: `careerbrew work project gate <project> tool` or `questions` after the user says they did it, `careerbrew work project gate <project> links <ref>` after they say they read it, or a quiz with no miss (`careerbrew work project quiz <project> --asked <n> --missed 0`).
 
 When the user asks why a suggestion ranks low, or whether careerbrew learns from their choices, run `careerbrew signals`: each line names a decision pattern and what it changes now (see docs/feedback-signals.md).
 
-Rules: plan only inside work hours from settings.yaml; never add meetings; never invent tasks. Add one with `careerbrew work task` only after the user agrees.
+Rules: plan only inside work hours from settings.yaml; never add meetings; never invent tasks. Add one only after the user agrees: `careerbrew work task "<title>" --source agent --why "<what prompted it>"`. It is not in the plan yet: it waits in `careerbrew day inbox` until the owner accepts it (in the web app, or `careerbrew day accept <inbox id>` after the user says yes). Say that; then run `careerbrew day plan` again.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract

@@ -434,7 +434,10 @@ fn vars(case: &Case, top: &Path) -> Vec<(&'static str, String)> {
     let at = |rel: &str| top.join(rel).display().to_string();
     let mut vars = vec![
         ("HOME", at("home")),
-        ("CAREERBREW_HOME", at("data")),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(at("data")),
+        ),
         ("CAREERBREW_KEY_FILE", at("absent")),
         ("CAREERBREW_HTTP_FIXTURES", at("data/http")),
         ("CAREERBREW_NOW", case.pin.to_owned()),

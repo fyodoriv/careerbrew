@@ -18,6 +18,11 @@ const CASE_IDS: &[&str] = &[
     "cli-handlers",
 ];
 const PRIVATE_MARKERS: &[&str] = &["SYNTHCANARY"];
+/// The workloads that save drafts, and so write their receipts (#58).
+const RECEIPT_FOLDERS: &[&str] = &[
+    "data/rust10-workload/claims-and-drafts/data/drafts/waiting",
+    "data/rust10-workload/cli-handlers/data/drafts/waiting",
+];
 
 #[derive(Clone, PartialEq)]
 struct TraceEntry {
@@ -69,6 +74,9 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
     }
     for entry in std::fs::read_dir(folder).map_err(|_| "cannot list rust-10 files")? {
         let path = entry.map_err(|_| "cannot list rust-10 entry")?.path();
+        if super::run::harness_mark(root, &path) {
+            continue;
+        }
         let metadata =
             std::fs::symlink_metadata(&path).map_err(|_| "cannot inspect rust-10 file")?;
         let relative = path
@@ -132,15 +140,19 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
         } else {
             return Err("unsupported rust-10 entry".into());
         };
-        found.insert(
-            relative,
-            TraceEntry {
-                semantic,
-                inode: metadata.ino(),
-                mtime: metadata.mtime(),
-                mtime_nsec: metadata.mtime_nsec(),
-            },
-        );
+        // Native only (#58): a receipt of a saved draft. The folder is still
+        // walked, so anything else in it is reported.
+        if !super::receipts::native_receipt(RECEIPT_FOLDERS, root, &relative, &metadata) {
+            found.insert(
+                relative,
+                TraceEntry {
+                    semantic,
+                    inode: metadata.ino(),
+                    mtime: metadata.mtime(),
+                    mtime_nsec: metadata.mtime_nsec(),
+                },
+            );
+        }
         if metadata.is_dir() {
             found.extend(observed_files(root, &path)?);
         }

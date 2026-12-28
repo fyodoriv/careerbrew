@@ -6938,9 +6938,17 @@ fn an_unusual_data_folder_path_matches_python() {
         match spelling {
             "slash" => {
                 let spelled = format!("{}/", home.data.display());
-                with_env(&mut home, "CAREERBREW_HOME", &spelled);
+                with_env(
+                    &mut home,
+                    "CAREERBREW_HOME",
+                    careerbrew_vault::test_home::marked(&spelled),
+                );
             }
-            "double" => with_env(&mut home, "CAREERBREW_HOME", &format!("{base}//{name}")),
+            "double" => with_env(
+                &mut home,
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&format!("{base}//{name}")),
+            ),
             _ => {
                 let moved = home.data.with_file_name("dàta");
                 std::fs::rename(&home.data, &moved).unwrap();

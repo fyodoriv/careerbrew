@@ -187,6 +187,7 @@ const UNREAD: &[&str] = &[
     "run_pages",
     "metrics_share",
     "jobs_scan_daily",
+    "daily_lesson",
     "telemetry_consent",
     // Not a `config.DEFAULTS` key: the old switch that only telemetry reads.
     "telemetry",
@@ -212,8 +213,12 @@ const UNREAD: &[&str] = &[
     "standup_window",
     "standup_minutes",
     "standup_proof_minutes",
+    "standup_prep_minutes",
     "agent_quiet_minutes",
     "work_session_cap",
+    "operator_sends_drafts",
+    "work_session_reopen",
+    "pm_standup_draft",
     "indie_roots",
     "indie_repos",
     "indie_red_first",
@@ -893,17 +898,26 @@ pub fn planner(
     (sources.is_none() || !day_plan.next_step).then_some(planner)
 }
 
-/// Also return the ordered project file when the caller needs to check sources.
-pub fn planner_with_sources(
+/// Keep the planner's local refusals before the first subscription GET.
+/// The planner reads these inputs again after the wait in case they changed.
+pub fn subscription_calendar(
     root: &Path,
-    repo: Option<&Path>,
+    store: &Store,
+    day_plan: &DayPlan,
+    files: Files,
+    cfg_inputs: &plan::Inputs,
+) -> Option<meetings::Calendar> {
+    before_calendar(root, store, day_plan, files, cfg_inputs.clone())?;
+    calendar(root, store, day_plan)
+}
+
+fn before_calendar(
+    root: &Path,
     store: &Store,
     day_plan: &DayPlan,
     files: Files,
     cfg_inputs: plan::Inputs,
-    at: &DateTime<FixedOffset>,
-) -> Option<(plan::Planner, Option<Canon>)> {
-    let mut sources = None;
+) -> Option<(Vec<plan::Task>, Vec<serde_json::Value>, plan::Inputs)> {
     // Staged rows come from the same file, so the check covers both.
     let document = if !files.tasks {
         Canon::Null
@@ -933,7 +947,22 @@ pub fn planner_with_sources(
             task.impact.clone_from(text);
         }
     }
-    let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
+    let inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
+    Some((tasks, rows, inputs))
+}
+
+/// Also return the ordered project file when the caller needs to check sources.
+pub fn planner_with_sources(
+    root: &Path,
+    repo: Option<&Path>,
+    store: &Store,
+    day_plan: &DayPlan,
+    files: Files,
+    cfg_inputs: plan::Inputs,
+    at: &DateTime<FixedOffset>,
+) -> Option<(plan::Planner, Option<Canon>)> {
+    let mut sources = None;
+    let (tasks, rows, mut inputs) = before_calendar(root, store, day_plan, files, cfg_inputs)?;
     inputs.calendar = match &day_plan.calendar_snapshot {
         Some(snapshot) => snapshot.clone(),
         None => calendar(root, store, day_plan)?,

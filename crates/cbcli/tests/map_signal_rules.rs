@@ -77,7 +77,10 @@ fn no_decisions_keep_the_saved_order() {
     let home = tmp.path().canonicalize().unwrap();
     let root = home.join("data");
     env::set_var("HOME", &home);
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     env::set_var("CAREERBREW_KEY_FILE", home.join("keys/backup.key"));
     env::set_var("CAREERBREW_EVENTS", "off");
     let item = |plugin: &str| {
@@ -169,7 +172,10 @@ fn list_inbox(resets: &str, inbox: Option<&Value>) -> (i32, bool) {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home)
-        .env("CAREERBREW_HOME", &root)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&root),
+        )
         .env("CAREERBREW_NATIVE_REPO", repo)
         .env("CAREERBREW_NATIVE_PYTHON", "/usr/bin/false")
         .env("CAREERBREW_NOW", "2026-10-21T10:00:00")

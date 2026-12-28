@@ -128,7 +128,10 @@ fn reserved(text: &str, model: &str) -> bool {
 #[test]
 fn reservation_matches_the_single_local_route() {
     let root = tempfile::tempdir().unwrap();
-    std::env::set_var("CAREERBREW_HOME", root.path());
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(root.path()),
+    );
     std::env::remove_var("CAREERBREW_RUST23_REPO");
     let local = careerbrew_voice::models::routes()
         .unwrap()

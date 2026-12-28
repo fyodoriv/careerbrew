@@ -26,7 +26,10 @@ fn a_renamed_goal_keeps_its_id_and_releases_its_title() {
     let fresh = |name: &str| {
         let root = dir.path().join(name);
         std::fs::create_dir(&root).unwrap();
-        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&root),
+        );
         Ctx::from_env(&repo, Seams::synthetic(&repo).unwrap()).unwrap()
     };
     let new = json!({"kind":"learn","title":"Learn graphs"});

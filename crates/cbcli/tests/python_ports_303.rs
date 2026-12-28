@@ -68,7 +68,10 @@ fn run_env(h: &Home, args: &[&str], extra: &[(&str, &str)]) -> (Option<i32>, Str
         .env("CAREERBREW_NATIVE_REPO", repo())
         .env("CAREERBREW_NATIVE_PYTHON", "off")
         .env("CAREERBREW_NOTIFY", "off")
-        .env("CAREERBREW_HOME", &h.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&h.data),
+        )
         .env("CAREERBREW_KEY_FILE", &h.key)
         .env("CAREERBREW_EVENTS", "off")
         .env("DO_NOT_TRACK", "1")
@@ -103,7 +106,10 @@ fn enter(h: &Home) -> MutexGuard<'static, ()> {
     let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     env::set_current_dir(repo()).unwrap();
     env::set_var("HOME", &h.home);
-    env::set_var("CAREERBREW_HOME", &h.data);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&h.data),
+    );
     env::set_var("CAREERBREW_KEY_FILE", &h.key);
     env::set_var("CAREERBREW_EVENTS", "off");
     env::set_var("CAREERBREW_NOW", h.now);

@@ -183,7 +183,10 @@ fn in_process(desk: &Desk, more: &[(&str, &str)]) {
     let base = &desk.home.base;
     for (name, value) in [
         ("HOME", base.display().to_string()),
-        ("CAREERBREW_HOME", desk.home.data.display().to_string()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(desk.home.data.display().to_string()),
+        ),
         (
             "CAREERBREW_KEY_FILE",
             base.join("backup.key").display().to_string(),

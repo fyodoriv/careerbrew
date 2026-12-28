@@ -32,6 +32,7 @@ provides:                       # every path must exist and stay inside the plug
   commands: commands/           # command sources (*.md): agentbrew deploys the exact selection to both agent hosts
   proofs: proofs.yaml           # accomplishment rows for the proof pack (`work linkedin --pack`): see "Proof rows"
   checks: checks.yaml           # recurring checks (`work check list`): see "Recurring checks"
+pm_format: pm-format.yaml        # the shape of your team's daily update: see "Daily update format"
 sensitive_terms: sensitive-terms.txt   # codenames, customers, people: blocked from every exit
 checkup:                        # extra `careerbrew checkup` steps; run only with `plugin add --allow-exec`
   - {name: vpn, run: [scripts/check-vpn.sh]}
@@ -393,7 +394,13 @@ A plugin adds `/work` steps under `work_steps:` (issue #257). A step is a name, 
 | `review_ask_cycle` | approved command that supplies the midday PR inventory on each watch pass | see the inventory format below |
 | `watch` | what re-runs the cycle: `repo:<path>` (a local or remote ref moved), `feed:<source>` (the live feed stored something new from it), `file:<path>` (its size or time changed); without it the cycle runs every pass | `watch: [feed:chat, repo:~/code/<repo>]` |
 | `timeout` | whole minutes the step may run (1 to 1440; not for a `longRunning` step, which never times out; default: 3 for operator-turn dispatchers, otherwise the `work_step_timeout` setting, 30); `careerbrew day check` then sets it back for one retry, and marks it `failed` (class `tool`) after the second timeout | `timeout: 45` |
+| `teams` | the step runs only when the `selected_team` setting is one of these names; without a team it is skipped | `teams: [<team>]` |
+| `oncall` | `true`: the step runs only while you are on call (below) | `oncall: true` |
 | `about` | one plain line, at most 15 words, that says what the step does (issue #311); without it, the first sentence of the step file's `description:` is used, including YAML folded descriptions. `careerbrew day run --json` hides non-built-in descriptions when business reading is off; the day page shows them locally. `careerbrew day run` warns about a step with neither | `about: Draft today's standup from yesterday's work` |
+
+A skipped step is not in the plan. `careerbrew day run` shows one line with the reason (`skipped` in `--json`).
+
+For `oncall`, put one command in `oncall.yaml` in your data folder: `check: <command>`. It runs like `verify`, without a shell. Exit 0 means on call and exit 1 means off call. A missing file, any other exit or a timeout means the schedule could not be read, and the step is skipped with that line. Only you write this file; a plugin cannot set the command. careerbrew has no built-in PagerDuty client yet: your command asks your schedule.
 
 A scheduled `cycle` script can start with this shell guard:
 
@@ -456,6 +463,7 @@ A step never asks the user itself (issue #261). It saves each question as a reco
 
 - A record is `{id, step, text, options, pick, createdAt, recheck}`, kept in the day's status file (encrypted). Open records carry over to the next morning. A blocked row's `--needs-you` and the sign-in ask are records too.
 - `recheck`: a command whose exit 0 means still open (no shell, output never read), or an `http(s)://` link. careerbrew reads only a pull request link on the configured GitHub connector (see below). For any other link, an agent checks it and runs `careerbrew day question close <id>`. Empty means it stays open until closed.
+- A recheck command runs only on the machine whose command saved the question. A day file that came by sync or import keeps its questions, and their commands stay `unknown`. `day start` and `day end` run each open recheck and close the answered questions. All rechecks of one start or end get 20 seconds; the others stay open as not checked. An approved command stays approved for this data folder, also for a second question with the same command. A person at a terminal may leave the recheck out; an agent may not. `batched_ask_cap: <n>` in `settings.yaml` (off by default) keeps the batched ask at `n` questions: the blocking ones first, then the oldest.
 - Native rechecks use Python's command quoting. Inside double quotes, a backslash stays unless it precedes a double quote or another backslash.
 - A question raised by a plugin's step (or with `--plugin <name>`) has a plugin recheck: its command runs only when the plugin was added with `--allow-exec`. Otherwise the item stays in the ask as `unknown`, with the fix.
 - A work step can set `review_ask_cycle` to an inventory command. It runs only with the step's execution permission. It runs every pass because PR readiness can change without a local file edit. The step's timeout is one shared budget for existing-question rechecks and the inventory. A late recheck answer is discarded and cannot close a question. The inventory command runs in an invocation-owned process group; on timeout or exit, careerbrew kills that group and reaps the direct child. The command must return one JSON object with `complete: true` and a `pull_requests` list. Each row supplies an exact HTTPS PR `url` and boolean facts `owned`, `open`, `draft`, `checks_green`, `mergeable`, `threads_resolved`, `reviewer_requested`, and `review_submitted`. Report complete pages and verified facts only. Careerbrew rejects an incomplete response and skips rows with missing or ineligible facts. It reads up to 256 KiB of JSON, keeps the output out of watch summaries, and stores review questions in the encrypted question records.
@@ -513,6 +521,18 @@ careerbrew work feed add events.jsonl --plugin acme   # or - to read stdin
 - careerbrew triages each event by the owner's rules and the built-in ones, keeps `personal` events out of evidence, the day log, and the PM update, and turns the owner's own actions into evidence when a rule says so.
 - A review requested from the owner is `kind: review-request` with `to_me: true`: it is an ask, and an opted-in owner gets a priority 4 notification for it (`docs/integrations.md`, Notifications).
 - Ids get the plugin's name as a prefix. One bad line writes nothing. `plugin remove --purge-data` deletes the plugin's events and originals.
+
+## Daily update format
+
+`pm_format` names a file in the plugin. `careerbrew day send` reads it and names each difference with its line, as a hint. You can always send your own text.
+
+```yaml
+sections: [Today, Tomorrow]   # each must be a line of its own, in this order
+max_lines: 12                 # filled lines in the whole update
+max_line_chars: 160
+```
+
+Every key is optional. A heading may be bare, `# Name`, `**Name**` or `*Name*`. A marked heading that is not in `sections` is named. A broken or missing file gives one `format-file` warning and the other checks still run. The first installed plugin with `pm_format` wins.
 
 ## Standup rows
 

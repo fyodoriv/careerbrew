@@ -37,7 +37,10 @@ fn bare(priorities: &[&str]) -> Fx {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join(".plaintext"), "").unwrap();
     std::env::set_var("HOME", &base);
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_NOW", "2026-11-02T09:00:00-04:00");

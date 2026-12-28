@@ -52,7 +52,10 @@ fn fixture() -> (tempfile::TempDir, PathBuf, Context, State, Value) {
     let home = tmp.path().join("home");
     fs::create_dir_all(&home).unwrap();
     std::env::set_var("HOME", &home);
-    std::env::set_var("CAREERBREW_HOME", &data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", tmp.path().join("key"));
     std::env::set_var("CAREERBREW_NOW", "2026-12-21T10:00");
     std::env::set_var("TZ", "America/Toronto");

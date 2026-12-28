@@ -47,7 +47,10 @@ fn run(home: &Path, events: &str, args: &[&str]) -> String {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
-        .env("CAREERBREW_HOME", home.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.join("data")),
+        )
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_EVENTS", events)
         .env("CAREERBREW_LLM", "off")
@@ -306,7 +309,10 @@ fn a_cli_run_keeps_its_cli_time_and_says_so() {
 fn the_web_timing_post_and_the_dashboard_read() {
     let temp = home();
     std::env::set_var("HOME", temp.path());
-    std::env::set_var("CAREERBREW_HOME", temp.path().join("data"));
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(temp.path().join("data")),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", temp.path().join("synthetic.key"));
     std::env::set_var("CAREERBREW_NOW", NOW);
     std::env::set_var("CAREERBREW_EVENTS", "on");

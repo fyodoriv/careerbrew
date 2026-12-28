@@ -11,7 +11,7 @@ crates/cbcli/src/linkedin_mcp.rs,1,echoes the method name the client just sent
 crates/cbcli/src/steps/report_html.rs,1,cuts a list or number, not text
 crates/cbcli/src/steps/run_page.rs,2,timestamp digits and a text hidden before
 crates/cbcli/src/steps/rust09.rs,1,cuts a list or number, not text
-crates/cbcli/src/steps/rust10.rs,1,repr input is hidden before shortening
+crates/cbcli/src/steps/rust10.rs,2,repr input and the open ask line are hidden before shortening
 crates/cbcli/src/steps/rust12.rs,1,cuts a commit hash only
 crates/cbcli/src/steps/rust13.rs,5,timestamps only no free text here
 crates/cbcli/src/steps/rust13_watch.rs,2,values used only to compare with others
@@ -44,6 +44,7 @@ crates/day/src/inbox.rs,2,hex ids and a rule name used as id
 crates/day/src/log_detail.rs,1,cuts a list or number, not text
 crates/day/src/log_view.rs,1,cuts a list or number, not text
 crates/day/src/page.rs,2,text is hidden before this cut
+crates/day/src/pm_checks.rs,1,cuts a line only to check its words
 crates/day/src/pm_learn.rs,1,cuts dates from time stamps
 crates/day/src/pm_report.rs,1,cuts dates from time stamps
 crates/exercises/src/reference.rs,1,practice code output shown to its own author

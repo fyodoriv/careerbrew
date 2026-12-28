@@ -50,7 +50,10 @@ pub fn fill(h: &mut Home) {
         .env(common::MODEL_SERVERS, "")
         .env("PATH", format!("{}:/usr/bin:/bin", h.path))
         .env("HOME", &h.home)
-        .env("CAREERBREW_HOME", &h.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&h.data),
+        )
         .env("CAREERBREW_WEB_SEED_TEST_BIN", common::BIN)
         .env(
             "CAREERBREW_NATIVE_PYTHON",

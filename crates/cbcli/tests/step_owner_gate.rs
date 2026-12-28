@@ -22,6 +22,7 @@ fn owner_switch_alone_does_not_authorize_writes() {
             ),
         ],
     });
+    with_env(&mut home, common::UNMARKED, "1");
     with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
     with_env(&mut home, "CAREERBREW_EVENTS", "off");
     let cases: &[(&[&str], i32, &str)] = &[

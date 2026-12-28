@@ -697,7 +697,10 @@ echo 'check.sh: full gate passed'"#.to_owned(),
             )
             .env("HOME", base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &self.home.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.home.data),
+            )
             .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
             .env("CAREERBREW_NOW", NOW)
             .env("DO_NOT_TRACK", "1")
@@ -1097,7 +1100,10 @@ fn brief(home: &Home, url: Option<&str>) -> String {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home.base)
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
         .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic");
     if let Some(url) = url {

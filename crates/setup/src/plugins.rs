@@ -1004,6 +1004,8 @@ fn check_work_steps(
             "watch",
             "about",
             "operator_turn",
+            "teams",
+            "oncall",
         ];
         if let Some(unknown) = normalized
             .keys()
@@ -1061,6 +1063,16 @@ fn check_work_steps(
             command_line(normalized.get(name), name)?;
         }
         list("watch")?;
+        let teams = step_strings(normalized.get("teams"), "teams")?;
+        if normalized.contains_key("teams") && teams.is_empty() {
+            return Err(error(format!("{where_}: `teams` names at least one team")));
+        }
+        if normalized
+            .get("oncall")
+            .is_some_and(|value| !value.is_boolean())
+        {
+            return Err(error(format!("{where_}: `oncall` is true or false")));
+        }
     }
     Ok(())
 }

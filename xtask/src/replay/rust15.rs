@@ -97,6 +97,9 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
     }
     for entry in std::fs::read_dir(folder).map_err(|_| "cannot list rust-15 files")? {
         let path = entry.map_err(|_| "cannot list rust-15 entry")?.path();
+        if super::run::harness_mark(root, &path) || super::run::recheck_marks(root, &path) {
+            continue;
+        }
         let metadata =
             std::fs::symlink_metadata(&path).map_err(|_| "cannot inspect rust-15 file")?;
         let relative = path
@@ -166,13 +169,16 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
         } else {
             return Err("unsupported rust-15 entry".into());
         };
+        // The recheck marks appear in `state` and stay out of the compare, so the
+        // time of this one folder says nothing. All else in it is its own entry.
+        let timed = relative != "state" || !metadata.is_dir();
         found.insert(
             relative,
             TraceEntry {
                 semantic,
                 inode: metadata.ino(),
-                mtime: metadata.mtime(),
-                mtime_nsec: metadata.mtime_nsec(),
+                mtime: if timed { metadata.mtime() } else { 0 },
+                mtime_nsec: if timed { metadata.mtime_nsec() } else { 0 },
             },
         );
         if metadata.is_dir() {
@@ -361,4 +367,31 @@ pub(super) fn component_cases(
         }));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{observed_files, write_counts};
+    use std::fs;
+
+    #[test]
+    fn recheck_marks_are_no_write_and_other_state_files_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        fs::create_dir(owned.join("state")).unwrap();
+        let old = fs::File::open(owned.join("state")).unwrap();
+        old.set_modified(std::time::UNIX_EPOCH).unwrap();
+        let before = observed_files(owned, owned).unwrap();
+        let marks = owned.join("state/careerbrew/rechecks");
+        fs::create_dir_all(&marks).unwrap();
+        fs::write(marks.join("0a".repeat(32)), "").unwrap();
+        let after = observed_files(owned, owned).unwrap();
+        assert!(write_counts(&before, &after).is_empty());
+        fs::write(owned.join("state/extra"), "x").unwrap();
+        let other = observed_files(owned, owned).unwrap();
+        assert_eq!(
+            write_counts(&after, &other).into_iter().collect::<Vec<_>>(),
+            [("state/extra".to_owned(), 1)]
+        );
+    }
 }

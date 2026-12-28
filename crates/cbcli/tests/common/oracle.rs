@@ -111,7 +111,12 @@ pub fn snapshot(
                 pending.push(path);
                 continue;
             }
-            if name == common::SOURCE_COUNTS_FILE {
+            // Intentional difference #3: only Rust keeps the private links of
+            // the public cards. `public_links` in the tutor crate checks them.
+            if name == "tutor/public-links.json" {
+                continue;
+            }
+            if name == common::SOURCE_COUNTS_FILE || name.ends_with(".careerbrew-test-owner") {
                 continue;
             }
             let item = if kind.is_symlink() {
@@ -346,6 +351,13 @@ fn check_start(case: &Value, start: &str, key: &str) {
 
 // A full replay records consumed keys. Filtered cargo tests need only
 // their own cases, so the suite runner owns the final completeness check.
+/// A recorded case that a test no longer compares. It still counts as used.
+#[allow(dead_code)]
+pub fn retired(key: &str) {
+    assert!(read()["cases"][key].is_object(), "{key}: no such case");
+    mark_used(key);
+}
+
 fn mark_used(key: &str) {
     if let Some(path) = std::env::var_os("CB_REPLAY_USED") {
         use std::io::Write;
@@ -557,11 +569,39 @@ fn isolated_setup(setup: &Setup) -> Home {
     setup_in(setup, dir)
 }
 
+/// Python ran each saved recheck command. Native runs only one that this machine
+/// saved (#143), so the commands in a setup's own files count as saved here.
+fn trust_planted_rechecks(home: &Home, files: &[(&str, &str)]) {
+    fn commands(value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Object(fields) => {
+                if let Some(command) = fields.get("recheck").and_then(Value::as_str) {
+                    out.push(command.to_owned());
+                }
+                fields.values().for_each(|value| commands(value, out));
+            }
+            Value::Array(items) => items.iter().for_each(|value| commands(value, out)),
+            _ => {}
+        }
+    }
+    let state = home.home.join(".local/state");
+    for (_, text) in files.iter().filter(|(path, _)| path.ends_with(".json")) {
+        let mut found = Vec::new();
+        if let Ok(value) = serde_json::from_str(text) {
+            commands(&value, &mut found);
+        }
+        for command in found {
+            careerbrew_workday::questions::trust_in(&state, &home.data, &command).unwrap();
+        }
+    }
+}
+
 pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
     let mut home = common::prepare_step(setup, dir, |home, scenario| {
         if recording() {
             common::python_setup(home, scenario);
         }
+        trust_planted_rechecks(home, scenario.files);
         for args in scenario.cli {
             // A source under the synthetic home falls to the native install.
             if let Some(source) = match **args {

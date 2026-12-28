@@ -10,7 +10,10 @@ fn session_open_waits_for_the_loop_lock_then_refuses_the_conflict() {
     let scratch = tempfile::tempdir().unwrap();
     let root = scratch.path().canonicalize().unwrap();
     // This test has its own process because the stores read the environment.
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("HOME", root.join("home"));
     std::env::set_var("CAREERBREW_ENCRYPT", "off");
     std::env::set_var("CAREERBREW_EVENTS", "off");

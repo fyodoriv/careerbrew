@@ -98,7 +98,11 @@ fn read(root: &Path, path: &Path) -> Result<Option<String>> {
 
 fn append_file(root: &Path, path: &Path, before: &str, section: &str) -> Result<()> {
     if inside(root, path) {
-        return write_text(path, &format!("{before}{section}"));
+        // The person can save the file after `before` was read (#3023): add
+        // to the text that is there now. `record` then keeps the old hash,
+        // so the next run imports their edit.
+        let latest = read(root, path)?.unwrap_or_else(|| before.to_owned());
+        return write_text(path, &format!("{latest}{section}"));
     }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -1171,6 +1175,7 @@ pub fn sync_out_with(
         .map(|entry| (text(field(&entry, "name")), strings(field(&entry, "match"))))
         .collect::<BTreeMap<_, _>>();
     let mut plan = BTreeMap::<String, Work>::new();
+    let mut refused = BTreeSet::<String>::new();
     for item in candidates(root)? {
         for name in targets(&item, &every, &globs) {
             if !text(field(&every[&name], "archived_at")).is_empty() {
@@ -1182,6 +1187,12 @@ pub fn sync_out_with(
                     .file_name()
                     .is_some_and(|name| name == "MEMORY.md")
             {
+                continue;
+            }
+            // `~user` would read the password database. Never treat it as
+            // a folder of that name inside the data folder (#3023).
+            if memory.starts_with('~') && memory != "~" && !memory.starts_with("~/") {
+                refused.insert(name);
                 continue;
             }
             let key = key(root, &memory);
@@ -1202,6 +1213,10 @@ pub fn sync_out_with(
                 },
             );
         }
+    }
+    if !refused.is_empty() {
+        increment(&mut out, "errors", refused.len());
+        out["refused"] = json!(refused);
     }
     if plan.is_empty() {
         return Ok(out);

@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../question_trust.rs"]
+mod question_trust;
 #[path = "../session_ask_complete.rs"]
 mod session_ask_complete;
 #[path = "../step_collect_101.rs"]
@@ -16,6 +18,8 @@ mod study_view;
 mod switch_guidance;
 #[path = "../teach_fix.rs"]
 mod teach_fix;
+#[path = "../watch_standup.rs"]
+mod watch_standup;
 #[path = "../web_backend.rs"]
 mod web_backend;
 #[path = "../web_rows_server.rs"]

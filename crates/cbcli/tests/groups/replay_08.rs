@@ -32,3 +32,5 @@ pub mod step_rust28b2;
 mod step_rust28b_newuser;
 #[path = "../step_rust28c_calendar.rs"]
 mod step_rust28c_calendar;
+#[path = "../step_rust3023_notes.rs"]
+mod step_rust3023_notes;

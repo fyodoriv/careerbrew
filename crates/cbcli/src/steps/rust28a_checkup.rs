@@ -604,7 +604,7 @@ fn sealed(path: &Path) -> Option<bool> {
 
 /// `checkup._pushable`: a URL, a `user@host:path` form, or a folder that
 /// exists. None for another user's `~name` folder.
-fn pushable(url: &str) -> Option<bool> {
+pub(in crate::steps) fn pushable(url: &str) -> Option<bool> {
     let head = url
         .split(|c: char| c == '/' || c.is_whitespace())
         .next()

@@ -22,7 +22,10 @@ fn invoke(root: &Path, arg: &str) -> Output {
     let output = Command::new(env!("CARGO_BIN_EXE_pm-cut-seed"))
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .env_clear()
-        .env("CAREERBREW_HOME", &outside)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&outside),
+        )
         .env("CAREERBREW_KEY_FILE", outside.join("key"))
         .env("CAREERBREW_ENCRYPT", "off")
         .env("CAREERBREW_PM_CUT_WORLD", root)

@@ -335,6 +335,19 @@ fn said(name: &str, root: &std::path::Path, stdout: String, code: i32) -> Outcom
     }
 }
 
+/// Drops the test-only switches unless the data root this run resolves is a
+/// marked test home (#1577). Called first in `main`.
+pub fn drop_unmarked_switches() {
+    let unset = std::env::var_os("CAREERBREW_HOME").is_none();
+    let home = events::Caps::from_env(|key| std::env::var(key).ok())
+        .home
+        .or_else(|| {
+            let repo = unset.then(crate::checkout).flatten()?;
+            Some(std::path::PathBuf::from(repo).join("private"))
+        });
+    careerbrew_vault::test_home::drop_unmarked_switches(home.as_deref());
+}
+
 /// Sets `CAREERBREW_HOME` for a hidden entry (`linkedin-mcp`,
 /// `__report-html`), which `main` starts before `export_home`: `caps.home`,
 /// else the `private/` folder of the checkout, Python's default. False when

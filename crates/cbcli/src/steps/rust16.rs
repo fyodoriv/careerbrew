@@ -194,6 +194,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 day_next(ctx)
             } else {
                 day_plan(args, ctx, started)
+                    .map(|out| super::project_levels::under_plan(ctx, args.text("date"), out))
             };
             super::said(
                 outcome.or_else(|| {
@@ -2790,6 +2791,9 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    // After the last step that can hand the scan to Python. A failed close
+    // leaves the ask open.
+    let _ = careerbrew_projects::asks::close_answered(root, &rows);
     Some(out(
         format!("promises: {made} new from {kept} sent message(s) still kept\n"),
         0,
@@ -2933,6 +2937,34 @@ fn py_words(text: &str) -> String {
         .join(" ")
 }
 
+/// The send time a permalink names, in this home's zone. A time ahead of
+/// the clock is not believed.
+fn sent_stamp(root: &Path, seconds: i64) -> Option<String> {
+    let at = chrono::DateTime::from_timestamp(seconds, 0)?;
+    (at <= careerbrew_projects::now()).then(|| {
+        at.with_timezone(&careerbrew_tutor::local_zone(root))
+            .format("%Y-%m-%dT%H:%M:%S%:z")
+            .to_string()
+    })
+}
+
+/// A sent ask is a promise record that also names what it waits for.
+fn mark_ask(record: &mut Canon, thread: &str) {
+    let Canon::Map(pairs) = record else {
+        return;
+    };
+    for (key, value) in pairs {
+        if *key == ckey("promise") {
+            if let Canon::Map(promise) = value {
+                promise.push((ckey("ask"), Canon::Bool(true)));
+                if !thread.is_empty() {
+                    promise.push((ckey("thread"), ckey(thread)));
+                }
+            }
+        }
+    }
+}
+
 /// `promises.add` once its checks pass: picks the name, then
 /// `projects.add_promise` under the project-file lock. The file is read
 /// again under the lock, so a writer that saved in between is kept, and
@@ -2951,7 +2983,12 @@ fn promise_add_record(
     let to = args.text("to").unwrap_or("");
     // `made_at` (local, with its offset) and `created_at` (UTC) read the
     // same pinned instant.
-    let made_at = local_stamp();
+    let ask = args.flag("ask");
+    let place = ask.then(|| careerbrew_projects::asks::place(link));
+    let made_at = place
+        .as_ref()
+        .and_then(|place| sent_stamp(ctx.root.as_path(), place.sent?))
+        .unwrap_or_else(local_stamp);
     let store = context.store();
     read_projects(&store, path, true)?;
     let _lock = projects_lock(path)?;
@@ -2997,7 +3034,11 @@ fn promise_add_record(
     // Python stores the cut recipient in the promise payload as given.
     let to = careerbrew_policy::outputs::cut(&py_words(to), 80, &terms);
     let source = (!link.is_empty()).then_some(("url", link));
-    let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let mut record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let thread = place.map(|place| place.thread).unwrap_or_default();
+    if ask {
+        mark_ask(&mut record, &thread);
+    }
     let mut every = projects;
     every.push((ckey(&name), record));
     let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
@@ -3005,10 +3046,15 @@ fn promise_add_record(
         return Some(fail("could not save the promise", "US-99"));
     }
     promise_event(ctx, "add");
-    Some(out(
-        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
-        0,
-    ))
+    let closing = format!("close it with: careerbrew work promise done {name}");
+    let message = match (ask, thread.is_empty()) {
+        (false, _) => format!("promise {name} tracked; {closing}\n"),
+        (true, true) => format!("ask {name} tracked; {closing}\n"),
+        (true, false) => {
+            format!("ask {name} tracked; a reply in its thread closes it, or {closing}\n")
+        }
+    };
+    Some(out(message, 0))
 }
 
 /// Both promise entry points keep the ledger's field order.
@@ -3585,6 +3631,7 @@ struct LivePromise {
     made_at: String,
     url: String,
     archived: bool,
+    ask: bool,
 }
 
 /// A stored text field: absent is "", anything but text refuses.
@@ -3701,6 +3748,7 @@ fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
             made_at: text_or_empty(pget(promise, "made_at").ok()?)?,
             url,
             archived,
+            ask: ptruthy(pget(promise, "ask").ok()?)?,
         });
     }
     Some(rows)
@@ -3722,7 +3770,7 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
             !(item_text(i, "section") == "promises" && !link.is_empty() && tracked.contains(&link))
         })
         .collect();
-    let mut open: Vec<&LivePromise> = promises.iter().filter(|p| !p.archived).collect();
+    let mut open: Vec<&LivePromise> = promises.iter().filter(|p| !p.archived && !p.ask).collect();
     open.sort_by(|a, b| {
         let key = |p: &LivePromise| {
             (
@@ -3751,6 +3799,37 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
     out
 }
 
+/// The open asks as `waiting` items, after every other item.
+fn with_live_asks(
+    mut items: Vec<Canon>,
+    root: &Path,
+    show: bool,
+    terms: &[String],
+) -> Option<Vec<Canon>> {
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    for item in careerbrew_projects::asks::handoff_items(&every, show, careerbrew_projects::today())
+    {
+        let mut pairs = Vec::new();
+        for key in ["id", "section", "text", "live", "count", "link"] {
+            match &item[key] {
+                // Chat data: the JSON form hides private terms too (#119).
+                Value::String(text) if key == "text" || key == "link" => {
+                    let shown = careerbrew_policy::outputs::redact(text, terms);
+                    pairs.push((ckey(key), ckey(&shown)));
+                }
+                Value::String(text) => pairs.push((ckey(key), ckey(text))),
+                Value::Bool(flag) => pairs.push((ckey(key), Canon::Bool(*flag))),
+                Value::Number(number) => {
+                    pairs.push((ckey(key), Canon::Int(number.as_u64()?.into())));
+                }
+                _ => {}
+            }
+        }
+        items.push(Canon::Map(pairs));
+    }
+    Some(items)
+}
+
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Python cannot print stored text where stdout is not UTF-8.
     let show = ctx.business_visibility()?;
@@ -3759,6 +3838,22 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let action = args.text("action")?;
     let section = args.text("section").unwrap_or("");
+    // `--skill` saves a run lesson (#1205).
+    let skill = args.text("skill").unwrap_or("");
+    if !skill.is_empty() {
+        let (outcome, how) = match action {
+            "add" => {
+                let text = args.text("text").unwrap_or("");
+                let link = args.text("link").unwrap_or("");
+                super::lesson::add(ctx, section, text, link, skill)?
+            }
+            _ => (
+                fail("--skill goes with: day handoff add lessons <text>", "US-85"),
+                Said::One,
+            ),
+        };
+        return super::said(outcome, terms, how);
+    }
     match action {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
@@ -3990,6 +4085,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     };
     let promises = live_promises(root, show)?;
     let items = with_live_promises(items, &promises);
+    let items = with_live_asks(items, root, show, &ctx.say_terms()?)?;
     let day = day.or_else(|| (!items.is_empty()).then(|| today.clone()));
     checked_days(root)?;
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())
@@ -4046,17 +4142,23 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         }
         stdout.push_str(&format!("{title} ({}):\n", mine.len()));
         for i in mine {
+            let Canon::Map(pairs) = i else {
+                return None;
+            };
             let body = if show {
                 // Python stops on an item with no text.
-                let Canon::Map(pairs) = i else {
-                    return None;
-                };
                 match pget(pairs, "text").ok()? {
-                    Some(Canon::Str(text)) => text.as_str(),
+                    Some(Canon::Str(text)) => text.clone(),
                     _ => return None,
                 }
             } else {
-                "(text hidden)"
+                // A count of asks holds no work record, so it stays.
+                match pget(pairs, "count").ok()? {
+                    Some(Canon::Int(rest)) if item_text(i, "id") == "asks-more" => {
+                        careerbrew_projects::asks::rest_line(rest.to_string().parse().ok()?)
+                    }
+                    _ => "(text hidden)".to_owned(),
+                }
             };
             stdout.push_str(&format!("- [{}] {body}", item_text(i, "id")));
             let link = item_text(i, "link");

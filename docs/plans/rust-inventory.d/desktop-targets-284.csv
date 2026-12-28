@@ -1,0 +1,1 @@
+web/e2e/switch-data.ts,keep-ui,,Keep the shared synthetic job switch data of two browser tests in TypeScript (issue 284)

@@ -8,7 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 /// Folders whose writes change what Today, Week and Dashboard show.
-pub const CHANGE_DIRS: &[&str] = &["work", "day"];
+pub const CHANGE_DIRS: &[&str] = &["work", "day", "drafts"];
 
 /// Locks, the server's own state and the watcher's bookkeeping: no view input.
 pub const CHANGE_SKIP: &[&str] = &[

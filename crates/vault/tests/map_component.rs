@@ -35,7 +35,10 @@ impl Case {
         command.args(args).env_clear();
         command.env("PATH", std::env::var_os("PATH").unwrap());
         command.envs([
-            ("CAREERBREW_HOME", &self.1),
+            (
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.1),
+            ),
             ("CAREERBREW_KEY_FILE", &self.2),
         ]);
         command

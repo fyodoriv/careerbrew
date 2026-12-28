@@ -131,7 +131,10 @@ impl Fixture {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_ALLOW_PROTOCOL", "file")
             .env("CAREERBREW_BIN_DIR", self.root.join("bin"))
-            .env("CAREERBREW_HOME", self.root.join("records"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.root.join("records")),
+            )
             .env("CAREERBREW_NATIVE_REPO", &self.checkout)
             .env("CAREERBREW_NOW", "2026-11-20T09:00:00")
             .env("CAREERBREW_EVENTS", "off")
