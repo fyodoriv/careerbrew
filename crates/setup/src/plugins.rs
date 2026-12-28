@@ -1812,20 +1812,39 @@ fn imports_careerbrew(statement: &str) -> bool {
         .is_some_and(|(module, _)| ours(module.trim()))
 }
 
+/// A hash inside a quoted command or string does not end the source line.
+fn before_comment(line: &str) -> &str {
+    let mut quote = None;
+    let mut chars = line.char_indices();
+    while let Some((at, ch)) = chars.next() {
+        match ch {
+            '\\' => {
+                chars.next();
+            }
+            '#' if quote.is_none() => return &line[..at],
+            '"' | '\'' if quote.is_none() => quote = Some(ch),
+            _ if quote == Some(ch) => quote = None,
+            _ => {}
+        }
+    }
+    line
+}
+
 /// What replaces the Python form on one line, or None when it has none (#3062).
 fn python_form_line(line: &str) -> Option<&'static str> {
-    let line = line.trim_start();
-    let code = line.split('#').next().unwrap_or_default();
-    let statements = code.split(';').any(imports_careerbrew);
+    let line = before_comment(line.trim_start());
+    let statements = line.split(';').any(imports_careerbrew);
     // An inline command: the code sits between quotes.
     let inline = line.contains("python")
-        && (code.split(['"', '\'', '`', ';']).any(|statement| {
-            imports_careerbrew(statement)
-                || statement
-                    .trim_start()
-                    .strip_prefix("if ")
-                    .and_then(|condition| condition.split_once(':'))
-                    .is_some_and(|(_, body)| imports_careerbrew(body))
+        && (['"', '\'', '`'].into_iter().any(|quote| {
+            line.split([quote, ';']).any(|statement| {
+                imports_careerbrew(statement)
+                    || statement
+                        .trim_start()
+                        .strip_prefix("if ")
+                        .and_then(|condition| condition.split_once(':'))
+                        .is_some_and(|(_, body)| imports_careerbrew(body))
+            })
         }) || line.split("-m careerbrew").skip(1).any(|rest| {
             rest.chars()
                 .next()

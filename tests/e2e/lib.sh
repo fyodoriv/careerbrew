@@ -242,7 +242,7 @@ browser_story() {
     # Both programs look beside their own executable. Keep this story's links out of Cargo's output.
     local bin="$SCRATCH/web-bin" file
     mkdir -p "$bin"
-    for file in "$debug/web-seed" "$debug/web-component" "$NATIVE"; do
+    for file in "$debug/web-seed" "$debug/web-component" "$NATIVE" "$NATIVE.key"; do
       ln "$file" "$bin/" 2>/dev/null || cp "$file" "$bin/"
     done
     CAREERBREW_WEB_SEED_BIN="$bin/web-seed"

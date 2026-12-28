@@ -290,7 +290,7 @@ fn date_patterns() -> [String; 3] {
 // Keep the month as a period and the quantity as a count in "3 November reports".
 fn separate_quantity(prose: &str) -> std::borrow::Cow<'_, str> {
     let quantity = pattern(&format!(
-        r"\b(\d+)\s+({})\s+([a-z]{{2,}}s)\b",
+        r"\b(\d+)\s+({})\s+(reports|reviews|tickets|issues|releases|deployments|incidents|requests|commits|prs)\b",
         MONTHS.join("|")
     ));
     quantity.replace_all(prose, |m: &regex::Captures| {
