@@ -440,19 +440,24 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
     }
     let stripped = argument.trim_matches(py_space);
     let lower = stripped.to_lowercase();
-    let first = lower
+    // `--force` belongs to the source refresh, so it never names a track.
+    let words: Vec<&str> = lower
         .split(py_space)
-        .next()
-        .unwrap_or("")
-        .trim_matches(|c: char| ".,;:!?".contains(c));
-    let asked = if first.is_empty() {
-        None
-    } else {
-        ARGUMENTS
-            .iter()
-            .find(|(word, _)| *word == first)
-            .map(|p| p.1)
-    };
+        .filter(|word| *word != "--force")
+        .map(|word| word.trim_matches(|c: char| ".,;:!?".contains(c)))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let first = words.first().copied().unwrap_or("");
+    // A word of `mode.arguments`, or a track's own id.
+    let asked = ARGUMENTS
+        .iter()
+        .find(|(word, _)| *word == first)
+        .map(|p| p.1)
+        .or_else(|| TRACKS.iter().find(|t| t.0 == first).map(|t| t.0));
+    let passed = PASS_THROUGH.iter().any(|phrase| {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        words.starts_with(&phrase)
+    });
     let mut refused = String::new();
     if let Some(asked) = asked {
         if PERSONAL_ONLY.contains(&asked) && corporate {
@@ -461,6 +466,19 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
             chosen = vec![(asked, format!("asked for: `/work {stripped}`"))];
             skipped = Vec::new();
         }
+    } else if !first.is_empty() && !passed {
+        // Nothing else starts in place of a word that names nothing.
+        let known: Vec<&str> = TRACKS
+            .iter()
+            .map(|t| t.0)
+            .filter(|id| !(corporate && PERSONAL_ONLY.contains(id)))
+            .collect();
+        refused = format!("I do not know `{first}`; tracks: {}", known.join(", "));
+        skipped.extend(
+            chosen
+                .drain(..)
+                .map(|(id, _)| (id, "not started: the `/work` argument names no track")),
+        );
     }
     let tracks = chosen
         .iter()
