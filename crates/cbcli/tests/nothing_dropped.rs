@@ -123,6 +123,132 @@ fn two_events_whose_long_ids_share_a_start_both_stay() {
     assert!(second.get("marked").is_none_or(Value::is_null), "{second}");
 }
 
+/// Synthetic feed events in one home.
+struct Feed(Home);
+
+impl Feed {
+    fn new(files: &[(&str, &str)]) -> Self {
+        Self(home(files))
+    }
+
+    fn line(id: &str, title: &str, personal: bool) -> String {
+        json!({"source": "chat", "id": id, "at": "2026-10-20T08:00:00Z", "title": title,
+            "personal": personal})
+        .to_string()
+    }
+
+    fn add(&self, lines: &[String], more: &[&str]) {
+        self.0.write("event.jsonl", &lines.join("\n"));
+        let path = self.0.data.join("event.jsonl");
+        let mut args = vec!["work", "feed", "add", path.to_str().unwrap()];
+        args.extend_from_slice(more);
+        self.0.ok(NOW, &args);
+    }
+
+    fn rows(&self) -> Vec<Value> {
+        let text = self.0.read("work/feed/events.jsonl");
+        text.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    /// The one row with this title.
+    fn row(&self, title: &str) -> Value {
+        let rows = self.rows();
+        let found: Vec<_> = rows.iter().filter(|row| row["title"] == title).collect();
+        assert_eq!(found.len(), 1, "{title}: {rows:?}");
+        found[0].clone()
+    }
+
+    /// A marked "Planning" row and an unmarked personal one, and no other.
+    fn assert_both(&self) {
+        let (first, second) = (self.row("Planning"), self.row("Personal appointment"));
+        assert_eq!(self.rows().len(), 2, "{first} {second}");
+        assert_eq!(first["marked"], json!(false), "{first}");
+        assert_eq!(second["personal"], json!(true), "{second}");
+        assert!(second.get("marked").is_none_or(Value::is_null), "{second}");
+    }
+}
+
+#[test]
+fn a_retriage_keeps_the_record_of_a_whole_id() {
+    let start = "a".repeat(200);
+    let feed = Feed::new(&[]);
+    feed.add(&[Feed::line(&format!("{start}1"), "Planning", false)], &[]);
+    feed.0.ok(NOW, &["work", "feed", "mark", &start, "work"]);
+    feed.0.ok(NOW, &["work", "feed", "retriage"]);
+    let second = Feed::line(&format!("{start}2"), "Personal appointment", true);
+    feed.add(&[second], &[]);
+    feed.assert_both();
+}
+
+#[test]
+fn an_id_of_exactly_200_characters_and_a_longer_one_both_stay() {
+    let exact = "a".repeat(200);
+    let planning = |id: &str| Feed::line(id, "Planning", false);
+    let personal = |id: &str| Feed::line(id, "Personal appointment", true);
+    let longer = format!("{exact}2");
+    // The marked event is saved first: the exact id, then the longer one.
+    for (first, second) in [(&exact, &longer), (&longer, &exact)] {
+        let feed = Feed::new(&[]);
+        feed.add(&[planning(first)], &[]);
+        feed.0.ok(NOW, &["work", "feed", "mark", &exact, "work"]);
+        for _ in 0..2 {
+            feed.add(&[personal(second)], &[]);
+            feed.assert_both();
+            feed.add(&[planning(first)], &[]);
+            feed.assert_both();
+        }
+    }
+    // Both in one import, in both orders.
+    for lines in [
+        [planning(&exact), personal(&longer)],
+        [personal(&longer), planning(&exact)],
+    ] {
+        let feed = Feed::new(&[]);
+        feed.add(&lines, &[]);
+        feed.add(&lines, &[]);
+        assert_eq!(feed.rows().len(), 2, "{:?}", feed.rows());
+    }
+}
+
+#[test]
+fn an_old_row_without_the_record_takes_the_next_event_with_its_cut_id() {
+    let start = "a".repeat(200);
+    let old = Feed::line(&start, "Old", false) + "\n";
+    let feed = Feed::new(&[("work/feed/events.jsonl", &old)]);
+    feed.add(&[Feed::line(&format!("{start}1"), "Planning", false)], &[]);
+    assert_eq!(feed.rows().len(), 1, "{:?}", feed.rows());
+    assert_eq!(feed.row("Planning")["id"], json!(start));
+}
+
+#[test]
+fn two_plugin_events_whose_long_ids_share_a_start_both_stay() {
+    let start = "a".repeat(200);
+    let feed = Feed::new(&[
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+        ),
+        (
+            "plugins/example-plugin/careerbrew-plugin.yaml",
+            "name: example-plugin\nversion: '1'\npolicy:\n  agent_may_read_business: false\n",
+        ),
+    ]);
+    let plugin = ["--plugin", "example-plugin"];
+    let lines = [
+        Feed::line(&format!("{start}1"), "Planning", false),
+        Feed::line(&format!("{start}2"), "Review", false),
+    ];
+    for line in &lines {
+        feed.add(std::slice::from_ref(line), &plugin);
+    }
+    feed.add(&lines, &plugin);
+    assert_eq!(feed.rows().len(), 2, "{:?}", feed.rows());
+    feed.row("Planning");
+    feed.row("Review");
+}
+
 #[test]
 fn two_pull_requests_with_near_titles_both_stay_in_the_day_log() {
     let row = |id: &str, kind: &str, title: &str| {

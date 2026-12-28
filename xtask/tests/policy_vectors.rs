@@ -131,8 +131,15 @@ fn policy_vectors_match_every_recorded_answer() {
         // Native keeps the whole request and refuses the note with its limit.
         let changed: &[&str] = if set == "approvals" {
             let new = results(&actual);
-            let kept = new["request-long"].to_string();
-            assert!(kept.len() > 4_300, "{kept}");
+            let asked = rows.as_array().unwrap();
+            let asked = asked
+                .iter()
+                .find(|row| row["id"] == "request-long")
+                .unwrap();
+            let kept = &new["request-long"]["ok"]["value"];
+            for key in ["title", "detail", "by"] {
+                assert_eq!(kept[key], asked[key], "{key}");
+            }
             let refused = new["decide-reject"].to_string();
             assert!(refused.contains("the limit is 1000"), "{refused}");
             &["decide-reject", "request-long"]

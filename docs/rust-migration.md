@@ -17585,3 +17585,7 @@ The setting `proofs_fetch_tickets` is new and off by default. `config list` name
 An old single `link` of a task keeps its whole address when the next write moves it to `links`. Python cut it at 300 characters.
 - A lesson explanation is saved whole. Python saved its first 4000 characters and said it was saved.
 - Teach feedback is saved whole by the command, the web page and the teacher. Python saved the first 2,000 characters.
+- A feed event keeps the record of its whole ID through `work feed retriage`.
+- An event ID of exactly 200 characters and a longer ID with the same start are two events.
+  Python stored one row.
+- A plugin name goes before the whole event ID, so two long IDs of one plugin stay apart.
