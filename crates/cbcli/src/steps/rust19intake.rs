@@ -151,11 +151,12 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         if let Some((kind, value)) = meeting.filter(|_| saved.code == 0) {
             let kept = super::one_to_one::save(ctx, &store, kind, &value);
-            if kept.code != 0 {
+            saved.code = kept.code;
+            if !args.flag("json") {
                 saved.stdout.push_str(&kept.stdout);
-                saved.code = kept.code;
-            } else if !args.flag("json") {
-                saved.stdout.push_str(&kept.stdout);
+            } else if kept.code != 0 {
+                // The answer stays the one object of the proofs.
+                saved.stderr = super::say_text(kept.stdout.trim_end(), &terms);
             }
         }
         Some(saved)
@@ -163,7 +164,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let result = plan_and_write().or_else(|| {
         (stdin && !kept).then(|| unsupported("could not save the proofs from standard input"))
     })?;
-    if args.flag("json") && result.code == 0 {
+    if args.flag("json") && (result.code == 0 || !result.stderr.is_empty()) {
         Some(result)
     } else {
         super::said(result, &terms, super::Said::One)

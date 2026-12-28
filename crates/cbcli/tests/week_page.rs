@@ -201,12 +201,13 @@ fn a_line_that_names_two_pieces_of_work_is_left_and_reported() {
         - Shipped the importer, still reviewing search https://example.com/pull/2\n\
         - Shipped the importer https://example.com/pull/1, search https://example.com/pull/2\n\
         - search: Shipped the change and the notes https://example.com/pull/2\n\
-        - search: Shipped the synthetic search change (https://example.com/pull/2).\n";
+        - search: Shipped the synthetic search change (https://example.com/pull/2).\n\
+        - Shipped the importer;still reviewing search https://example.com/pull/2\n";
     put(home.path(), "day/pm-sent-2026-11-19.md", SENT);
     put(home.path(), "day/pm-2026-11-20.md", draft);
     let said = sync(home.path());
     assert!(said.contains("corrected lines 5 "), "{said}");
-    assert!(said.contains("check lines 2, 3, 4 by hand"), "{said}");
+    assert!(said.contains("check lines 2, 3, 4, 6 by hand"), "{said}");
     assert_eq!(
         read(home.path(), "day/pm-2026-11-20.md"),
         draft.replace(

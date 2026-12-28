@@ -35,7 +35,7 @@ const WENT_OUT: [&str; 9] = [
 ];
 /// Marks and words that can join a second piece of work to a line.
 const JOINS: [&str; 17] = [
-    ", ", "; ", ". ", " / ", " + ", " & ", " - ", " – ", " — ", " and ", " but ", " while ",
+    ", ", ";", ". ", " / ", " + ", " & ", " - ", " – ", " — ", " and ", " but ", " while ",
     " then ", " plus ", " after ", " before ", "(",
 ];
 

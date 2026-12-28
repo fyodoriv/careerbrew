@@ -3,7 +3,7 @@
 //! answer exists. Synthetic points, links and ratings only.
 
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 fn put(home: &Path, name: &str, text: &str) {
     let path = home.join("data").join(name);
@@ -11,9 +11,8 @@ fn put(home: &Path, name: &str, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// The exit code and everything the command said.
-fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+fn output(home: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .args(args)
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
@@ -25,7 +24,12 @@ fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
         .env("DO_NOT_TRACK", "1")
         .env("TZ", "UTC")
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+/// The exit code and everything the command said.
+fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let out = output(home, args);
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -228,6 +232,24 @@ fn a_refused_record_beside_a_proof_list_keeps_the_list() {
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("proofs saved: 1 added"), "{said}");
     assert!(said.contains("no prediction is saved"), "{said}");
+}
+
+#[test]
+fn a_refused_record_leaves_the_json_answer_whole() {
+    let home = home(true);
+    let file = home.path().join("one-to-one.json");
+    std::fs::write(&file, beside_proofs(OUTCOME)).unwrap();
+    let file = file.to_str().unwrap();
+    let out = output(
+        home.path(),
+        &["work", "proofs", "save", "--file", file, "--json"],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let answer: serde_json::Value = serde_json::from_str(&stdout).expect(&stdout);
+    assert!(answer.is_object(), "{stdout}");
+    assert!(stderr.contains("no prediction is saved"), "{stderr}");
+    assert_eq!(out.status.code(), Some(2), "{stdout}{stderr}");
 }
 
 #[test]
