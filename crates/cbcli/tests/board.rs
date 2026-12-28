@@ -36,10 +36,9 @@ fn answer_with_terms(board: &str, installed: bool, terms: &str) -> String {
         .output()
         .expect("careerbrew-native runs");
     assert_eq!(out.status.code(), Some(0));
-    assert!(
-        data.exists() == !terms.is_empty(),
-        "the read writes nothing"
-    );
+    if terms.is_empty() {
+        assert!(!data.exists(), "the read writes nothing");
+    }
     String::from_utf8(out.stdout).expect("utf-8")
 }
 

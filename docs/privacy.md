@@ -223,9 +223,10 @@ For example, the day log matches tickets against the raw title prefix and displa
 `config/direct-cuts.csv` explains each remaining direct cut.
 The board and update command check the terms before collecting output (#2935).
 Both drop a partial line at the start of a bounded byte buffer.
+The board hides terms in the complete reply, including posts that fit without a cut.
 The update command keeps the terms it reads before and after plugin refresh.
 It reads them again before output, even if a checkout was refused.
-It shortens repair messages only after that read succeeds.
+After that read succeeds, it replaces checkout paths with labels, hides terms and then shortens repair lines.
 If the read fails, it shows the repair step for the unreadable file and no diagnostics.
 The update and Indie commands hide overlapping matches together in terminal output.
 Job search locks the cache rebuild, reads the version, then checks the terms even on a cache hit.

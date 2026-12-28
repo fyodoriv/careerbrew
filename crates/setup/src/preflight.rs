@@ -549,10 +549,16 @@ pub struct RepairDetail {
 
 impl RepairDetail {
     pub fn render(self, terms: &[String]) -> String {
+        self.render_with_paths(terms, str::to_owned)
+    }
+
+    /// Replace checkout paths while a term or the line limit can still fall inside one.
+    pub fn render_with_paths(self, terms: &[String], label: impl Fn(&str) -> String) -> String {
         let mut detail = self.status;
         for line in self.lines {
+            let line = careerbrew_policy::outputs::redact_union(&label(&line), terms);
             detail.push('\n');
-            detail.push_str(&careerbrew_policy::outputs::cut(&line, LINE_CHARS, terms));
+            detail.push_str(&careerbrew_policy::outputs::cut(&line, LINE_CHARS, &[]));
         }
         detail
     }

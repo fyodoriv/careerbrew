@@ -930,7 +930,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let repairs: Vec<_> = repairs
         .into_iter()
-        .map(|(name, good, detail)| (name, good, redact(&detail.render(&terms))))
+        .map(|(name, good, detail)| (name, good, detail.render_with_paths(&terms, redact)))
         .collect();
     let mut stdout = String::new();
     if json {
