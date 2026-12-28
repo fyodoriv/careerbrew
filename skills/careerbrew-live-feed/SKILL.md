@@ -88,11 +88,11 @@ With `live_review_queue` on (default off), the cycle opens at most one session a
 2. Review each row that is `never reviewed`, `new commits since your review` or `asked again`, one at a time. Leave `stale` rows unless the user asks.
 3. A listed draft names the user. Review any other draft only when the user asks for that pull request by name.
 4. A fresh judge sees only the diff and the draft review, never your conclusions. It judges the comments and the review event (approve, comment, or request changes). Save a reply for the request's thread only as "Judge before save" says.
-5. Show the user one exact review at a time, with its event. Post it only after their yes to that review; a yes covers no other one. careerbrew itself posts nothing.
+5. Show the user one exact review at a time, with its event. Still write the local file (rule 2) first. For a queued review only, the user's yes to that exact text and event lifts rule 2's ban on posting it; a yes covers no other one. careerbrew itself posts nothing.
 6. A pull request that changes only a spec or a plan: never ask for runtime proof that cannot exist before code. Ask the spec to put that check on the implementation pull request.
 7. Tell the user each `could not read` line. Never count it as reviewed.
 8. `scope not set`: ask the user which paths their team reviews. Never set `review_scope` yourself.
-9. Never say "nothing to review" without the chat result: which chat sources the last cycle read (`careerbrew work live status`), or that chat was not read.
+9. Never say "nothing to review" without the chat result from `careerbrew work live status`. It says only whether the last cycle stored something from each source. For a chat source with nothing stored, say "coverage unknown": a quiet read and a missed read look the same there.
 
 The user names their teams with `careerbrew config set review_teams org/team`. Never set it yourself.
 
