@@ -97,6 +97,85 @@ fn recorded_catalog(line: &str) -> String {
     row.to_string()
 }
 
+/// Intentional difference (#784): the default loop holds only the steps of
+/// more than half of the sourced companies, so team matching (2 of 5) left.
+/// Put it back, so the record still proves every other byte.
+fn recorded_loop(id: &str, line: &str) -> String {
+    let mut row: Value = serde_json::from_str(line).unwrap();
+    // The content length of the native answer and of the recorded one.
+    let (native, recorded) = if id == "interviews-list" {
+        ("2978", "2992")
+    } else {
+        ("33504", "35961")
+    };
+    let body = &mut row["body"];
+    if id == "interviews-list" {
+        let typical = body["patterns"]["typical_order"].as_array_mut().unwrap();
+        assert!(!typical.contains(&json!("team-match")));
+        typical.push("team-match".into());
+    } else {
+        let sources = [
+            "interviewing-interviewing-io-google-inte",
+            "techinterviewhandbook-tech-interview-han-2",
+        ];
+        let sourced = |texts: &[&str]| -> Vec<Value> {
+            texts
+                .iter()
+                .map(|text| json!({"sources": sources, "text": text}))
+                .collect()
+        };
+        let steps = body["loop"].as_array_mut().unwrap();
+        assert!(steps.iter().all(|step| step["id"] != "team-match"));
+        let offer = steps
+            .iter()
+            .position(|step| step["id"] == "offer-negotiation")
+            .unwrap();
+        steps.insert(offer, json!({
+            "company_notes": "",
+            "company_sources": [],
+            "description": "After you pass the loop, you talk with managers of teams that have openings. Both sides must opt in. At Google this step can decide whether and when you get an offer.",
+            "evaluated": [
+                "Mutual fit between your skills and the team's needs.",
+                "Your interest in the team's problems.",
+                "Fit with the manager's working style.",
+            ],
+            "id": "team-match",
+            "name": "Team matching",
+            "prep": [
+                "You practiced this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.",
+                "You practiced this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.",
+            ],
+            "sources": sources,
+            "tips": sourced(&[
+                "Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.",
+                "Prepare questions about team structure, day-to-day work, and the most important problem you would solve.",
+                "Talk to several teams if you can, then choose deliberately.",
+                "Expect this to take days to weeks and plan other offers around it.",
+            ]),
+            "traps": sourced(&[
+                "Assuming a passed onsite means a guaranteed offer. The offer can depend on a successful match.",
+                "Going in with no questions for the manager.",
+                "Being surprised by a short decision window. Ask the recruiter how long you have to decide.",
+            ]),
+            "typical_minutes": "varies (several conversations over days or weeks)",
+        }));
+        body["source_list"][sources[1]] = json!({
+            "checked": "2026-10-18",
+            "kind": "guide",
+            "title": "Tech Interview Handbook: Final questions to ask",
+            "url": "https://www.techinterviewhandbook.org/final-questions/",
+        });
+    }
+    let headers = row["headers"].as_array_mut().unwrap();
+    let length = headers
+        .iter_mut()
+        .find(|header| header[0] == "content-length")
+        .unwrap();
+    assert_eq!(length[1], native);
+    length[1] = recorded.into();
+    row.to_string()
+}
+
 // The change token hashes inodes and mtimes. During recording compare
 // it byte for byte on a shared seed. A fresh replay has a new token.
 fn capture(rows: &Rows, scratch: &Path) -> Rows {
@@ -111,6 +190,9 @@ fn capture(rows: &Rows, scratch: &Path) -> Rows {
         portable = portable_length(line, portable, [real.to_str().unwrap(), base]);
         if id == "actions-catalog" {
             portable = recorded_catalog(&portable);
+        }
+        if matches!(id.as_str(), "interviews-list" | "interview-unknown") {
+            portable = recorded_loop(id, &portable);
         }
         if matches!(
             id.as_str(),
@@ -408,12 +490,16 @@ fn check_replay(expected: &Value, record: &Value) {
     );
     let cases = record["cases"].as_object().unwrap();
     assert_eq!(expected["cases"].as_object().unwrap().len(), cases.len());
-    for (id, row) in cases {
-        assert_eq!(
-            &expected["cases"][id], row,
-            "web case {id} changed, record again"
-        );
-    }
+    // Name every changed case at once, so one run shows them all.
+    let changed: Vec<_> = cases
+        .iter()
+        .filter(|(id, row)| &expected["cases"][*id] != *row)
+        .map(|(id, _)| id)
+        .collect();
+    assert!(
+        changed.is_empty(),
+        "web cases changed, record again: {changed:?}"
+    );
 }
 
 #[test]
