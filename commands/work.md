@@ -29,6 +29,8 @@ Read `growth` from the same plan each run (US-133). `error`: say it. No `goal`: 
 
 Run the tracks one after another. Report each track's result in one line before the next starts.
 
+Record one result with `careerbrew work measure --record-start RESULT`. Use `opened` after a full work-day start opens the day, `failed` if it cannot open, and `other` for a plan or another track without a work-day start. A successful `day run --json` alone does not open the day.
+
 | Track | Runs when | Skills |
 |---|---|---|
 | `corporate-setup` | corporate machine, no working company plugin | `skills/careerbrew-corporate-setup/SKILL.md`, `skills/careerbrew-corporate-plugin/SKILL.md` |

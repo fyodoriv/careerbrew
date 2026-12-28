@@ -482,3 +482,9 @@ a new byte-identical row from a retained one.
 Delivery is at least once if the process stops between collector acceptance and
 the receipt write, or if both local saves fail. The collector would need to
 recognize retries to close that gap. The receipt holds no event bodies or tokens.
+
+### Work plan measurements (#3159)
+
+`work measure` shows counts and fixed labels. It reuses the work chat reader for initial context, the tooling S29 merge and token reports, and the S21 owner-time report. A missing or cut chat gives `no data`. The report does not print chat text or paths.
+
+The encrypted data folder keeps `work/measure/baseline.json` for the frozen start values, `starts.jsonl` for numeric start receipts, `daily.json` for one numeric row per local day, and `merges.json` for the deployed step, commit and timestamp. `--save-baseline <private-source-folder>` reads the plan export once and verifies the saved copy. `--record-merge N` records the deployed checkout after a plan step merges. Keep these records in the private data folder.

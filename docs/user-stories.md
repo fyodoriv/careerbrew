@@ -2804,3 +2804,19 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | Check the default deck and name a lost part | `tests/e2e/us-3013-meeting-deck.sh` | none |
+
+## US-3159: Measure the changes to /work
+
+- **Mode**: job helper
+- **As** a programmer changing my work routine, **I want** a count from each available source, **so that** I can keep changes that help and undo changes that hurt.
+- **Acceptance criteria**:
+  - Given a complete work chat, the report shows its first input context. A cut or missing chat gives `no data`.
+  - Given a plan-only invocation, the report leaves the full-start count unreadable until there is a full attempt.
+  - Given a full attempt, `work measure --json` counts its recorded result.
+- **Metric**: fields readable in `careerbrew work measure --json` as defined in issue #3159. **Target**: at least 9 measures and 7 guards.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none (the Actions view runs it)
+
+| Case | Test | Log event |
+|---|---|---|
+| complete, missing and cut chats, surface and start results | `tests/e2e/us-3159-work-measure.sh` | `cli.run` |

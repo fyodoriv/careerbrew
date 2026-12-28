@@ -31,7 +31,7 @@ fn answer(stdout: String, stderr: String, code: i32) -> Outcome {
 }
 
 /// A host's folder: its own variable, else a folder of the user's home.
-fn host(variable: &str, home: &str, leaf: &str) -> PathBuf {
+pub(super) fn host(variable: &str, home: &str, leaf: &str) -> PathBuf {
     let set = std::env::var_os(variable).filter(|value| !value.is_empty());
     set.map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|dir| Path::new(&dir).join(home)))
@@ -40,7 +40,7 @@ fn host(variable: &str, home: &str, leaf: &str) -> PathBuf {
 }
 
 /// Each work day's step names from careerbrew's own records.
-fn work_days(
+pub(super) fn work_days(
     root: &Path,
     since: NaiveDate,
     today: NaiveDate,
@@ -66,7 +66,7 @@ fn work_days(
 }
 
 /// The registered chats, and what to say when the registry cannot be read.
-fn session_ids(root: &Path) -> (BTreeSet<String>, Option<String>) {
+pub(super) fn session_ids(root: &Path) -> (BTreeSet<String>, Option<String>) {
     let (state, note) = match careerbrew_sessions::sessions::load(root) {
         Ok(state) => (state, None),
         Err(_) => {

@@ -311,6 +311,7 @@ careerbrew goals set "Onsite at Datadog" --kind interview --company Datadog --da
 careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 30   # grow into a skill at your current job (works on a corporate machine)
 careerbrew work growth          # your AI share of finished work, the target, top AI tasks and next moves
 careerbrew work tokens          # tokens each /work day used, from local agent chats: numbers and step names only
+careerbrew work measure --json  # the /work plan measures and guards from local evidence
 careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 careerbrew exercises list       # 150 roadmap exercises, handbook practice and the AI engineering track, with your progress
 careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier

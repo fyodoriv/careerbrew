@@ -1942,10 +1942,13 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
         "",
     ),
+    (",check,measure,tokens,", ",check,tokens,"),
+    (", check, measure, tokens,", ", check, tokens,"),
+    ("    measure             measure the /work change plan from local evidence\n", ""),
 ];
 
 /// Pages of commands that only the native program has.
-pub const NEWER_PAGES: &[&str] = &["day budget", "jobs levels-sign-in"];
+pub const NEWER_PAGES: &[&str] = &["day budget", "jobs levels-sign-in", "work measure"];
 
 /// A help page or usage error without the newer options and commands, as
 /// Python recorded it.

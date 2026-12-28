@@ -21,7 +21,17 @@ const BUDGET: &str = "day.budget";
 const SIGN_IN: &str = "jobs.levels-sign-in";
 
 /// The commands that the recorded Python registry does not have.
-const NEW_COMMANDS: [&str; 2] = [BUDGET, SIGN_IN];
+const NEW_COMMANDS: [&str; 3] = [BUDGET, SIGN_IN, "work.measure"];
+
+fn without_work_measure(mut text: String) -> String {
+    let row = text.find("  {\n   \"name\": \"work.measure\",").unwrap();
+    let row_end = row + text[row..].find("\n  },\n").unwrap() + "\n  },\n".len();
+    text.replace_range(row..row_end, "");
+    let help = text.find("  \"work measure\": ").unwrap();
+    let help_end = help + text[help..].find('\n').unwrap() + 1;
+    text.replace_range(help..help_end, "");
+    text
+}
 
 fn without_budget(mut text: String) -> String {
     let row = text.find("  {\n   \"name\": \"day.budget\",").unwrap();
@@ -136,7 +146,9 @@ fn python_registry() -> &'static str {
         ] {
             text = text.replace(new, old);
         }
-        with_the_old_count(without_levels_sign_in(without_budget(text)))
+        with_the_old_count(without_work_measure(without_levels_sign_in(
+            without_budget(text),
+        )))
     });
     &TEXT
 }

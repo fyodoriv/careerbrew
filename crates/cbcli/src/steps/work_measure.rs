@@ -1,0 +1,687 @@
+//! Local measurements for the /work change plan.
+use super::{rust31, unowned, work_measure_surface, Ctx};
+use crate::{args::Parsed, Outcome};
+use careerbrew_tutor as data;
+use chrono::{Days, NaiveDate};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub const COMMANDS: &[&str] = &["work.measure"];
+pub const STEP: super::Step = super::Step {
+    id: "work-measure",
+    commands: COMMANDS,
+    run,
+};
+
+const BASELINE: &str = "work/measure/baseline.json";
+const STARTS: &str = "work/measure/starts.jsonl";
+const DAILY: &str = "work/measure/daily.json";
+const MERGES: &str = "work/measure/merges.json";
+const NO_DATA: &str = "no data";
+const FIRST: &str = "2026-11-30";
+const LAST: &str = "2026-12-27";
+
+const FIELDS: &[&str] = &[
+    "start_ok_percent",
+    "long_chat_percent",
+    "cost_per_merge",
+    "start_tokens",
+    "coordinator_percent",
+    "study_days",
+    "goal_percent",
+    "goal_percent_without_rebuild",
+    "stuck_minutes",
+    "surface",
+    "owner_minutes_week",
+    "bad_merge_percent",
+    "main_red",
+    "leak_findings",
+    "tokens_per_merge",
+    "board_text_percent",
+    "runner_minutes_per_merge",
+    "inside_percent",
+    "waiting_changes",
+    "days",
+    "baseline_saved",
+    "work_starts_ok",
+    "repeat_right_percent",
+    "handover_on_board",
+    "repairs_ok",
+    "coordinator_chats",
+    "work_days_ok",
+    "days_behind",
+    "update_seconds",
+    "stale_starts",
+    "revert_tested",
+    "items_lost",
+    "extra_taps",
+    "draft_sources",
+    "facts_lost",
+    "taught_twice",
+    "score_files",
+    "met",
+    "decided",
+];
+
+fn day(value: &Value) -> Option<NaiveDate> {
+    value.as_str()?.parse().ok()
+}
+
+fn percent(part: f64, all: f64) -> Option<f64> {
+    (all > 0.0 && (0.0..=all).contains(&part)).then(|| part / all * 100.0)
+}
+
+fn measure_slots() -> Value {
+    Value::Object(
+        FIELDS
+            .iter()
+            .map(|key| ((*key).to_owned(), json!(NO_DATA)))
+            .collect(),
+    )
+}
+
+fn set(report: &mut Value, key: &str, value: Option<impl serde::Serialize>) {
+    if let Some(value) = value {
+        report[key] = json!(value);
+    }
+}
+
+fn outcome(message: String, code: i32) -> Outcome {
+    let (stdout, stderr) = if code == 0 {
+        (message, String::new())
+    } else {
+        (String::new(), message)
+    };
+    Outcome {
+        stdout,
+        stderr,
+        code,
+        emit_event: true,
+    }
+}
+
+fn tooling() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    let path = PathBuf::from(home).join("apps/tooling/agentbrew/revamp");
+    path.is_dir().then_some(path)
+}
+
+fn counter(program: &Path, args: &[&str]) -> Option<Value> {
+    let mut command = Command::new(program);
+    command.args(args);
+    let (status, stdout) =
+        careerbrew_sources::transport::quiet_tool(command, std::time::Duration::from_secs(30))?;
+    status
+        .success()
+        .then(|| serde_json::from_str(&stdout).ok())
+        .flatten()
+}
+
+fn owner_weeks(tooling: &Path) -> Option<Value> {
+    counter(&tooling.join("bin/owner-time"), &["weeks", "--json"])
+}
+
+fn owner_average(weeks: &Value, first: NaiveDate, end: NaiveDate) -> Option<f64> {
+    let rows = weeks.as_array()?;
+    let mut start = first;
+    let mut total = 0.0;
+    let mut count = 0;
+    while start.checked_add_days(Days::new(6))? <= end {
+        let row = rows.iter().find(|row| day(&row["start"]) == Some(start))?;
+        total += row["owner_minutes"].as_f64().filter(|n| *n >= 0.0)?;
+        count += 1;
+        start = start.checked_add_days(Days::new(7))?;
+    }
+    (count > 0 && start.pred_opt()? == end).then(|| total / f64::from(count))
+}
+
+fn tooling_numbers(report: &mut Value, since: NaiveDate, today: NaiveDate) {
+    let Some(tooling) = tooling() else { return };
+    let Some(files) = tooling.join("token-usage.mjs").to_str().map(str::to_owned) else {
+        return;
+    };
+    let sums = counter(Path::new("node"), &[&files, "--json"]).and_then(|weeks| {
+        let mut rows = weeks
+            .as_array()?
+            .iter()
+            .rev()
+            .filter(|row| day(&row["from"]).is_some_and(|from| from >= since))
+            .peekable();
+        let first = day(&rows.peek()?["from"])?;
+        let last = today.pred_opt()?;
+        // Only use whole weeks that cover the requested window.
+        if first != since {
+            return None;
+        }
+        let mut next = first;
+        let mut total = 0.0;
+        let mut merges = 0.0;
+        for row in rows {
+            if day(&row["from"])? != next {
+                return None;
+            }
+            row["tokensPerPR"].as_f64()?;
+            total += row["total"].as_f64()?;
+            merges += row["merged"].as_f64()?;
+            next = day(&row["through"])?.succ_opt()?;
+        }
+        (next.pred_opt()? == last && merges > 0.0).then(|| total / merges / 1_000_000.0)
+    });
+    set(report, "tokens_per_merge", sums);
+    let owner = owner_weeks(&tooling).and_then(|weeks| {
+        use chrono::Datelike;
+        let this_week =
+            today.checked_sub_days(Days::new(u64::from(today.weekday().num_days_from_monday())))?;
+        let last_week = this_week.checked_sub_days(Days::new(7))?;
+        (last_week >= since)
+            .then(|| owner_average(&weeks, last_week, this_week.pred_opt()?))
+            .flatten()
+    });
+    set(report, "owner_minutes_week", owner);
+}
+
+fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
+    let Ok(rows) = data::read_jsonl(root, STARTS) else {
+        return;
+    };
+    let times = rows.iter().filter_map(|row| {
+        let date = NaiveDate::from_num_days_from_ce_opt(i32::try_from(row["day"].as_i64()?).ok()?)?;
+        (since <= date && date <= today).then_some(row["result"].as_u64()?)
+    });
+    let (good, tried) = times.fold((0u64, 0u64), |(good, tried), result| {
+        (
+            good + u64::from(result == 1),
+            tried + u64::from(result <= 1),
+        )
+    });
+    if tried > 0 {
+        set(report, "work_starts_ok", Some(good));
+        set(
+            report,
+            "start_ok_percent",
+            percent(good as f64, tried as f64),
+        );
+    }
+}
+
+fn study_days(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<usize> {
+    let path = "teach/steps.jsonl";
+    if careerbrew_vault::store::on_disk(&root.join(path)).is_none() {
+        return None;
+    }
+    let zone = data::local_zone(root);
+    let mut days = BTreeSet::new();
+    for row in data::read_jsonl(root, path).ok()? {
+        if row["kind"] == "lesson"
+            && matches!(row["outcome"].as_str(), Some("confirmed" | "not-yet"))
+        {
+            let at = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
+            let date = at.with_timezone(&zone).date_naive();
+            if (since..=today).contains(&date) {
+                days.insert(date);
+            }
+        }
+    }
+    Some(days.len())
+}
+
+fn start_tokens(root: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
+    let (sessions, note) = rust31::session_ids(root);
+    if note.is_some() {
+        return None;
+    }
+    let report = careerbrew_day::token_use::report(&careerbrew_day::token_use::Input {
+        claude: rust31::host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
+        codex: rust31::host("CODEX_HOME", ".codex", "sessions"),
+        days: rust31::work_days(root, first, last),
+        sessions,
+        since: first,
+        zone: data::local_zone(root),
+    });
+    report.median_start(last)
+}
+
+fn baseline_read(root: &Path) -> Option<Value> {
+    let value = data::read_json(root, BASELINE, Value::Null).ok()?;
+    (value["from"] == FIRST && value["through"] == LAST && value["metrics"].is_object())
+        .then_some(value)
+}
+
+fn cost_report(source: &Path, report: &mut Value) -> Option<()> {
+    // The plan exporter already prices each call at list price. Read totals only.
+    let rows: Value =
+        serde_json::from_slice(&std::fs::read(source.join("cost-by-session.json")).ok()?).ok()?;
+    let rows = rows.as_object()?;
+    if rows.is_empty() {
+        return None;
+    }
+    let (mut cost, mut big, mut coordinator) = (0.0, 0.0, 0.0);
+    for row in rows.values() {
+        let total = row["cost"].as_f64().filter(|n| *n >= 0.0)?;
+        let over = row["bigcost"]
+            .as_f64()
+            .filter(|n| (0.0..=total).contains(n))?;
+        cost += total;
+        big += over;
+        if row["role"].as_str()? == "coordinator" {
+            coordinator += total;
+        }
+    }
+    set(report, "long_chat_percent", percent(big, cost));
+    set(report, "coordinator_percent", percent(coordinator, cost));
+    let delivered = historical_merges(source)?;
+    set(report, "cost_per_merge", Some(cost / delivered));
+    Some(())
+}
+
+fn historical_merges(source: &Path) -> Option<f64> {
+    // S29's worker filter selects turns. Its denominator covers the configured repos.
+    let script = tooling()?.join("token-usage.mjs");
+    let baseline = format!("{FIRST}..{LAST}");
+    let next = LAST.parse::<NaiveDate>().ok()?.succ_opt()?;
+    let trial = format!("{next}..{next}");
+    let source = source.canonicalize().ok()?;
+    let readings = counter(
+        Path::new("node"),
+        &[
+            script.to_str()?,
+            "--json",
+            "--baseline",
+            &baseline,
+            "--trial",
+            &trial,
+            "--worker",
+            source.to_str()?,
+        ],
+    )?;
+    let reading = readings.as_array()?.first()?;
+    if reading["from"] != FIRST || reading["through"] != LAST {
+        return None;
+    }
+    reading["merged"].as_f64().filter(|n| *n > 0.0)
+}
+
+fn waiting_changes(today: NaiveDate) -> Option<u64> {
+    let cutoff = today.checked_sub_days(Days::new(7))?;
+    let query = format!("q=repo:fyodoriv/careerbrew is:pr is:open created:<{cutoff}");
+    let result = counter(
+        Path::new("gh"),
+        &[
+            "api",
+            "search/issues",
+            "--hostname",
+            "github.com",
+            "--method",
+            "GET",
+            "-f",
+            "per_page=1",
+            "-f",
+            &query,
+        ],
+    )?;
+    if result["incomplete_results"] != false {
+        return None;
+    }
+    result["total_count"].as_u64()
+}
+
+fn main_red(today: NaiveDate) -> Option<u64> {
+    let from = today.checked_sub_days(Days::new(7))?;
+    let since = format!("created=>={}", from.pred_opt()?);
+    let result = counter(
+        Path::new("gh"),
+        &[
+            "api",
+            "repos/fyodoriv/careerbrew/actions/workflows/ci.yml/runs",
+            "--hostname",
+            "github.com",
+            "--method",
+            "GET",
+            "-f",
+            "branch=main",
+            "-f",
+            "event=push",
+            "-f",
+            "per_page=100",
+            "-f",
+            &since,
+        ],
+    )?;
+    let runs = result["workflow_runs"].as_array()?;
+    if result["total_count"].as_u64()? != runs.len() as u64 {
+        return None;
+    }
+    let mut previous = None;
+    let mut changes = 0;
+    let mut seen = BTreeSet::new();
+    // GitHub returns newest first. Keep the current conclusion for each push.
+    for run in runs
+        .iter()
+        .filter(|run| run["status"] == "completed")
+        .filter(|run| seen.insert(run["head_sha"].as_str()))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        let timestamp = run["created_at"].as_str()?;
+        let date = careerbrew_vault::clock::aware_at(timestamp)?.date_naive();
+        let failed = match run["conclusion"].as_str()? {
+            "success" => false,
+            "failure" => true,
+            _ => continue,
+        };
+        if date >= from && previous == Some(false) && failed {
+            changes += 1;
+        }
+        if previous.is_none() && date >= from && failed {
+            return None;
+        }
+        previous = Some(failed);
+    }
+    previous.map(|_| changes)
+}
+
+fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<()> {
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(BASELINE)).ok()?;
+    if careerbrew_vault::store::on_disk(&ctx.root.join(BASELINE)).is_some() {
+        return baseline_read(&ctx.root).map(|_| ());
+    }
+    let first: NaiveDate = FIRST.parse().ok()?;
+    let last: NaiveDate = LAST.parse().ok()?;
+    let mut report = measure_slots();
+    starts(&mut report, &ctx.root, first, last);
+    set(
+        &mut report,
+        "study_days",
+        study_days(&ctx.root, first, last),
+    );
+    set(
+        &mut report,
+        "start_tokens",
+        start_tokens(&ctx.root, first, last),
+    );
+    set(
+        &mut report,
+        "surface",
+        repo.and_then(|repo| work_measure_surface::read(repo, ctx.reg)),
+    );
+    let _ = cost_report(source, &mut report);
+    // Require all four weeks from the shared owner meter; an unreadable
+    // week or a conflicting independent reading cannot become a number.
+    let owner = tooling()
+        .and_then(|tooling| owner_weeks(&tooling))
+        .and_then(|weeks| owner_average(&weeks, first, last));
+    let second = std::fs::read(source.join("owner-minutes-week.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<f64>(&bytes).ok());
+    set(
+        &mut report,
+        "owner_minutes_week",
+        owner
+            .zip(second)
+            .and_then(|(a, b)| (b >= 0.0 && (a - b).abs() <= a.max(b) * 0.05).then_some(a)),
+    );
+    let baseline = json!({"from": FIRST, "through": LAST, "metrics": report});
+    data::write_json(&ctx.root, BASELINE, &baseline).ok()?;
+    (baseline_read(&ctx.root)? == baseline).then_some(())
+}
+
+fn merge_rows(root: &Path) -> Option<Value> {
+    let rows = data::read_json(root, MERGES, json!([])).ok()?;
+    rows.is_array().then_some(rows)
+}
+
+fn record_merge(root: &Path, repo: &Path, step: i64, today: NaiveDate) -> Option<()> {
+    let issues = [
+        3159, 3158, 3160, 3161, 3162, 3163, 3164, 3165, 3166, 3167, 3168, 3169, 3170, 3171,
+    ];
+    let issue = issues.get(usize::try_from(step).ok()?)?;
+    let published = Command::new("git")
+        .current_dir(repo)
+        .args(["merge-base", "--is-ancestor", "HEAD", "origin/main"])
+        .output()
+        .ok()?;
+    if !published.status.success() {
+        return None;
+    }
+    let output = Command::new("git")
+        .current_dir(repo)
+        .args(["show", "-s", "--format=%H%n%cI", "HEAD"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let info = std::str::from_utf8(&output.stdout).ok()?;
+    let (commit, merged_at) = info.trim().split_once('\n')?;
+    let merged_at = careerbrew_vault::clock::aware_at(merged_at)?;
+    let receipt = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .and_then(|home| {
+            std::fs::read_to_string(home.join(".local/state/revamp/workers.tsv")).ok()
+        });
+    let issue = format!("careerbrew#{issue}");
+    let inside = receipt.as_ref().map(|receipt| {
+        receipt.lines().any(|line| {
+            let fields: Vec<_> = line.split('\t').collect();
+            matches!(fields.as_slice(), [date, _, task, "working"]
+            if *task == issue && date.parse::<NaiveDate>().is_ok_and(|date| date <= today))
+        })
+    });
+    let _lock = careerbrew_vault::lock::acquire_parent(&root.join(MERGES)).ok()?;
+    let mut rows = merge_rows(root)?;
+    let rows_list = rows.as_array_mut()?;
+    if rows_list
+        .iter()
+        .any(|row| row["step"] == step && row["commit"] == commit)
+    {
+        return Some(());
+    }
+    rows_list.push(
+        json!({"step": step, "day": today.to_string(), "commit": commit,
+        "merged_at": merged_at.timestamp(), "inside": inside}),
+    );
+    data::write_json(root, MERGES, &rows).ok()
+}
+
+fn first_day(root: &Path, step: Option<i64>, today: NaiveDate) -> Option<NaiveDate> {
+    match step {
+        None => today.checked_sub_days(Days::new(7)),
+        Some(step) => merge_rows(root)?
+            .as_array()?
+            .iter()
+            .filter(|row| row["step"].as_i64() == Some(step))
+            .filter_map(|row| day(&row["day"]))
+            .min(),
+    }
+}
+
+fn inside(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<f64> {
+    let rows = merge_rows(root)?;
+    let mut taken = 0;
+    let mut all = 0;
+    for row in rows.as_array()? {
+        let date = day(&row["day"])?;
+        if !(since..=today).contains(&date) || row["outside_repair"] == true {
+            continue;
+        }
+        taken += u64::from(row["inside"].as_bool()?);
+        all += 1;
+    }
+    percent(taken as f64, f64::from(all))
+}
+
+fn report(
+    ctx: &Ctx,
+    repo: Option<&Path>,
+    since: Option<NaiveDate>,
+    today: NaiveDate,
+    read_shared: bool,
+) -> Value {
+    let mut report = measure_slots();
+    let baseline = baseline_read(&ctx.root);
+    set(&mut report, "baseline_saved", baseline.as_ref().map(|_| 1));
+    set(
+        &mut report,
+        "surface",
+        repo.and_then(|repo| work_measure_surface::read(repo, ctx.reg)),
+    );
+    if let Some(since) = since {
+        set(
+            &mut report,
+            "days",
+            (today >= since).then(|| (today - since).num_days()),
+        );
+        starts(&mut report, &ctx.root, since, today);
+        set(
+            &mut report,
+            "study_days",
+            study_days(&ctx.root, since, today),
+        );
+        set(
+            &mut report,
+            "inside_percent",
+            inside(&ctx.root, since, today),
+        );
+        if read_shared {
+            tooling_numbers(&mut report, since, today);
+            if tooling().is_some() && !careerbrew_vault::test_home::is_marked(&ctx.root) {
+                set(&mut report, "waiting_changes", waiting_changes(today));
+                set(&mut report, "main_red", main_red(today));
+            }
+            let leaks = repo.zip(ctx.scan_terms()).and_then(|(repo, (terms, _))| {
+                let scan = careerbrew_setup::leak_check::scan_repo(repo, false, &terms);
+                (!scan
+                    .findings
+                    .iter()
+                    .any(|(_, finding)| finding == "scan-incomplete"))
+                .then_some(scan.findings.len())
+            });
+            set(&mut report, "leak_findings", leaks);
+        }
+        set(
+            &mut report,
+            "start_tokens",
+            start_tokens(&ctx.root, since, today),
+        );
+    }
+    if let Some(baseline) = baseline {
+        report["baseline"] = baseline;
+    }
+    report
+}
+
+fn daily(ctx: &Ctx, today: NaiveDate, report: &Value) -> Option<()> {
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join(DAILY)).ok()?;
+    let mut saved = data::read_json(&ctx.root, DAILY, json!({})).ok()?;
+    let rows = saved.as_object_mut()?;
+    let metrics: Map<_, _> = report
+        .as_object()?
+        .iter()
+        .filter(|(_, value)| value.is_number())
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    rows.insert(today.to_string(), Value::Object(metrics));
+    data::write_json(&ctx.root, DAILY, &saved).ok()
+}
+
+fn record_start(root: &Path, today: NaiveDate, result: &str) -> Option<()> {
+    use chrono::Datelike;
+    let result = match result {
+        "failed" => 0,
+        "opened" => 1,
+        "other" => 2,
+        _ => return None,
+    };
+    data::append_jsonl(
+        root,
+        STARTS,
+        &[json!({
+            "day": today.num_days_from_ce(), "at": careerbrew_teacher::now_utc(root).timestamp(),
+            "result": result,
+        })],
+    )
+    .ok()
+}
+
+pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name != "work.measure" {
+        return None;
+    }
+    let today = careerbrew_teacher::today(&ctx.root);
+    let repo = unowned::repo_root();
+    let step = args.int("step");
+    let json = args.flag("json");
+    let baseline = args.text("save_baseline");
+    let merge = args.int("record_merge");
+    let start = args.text("record_start");
+    let err = || outcome("error: could not record work measurements\n".into(), 2);
+    if step.is_some_and(|step| !(0..=13).contains(&step)) {
+        return Some(outcome("error: --step takes 0 to 13\n".into(), 2));
+    }
+    if usize::from(baseline.is_some()) + usize::from(merge.is_some()) + usize::from(start.is_some())
+        > 1
+    {
+        return Some(outcome(
+            "error: use one measurement recording option at a time\n".into(),
+            2,
+        ));
+    }
+    if let Some(source) = baseline {
+        if save_baseline(ctx, Path::new(source), repo.as_deref()).is_none() {
+            return Some(err());
+        }
+        return Some(outcome(
+            "work measure: baseline saved and verified\n".into(),
+            0,
+        ));
+    }
+    if let Some(merge) = merge {
+        if repo
+            .as_deref()
+            .and_then(|repo| record_merge(&ctx.root, repo, merge, today))
+            .is_none()
+        {
+            return Some(err());
+        }
+        return Some(outcome("work measure: deployed merge recorded\n".into(), 0));
+    }
+    if let Some(start) = start {
+        if record_start(&ctx.root, today, start).is_none() {
+            return Some(err());
+        }
+    }
+    let report = report(
+        ctx,
+        repo.as_deref(),
+        first_day(&ctx.root, step, today),
+        today,
+        start.is_none(),
+    );
+    if start.is_some() {
+        if daily(ctx, today, &report).is_none() {
+            return Some(err());
+        }
+        return Some(outcome("work measure: start recorded\n".into(), 0));
+    }
+    let text = if json {
+        format!("{report}\n")
+    } else {
+        report
+            .as_object()?
+            .iter()
+            .filter(|(key, _)| key.as_str() != "baseline")
+            .map(|(key, value)| {
+                format!(
+                    "{key} {}\n",
+                    value
+                        .as_str()
+                        .map_or_else(|| value.to_string(), str::to_owned)
+                )
+            })
+            .collect()
+    };
+    Some(outcome(text, 0))
+}
