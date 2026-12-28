@@ -9,7 +9,7 @@ import { VIEWS } from "../src/router";
 // The comfort budget (goal 2026-10-22, the ui-ux-rankings comfort patterns): every view, on a phone and a desktop,
 // in light and dark, with reduced motion, after it has loaded:
 //   0 serious or critical axe problems, 0 text under 14 px, 0 text that spills out of its box, 0 sideways scroll,
-//   and on a phone 0 touch targets under 44 px.
+//   and 0 click or touch targets under 44 px (desktop too, issue #284).
 // It only reads, so it can run anywhere in the suite. Each run writes what it found and a screenshot per view to
 // test-results/comfort/<mode>/ (the before/after pairs of a design change come from there).
 
@@ -162,7 +162,7 @@ for (const mode of MODES) {
         axe: axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")
           .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`),
         text: await smallText(page),
-        targets: mode.touch ? await smallTargets(page) : [],
+        targets: await smallTargets(page),
         spills: await spills(page),
         dates: await isoDates(page),
         sideways: await sideways(page),
@@ -178,6 +178,9 @@ for (const mode of MODES) {
       await page.getByRole("button", { name: "Menu" }).click();
     }
     writeFileSync(`${dir}/found.json`, JSON.stringify(found, null, 2));
+    // The number of today, in the log: each small control once per page, and each different control once.
+    const low = Object.values(found).flatMap((f) => f.targets);
+    console.log(`comfort ${mode.name}: ${low.length} targets under ${MIN_TARGET}px, ${new Set(low).size} different`);
     const problems = Object.entries(found).flatMap(([name, f]) => [
       ...f.axe.map((x) => `${name}: axe ${x}`),
       ...f.text.map((x) => `${name}: text under ${MIN_TEXT}px: ${x}`),
