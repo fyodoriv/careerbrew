@@ -23,6 +23,20 @@ const TODAY = {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("views", () => {
+  it("Today and Week show one subscription repair beside the remaining meetings", async () => {
+    const note = "item 2, line 2: invalid calendar component at key END. Subscribe again or remove item 2 from day/calendars.yaml.";
+    const meetings = [{ start: "2026-10-19T09:30", end: "2026-10-19T09:45", title: "Team standup" }];
+    mockApi({ ...TODAY, plan: { ...TODAY.plan, meetings, calendar_errors: [note] } });
+    const today = render(<TodayView />);
+    expect(await screen.findByText(`Calendar: ${note}`)).toBeVisible();
+    expect(screen.getByText("Team standup")).toBeVisible();
+    today.unmount();
+    mockApi({ days: [{ ...TODAY.plan, weekday: "Mon", workday: true, meetings }], calendar_errors: [note] });
+    render(<WeekView />);
+    expect(await screen.findByText(`Calendar: ${note}`)).toBeVisible();
+    expect(screen.getByText("Team standup")).toBeVisible();
+  });
+
   it("Library points at the published Notion skill", async () => {
     mockApi({ pages: [] });
     render(<LibraryView />);

@@ -513,11 +513,15 @@ fn content_length(req: &Request) -> Result<i64, String> {
         .ok_or_else(|| format!("invalid literal for int() with base 10: {}", py_repr(raw)))
 }
 
-fn bad_request(message: &str) -> Response {
+fn bad_request(root: &Path, message: &str) -> Response {
+    let terms = match careerbrew_setup::redaction::terms_for_print(root) {
+        Ok(terms) => terms,
+        Err(reason) => return send_json(500, &json::error(reason), &[]),
+    };
     let text = format!("bad request: {message}");
     send_json(
         400,
-        &json::error(text.chars().take(300).collect::<String>()),
+        &json::error(careerbrew_policy::outputs::cut(&text, 300, &terms)),
         &[],
     )
 }
@@ -969,7 +973,7 @@ impl State {
                 );
                 send_json(e.status, &json::error(e.message), &[])
             }
-            Err(Err(message)) => bad_request(&message),
+            Err(Err(message)) => bad_request(self.root(), &message),
         }
     }
 
@@ -1351,8 +1355,8 @@ impl State {
                 // A body that Python reads and serde does not is handed over.
                 Err(_) => {
                     let error = crate::pyjson::loads(body).err()?;
-                    let text = format!("bad request: {error}");
-                    return refuse(text.chars().take(300).collect());
+                    self.api_act(t0, path, "refused");
+                    return Some(Outcome::Answer(bad_request(self.root(), &error)));
                 }
             }
         };

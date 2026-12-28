@@ -215,7 +215,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
     let Ok(original) = String::from_utf8(bytes) else {
         return Ok(None);
     };
-    let Ok(Canon::Map(pairs)) = careerbrew_vault::json_yaml::yaml_read(&original) else {
+    let Ok(Canon::Map(mut pairs)) = careerbrew_vault::json_yaml::yaml_read(&original) else {
         return Ok(None);
     };
     let reads = |key: &str| {
@@ -223,6 +223,17 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             .iter()
             .any(|group| group.split_ascii_whitespace().any(|k| k == key))
     };
+    // Normalize before deciding whether to validate notification inputs.
+    // Generic flag conversion below would otherwise turn quoted false on.
+    let mut changed = false;
+    for (field, value) in &mut pairs {
+        let Canon::Str(key) = field else { continue };
+        if let Some(name) = careerbrew_vault::settings::opt_in_key(key).filter(|k| reads(k)) {
+            let enabled = careerbrew_vault::settings::saved_opt_in(name, Some(value));
+            changed |= !matches!(value, Canon::Bool(_));
+            *value = Canon::Bool(enabled);
+        }
+    }
     let updating = name == "day.start" && args.flag("update_only");
     let web = name != "start"
         || (!args.flag("no_web")
@@ -247,7 +258,6 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
     let direct_tools = enabled("feed_tool_sources");
     let enabled_notifications = enabled("notify_events");
     let ranks = reads("project_priority") && (name != "notify.check" || enabled_notifications);
-    let mut changed = false;
     let mut values = Vec::with_capacity(pairs.len());
     for (index, (field, value)) in pairs.into_iter().enumerate() {
         let Canon::Str(key) = &field else {
@@ -365,6 +375,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                 return Err(super::rust14::cli_error(ctx, command, "pluginerror", "invalid saved team (fix: select a team again)"));
             }
             ("selected_team", _, _) => None,
+            (_, Some(Flag), v) if careerbrew_vault::settings::opt_in_key(key).is_some() => Some(v.clone()),
             (_, Some(Flag), v) if used => Some(Canon::Bool(truthy(v))),
             (_, Some(Flag), Canon::Int(n)) => Some(Canon::Bool(n != &0.into())),
             (_, Some(Number { low, high, example }), v) if used => {

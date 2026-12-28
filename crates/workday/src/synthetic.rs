@@ -576,7 +576,7 @@ fn step_validation(base: &Path) -> Result<Value> {
         "canonical": canonical,
         "plain": plain,
         "about": [json!(steps::about(&json!({"about": "Own words"}), &resolved_raw)), json!(steps::about(&json!({"about": ""}), &resolved_raw)), json!(steps::missing_about(&[json!({"step": "/a", "about": ""}), json!({"step": "/b", "about": "ok"})]))],
-        "first_sentences": [steps::first_sentence(" 'One sentence. Next sentence.' "), steps::first_sentence("No punctuation"), steps::first_sentence(&"x".repeat(200))],
+        "first_sentences": [steps::first_sentence(" 'One sentence. Next sentence.' ", &[]), steps::first_sentence("No punctuation", &[]), steps::first_sentence(&"x".repeat(200), &[])],
     }))
 }
 

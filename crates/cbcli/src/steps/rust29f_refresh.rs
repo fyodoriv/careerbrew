@@ -888,6 +888,8 @@ fn meeting_rows(
     if ended.is_empty() {
         return Some((Vec::new(), notes));
     }
+    // Feed cuts cover overlapping terms, even when Python's print order varies.
+    let (terms, _) = ctx.scan_terms()?;
     // A team roster adds its own matches to the feed rules.
     let roster = careerbrew_feed::feed::roster(root).ok()?;
     let rules = careerbrew_feed::feed::rules(root).ok()?;
@@ -926,7 +928,7 @@ fn meeting_rows(
             Some(row) => Some(row["marked"].as_bool()?),
             None => None,
         };
-        let probe = careerbrew_feed::feed::clean(&probe, "event").ok()?;
+        let probe = careerbrew_feed::feed::clean_with_terms(&probe, "event", &terms).ok()?;
         let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &roster);
         let mut row = serde_json::json!({
             "id": id, "at": end, "kind": "meeting",

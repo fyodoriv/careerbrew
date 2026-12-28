@@ -118,6 +118,12 @@ fn internal(command: &str, rest: &[String], env: &Env) {
         // `cli.command` row.
         ("__web-daylog", []) => {
             let Some(body) = careerbrew_cli::steps::rust28c::web_daylog() else {
+                // A child cannot pass the request's thread-local error to
+                // the server. Exit 2 carries the repair on stdout.
+                if let Some(error) = careerbrew_day::meetings::damage::take_problem() {
+                    let sent = std::io::stdout().write_all(error.as_bytes());
+                    std::process::exit(if sent.is_ok() { 2 } else { 1 });
+                }
                 std::process::exit(if careerbrew_cli::steps::rust28c::may_forward() {
                     careerbrew_cli::UNSUPPORTED
                 } else {

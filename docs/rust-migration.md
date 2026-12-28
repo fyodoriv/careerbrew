@@ -16,6 +16,14 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 Sections below that run `tests/unit/test_rust25_component.py` are history: that suite left the tree in #2276.
 Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_answers` suites of `crates/cbcli/tests`.
 
+## Explicit opt-ins (#2890)
+
+Python treated nonempty text, including `"false"`, as permission to export metrics, notify, open links or run daily job scans.
+Rust checks the saved boolean before converting other flags so a hand edit cannot grant permission by accident.
+The iCloud backup already required a boolean and now uses the same repair message.
+The [privacy rules](privacy.md#data-exits-and-their-guards) list the five keys.
+The settings census keeps the recorded Python answers for booleans and compares malformed opt-ins with the disabled control.
+
 ## Block B retirement (#2276)
 
 - Hypothesis: 17 native checks keep the last user-visible protection in each of 11 audited files.
@@ -731,10 +739,12 @@ targets. Paired timing is no longer a condition for merging a port.
 For feed imports, fix the named field and repeat the whole import.
 For a transcript, restore the mapped reply, roster or sync file before retrying.
 Give each learning card one scalar id.
-For a damaged calendar, restore the ICS export or correct the list of addresses in `day/calendars.yaml`.
-A web inbox decision that meets a damaged local calendar file answers 400 with the same sentence (#2831).
-A subscribed feed does not stop that decision.
-A feed that the parser cannot read is a failed source; another damaged feed can be read as usual.
+A damaged local calendar stops a web inbox decision before it saves anything (#2831).
+The HTTP 400 reply names the file, the line and the repair.
+For a damaged subscription, the inbox saves the decision and returns HTTP 200 after one request to the feed.
+Today and Week keep meetings from the other calendars.
+The plan note gives the item number in `day/calendars.yaml` and, for a broken component, the line and key.
+Subscribe again or remove that item. The note never shows the subscription address.
 Write an ICS `path` as text. A null, false, zero or empty value selects `url` instead.
 Without a URL, startup records `ics: KeyError` and keeps the other calendars.
 An empty or nontext `kind` contributes no meetings.

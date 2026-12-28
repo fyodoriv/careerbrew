@@ -533,8 +533,105 @@ fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
         }
         if text == CUT {
             let plan = home.read("day/plan-2026-10-07.json");
-            assert!(plan.contains("ics: ValueError"), "{plan}");
+            assert!(
+                plan.contains("item 1, line 1") && plan.contains("Subscribe again"),
+                "{plan}"
+            );
         }
+    }
+}
+
+const NESTED: &str = "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nEND:VCALENDAR\r\n";
+
+fn assert_repair(errors: &Value, key: &str, url: &str) {
+    let note = format!("item 2, line 2: invalid calendar component at key {key}. Subscribe again or remove item 2 from day/calendars.yaml.");
+    assert_eq!(errors, &json!([note]));
+    assert!(!errors.to_string().contains(url));
+}
+
+#[test]
+fn web_plans_keep_good_meetings_and_show_the_subscription_repair() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|held| held.into_inner());
+    let home = home("timezone: Etc/UTC\n");
+    home.write(
+        "day/good.ics",
+        &format!("BEGIN:VCALENDAR\r\n{LONE_EVENT}END:VCALENDAR\r\n"),
+    );
+    let file = home.data.join("day/good.ics");
+    home.write(
+        "day/calendars.yaml",
+        &format!(
+        "calendars:\n- {{kind: ics, path: '{}'}}\n- {{kind: ics, url: 'env:SYNTHETIC_PLAN_ICS'}}\n",
+        file.display()
+    ),
+    );
+    for path in ["/api/week", "/api/today"] {
+        let (url, requests) = feed(NESTED);
+        std::env::set_var("SYNTHETIC_PLAN_ICS", &url);
+        let (code, body) = home.get(JIRA_NOW, path).expect("native calendar answer");
+        std::env::remove_var("SYNTHETIC_PLAN_ICS");
+        assert_eq!(code, 200, "{path}");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(!body.to_string().contains(&url));
+        let (day, errors) = if path == "/api/week" {
+            (&body["days"][0], &body["calendar_errors"])
+        } else {
+            (&body["plan"], &body["plan"]["calendar_errors"])
+        };
+        assert!(
+            day["meetings"].to_string().contains("Synthetic review"),
+            "{path}"
+        );
+        assert_repair(errors, "BEGIN", &url);
+    }
+}
+
+#[test]
+fn the_day_log_child_returns_the_repair_for_local_damage() {
+    let home = home("timezone: Etc/UTC\n");
+    home.write("day/feed.ics", STRAY_END);
+    home.write(
+        "day/calendars.yaml",
+        &format!(
+            "calendars:\n- {{kind: ics, path: '{}'}}\n",
+            home.data.join("day/feed.ics").display()
+        ),
+    );
+    let (code, body, err) = home.run(JIRA_NOW, &["__web-daylog"]);
+    assert_eq!(code, 2, "{err}");
+    assert_eq!(body, "error: day/feed.ics, line 2: invalid calendar component at key END (fix: restore it from a backup). Nothing was changed.");
+    assert!(!home.data.join("day/plan-2026-10-07.json").exists());
+    assert!(!home.data.join("day/log-2026-10-07.md").exists());
+}
+
+#[test]
+fn a_damaged_subscription_saves_the_decision_and_names_the_repair() {
+    for (text, key) in [(NESTED, "BEGIN"), (STRAY_END, "END")] {
+        let home = researched();
+        let rows = proposals(&cycle(&home, JIRA_NOW), "source");
+        let id = rows[0]["id"].as_str().unwrap();
+        let (url, requests) = feed(text);
+        home.write(
+            "day/calendars.yaml",
+            "calendars:\n- {kind: false}\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+        );
+        let (code, body) = post_with(
+            &home,
+            JIRA_NOW,
+            &format!("/api/inbox/{id}/accept"),
+            &json!({}),
+            &[("SYNTHETIC_ICS", &url)],
+        );
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(code, 200);
+        assert_eq!(body["item"]["status"], "accepted");
+        let kept = rows[0]["data"]["ref"].as_str().unwrap();
+        assert!(sources(&home).iter().any(|source| source == kept));
+        assert!(!body.to_string().contains(&url));
+        let plan = home.read("day/plan-2026-10-07.json");
+        assert!(!plan.contains(&url));
+        let plan: Value = serde_json::from_str(&plan).unwrap();
+        assert_repair(&plan["calendar_errors"], key, &url);
     }
 }
 
@@ -550,6 +647,15 @@ fn a_decision_with_a_damaged_calendar_file_says_the_file_line_and_repair() {
         &format!("calendars:\n- {{kind: ics, path: '{}'}}\n", file.display()),
     );
     let before = sources(&home);
+    let snapshot = || {
+        [
+            "day/inbox.json",
+            "day/plan-2026-10-07.json",
+            "day/log-2026-10-07.md",
+        ]
+        .map(|name| std::fs::read(home.data.join(name)).ok())
+    };
+    let before_files = snapshot();
     let (code, body) = post_with(
         &home,
         JIRA_NOW,
@@ -558,6 +664,7 @@ fn a_decision_with_a_damaged_calendar_file_says_the_file_line_and_repair() {
         &[],
     );
     assert_eq!(code, 400, "{body}");
+    assert!(before_files == snapshot());
     let said = body.to_string();
     for part in ["day/feed.ics", "line 2", "restore it from a backup"] {
         assert!(said.contains(part), "{part}: {said}");

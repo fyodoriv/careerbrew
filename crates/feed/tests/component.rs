@@ -123,15 +123,21 @@ fn nonfinite_timestamps_never_become_unix_epoch() {
         assert!(rows.is_empty());
         assert_eq!(skipped, 1);
     }
-    assert!(
-        transcript::event(&json!({"id": "nan", "at": "NaN", "title": "bad"}), "chat")
-            .unwrap()
-            .is_none()
-    );
+    assert!(transcript::event(
+        &json!({"id": "nan", "at": "NaN", "title": "bad"}),
+        "chat",
+        &[]
+    )
+    .unwrap()
+    .is_none());
     assert_eq!(
-        transcript::event(&json!({"id": "inf", "at": "inf", "title": "bad"}), "chat")
-            .unwrap_err()
-            .class,
+        transcript::event(
+            &json!({"id": "inf", "at": "inf", "title": "bad"}),
+            "chat",
+            &[]
+        )
+        .unwrap_err()
+        .class,
         "OverflowError",
     );
 }

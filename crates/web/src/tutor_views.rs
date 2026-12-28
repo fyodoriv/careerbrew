@@ -178,6 +178,7 @@ fn serve_post(
             public_dir(dist)?,
             &body,
             practice,
+            None,
         );
     }
     match path.split('/').collect::<Vec<_>>().as_slice() {

@@ -2387,10 +2387,8 @@ pub(super) mod hunt {
         let Ok(bytes) = transport.get_page(url, AGENT, allowed) else {
             return Some(None);
         };
-        let text: String = visible_text(&String::from_utf8_lossy(&bytes))?
-            .chars()
-            .take(20_000)
-            .collect();
+        let text = visible_text(&String::from_utf8_lossy(&bytes))?;
+        let text = careerbrew_policy::outputs::cut(&text, 20_000, &ctx.say_terms()?);
         let sha = careerbrew_day::sha256_hex(&text);
         let vault = vault()?;
         let store = vault.store();

@@ -196,6 +196,8 @@ fn int(value: &Value) -> Option<i64> {
 
 /// `set_long_term`.
 pub fn set_long_term(ctx: &Ctx, items: &[Value]) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+        .map_err(crate::TutorError::value)?;
     let mut clean = Vec::new();
     for item in items {
         let line = match field(item, "text") {
@@ -210,7 +212,7 @@ pub fn set_long_term(ctx: &Ctx, items: &[Value]) -> Result<Value> {
             .unwrap_or_else(|| json!(slug(&line)));
         clean.push(json!({
             "id": id,
-            "text": line.chars().take(300).collect::<String>(),
+            "text": careerbrew_policy::outputs::cut(&line,300,&terms),
             "by": date(field(item, "by"), "by")?,
         }));
     }

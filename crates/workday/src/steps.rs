@@ -334,7 +334,8 @@ pub fn validate(raw: &Value, origin: &str) -> Result<Vec<Value>> {
     raw.iter().map(|value| entry(value, origin)).collect()
 }
 
-pub fn first_sentence(value: &str) -> String {
+pub fn first_sentence(value: &str, terms: &[String]) -> String {
+    let value = strip(value);
     let value = value
         .trim()
         .trim_matches(|ch| matches!(ch, '"' | '\''))
@@ -350,7 +351,7 @@ pub fn first_sentence(value: &str) -> String {
             }
         }
     }
-    value[..end].chars().take(160).collect()
+    careerbrew_policy::outputs::cut(&value[..end], 160, terms)
 }
 
 fn resolution(
@@ -407,7 +408,8 @@ fn resolution_from_head(path: &Path, head: &str) -> Result<Value> {
         Some(PathBuf::from(shown)),
         user_only,
         if raw_description.is_some() {
-            first_sentence(&description)
+            let terms = careerbrew_setup::redaction::terms_from_env().map_err(step_error)?;
+            first_sentence(&description, &terms)
         } else {
             String::new()
         },

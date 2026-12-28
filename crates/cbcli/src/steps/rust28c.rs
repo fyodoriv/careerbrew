@@ -2177,7 +2177,7 @@ pub(super) fn calendar_note_events<'a>(ctx: &Ctx, notes: impl IntoIterator<Item 
         let failed = if note == meetings::RECONNECT {
             Some(("graph", "ReconnectNeeded"))
         } else {
-            note.split_once(": ")
+            meetings::damage::event_fields(note)
         };
         if let Some((kind, error)) = failed {
             if error == "ReconnectNeeded" && meetings::sign_in_expired() {

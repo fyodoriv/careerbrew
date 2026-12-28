@@ -30,13 +30,24 @@ fn clone(dir: &Path, source: &str, checkout: &str) -> Option<Output> {
     run_git(dir, &[], &["clone", "--depth", "1", "--", source, checkout])
 }
 
-fn clone_error(output: &Output) -> String {
-    let detail: String = String::from_utf8_lossy(&output.stderr)
-        .trim()
-        .chars()
-        .take(200)
-        .collect();
+fn clone_error(output: &Output, terms: &[String]) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let detail =
+        careerbrew_policy::outputs::cut(careerbrew_policy::text::strip(&stderr), 200, terms);
     format!("could not clone plugin source (fix: check the URL and your git access): {detail}")
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn clone_errors_hide_terms_on_the_stderr_boundary() {
+    use std::os::unix::process::ExitStatusExt;
+    let output = Output {
+        status: std::process::ExitStatus::from_raw(256),
+        stdout: Vec::new(),
+        stderr: format!("{} Zorblatt", "q".repeat(195)).into_bytes(),
+    };
+    let error = clone_error(&output, &["Zorblatt".into()]);
+    assert!(error.contains("qqqq") && !error.contains("Zorb"));
 }
 
 fn run_git(dir: &Path, policy: &[&str], args: &[&str]) -> Option<Output> {
@@ -250,7 +261,7 @@ pub(super) fn prepare_new_user(
     *must_finish = true;
     let output = child.wait_with_output().ok()?;
     if !output.status.success() {
-        return failed(&clone_error(&output));
+        return failed(&clone_error(&output, &terms));
     }
     let installed = plugin_install::read_installed(&ctx.root, &store)?;
     if let Some(message) =
@@ -288,6 +299,7 @@ struct Checkout {
 }
 
 fn prepare_checkout(
+    terms: &[String],
     source: &str,
     release: Option<&Release<'_>>,
     pin: Option<&str>,
@@ -333,7 +345,7 @@ fn prepare_checkout(
     } else {
         let cloned = clone(scratch.path(), source, checkout.to_str()?)?;
         if !cloned.status.success() {
-            return Some(Err(clone_error(&cloned)));
+            return Some(Err(clone_error(&cloned, terms)));
         }
         Vec::new()
     };
@@ -357,10 +369,11 @@ pub(super) fn prepare_refresh(
     existing: Existing<'_>,
     release: Option<Release<'_>>,
 ) -> Option<Result<plugin_install::Prepared, String>> {
-    let checkout = match prepare_checkout(source, release.as_ref(), existing.pin)? {
-        Ok(checkout) => checkout,
-        Err(message) => return Some(Err(message)),
-    };
+    let checkout =
+        match prepare_checkout(&ctx.say_terms()?, source, release.as_ref(), existing.pin)? {
+            Ok(checkout) => checkout,
+            Err(message) => return Some(Err(message)),
+        };
     // A plain source whose manifest was renamed is a new plugin.
     let renamed = release.is_none()
         && plugin_install::manifest_name(store, &checkout.root)
@@ -409,6 +422,7 @@ pub(super) fn install(
         )
     };
     let checkout = match prepare_checkout(
+        &terms,
         source,
         release.as_ref(),
         existing.as_ref().and_then(|old| old.pin),

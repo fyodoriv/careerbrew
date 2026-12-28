@@ -7,12 +7,15 @@ they are green. Nobody waits for a full gate on their own machine.
 
 PRs use Linux only. The required check is called `local-gate` for compatibility
 with branch protection. GitHub Actions runs it. It requires public readiness
-and the selected Linux parts. A failed readiness check stops both matrices.
+and the selected Linux parts. On a ready PR, `classify` reads the changed
+paths first. Public readiness and both selected matrices can then run in
+parallel. The summary fails if readiness fails, is cancelled or is skipped,
+even when all selected parts pass.
 
 For a PR that only changes Markdown under `docs/` or the root README,
 CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
-documentation, source, story, leak, secret, task and merge checks. Only then
-can the matrix be skipped. The filter reads the entire NUL-separated diff
+documentation, source, story, leak, secret, task and merge checks. Both
+matrices skip these PRs. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
 A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
 and `e2e-2`. It skips `native`, the four `native-cli` jobs, and `xtask`. A mixed or
@@ -67,11 +70,11 @@ can follow.
 | Event | Jobs | Reports `local-gate` |
 |---|---|---|
 | Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `unit-test-map`, `rust-fmt`, `rust-inventory`, then [the suites its text names](#run-suites-in-the-draft-job), then clippy for the changed crates) | No |
-| Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
+| Pull request marked ready, or a push to a ready one | `classify`, then `readiness` alongside the selected parts | Yes |
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its four jobs, `broken-inputs` its six); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -93,6 +96,7 @@ A draft skips `readiness` (#2310), so each push to a draft takes one job slot, n
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
 The pre-push hook still scans each push for private text and secrets before it leaves the machine.
 `public-readiness.yml` still runs on every push to `main` and by hand.
+The job times the locked `release-tree` build and the readiness checks separately.
 
 The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
 which `cargo fmt` cannot see. Fix a failure with
@@ -143,13 +147,25 @@ commands read their input, for example saved settings or the command line:
 gh workflow run ci.yml --ref <branch> -f part=native-cli
 ```
 
+If you change a settings reader, also run the settings census on its own:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=native-cli-census
+```
+
+Full gates still run all four CLI jobs on ready pull requests, pushes to
+`main`, nightly runs and manual runs with `part=all`. Neither one-part
+command reports `local-gate`.
+
 The draft job does not replay the recorded answers of other suites. One such
 change passed its draft checks and its reviews, and then changed 28 recorded
 answers in the full gate of a train.
 
 ### Run only some suites
 
-A whole `native-cli` part runs four jobs in parallel. They cover the replay without Python, the settings census and two shares of the remaining tests. `suites` names test programs
+A manual `native-cli` run starts three jobs in parallel by default.
+They cover the replay without Python and two shares of the remaining tests.
+`suites` names test programs
 of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by
 spaces:
 
@@ -321,6 +337,7 @@ interpreter.
 
 | Check | Runner | Commands |
 |---|---|---|
+| `classify` | `ubuntu-24.04` | selects the checks for a ready PR from the full diff |
 | `local-gate` | `ubuntu-24.04` | checks the selected Linux jobs and PR readiness |
 | `nightly (macos-15)` | `ubuntu-24.04` | in `macos-nightly.yml` only: aggregates the five macOS parts; never required |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
