@@ -200,3 +200,4 @@ agent-skill,skills/careerbrew-company-shortlist/SKILL.md,skills/careerbrew-compa
 agent-skill,skills/careerbrew-study-plan/SKILL.md,skills/careerbrew-study-plan/SKILL.md,rust-27
 agent-skill,skills/careerbrew-profession-switch/SKILL.md,skills/careerbrew-profession-switch/SKILL.md,rust-27
 embedded,tests/e2e/us-282-telemetry-sink.sh,"perl -MFcntl=:flock -e 'open(my $dir, ""<&="", 9) or die $!; flock($dir, LOCK_EX) or die $!'",rust-27
+workflow-run,.github/workflows/day-sync-probe.yml,run: bash scripts/day-sync-probe.sh,rust-27
