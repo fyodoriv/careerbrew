@@ -1,5 +1,13 @@
 # Rust migration plan
 
+## Day planner corrections (#815–819)
+
+- **Hypothesis**: Respecting work hours, saved workdays, calendar availability and ranked gaps prevents five misleading day answers.
+- **Measurement**: Run hosted Linux CI parts `native-cli` and `native` on the synthetic regressions and recorded comparisons.
+- **Success**: 5 of 5 cases red before and green after, 0 other recorded answers changed.
+- **Pivot**: Revisit the affected rule if fewer than 5 cases pass or at least 1 unrelated answer changes.
+- **Anchor**: [Day planner audit](https://github.com/fyodoriv/careerbrew/issues/815).
+
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
