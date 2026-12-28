@@ -708,6 +708,16 @@ fn component_record(spec: &Value, args: &[&str], text: &str, writes: Option<&Wri
     output
 }
 
+/// The recorded wording of the one public card file of `rust20`. Since #3 the
+/// file holds no link to a private card and names the version `explainer`. Any
+/// other change stays and fails the comparison.
+fn card_with_private_link(answer: &str) -> String {
+    answer.replace(
+        r"\n  explainer: ",
+        r"\n  match:\n  - e921e37129ab\n  prompt: ",
+    )
+}
+
 fn check_component(mut expected: Value, mut actual: Value, spec: &Value, step: &str) {
     if let Some(limits) = spec.get("floats") {
         check_numbers(
@@ -964,6 +974,9 @@ fn parity(step: &str) {
         }
         if step == "rust11" {
             answer = component_replay::memory(&answer, started, chrono::Utc::now());
+        }
+        if step == "rust20" {
+            answer = card_with_private_link(&answer);
         }
         if step == "rust18" {
             // The document is a JSON string here, so its line ends are escaped.
