@@ -4,7 +4,6 @@
 # and a write by any process still shows within one poll of /api/changes. The server warms the work
 # views at start and after new data, so their first open answers from memory too (issue #142).
 source "$(dirname "$0")/lib.sh"
-source "$(dirname "$0")/zz-probe.sh"
 # 1. The rules, against the native web server: hit on repeat, miss after a write, a setting, the clock, or a POST;
 #    the cached-repeat time limit for /api/daylog; the content-free web.api event; an idle watcher cycle
 #    moves no version, and a cycle that adds a result or a notification still does.
@@ -12,12 +11,10 @@ out="$(cd "$ROOT" && { cargo test --locked -p careerbrew-web --test response_cac
   cargo test --locked -p careerbrew-web --lib -- response_cache route_names_never_hold &&
   cargo test --locked -p careerbrew-cli --test port_api_cache &&
   cargo test --locked -p careerbrew-cli --test day_log a_repeated_api_daylog_read; } 2>&1)" || { echo "$out"; fail "native response cache tests"; }
-probe "$out"
 expect_tests "$out" a_view_is_reused_until_one_of_its_inputs_changes a_write_during_a_build_keeps_that_body_out_of_the_cache \
   a_build_older_than_a_write_is_dropped_and_the_entries_stay_bounded route_names_never_hold_a_path_parameter \
   the_day_log_and_the_views_that_plan_from_now_answer_from_memory a_repeated_api_daylog_read_rewrites_no_file
 out="$(cd "$ROOT" && scripts/native-suites.sh run step_rust29f_changes rows_map_2088_view_versions rows_watch_idle port_map_2088_web step_map_d_more 2>&1 && cargo test --locked -p careerbrew-web --lib version 2>&1)" || { echo "$out"; fail "response cache tests"; }
-probe "$out"
 # Idle watcher cycles, block endpoints, the warmer and the tab key.
 expect_tests "$out" a_work_turn_keeps_new_evidence_like_python new_day_results_move_both_versions the_work_views_subscribe_to_live_changes \
   cached_and_live_views_ignore_skipped_files the_live_view_list_is_read_from_the_web_app an_idle_turn_moves_no_version_and_a_new_result_moves_both \
@@ -35,7 +32,6 @@ timing="$(xtask_tool api-timing)"
 CAREERBREW_WEB_SEED_BIN="$(xtask_tool web-seed)"  # api-timing serves under a made-up HOME, where cargo must not run
 export CAREERBREW_WEB_SEED_BIN
 out="$(cd "$ROOT" && "$timing" --check 2>&1)" || { echo "$out"; fail "cached views on the e2e seed"; }
-probe "$out"
 echo "$out"
 expect "$out" "/api/daylog" "the day log was timed"
 expect "$out" "/api/changes version moved during the reads: no" "a read does not look like new data"

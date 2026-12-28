@@ -5,16 +5,13 @@
 # `careerbrew web rotate-token` or web_token_max_days; an HttpOnly, SameSite=Strict cookie for 127.0.0.1 signs in a
 # reload, a new tab, or a bookmark; a cross-site page gets nothing; the token never reaches a log or an agent's stdout.
 source "$(dirname "$0")/lib.sh"
-source "$(dirname "$0")/zz-probe.sh"
 browser_story  # own port and output folder: browser stories run in parallel
 cd "$ROOT/web"
 # Its own synthetic home and web app, started by `careerbrew open`: restart and reload, a bookmark, a cross-site page, rotate-token.
 out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line e2e/signin.spec.ts 2>&1)" || { echo "$out"; fail "browser sign-in across a restart"; }
-probe "$out"
 expect "$out" "3 passed" "an old tab and a bookmark work after a restart; a cross-site page is refused; rotate-token signs tabs out and the sign-in page signs them in"
 for shot in signin-page signin-bookmark; do [ -s "$CAREERBREW_E2E_OUT/$shot.png" ] || fail "screenshot $shot"; done
 out="$(cd "$ROOT" && scripts/native-suites.sh run web_sign_in step_rust28a 2>&1)" || { echo "$out"; fail "web token tests"; }
-probe "$out"
 # Stable token, cookie attributes, cross-site refusal, rotate, max age, and no token in logs.
 expect_tests "$out" a_started_server_keeps_the_stored_token_across_a_restart open_and_notify_open_write_the_first_token_as_python_does \
   a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1 the_cookie_restores_the_token_for_this_apps_own_pages_only \

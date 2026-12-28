@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # US-40: rehearse docs/corporate-machine.md end to end on a synthetic org, and reach full readiness.
 source "$(dirname "$0")/lib.sh"
-source "$(dirname "$0")/zz-probe.sh"
 # Random synthetic names: a fixed name would sit in a tracked file and fail the repo-term check.
 letters="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n' | tr '0-9a-f' 'a-p')"
 org="Zq${letters:0:8}"
@@ -47,9 +46,6 @@ set_data settings.yaml "target_level=$level"
 git -C "$plug" add -A && git -C "$plug" -c user.name=t -c user.email=t@example.com commit -qm "feat: company plugin"
 cb plugin refresh >/dev/null
 # 5. Prove it.
-HOME="$CAREERBREW_CLIENT_HOME" spy "$NATIVE" machine ready
-t=${EPOCHREALTIME}; (cd "$SCRATCH/clone" && HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" privacy scan 2>&1 | tail -3 | sed "s/^/trace us-40 scan: /" >&2) || true
-echo "trace us-40 privacy scan took $(awk -v a="$t" -v b="$EPOCHREALTIME" 'BEGIN{print b-a}') s; files $(git -C "$ROOT" ls-files | wc -l) bytes $(cd "$ROOT" && git ls-files -z | xargs -0 cat | wc -c); terms $(cat "$plug"/sensitive-terms.txt | awk '!/^#/ && NF {print length($0)}' | tr '\n' ' ')" >&2
 ready="$(cb machine ready 2>&1)" || { printf '%s\n' "$ready" >&2; cb report latest >&2; fail "machine ready exits 0"; }
 expect "$ready" "machine-ready: ok: " "no failing readiness check"
 total="$(printf '%s' "$ready" | sed -n 's/.*corporate readiness: \([0-9]*\)\/\([0-9]*\).*/\1 \2/p')"
@@ -57,7 +53,6 @@ total="$(printf '%s' "$ready" | sed -n 's/.*corporate readiness: \([0-9]*\)\/\([
 refute "$ready" "$org" "company name redacted from output"
 expect "$(cb jobs strategy 2>&1 || true)" "personal-only" "job hunt blocked on the corporate machine"
 # 5. The runbook's push block passes the checkup (issue #13).
-HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_REPO_DIR="$SCRATCH/clone" spy "$NATIVE" checkup --offline
 CAREERBREW_REPO_DIR="$SCRATCH/clone" cb checkup --offline >/dev/null 2>&1 || { cb report latest >&2; fail "checkup --offline passes on a runbook clone"; }
 expect "$(cb report latest)" "done     pull-only clone" "runbook push block accepted"
 echo "ok US-40 corporate rehearsal (readiness ${total% *}/${total#* })"
