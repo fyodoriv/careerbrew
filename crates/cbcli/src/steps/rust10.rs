@@ -1045,7 +1045,7 @@ pub(crate) mod work {
     }
 
     /// `sessions.resource(value)`: the resource, or the `SessionError` text.
-    pub(in crate::steps) fn resource(raw: &str) -> Result<String, String> {
+    pub(in crate::steps) fn resource(raw: &str, terms: &[String]) -> Result<String, String> {
         use careerbrew_policy::text::is_space;
         let value = raw.trim_matches(is_space);
         let short = value.chars().count() <= 200;
@@ -1063,7 +1063,7 @@ pub(crate) mod work {
         if named && short {
             return Ok(value.to_owned());
         }
-        let shown: String = value.chars().take(40).collect();
+        let shown = careerbrew_policy::outputs::cut(value, 40, terms);
         Err(format!(
             "claim {}: name it like a step's `uses:` entry, <kind>:<name> with kind {} (a thread's reply draft is slack-draft:<channel>/<ts>)",
             careerbrew_policy::approvals::py_repr(&shown),
@@ -1163,7 +1163,7 @@ pub(crate) mod work {
         };
         // `sessions.take` reads the resource first and writes nothing on a
         // bad one. `draft replace` builds its own, so it keeps to Python.
-        let res = match resource(resource_arg) {
+        let res = match resource(resource_arg, &ctx.say_terms()?) {
             Ok(res) => res,
             Err(_) if for_draft => return None,
             Err(message) => return session_error(&message),
@@ -1295,7 +1295,7 @@ pub(crate) mod work {
 
     pub(super) fn claim_release(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let (raw_res, raw_session) = (args.text("resource")?, args.text("session")?);
-        let res = match resource(raw_res) {
+        let res = match resource(raw_res, &ctx.say_terms()?) {
             Ok(res) => res,
             Err(message) => {
                 return served(format!("error: {message} (breaks US-107)\n"), 2);
@@ -1626,8 +1626,8 @@ pub(crate) mod work {
         let url = url.trim();
         for (label, value) in [("agent", agent), ("run", &run)] {
             if !name_ok(value) {
-                let shown = value.chars().take(60).collect::<String>();
-                return agent_fail(&format!("bad {label} name {}: use 1 to 60 letters, digits, and _ . : / - (for example review-bot)", careerbrew_policy::approvals::py_repr(&shown)));
+                let shown = cut_repr(value, 60, ctx)?;
+                return agent_fail(&format!("bad {label} name {shown}: use 1 to 60 letters, digits, and _ . : / - (for example review-bot)"));
             }
         }
         if title.is_empty() {
@@ -2125,7 +2125,7 @@ pub(crate) mod work {
             store.read_bytes(&path, false).ok()?;
         }
         if session.is_empty() {
-            let res = resource(&uses).ok()?;
+            let res = resource(&uses, &[]).ok()?;
             // sessions.holder checks expiry without pruning old sessions.
             let settings = read_map_yaml(&store, &ctx.root.join("settings.yaml"))?;
             let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;

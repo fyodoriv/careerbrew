@@ -500,7 +500,8 @@ fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16
             if !edit && get(&task, "link").is_some() {
                 return Err(unavailable());
             }
-            careerbrew_day::inbox::migrate_task_link(&mut task).map_err(|_| unavailable())?;
+            let root = path.ancestors().nth(2).unwrap_or(path);
+            careerbrew_day::inbox::migrate_task_link(&mut task, root).map_err(|_| unavailable())?;
             Ok(task)
         })
         .collect()

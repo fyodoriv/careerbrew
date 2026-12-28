@@ -93,6 +93,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     let terminal = ctx.terminal() || policy.get("agent_may_read_business")?.as_bool()?;
     let reading = super::rust24::project_reading(ctx, &policy)?;
+    let (terms, _) = ctx.scan_terms()?;
     let first = args.text("first")?;
     // `(a.first, a.second) if a.second else (None, a.first)`.
     let (named, reference) = match args.text("second").filter(|s| !s.is_empty()) {
@@ -161,7 +162,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         .file_name()?
                         .to_str()?
                         .to_owned();
-                    let notes = local_notes(&store, &ctx.root, kind, &norm)?;
+                    let notes = local_notes(&store, &ctx.root, kind, &norm, &terms)?;
                     return Some(notes.map(|notes| (title, notes)));
                 }
                 if reading.reader(kind, &norm)? != "careerbrew" {
@@ -170,15 +171,15 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 fetched
                     .get_or_init(|| match kind {
                         "repo" => Some(match super::rust24::repo_pulls(&vault, &norm)? {
-                            Ok(pulls) => Ok((norm.clone(), pull_notes(&pulls)?)),
+                            Ok(pulls) => Ok((norm.clone(), pull_notes(&pulls, &terms)?)),
                             Err(reason) => Err(reason),
                         }),
                         "url" => Some(
-                            super::rust24::github_item_notes(&vault, &norm)?
+                            super::rust24::github_item_notes(&vault, &norm, &terms)?
                                 .map(|item| (item.title, item.notes)),
                         ),
                         "tracker" | "chat" | "doc" => Some(
-                            super::rust24::project_network_read(&vault, kind, &norm, None)?
+                            super::rust24::project_network_read(&vault, kind, &norm, None, &terms)?
                                 .map(|read| (read.title, read.notes)),
                         ),
                         _ => None,
@@ -194,6 +195,7 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 terminal,
                 unavailable,
                 read_notes,
+                &terms,
             )
         }
     };
@@ -326,6 +328,7 @@ fn sources_of(record: &Canon) -> Option<&Vec<Canon>> {
 
 /// `research.absorb` for any ref but a task: `add_source` when it is new,
 /// then the reference note, or (reading off) `check` with "ref only".
+#[allow(clippy::too_many_arguments)]
 fn add_and_check(
     mut every: Vec<(String, Canon)>,
     name: &str,
@@ -334,6 +337,7 @@ fn add_and_check(
     terminal: bool,
     unavailable: String,
     read_notes: impl FnOnce() -> Option<Result<(String, Vec<String>), String>>,
+    terms: &[String],
 ) -> Option<Plan> {
     // `projects._get(projects._load(), name)`, before any writer.
     if let Some(message) = unknown_text(&every, name)? {
@@ -399,7 +403,7 @@ fn add_and_check(
             Ok(read) => read,
             // `research.absorb` records the reason: `mark_unreadable`.
             Err(reason) => {
-                let kept = reason.chars().take(200).collect::<String>();
+                let kept = careerbrew_policy::outputs::cut(&reason, 200, terms);
                 for source in list.iter_mut() {
                     let Canon::Map(pairs) = source else {
                         return None;
@@ -420,7 +424,7 @@ fn add_and_check(
         let memory = if notes.is_empty() || memory_path.is_empty() {
             None
         } else {
-            let title = title.chars().take(80).collect::<String>();
+            let title = careerbrew_policy::outputs::cut(&title, 80, terms);
             let mut header = format!("{} {kind} {norm}: {title}", stamp.get(..10)?);
             if !own_memory {
                 header.push_str(&format!(" (project {name})"));
@@ -581,7 +585,7 @@ fn save_memory(
 }
 
 /// The note lines `research.read` makes of a list of pull requests.
-pub(super) fn pull_notes(pulls: &[serde_json::Value]) -> Option<Vec<String>> {
+pub(super) fn pull_notes(pulls: &[serde_json::Value], terms: &[String]) -> Option<Vec<String>> {
     let merged = |pull: &serde_json::Value| {
         pull.get("merged_at")
             .and_then(serde_json::Value::as_str)
@@ -602,10 +606,8 @@ pub(super) fn pull_notes(pulls: &[serde_json::Value]) -> Option<Vec<String>> {
         };
         let title = pull
             .get("title")
-            .map_or(Some(""), serde_json::Value::as_str)?
-            .chars()
-            .take(120)
-            .collect::<String>();
+            .map_or(Some(""), serde_json::Value::as_str)?;
+        let title = careerbrew_policy::outputs::cut(title, 120, terms);
         notes.push(format!("PR #{number} {state}: {title}"));
     }
     Some(notes)
@@ -622,6 +624,7 @@ pub(super) fn local_notes(
     root: &std::path::Path,
     kind: &str,
     norm: &str,
+    terms: &[String],
 ) -> Option<Result<Vec<String>, String>> {
     let file = root.join(norm);
     if !file.is_file() {
@@ -641,12 +644,12 @@ pub(super) fn local_notes(
         // `errors="replace"`, as Python reads a file outside the data root.
         String::from_utf8_lossy(&std::fs::read(&file).ok()?).into_owned()
     };
-    Some(Ok(key_lines(&text)))
+    Some(Ok(key_lines(&text, terms)))
 }
 
 /// `research._key_lines`: the lines that look like a decision, a date or a
 /// question.
-pub(super) fn key_lines(text: &str) -> Vec<String> {
+pub(super) fn key_lines(text: &str, terms: &[String]) -> Vec<String> {
     const MAX_NOTES: usize = 8;
     static KEY_LINE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let key_line = KEY_LINE.get_or_init(|| regex::Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("fixed note pattern"));
@@ -673,7 +676,7 @@ pub(super) fn key_lines(text: &str) -> Vec<String> {
         .map(|line| line.trim_matches([' ', '-', '*', '#', '\t']))
         .filter(|line| key_line.is_match(&as_python(line)))
         .take(MAX_NOTES)
-        .map(|line| line.chars().take(200).collect())
+        .map(|line| careerbrew_policy::outputs::cut(line, 200, terms))
         .collect()
 }
 

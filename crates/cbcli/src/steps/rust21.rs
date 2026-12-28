@@ -130,7 +130,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         personal(&vault)?;
     }
     let (out, how) = match name {
-        "teach.feedback" => (feedback(args, &vault)?, Said::One),
+        "teach.feedback" => (feedback(args, &vault, &terms)?, Said::One),
         // One `say` per proposal, and no write.
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         "drill.answer" => return drill_answer(args, ctx, &vault, &terms),
@@ -214,26 +214,25 @@ impl careerbrew_vault::events::Clock for NowClock {
 }
 
 /// `teacher.feedback(text, step)`: one row in `teach/feedback.jsonl`.
-fn feedback(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+fn feedback(
+    args: &Parsed,
+    vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
+) -> Option<Outcome> {
     let text = args.text("text")?;
     let step = args.text("step").unwrap_or("");
     if odd_space(text) || odd_space(step) {
         return None;
     }
     let at = careerbrew_teacher::stamp(&vault.root);
-    let words: String = text
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(2000)
-        .collect();
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = careerbrew_policy::outputs::cut(&words, 2000, terms);
     let row = Canon::Map(vec![
         (Canon::Str("at".into()), Canon::Str(at)),
         (Canon::Str("text".into()), Canon::Str(words)),
         (
             Canon::Str("step".into()),
-            Canon::Str(step.chars().take(30).collect()),
+            Canon::Str(careerbrew_policy::outputs::cut(step, 30, terms)),
         ),
         (Canon::Str("rating".into()), Canon::Null),
     ]);

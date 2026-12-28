@@ -174,7 +174,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
     let mut bytes = Vec::new();
     std::io::stdin().read_to_end(&mut bytes).ok()?;
     let text = String::from_utf8(bytes).ok()?;
-    let host = match parse(&text)? {
+    let host = match parse(&text, terms)? {
         Ok(host) => host,
         Err(message) => return out(say(&format!("error: {message} (US-115)")), 2),
     };
@@ -429,6 +429,7 @@ fn host_obj<'a>(
     value: &'a Json,
     allowed: &[&str],
     required: &[&str],
+    terms: &[String],
 ) -> Option<Checked<&'a [(String, Json)]>> {
     let Json::Object(pairs) = value else {
         return Some(Err(format!("{at}: must be an object")));
@@ -440,7 +441,7 @@ fn host_obj<'a>(
         .collect();
     extra.sort_unstable();
     if let Some(first) = extra.first() {
-        let shown: String = first.chars().take(40).collect();
+        let shown = careerbrew_policy::outputs::cut(first, 40, terms);
         if !shown.chars().all(|c| (' '..='~').contains(&c)) || shown.contains(['\'', '\\']) {
             return None;
         }
@@ -470,7 +471,7 @@ fn id_ok(id: &str) -> bool {
 }
 
 /// `daypage.parse`. Outer None refuses; the inner error is Python's message.
-fn parse(text: &str) -> Option<Checked<Host>> {
+fn parse(text: &str, terms: &[String]) -> Option<Checked<Host>> {
     if text.chars().count() > MAX_INPUT {
         return Some(Err(format!("input: larger than {MAX_INPUT} characters")));
     }
@@ -490,15 +491,16 @@ fn parse(text: &str) -> Option<Checked<Host>> {
     if !plain_value(&doc) {
         return Some(Err(ODD_INPUT.into()));
     }
-    parse_doc(&doc)
+    parse_doc(&doc, terms)
 }
 
-fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
+fn parse_doc(doc: &Json, terms: &[String]) -> Option<Checked<Host>> {
     let pairs = match host_obj(
         "input",
         doc,
         &["sessions", "merged", "decisions", "messages"],
         &["sessions"],
+        terms,
     )? {
         Ok(pairs) => pairs,
         Err(e) => return Some(Err(e)),
@@ -517,7 +519,7 @@ fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
     let keys: Vec<&str> = SESSION.iter().map(|(k, _)| *k).collect();
     for (n, s) in list.iter().enumerate() {
         let w = format!("sessions[{n}]");
-        let s = match host_obj(&w, s, &keys, &["id", "title"])? {
+        let s = match host_obj(&w, s, &keys, &["id", "title"], terms)? {
             Ok(s) => s,
             Err(e) => return Some(Err(e)),
         };
@@ -570,7 +572,7 @@ fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
     let keys: Vec<&str> = MERGED.iter().map(|(k, _)| *k).collect();
     for (n, m) in list.iter().enumerate() {
         let w = format!("merged[{n}]");
-        let m = match host_obj(&w, m, &keys, &keys)? {
+        let m = match host_obj(&w, m, &keys, &keys, terms)? {
             Ok(m) => m,
             Err(e) => return Some(Err(e)),
         };
@@ -633,7 +635,7 @@ fn parse_doc(doc: &Json) -> Option<Checked<Host>> {
     for (n, m) in list.iter().enumerate() {
         let w = format!("messages[{n}]");
         let keys = ["from", "to", "sent", "read"];
-        let m = match host_obj(&w, m, &keys, &keys[..3])? {
+        let m = match host_obj(&w, m, &keys, &keys[..3], terms)? {
             Ok(m) => m,
             Err(e) => return Some(Err(e)),
         };
@@ -850,7 +852,7 @@ fn sessions_merge_and_sort_by_id_without_moving_the_ask() {
             {"id":"h-run","title":"Host alpha","running":true,"last":"Building"}
         ],
         "merged": [{"repo":"example/tool","number":4,"url":"https://example.com/pull/4","kind":"fix"}]
-    }"#).unwrap().ok().unwrap();
+    }"#, &[]).unwrap().ok().unwrap();
     let rows = [
         serde_json::json!({"id":"h-idle","project":"beta","attention":"done","activity":{}}),
         serde_json::json!({"id":"cb-only","project":"gamma","attention":"soon","activity":{}}),
