@@ -1992,6 +1992,20 @@ pub fn before_session_contract(text: &str) -> String {
         .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
 }
 
+/// Intentional difference (#3189): one new line counts the saved checks that
+/// wait for a yes on this machine. The recorded answers are older.
+/// `question_trust.rs` tests the line itself.
+#[allow(dead_code)]
+pub fn before_saved_checks_line(text: &str) -> String {
+    const LINE: &str = " saved check(s) wait for your yes on this machine: run careerbrew day question recheck at a terminal";
+    text.split_inclusive('\n')
+        .filter(|line| {
+            let count = line.trim_end_matches('\n').strip_suffix(LINE);
+            !count.is_some_and(|n| n.trim_start().parse::<u32>().is_ok())
+        })
+        .collect()
+}
+
 /// [`before_session_contract`] for every text of a played flow (#40).
 #[allow(dead_code)]
 pub fn flow_before_session_contract(seen: &mut serde_json::Value) {
