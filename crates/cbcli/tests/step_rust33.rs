@@ -6,6 +6,7 @@ mod common;
 use common::{observe_current, prepare_setup, strict, with_env, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 const NOW: &str = "2026-10-25T16:00:00+00:00";
@@ -122,6 +123,11 @@ fn every_waiting_review_has_a_state_and_the_rest_are_counted() {
             json!({"files": {"pageInfo": {"hasNextPage": false},
             "nodes": [{"path": "data/load.py"}]}}),
         ),
+        pr(
+            10,
+            json!({"viewerLatestReview": reviewed("new"),
+            "reviewRequests": {"nodes": [{"requestedReviewer": {"login": "owner"}}]}}),
+        ),
     ]);
     let home = home("reviews-states", &reply);
     let out = native(&home, &["work", "review-ask", "waiting"]).stdout;
@@ -130,6 +136,7 @@ fn every_waiting_review_has_a_state_and_the_rest_are_counted() {
         (2, "new commits since your review"),
         (3, "stale"),
         (4, "could not read"),
+        (10, "asked again"),
     ] {
         let line = out
             .lines()
@@ -168,25 +175,98 @@ fn the_live_cycle_keeps_one_session_and_leaves_drafts_out() {
         "p0": {"pullRequest": pr(1, json!({"state": "OPEN"}))},
         "p1": {"pullRequest": pr(2, json!({"state": "OPEN", "isDraft": true}))}}});
     let home = home("reviews-cycle", &reply);
-    let sources = home.data.join("sources.yaml").display().to_string();
-    let ask = |number: u64| {
-        json!({"ts": format!("1792937999.00000{number}"),
-            "text": format!("@owner can you review {SHOP}/{number}"),
-            "actor": "other", "kind": "mention", "to_me": true,
-            "channel": "team-alpha", "thread": format!("chat:r{number}"), "from": "Bo Chen"})
-    };
-    native(&home, &["work", "live", "start", "--sources", &sources]);
-    let messages = json!({"ok": true, "messages": [ask(1), ask(2)]});
-    let inbox = home.data.join("inbox/chat.json");
-    fs::write(&inbox, messages.to_string()).unwrap();
-    let file = fs::File::options().write(true).open(&inbox).unwrap();
-    file.set_modified(UNIX_EPOCH + Duration::from_secs(PULLED))
-        .unwrap();
-    let out = native(&home, &["work", "live", "cycle"]).stdout;
+    start(&home);
+    let out = cycle(&home, &[1, 2]);
     assert!(
         out.contains("1 review session for every review that waits"),
         "{out}"
     );
     assert!(!out.contains("new review session(s)"), "{out}");
     assert!(out.contains(" 1 review note(s) saved"), "{out}");
+}
+
+#[test]
+fn only_a_waiting_link_gets_notes() {
+    let open = |number: u64, change: Value| {
+        let mut change = change;
+        change["state"] = json!("OPEN");
+        json!({"pullRequest": pr(number, change)})
+    };
+    let mut reply = answer(vec![pr(1, json!({}))]);
+    let data = &mut reply["data"];
+    data["p0"] = open(1, json!({}));
+    data["p1"] = open(2, json!({"isDraft": true}));
+    data["p2"] = json!({"pullRequest": pr(3, json!({"state": "MERGED"}))});
+    data["p3"] = open(4, json!({"updatedAt": "2026-09-01T09:00:00Z"}));
+    data["p4"] = open(
+        5,
+        json!({"viewerLatestReview": {"state": "COMMENTED", "commit": {"oid": "new"}}}),
+    );
+    data["p5"] = json!({"pullRequest": null});
+    let home = home("reviews-excluded", &reply);
+    start(&home);
+    let out = cycle(&home, &[1, 2, 3, 4, 5, 6]);
+    for (number, action) in [
+        (1, "review queued for the review session"),
+        (2, "review left out: draft"),
+        (3, "review left out: closed or merged"),
+        (4, "review left out: stale"),
+        (5, "review left out: already reviewed"),
+        (6, "review not checked"),
+    ] {
+        let line = out
+            .lines()
+            .find(|line| line.ends_with(&format!("/pull/{number})")))
+            .unwrap_or_else(|| panic!("no line for {number}: {out}"));
+        assert!(line.contains(action), "{line}");
+        assert_eq!(line.contains("review notes"), number == 1, "{line}");
+    }
+    assert!(out.contains(" 1 review note(s) saved"), "{out}");
+}
+
+#[test]
+fn the_list_keeps_a_request_that_only_the_chat_holds() {
+    let mut reply = answer(Vec::new());
+    reply["data"]["p0"] = json!({"pullRequest": pr(1, json!({"state": "OPEN",
+        "reviewRequests": {"nodes": []}}))});
+    let home = home("reviews-chat-only", &reply);
+    start(&home);
+    let out = cycle(&home, &[1]);
+    assert!(out.contains("review session opened"), "{out}");
+    let list = native(&home, &["work", "review-ask", "waiting"]).stdout;
+    assert!(
+        list.lines()
+            .any(|line| line.starts_with("never reviewed") && line.ends_with("/pull/1")),
+        "{list}"
+    );
+    // The same day keeps its one session.
+    let again = cycle(&home, &[1]);
+    assert!(!again.contains("review session opened"), "{again}");
+}
+
+fn start(home: &Home) {
+    let sources = home.data.join("sources.yaml").display().to_string();
+    native(home, &["work", "live", "start", "--sources", &sources]);
+}
+
+/// One live cycle whose chat holds a new review ask for each number.
+fn cycle(home: &Home, numbers: &[u64]) -> String {
+    static SENT: AtomicU64 = AtomicU64::new(0);
+    let asks: Vec<Value> = numbers
+        .iter()
+        .map(|number| {
+            let sent = SENT.fetch_add(1, Ordering::Relaxed);
+            json!({"ts": format!("1792937999.{sent:06}"),
+                "text": format!("@owner can you review {SHOP}/{number}"),
+                "actor": "other", "kind": "mention", "to_me": true,
+                "channel": "team-alpha", "thread": format!("chat:r{sent}"), "from": "Bo Chen"})
+        })
+        .collect();
+    let inbox = home.data.join("inbox/chat.json");
+    let messages = json!({"ok": true, "messages": asks});
+    fs::write(&inbox, messages.to_string()).unwrap();
+    let file = fs::File::options().write(true).open(&inbox).unwrap();
+    file.set_modified(UNIX_EPOCH + Duration::from_secs(PULLED))
+        .unwrap();
+    native(home, &["work", "live", "cycle"]).stdout
 }
