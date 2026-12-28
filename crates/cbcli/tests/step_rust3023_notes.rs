@@ -6,9 +6,6 @@ mod oracle;
 #[path = "common/seed.rs"]
 pub mod seed;
 use seed::prepare_setup;
-#[path = "common/terminal.rs"]
-mod terminal;
-use terminal::observe_tty;
 
 use common::*;
 
@@ -91,7 +88,7 @@ fn work_collect_imports_an_unread_note_edit() {
 
     let key = oracle::next_case();
     let python = oracle::answer(&key, oracle::start(&h, &ARGS), || {
-        left(&observe_tty(&h, &ARGS, &Side::Python))
+        left(&common::observe_tty(&h, &ARGS, &Side::Python))
     });
     let mut got = common::native_terminal(&h, &ARGS);
     // Intentional difference #101: Python printed no line for each source.
