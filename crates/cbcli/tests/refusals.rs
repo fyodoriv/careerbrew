@@ -747,9 +747,11 @@ fn a_day_command_names_a_data_folder_it_cannot_write() {
     // The check leaves nothing behind, and a folder that opens again works.
     let (code, out, err) = run(commands[0]);
     assert_eq!(code, Some(0), "{out}{err}");
-    let left = std::fs::read_dir(&data).unwrap().flatten();
-    assert!(!left.into_iter().any(|entry| entry
-        .file_name()
-        .to_string_lossy()
-        .starts_with(".write-check")));
+    for folder in [data.clone(), data.join("day")] {
+        let mut left = std::fs::read_dir(folder).unwrap().flatten();
+        assert!(!left.any(|entry| entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".write-check")));
+    }
 }
