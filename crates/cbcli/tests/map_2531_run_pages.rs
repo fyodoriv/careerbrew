@@ -1518,3 +1518,27 @@ fn two_report_writers_in_one_second_keep_two_reports() {
         home.read(&format!("out/reports/{id}.html"))
     );
 }
+
+#[test]
+fn a_command_page_waits_for_the_folder_lock_and_two_runs_keep_two_pages() {
+    let home = initialised();
+    let latest = home.data.join("out/reports/latest.json");
+    let held = careerbrew_vault::lock::acquire_parent(&latest).unwrap();
+    std::thread::scope(|scope| {
+        let runs = [(); 2].map(|()| {
+            let home = &home;
+            scope.spawn(move || home.ok(NOW, &["jobs", "week"]))
+        });
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        // Read, then free the lock, then assert: a panic must not hold it.
+        let early = pages(&home);
+        drop(held);
+        for run in runs {
+            run.join().unwrap();
+        }
+        assert_eq!(early, Vec::<String>::new(), "written under a held lock");
+    });
+    let mut names = pages(&home);
+    names.retain(|name| name.starts_with("job-search-week-"));
+    assert_eq!(names.len(), 2, "{names:?}");
+}
