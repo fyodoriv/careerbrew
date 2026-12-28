@@ -240,7 +240,9 @@ pub fn before_816(rel: &str, text: &str) -> String {
     }
     let report = rel.starts_with("out/reports/day-plan-")
         || matches!(rel, "out/reports/latest.html" | "out/reports/latest.json");
-    if env!("CARGO_CRATE_NAME") == "step_day_plan_tasks" && report {
+    // A grouped Cargo target contains several independent file suites.
+    let suite = module_path!().rsplit("::").nth(1).unwrap();
+    if suite == "step_day_plan_tasks" && report {
         return text
             .replace("closes promotion gap quality;", "closes promotion gap ;")
             .replace(
@@ -248,7 +250,7 @@ pub fn before_816(rel: &str, text: &str) -> String {
                 "closes promotion gap ;",
             );
     }
-    if env!("CARGO_CRATE_NAME") == "step_rust29f_used" && report {
+    if suite == "step_rust29f_used" && report {
         return text.replace("closes promotion gap delivery;", "closes promotion gap ;");
     }
     let mut original = text.to_owned();
@@ -258,7 +260,6 @@ pub fn before_816(rel: &str, text: &str) -> String {
     let Ok(plan) = serde_json::from_str::<serde_json::Value>(text) else {
         return original;
     };
-    let suite = env!("CARGO_CRATE_NAME");
     for row in plan["schedule"].as_array().into_iter().flatten() {
         let Some(title) = row["title"].as_str() else {
             continue;
@@ -645,7 +646,6 @@ pub fn round_agrees((want, direct, console): &(Observed, Observed, Observed)) ->
     console == want && (refused || direct == want)
 }
 
-/// Only the live checks and recorder start Python.
 /// #809: Rust says how many mail accounts were read, and names a scan that
 /// read none first. Python counted the configured accounts, so an expected
 /// Python answer is adjusted here. The recorded answers stay as they are.
@@ -675,6 +675,7 @@ fn with_mail_counts(mut observed: Observed) -> Observed {
     observed
 }
 
+/// Only the live checks and recorder start Python.
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
     let minute = || {
         let now = std::time::SystemTime::now();

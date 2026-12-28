@@ -1112,11 +1112,18 @@ impl Planner {
             ranked.push(Ranked {
                 task: i,
                 score: careerbrew_projects::python_round(s, 2),
-                ladder_dims: if inferred { gaps.clone() } else { dims },
                 growth_area,
                 growth_bonus: grown,
                 promo_bonus: careerbrew_projects::python_round(bonus, 2),
-                gaps,
+                gaps: dims
+                    .iter()
+                    .filter(|c| {
+                        !c.trim().is_empty()
+                            && gp.get(*c).is_some_and(|p| !inferred || *p >= priority)
+                    })
+                    .cloned()
+                    .collect(),
+                ladder_dims: dims,
                 project,
             });
         }

@@ -25,6 +25,7 @@ The recordings stay unchanged.
 
 - **#815** Day Next and Focus stop at `work_end`. An evening meeting cannot extend a task window or cause an after-hours suggestion. A meeting at or after work end gives no “prepare” line. On a blocked day, Day Next says “You are in a meeting”.
 - **#816** The plan, reports and fallback suggestions name the promotion gap that earned the bonus. A title can supply the gap. Day Next repairs a blank gap in a saved reason when it displays the task.
+  The short reason names the winning inferred gaps. The detailed rank explanation keeps the ladder dimensions, project priority and growth adjustment used in the score.
 - **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday. Accepting a goal uses the same lookup. A damaged plan from yesterday still stops planning. The search skips damaged plans from two to seven days ago.
   Goal acceptance checks the schedule and carry-over before saving the queue. Unrelated delivery settings do not block acceptance. With no configured workdays setting, the default week is Monday through Friday. Retrying an accepted proposal leaves the queue unchanged.
 - **#818** All-day Outlook events block each covered day when marked busy or out of office. An explicit free or tentative status takes precedence over `TRANSP:OPAQUE`. Without a busy status, an ICS event needs `TRANSP:OPAQUE` to block a day.
