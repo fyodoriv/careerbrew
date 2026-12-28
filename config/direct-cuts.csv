@@ -78,7 +78,7 @@ crates/web/src/actions_run.rs,1,web view keeps private terms (US-138)
 crates/web/src/acts.rs,1,tag values stay raw for matching
 crates/web/src/focus_views.rs,2,cuts a list or number, not text
 crates/web/src/jobs_views.rs,2,a fixed file error and company ids
-crates/web/src/profession/public.rs,1,slug made as a public id
+crates/web/src/profession/public.rs,2,slug made as a public id; the caches are a list
 crates/web/src/profession/view.rs,1,cuts the location of a public job posting
 crates/web/src/pyjson.rs,1,test oracle formats synthetic JSON errors only
 crates/web/src/reads.rs,1,cuts a list or number, not text
