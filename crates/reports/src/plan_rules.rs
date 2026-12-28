@@ -20,6 +20,8 @@ struct Patterns {
     coding_mock: Regex,
     partner_booked: Regex,
     scored: Regex,
+    score_of: Regex,
+    mock: Regex,
     below: Regex,
     week: Regex,
     number: Regex,
@@ -42,6 +44,8 @@ fn patterns() -> &'static Patterns {
         coding_mock: pattern(r"(?i)\bcoding: mock\b|\b(?:live[ -])?coding mock\b"),
         partner_booked: pattern(r"(?i)\bbook\b[^.;\n]*\boutside work\b"),
         scored: pattern(r"(?i)\bscores\b"),
+        score_of: pattern(r"(?i)\bscores\b([^0-9.;]*)"),
+        mock: pattern(r"(?i)\bmock\b"),
         below: pattern(r"(?i)\bbelow\b"),
         week: pattern(r"(?i)\bweek (\d+)"),
         number: pattern(r"\d+"),
@@ -63,6 +67,16 @@ fn pass_rule(text: &str) -> Option<String> {
     Some(rule.trim_matches([' ', '.', ';', ',']).to_lowercase())
 }
 
+/// The first and last week that a phase names ("4–9").
+fn span(phase: &Value) -> Option<(i64, i64)> {
+    let numbers: Vec<i64> = patterns()
+        .number
+        .find_iter(&field(phase.get("weeks")))
+        .filter_map(|m| m.as_str().parse().ok())
+        .collect();
+    Some((*numbers.first()?, *numbers.last()?))
+}
+
 fn one_pass_and_fail(weeks: &[Week], data: &Map<String, Value>) -> Vec<String> {
     let needs = "a go / no-go states one `Pass:` rule and one `Fail:` rule";
     let mut problems = Vec::new();
@@ -75,15 +89,20 @@ fn one_pass_and_fail(weeks: &[Week], data: &Map<String, Value>) -> Vec<String> {
     }
     for (i, phase) in list(data, "phases").iter().enumerate() {
         let check = field(phase.get("check"));
-        if !go_no_go(&check) {
-            continue;
-        }
-        let Some(rule) = pass_rule(&check) else {
+        let found = pass_rule(&check);
+        if go_no_go(&check) && found.is_none() {
             problems.push(format!("phases[{i}].check: {needs}"));
             continue;
+        }
+        let Some((first, last)) = span(phase) else {
+            continue;
         };
-        if let Some((number, _)) = rules.iter().find(|(_, other)| *other != rule) {
-            problems.push(format!("phases[{i}].check: the go / no-go pass rule differs from week {number}; write the same `Pass:` rule in both"));
+        for (number, rule) in rules.iter().filter(|(n, _)| (first..=last).contains(n)) {
+            match &found {
+                Some(other) if other == rule => {}
+                Some(_) => problems.push(format!("phases[{i}].check: the go / no-go pass rule differs from week {number}; write the same `Pass:` rule in both")),
+                None => problems.push(format!("phases[{i}].check: the go / no-go of week {number} is not repeated; write the same `Pass:` rule here")),
+            }
         }
     }
     problems
@@ -132,7 +151,7 @@ fn warm_up_size(data: &Map<String, Value>) -> Vec<String> {
         };
         if count < MIN_WARM_UPS {
             problems.push(format!("measures[{i}].pivot: at a 20% reply rate, no reply from {count} warm-ups happens more than one time in five; apply to {MIN_WARM_UPS} or more"));
-        } else if listed > 0 && listed < count as usize {
+        } else if !list(data, "companies").is_empty() && listed < count as usize {
             problems.push(format!("measures[{i}].pivot counts {count} warm-ups and the plan lists {listed}; add the missing companies"));
         }
     }
@@ -159,6 +178,31 @@ fn interview_time(weeks: &[Week]) -> Vec<String> {
         .collect()
 }
 
+/// The rounds that a label or a score can name.
+const ROUNDS: [&str; 4] = ["coding", "design", "behavio", "deep dive"];
+
+/// Whether the week's check scores this practice, its `main` or `side` entry:
+/// the score names its round, or names no round and the entry is the only mock.
+fn scores(week: &Week, entry: &str) -> bool {
+    let found = patterns();
+    let label = entry.split(':').next().unwrap_or(entry).to_lowercase();
+    let round = ROUNDS.iter().find(|round| label.contains(**round));
+    let only_mock = found.mock.is_match(entry)
+        && [&week.main, &week.side]
+            .iter()
+            .filter(|text| found.mock.is_match(text))
+            .count()
+            == 1;
+    found.score_of.captures_iter(&week.check).any(|score| {
+        let object = score[1].to_lowercase();
+        if ROUNDS.iter().any(|name| object.contains(name)) {
+            round.is_some_and(|round| object.contains(round))
+        } else {
+            only_mock
+        }
+    })
+}
+
 /// The Top pick weeks, where the loops happen: the special round and a coding mock are scored there.
 fn top_pick_practice(weeks: &[Week], data: &Map<String, Value>) -> Vec<String> {
     let found = patterns();
@@ -171,8 +215,9 @@ fn top_pick_practice(weeks: &[Week], data: &Map<String, Value>) -> Vec<String> {
     }
     let scored = |wanted: &Regex| {
         top.iter().any(|week| {
-            wanted.is_match(&format!("{}\n{}", week.main, week.side))
-                && found.scored.is_match(&week.check)
+            [&week.main, &week.side]
+                .into_iter()
+                .any(|entry| wanted.is_match(entry) && scores(week, entry))
         })
     };
     let mut problems = Vec::new();
@@ -226,7 +271,7 @@ fn later_targets(data: &Map<String, Value>) -> Vec<String> {
     if measures.is_empty() {
         return Vec::new();
     }
-    let targets: Vec<u64> = measures
+    let targets: Vec<i64> = measures
         .iter()
         .flat_map(|measure| {
             let target = field(measure.get("target"));
@@ -234,21 +279,16 @@ fn later_targets(data: &Map<String, Value>) -> Vec<String> {
                 .week
                 .captures_iter(&target)
                 .filter_map(|m| m[1].parse().ok())
-                .collect::<Vec<u64>>()
+                .collect::<Vec<i64>>()
         })
         .collect();
     let mut problems = Vec::new();
     for (i, phase) in list(data, "phases").iter().enumerate().skip(1) {
-        let span: Vec<u64> = found
-            .number
-            .find_iter(&field(phase.get("weeks")))
-            .filter_map(|m| m.as_str().parse().ok())
-            .collect();
-        let (Some(first), Some(last)) = (span.first(), span.last()) else {
+        let Some((first, last)) = span(phase) else {
             continue;
         };
         if found.number.is_match(&field(phase.get("check")))
-            && !targets.iter().any(|week| (first..=last).contains(&week))
+            && !targets.iter().any(|week| (first..=last).contains(week))
         {
             problems.push(format!(
                 "phases[{i}].check: no measure has a target in its weeks; add one"

@@ -43,11 +43,11 @@ The rule that shapes the plan: each company gives about one loop per season. So 
 Answer yes or no to each item. A judge scores only these items, so the same plan gets the same score.
 Items 1 to 13 are checked by a program (step 7). Read items 14 and 15 yourself.
 
-1. Each go / no-go has one `Pass:` rule and one `Fail:` rule, and its phase repeats the same `Pass:` rule.
+1. Each go / no-go has one `Pass:` rule and one `Fail:` rule, and the phase that holds its week repeats the same `Pass:` rule.
 2. Each `fallback:` names a company the plan marks Yes or Region.
 3. A "0 screens from N warm-ups" pivot has N of 8 or more, and the plan lists those companies. At a 20% reply rate, no reply from 3 happens about half the time.
 4. A week with real interviews keeps 1 to 2 hours for them (`screens (1 h)`) and says which study block shrinks.
-5. A top pick's AI design or practical round has a scored practice in a Top pick week.
+5. A top pick's AI design or practical round has a scored practice in a Top pick week. A score names its round (`scores the AI design`), or the week has one mock only.
 6. One scored coding mock is in a Top pick week.
 7. Week 1 books a practice partner outside work, and each scored check says what happens `below` the score.
 8. Each target after the first phase has a measure with its week.

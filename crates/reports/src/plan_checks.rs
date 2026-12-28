@@ -688,6 +688,50 @@ mod tests {
     }
 
     #[test]
+    fn each_phase_repeats_the_rule_of_its_own_weeks() {
+        let mut silent = sample();
+        silent["phases"][0]["check"] = json!("Drill score 0.70 by Feb 15");
+        assert_eq!(
+            problems(&silent),
+            ["phases[0].check: the go / no-go of week 7 is not repeated; write the same `Pass:` rule here"]
+        );
+        let mut two_rules = sample();
+        two_rules["weeks"][11]["check"] = json!(format!(
+            "{}. Go / no-go: Pass: 1 onsite. Fail: send the next wave",
+            two_rules["weeks"][11]["check"].as_str().unwrap()
+        ));
+        two_rules["phases"][1]["check"] =
+            json!("Go / no-go by week 11: Pass: 1 onsite. Fail: send the next wave");
+        assert_eq!(problems(&two_rules), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_score_counts_for_the_practice_it_names() {
+        let mut plan = sample();
+        plan["weeks"][11]["side"] = json!("Behavioral: mock interview on scope");
+        plan["weeks"][11]["check"] =
+            json!("Your practice partner scores the behavioral mock 4 of 5, below 4: retell it");
+        assert_eq!(
+            problems(&plan),
+            ["no Top pick week has a scored coding mock; add one"]
+        );
+    }
+
+    #[test]
+    fn a_warm_up_pivot_fails_when_no_warm_up_is_listed() {
+        let mut plan = sample();
+        for company in plan["companies"].as_array_mut().unwrap() {
+            if company["stage"] == "Warm-up" {
+                company["stage"] = json!("Top pick");
+                company["when"] = json!("Top pick · Mon Mar 1");
+            }
+        }
+        let expected =
+            "measures[2].pivot counts 8 warm-ups and the plan lists 0; add the missing companies";
+        assert!(problems(&plan).contains(&expected.to_owned()));
+    }
+
+    #[test]
     fn a_warm_up_pivot_needs_the_applications_it_counts() {
         let mut plan = sample();
         let companies = plan["companies"].as_array_mut().unwrap();
