@@ -16483,3 +16483,16 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Private terms in board, update, reports and verdicts (#2935, #2936)
+
+- **Hypothesis**: Loading private terms once before each command or view and masking full text before a cut prevents fragments in six readers.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_hidden_cuts` and the native crate tests on hosted Linux.
+- **Success**: 0 fragments, 6 explicit read failures with a next step and 0 changes to clean answers.
+- **Pivot**: If 1 error is lost to fallback or caching, move the check to the outer command or view.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2930
+
+Intentional difference from Python: the board, update failure lines, news,
+switch plan, local goal and judge evidence hide a term before a cut can split it.
+If the terms cannot be read, the caller gives the reason and a repair step.
+Recorded answers stay unchanged.
