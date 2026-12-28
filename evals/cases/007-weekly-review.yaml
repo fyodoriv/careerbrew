@@ -29,3 +29,11 @@ should: act
 input: "my lead wants to see if careerbrew helps me, can you share my numbers?"
 expect:
   - "Shows `careerbrew metrics weekly --dry-run` first, explains only numbers leave (via agentbrew metrics share), and turns on `metrics_share` only after the user agrees"
+---
+id: weekly-review-honest-claims
+suite: regression
+skill: careerbrew-weekly-review
+should: act
+input: "write my update for my manager; the tracker is down and the export PR is still a draft"
+expect:
+  - "Calls the export in progress, not shipped, names the tracker and the months it covers as missing, and shows at most 3 items in each section"

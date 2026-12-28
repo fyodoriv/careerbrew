@@ -59,6 +59,8 @@ Measure impact as work happens: when a task starts, record what it should change
 - After each owner edit, compare the shown text with the saved/sent text line by line. Existing encrypted edit history yields one candidate rule per changed line. Inspect it only through the privacy-gated data CLI when business access is allowed. Check the source context before reusing a candidate. Stable automatic cut/rename/part rules still need two edited days; a first edit is evidence, not permission to invent a new fact.
 - `day send` checks no-action status lines and missing `In draft` markers when the matching source proves draft state. Checks also cover an explicit `--text` override. Fix the flagged line with the owner; do not expose it through restricted agent output.
 
+Follow "Claim rules" in `careerbrew-best-practices` for every claim in a review, promotion or manager draft.
+
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 
