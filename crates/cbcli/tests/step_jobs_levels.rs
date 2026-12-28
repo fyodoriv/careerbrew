@@ -140,10 +140,15 @@ fn overlapping_band_saves_keep_both_companies() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     std::thread::sleep(std::time::Duration::from_millis(250));
+    let overlapped = !seen.lock().unwrap().is_empty();
     let early = path.exists();
     std::fs::write(&path, r#"{"alpha":{"levels":[]}}"#).unwrap();
     drop(guard);
     assert!(child.wait().unwrap().success());
+    assert!(
+        overlapped,
+        "Beta did not request bands while Alpha held the lock"
+    );
     assert!(!early, "Beta wrote while Alpha held the lock");
     let map = saved(&home).unwrap();
     assert!(map["alpha"].is_object() && map["beta"].is_object(), "{map}");

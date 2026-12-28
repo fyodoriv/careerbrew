@@ -180,7 +180,7 @@ fn checkup_saves_the_good_source_beside_an_unreachable_one() {
 #[test]
 fn github_reads_every_page_of_pull_requests_and_reviews() {
     let (api, asked) = serve(|line, own| {
-        let mine = r#"{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}"#;
+        let mine = r#"{"user":{"login":"synth"},"state":"APPROVED","submitted_at":"2026-10-20T08:00:00Z"}"#;
         let other = r#"{"user":{"login":"other"},"submitted_at":"2026-10-20T08:00:00Z"}"#;
         // Intentional difference from Python (#3137): review 1,001 counts.
         if line.contains("/pulls/7/reviews") && page_of(line) <= 10 {
