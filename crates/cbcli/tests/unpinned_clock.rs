@@ -104,7 +104,7 @@ fn handoff_done_names_a_damaged_older_file_and_goes_on() {
     let older = day.join("handoff-2026-01-01.json");
     std::fs::write(
         &older,
-        r#"{"day":"2026-01-01","items":[{"id":"h-old","section":"gotchas","text":"Synthetic"}]}"#,
+        r#"{"day":"2026-01-01","items":[{"id":"h-old","section":"gotchas","text":"Synthetic"},{"id":"h-keep","section":"gotchas","text":"Synthetic too"}]}"#,
     )
     .unwrap();
     std::fs::write(day.join("handoff-2026-01-02.json"), "{broken").unwrap();
@@ -129,7 +129,26 @@ fn handoff_done_names_a_damaged_older_file_and_goes_on() {
     for name in names {
         assert!(text.contains(name), "{text}");
     }
-    assert!(!std::fs::read_to_string(older).unwrap().contains("h-old"));
+    // The saved file is encrypted now, so read it through the vault.
+    let key = home.base.join("backup.key");
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&home.data, &key, create);
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    let saved = store.read_text(&older, None, false).unwrap().unwrap();
+    assert!(!saved.contains("h-old"), "{saved}");
+    assert!(saved.contains("h-keep"), "{saved}");
+}
+
+/// Python's `isoformat()`: microseconds only when they are not zero.
+#[test]
+fn the_live_status_time_keeps_its_microseconds() {
+    use careerbrew_cli::steps::rust14::as_of_text;
+    let at = |nanos| chrono::DateTime::from_timestamp(1_798_459_200, nanos).unwrap();
+    assert_eq!(as_of_text(at(0)), "2026-12-28T12:00:00+00:00");
+    assert_eq!(as_of_text(at(999)), "2026-12-28T12:00:00+00:00");
+    assert_eq!(
+        as_of_text(at(5_000_999)),
+        "2026-12-28T12:00:00.005000+00:00"
+    );
 }
 
 /// The reading commands of the README. An empty or missing record may end

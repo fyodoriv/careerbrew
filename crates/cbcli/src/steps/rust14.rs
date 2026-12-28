@@ -1475,19 +1475,26 @@ fn live_status_inputs(root: &Path) -> Option<LiveState> {
     })
 }
 
-/// `calendar.now_utc().isoformat()` in whole seconds: the pinned clock, else
-/// the real one. None for a pin with a fraction or one that is not a time.
-fn now_utc_whole_seconds() -> Option<String> {
+/// Python's `datetime.isoformat()` of a UTC time: microseconds only when they
+/// are not zero.
+pub fn as_of_text(at: chrono::DateTime<chrono::Utc>) -> String {
+    use chrono::Timelike;
+    let fraction = match at.nanosecond() / 1000 {
+        0 => String::new(),
+        micros => format!(".{micros:06}"),
+    };
+    format!("{}{fraction}+00:00", at.format("%Y-%m-%dT%H:%M:%S"))
+}
+
+/// `calendar.now_utc().isoformat()`: the pinned clock, else the real one.
+/// None for a pin with a fraction or one that is not a time.
+fn now_utc_text() -> Option<String> {
     match careerbrew_vault::clock::read() {
         Ok(pin) if !pin.is_empty() && (pin.contains('.') || iso(&pin).is_none()) => return None,
         Ok(_) | Err(std::env::VarError::NotPresent) => {}
         Err(_) => return None,
     }
-    Some(
-        careerbrew_feed::now_utc()
-            .format("%Y-%m-%dT%H:%M:%S+00:00")
-            .to_string(),
-    )
+    Some(as_of_text(careerbrew_feed::now_utc()))
 }
 
 const START_FIX: &str = "careerbrew work live start --sources <file.yaml>";
@@ -1916,7 +1923,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return domain_status(args, root);
     }
     let stdout = if args.flag("json") {
-        let as_of = now_utc_whole_seconds()?;
+        let as_of = now_utc_text()?;
         let running = if state.running { "true" } else { "false" };
         let mut out = String::from("{\n  \"actions\": [],\n  \"cycles\": ");
         out.push_str(&state.cycles.to_string());
