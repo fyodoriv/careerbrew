@@ -137,6 +137,21 @@ fn a_weekday_off_collects_with_tasks_but_never_plans_or_suggests() {
 }
 
 #[test]
+fn start_without_a_workday_hands_over_before_writing() {
+    for args in [
+        &["start", "--no-web", "--no-watch"][..],
+        &["start", "--no-web", "--no-watch", "--no-refresh"],
+    ] {
+        let h = home();
+        h.write("settings.yaml", "run_pages: false\nwork_days: []\n");
+        let before = super::common::data_tree(&h.data());
+        let out = h.run(args);
+        assert_eq!(out.status.code(), Some(64), "{out:?}");
+        assert_eq!(super::common::data_tree(&h.data()), before);
+    }
+}
+
+#[test]
 fn explicit_interval_does_not_consume_watch_weekends() {
     let h = Home::new();
     h.write("settings.yaml", "run_pages: false\nwatch_weekends: 1\n");
