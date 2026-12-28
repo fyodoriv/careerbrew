@@ -17558,6 +17558,12 @@ Removal saves the registration change before moving the installed copy.
 Re-adding the same local source can repair a missing copy after an interrupted replacement.
 An existing `.staging` directory stays untouched.
 
+Hypothesis: removal clears nested reports and day-gate files while keeping sibling sources.
+Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites=plugin_init_native`.
+Success: 0 derived files remain and both source markers protect their trees.
+Pivot: stop if 1 source file disappears or 1 derived file remains.
+Anchor: [Plugin removal](privacy.md), [PR #3155](https://github.com/fyodoriv/careerbrew/pull/3155).
+
 ## A small input mistake names its reason: an intentional difference from Python (#3100)
 
 Python answered each of these with a traceback, a general line or an import.
