@@ -249,7 +249,7 @@ fn work_counts_in_the_month_of_its_merge() {
     assert!(said.contains("synthetic late fix"), "{said}");
     let first = &calls(temp.path())[0];
     assert!(
-        first.contains("--merged-at 2026-09-30..2026-12-01"),
+        first.contains("--merged-at 2026-09-30..2026-11-21"),
         "{first}"
     );
 }

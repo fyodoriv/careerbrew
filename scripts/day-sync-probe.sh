@@ -71,7 +71,7 @@ host() {
   before=$(sha256sum "$work/sentinel")
 
   git init --quiet "$work/agentbrew"
-  git -C "$work/agentbrew" fetch --quiet https://github.com/fyodoriv/agentbrew.git main
+  git -C "$work/agentbrew" fetch --quiet "https://github.com/$GITHUB_REPOSITORY_OWNER/agentbrew.git" main
   git -C "$work/agentbrew" checkout --quiet --detach "$AGENTBREW_COMMIT"
   (cd "$work/agentbrew" && npm ci --no-audit --no-fund && npm run build) >"$work/build.log" 2>&1 ||
     { tail -n 40 "$work/build.log"; fail "agentbrew did not build"; }
