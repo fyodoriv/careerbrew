@@ -1015,16 +1015,13 @@ const APPLICATION_STAGES: [&str; 6] = [
 ];
 
 /// The day of the saved plan's first application week (issue 1103).
-/// `Ok(None)`: no plan names one. `Err`: why the saved plan cannot be dated.
-/// None: a plan file cannot be read.
-fn application_day(io: &Io) -> Option<Result<Option<i64>, &'static str>> {
-    let (named, data) = switch_page(io)?;
+/// `Ok(None)`: no plan names one. `Err`: why the fixed weeks stay. It never
+/// refuses: a page that can show a damaged plan must not stop at this line.
+fn application_day(io: &Io) -> Result<Option<i64>, &'static str> {
+    const UNREAD: &str = "the newest job-switch file cannot be read";
+    let (named, data) = switch_page(io).ok_or(UNREAD)?;
     let Some(data) = data else {
-        return Some(if named {
-            Err("the newest job-switch file cannot be read")
-        } else {
-            Ok(None)
-        });
+        return if named { Err(UNREAD) } else { Ok(None) };
     };
     let mut first: Option<i64> = None;
     for row in plan_weeks(&data) {
@@ -1035,12 +1032,12 @@ fn application_day(io: &Io) -> Option<Result<Option<i64>, &'static str>> {
         if !APPLICATION_STAGES.contains(&stage.to_lowercase().as_str()) {
             continue;
         }
-        let Some(day) = plan_day(row.get("date"))? else {
-            return Some(Err("an application week has no readable date"));
-        };
+        let day = plan_day(row.get("date"))
+            .flatten()
+            .ok_or("an application week has no readable date")?;
         first = Some(first.map_or(day, |first| first.min(day)));
     }
-    Some(Ok(first))
+    Ok(first)
 }
 
 /// A folder with a saved job-switch plan: Command center's view of it
@@ -1222,7 +1219,7 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
     let hours = total.num();
     // Issue 1103: the funnel windows count from the first application week,
     // with the starter plan's gaps (applications from week 3, lines at 6 and 10).
-    let (applying, damaged) = match application_day(io)? {
+    let (applying, damaged) = match application_day(io) {
         Ok(day) => (day, String::new()),
         Err(why) => (None, format!(" (fixed weeks: {why})")),
     };
