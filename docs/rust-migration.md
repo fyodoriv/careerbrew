@@ -13236,7 +13236,8 @@ When `day send` shows a Slack preview, it saves the channel and complete message
 A restricted run shows neither field and cannot replace the preview.
 Both command paths check the saved message before passing the shown channel to the web send decision.
 A mismatch or unreadable preview stops the send, including with `--again`.
-A preview applies only on its saved local day. A successful post clears it.
+A preview applies only on its saved local day. A successful post clears it, also a send from the web page.
+When the preview was of another day, the `--yes` answer names the day it sends and the day of the preview.
 A restricted confirmation that needs a fresh preview directs the owner to run the preview in a terminal.
 Without one, direct confirmation still works.
 The replay compares the original files and events. The Rust test checks the extra record and counts successful fake Slack posts separately.
