@@ -123,8 +123,7 @@ const ALL: &[&str] = &[
 ];
 
 fn files(home: &Home) -> Vec<String> {
-    let mut out = Vec::new();
-    walk(&home.data, &home.data, &mut out);
+    let mut out = observed_files(home);
     out.sort();
     out
 }

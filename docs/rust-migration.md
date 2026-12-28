@@ -19,6 +19,11 @@ The recordings stay unchanged.
 
 The synthetic cases in `watch_loop`, `step_web_focus` and the calendar parser check these differences.
 Replay checks the old plan digests after accounting for the inferred gap names in synthetic records.
+This includes terminal score explanations, Week responses and encrypted plan sizes.
+The evening Outlook fixture has 450 free minutes instead of 540.
+The Monday focus fixture ignores Sunday's plan, even with study time and gates.
+In the four-day week fixture, Friday focus picks Wednesday's unfinished review and the next week starts with the migration.
+An empty Thursday plan restores the recorded PM output.
 
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.

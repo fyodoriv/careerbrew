@@ -450,7 +450,7 @@ pub struct Parts<'a> {
     pub impact: f64,
     /// The stored urgency, without the 3 a near due date adds.
     pub urgency: f64,
-    /// The stored competencies.
+    /// Explicit competencies or the inferred gaps that earned the bonus.
     pub competencies: &'a [String],
 }
 
@@ -1208,7 +1208,11 @@ impl Planner {
             bonus: r.promo_bonus,
             impact: t.impact_n,
             urgency: t.urgency,
-            competencies: &t.competencies,
+            competencies: if t.competencies.is_empty() {
+                &r.gaps
+            } else {
+                &t.competencies
+            },
         }
     }
 
@@ -1688,11 +1692,7 @@ impl Planner {
             format!(
                 " + promotion bonus {} for {}",
                 g(r.promo_bonus),
-                if t.competencies.is_empty() {
-                    r.gaps.join(", ")
-                } else {
-                    t.competencies.join(", ")
-                }
+                self.parts(ri).competencies.join(", ")
             )
         };
         if let Some(project) = &r.project {

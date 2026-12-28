@@ -75,8 +75,7 @@ pub fn mask_json(value: &mut serde_json::Value) {
 
 /// The data-root files with the refresh's clock files masked.
 pub fn masked_files(h: &Home) -> Vec<String> {
-    let mut files = Vec::new();
-    walk_with(&h.data, &h.data, &mut files, &h.aliases);
+    let mut files = observed_files(h);
     let receipt = "osascript-argv.txt";
     let path = h.home.join(receipt);
     if path.exists() {
