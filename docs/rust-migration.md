@@ -17267,3 +17267,8 @@ Python refuses `~` only.
 The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
 On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
 Python does not have this.
+
+## Feed, saved questions and the watcher clock: intentional differences from Python (#3072)
+
+- `work feed show` uses the default hour when `work_start` or `work_end` is not `HH:MM`, and names the key once. The Python loop never ended.
+- Two questions with one shared pull request, ticket, number or URL are one saved question only when their words are the same, in the same order. Python joined them, so the second was lost. The check before an ask still finds a saved question in other words by its shared name.

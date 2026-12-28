@@ -458,6 +458,13 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         terms,
     );
     out.push_str(&say_text(&format!("by source: {sources}"), terms));
+    for wrong in summary["wrong_hours"].as_array().into_iter().flatten() {
+        let (key, used) = (wrong[0].as_str()?, wrong[1].as_str()?);
+        out.push_str(&say_text(
+            &format!("setting {key} is not HH:MM, so {used} is used (write it in quotes, for example \"{used}\")"),
+            terms,
+        ));
+    }
     if !args.flag("show") {
         args.accept(&["open", "personal", "triage", "source"]); // Counts only.
         out.push_str(&say_text(
