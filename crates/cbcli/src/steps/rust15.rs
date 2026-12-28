@@ -484,8 +484,16 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !printable(raw) && !raw.is_empty() {
         return None;
     }
-    if raw.is_empty() || careerbrew_sessions::sessions::check_id(raw).is_ok() {
+    if raw.is_empty() {
         return open_known_project(args, ctx, project, raw);
+    }
+    match careerbrew_sessions::sessions::check_id(raw) {
+        Ok(_) => return open_known_project(args, ctx, project, raw),
+        // #49: the bare prefix has its own line; Python accepted it.
+        Err(error) if raw.trim() == careerbrew_sessions::sessions::EMPTY_ID => {
+            return refused_session(error.message)
+        }
+        Err(_) => {}
     }
     // Python prints repr() of at most 40 characters. Printable ASCII
     // needs only the chosen quote and backslash escaped.
@@ -576,7 +584,25 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
             stdout.push_str(&format!("project handoff: {brief}\n"));
         }
     }
-    Some(out(stdout, 0))
+    let mut answer = out(stdout, 0);
+    answer.stderr = open_notes(ctx, project)?;
+    Some(answer)
+}
+
+/// A note beside an open that worked: an old row with the empty id (#49).
+fn open_notes(ctx: &Ctx, project: &str) -> Option<String> {
+    use careerbrew_sessions::sessions::{load, EMPTY_ID};
+    let mut notes = String::new();
+    let empty = load(&ctx.root).is_ok_and(|state| {
+        state["sessions"].as_array().is_some_and(|rows| {
+            rows.iter()
+                .any(|row| row["id"] == EMPTY_ID && row["project"] == project && row["ended"] == "")
+        })
+    });
+    if empty {
+        notes.push_str("note: an old session with the empty id local_ is still saved for this project; it blocks nothing. Close it: careerbrew work session handoff local_ \"<status and next step>\", then careerbrew work session end local_\n");
+    }
+    Some(notes)
 }
 
 fn ask_clock() -> Option<(String, String)> {

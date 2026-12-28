@@ -16,6 +16,10 @@ pub const CONTRACT: &str = "Project sessions: the main /work session runs only t
 
 const PATH: &str = "work/sessions.json";
 
+/// The app's id prefix with nothing after it: an unset variable in
+/// `--id local_$ID`. Saved rows with this id never block a project (#49).
+pub const EMPTY_ID: &str = "local_";
+
 pub fn root() -> Result<PathBuf> {
     crate::root()
 }
@@ -26,6 +30,9 @@ pub fn path(root: &Path) -> PathBuf {
 
 pub fn check_id(value: &str) -> Result<String> {
     let value = value.trim();
+    if value == EMPTY_ID {
+        return Err(error("SessionError", "session id \"local_\" is only the prefix, the id after it is empty: pass local_<id>, the agent tool's own session id"));
+    }
     if !Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
         .expect("session id")
         .is_match(value)
@@ -454,6 +461,7 @@ fn open_with(
                     .flatten()
                     .find(|session| {
                         text(field(session, "project")) == project
+                            && text(field(session, "id")) != EMPTY_ID
                             && session_state(session, day) == "live"
                             && text(field(session, "project_incarnation")) != incarnation
                     })
@@ -467,6 +475,7 @@ fn open_with(
                 .rev()
                 .find(|session| {
                     text(field(session, "project")) == project
+                        && text(field(session, "id")) != EMPTY_ID
                         && session_state(session, day) == "live"
                 })
                 .cloned();
@@ -497,7 +506,10 @@ fn open_with(
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter(|session| session_state(session, day) == "live")
+                    .filter(|session| {
+                        session_state(session, day) == "live"
+                            && text(field(session, "id")) != EMPTY_ID
+                    })
                     .count() as i64;
                 if live_count >= cap {
                     return Err(error("SessionError", format!("{live_count} of {cap} sessions are live (work_session_cap): end one first (careerbrew work session handoff <id> \"<text>\", then careerbrew work session end <id>), or raise the cap: careerbrew config set work_session_cap <n>")));

@@ -54,6 +54,50 @@ fn ok(home: &Path, args: &[&str]) -> String {
     out
 }
 
+fn open<'a>(project: &'a str, id: &'a str) -> [&'a str; 6] {
+    ["work", "session", "open", project, "--id", id]
+}
+
+/// Saves one open row of today with the empty id, as an old version did.
+fn save_empty_row(home: &Path) {
+    ok(home, &open("alpha", "sess-a"));
+    let path = home.join("data/work/sessions.json");
+    let mut state: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    state["sessions"][0]["id"] = json!("local_");
+    fs::write(&path, state.to_string()).unwrap();
+    let loops = home.join("data/day/loops.json");
+    let saved = fs::read_to_string(&loops).unwrap();
+    fs::write(&loops, saved.replace("sess-a", "local_")).unwrap();
+}
+
+#[test]
+fn the_bare_prefix_is_refused_with_the_expected_form() {
+    let temp = home();
+    let (code, out, _) = run_as(temp.path(), &[], &open("alpha", "local_"));
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("the id after it is empty: pass local_<id>"),
+        "{out}"
+    );
+    ok(temp.path(), &open("alpha", "local_1a2b"));
+}
+
+#[test]
+fn a_saved_empty_id_blocks_nothing_and_says_how_to_close_it() {
+    let temp = home();
+    save_empty_row(temp.path());
+    let (code, out, err) = run_as(temp.path(), &[], &open("alpha", "local_1a2b"));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(err.contains("careerbrew work session end local_"), "{err}");
+    ok(
+        temp.path(),
+        &["work", "session", "handoff", "local_", "Synthetic status"],
+    );
+    ok(temp.path(), &["work", "session", "end", "local_"]);
+    let (code, _, err) = run_as(temp.path(), &[], &open("alpha", "local_1a2b"));
+    assert_eq!((code, err.as_str()), (0, ""));
+}
+
 #[test]
 fn project_set_and_show_name_the_quiet_date() {
     let temp = home();
