@@ -67,6 +67,16 @@ Measure impact as work happens: when a task starts, record what it should change
 Follow "Claim rules" in `careerbrew-best-practices` for every claim in a review, promotion or manager draft.
 
 <!-- careerbrew:dual-host-shared-memory -->
+## One-to-one prediction (issue #10)
+
+Only when the setting `one_to_one_predict` is on.
+Predict after the prep judge passes and before the meeting: read the misses first (`careerbrew work proofs list --one-to-one`), then let a fresh-context subagent play the manager.
+Its inputs are the judged prep draft, the stored proofs, the past ratings and feedback, and those misses.
+It returns a rating, a confidence, three likely points with proof links, and the smallest action for each.
+Calibrate after the 1:1 close step: save the real rating and feedback with a reason for each miss.
+Both records are saved with `careerbrew work proofs save --file <file>` ([shapes](../../docs/proofs.md#predict-a-one-to-one)).
+Never put a prediction or a miss into a shared document or message.
+
 ## Agent host contract
 
 Use `careerbrew where` to locate this source checkout, then read

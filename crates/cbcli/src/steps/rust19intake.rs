@@ -57,6 +57,10 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 std::fs::read_to_string(&path_arg).ok()
             };
+            if let Some((kind, value)) = text.as_deref().and_then(one_to_one_part) {
+                let said = super::one_to_one::save(ctx, &store, kind, &value);
+                return super::said(said, &terms, super::Said::One);
+            }
             if let Some((rating, listed)) = text.as_deref().and_then(rating_part) {
                 if !listed {
                     let json = args.flag("json");
@@ -345,6 +349,14 @@ fn rating_part(text: &str) -> Option<(Value, bool)> {
         .iter()
         .any(|key| data[*key].is_array());
     Some((data.get("rating")?.clone(), listed))
+}
+
+/// The one-to-one record a mapping holds (issue #10).
+fn one_to_one_part(text: &str) -> Option<(&'static str, Value)> {
+    let data = plain(&proof_yaml(text)?.ok()?)?;
+    ["prediction", "outcome"]
+        .into_iter()
+        .find_map(|kind| Some((kind, data.get(kind)?.clone())))
 }
 
 const NOT_YAML: &str = "the file is not JSON or YAML";

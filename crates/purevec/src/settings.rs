@@ -160,6 +160,12 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("operator_sends_drafts", D::Bool(false), P::Bool, "refuse send-only questions and show saved replies in Drafts waiting for you"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
     ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
+    (
+        "one_to_one_predict",
+        D::Bool(false),
+        P::Bool,
+        "predict the manager's review before a one-to-one and keep each miss (private data only)",
+    ),
 ];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
@@ -1286,6 +1292,7 @@ const BASELINE: P = P::Int(0, 600);
 /// name one only after `config set` stored it. `get`, `set` and `unset` work.
 const HIDDEN: &[&str] = &[
     "daily_lesson",
+    "one_to_one_predict",
     "operator_sends_drafts",
     "pm_standup_draft",
     "work_session_reopen",

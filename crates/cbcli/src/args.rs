@@ -133,6 +133,17 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
         });
     }
     // Native-only option. Keep the frozen Python action registry intact.
+    if row.get("name").and_then(Json::as_str) == Some("work.proofs.list") {
+        out.push(Spec {
+            name: "one-to-one",
+            flag: Some("--one-to-one"),
+            kind: "flag",
+            choices: None,
+            required: false,
+            many: false,
+            default: &Json::Null,
+        });
+    }
     let extra = match row.get("name").and_then(Json::as_str) {
         Some("cards.next") => Some(("answer", "--answer", "text")),
         Some("exercises.list") => Some(("number", "--number", "text")),

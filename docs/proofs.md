@@ -106,6 +106,41 @@ The role `led` is **led**; `co-led` and `executed` are **helped**.
   `claim-not-done`: the line says work went out, or a planned item is in the past tense. A line names a proof by its
   link or its full claim. In your own terminal each check shows the line. An agent sees the rule names and the count.
 
+## Predict a one-to-one
+
+Off by default: `careerbrew config set one_to_one_predict true`.
+The records stay in `work/one-to-one/log.jsonl` in your data folder.
+Never copy a prediction into a shared document.
+
+Save each record with `careerbrew work proofs save --file <file>`.
+A prediction, before the meeting and after the prep judge passes:
+
+```yaml
+prediction:
+  meeting: "2026-12-07"
+  rating: meets          # below, meets or exceeds
+  confidence: 60         # 0 to 100
+  misses_read: 2         # required once a miss is logged: their count
+  points:                # exactly three
+    - {point: "...", proof: "https://example.com/pull/1", action: "..."}
+```
+
+The outcome, after the meeting:
+
+```yaml
+outcome:
+  meeting: "2026-12-07"
+  rating: below                 # leave out when none was given
+  rating_reason: "..."          # required when it differs from the prediction
+  feedback:
+    - {point: "...", predicted: 2}   # the number of the predicted point
+    - {point: "...", reason: "..."}  # a miss needs its reason
+```
+
+`careerbrew work proofs list --one-to-one` shows the misses first, then each meeting.
+A pipe shows counts only, unless a plugin sets `agent_may_read_business: true`.
+The command refuses a new prediction until `misses_read` names the count of logged misses.
+
 ## Check a draft
 
 ```bash

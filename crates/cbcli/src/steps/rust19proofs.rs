@@ -29,6 +29,11 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     let store = vault.store();
     let path = ctx.root.join("work/proofs/records.jsonl");
+    if args.flag("one-to-one") {
+        let visible = ctx.business_visibility()?;
+        let said = super::one_to_one::show(ctx, &store, visible);
+        return super::said(said, &terms, super::Said::One);
+    }
     if let Some(draft) = args.text("check") {
         return super::claim_draft::check(args, ctx, &store, draft);
     }
