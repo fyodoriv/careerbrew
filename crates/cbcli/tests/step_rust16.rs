@@ -1535,16 +1535,11 @@ fn day_loop_runs_a_review_ask_step_like_python() {
     assert_eq!(json!(measure(Side::Native)), want);
 }
 
-// Linux exposes blocked flock calls. Stop the watcher after its first read
-// so the owner can claim the day before the watcher rechecks under lock.
+// Queue both commands behind the day lock, with the owner first.
 #[cfg(target_os = "linux")]
 #[test]
 fn owner_wins_the_clock_end_race() {
-    use std::{
-        fs,
-        process::Stdio,
-        time::{Duration, Instant},
-    };
+    use std::{fs, process::Stdio};
     strict(NOW);
     let mut home = prepare_setup(&Setup {
         id: "owner-before-clock",
@@ -1565,51 +1560,30 @@ fn owner_wins_the_clock_end_race() {
         // A busy cycle is skipped. An unconfigured feed would exit 1.
         let cycle = fs::File::create(home.data.join("work/live/.cycle.lock")).unwrap();
         cycle.lock().unwrap();
-        let day = fs::File::create(home.data.join("day/.work-2026-11-20.json.lock")).unwrap();
+        let lock = home.data.join("day/.work-2026-11-20.json.lock");
+        let day = fs::File::create(&lock).unwrap();
         day.lock().unwrap();
-        let spawn = |args: &[&str]| {
-            native_command(&home, args)
+        let queue = |args: &[&str]| {
+            let mut child = native_command(&home, args)
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()
-                .unwrap()
-        };
-        let wait_for = |condition: &dyn Fn() -> bool| {
-            let start = Instant::now();
-            while !condition() {
-                assert!(
-                    start.elapsed() < Duration::from_secs(10),
-                    "day lock timeout"
+                .unwrap();
+            if !waiting_on_lock(&child, &lock) {
+                let _ = child.kill();
+                panic!(
+                    "{args:?} did not open the day lock: {:?}",
+                    child.wait_with_output().unwrap()
                 );
-                std::thread::sleep(Duration::from_millis(5));
             }
+            child
         };
-        let watcher = spawn(&["day", "loop", "pass", "--json"]);
-        let blocked = |pid| {
-            fs::read_to_string("/proc/locks")
-                .unwrap()
-                .lines()
-                .any(|line| {
-                    line.split_whitespace().nth(1) == Some("->")
-                        && line
-                            .split_whitespace()
-                            .nth(5)
-                            .and_then(|p| p.parse::<u32>().ok())
-                            == Some(pid)
-                })
-        };
-        wait_for(&|| blocked(watcher.id()));
-        // SAFETY: only signal our own unreaped child.
-        let signal = |sig| assert_eq!(unsafe { libc::kill(watcher.id() as i32, sig) }, 0);
-        signal(libc::SIGSTOP);
-        wait_for(&|| {
-            fs::read_to_string(format!("/proc/{}/status", watcher.id()))
-                .unwrap()
-                .contains("State:\tT")
-        });
+        // The watcher has read the unended record when it opens the lock
+        // for its wrap check. Its clock claim comes after that check.
+        let owner = queue(&["day", "end"]);
+        let watcher = queue(&["day", "loop", "pass", "--json"]);
         drop(day);
-        let owner = spawn(&["day", "end"]).wait_with_output().unwrap();
-        signal(libc::SIGCONT);
+        let owner = owner.wait_with_output().unwrap();
         let watcher = watcher.wait_with_output().unwrap();
         assert_eq!(owner.status.code(), Some(0), "{owner:?}");
         assert_eq!(watcher.status.code(), Some(0), "{watcher:?}");
