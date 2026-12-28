@@ -16798,3 +16798,22 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 - **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
 - **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## `work collect` run pages under one lock (#1770)
+
+Intentional difference from the retired Python program.
+
+`work collect` reads, writes and prunes the run page list under one lock on `out/reports`.
+Two collects at the same moment get two page numbers and keep 20 pages.
+Without the lock they could keep 21.
+
+The two other points of #1770 need no change.
+A later source that stops the run no longer starts a second collector, so GitHub is asked once.
+`step_collect_1770.rs` holds that case and the lock case.
+The error text for a folder at `latest.html` has no Python answer to match.
+
+- **Hypothesis**: one lock keeps the page limit under two collects at the same moment.
+- **Measurement**: `step_collect_1770` on hosted CI.
+- **Success**: 2 of 2 cases pass, with 1 `gh` call for 1 collect run.
+- **Pivot**: if 1 or more other writers of `out/reports` can pass the limit, they take the same lock.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

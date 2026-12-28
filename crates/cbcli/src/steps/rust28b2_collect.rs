@@ -2388,6 +2388,9 @@ fn finish(
     folder: &Path,
     clock_was_pinned: bool,
 ) -> std::io::Result<String> {
+    // The list is read, written and pruned under one lock: two collects at
+    // the same moment give two numbers and keep the page limit (#1770).
+    let _lock = careerbrew_vault::lock::acquire_parent(&folder.join("latest.json"))?;
     let kept = summaries_with_seq(folder, saved_report_seq)
         .ok_or_else(|| std::io::Error::other("could not read the current report summaries"))?;
     let seq = kept
@@ -2407,7 +2410,6 @@ fn finish(
     };
     let id = new_id(&kept, folder, &stamp, seq)
         .ok_or_else(|| std::io::Error::other("could not format the report time"))?;
-    std::fs::create_dir_all(folder)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(page, &id);
     let data = summary_json(page, &stamp, &id, &path.display().to_string(), seq, terms);
