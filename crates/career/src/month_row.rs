@@ -76,7 +76,7 @@ pub struct Row {
     pub claims: usize,
     /// The month has a collected item or a sourced accomplishment.
     pub covered: bool,
-    /// The links of the sourced claims, as `link` writes them.
+    /// The links of every passed proof, as `link` writes them.
     pub links: BTreeSet<String>,
 }
 
@@ -140,6 +140,8 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note], sources:
             .filter_map(|source| source["url"].as_str())
             .filter(|url| !url.is_empty())
             .collect();
+        // Also a claim of another month has its work: it is not unproven.
+        links.extend(urls.iter().map(|url| link(url)));
         let status = record["status"].as_str().unwrap_or("");
         let is_pull = |u: &str| u.contains("/pull/") || u.contains("/merge_requests/");
         let pull = urls.iter().any(|url| is_pull(url));
@@ -178,7 +180,6 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note], sources:
         if claim.is_empty() {
             continue;
         }
-        links.extend(urls.iter().map(|url| link(url)));
         // The line shows the link that decided the month, else the first.
         list.push(match newest.map(|(_, url)| url).or(urls.first().copied()) {
             Some(url) => {

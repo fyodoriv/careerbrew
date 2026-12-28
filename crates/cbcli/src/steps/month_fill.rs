@@ -152,8 +152,8 @@ fn gh_items(sources: &[Source], from: NaiveDate, to: NaiveDate) -> (Vec<Value>, 
     (rows, errors)
 }
 
-/// The merged pull requests around the month. The list of the last 24 hours
-/// is used again; a fetch that fails leaves the saved list.
+/// The pull requests merged from the month before up to today. The list of
+/// the last 24 hours is used again; a fetch that fails leaves the saved list.
 fn merged(
     ctx: &Ctx,
     store: &Store,
@@ -165,10 +165,10 @@ fn merged(
         .root
         .join(format!("work/proofs/months/{}.json", month.name()));
     let (sources, mut errors) = gh_sources(ctx, store)?;
-    // A saved list answers only for the sources that made it.
+    // A saved list answers only for the sources and the days that made it.
     let asked: Vec<Value> = sources
         .iter()
-        .map(|source| json!([source.author, source.limit, source.host]))
+        .map(|source| json!([source.author, source.limit, source.host, "to today"]))
         .collect();
     let saved: Option<Value> = store
         .read_text(&path, None, false)
@@ -189,8 +189,9 @@ fn merged(
         return Some((items(rows), errors));
     }
     // From the month before: a proof dated in this month may have merged then.
+    // Up to today: a later merge moves a claim to its own month.
     let from = month.first.checked_sub_months(Months::new(1))?.pred_opt()?;
-    let (rows, failed) = gh_items(&sources, from, month.last.succ_opt()?);
+    let (rows, failed) = gh_items(&sources, from, now.date_naive().succ_opt()?);
     errors.extend(failed);
     if !errors.is_empty() {
         let rows = kept.map_or(rows.as_slice(), Vec::as_slice);

@@ -408,3 +408,64 @@ fn a_saved_list_is_for_one_source_and_outlives_a_failed_refresh() {
     assert_eq!(calls(temp.path()).len(), 3, "another author: {said}");
     assert!(!said.contains("synthetic unjudged"), "{said}");
 }
+
+/// A `gh` with a merge in October and one in November, which keeps to the
+/// days it is asked for.
+const TWO_MONTHS: &str = r#"for a in "$@"; do case $a in *..*) to=${a#*..} ;; esac; done
+old='{"title":"synthetic first step","url":"https://example.com/pull/21","closedAt":"2026-10-10T09:00:00Z"}'
+new='{"title":"synthetic second step","url":"https://example.com/pull/22","closedAt":"2026-11-15T09:00:00Z"}'
+if [ "$to" \< 2026-11-15 ]; then echo "[$old]"; else echo "[$old,$new]"; fi"#;
+
+#[test]
+fn a_claim_stands_in_one_month_whichever_month_is_filled() {
+    let temp = sourced(TWO_MONTHS);
+    put(
+        temp.path(),
+        "work/evidence.jsonl",
+        "{\"at\":\"2026-10-12T09:00:00+00:00\",\"kind\":\"jira\",\"title\":\"ACME-9 ticket\",\"url\":\"https://example.com/browse/ACME-9\"}\n",
+    );
+    let sources = ["pull/21", "pull/22", "browse/ACME-9"]
+        .map(|end| {
+            format!(
+                r#"{{"url":"https://example.com/{end}","snapshot":"synthetic","fetched_at":"2026-11-01"}}"#
+            )
+        })
+        .join(",");
+    let file = temp.path().join("two.json");
+    std::fs::write(
+        &file,
+        format!(
+            r#"[{{"claim":"synthetic two steps","date":"2026-10-01","status":"merged",
+"role":"executed","sources":[{sources}],"verdict":"pass"}}]"#
+        ),
+    )
+    .unwrap();
+    let (code, said) = run(
+        temp.path(),
+        false,
+        &["work", "proofs", "save", "--file", file.to_str().unwrap()],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    let (code, said) = fill(temp.path(), true, "2026-10");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!said.contains("two steps"), "done in November: {said}");
+    assert!(!said.contains("ACME-9"), "its proof has it: {said}");
+    assert!(!said.contains("first step"), "its proof has it: {said}");
+    assert!(!said.contains("second step"), "not of October: {said}");
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("synthetic two steps"), "{said}");
+
+    // A list saved by the shorter question does not answer the new one.
+    let saved = temp.path().join("data/work/proofs/months/2026-10.json");
+    let mut list: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&saved).unwrap()).unwrap();
+    for source in list["asked"].as_array_mut().unwrap() {
+        source.as_array_mut().unwrap().truncate(3);
+    }
+    std::fs::write(&saved, list.to_string()).unwrap();
+    let before = calls(temp.path()).len();
+    let (code, said) = fill(temp.path(), true, "2026-10");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(calls(temp.path()).len() > before, "fetched again: {said}");
+}

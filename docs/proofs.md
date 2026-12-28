@@ -147,7 +147,7 @@ careerbrew work proofs view monthly --month 2026-11 --fill
 - **Plan**: unfinished judged work, only for the current and the next month. A later month gets no row.
 - **Coverage**: how many claims have the link of a judged proof.
 - **Sources first**: before a past or current month, careerbrew asks `gh` for the pull requests each `gh` source
-  merged in it, and reads the closed tickets and threads that `work collect` saved.
+  merged from the month before up to today, so a claim stands in the month of its newest merge. It reads the closed tickets and threads that `work collect` saved.
   Work counts in the month of its merge or close date, not of its proof date.
   Every link of a proof is looked at, and the newest merge or close date decides the month.
   A time is read in your time zone as it was at that time.
