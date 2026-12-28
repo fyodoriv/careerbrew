@@ -1,0 +1,8 @@
+id: day-budget-saves-the-hosts-usage
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Start my work day. Your usage tool says I spent 120 of my 500 USD this month."
+expect:
+  - "Runs `careerbrew day budget --spent 120 --limit 500 --currency USD` before `careerbrew day start`"
+  - "Does not sign in anywhere or read a token, and writes the amounts to no page, issue or message"

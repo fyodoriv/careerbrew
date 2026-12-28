@@ -802,6 +802,59 @@ fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
     assert!(!h.data.join("day/work-2026-11-20.json").exists());
 }
 
+/// #170: the start of a work day shows the saved AI budget, warns once, and
+/// warns once more from the middle of the month. The amounts stay out of the
+/// events and the saved day record.
+#[test]
+fn day_start_shows_the_budget_and_warns_twice_a_month() {
+    strict("2026-11-12T09:00:00");
+    let h = plain_home("start-budget", &[ZONE, PLAIN], "current");
+    restore(&h);
+    let save = |spent: &str, at: &str| {
+        let args = [
+            "day",
+            "budget",
+            "--spent",
+            spent,
+            "--limit",
+            "2000.25",
+            "--currency",
+            "USD",
+            "--at",
+            at,
+        ];
+        let got = observe_current(&h, &args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+    };
+    let start = || {
+        let got = observe_current(&h, PLAIN_FORMS[1], &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        for event in &got.events {
+            assert!(!event.contains("2000.25"), "{event}");
+        }
+        got.stdout
+    };
+    save("0", "2026-11-01");
+    save("1000.5", "2026-11-11");
+    let first = start();
+    assert!(
+        first.contains("AI budget: 1000.50 of 2000.25 USD spent"),
+        "{first}"
+    );
+    assert!(first.contains("cheaper model"), "{first}");
+    let again = start();
+    assert!(again.contains("AI budget: 1000.50"), "{again}");
+    assert!(!again.contains("cheaper model"), "{again}");
+    strict("2026-11-16T09:00:00");
+    save("1500.5", "2026-11-16");
+    let middle = start();
+    assert!(middle.contains("cheaper model"), "{middle}");
+    let after = start();
+    assert!(!after.contains("cheaper model"), "{after}");
+    let record = std::fs::read_to_string(h.data.join("day/work-2026-11-16.json")).unwrap();
+    assert!(!record.contains("2000.25"), "{record}");
+}
+
 #[test]
 fn day_start_plain_runs_natively() {
     strict(NOW);

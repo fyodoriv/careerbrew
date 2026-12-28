@@ -237,6 +237,7 @@ day.watch native
 day.results native
 day.plan native
 day.next native
+day.budget native
 day.handoff native
 day.run native
 day.update native
