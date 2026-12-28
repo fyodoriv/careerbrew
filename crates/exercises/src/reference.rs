@@ -247,31 +247,51 @@ pub fn run_payload(payload: &Value) -> Value {
         let Some(time) = time else {
             return json!({"error": format!("{function} has no native scaling generator")});
         };
-        for n in sizes {
-            if reference.id == "climbing-stairs" && code == REFERENCE_CODE {
+        if reference.id == "climbing-stairs" && code == REFERENCE_CODE {
+            for n in sizes {
                 let steps = dynamic::climb_stairs((n as usize,)).steps;
                 scale.push(json!({"n": n, "steps": steps}));
-                continue;
             }
-            let mut runs: Vec<f64> = Vec::new();
-            let mut k = 1_usize;
-            while runs.len() < repeats.max(1) {
-                let ms = time(n, k);
-                runs.push(ms);
-                if k == 1 && max_batch > 1 && ms < 20.0 {
-                    k = max_batch.min((20.0 / ms.max(0.5)) as usize + 1);
-                    runs.clear();
+        } else {
+            // One run of each size per round, as the Python harness does.
+            let repeats = repeats.max(1);
+            let mut timed: Vec<(Vec<f64>, usize)> = vec![(Vec::new(), 1); sizes.len()];
+            while timed.iter().any(|(runs, _)| runs.len() < repeats) {
+                for (n, (runs, k)) in sizes.iter().zip(&mut timed) {
+                    if runs.len() >= repeats {
+                        continue;
+                    }
+                    let ms = time(*n, *k);
+                    join_free_memory();
+                    runs.push(ms);
+                    if *k == 1 && max_batch > 1 && ms < 20.0 {
+                        *k = max_batch.min((20.0 / ms.max(0.5)) as usize + 1);
+                        runs.clear();
+                    }
                 }
             }
-            let mut ordered = runs.clone();
-            ordered.sort_by(f64::total_cmp);
-            let mid = ordered.len() / 2;
-            let median = (ordered[(ordered.len() - 1) / 2] + ordered[mid]) / 2.0;
-            let runs: Vec<Value> = runs.into_iter().map(py::float_value).collect();
-            scale.push(json!({"n": n, "ms": py::float_value(median), "runs": runs}));
+            for (n, (runs, _)) in sizes.iter().zip(timed) {
+                let mut ordered = runs.clone();
+                ordered.sort_by(f64::total_cmp);
+                let mid = ordered.len() / 2;
+                let median = (ordered[(ordered.len() - 1) / 2] + ordered[mid]) / 2.0;
+                let runs: Vec<Value> = runs.into_iter().map(py::float_value).collect();
+                scale.push(json!({"n": n, "ms": py::float_value(median), "runs": runs}));
+            }
         }
     }
     json!({"results": results, "scale": scale})
+}
+
+/// Join the freed blocks, outside the timer. With the sizes in turns, a small
+/// input is built right after a large one is freed. glibc then gives it
+/// scattered blocks, and its walk is as slow as the large one (#431).
+fn join_free_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim takes no pointer and is safe to call at any time.
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 
 fn cpu_ms() -> f64 {
