@@ -390,6 +390,8 @@ fn a_stopped_sync_shows_the_reason_without_paths_or_rule_text() {
         "  ✗ https://user:SYNTH-SECRET@host.invalid/synth-single — locked 7777aaaa, now 8888bbbb",
         "  ✗ SYNTH private words — locked 9999aaaa, now aaaa9999",
         "  ✗ plugin synth-plugin — locked bbbb1111, now cccc2222",
+        "  ✗ https://host.invalid/synth-repo?next=/SYNTH-QUERY/two — locked dddd3333, now eeee4444",
+        "  ✗ https://host.invalid/synth-repo#/SYNTH-FRAGMENT/two — locked ffff5555, now aaaa6666",
     ]
     .join("\n");
     fs::write(home.base.join("said"), said).unwrap();
@@ -411,6 +413,8 @@ fn a_stopped_sync_shows_the_reason_without_paths_or_rule_text() {
         "✗ a source — locked 7777aaaa, now 8888bbbb",
         "✗ a source — locked 9999aaaa, now aaaa9999",
         "✗ plugin synth-plugin — locked bbbb1111, now cccc2222",
+        "✗ a source — locked dddd3333, now eeee4444",
+        "✗ a source — locked ffff5555, now aaaa6666",
         "Run `agentbrew sync --pull` to re-lock sources, or `agentbrew plugin update` / `plugin rollback` to re-pin a plugin.",
     ] {
         assert!(out.contains(shown), "{shown}: {out}{err}");
@@ -420,6 +424,8 @@ fn a_stopped_sync_shows_the_reason_without_paths_or_rule_text() {
         "SYNTH-OTHER",
         "SYNTH-TAIL",
         "SYNTH-SECRET",
+        "SYNTH-QUERY",
+        "SYNTH-FRAGMENT",
         "SYNTH private",
         "Private folder",
         "host.invalid",

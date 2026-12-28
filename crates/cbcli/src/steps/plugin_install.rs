@@ -1024,6 +1024,10 @@ fn source_name(source: &str) -> String {
                 .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
     };
     let unnamed = || "a source".to_owned();
+    // A query or a fragment can hold slashes, so no part of such a URL is shown.
+    if source.contains(['?', '#']) {
+        return unnamed();
+    }
     if source.contains("file:") || source.starts_with(['/', '~', '.']) {
         return "a local source".to_owned();
     }
