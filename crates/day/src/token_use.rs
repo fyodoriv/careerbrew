@@ -825,6 +825,27 @@ mod tests {
     }
 
     #[test]
+    fn a_cut_work_chat_cannot_supply_a_median() {
+        use std::io::Write;
+
+        let temp = home();
+        let path = temp
+            .path()
+            .join("claude")
+            .join(SECRET)
+            .join("main-chat.jsonl");
+        let mut chat = std::fs::OpenOptions::new()
+            .append(true)
+            .open(path)
+            .expect("a chat");
+        write!(chat, "{{\"type\":\"assistant\",\"message\":{{\"usage\":").expect("a cut usage row");
+        assert_eq!(
+            json_report(&report(&input(temp.path())), None)["median_new_tokens"],
+            Value::Null
+        );
+    }
+
+    #[test]
     fn no_chat_text_reaches_an_answer() {
         let temp = home();
         let got = report(&input(temp.path()));
