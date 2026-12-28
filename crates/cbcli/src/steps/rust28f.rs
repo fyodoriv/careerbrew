@@ -995,7 +995,14 @@ fn comparison_text(name: &str, data: &J) -> Option<String> {
 fn week_page(data: &J) -> Option<run_page::Run> {
     let value = |name: &str| at(data, &["values", name]);
     let shown = |name: &str| py_str(value(name)?);
-    let percent = |name: &str| Some(format!("{:.0}%", value(name)?.num() * 100.0));
+    let percent = |name: &str| {
+        if matches!(name, "drill-score" | "card-retention")
+            && matches!(at(data, &["comparisons", name, "samples"])?, J::Int(0))
+        {
+            return Some("no data yet".to_owned());
+        }
+        Some(format!("{:.0}%", value(name)?.num() * 100.0))
+    };
     let base = |name: &str| fmt_g(at(data, &["baseline", name])?.num());
     let change = |name: &str| match at(data, &["change_pct", name])? {
         J::Null => Some(None),

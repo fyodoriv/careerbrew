@@ -62,9 +62,9 @@ time when known. An older record can name the update's day or say the date
 is unavailable. The banner stays on this screen, outside the copied or sent
 update.
 
-On Today, the PM box keeps the space used by the refresh note when the saved day log is replaced. A first load without a saved answer needs no extra space.
+On Today, Active now and the PM box keep the space used by their refresh notes when the saved day log is replaced. A first load without a saved answer needs no extra space.
 
-The Goals date picker starts at today in the browser. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
+The Goals date picker starts at today in the browser for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
 
 ## Design
 

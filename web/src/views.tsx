@@ -571,7 +571,7 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
   if (hideEmpty && !q.error && !q.data?.projects?.length && !removed && !act.busy) return null; // also while loading: no skeleton that may vanish
   return (
     <Section title="Active now" block="active-now" action={<a className="small" href="#/actions/work.priority.set">Rank a project</a>}>
-      <State q={q} label="your ranked projects">
+      <State q={q} label="your ranked projects" reserveNote>
         {(d) => d.projects?.length ? (
           <ol className="rows active-now">
             {d.projects.map((p, i) => (

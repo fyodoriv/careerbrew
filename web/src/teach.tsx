@@ -447,6 +447,8 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
     growth.reload();
     setMsg("Saved. Today's schedule and the teacher now follow " + (r.upcoming ? `"${r.upcoming.title}"` : "your plan") + ".");
   };
+  const savedDate = editing !== null && editing >= 0 ? queue[editing]?.date : null;
+  const minDate = savedDate && g.date === savedDate ? undefined : localDate(new Date().toISOString());
   const submit = () => {
     const goal = { ...g, topics: topics.split(",").map((t) => t.trim()).filter(Boolean), date: g.date || null, company: g.company || null };
     void saveQueue(editing !== null && editing >= 0 ? queue.map((x, i) => (i === editing ? goal : x)) : [...queue, goal]);
@@ -475,7 +477,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
             <h3>{editing >= 0 ? "Edit goal" : "New goal"}</h3>
             <label className="field-block">What is it?<select aria-label="Goal kind" value={g.kind} onChange={(e) => setG({ ...g, kind: e.target.value })}>{data.kinds.map((k) => <option key={k} value={k}>{KIND_LABELS[k] ?? k}</option>)}</select></label>
             <label className="field-block">Title<input ref={titleInput} aria-label="Goal title" value={g.title} onChange={(e) => setG({ ...g, title: e.target.value })} placeholder="e.g. Onsite at Datadog" /></label>
-            <label className="field-block">Date<input aria-label="Goal date" type="date" min={localDate(new Date().toISOString())} value={g.date ?? ""} onChange={(e) => setG({ ...g, date: e.target.value })} /></label>
+            <label className="field-block">Date<input aria-label="Goal date" type="date" min={minDate} value={g.date ?? ""} onChange={(e) => setG({ ...g, date: e.target.value })} /></label>
             {g.kind === "interview" && <label className="field-block">Company<input aria-label="Company" value={g.company ?? ""} onChange={(e) => setG({ ...g, company: e.target.value })} /></label>}
             <label className="field-block">Topics (comma separated)<input aria-label="Topics" value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="e.g. graphs, system design" /></label>
             <label className="field-block">Minutes a day<input aria-label="Minutes a day" type="number" min={10} max={600} value={g.minutes_per_day ?? 90} onChange={(e) => setG({ ...g, minutes_per_day: Number(e.target.value) })} /></label>

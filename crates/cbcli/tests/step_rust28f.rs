@@ -72,7 +72,32 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
 }
 
 fn same(home: &Home, args: &[&str], label: &str) {
-    assert_same(home, args, true, label);
+    if args != ["jobs", "week"] {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = oracle::replay_case(home, args, label);
+    let mut got = observe(home, args, &Side::Native);
+    // #769: Only the missing practice values differ from the frozen Python page.
+    // Restore those words in memory to compare every other byte of both reports.
+    for line in &mut got.files {
+        let rel = line.split_once(' ').unwrap().0;
+        if rel.starts_with("out/reports/job-search-week-") || rel.starts_with("out/reports/latest.")
+        {
+            let page = std::fs::read_to_string(home.data.join(rel)).unwrap();
+            let original = page
+                .replace(
+                    "drill score no data yet (14 days)",
+                    "drill score 0% (14 days)",
+                )
+                .replace(
+                    "card retention no data yet (30 days)",
+                    "card retention 0% (30 days)",
+                );
+            *line = file_line(rel, portable(original, &home.aliases).as_bytes());
+        }
+    }
+    oracle::compare(&case, &got, true, label);
 }
 
 fn refused(home: &Home, args: &[&str], label: &str) {
@@ -479,8 +504,11 @@ fn check_practice_page(h: &Home, drill: &str, cards: &str) {
     let out = observe(h, &["jobs", "week"], &Side::Native);
     assert_eq!(out.code, Some(0));
     for ext in ["html", "json"] {
-        let page = std::fs::read_to_string(h.data.join(format!("out/reports/latest.{ext}"))).unwrap();
-        assert!(page.contains(&format!("Practice: drill score {drill} (14 days), card retention {cards} (30 days)")));
+        let page =
+            std::fs::read_to_string(h.data.join(format!("out/reports/latest.{ext}"))).unwrap();
+        assert!(page.contains(&format!(
+            "Practice: drill score {drill} (14 days), card retention {cards} (30 days)"
+        )));
     }
 }
 

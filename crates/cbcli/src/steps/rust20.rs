@@ -533,7 +533,10 @@ fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome
     files.decks_ok()?;
     files.public_ok(&public)?;
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
-    let Some(answer) = cards.get(id).and_then(answer_text) else {
+    let Some((card, answer)) = cards
+        .get(id)
+        .and_then(|card| Some((card, answer_text(card)?)))
+    else {
         return ok(
             say_text(
                 "No answer found. Run careerbrew cards next for a card ID.",
@@ -542,12 +545,31 @@ fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome
             1,
         );
     };
-    // Redact the whole answer before escaping newlines or quotes for JSON.
+    let explanation = match card.get("explanation").and_then(serde_json::Value::as_str) {
+        Some(text) if !text.trim().is_empty() => text.to_owned(),
+        _ => {
+            let found = careerbrew_tutor::public::explanation_for(
+                &files.root,
+                &public,
+                card["question"].as_str()?,
+            )
+            .ok()?;
+            careerbrew_tutor::text(found.as_ref().and_then(|row| row.get("explanation")))
+        }
+    };
+    // Redact before escaping newlines or quotes for JSON.
     let answer = careerbrew_policy::outputs::redact(&answer, terms);
+    let explanation = careerbrew_policy::outputs::redact(&explanation, terms);
     let text = if json {
-        serde_json::json!({"answer": answer}).to_string()
-    } else {
+        let mut row = serde_json::json!({"answer": answer});
+        if !explanation.is_empty() {
+            row["explanation"] = explanation.into();
+        }
+        row.to_string()
+    } else if explanation.is_empty() {
         answer
+    } else {
+        format!("{answer}\n{explanation}")
     };
     ok(format!("{text}\n"), 0)
 }

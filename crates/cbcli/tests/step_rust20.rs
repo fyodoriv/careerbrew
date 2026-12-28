@@ -56,7 +56,9 @@ fn reveal_one_card_after_recall() {
     assert!(revealed["answer"].as_str().unwrap().starts_with("Oldest"));
     assert!(revealed["explanation"].as_str().unwrap().contains("FIFO"));
     assert!(!json.stdout.contains("zebrafruit"));
-    assert!(run(&["cards", "next", "--help"]).stdout.contains("--answer ID"));
+    assert!(run(&["cards", "next", "--help"])
+        .stdout
+        .contains("--answer ID"));
     let answer = run(&["cards", "next", "--answer", "recall1"]);
     assert_eq!(answer.code, Some(0));
     assert!(answer.stdout.contains("Oldest") && !answer.stdout.contains("zebrafruit"));
