@@ -1,0 +1,1 @@
+crates/cbcli/tests/session_ask_complete.rs,keep-native,rust-00,Check a new session ask has context and a pick (#124)
