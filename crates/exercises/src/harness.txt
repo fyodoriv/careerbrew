@@ -102,6 +102,7 @@ if payload.get("scale"):
     repeats = payload["scale"].get("repeats", 1)
     sizes = payload["scale"]["sizes"]
     timed = [[[], 1] for _ in sizes]  # the runs and the batch size k of each input size
+    first = [[] for _ in sizes]  # the run dropped for a bigger batch: its row, when a later size raises before the next run
     error = None
     # One run of each size per round: a slow spell of the machine then reaches every size, not all runs of one size (#431, #3026).
     while error is None and any(len(runs) < repeats for runs, _ in timed):
@@ -119,11 +120,11 @@ if payload.get("scale"):
                 finally:
                     runs.append((time.process_time() - t0) * 1000 / k); gc.enable()
                 del args, batch  # Release the inputs before the next size is built.
-                if k == 1 and max_batch > 1 and runs[-1] < 20: timed[at][1] = min(max_batch, int(20 / max(runs[-1], 0.5)) + 1); runs.clear()
+                if k == 1 and max_batch > 1 and runs[-1] < 20: timed[at][1] = min(max_batch, int(20 / max(runs[-1], 0.5)) + 1); first[at] = runs[:]; runs.clear()
             except Exception as e:
                 error = (at, type(e).__name__); break
     for at, n in enumerate(sizes[:len(sizes) if error is None else error[0]]):
-        runs = timed[at][0]
+        runs = timed[at][0] or first[at]
         if runs:
             scale.append({"n": n, "ms": statistics.median(runs), "runs": runs})
     if error is not None:

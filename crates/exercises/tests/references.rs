@@ -531,7 +531,8 @@ fn growth_is_fitted_from_three_sizes_and_noise_stays_in_its_class() {
 }
 
 /// One exercise's decision on fixed timings: per size, the median and the lowest run.
-fn accepts(id: &str, sizes: Value, rows: [(f64, f64); 3]) -> bool {
+/// The lowest run is the one at place `at` of five.
+fn accepts(id: &str, at: usize, sizes: Value, rows: [(f64, f64); 3]) -> bool {
     let mut ex = exercise(id);
     ex["scale"]["sizes"] = sizes;
     let sizes = decide::scale_sizes(&[
@@ -542,8 +543,9 @@ fn accepts(id: &str, sizes: Value, rows: [(f64, f64); 3]) -> bool {
         .iter()
         .zip(rows)
         .map(|(n, (median, lowest))| {
-            serde_json::json!({"n": n, "ms": median,
-                "runs": [median, median, lowest, median, median]})
+            let mut runs = [median; 5];
+            runs[at] = lowest;
+            serde_json::json!({"n": n, "ms": median, "runs": runs})
         })
         .collect();
     decide::complexity(ex.get("scale"), &rows).unwrap()["ok"] == true
@@ -555,6 +557,7 @@ fn accepts(id: &str, sizes: Value, rows: [(f64, f64); 3]) -> bool {
 fn a_slow_small_size_does_not_hide_quadratic_growth() {
     assert!(!accepts(
         "last-stone-weight",
+        2,
         serde_json::json!([1000, 10000]),
         [(13.8, 5.0), (50.0, 50.0), (500.0, 500.0)],
     ));
@@ -566,6 +569,7 @@ fn a_slow_small_size_does_not_hide_quadratic_growth() {
 fn a_slow_large_size_does_not_reject_linear_growth() {
     assert!(accepts(
         "longest-consecutive-sequence",
+        4,
         serde_json::json!([2000, 200000]),
         [(1.0, 1.0), (10.0, 10.0), (3020.0, 100.0)],
     ));
@@ -606,6 +610,34 @@ fn the_practice_runner_times_the_sizes_in_turns() {
     assert!(rows
         .iter()
         .all(|row| row["runs"].as_array().unwrap().len() == 5));
+}
+
+/// The first run of a size is dropped when the batch grows. A later size that
+/// raises in the first round must not take the rows of the earlier sizes.
+#[test]
+fn a_raising_third_size_keeps_the_rows_of_the_earlier_sizes() {
+    let practice = runner::PythonPractice {
+        interpreter: common::interpreter(),
+    };
+    let mut ex = exercise("contains-duplicate");
+    ex["scale"] = serde_json::json!({
+        "expected": "O(n)",
+        "sizes": [10, 1000],
+        "generator": "def make(n):\n    if n == 1000:\n        raise ValueError\n    return [list(range(n))]\n",
+    });
+    let code = ex["solution"].as_str().unwrap().to_owned();
+    let out = practice.run(&ex, &code).unwrap();
+    let rows = out["scale"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert!(rows[..2]
+        .iter()
+        .all(|row| row["runs"].as_array().unwrap().len() == 1));
+    assert_eq!(rows[0]["n"], 10);
+    assert_eq!(rows[1]["n"], 100);
+    assert_eq!(
+        rows[2],
+        serde_json::json!({"n": 1000, "error": "ValueError"})
+    );
 }
 
 /// The naive answer scans the whole list for the two heaviest stones in every
