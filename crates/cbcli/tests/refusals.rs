@@ -659,7 +659,7 @@ fn no_top_level_command_starts_the_rehearsal_shim() {
 
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let data = root.join("data");
+    let data = careerbrew_vault::test_home::marked(root.join("data"));
     fs::create_dir_all(data.join("work")).unwrap();
     fs::write(data.join(".plaintext"), "").unwrap();
     fs::write(data.join("settings.yaml"), "timezone: UTC\n").unwrap();

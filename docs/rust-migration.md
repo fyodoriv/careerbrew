@@ -40,6 +40,8 @@ Learner-selected test runners and the pinned recording environment remain separa
 `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 The update replay compares the remaining checks in order. The launcher now exercises failures that used to stop at dependency sync.
 An incomplete legacy source tree no longer prevents a reload. The binary probe still rejects a broken replacement.
+Intentional difference from Python (#2767). A refused cycle still builds a due standup page without handing the turn to another program.
+The repair tests install synthetic terms at launcher time and check that diagnostics hide them before cutting the text.
 Configured day cycles run in the native watch loop. On reload the watcher checks the replacement binary with `__day-watch --probe` and ignores the old Python compile command. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
