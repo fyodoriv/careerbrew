@@ -224,6 +224,9 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
         .find(|path| path.is_file())
         .unwrap();
     std::os::unix::fs::symlink(real_git, root.join("path/git")).unwrap();
+    // The fixed clock works in a marked test home only (#1577). With no data
+    // folder named, the program takes `private` of its own checkout.
+    careerbrew_vault::test_home::marked(root.join("co/private"));
     // The build folder is inside this checkout: git must not find it.
     let ceiling = root.canonicalize().unwrap();
     let call = |args: &[&str]| {

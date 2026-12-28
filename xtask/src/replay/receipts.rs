@@ -23,7 +23,7 @@ fn receipt_content(name: &str, bytes: &[u8]) -> bool {
     };
     let text = |key: &str| fields.get(key).and_then(Value::as_str);
     fields.len() == 2
-        && text("saved").is_some_and(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
+        && text("saved").is_some_and(|at| careerbrew_vault::clock::aware_at(at).is_some())
         && text("target")
             .is_some_and(|target| name == format!("{}.json", &digest(target.as_bytes())[..24]))
 }
