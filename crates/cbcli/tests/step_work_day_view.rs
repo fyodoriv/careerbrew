@@ -147,7 +147,84 @@ fn an_interrupted_replacement_shows_the_current_question() {
         "2026-10-28".parse().unwrap(),
     )
     .unwrap();
+    assert_eq!(column(&saved(&home)["questions"], "text"), [ask]);
     assert_eq!(column(&view(&home, TEN)["needs_you"], "text"), [ask]);
+}
+
+#[test]
+fn clearing_the_ask_closes_it_at_the_row_commit() {
+    use careerbrew_workday::status;
+    let home = home();
+    block(&home, NINE, "Approve release?");
+    home.front(TEN);
+    status::update(
+        &home.data,
+        "/deploy",
+        &["/deploy".into()],
+        &status::Update {
+            status: Some("done".into()),
+            needs_you: Some(String::new()),
+            ..Default::default()
+        },
+        "2026-10-28".parse().unwrap(),
+    )
+    .unwrap();
+    let document = saved(&home);
+    assert!(!document["questions"][0]["closed"]
+        .as_str()
+        .unwrap()
+        .is_empty());
+    assert_eq!(view(&home, TEN)["needs_you"], json!([]));
+}
+
+#[test]
+fn reruns_keep_the_last_finished_result_until_the_next_finish() {
+    let home = home();
+    let update = |args: &[&str]| {
+        home.ok(
+            TEN,
+            &[&["day", "update", "/deploy", "--status"][..], args].concat(),
+        );
+    };
+    let history = || home.json(TEN, &["day", "history", "--days", "1", "--json"]);
+    home.ok(NINE, &["day", "update", "/deploy", "--status", "running"]);
+    update(&["done"]);
+    update(&["running"]);
+    assert_eq!(history()["days"][0]["done"], 1);
+    assert_eq!(history()["steps"][0]["seconds"], 3600);
+    update(&["failed", "--error-class", "tool"]);
+    update(&["waiting"]);
+    let report = history();
+    assert_eq!(report["days"][0]["failed"], 1);
+    assert_eq!(report["days"][0]["done"], 0);
+}
+
+#[test]
+fn slow_flags_and_history_use_the_same_committed_times() {
+    let home = home();
+    home.write(
+        "day/work-history.json",
+        r#"{"days":{
+        "2026-10-25":{"/deploy":{"status":"done","seconds":10}},
+        "2026-10-26":{"/deploy":{"status":"done","seconds":20}}
+    }}"#,
+    );
+    // The third day committed before the index write.
+    home.write(
+        "day/work-2026-10-27.json",
+        r#"{"rows":[{"step":"/deploy","status":"done","seconds":30}]}"#,
+    );
+    let history = home.json(TEN, &["day", "history", "--days", "4", "--json"]);
+    assert_eq!(history["steps"][0]["median"], 20);
+    home.front(TEN);
+    let flags = careerbrew_workexec::timing::flags(
+        &home.data,
+        &[json!({"step":"/deploy","status":"done","seconds":50})],
+        "2026-10-28".parse().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(flags["/deploy"]["median"], history["steps"][0]["median"]);
+    assert_eq!(flags["/deploy"]["slow"], true);
 }
 
 #[test]
