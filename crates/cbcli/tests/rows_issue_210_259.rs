@@ -149,9 +149,10 @@ fn tree(dir: &Path) -> Vec<String> {
     out
 }
 
-/// A link in the data folder stays with Python: the log checks refuse it.
+/// A link in the place of a day input stays with Python: the log checks
+/// refuse it. Any other link is ignored (#3071).
 fn link(temp: &tempfile::TempDir) {
-    let link = temp.path().join("data/unrelated");
+    let link = temp.path().join("data/tutor");
     std::os::unix::fs::symlink("/nonexistent-synthetic", link).unwrap();
 }
 

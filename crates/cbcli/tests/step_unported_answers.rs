@@ -105,7 +105,7 @@ fn session_writes_read_a_time_without_a_zone() {
 fn an_unknown_session_and_a_valid_one() {
     strict(NOW);
     homes(&[], SESSION, |home| {
-        served(home, &["work", "session", "pr-state", "nope", "ready"]);
+        unknown(home, &["work", "session", "pr-state", "nope", "ready"]);
         unknown(home, &["work", "session", "handoff", "nope", "Next."]);
         served(home, &["work", "session", "pr-state", "sess-1", "ready"]);
         served(

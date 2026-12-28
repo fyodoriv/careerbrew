@@ -3,6 +3,8 @@
 //! shows. All data is made up. No Python runs.
 
 mod port_home;
+#[path = "common/web_peer.rs"]
+mod web_peer;
 
 use careerbrew_live::notify;
 use careerbrew_web::http::Request;
@@ -383,15 +385,15 @@ fn a_popup_never_names_your_project_or_the_plugin() {
     );
 }
 
-/// Scripts for the web server and the browser opener, and a thread that
-/// answers the server's ping once the server script runs. The web folder.
+/// Scripts for the web server and the browser opener. The web folder.
 fn stand_in_web(desk: &Desk, port: u16) -> std::path::PathBuf {
     let base = &desk.home.base;
     let dist = base.join("dist");
     std::fs::create_dir_all(&dist).unwrap();
     std::fs::write(dist.join("index.html"), "").unwrap();
+    let server = web_peer::server_lines(base, port, 0);
     for (name, body) in [
-        ("server", "echo $$ > \"$HOME/pid\"\nexec /bin/sleep 40"),
+        ("server", server.as_str()),
         ("open", "echo \"$@\" >> \"$HOME/opened\""),
         ("xdg-open", "echo \"$@\" >> \"$HOME/opened\""),
     ] {
@@ -399,19 +401,6 @@ fn stand_in_web(desk: &Desk, port: u16) -> std::path::PathBuf {
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    let seen = base.join("pid");
-    std::thread::spawn(move || {
-        use std::io::{Read, Write};
-        while !seen.is_file() {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let held = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
-        for stream in held.incoming() {
-            let mut stream = stream.unwrap();
-            let _ = stream.read(&mut [0u8; 4096]);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
-        }
-    });
     dist
 }
 
