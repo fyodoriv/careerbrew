@@ -1534,7 +1534,7 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         (
             &steps[yaml],
             Some(
-                "inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')",
+                "inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.quick.outputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')",
             ),
             "scripts/yaml-oracle.sh replay",
         ),
@@ -1566,7 +1566,8 @@ fn only_a_native_cli_dispatch_can_be_short() {
     let suites = text(&ci["jobs"]["linux-rust"]["with"]["suites"]);
     for (part, named, expected) in [
         (Some("native-cli"), "parity cli", "parity cli"),
-        (Some("native-cli"), "", ""),
+        (Some("native-cli"), "", "quick"),
+        (Some("native-cli"), "quick", "quick"),
         (Some("native-cli"), "all", ""),
         (Some("all"), "parity", ""),
         (Some("xtask"), "parity", ""),
@@ -1672,14 +1673,13 @@ fn a_short_native_cli_run_starts_one_job() {
             .map(part_name)
             .collect()
     };
-    assert_eq!(started("parity cli"), ["native-cli-1"]);
-    for whole in ["", "all"] {
-        assert_eq!(
-            started(whole),
-            ["native-cli-replay", "native-cli-1", "native-cli-2"],
-            "{whole}"
-        );
+    for short in ["parity cli", "", "quick"] {
+        assert_eq!(started(short), ["native-cli-1"], "{short}");
     }
+    assert_eq!(
+        started("all"),
+        ["native-cli-replay", "native-cli-1", "native-cli-2"]
+    );
 }
 
 #[test]
@@ -2134,7 +2134,6 @@ fn a_gate_that_runs_a_cli_share_also_runs_the_replay_job() {
     for inputs in [
         json!({}),
         json!({"part": "all"}),
-        json!({"part": "native-cli", "suites": ""}),
         json!({"part": "native-cli", "suites": "all"}),
         json!({"part": "xtask"}),
     ] {
@@ -2152,7 +2151,7 @@ fn a_gate_that_runs_a_cli_share_also_runs_the_replay_job() {
     let manual = |part: &Value| {
         truthy(&expr(
             selected,
-            &json!({"inputs": {"part": "native-cli", "suites": ""}, "matrix": {"part": part}}),
+            &json!({"inputs": {"part": "native-cli", "suites": "all"}, "matrix": {"part": part}}),
         ))
     };
     let census = named("native-cli-census");
@@ -2896,4 +2895,114 @@ fn every_native_test_has_a_time_limit() {
         // A limit of 60 minutes or more is not a limit inside a 90-minute job.
         assert!((default + 1..60).contains(&longer), "{longer} minutes");
     }
+}
+
+/// Old: an empty `suites` input of part=native-cli meant every suite. Now it means `quick`.
+#[test]
+fn a_pull_request_a_push_the_nightly_run_and_part_all_are_never_quick() {
+    let ci = workflow(CI);
+    let job = &ci["jobs"]["linux-rust"];
+    // `pull_request`, `push` and `schedule` carry no inputs.
+    for inputs in [
+        json!({}),
+        json!({"part": "all", "suites": ""}),
+        json!({"part": "all", "suites": "quick"}),
+    ] {
+        let suites = expr(text(&job["with"]["suites"]), &json!({"inputs": inputs}));
+        assert_eq!(suites.as_str(), Some(""), "{inputs}");
+    }
+    // Every other job that calls gate-part.yml passes no suites at all, the draft job too.
+    for (name, other) in ci["jobs"].as_hash().unwrap() {
+        if text(name) != "linux-rust" {
+            assert!(other["with"]["suites"].is_badvalue(), "{name:?}");
+        }
+    }
+    let part = workflow("gate-part.yml");
+    let gate = named_step(
+        &part["jobs"]["part"],
+        "name",
+        "Gate part (scripts/check.sh)",
+    );
+    assert_eq!(
+        text(&gate["env"]["NATIVE_QUICK"]),
+        "${{ inputs.suites == 'quick' && '1' || '' }}"
+    );
+}
+
+#[test]
+fn a_quick_run_names_the_suites_it_skips_in_the_job_summary() {
+    let part = workflow("gate-part.yml");
+    let step = named_step(&part["jobs"]["part"], "name", "Suites of a quick run");
+    assert_eq!(text(&step["if"]), "inputs.suites == 'quick'");
+    assert_eq!(text(&step["id"]), "quick");
+    let (_temp, repo) = check_repo();
+    with_suites(&repo, &[("plain", ""), ("teach_flow", "")]);
+    write(
+        &repo.join("config/slow-suites.tsv"),
+        "teach_flow\t130\tcrates/teacher/*\n",
+    );
+    git(&repo, &["add", "."]);
+    git(
+        &repo,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@localhost",
+            "-c",
+            "commit.gpgSign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "commit",
+            "-qm",
+            "base",
+        ],
+    );
+    git(&repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let done = Command::new("bash")
+        .args(["-e", "-c", text(&step["run"])])
+        .current_dir(&repo)
+        .env("RUNNER_TEMP", &repo)
+        .env("GITHUB_STEP_SUMMARY", repo.join("summary"))
+        .env("GITHUB_OUTPUT", repo.join("output"))
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(
+        lines(&repo.join("summary")),
+        ["Skipped slow suites: teach_flow"]
+    );
+    assert_eq!(lines(&repo.join("output")), ["suites=plain"]);
+}
+
+#[test]
+fn a_quick_run_also_tests_the_library_and_the_programs() {
+    let (_temp, repo) = check_repo();
+    write(&repo.join("Cargo.toml"), "");
+    with_suites(&repo, &[("parity", ""), ("cli", "")]);
+    executable(
+        &repo.join("cargo"),
+        "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
+    );
+    let status = gate_command(&repo)
+        .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+        .env("CHECK_STEPS", "rust-test")
+        .env("CHECK_EVALS", "0")
+        .env("RUST_TEST_GROUP", "cli-nextest")
+        .env("NATIVE_SUITES", "parity cli")
+        .env("NATIVE_QUICK", "1")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(
+        lines(&repo.join("ran")),
+        [
+            "nextest run -p careerbrew-cli --no-fail-fast --test parity --test cli --lib --bins \
+             -E (binary(=parity) | binary(=cli) | kind(lib) | kind(bin)) \
+             and not (binary(=python_need) and test(=census_settings))"
+        ]
+    );
 }

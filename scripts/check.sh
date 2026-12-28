@@ -341,6 +341,11 @@ if [ -f Cargo.toml ]; then
               filter+="${filter:+ | }(binary(=$target) and test(/^$suite::/))"
             fi
           done
+          # A quick run also tests the library and the programs. The census has its own job.
+          if [ "${NATIVE_QUICK:-}" = 1 ]; then
+            tests+=(--lib --bins)
+            filter="($filter | kind(lib) | kind(bin)) and not (binary(=python_need) and test(=census_settings))"
+          fi
           [[ $filter != *'test('* ]] || tests+=(-E "$filter")
           cargo nextest run -p careerbrew-cli --no-fail-fast "${tests[@]}"
           return
