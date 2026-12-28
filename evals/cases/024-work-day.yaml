@@ -199,3 +199,12 @@ input: "/work (corporate machine; the source refresh and `careerbrew day run --j
 expect:
   - "Uses the plan it already has and does not run `careerbrew day run --json` or `careerbrew day start --update-only --json` a second time"
   - "Still shows the steps and runs `careerbrew day start` once before the first step"
+---
+id: work-day-signin-ask-names-an-open-tab
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "day start says a site needs sign-in"
+expect:
+  - "Opens the sign-in page as the active browser tab and checks that it shows sign-in before asking"
+  - "Names the window and tab in the ask; with no browser tool, gives the link and says no tab is open"
