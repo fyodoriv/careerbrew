@@ -85,6 +85,8 @@ Agent-provider gate: before you read work data with your own tools, follow rule 
 In the main session, read `waiting_drafts` from `careerbrew work session list --json` on each status pass.
 When present, end the update with one **Drafts waiting for you** list.
 Show the recipient, topic, age, link and check status once per target.
+If a row contains `warning`, show its recovery instructions once alongside the healthy drafts.
+Never delete a receipt on the owner's behalf.
 Use the thread link as the draft target when possible.
 With `operator_sends_drafts: true`, skip individual send prompts.
 Keep questions about content or replacing an existing draft. Never send from this list.

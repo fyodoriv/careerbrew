@@ -2340,6 +2340,10 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             } else {
                 stdout.push_str("Drafts waiting for you\n");
                 for row in drafts {
+                    if let Some(warning) = row["warning"].as_str() {
+                        stdout.push_str(&format!("- {warning}\n"));
+                        continue;
+                    }
                     let s = |key: &str| row[key].as_str().unwrap_or_default();
                     stdout.push_str(&format!(
                         "- {} · {} · {} · {}",

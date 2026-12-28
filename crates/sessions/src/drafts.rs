@@ -291,15 +291,26 @@ pub fn waiting(
         .map(careerbrew_setup::value::from_canon)
         .collect();
     let mut rows = Vec::new();
+    let mut unreadable = 0usize;
     for file in files.flatten() {
         let path = file.path();
-        if !file.file_type().is_ok_and(|kind| kind.is_file())
-            || path.extension().is_none_or(|ext| ext != "json")
-        {
+        if path.extension().is_none_or(|ext| ext != "json") {
             continue;
         }
-        // Preserve damaged receipts for repair without hiding healthy siblings.
+        match file.file_type() {
+            Ok(kind) if !kind.is_file() => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                unreadable += 1;
+                continue;
+            }
+            Ok(_) => {}
+        }
+        // A concurrent recheck may already have retired this receipt.
         let Some((target, saved, raw)) = receipt_at(store, &path) else {
+            if path.try_exists().unwrap_or(true) {
+                unreadable += 1;
+            }
             continue;
         };
         let lock = locked(&target, Duration::ZERO, backend.root());
@@ -308,8 +319,13 @@ pub fn waiting(
         let mut recipient = redact(&target);
         if lock.is_ok() {
             // A new save may have replaced this receipt before we got the lock.
-            if store.read_text(&path, None, false).ok().flatten().as_ref() != Some(&raw) {
-                continue;
+            match store.read_text(&path, None, false) {
+                Ok(Some(current)) if current == raw => {}
+                Ok(_) => continue,
+                Err(_) => {
+                    unreadable += 1;
+                    continue;
+                }
             }
             let draft = store.read_text(&backend.path(&target), None, false);
             let deleted = matches!(&draft,Ok(body) if normalize(body.as_deref()).is_empty());
@@ -380,7 +396,19 @@ pub fn waiting(
         a.0.cmp(&b.0)
             .then_with(|| a.1["target"].as_str().cmp(&b.1["target"].as_str()))
     });
-    Ok(rows.into_iter().map(|(_, row)| row).collect())
+    let mut waiting: Vec<_> = rows.into_iter().map(|(_, row)| row).collect();
+    if unreadable > 0 {
+        let noun = if unreadable == 1 {
+            "receipt"
+        } else {
+            "receipts"
+        };
+        waiting.push(json!({
+            "unreadable_receipts": unreadable,
+            "warning": format!("{unreadable} {noun} could not be read in drafts/waiting. Save each affected draft again with careerbrew draft replace, then delete only the damaged file if it still exists.")
+        }));
+    }
+    Ok(waiting)
 }
 
 pub fn replace(

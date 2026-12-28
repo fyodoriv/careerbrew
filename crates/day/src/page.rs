@@ -223,6 +223,10 @@ fn render(
     if !drafts.is_empty() {
         out.push_str("<section aria-labelledby=\"h-drafts\" style=\"overflow-wrap:anywhere\"><h2 id=\"h-drafts\">Drafts waiting for you</h2><ul class=\"items\">");
         for row in drafts {
+            if let Some(warning) = row["warning"].as_str() {
+                out.push_str(&format!("<li>{}</li>", esc(warning)));
+                continue;
+            }
             let show = |key: &str| esc(row[key].as_str().unwrap_or_default());
             let mut who = show("recipient");
             let url = show("url");

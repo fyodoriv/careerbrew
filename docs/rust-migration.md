@@ -4,7 +4,7 @@ Intentional difference from Python (#58). A verified local reply now has one enc
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
 Slack reply links can include the parent timestamp and channel. Rechecks use the feed thread key.
-Each damaged receipt is skipped independently. The report uses feed metadata and never previews the saved reply.
+One recovery row counts unreadable receipts alongside the healthy drafts. The report uses feed metadata and never previews the saved reply.
 The optional `operator_sends_drafts` setting refuses send-only questions. The recorded Python answers stay unchanged.
 `session_ask_complete` checks the new behavior separately from the old file snapshots.
 

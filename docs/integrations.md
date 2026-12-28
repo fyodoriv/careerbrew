@@ -14,6 +14,8 @@ Reply text stays out of the report. Slack links keep their original destination,
 The main session reads `careerbrew work session list --json` and shows one footer. The work-day page refreshes with `careerbrew day render`.
 The list never sends. A missing or cleared local draft, or a later message from you in the same target, removes its row.
 Without confirmation the row says “not checked”. A remote deletion that the local store cannot see stays unverified.
+If the list reports unreadable receipts in `drafts/waiting`, save each affected draft again with `careerbrew draft replace`.
+Delete only a file that is still damaged. A new save may have already replaced it.
 
 Configured review asks use the connector's host policy and bounded native reads. Agent output shows approval counts. An owner terminal can show the native review draft.
 
