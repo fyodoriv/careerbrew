@@ -125,14 +125,54 @@ fn findings(
     }
     let project = audit::project_table(tree);
     rows.extend([
-        ("S3", audit::identity::check(tree, &project, release)),
-        ("S7", audit::inventory(tree)),
-        ("S10", licences::check(tree)),
-        ("S11", audit::secrets(tree)),
-        ("S13", audit::links(tree, &project)?),
-        ("S17", first_run::check(tree, first)),
-        ("S21", audit::counted(dangling(tree)?.len())),
-        ("S22", identifiers::check(tree)),
+        ("S3", {
+            let start = std::time::Instant::now();
+            let result = audit::identity::check(tree, &project, release);
+            eprintln!("S3 ms={}", start.elapsed().as_millis());
+            result
+        }),
+        ("S7", {
+            let start = std::time::Instant::now();
+            let result = audit::inventory(tree);
+            eprintln!("S7 ms={}", start.elapsed().as_millis());
+            result
+        }),
+        ("S10", {
+            let start = std::time::Instant::now();
+            let result = licences::check(tree);
+            eprintln!("S10 ms={}", start.elapsed().as_millis());
+            result
+        }),
+        ("S11", {
+            let start = std::time::Instant::now();
+            let result = audit::secrets(tree);
+            eprintln!("S11 ms={}", start.elapsed().as_millis());
+            result
+        }),
+        ("S13", {
+            let start = std::time::Instant::now();
+            let result = audit::links(tree, &project)?;
+            eprintln!("S13 ms={}", start.elapsed().as_millis());
+            result
+        }),
+        ("S17", {
+            let start = std::time::Instant::now();
+            let result = first_run::check(tree, first);
+            eprintln!("S17 ms={}", start.elapsed().as_millis());
+            result
+        }),
+        ("S21", {
+            let start = std::time::Instant::now();
+            let result = audit::counted(dangling(tree)?.len());
+            eprintln!("S21 ms={}", start.elapsed().as_millis());
+            result
+        }),
+        ("S22", {
+            let start = std::time::Instant::now();
+            let result = identifiers::check(tree);
+            eprintln!("S22 ms={}", start.elapsed().as_millis());
+            result
+        }),
     ]);
     if release {
         let (status, count, note) = pattern::finding(tree, &pattern::read()?);
