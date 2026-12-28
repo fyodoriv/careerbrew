@@ -184,7 +184,8 @@ Judge it after 40 quick runs and 20 train gates (issue #3047).
 
 ### Run only some suites
 
-A manual `native-cli` run starts three jobs in parallel by default.
+A manual `native-cli` run with `suites=all` starts three jobs in parallel.
+An empty value is a quick run, which starts one job.
 They cover the replay without Python and two shares of the remaining tests.
 `suites` names file suites
 of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by

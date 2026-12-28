@@ -452,6 +452,10 @@ fn a_quick_run_adds_a_slow_suite_only_for_its_owner_files() {
             &["checkout_without_src", "ready_program"][..],
         ),
         ("scripts/checkup.sh".to_owned(), &["checkup_refresh"][..]),
+        (
+            "crates/cbcli/tests/common/oracle/cli_orders.json".to_owned(),
+            &["cli_orders"][..],
+        ),
         (format!("{steps}/watch_loop.rs"), &["broken_inputs"][..]),
         (
             "crates/cbcli/tests/teach_flow.rs".to_owned(),
