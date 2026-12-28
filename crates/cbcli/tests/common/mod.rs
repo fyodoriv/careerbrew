@@ -1356,3 +1356,16 @@ pub fn parser_output(
     }
     out
 }
+
+/// The draft's save time comes from the file clock, so no record holds it.
+#[allow(dead_code)]
+pub fn still(body: &str) -> String {
+    const KEY: &str = "\"updated_at\": \"";
+    let mut parts = body.split(KEY);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = part.find('"').map_or("", |at| &part[at..]);
+        out = format!("{out}{KEY}<saved>{rest}");
+    }
+    out
+}

@@ -7,7 +7,7 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
-use common::{base, repo, restore, Home, Setup, BIN};
+use common::{base, repo, restore, still, Home, Setup, BIN};
 use oracle::prepare_setup;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -146,18 +146,6 @@ fn events(home: &Home) -> Vec<Value> {
             row
         })
         .collect()
-}
-
-/// The draft's save time comes from the file clock, so no record holds it.
-fn still(body: &str) -> String {
-    const KEY: &str = "\"updated_at\": \"";
-    let mut parts = body.split(KEY);
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let rest = part.find('"').map_or("", |at| &part[at..]);
-        out = format!("{out}{KEY}<saved>{rest}");
-    }
-    out
 }
 
 /// What a finished run answered, saved and logged.

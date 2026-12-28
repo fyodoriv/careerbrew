@@ -10,8 +10,8 @@ use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use common::{
-    base, keep, mark_test_owner, native_checkout, normalize, observe, repo, restore, strict, walk,
-    with_env, Home, Setup, Side, BIN,
+    base, keep, mark_test_owner, native_checkout, normalize, observe, repo, restore, still, strict,
+    walk, with_env, Home, Setup, Side, BIN,
 };
 use oracle::{assert_same, prepare_setup};
 use serde_json::{json, Value};
@@ -372,7 +372,7 @@ fn accepted(home: &Home, status: u16, answer: String) -> Value {
         .into_iter()
         .filter(|row| !row.contains("web.act"))
         .collect();
-    json!([status, answer, goals, rows])
+    json!([status, still(&answer), goals, rows])
 }
 
 #[test]
@@ -386,7 +386,8 @@ fn an_inbox_goal_keeps_a_yaml_date() {
     });
     let target = "/api/inbox/goal-1/accept";
     restore(&home);
-    let want = oracle::answer(&oracle::next_case(), json!([target]), || {
+    let inputs = json!([target, PLAIN.1, PERSONAL.1, DATED.1, INBOX]);
+    let want = oracle::answer(&oracle::next_case(), inputs, || {
         let (status, answer) = python_request(&home, "POST", target, "{}");
         accepted(&home, status, answer)
     });
