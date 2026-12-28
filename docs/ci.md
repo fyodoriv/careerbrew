@@ -1030,6 +1030,10 @@ A failed build leaves a release without files; installs then take the newest of 
 The workflow runs only when it is dispatched, so no pull request job uses macOS.
 A newer release cancels an unfinished older build (macOS slot rule); start it again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
 
+### Move the version by hand
+
+Run `scripts/release.sh <x.y.z>` on a branch and merge it when the `crates/vault/Cargo.toml` version (and the version tiles in [`telemetry-tiles.md`](telemetry-tiles.md)) should move.
+
 ## Record step answers on Linux
 
 Push the test changes to a branch. Keep the pull request in draft.
