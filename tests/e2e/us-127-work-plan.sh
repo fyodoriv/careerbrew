@@ -33,7 +33,7 @@ expect "$skill" "the worker merges its own PR" "a careerbrew worker merges its o
 expect "$skill" "only the coordinator merges" "workers never merge in another repo"
 expect "$skill" "Author session:" "the change names its author, so the gate can refuse a review of your own work"
 expect "$skill" "prints no id" "a worker with no session id leaves the merge to the coordinator"
-expect "$skill" "Use this only in \`fyodoriv/careerbrew\`" "the merge steps stop in another repo"
+expect "$skill" "Use this only in the careerbrew repository" "the merge steps stop in another repo"
 expect "$skill" "The owner can set it while you work" "a running worker reads the setting again before it merges"
 expect "$skill" "a new chat must start on the new version" "a merge is proved by a new chat"
 expect "$skill" "When you cannot leave the sandbox" "a sandbox error never reverts a good merge"
@@ -42,10 +42,10 @@ expect "$skill" "is a quick run and does not count" "only a full gate on the exa
 
 # The merge line itself, run with stand-ins for the gate and for gh: it merges only a change
 # whose body names the chat that merges it. `ready` cannot see a missing line.
-merge_line="$(grep -oE '`me=.*"\$sha"`' <<<"$skill" | tr -d '`')"
+merge_line="$(grep -oE '`\[ .*me=.*"\$sha"`' <<<"$skill" | tr -d '`')"
 expect "$merge_line" "gh pr merge" "the skill holds one merge line"
-try_merge() { # <PR body>; prints "merged" when the line gets as far as the merge
-  body="$1" line="${merge_line//<PR>/1}" bash -c '
+try_merge() { # <PR body> [repository]; prints "merged" when the line gets as far as the merge
+  body="$1" R="${2-owner/careerbrew}" line="${merge_line//<PR>/1}" bash -c '
     node() { case "$2" in session) echo aaaaaaaaaaaa ;; ready) echo 1234567 ;; esac; }
     gh() { case "$2" in view) printf "%s\n" "$body" ;; merge) echo merged ;; esac; }
     G=gate; eval "$line"' || true
@@ -53,6 +53,8 @@ try_merge() { # <PR body>; prints "merged" when the line gets as far as the merg
 expect "$(try_merge $'Text\nAuthor session: aaaaaaaaaaaa')" "merged" "a change that names its author's chat can merge"
 refute "$(try_merge 'Text')" "merged" "a change with no author line never merges"
 refute "$(try_merge 'Author session: bbbbbbbbbbbb')" "merged" "a change that names another chat never merges"
+refute "$(try_merge 'Author session: aaaaaaaaaaaa' owner/agentbrew)" "merged" "a worker never merges in another repository"
+refute "$(try_merge 'Author session: aaaaaaaaaaaa' '')" "merged" "a worker never merges when the repository is unknown"
 
 # 5. One setting gives merging back to the coordinator, and the day still opens with it.
 refute "$(cb config show --json)" "work_plan_merge" "without the setting the worker merges"
