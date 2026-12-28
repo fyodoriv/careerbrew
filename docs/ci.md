@@ -846,6 +846,23 @@ The pivot of issue 1166 says to split the widest crates first when one or two cr
 On 2026-12-28, 18 of the last 20 merged pull requests reached `careerbrew-cli`.
 All 20 also changed a file that no crate owns, so selection would have skipped nothing.
 
+## Main push to result
+
+Measured on 2026-12-28 over the last 10 `main` runs that ran the gate ([issue 331](https://github.com/fyodoriv/careerbrew/issues/331)):
+
+| Fact | Value |
+|---|---|
+| Push to result, minutes | 26, 42, 23, 42, 26, 24, 77, 28, 75, 127 |
+| Runs that overlapped another `main` gate run | 0 of 10 |
+| Longest part of one run, minutes | 21 to 41 |
+| Longest wait for a runner, minutes | 0 to 65 |
+| macOS jobs | 0 |
+
+- The macOS limit that the issue names no longer applies: a push runs no macOS job ([runner allocation](#runner-allocation-linux-only-issue-880-2026-12-15)).
+- No run missed 20 minutes because of a second `main` run, so cancelling older `main` runs would save nothing here.
+- The longest part alone is above 20 minutes. Waits come from the account limit of 20 jobs that all repositories share.
+- Keep the rule: merge one pull request at a time into `main`. The workflow stays as it is.
+
 ## Work with the hosted checks
 
 1. While you work, format the files you changed. Lint and tests run on
