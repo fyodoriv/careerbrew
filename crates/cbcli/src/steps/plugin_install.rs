@@ -31,6 +31,8 @@ use std::path::{Path, PathBuf};
 
 const INSTALL_FAILED: &str =
     "could not finish installing the plugin; check the installed copy and settings before retrying";
+const READINESS_FAILED: &str =
+    "could not verify command readiness after sync; check agentbrew status, then run careerbrew plugin refresh";
 
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
@@ -855,7 +857,7 @@ impl Deployment {
             &["sync", "--only", "commands"],
             std::process::Stdio::null(),
         )?;
-        self.check_clients(folder).ok_or(INSTALL_FAILED)
+        self.check_clients(folder).ok_or(READINESS_FAILED)
     }
 
     fn check_clients(&self, folder: &Path) -> Option<()> {
@@ -1170,7 +1172,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
     if let Err(message) = prepared.apply_checked(ctx) {
-        if message == INSTALL_FAILED {
+        if matches!(message, INSTALL_FAILED | READINESS_FAILED) {
             return Some(super::recovery(message));
         }
         // Sync already ran. Use the prepared terms without reopening the plugin.
