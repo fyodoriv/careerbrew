@@ -30,7 +30,7 @@ pub(super) fn stale(root: &Path) -> Option<String> {
     let Some(action) = changed(&path_of(root, source)) else {
         return Some("the file in coach_source_file cannot be read".into());
     };
-    let Ok(published) = chrono::DateTime::parse_from_rfc3339(value("coach_published_at")) else {
+    let Some(published) = careerbrew_vault::clock::aware_at(value("coach_published_at")) else {
         return Some(format!("the page has no publish time: {FIX}"));
     };
     let published = published.timestamp();
