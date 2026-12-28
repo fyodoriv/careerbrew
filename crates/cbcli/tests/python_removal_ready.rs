@@ -90,10 +90,11 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
             "Then run:\n\npython3 -m careerbrew.work.drafts save\n",
         ),
         ("commands/watch.py", "import careerbrew.day.watch\n"),
+        ("commands/list.py", "import os, careerbrew\n"),
         // The command itself, and another package, are not the Python form.
         (
             "commands/fine.md",
-            "careerbrew plugin list\nimport careerbrewing\npython3 -m careerbrewing\n",
+            "careerbrew plugin list\nimport careerbrewing\npython3 -m careerbrewing\npython -c \"import careerbrewing\"\n",
         ),
     ] {
         std::fs::write(plugin.join(name), text).unwrap();
@@ -109,7 +110,8 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
         found,
         [
             "python form: demo/commands/draft.md -> use `careerbrew draft`",
-            "python form: demo/commands/watch.py -> use `careerbrew day watch run`",
+            "python form: demo/commands/list.py -> use `the careerbrew command (docs/plugins.md)`",
+            "python form: demo/commands/watch.py -> use `careerbrew day watch on`",
         ],
         "{listed}"
     );
@@ -118,7 +120,7 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
     let report = home.read("out/reports/latest.json");
     assert!(
-        report.contains("2 plugin file(s) use the Python form"),
+        report.contains("3 plugin file(s) use the Python form"),
         "{report}"
     );
     assert!(report.contains("demo/commands/draft.md"), "{report}");
@@ -132,6 +134,11 @@ impl Watcher {
     /// `name` is its first command word: only a Python one is replaced. The
     /// shell never starts a file with that name.
     fn start(home: &Home, name: &str) -> Self {
+        Self::start_with(home, name, "trap 'exit 0' TERM")
+    }
+
+    /// `on_term` is what it does when asked to stop.
+    fn start_with(home: &Home, name: &str, on_term: &str) -> Self {
         let day = home.data.join("day");
         std::fs::create_dir_all(&day).unwrap();
         let held = |file: &str| {
@@ -145,7 +152,9 @@ impl Watcher {
             .arg0(name)
             .args([
                 "-c",
-                "trap 'exit 0' TERM; trap '' USR1; while :; do sleep 1 </dev/null >/dev/null 2>&1; done",
+                &format!(
+                    "{on_term}; trap '' USR1; while :; do sleep 1 </dev/null >/dev/null 2>&1; done"
+                ),
                 "-m",
                 "careerbrew.day.watch",
             ])
@@ -189,5 +198,30 @@ fn watch_on_replaces_a_python_watcher_and_keeps_any_other() {
             "{name}: {said}"
         );
         assert_eq!(watcher.0.try_wait().unwrap().is_some(), replaced, "{name}");
+        // A replacement is a new process that holds the loop lock.
+        let mut holder = None;
+        careerbrew_workexec::watch::signal_loop(&home.data, |pid| holder = Some(i64::from(pid)));
+        let holder = holder.expect("no process holds the loop lock");
+        assert_eq!(holder != i64::from(watcher.0.id()), replaced, "{name}");
     }
+}
+
+#[test]
+fn start_does_not_call_the_watcher_on_while_a_python_one_still_runs() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    // This one ignores the request to stop.
+    let _watcher = Watcher::start_with(&home, "stand-in-python", "trap '' TERM");
+    let (_, out, err) = home.run(NOW, &["start", "--no-web", "--no-refresh"]);
+    let report = home.read("out/reports/latest.json");
+    let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+    let has = |list: &str| {
+        report[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == "watch")
+    };
+    assert!(has("blockers"), "{out}{err}{report}");
+    assert!(!has("done"), "{report}");
+    assert!(out.contains("1 blocker(s)"), "{out}{err}");
 }

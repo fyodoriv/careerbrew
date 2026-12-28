@@ -1797,28 +1797,34 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     Ok(out)
 }
 
+/// Whether one Python statement imports the package or a module in it.
+fn imports_careerbrew(statement: &str) -> bool {
+    let ours = |module: &str| module == "careerbrew" || module.starts_with("careerbrew.");
+    let statement = statement.trim_start();
+    if let Some(names) = statement.strip_prefix("import ") {
+        return names
+            .split(',')
+            .any(|name| name.split_whitespace().next().is_some_and(ours));
+    }
+    statement
+        .strip_prefix("from ")
+        .and_then(|rest| rest.split_once(" import "))
+        .is_some_and(|(module, _)| ours(module.trim()))
+}
+
 /// What replaces the Python form on one line, or None when it has none (#3062).
 fn python_form_line(line: &str) -> Option<&'static str> {
     let line = line.trim_start();
-    let ends = |rest: &str, more: &str| {
-        rest.chars()
-            .next()
-            .is_none_or(|next| next.is_whitespace() || more.contains(next))
-    };
-    let import = line
-        .strip_prefix("import careerbrew")
-        .is_some_and(|rest| ends(rest, ".,;"));
-    let from = line
-        .strip_prefix("from careerbrew")
-        .is_some_and(|rest| rest.starts_with(['.', ' ']) && rest.contains(" import "));
+    let statements = line.split(';').any(imports_careerbrew);
+    // An inline command: the code sits between quotes.
     let inline = line.contains("python")
-        && (line.contains("import careerbrew")
-            || line.contains("from careerbrew.")
-            || line
-                .split("-m careerbrew")
-                .skip(1)
-                .any(|rest| ends(rest, ".\"'`),;")));
-    if !(import || from || inline) {
+        && (line.split(['"', '\'', '`', ';']).any(imports_careerbrew)
+            || line.split("-m careerbrew").skip(1).any(|rest| {
+                rest.chars()
+                    .next()
+                    .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
+            }));
+    if !(statements || inline) {
         return None;
     }
     Some(if line.contains("careerbrew.work.drafts") {
@@ -1826,7 +1832,7 @@ fn python_form_line(line: &str) -> Option<&'static str> {
     } else if line.contains("careerbrew.checkup_runs") {
         "careerbrew checkup-runs"
     } else if line.contains("careerbrew.day.watch") {
-        "careerbrew day watch run"
+        "careerbrew day watch on"
     } else if line.contains("-m careerbrew ") {
         "careerbrew"
     } else {

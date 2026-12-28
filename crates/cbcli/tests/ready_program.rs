@@ -914,9 +914,21 @@ fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
     if triple().is_none() {
         return;
     }
-    let machine = machine();
+    for python_package in [true, false] {
+        the_doctor_judges_a_wrong_cpu_venv(python_package);
+    }
+}
+
+fn the_doctor_judges_a_wrong_cpu_venv(python_package: bool) {
+    let machine = checkout_machine(python_package);
     script(&machine.fake.join("uv"), "exit 0");
     machine.install();
+    let module = machine.checkout.join("src/careerbrew/__init__.py");
+    if python_package {
+        std::fs::create_dir_all(module.parent().unwrap()).unwrap();
+        std::fs::write(&module, "").unwrap();
+    }
+    assert_eq!(module.exists(), python_package);
     let bin = machine.checkout.join(".venv/bin");
     std::fs::create_dir_all(&bin).unwrap();
     script(
@@ -940,7 +952,17 @@ fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
     assert!(!machine.home.join("interpreter-ran").exists());
     assert!(said.contains("venv is synthetic-cpu on "), "{said}");
     // The program answers, so the old environment blocks nothing (#3062).
-    assert!(said.contains("the .venv folder can go"), "{said}");
+    // It can go only when no Python package is left for the day watcher.
+    assert_eq!(
+        said.contains("the .venv folder can go"),
+        !python_package,
+        "{said}"
+    );
+    assert_eq!(
+        said.contains("the day watcher can still need it -> fix: use scripts/native-program.sh"),
+        python_package,
+        "{said}"
+    );
     assert!(!said.contains("FAIL  venv"), "{said}");
     std::fs::remove_file(machine.checkout.join("target/release/careerbrew-native")).unwrap();
     let missing = machine

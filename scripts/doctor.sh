@@ -16,10 +16,13 @@ if [ -x "$native" ] && [ -f "$native.release" ]; then downloaded=1; fi
 
 # An old Python environment blocks nothing once the program answers, unless Python mode was chosen (#3062).
 old_env() { # <what> <fix>
-  if [ -x "$native" ] && ! grep -qsx 'mode=python' "$(command -v careerbrew 2>/dev/null)"; then
-    echo "note  $1: the program does not use it, so the .venv folder can go"
-  else
+  if [ ! -x "$native" ] || grep -qsx 'mode=python' "$(command -v careerbrew 2>/dev/null)"; then
     fail "$1" "$2"
+  elif [ -n "$(find src/careerbrew -name '*.py' 2>/dev/null)" ]; then
+    # The day watcher still runs its turns with .venv/bin/python in such a checkout.
+    echo "note  $1: the program answers without it, but the day watcher can still need it -> fix: $2"
+  else
+    echo "note  $1: the program does not use it, so the .venv folder can go"
   fi
 }
 

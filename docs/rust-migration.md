@@ -1265,6 +1265,8 @@ These are intentional differences from Python:
 - `day watch on` and `start` stop a Python watcher and start the native one, where Python answered `already running`.
 - `plugin list` and `checkup` name plugin files that use the Python form; with none the output is unchanged.
 - The doctor reports an old `.venv` as a note when the program answers and Python mode was not chosen.
+  It says the folder can go only when `src/careerbrew` has no `.py` file; until then the day watcher can still need it.
+- A `start` whose old watcher did not stop lists the watcher as a blocker, not as done.
 
 A machine that skips this release keeps the old launcher and the old daily update, which stops at `uv sync` before it installs a new launcher.
 So the removal waits until every known machine has taken this release.

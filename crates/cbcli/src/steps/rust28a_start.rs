@@ -759,6 +759,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(link) => link,
         Err(ended) => return ended,
     };
+    // The line counts the steps and blockers, which the watcher can move.
+    if run.blockers.iter().any(|item| item.id == "watch") {
+        let Some(line) = stdout_line(&run, &stamp.page_path) else {
+            return crash(ctx, "report");
+        };
+        stdout = line;
+    }
     if let Some(plan) = &cycle {
         let stats = match plan.run(ctx, &store, &extra) {
             Ok(stats) => stats,
@@ -976,15 +983,23 @@ fn begin(
     let _ = std::fs::create_dir_all(root);
     let _ = std::fs::set_permissions(root, std::os::unix::fs::PermissionsExt::from_mode(0o700));
     if let Some(running) = ready.watch_plan {
-        run.done[watch_at].evidence = match retire_python_watcher(store, root, running) {
+        match retire_python_watcher(store, root, running) {
             Ok(running) => {
                 let Some(state) = watch_start(store, root, running) else {
                     return Err(crash(ctx, "watch"));
                 };
-                format!("state {state}")
+                run.done[watch_at].evidence = format!("state {state}");
             }
-            Err(pid) => stuck_watcher(pid),
-        };
+            // The watcher is not on: the step is a blocker, not a done step.
+            Err(pid) => {
+                let mut item = run.done.remove(watch_at);
+                item.label = "Day watcher not on yet".into();
+                item.evidence.clear();
+                item.why = stuck_watcher(pid);
+                item.command = "careerbrew day watch on".into();
+                run.blockers.push(item);
+            }
+        }
     }
     let mut link = String::new();
     if ready.no_web_pages {
