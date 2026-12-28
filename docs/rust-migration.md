@@ -16798,3 +16798,14 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 - **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
 - **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+**The draft judge verdict (issue #223).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `draft judge` takes `--scores` and `--rewrite`, and saves a PASS record named
+  by the hash of the normalized text under `drafts/pass/`.
+- In an agent host, `draft replace` and `draft check` refuse a text with no PASS
+  record; `--yes` passes only with a terminal on stdin and stdout.
+- In an agent host, an unscored `draft judge` pass adds one line that says no
+  record was saved.
+- With `--scores`, a channel that lists no `owns` words has no topic check.

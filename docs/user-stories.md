@@ -1948,6 +1948,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given two steps that write one target, when they save at once, then one waits and a second writer is refused after the wait with the `uses: slack-draft:<target>` fix; the work-day runner keeps such steps in different stages (issue #258) (tests: `test_a_second_writer_of_one_target_waits_then_is_refused_with_the_uses_fix`, `test_parallel_replaces_of_one_target_never_interleave`).
   - Given thread and draft text, when any draft command runs, then neither reaches stdout or the event log, and the saved draft is encrypted at rest (test: `test_cli_fit_and_replace_print_no_thread_or_draft_text`).
   - Given an access ask (a missing permission, policy, role, or group) whose topic an open thread in the owning channel already asks, when `careerbrew draft route --ask <file> --directory <file>` runs, then it links that thread instead of opening a new one; and when `careerbrew draft judge` checks a draft that mentions a non-member, sits in a channel that does not own the topic, or opens a duplicate thread, then it exits 1 with each reason (issue #314) (tests: `test_an_access_ask_with_an_existing_thread_links_it_instead_of_opening_a_new_one`, `test_a_draft_that_mentions_a_non_member_fails_the_judge_step`).
+  - Given a fresh judge's seven scores (`tag`, `ask`, `facts`, `voice`, `links`, `value`, `duplicate`), when `careerbrew draft judge ... --scores` runs, then a score under 4 fails and needs `--rewrite <file>`, and a PASS is saved for that exact text; in an agent host, `draft replace` and `draft check` refuse any other text in one line; a person's hand edit is never stopped, and `--yes` passes for a person at a terminal (issue #223) (test: `crates/cbcli/tests/draft_judge_gate.rs`).
 - **Metric**: drafts that ask for changes after a release started, or that fail a read-back and still get sent. **Target**: 0.
 - **Skill**: `skills/careerbrew-work-day`
 - **Web views**: none (Actions lists `draft fit`, `draft replace`, `draft check`, `draft route`, and `draft judge` as terminal-only: they read files on your machine)
@@ -1955,6 +1956,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | happy and error | `tests/e2e/us-98-reply-drafts.sh` | `draft.replace` |
+| judged save | `crates/cbcli/tests/draft_judge_gate.rs` | `draft.judge` |
 
 ## US-99: Promises I make in my messages are tracked until I keep them
 

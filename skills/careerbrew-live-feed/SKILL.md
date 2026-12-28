@@ -56,11 +56,13 @@ a successful pull. Never make it optional to hide the gap.
 
 Listen from the start of the work day until wrap-up. Keep running cycles until the user wraps up, then stop (below). Each cycle already does the follow-up work for every new event and prints one `event N` line per event: its class (`needs you`, `worth knowing`, `noise`, `personal`), its verdict, and the actions taken.
 
-1. **Reply drafts**: every open ask gets a draft at its target (`reply draft saved: <target>`), a holding reply or careerbrew's ack. Rewrite each one into a real reply: read the thread with your own tool, write the reply to a scratch file, then `careerbrew draft replace <target> --file <file>`. A `react :<emoji>:` line means an emoji fits, not a text. `draft kept` means the user already wrote one: leave it alone.
+1. **Reply drafts**: every open ask gets a draft at its target (`reply draft saved: <target>`), a holding reply or careerbrew's ack. Rewrite each one into a real reply: read the thread with your own tool, write the reply to a scratch file, have it judged (below), then `careerbrew draft replace <target> --file <file>`. A `react :<emoji>:` line means an emoji fits, not a text. `draft kept` means the user already wrote one: leave it alone.
 2. **Links**: the cycle opens links only when the user set `live_open_links` on; never turn it on yourself. A link with a summary is done. A link with a reason (`by: cycle`) stays in `careerbrew work feed links --pending`: open it with your own tools only when the gate for work data above allows it, and store what it says with `work feed research` (one entry for every link of the event).
-3. **Reviews**: `review notes drafted: review:<digest>` holds a checklist and the link research. Do the review with your own tools and save your notes over it with `draft replace review:<digest> --file <file>`.
+3. **Reviews**: `review notes drafted: review:<digest>` holds a checklist and the link research. Do the review with your own tools and have them judged (below), then save your notes over it with `draft replace review:<digest> --file <file>`.
 4. **Projects**: `project <name> updated` means the event was attached and the change recorded. Nothing more to do.
 5. **Goals**: one `goal <id>:` line per goal for today. Tell the user what moved and what waits on them; names show only in their terminal.
+
+**Judge before save** (issue #223). Use the draft judge in the `careerbrew-work-day` skill ("Draft judge"): a fresh-context judge gives seven scores with `careerbrew draft judge ... --scores`. After a fail, revise and use a fresh judge. `draft replace` refuses a text with no PASS.
 
 **Draft only.** Never send, post, react, or approve anything yourself. Tell the user how many drafts wait and that they read each with `careerbrew draft show <target>` in their terminal, then send it themselves.
 
@@ -70,7 +72,7 @@ When a cycle prints `N new review session(s)`, start one fresh-context reviewer 
 
 1. Review the PR with the review skill, and check each earlier review comment against the current diff.
 2. Write the review to a local file. Never post it, never approve, never request changes.
-3. Save a reply draft for the request's thread with `careerbrew draft replace <target> --file <file>`. Never send it.
+3. Have a fresh judge pass the reply ("Judge before save"). Save it for the request's thread with `careerbrew draft replace <target> --file <file>`. Never send it.
 
 A `review session kept` line means one is already open for that request: start nothing. The owner reads and sends.
 
