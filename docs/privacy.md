@@ -487,4 +487,6 @@ recognize retries to close that gap. The receipt holds no event bodies or tokens
 
 `work measure` shows counts and fixed labels. It reuses the work chat reader for initial context, the tooling S29 merge and token reports, and the S21 owner-time report. A missing or cut chat gives `no data`. The report does not print chat text or paths.
 
+Set `CAREERBREW_AGENTBREW_CHECKOUT` to the absolute path of the tooling checkout to read S29 and S21. The report reads the latest complete results those commands return. S29 can query public GitHub and update its merge-count cache. For runner minutes, the report reads the existing local tooling receipt and ignores readings older than seven days. It does not start the full metrics run or take an owner-time snapshot.
+
 The encrypted data folder keeps `work/measure/baseline.json` for the frozen start values, `starts.jsonl` for numeric start receipts, `daily.json` for one numeric row per local day, and `merges.json` for the deployed step, commit and timestamp. `--save-baseline <private-source-folder>` reads the plan export once and verifies the saved copy. `--record-merge N` records the deployed checkout after a plan step merges. Keep these records in the private data folder.

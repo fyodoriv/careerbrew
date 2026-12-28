@@ -2,7 +2,7 @@
 use super::{rust31, unowned, work_measure_surface, Ctx};
 use crate::{args::Parsed, Outcome};
 use careerbrew_tutor as data;
-use chrono::{Days, NaiveDate};
+use chrono::{DateTime, Days, FixedOffset, NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -41,6 +41,8 @@ const FIELDS: &[&str] = &[
     "tokens_per_merge",
     "board_text_percent",
     "runner_minutes_per_merge",
+    "runner_minutes_over_start_percent",
+    "lines_per_merge",
     "inside_percent",
     "waiting_changes",
     "days",
@@ -103,8 +105,11 @@ fn outcome(message: String, code: i32) -> Outcome {
 }
 
 fn tooling() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    let path = PathBuf::from(home).join("apps/tooling/agentbrew/revamp");
+    let checkout = PathBuf::from(std::env::var_os("CAREERBREW_AGENTBREW_CHECKOUT")?);
+    if !checkout.is_absolute() {
+        return None;
+    }
+    let path = checkout.join("revamp");
     path.is_dir().then_some(path)
 }
 
@@ -137,49 +142,100 @@ fn owner_average(weeks: &Value, first: NaiveDate, end: NaiveDate) -> Option<f64>
     (count > 0 && start.pred_opt()? == end).then(|| total / f64::from(count))
 }
 
-fn tooling_numbers(report: &mut Value, since: NaiveDate, today: NaiveDate) {
+fn latest_tokens(weeks: &Value, since: Option<NaiveDate>, today: NaiveDate) -> Option<f64> {
+    let latest = weeks.as_array()?.first()?;
+    let from = day(&latest["from"])?;
+    let through = day(&latest["through"])?;
+    if since.is_some_and(|since| from < since)
+        || from.checked_add_days(Days::new(6))? != through
+        || through != today.pred_opt()?
+    {
+        return None;
+    }
+    Some(latest["tokensPerPR"].as_f64().filter(|n| *n >= 0.0)? / 1_000_000.0)
+}
+
+fn latest_owner(result: &Value, since: Option<NaiveDate>, today: NaiveDate) -> Option<f64> {
+    let latest = result["weeks"].as_array()?.last()?;
+    let start = day(&latest["start"])?;
+    let end = start.checked_add_days(Days::new(6))?;
+    if since.is_some_and(|since| start < since)
+        || end >= today
+        || (today - end).num_days() > 7
+        || latest["complete"] != true
+        || !matches!(
+            latest["owner_minutes_source"].as_str(),
+            Some("measured" | "estimate")
+        )
+    {
+        return None;
+    }
+    latest["owner_minutes"]
+        .as_f64()
+        .filter(|minutes| *minutes >= 0.0)
+}
+
+fn tooling_numbers(report: &mut Value, since: Option<NaiveDate>, now: DateTime<FixedOffset>) {
     let Some(tooling) = tooling() else { return };
-    let Some(files) = tooling.join("token-usage.mjs").to_str().map(str::to_owned) else {
-        return;
-    };
-    let sums = counter(Path::new("node"), &[&files, "--json"]).and_then(|weeks| {
-        let mut rows = weeks
-            .as_array()?
-            .iter()
-            .rev()
-            .filter(|row| day(&row["from"]).is_some_and(|from| from >= since))
-            .peekable();
-        let first = day(&rows.peek()?["from"])?;
-        let last = today.pred_opt()?;
-        // Only use whole weeks that cover the requested window.
-        if first != since {
-            return None;
-        }
-        let mut next = first;
-        let mut total = 0.0;
-        let mut merges = 0.0;
-        for row in rows {
-            if day(&row["from"])? != next {
-                return None;
-            }
-            row["tokensPerPR"].as_f64()?;
-            total += row["total"].as_f64()?;
-            merges += row["merged"].as_f64()?;
-            next = day(&row["through"])?.succ_opt()?;
-        }
-        (next.pred_opt()? == last && merges > 0.0).then(|| total / merges / 1_000_000.0)
+    let today = now.with_timezone(&Utc).date_naive();
+    let script = tooling.join("token-usage.mjs");
+    let tokens = script.to_str().and_then(|script| {
+        counter(Path::new("node"), &[script, "--json"])
+            .and_then(|weeks| latest_tokens(&weeks, since, today))
     });
-    set(report, "tokens_per_merge", sums);
-    let owner = owner_weeks(&tooling).and_then(|weeks| {
-        use chrono::Datelike;
-        let this_week =
-            today.checked_sub_days(Days::new(u64::from(today.weekday().num_days_from_monday())))?;
-        let last_week = this_week.checked_sub_days(Days::new(7))?;
-        (last_week >= since)
-            .then(|| owner_average(&weeks, last_week, this_week.pred_opt()?))
-            .flatten()
-    });
+    let owner = counter(
+        &tooling.join("bin/upkeep-report"),
+        &["--json", "--weeks", "1"],
+    )
+    .and_then(|report| latest_owner(&report, since, today));
+    set(report, "tokens_per_merge", tokens);
     set(report, "owner_minutes_week", owner);
+}
+
+fn runner_receipt() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("REVAMP_LAST_SENT").filter(|path| !path.is_empty()) {
+        return Some(path.into());
+    }
+    if let Some(path) = std::env::var_os("REVAMP_LAST_SYNC").filter(|path| !path.is_empty()) {
+        return Some(PathBuf::from(path).with_file_name("metrics-last-sent.jsonl"));
+    }
+    let home = std::env::var_os("REVAMP_HOME")
+        .filter(|path| !path.is_empty())
+        .or_else(|| std::env::var_os("HOME"))?;
+    Some(PathBuf::from(home).join(".local/state/revamp/metrics-last-sent.jsonl"))
+}
+
+fn runner_minutes(text: &str, since: Option<NaiveDate>, now: DateTime<FixedOffset>) -> Option<f64> {
+    let mut latest = None;
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let event: Value = serde_json::from_str(line).ok()?;
+        let gauge = &event["properties"];
+        if gauge["name"] != "ci_runner_min_per_merge_7d" {
+            continue;
+        }
+        let stamp = careerbrew_vault::clock::aware_at(event["timestamp"].as_str()?)?;
+        let reading = (gauge["readable"] == true)
+            .then(|| gauge["value"].as_f64().filter(|minutes| *minutes >= 0.0))
+            .flatten();
+        if latest.is_none_or(|(previous, _)| stamp >= previous) {
+            latest = Some((stamp, reading));
+        }
+    }
+    let (stamp, reading) = latest?;
+    let today = stamp.with_timezone(&Utc).date_naive();
+    let window = today.checked_sub_days(Days::new(7))?;
+    if stamp > now
+        || (now - stamp).num_seconds() > 7 * 24 * 60 * 60
+        || since.is_some_and(|since| window < since)
+    {
+        return None;
+    }
+    reading
+}
+
+fn runner_change(current: Option<f64>, baseline: Option<f64>) -> Option<f64> {
+    let start = baseline.filter(|start| *start > 0.0)?;
+    Some((current? - start) / start * 100.0)
 }
 
 fn starts(report: &mut Value, root: &Path, since: NaiveDate, today: NaiveDate) {
@@ -447,6 +503,13 @@ fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<()> {
             .zip(second)
             .and_then(|(a, b)| (b >= 0.0 && (a - b).abs() <= a.max(b) * 0.05).then_some(a)),
     );
+    let baseline_runner = last.succ_opt().and_then(|day| {
+        let through = day.and_hms_opt(23, 59, 59)?.and_utc().fixed_offset();
+        let first = day.checked_sub_days(Days::new(7))?;
+        let archive = std::fs::read_to_string(source.join("metrics-last-sent.jsonl")).ok()?;
+        runner_minutes(&archive, Some(first), through)
+    });
+    set(&mut report, "runner_minutes_per_merge", baseline_runner);
     let baseline = json!({"from": FIRST, "through": LAST, "metrics": report});
     data::write_json(&ctx.root, BASELINE, &baseline).ok()?;
     (baseline_read(&ctx.root)? == baseline).then_some(())
@@ -564,6 +627,7 @@ fn report(
     since: Option<NaiveDate>,
     today: NaiveDate,
     read_shared: bool,
+    step_window: bool,
 ) -> Value {
     let mut report = measure_slots();
     let baseline = baseline_read(&ctx.root);
@@ -591,7 +655,23 @@ fn report(
             inside(&ctx.root, since, today),
         );
         if read_shared {
-            tooling_numbers(&mut report, since, today);
+            let now = careerbrew_teacher::now_utc(&ctx.root);
+            let cutoff = step_window.then_some(since);
+            tooling_numbers(&mut report, cutoff, now);
+            let runner = runner_receipt()
+                .and_then(|path| std::fs::read_to_string(path).ok())
+                .and_then(|text| runner_minutes(&text, cutoff, now));
+            set(&mut report, "runner_minutes_per_merge", runner);
+            set(
+                &mut report,
+                "runner_minutes_over_start_percent",
+                runner_change(
+                    runner,
+                    baseline
+                        .as_ref()
+                        .and_then(|value| value["metrics"]["runner_minutes_per_merge"].as_f64()),
+                ),
+            );
             if tooling().is_some() && !careerbrew_vault::test_home::is_marked(&ctx.root) {
                 set(&mut report, "waiting_changes", waiting_changes(today));
                 set(&mut report, "main_red", main_red(today));
@@ -704,6 +784,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         first_day(&ctx.root, step, today),
         today,
         start.is_none(),
+        step.is_some(),
     );
     if start.is_some() {
         if daily(ctx, today, &report).is_none() {
@@ -729,4 +810,47 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .collect()
     };
     Some(outcome(text, 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tooling_numbers_keep_the_latest_complete_shared_values() {
+        let today = "2026-08-17".parse().unwrap();
+        let tokens = json!([
+            {"from":"2026-08-10","through":"2026-08-16","tokensPerPR":4_500_000},
+            {"from":"2026-08-03","through":"2026-08-09","tokensPerPR":9_000_000}
+        ]);
+        let owner = json!({"weeks":[
+            {"start":"2026-08-03","complete":true,"owner_minutes":100,"owner_minutes_source":"measured"},
+            {"start":"2026-08-10","complete":true,"owner_minutes":120,"owner_minutes_source":"estimate"}
+        ]});
+        assert_eq!(latest_tokens(&tokens, None, today), Some(4.5));
+        assert_eq!(latest_owner(&owner, None, today), Some(120.0));
+        let cutoff = Some("2026-08-11".parse().unwrap());
+        assert_eq!(latest_tokens(&tokens, cutoff, today), None);
+        assert_eq!(latest_owner(&owner, cutoff, today), None);
+        let mut missing = owner;
+        missing["weeks"][1]["owner_minutes"] = Value::Null;
+        assert_eq!(latest_owner(&missing, None, today), None);
+    }
+
+    #[test]
+    fn runner_guard_rejects_a_twenty_six_percent_increase_and_stale_receipts() {
+        let now = "2026-08-17T12:00:00Z".parse().unwrap();
+        let reading = r#"{"timestamp":"2026-08-17T08:00:00Z","properties":{"name":"ci_runner_min_per_merge_7d","value":126,"readable":true}}"#;
+        let unreadable = r#"{"timestamp":"2026-08-17T10:00:00Z","properties":{"name":"ci_runner_min_per_merge_7d","readable":false}}"#;
+        let current = runner_minutes(reading, None, now);
+        assert!(runner_change(current, Some(100.0)).is_some_and(|value| value > 25.0));
+        assert_eq!(
+            runner_minutes(&format!("{reading}\n{unreadable}"), None, now),
+            None
+        );
+        assert_eq!(
+            runner_minutes(reading, None, "2026-08-25T12:00:00Z".parse().unwrap()),
+            None
+        );
+    }
 }
