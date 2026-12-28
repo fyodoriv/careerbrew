@@ -189,6 +189,7 @@ run_file() { # run_file <file>: run one story file; write <name>.log and <name>.
     printf 'FAIL: the native program handed over (exit 64) and tests/e2e/handovers.tsv does not hold:\n%s\n' "$found" >> "$log.log"
   fi
   awk -v n="${1##*/}" '/^\++T /{t=$2; if (p != "" && t - p >= 1) printf "trace %s %.1f s %s\n", n, t - p, l; p=t; l=substr($0, index($0,$3), 160)} END{}' "$log.trace"
+  grep -h "^trace " "$log.log" || true
   echo "$r" > "$log.result"
   echo "e2e: $r $1 ($(( $(date +%s) - start )) s)"
 }

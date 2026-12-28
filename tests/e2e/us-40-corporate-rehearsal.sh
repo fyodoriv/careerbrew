@@ -48,6 +48,8 @@ git -C "$plug" add -A && git -C "$plug" -c user.name=t -c user.email=t@example.c
 cb plugin refresh >/dev/null
 # 5. Prove it.
 HOME="$CAREERBREW_CLIENT_HOME" spy "$NATIVE" machine ready
+t=${EPOCHREALTIME}; (cd "$SCRATCH/clone" && HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" privacy scan 2>&1 | tail -3 | sed "s/^/trace us-40 scan: /" >&2) || true
+echo "trace us-40 privacy scan took $(awk -v a="$t" -v b="$EPOCHREALTIME" 'BEGIN{print b-a}') s; files $(git -C "$ROOT" ls-files | wc -l) bytes $(cd "$ROOT" && git ls-files -z | xargs -0 cat | wc -c); terms $(cat "$plug"/sensitive-terms.txt | awk '!/^#/ && NF {print length($0)}' | tr '\n' ' ')" >&2
 ready="$(cb machine ready 2>&1)" || { printf '%s\n' "$ready" >&2; cb report latest >&2; fail "machine ready exits 0"; }
 expect "$ready" "machine-ready: ok: " "no failing readiness check"
 total="$(printf '%s' "$ready" | sed -n 's/.*corporate readiness: \([0-9]*\)\/\([0-9]*\).*/\1 \2/p')"
