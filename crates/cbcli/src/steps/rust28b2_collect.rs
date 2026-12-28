@@ -1856,7 +1856,12 @@ fn collect(
             Want::Gh(src) => (
                 "gh",
                 match collect_gh(src, records, &terms) {
-                    Some(result) => result,
+                    Some(result) => {
+                        // GitHub has answered: a later stop must not hand
+                        // over, or Python asks it again (#1770).
+                        *refreshed = true;
+                        result
+                    }
                     None if records => Err("unreadable answer".to_owned()),
                     None => return None,
                 },

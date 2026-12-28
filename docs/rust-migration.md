@@ -16808,7 +16808,9 @@ Two collects at the same moment get two page numbers and keep 20 pages.
 Without the lock they could keep 21.
 
 The two other points of #1770 need no change.
-A later source that stops the run no longer starts a second collector, so GitHub is asked once.
+After GitHub has answered, a later source that stops the run ends it with exit 2.
+It no longer hands over to Python, which asked GitHub again.
+A GitHub answer that the port cannot read itself still hands over.
 `step_collect_1770.rs` holds that case and the lock case.
 The error text for a folder at `latest.html` has no Python answer to match.
 

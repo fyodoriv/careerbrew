@@ -823,6 +823,15 @@ pub fn run_page_summary(rel: &str) -> bool {
 }
 
 pub fn without_source_counts(text: &str) -> String {
+    // Only `work collect` output and its run page summaries.
+    let collect = text.contains("\"run\": \"work-collect\"")
+        || text.lines().any(|line| {
+            line.starts_with("work-collect: ")
+                || line.starts_with("evidence: ") && line.ends_with(" source error(s)")
+        });
+    if !collect {
+        return text.to_owned();
+    }
     let counted = |line: &str| {
         line.starts_with("warning: fewer items than at the last collect: ")
             || line.strip_prefix("source ").is_some_and(|rest| {
