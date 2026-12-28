@@ -16493,3 +16493,11 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Native dispatch and registry retirement (#2252, #1789, #674)
+
+- **Hypothesis**: Removing the obsolete relay leaves every unsupported input with a repair and lets registry checks run without a recorder. A dispatch marker detects silent shell fallback.
+- **Measurement**: Run hosted native and native-cli, plus cargo test -p careerbrew-xtask --test native_dispatch on hosted Linux. Count CAREERBREW_NATIVE_PYTHON references in crates/*/src.
+- **Success**: 0 references, 0 missed native executions and 0 registry or refusal failures.
+- **Pivot**: For 1 unsupported input that loses a repair or 1 missed execution, fix that path before shipping.
+- **Anchor**: [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html).

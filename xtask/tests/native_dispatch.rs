@@ -112,7 +112,7 @@ fn script(path: &Path, args: &[&str], native: Option<&Path>) -> Output {
     cmd.arg(path).args(args);
     clean(&mut cmd);
     match native {
-        Some(bin) => cmd.env("CAREERBREW_XTASK_BIN", bin),
+        Some(bin) => cmd.env("CAREERBREW_XTASK_BIN", bin).env("REAL_XTASK", XTASK),
         None => cmd.env("CAREERBREW_NATIVE_TOOLS", "0"),
     };
     cmd.output().unwrap()
@@ -120,7 +120,22 @@ fn script(path: &Path, args: &[&str], native: Option<&Path>) -> Output {
 
 /// The script gives the same result through either path; returns it.
 fn same(path: &Path, args: &[&str]) -> Output {
-    let native = script(path, args, Some(Path::new(XTASK)));
+    use std::os::unix::fs::PermissionsExt;
+    // Keep the probe outside the tree being hashed. Give it the real tool's
+    // timestamp so a fresh probe cannot conceal a stale tool.
+    let dir = tempfile::tempdir().unwrap();
+    let probe = dir.path().join("probe");
+    let marker = dir.path().join("probe.ran");
+    std::fs::write(&probe, r#"#!/bin/sh
+set -eu
+: > "$0.ran"
+exec "$REAL_XTASK" "$@"
+"#).unwrap();
+    std::fs::set_permissions(&probe, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::File::open(&probe).unwrap()
+        .set_modified(std::fs::metadata(XTASK).unwrap().modified().unwrap()).unwrap();
+    let native = script(path, args, Some(&probe));
+    assert!(marker.exists(), "{} {args:?} skipped xtask", path.display());
     let old = script(path, args, None);
     assert_eq!(
         String::from_utf8_lossy(&native.stdout),
