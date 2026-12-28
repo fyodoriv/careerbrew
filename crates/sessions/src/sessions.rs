@@ -947,7 +947,15 @@ pub fn contract_start(raw: &str) -> Option<usize> {
             .first()
             .is_some_and(|(at, _, _)| *at == 0)
     });
-    let own_line = own_line.map(|at| crate::one_line(&lines[..at].join("\n")).len());
+    let own_line = own_line.map(|at| {
+        let before = crate::one_line(&lines[..at].join("\n")).len();
+        // A space joins the label to the text before it.
+        if before == 0 {
+            0
+        } else {
+            before + 1
+        }
+    });
     if starts.iter().any(|(_, other, _)| *other != name) {
         // A label word in a sentence comes before the contract: it opens no
         // line, follows no sentence end, and the labels from it on are out of
