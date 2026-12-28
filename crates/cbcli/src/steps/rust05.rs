@@ -493,6 +493,7 @@ pub(super) fn broken_plugin(
     }
     let installed = careerbrew_setup::plugins::installed_in(vault, false).ok()?;
     if let Some(problem) = careerbrew_setup::plugins::team_file_problem(vault, None) {
+        super::rust04::error_row(ctx, command, "pluginerror");
         let message = super::machine_facts::terms_for(ctx, &installed)
             .map(|terms| careerbrew_policy::outputs::redact_union(&problem, &terms))
             .unwrap_or_else(|| "error: cannot check private terms (fix: restore the plugin and its team settings file from a backup). Nothing was changed.".into());

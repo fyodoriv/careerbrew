@@ -2924,7 +2924,9 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
     let mut stdout = format!("added {} event(s), updated {}{skipped}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
     let allowed = import.allowed;
     if let Some((class, message)) = import.publication_error {
-        memory_stop(ctx);
+        if import.forget_personal {
+            memory_stop(ctx);
+        }
         let mut stopped = cli_error(ctx, "work.feed", class, "")?;
         stopped.stdout = stdout;
         let repair =

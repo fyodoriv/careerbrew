@@ -14741,7 +14741,7 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 
 When an installed team file breaks, `settings team` and `config show` exit 1 without changing settings (#2128).
 Intentional difference from Python: stderr names the relative file, the line when known and the repair instead of blaming the manifest.
-The command hides sensitive terms in the complete message.
+The command hides sensitive terms in the complete message. With events enabled, it records one `cli.error` with class `pluginerror` and no file contents.
 YAML forms outside the native reader, such as explicit set tags, still go to Python.
 `connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
 
@@ -15735,7 +15735,8 @@ On a terminal with project memory sync enabled, `work feed add` saves the events
 A folder, denied permission, a nonempty list or a truthy scalar stops publication with exit 1.
 Intentional difference from Python: one line on stderr replaces the traceback. It names the file, the line when known and the repair.
 The imported events remain saved. Retrying the same input after repair adds no duplicates.
-Personal notes are removed before the refusal. No further writes follow it.
+Before refusing publication, the importer removes personal notes only if it confirmed that sync is on.
+If it cannot read the sync setting, it still refuses publication and leaves the notes intact. No further writes follow the refusal.
 
 With sync off or without business access, the import skips publication.
 An empty list or false scalar still means no projects.

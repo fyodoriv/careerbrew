@@ -1430,6 +1430,7 @@ pub(super) mod populated {
 
     pub(crate) struct Import {
         pub allowed: bool,
+        pub forget_personal: bool,
         pub publication_error: Option<(&'static str, String)>,
     }
 
@@ -1441,33 +1442,36 @@ pub(super) mod populated {
     ) -> Option<std::result::Result<Import, Outcome>> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
-        let ready = |publication_error| {
-            Some(Ok(Import {
-                allowed,
-                publication_error,
-            }))
+        let mut import = Import {
+            allowed,
+            forget_personal: false,
+            publication_error: None,
         };
-        let sync = || allowed && careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true);
         let failure = match careerbrew_projects::projects::read_document(
             &context.store(),
             &ctx.root,
             false,
         ) {
-            Ok(value)
-                if !matches!(value, Canon::Map(_))
-                    && careerbrew_day::inbox::truthy(&value)
-                    && sync() =>
-            {
-                let message = format!("work/projects.yaml{location}: expected a mapping (fix: replace the list or bare value with a projects mapping)");
-                return ready(Some(("attributeerror", message)));
-            }
-            Ok(_) => return ready(None),
+            Ok(Canon::Map(_)) => return Some(Ok(import)),
+            Ok(value) if !careerbrew_day::inbox::truthy(&value) => return Some(Ok(import)),
+            Ok(_) => None,
             Err(StoreError::Codec("yaml")) => return None,
-            Err(error) => error,
+            Err(error) => Some(error),
         };
-        if !sync() {
-            return ready(None);
+        if !allowed {
+            return Some(Ok(import));
         }
+        // Unknown sync still blocks publication, but cannot authorize deletion.
+        let sync = careerbrew_memory::memory_sync::enabled(&ctx.root).ok();
+        if !sync.unwrap_or(true) {
+            return Some(Ok(import));
+        }
+        import.forget_personal = sync == Some(true);
+        let Some(failure) = failure else {
+            let message = format!("work/projects.yaml{location}: expected a mapping (fix: replace the list or bare value with a projects mapping)");
+            import.publication_error = Some(("attributeerror", message));
+            return Some(Ok(import));
+        };
         let (problem, fix) = match &failure {
             StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied => (
                 "no permission to read it",
@@ -1483,10 +1487,11 @@ pub(super) mod populated {
             ),
         };
         if ctx.terminal() && matches!(failure, StoreError::Io(_)) {
-            return ready(Some((
+            import.publication_error = Some((
                 "oserror",
                 format!("work/projects.yaml: {problem} (fix: {fix})"),
-            )));
+            ));
+            return Some(Ok(import));
         }
         Some(Err(closed_projects(problem, fix)))
     }
