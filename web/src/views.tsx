@@ -8,7 +8,7 @@ import { About } from "./about";
 import { AgentActivity } from "./agents";
 import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
-import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
+import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { TaskLinks, TaskWhy } from "./links";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
@@ -225,7 +225,7 @@ function useFocusBlock(id: string) {
 export function DashboardView() {
   return (
     <>
-      <PmCopyBar />
+      <DashboardCopyBar />
       <FirstRun />
       <div className="stack" data-block="horizons">
         <p className="muted small">The most efficient thing to do at each horizon, with the numbers behind it.</p>
@@ -608,7 +608,7 @@ export function TodayView() {
   const day = useDayLog();
   return (
     <div className="stack">
-      <PmCopyBar />
+      <PmCopyBar log={day.log} />
       <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
       <ActiveNow onChange={q.reload} hideEmpty />
       <PmUpdate log={day.log} />

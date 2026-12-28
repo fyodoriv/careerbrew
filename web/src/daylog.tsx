@@ -31,9 +31,14 @@ const pmBoxText = new Map<string, string>();
 
 const dayLogFresh = (q: Loadable<DayLogView>) => q.data !== null && !q.loading && !q.error && q.cached === null;
 
-// The day's heading with a one-click Copy update (issue #145), at the top of Today and Dashboard.
-export function PmCopyBar() {
-  const q = useData(api.daylog, [], { live: true });
+// Dashboard has no PM box, so it needs its own day-log read.
+export function DashboardCopyBar() {
+  const log = useData(api.daylog, [], { live: true });
+  return <PmCopyBar log={log} />;
+}
+
+// On Today the heading and PM box share one answer, including its cache status.
+export function PmCopyBar({ log: q }: { log: Loadable<DayLogView> }) {
   const { copied, copy, clear } = useCopy();
   const d = q.data;
   useOpened("pm_update", d !== null);
