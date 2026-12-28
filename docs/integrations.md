@@ -144,6 +144,12 @@ Today uses the summary for an open ask when `needs_user` is true. The next inbox
 
 `careerbrew work feed` is one local store for the rest of the day: Slack asks, PagerDuty pages, and Outlook mail and meetings ([ADR 0008](decisions/0008-work-feed-keeps-originals.md)). The watcher pulls it every 15 minutes; `careerbrew work feed pull` pulls now. Slack, PagerDuty and Outlook read concurrently. The pull stores results in configuration order. Each read has 60 seconds. A timeout lists the connector kind in `not_stored` and the pull continues with the other results. A late result is discarded. Reads of the same kind run one at a time because configurations can share an account. Waiting for an earlier read of the same kind counts toward the 60 seconds.
 
+Outlook mail and calendar and PagerDuty incidents and log entries read page by page, up to 10 pages for each list.
+A next link to another host is not followed.
+A `note:` line names a list that was cut, or whose later page failed; the rows read before it are stored.
+Later pages stop 15 seconds before the source's time limit.
+The feed's Slack search reads one page for each query.
+
 | Tool | What the feed reads (last `feed_days` days, default 2) | Scope |
 |---|---|---|
 | Slack | `search.messages` for `to:me` and `from:me` (change with `feed_queries` on the connector): DMs, mentions of you, and your own messages; for teammates with a chat id (`work team add --chat`; this reads coworkers' messages and needs company policy approval), `from:<@id>` and `<@id>`, 5 teammates per pull in turn (search allows about 20 calls a minute), best effort: a rate limit stops them and keeps the rest; then every reply of each thread found (`conversations.replies`, newest 30 threads, up to 300 replies each), each its own event whose `thread` is the parent and whose link is built from its ids; when search also returns a reply without its parent, use the known parent from the thread response and keep the search link | `search:read` (same token); `channels:history` and `groups:history` for thread replies (without `channels:history` the replies are skipped; a private channel without `groups:history` skips that thread; a `work.feed.replies` event names the error and the skips) |

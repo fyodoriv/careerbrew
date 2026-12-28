@@ -802,7 +802,7 @@ fn read_inbox(
     ))
 }
 
-fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
+fn read_connector(root: &Path, source: &Value, notes: &mut Vec<String>) -> Result<Vec<Value>> {
     let connector = text(field(source, "connector"));
     if !["slack", "pagerduty", "outlook"].contains(&connector.as_str()) {
         return Err(live_error(format!(
@@ -819,7 +819,7 @@ fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
         })?;
     let transport = careerbrew_sources::transport::Transport::from_env()
         .within(std::time::Duration::from_secs(60));
-    Ok(careerbrew_feed::sources::read(&transport, &cfg)?
+    Ok(careerbrew_feed::sources::read(&transport, &cfg, notes)?
         .into_iter()
         .map(|mut row| {
             row["source"] = json!(text(field(source, "name")));
@@ -1183,7 +1183,13 @@ pub fn cycle_with_publish(
                 acquired = stamp;
                 items
             } else {
-                Some(read_connector(root, source)?)
+                let mut notes = Vec::new();
+                let items = read_connector(root, source, &mut notes)?;
+                if !notes.is_empty() {
+                    let hidden = |note: &String| careerbrew_policy::redact(note, &terms);
+                    row["notes"] = json!(notes.iter().map(hidden).collect::<Vec<_>>());
+                }
+                Some(items)
             };
             validation_at = Some(now_utc());
             clock_valid =

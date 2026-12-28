@@ -1789,6 +1789,11 @@ pub(super) mod populated {
                 out.push_str(&format!("  {reason}\n"));
             }
         }
+        for note in stats["notes"].as_array().into_iter().flatten() {
+            if let Some(note) = note.as_str() {
+                out.push_str(&format!("  note: {note}\n"));
+            }
+        }
         if !memory(ctx, allowed, &mut out) {
             return cli_error(
                 ctx,
