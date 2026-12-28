@@ -92,6 +92,10 @@ Never put a prediction or a miss into a shared document or message.
 When the setting `one_to_one_week_page` is on, run `careerbrew work proofs list --week-page` once a day, after the PR checks and before the PM send.
 Tell the user each draft line it corrected ([rules](../../docs/proofs.md#week-page-of-the-one-to-one)).
 
+When the setting `one_to_one_prep` is on, run `careerbrew work proofs list --prep` before the meeting ([page](../../docs/proofs.md#prep-page-of-the-one-to-one)).
+When you may read the page, check its claims with `careerbrew work proofs list --check <file>` and let two fresh-context judges pass it before the user sees it.
+With counts only, tell the user to run the command in their own terminal.
+
 ## Agent host contract
 
 Use `careerbrew where` to locate this source checkout, then read

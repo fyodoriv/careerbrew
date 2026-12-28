@@ -24,6 +24,8 @@ mod one_to_one;
 mod planner_ordinary_files;
 #[path = "../plugin_connect_messages.rs"]
 mod plugin_connect_messages;
+#[path = "../prep_page.rs"]
+mod prep_page;
 #[path = "../project_levels.rs"]
 mod project_levels;
 #[path = "../python_removal_ready.rs"]

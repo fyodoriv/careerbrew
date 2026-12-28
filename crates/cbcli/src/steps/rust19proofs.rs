@@ -34,6 +34,11 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let said = super::one_to_one::show(ctx, &store, visible);
         return super::said(said, &terms, super::Said::One);
     }
+    if args.flag("prep") {
+        let visible = ctx.business_visibility()?;
+        let said = super::prep_page::run(ctx, &store, visible, &terms)?;
+        return super::said(said, &terms, super::Said::One);
+    }
     if args.flag("week-page") {
         return super::said(
             super::week_page::run(ctx, &store)?,

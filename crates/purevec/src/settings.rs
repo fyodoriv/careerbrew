@@ -198,6 +198,12 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
         P::Bool,
         "put the last sent update on the week page and correct a draft that claims more",
     ),
+    (
+        "one_to_one_prep",
+        D::Bool(false),
+        P::Bool,
+        "write a one-screen page for the next one-to-one (private data only)",
+    ),
 ];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
@@ -1339,6 +1345,7 @@ const HIDDEN: &[&str] = &[
     "day_recommended_items",
     "live_review_queue",
     "one_to_one_predict",
+    "one_to_one_prep",
     "one_to_one_week_page",
     "operator_sends_drafts",
     "pm_draft_at",

@@ -363,6 +363,7 @@ __pycache__/
 !/crates/cbcli/tests/one_bad_source.rs
 !/crates/cbcli/tests/one_to_one.rs
 !/crates/cbcli/tests/week_page.rs
+!/crates/cbcli/tests/prep_page.rs
 !/crates/cbcli/tests/month_row.rs
 !/crates/cbcli/tests/honest_claims.rs
 !/crates/cbcli/tests/day_damaged.rs
