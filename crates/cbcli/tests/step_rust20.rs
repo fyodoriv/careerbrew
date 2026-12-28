@@ -2466,12 +2466,13 @@ fn import_notion_check_uses_the_private_links() {
     files.push(PLAIN);
     let mut home = prepare_setup(&Setup {
         id: "notion-linked",
-        cli: IMPORT,
+        cli: &[],
         files: Box::leak(files.into_boxed_slice()),
     });
     link(&home, "notion-f1", "What is a queue?");
     let other = ("kb-000000000002", "What is a trie?");
     public_deck(&mut home, "without", &[other]);
+    said(&home, &["import", "notion"]);
     let without = said(&home, &["import", "notion", "--check"]);
     public_deck(&mut home, "with", &[("notion-f1", LINKED_QUESTION), other]);
     assert_eq!(said(&home, &["import", "notion", "--check"]), without);
