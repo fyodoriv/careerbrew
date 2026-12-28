@@ -973,12 +973,11 @@ fn a_wrong_count_is_named_and_nothing_is_saved() {
     indie.scan();
     indie.activate("alpha");
     let before = std::fs::read_to_string(indie.home.data.join("indie/bets.yaml")).unwrap();
-    for (arg, want) in [
-        ("--users=-1", "--users must be a number, 0 or more"),
-        ("--mrr=-1", "--mrr must be a number, 0 or more"),
-    ] {
-        let args = ["indie", "bet", "alpha", "--kind", "sponsors", arg];
-        let said = indie.refused(&args, want);
+    for flag in ["--users", "--mrr"] {
+        let arg = format!("{flag}=-1");
+        let args = ["indie", "bet", "alpha", "--kind", "sponsors", &arg];
+        let want = format!("argument {flag}: use 0 or a larger number");
+        let said = indie.refused(&args, &want);
         assert!(!said.contains("damaged"), "{said}");
     }
     let after = std::fs::read_to_string(indie.home.data.join("indie/bets.yaml")).unwrap();
