@@ -59,6 +59,14 @@ fn behind(h: &common::Home, held: (File, PathBuf), argv: &[&str], other: impl Fn
     out
 }
 
+/// Runs one command that must succeed.
+fn run(h: &common::Home, argv: &[&str]) {
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    let out = cmd.args(argv).stdin(Stdio::null()).output().unwrap();
+    assert!(out.status.success(), "{argv:?}: {out:?}");
+}
+
 fn text(path: &Path) -> String {
     fs::read_to_string(path).unwrap()
 }
@@ -116,4 +124,36 @@ fn a_notion_import_keeps_an_employer_saved_meanwhile() {
         "{saved}"
     );
     assert!(saved.contains("rust: 3"), "{saved}");
+}
+
+#[test]
+fn a_draft_claimed_while_a_replace_waits_is_not_replaced() {
+    let h = home(&[]);
+    let target = "C0SYN/1700000000.000100";
+    let file = h.home.join("draft.txt");
+    let file_arg = file.to_str().unwrap();
+    let replace = ["draft", "replace", target, "--file", file_arg];
+    fs::write(&file, "Looks good, approved.").unwrap();
+    run(&h, &replace);
+    run(&h, &["work", "project", "add", "billing"]);
+    run(
+        &h,
+        &["work", "session", "open", "billing", "--id", "sess-1"],
+    );
+    fs::write(&file, "Please rename the flag.").unwrap();
+    let digest = careerbrew_sessions::digest(target);
+    let lock = h.data.join(format!("drafts/.{}.lock", &digest[..24]));
+    let held = (acquire_exact(&lock).unwrap(), lock);
+    let draft = h.data.join(format!("drafts/{}.txt", &digest[..24]));
+    let out = behind(&h, held, &replace, || {
+        let claim = format!("slack-draft:{target}");
+        run(
+            &h,
+            &["work", "claim", "take", &claim, "--session", "sess-1"],
+        );
+    });
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("claimed by session sess-1"), "{out:?}");
+    assert!(text(&draft).contains("Looks good"), "{}", text(&draft));
 }
