@@ -183,6 +183,7 @@ fn review_queue(root: &Path, asks: &[Ask], out: &mut Vec<Value>) -> Result<()> {
             .iter()
             .chain(&sweep.done)
             .find(|(url, _)| points_at(&ask.url, url));
+        let waiting = chat.len();
         let action = match (row, left) {
             (Some(row), _) if row.state == crate::waiting::STALE => {
                 chat.push(row.url.clone());
@@ -205,6 +206,10 @@ fn review_queue(root: &Path, asks: &[Ask], out: &mut Vec<Value>) -> Result<()> {
             .as_array_mut()
             .expect("actions")
             .push(json!(action));
+        // An ask that the list leaves out gets no status reaction.
+        if chat.len() > waiting {
+            crate::reactions::record_ask(root, &ask.row, &ask.url)?;
+        }
     }
     keep_links(root, &chat)?;
     let mut actions = Vec::new();
@@ -1127,6 +1132,7 @@ pub fn follow_up(
 fn review_followup(root: &Path, rec: &mut Value, row: &Value, original_text: &str) -> Result<()> {
     save_notes(root, rec, row);
     let (key, opened) = open_review(root, row, original_text)?;
+    crate::reactions::record_ask(root, row, &ask_url(row, original_text))?;
     rec["actions"]
         .as_array_mut()
         .expect("actions")

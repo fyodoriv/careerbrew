@@ -43,6 +43,12 @@ fn main() {
     {
         std::process::exit(careerbrew_cli::checkup_runs::execute(&args[1..]));
     }
+    if args
+        .first()
+        .is_some_and(|command| command == "status-sheet")
+    {
+        std::process::exit(careerbrew_live::status_sheet::execute(&args[1..]));
+    }
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
         columns: get("COLUMNS"),

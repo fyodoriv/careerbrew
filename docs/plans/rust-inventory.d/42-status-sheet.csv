@@ -1,0 +1,2 @@
+crates/live/src/status_sheet.rs,keep-native,rust-00,own rows of a team status sheet (#42)
+crates/live/tests/status_sheet.rs,keep-native,rust-00,status sheet step against a stub connector (#42)

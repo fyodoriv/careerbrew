@@ -796,6 +796,12 @@ __pycache__/
 !/crates/live/tests/private_terms.rs
 !/crates/live/tests/port_267.rs
 !/crates/live/tests/port_408.rs
+!/crates/live/tests/reactions.rs
+!/crates/live/tests/status_sheet.rs
+!/crates/live/src/
+/crates/live/src/*
+!/crates/live/src/reactions.rs
+!/crates/live/src/status_sheet.rs
 !/crates/cbcli/tests/map_406.rs
 !/crates/cbcli/tests/map_memory_sync.rs
 !/crates/cbcli/tests/one_reader.rs
@@ -899,3 +905,4 @@ __pycache__/
 !/crates/cbcli/tests/cli_orders.rs
 !/crates/cbcli/tests/session_ask_complete.rs
 !/crates/cbcli/tests/question_trust.rs
+!/crates/cbcli/tests/waiting_reviews.rs

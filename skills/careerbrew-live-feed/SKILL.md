@@ -68,6 +68,7 @@ Listen from the start of the work day until wrap-up. Keep running cycles until t
 **Judge before save** (issue #223). Use the draft judge in the `careerbrew-work-day` skill ("Draft judge"): a fresh-context judge gives seven scores with `careerbrew draft judge ... --scores`. After a fail, revise and use a fresh judge. `draft replace` refuses a text with no PASS.
 
 **Draft only.** Never send, post, react, or approve anything yourself. Tell the user how many drafts wait and that they read each with `careerbrew draft show <target>` in their terminal, then send it themselves.
+One exception is the program's own step: with `review_status_reactions` set, the live cycle shows a review ask's status as the user's emoji reactions. You still never react yourself.
 
 ## Review sessions (issue #313)
 

@@ -2016,6 +2016,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | happy and error | `tests/e2e/us-101-live-listening.sh` | `work.live.listen` |
 
+Off by default (#37): with `careerbrew config set review_status_reactions on`, a recorded review ask gets your :eyes: reaction. Your posted review replaces it with :white_check_mark:, :speech_balloon: or :x:. A later review within 7 days of the ask replaces that one. A connector that the plugin policy leaves out gets no reaction. A new ask by the same person in the thread starts again. It needs the Slack scope `reactions:write`.
+
 ## US-103: One work-day watch loop runs every watch on one measured clock, and none outlives the day
 
 - **Host contract**: dual-host-shared-memory

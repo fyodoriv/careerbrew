@@ -172,6 +172,7 @@ const UNREAD: &[&str] = &[
     "standup_me",
     "growth_share_max",
     "review_teams",
+    "review_status_reactions",
     "review_scope",
     "review_all_prs",
     "live_review_queue",

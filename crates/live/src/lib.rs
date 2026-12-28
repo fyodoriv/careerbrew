@@ -9,7 +9,9 @@ pub mod health;
 pub mod listen;
 pub mod live;
 pub mod notify;
+pub mod reactions;
 pub mod review;
+pub mod status_sheet;
 pub mod synthetic;
 pub mod waiting;
 
