@@ -144,3 +144,17 @@ fn two_pull_requests_with_near_titles_both_stay_in_the_day_log() {
     assert!(log.contains("Fix typo (#12)"), "{log}");
     assert_eq!(log.matches("Fix typo").count(), 2, "{log}");
 }
+
+#[test]
+fn a_task_keeps_the_whole_of_its_old_link() {
+    let link = format!("https://example.com/{}", "a".repeat(281));
+    let tasks = format!(
+        "tasks:\n- id: t001\n  title: Synthetic old task\n  status: open\n  source: user\n  \
+         impact: 4\n  urgency: 4\n  estimate_h: 0.5\n  link: {link}\n"
+    );
+    let home = home(&[("work/tasks.yaml", &tasks)]);
+    home.ok(NOW, &["work", "task-set", "t001", "--impact", "2"]);
+    let saved = home.read("work/tasks.yaml");
+    assert!(saved.contains("impact: 2"), "{saved}");
+    assert!(saved.contains(&link), "{saved}");
+}
