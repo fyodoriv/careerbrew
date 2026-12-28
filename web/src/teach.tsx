@@ -7,7 +7,7 @@ import { ActStatus } from "./act-status";
 import { useData } from "./useData";
 import { friendlyDay } from "./dates";
 import { keepDates, withCode } from "./text";
-import { DataTable, Empty, Markdown, ReportProblem, Section, Stat, State } from "./views";
+import { cardKey, DataTable, Empty, Markdown, ReportProblem, Section, Stat, State } from "./views";
 
 // ---------- teacher mode: one step at a time ----------
 
@@ -131,9 +131,9 @@ function CardStep({ step, onDone }: { step: Step; onDone: (r: Record<string, unk
   const c = step.card!;
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (!shown && e.key === " ") { e.preventDefault(); setShown(true); return; }
-      const r = ({ "1": "again", "2": "hard", "3": "good", "4": "easy" } as Record<string, Rating>)[e.key];
+      const key = cardKey(e);
+      if (!shown && key === " ") { e.preventDefault(); setShown(true); return; }
+      const r = ({ "1": "again", "2": "hard", "3": "good", "4": "easy" } as Record<string, Rating>)[key ?? ""];
       if (shown && r) void onDone({ rating: r });
     };
     window.addEventListener("keydown", on);
