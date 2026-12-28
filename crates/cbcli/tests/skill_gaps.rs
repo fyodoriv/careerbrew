@@ -33,3 +33,43 @@ fn the_work_day_repairs_setup_and_starts_while_it_asks() {
         &["do each safe setup repair without asking"],
     );
 }
+
+#[test]
+fn every_day_planner_command_does_what_the_skill_says() {
+    holds(
+        "skills/careerbrew-day-planner/SKILL.md",
+        &[
+            "--source agent --why",
+            "careerbrew day accept <inbox id>",
+            "has no done command",
+            "careerbrew work project gate <project> tool",
+        ],
+    );
+    let home = Home::new(&[]);
+    let run = |args: &[&str]| home.run_with(NOW, &[], args);
+    let add = ["work", "task", "Synthetic note", "--source", "agent"];
+    let (code, out, err) = run(&add);
+    assert_ne!(code, 0, "no --why: {out}{err}");
+    let (code, out, err) = run(&[&add[..], &["--why", "synthetic cause"]].concat());
+    assert_eq!(code, 0, "{out}{err}");
+    let planned = || {
+        let (code, out, err) = run(&["day", "next"]);
+        assert_eq!(code, 0, "{out}{err}");
+        out.contains("Synthetic note")
+    };
+    assert_eq!(run(&["day", "plan"]).0, 0);
+    assert!(!planned(), "a waiting task is not in the plan");
+    let (code, inbox, err) = run(&["day", "inbox"]);
+    assert_eq!(code, 0, "{inbox}{err}");
+    let line = inbox
+        .lines()
+        .find(|line| line.contains("Synthetic note"))
+        .unwrap_or_else(|| panic!("not in the inbox: {inbox}"));
+    let id = line.split_whitespace().next().unwrap();
+    let (code, out, err) = run(&["day", "accept", id]);
+    assert_eq!(code, 0, "{inbox}{out}{err}");
+    assert_eq!(run(&["day", "plan"]).0, 0);
+    assert!(planned(), "the accepted task is in the plan");
+    let (code, out, err) = run(&["work", "done", "goal:cards", "0.5"]);
+    assert_ne!(code, 0, "a study block has no done command: {out}{err}");
+}
