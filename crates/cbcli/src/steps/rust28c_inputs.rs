@@ -89,7 +89,7 @@ pub(super) fn saved_block_damage(
     planning: bool,
 ) -> Option<String> {
     if planning {
-        return plan_damage(store, root, day, false);
+        return plan_damage(store, root, day, PlanUse::Replace);
     }
     let record = format!("day/plan-{day}.json");
     let plan = store
@@ -398,7 +398,12 @@ fn page_damage(
         }
         return None;
     }
-    plan_damage(store, root, today, page.is_some())
+    let usage = if page.is_some() {
+        PlanUse::Focus
+    } else {
+        PlanUse::Replan
+    };
+    plan_damage(store, root, today, usage)
 }
 
 fn input_problem(
@@ -446,7 +451,15 @@ pub(super) fn missing_reason(store: &Store<'_>, root: &Path, today: &str, index:
     )
 }
 
-fn plan_damage(store: &Store<'_>, root: &Path, today: &str, focus: bool) -> Option<String> {
+#[derive(Clone, Copy, PartialEq)]
+enum PlanUse {
+    Focus,
+    Replan,
+    Replace,
+}
+
+fn plan_damage(store: &Store<'_>, root: &Path, today: &str, usage: PlanUse) -> Option<String> {
+    let focus = usage == PlanUse::Focus;
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
         input_problem(store, root, rel, path, item, key)
     };
@@ -455,10 +468,24 @@ fn plan_damage(store: &Store<'_>, root: &Path, today: &str, focus: bool) -> Opti
     if root.join(&record).exists() {
         let plan = match store.read_json(&root.join(&record), Canon::Null, false) {
             Ok(plan) if focus && !careerbrew_day::inbox::truthy(&plan) => return None,
+            // A replacement can start from a blank file or an empty plan.
+            Ok(Canon::Null) if usage == PlanUse::Replace => return None,
+            Ok(Canon::List(rows)) if usage == PlanUse::Replace && rows.is_empty() => return None,
+            Err(careerbrew_vault::atomic::StoreError::Codec(_))
+                if usage == PlanUse::Replace
+                    && store
+                        .read_text(&root.join(&record), None, false)
+                        .is_ok_and(|text| text.is_some_and(|s| s.trim().is_empty())) =>
+            {
+                return None
+            }
             Ok(plan @ Canon::Map(_)) => plan,
             _ => return Some(problem(&record, &[key], 1, key)),
         };
         if let Some(rows) = get(&plan, key) {
+            if usage == PlanUse::Replace && matches!(rows, Canon::Null) {
+                return None;
+            }
             if focus && items_are(rows, |_| false) {
                 return None;
             }

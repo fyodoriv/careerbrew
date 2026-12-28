@@ -15142,6 +15142,7 @@ Intentional differences from the recorded answers (#2217):
   A valid new check with no runs still appears in the plan.
   `day plan`, `day log` and `day end` treat an empty or comment-only check file as no checks, as in the check writer.
 - Planning refuses a numeric carry flag. Log writers refuse a timed block missing its reason.
+  `day plan` can rebuild a blank file, JSON null, an empty list or mapping, or a plan with a null schedule.
   When rebuilding a dated log, the command checks the plan for the requested date.
   It checks loop records even when it cannot resolve the local time.
 - Startup without refresh checks the saved log, links, goals and evidence before saving.
