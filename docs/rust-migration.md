@@ -17356,7 +17356,7 @@ Intentional differences from Python in `work session handoff` and `work session 
 - A contract is two different labels, or a label at the start of a line. One label word inside a sentence leaves the text as it is. A value ends at the next label.
 - A contract handoff over a limit is refused with that limit: 200 characters for the day item, 1,000 for the whole text.
 - The work-day contract of `day run` asks for the title `<emoji> <project>: <goal>` and for the contract lines in the handoff. The recorded answers and `work/sessions.py` keep the two old phrases, and the tests map them.
-- `work session open` prints the goal contract lines (#40), and `--json` adds `goal_contract`. A saved brief with no `/goal` line gets a warning on stderr. Nothing is refused, and the tests drop both from the recorded answers.
+- `work session open` prints the goal contract lines (#40), and `--json` adds `goal_contract`. A saved brief needs `/goal` and an objective at the start of a line or sentence to avoid a warning on stderr. A reminder to add the goal still warns. Nothing is refused, and the tests drop both from the recorded answers.
 - The day's handoff item holds the text before the first contract line of such a contract. The session record and the next brief hold the whole text, up to 1,000 characters. Python refused a text over 200.
 
 ## Career coach page check (#199)

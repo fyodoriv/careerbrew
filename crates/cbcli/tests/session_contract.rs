@@ -38,7 +38,8 @@ fn session() -> tempfile::TempDir {
     fs::write(data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
     let_business(&data);
     run(temp.path(), DAY, &["work", "project", "add", "alpha"]);
-    open(temp.path(), DAY, "sess-a");
+    let first = open(temp.path(), DAY, "sess-a");
+    assert!(text(&first.stdout).ends_with(EXPECTED));
     temp
 }
 
@@ -117,28 +118,26 @@ fn a_full_handoff_keeps_the_contract_for_the_next_brief() {
     assert!(!warning.contains("Pivot"), "{warning}");
 }
 
+const EXPECTED: &str = "goal contract (start each brief with these lines, filled in):
+/goal <end state>, each item as a link and how to check it
+Theory: <the hypothesis this work proves>
+Metric: start <value>, goal <value>, command <what prints the value>
+Pivot: <the number that changes the approach, not one more retry>
+Ambition: <the goal beyond this goal>
+";
+
 #[test]
 fn open_prints_the_goal_contract_and_refuses_nothing() {
-    use careerbrew_sessions::sessions::GOAL_CONTRACT;
-    for part in [
-        "\n/goal <end state>, each item as a link and how to check it\n",
-        "\nTheory: ",
-        "\nMetric: ",
-        "\nPivot: ",
-        "\nAmbition: ",
-    ] {
-        assert!(GOAL_CONTRACT.contains(part), "{part}");
-    }
     // The skill's brief template and the printed lines stay the same.
     for name in ["careerbrew-work-day", "careerbrew-indie"] {
         let block = block(name);
-        for line in GOAL_CONTRACT.lines().skip(2) {
+        for line in EXPECTED.lines().skip(2) {
             assert!(block.contains(line), "{name}: {line}");
         }
     }
     let temp = session();
     let again = open(temp.path(), DAY, "sess-a");
-    assert!(text(&again.stdout).ends_with(GOAL_CONTRACT));
+    assert!(text(&again.stdout).ends_with(EXPECTED));
     assert_eq!(text(&again.stderr), "");
 
     let args = [
@@ -146,7 +145,7 @@ fn open_prints_the_goal_contract_and_refuses_nothing() {
     ];
     let answer: serde_json::Value =
         serde_json::from_slice(&run(temp.path(), DAY, &args).stdout).unwrap();
-    assert_eq!(answer["goal_contract"], GOAL_CONTRACT);
+    assert_eq!(answer["goal_contract"], EXPECTED);
     assert_eq!(answer["id"], "sess-a");
 }
 
@@ -154,6 +153,8 @@ fn open_prints_the_goal_contract_and_refuses_nothing() {
 fn a_brief_with_no_goal_line_gives_a_warning() {
     for (saved, warns) in [
         (FULL.to_owned(), true),
+        (format!("remember to add /goal tomorrow. {FULL}"), true),
+        (format!("/goal\nTheory: try. {FULL}"), true),
         (
             format!("parser merged.\n/goal docs merged, check: link check\n{FULL}"),
             false,
@@ -310,7 +311,7 @@ fn a_label_word_in_a_sentence_stays_in_the_status() {
 }
 
 #[test]
-fn the_shared_rules_hold_the_always_on_watch() {
+fn the_shared_rules_describe_the_watch_while_the_eval_checks_the_verdict() {
     for name in ["careerbrew-work-day", "careerbrew-indie"] {
         let shared = block(name);
         for phrase in [

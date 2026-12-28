@@ -902,10 +902,12 @@ Metric: start <value>, goal <value>, command <what prints the value>\n\
 Pivot: <the number that changes the approach, not one more retry>\n\
 Ambition: <the goal beyond this goal>\n";
 
-/// Whether `brief` holds a `/goal` line. A saved handoff is one line, so
-/// the word counts anywhere in it.
+/// Handoffs flatten newlines. A goal can also start a new sentence.
 pub fn has_goal_line(brief: &str) -> bool {
-    brief.split_whitespace().any(|word| word == "/goal")
+    brief.split(['\n', '.', '!', '?', ';']).any(|sentence| {
+        let mut words = sentence.split_whitespace();
+        words.next() == Some("/goal") && words.next().is_some_and(|word| !word.ends_with(':'))
+    })
 }
 
 /// The most characters of one handoff, contract lines included.
