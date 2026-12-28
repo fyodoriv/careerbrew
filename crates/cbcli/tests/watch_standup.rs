@@ -4,9 +4,13 @@
 
 use serde_json::Value;
 use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
@@ -17,6 +21,14 @@ fn repo() -> PathBuf {
         .join("../..")
         .canonicalize()
         .unwrap()
+}
+
+/// One standup on Thursday 3 December 2026, times in UTC.
+fn ics(start: &str, end: &str) -> String {
+    format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nSUMMARY:Team standup\r\n\
+         DTSTART:20261203T{start}00Z\r\nDTEND:20261203T{end}00Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    )
 }
 
 struct Home {
@@ -67,18 +79,14 @@ impl Home {
 
     /// A calendar of one meeting on Thursday 3 December 2026, times in UTC.
     fn meeting(&self, start: &str, end: &str) {
-        let ics = self.dir.path().join("team.ics");
-        fs::write(
-            &ics,
-            format!(
-                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\nSUMMARY:Team standup\r\n\
-                 DTSTART:20261203T{start}00Z\r\nDTEND:20261203T{end}00Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
-            ),
-        )
-        .unwrap();
+        let file = self.dir.path().join("team.ics");
+        fs::write(&file, ics(start, end)).unwrap();
         self.write(
             "day/calendars.yaml",
-            &format!("calendars:\n  - {{kind: ics, path: '{}'}}\n", ics.display()),
+            &format!(
+                "calendars:\n  - {{kind: ics, path: '{}'}}\n",
+                file.display()
+            ),
         );
     }
 
@@ -100,6 +108,32 @@ impl Home {
     }
 
     /// One watcher pass at `now` on 3 December; returns its log.
+    /// A calendar subscription on this machine; the count of reads.
+    fn subscribe(&self, start: &str, end: &str) -> Arc<AtomicUsize> {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/team.ics", listener.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = asked.clone();
+        let body = ics(start, end);
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                count.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.read(&mut [0; 4096]);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        self.write(
+            "day/calendars.yaml",
+            &format!("calendars:\n  - {{kind: ics, url: '{url}'}}\n"),
+        );
+        asked
+    }
+
     fn pass(&self, now: &str) -> String {
         let log = self.dir.path().join("pass.log");
         let mut child = self
@@ -240,4 +274,93 @@ fn off_by_default_and_silent_with_no_standup() {
         assert!(!home.page().exists());
         assert!(home.state().get("standup_page").is_none());
     }
+}
+
+/// A later check of the same turn hands it to Python. The page step comes
+/// after that hand-over, so it has written nothing when Python starts.
+#[test]
+fn a_turn_handed_to_python_builds_the_page_only_after_it() {
+    // A name the interval loop does not serve.
+    let home = Home::new(&format!("{ON}zz_unserved: true\n"));
+    home.meeting("1000", "1015");
+    let script = home.dir.path().join("python");
+    fs::write(
+        &script,
+        "#!/bin/sh\nif [ -e \"$CAREERBREW_HOME/out/standup.html\" ]; then echo after; \
+         else echo before; fi >> \"$HOME/python.log\"\n",
+    )
+    .unwrap();
+    let status = home
+        .command(
+            "2026-12-03T09:30:00+00:00",
+            &["__day-watch", "--interval=1", "--turns=1"],
+        )
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let python = fs::read_to_string(home.dir.path().join("python.log")).unwrap();
+    assert_eq!(python, "before\n");
+    assert!(home.took_page());
+}
+
+/// A calendar subscription is asked at most once in the calendar source's
+/// gap, also outside work hours, where no cycle runs.
+#[test]
+fn repeated_passes_ask_a_remote_calendar_once() {
+    let home = Home::new(&format!("{ON}work_start: '23:00'\nwork_end: '23:59'\n"));
+    let asked = home.subscribe("1000", "1015");
+    for now in ["07:00:00", "07:05:00", "07:10:00", "09:30:00"] {
+        let status = home
+            .command(
+                &format!("2026-12-03T{now}+00:00"),
+                &["__day-watch", "--turns=1"],
+            )
+            .stdout(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert!(home.took_page(), "the saved read did not give the time");
+}
+
+/// In work hours the cycle reads the calendar, and the page step uses that
+/// read.
+#[test]
+fn the_page_step_uses_the_calendar_read_of_the_cycle() {
+    let home = Home::new(ON);
+    let asked = home.subscribe("1000", "1015");
+    let status = home
+        .command("2026-12-03T09:30:00+00:00", &["__day-watch", "--turns=1"])
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(!home.dir.path().join("python.log").exists());
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    assert!(home.took_page());
+}
+
+/// The standup is on 3 December in its own zone while this machine is still
+/// on 2 December.
+#[test]
+fn status_shows_a_missed_standup_by_the_date_of_the_standup_zone() {
+    let home = Home::new(&format!(
+        "{ON}standup_time: '10:00'\nstandup_tz: Pacific/Kiritimati\n"
+    ));
+    let now = "2026-12-02T22:00:00+00:00";
+    let status = home
+        .command(now, &["__day-watch", "--interval=1", "--turns=1"])
+        .stdout(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(home.state()["standup_day"], "2026-12-03");
+    let out = home
+        .command(now, &["day", "watch", "status"])
+        .output()
+        .unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(out.contains("standup page: missed ("), "{out}");
 }

@@ -824,7 +824,8 @@ fn calendar(
     let mut plan = careerbrew_day::loader::DayPlan::new(
         day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros(),
     );
-    if mode == CalendarRead::Check {
+    // The standup page step is the one `Web` caller, and it uses one day.
+    if matches!(mode, CalendarRead::Check | CalendarRead::Web) {
         plan.days = 1;
     }
     plan.remote_calendars = true;
@@ -833,19 +834,92 @@ fn calendar(
     careerbrew_day::loader::calendar(&ctx.root, store, &plan)
 }
 
-/// Today's busy meetings for the standup page step.
+/// Today's meetings with a standup title. A subscription is asked at most
+/// once in the calendar source's gap: in between, the last read answers,
+/// the step's own or the cycle's.
 pub(super) fn standup_meetings(
     ctx: &Ctx,
     store: &Store<'_>,
     day: chrono::NaiveDate,
 ) -> Vec<careerbrew_day::standup_prep::Meeting> {
-    let number = (day - chrono::NaiveDate::default()).num_days();
-    calendar(ctx, store, day, CalendarRead::Web).map_or_else(Vec::new, |read| {
-        read.day(number)
-            .iter()
-            .map(|m| (m.title.clone(), m.start_text.clone(), m.end_text.clone()))
-            .collect()
-    })
+    // A check that cannot tell is taken as remote.
+    let remote = calendar(ctx, store, day, CalendarRead::Check).is_none_or(|c| c.linked);
+    if remote {
+        if let Some(saved) = saved_standup_read(ctx, store, day) {
+            return saved;
+        }
+    }
+    let read = calendar(ctx, store, day, CalendarRead::Web);
+    let meetings = read.map_or_else(Vec::new, |read| standups(&read, day));
+    if remote {
+        save_standups(ctx, store, day, meetings.clone());
+    }
+    meetings
+}
+
+/// Keep the standup times of a calendar the cycle has read, so the standup
+/// page step does not ask for it again.
+pub(super) fn save_standup_read(ctx: &Ctx, store: &Store<'_>, day: &str, read: &Calendar) {
+    if careerbrew_day::standup::cfg(&ctx.root).is_none_or(|cfg| cfg.prep_minutes == 0) {
+        return;
+    }
+    let Ok(day) = day.parse() else {
+        return;
+    };
+    if read.linked {
+        save_standups(ctx, store, day, standups(read, day));
+    }
+}
+
+fn standups(read: &Calendar, day: chrono::NaiveDate) -> Vec<careerbrew_day::standup_prep::Meeting> {
+    read.day((day - chrono::NaiveDate::default()).num_days())
+        .iter()
+        .filter(|m| careerbrew_day::standup_prep::is_standup(&m.title))
+        .map(|m| (m.title.clone(), m.start_text.clone(), m.end_text.clone()))
+        .collect()
+}
+
+const STAMP: &str = "%Y-%m-%dT%H:%M:%S";
+
+/// The last remote read, in `day/watch.json`.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedStandups {
+    day: String,
+    at: String,
+    meetings: Vec<careerbrew_day::standup_prep::Meeting>,
+}
+
+/// The saved read of `day`, while the calendar source's gap has not passed.
+fn saved_standup_read(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+) -> Option<Vec<careerbrew_day::standup_prep::Meeting>> {
+    let state = read_state(store, &ctx.root)?;
+    let Canon::Str(text) = get_pair(&state, "standup_calendar")? else {
+        return None;
+    };
+    let saved: SavedStandups = serde_json::from_str(text).ok()?;
+    let at = chrono::NaiveDateTime::parse_from_str(&saved.at, STAMP).ok()?;
+    let gap = SOURCES.iter().find(|(name, _)| *name == "calendar")?.1;
+    let age = (wall_now() - at).num_seconds();
+    (saved.day == day.to_string() && (0..gap).contains(&age)).then_some(saved.meetings)
+}
+
+fn save_standups(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+    meetings: Vec<careerbrew_day::standup_prep::Meeting>,
+) {
+    let saved = serde_json::to_string(&SavedStandups {
+        day: day.to_string(),
+        at: wall_now().format(STAMP).to_string(),
+        meetings,
+    });
+    if let Ok(saved) = saved {
+        update_state(store, &ctx.root, vec![("standup_calendar", key(&saved))]);
+    }
 }
 
 /// Validate local inputs without fetching subscriptions or resolving tokens.

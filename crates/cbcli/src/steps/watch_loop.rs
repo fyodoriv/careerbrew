@@ -554,6 +554,9 @@ fn work_turn(
         log("watcher: the calendar step failed; the next turn tries again");
         return Some(stats.added as u64);
     };
+    if let Some(read) = snapshot {
+        super::refresh::save_standup_read(ctx, &store, today, read);
+    }
     if !planned
         && !promo_failed
         && plan_work(ctx, &store, today, &learned, snapshot, notify).is_none()
@@ -948,8 +951,23 @@ fn turn(
         log(stop.stderr.trim_end());
         return Some(0);
     }
-    // Before the work-hours gate: a standup can open the day.
+    let rows = cycle(ctx, vault, interval, lock, notify);
+    // After every hand-over to Python is decided, so this step has written
+    // nothing when Python starts. Outside work hours too: a standup can open
+    // the day.
     *wake_in = standup_step::tick(ctx, vault, notify);
+    rows
+}
+
+/// The rest of a turn: the work-hours gate, then the cycle.
+fn cycle(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    interval: Option<u64>,
+    lock: &File,
+    notify: SuggestionNotifier<'_>,
+) -> Option<u64> {
+    let store = &vault.store();
     let Some(s) = settings(ctx, store, interval.is_some()) else {
         if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
             log(&problem);

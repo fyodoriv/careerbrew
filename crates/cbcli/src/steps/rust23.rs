@@ -132,6 +132,16 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     store
         .read_json(&day.join("cursors.json"), Canon::Null, false)
         .ok()?;
+    // The saved standup date is the one in the standup zone.
+    let standup_today = careerbrew_day::standup::cfg(&ctx.root).and_then(|cfg| {
+        let tz = careerbrew_career::when::zone(&cfg.tz).ok()?;
+        let now = super::rust18::py_now(ctx)?;
+        Some(
+            careerbrew_career::when::into(&now, tz)
+                .date_naive()
+                .to_string(),
+        )
+    });
     super::rust16::pin_clock(&ctx.root)?;
     let today = careerbrew_workday::today().to_string();
     let summary = match super::rust17::summary("day.watch", ctx, &today)? {
@@ -164,7 +174,7 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "last cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB"
     )));
     out.push_str(&say(&format!("today: {summary}")));
-    if let Some(line) = standup_line(&state, &today) {
+    if let Some(line) = standup_line(&state, standup_today.as_ref().unwrap_or(&today)) {
         out.push_str(&say(&line));
     }
     Some(super::rust16::out(out, 0))
