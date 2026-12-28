@@ -631,10 +631,8 @@ fn save_check(ctx: &Context, edits: InputEdits, mut value: Value) -> ApiResult<(
         let write_inputs = !edits.is_empty();
         apply_inputs(&mut inputs, edits);
         value["private"] = private_inputs(ctx, &inputs)?;
-        let _marks = crate::profession_views::MARKS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         lock::with_exact_lock(&folder.join(".reports.lock"), || {
+            let _marks = careerbrew_career::profession::lock_reports(&ctx.root).map_err(refuse)?;
             finish_check(ctx, &folder, &inputs_path, inputs, write_inputs, value)
         })
         .map_err(|error| server_error(&error.to_string()))?
