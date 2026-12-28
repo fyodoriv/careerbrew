@@ -212,7 +212,7 @@ fn an_absolute_skills_pattern_stays_pythons() {
 
 /// The team's work days set the date of the PM lock that `day history` makes.
 #[test]
-fn a_teams_work_days_stay_pythons_history() {
+fn native_history_uses_the_teams_work_days() {
     let manifest = team_manifest("work_days: [5, 6]");
     let h = written_home(&[LOCK, SETTINGS, TEAMS, (MANIFEST, &manifest)]);
     assert_same(&h, &["day", "history"], true, "team work days");

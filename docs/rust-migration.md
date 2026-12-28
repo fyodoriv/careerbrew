@@ -11,7 +11,7 @@ Personal settings take precedence in both commands (#1248).
 Two intentional differences from Python apply to native commands.
 
 - `checkup` ignores an old Python executable built for another processor (#2464). The architecture row compares the running program with the hardware. Matching machines keep the old report label for replay.
-- `day start` treats a whitespace-only `work_signin_probe` as unset (#710). A browser step reports `no probe` instead of trying to run an empty command.
+- `day start`, `day run` and `day question recheck` treat a whitespace-only `work_signin_probe` as unset (#710). A browser step reports `no probe`. A sign-in recheck reports `unknown` because no command is set.
 
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
@@ -9038,8 +9038,8 @@ prints the same step lines, writes the same `checkup.json`, `checkup` and
 ready`: `rust28c_ready::finish_checks`). It serves a personal role with no
 redaction input (so no plugin), no `work/projects.yaml`, no `goals.yaml`, a
 clean privacy scan of the checkout with no terms, and a ladder and level
-`rust18::assessment` reads. The venv architecture row uses this binary's
-CPU; a venv Python known to be built for another CPU hands over. Every other
+`rust18::assessment` reads. The architecture row compares the running
+binary with the hardware and ignores the checkout's Python (#2464). Every other
 checkup hands over to Python as before: a run without `--offline` (the
 network evidence collect), a corporate role, a plugin or profile, a projects
 file, a privacy finding or an unfinished scan (a staged visual snapshot), an

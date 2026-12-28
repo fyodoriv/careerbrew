@@ -1607,6 +1607,7 @@ impl<'s> Plan<'s> {
                         if !allow_inline
                             || !raw.starts_with("tasks:\n- {")
                             || raw.contains('#')
+                            || !careerbrew_vault::json_yaml::plain_document(&raw, &value)
                             || !matches!(&value, Canon::Map(fields) if fields.len() == 1)
                             || read(&raw).ok().as_ref() != Some(&value)
                             || read(&dumped).ok().as_ref() != Some(&value)
