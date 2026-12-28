@@ -273,26 +273,24 @@ pub fn close_archived(root: &Path, passed: &[String]) -> Result<Vec<Value>> {
 fn close_one(root: &Path, row: &Value) -> Result<&'static str> {
     let id = text(field(row, "id"));
     if !sessions::fresh_handoff(row) {
-        let mut handoff = text(field(row, "handoff"));
-        let link = text(field(row, "handoff_link"));
-        if handoff.is_empty() {
-            let report = last_report(root, &id)?;
-            if report.is_empty() {
-                crate::questions::add(
-                    root,
-                    &step_of(&id),
-                    &format!("Session {id} was archived with no report. Where does its work stand, and what is the next step? Record the answer: careerbrew work session handoff {id} \"<answer>\""),
-                    None,
-                    "",
-                    "",
-                    "careerbrew",
-                    crate::today(),
-                )?;
-                return Ok("asked");
-            }
-            handoff = format!("Archived in the app; last report: {report}");
+        // A saved handoff that is not fresh is older than the wrap-up
+        // request: it is not written again as new.
+        let report = last_report(root, row)?;
+        if report.is_empty() {
+            crate::questions::add(
+                root,
+                &step_of(&id),
+                &format!("Session {id} was archived with no new report. Where does its work stand, and what is the next step? Record the answer: careerbrew work session handoff {id} \"<answer>\""),
+                None,
+                "",
+                "",
+                "careerbrew",
+                crate::today(),
+            )?;
+            return Ok("asked");
         }
-        sessions::write_handoff(root, &id, &handoff, &link)
+        let handoff = format!("Archived in the app; last report: {report}");
+        sessions::write_handoff(root, &id, &handoff, "")
             .map_err(|error| crate::error(error.class, error.message))?;
     }
     let ended = sessions::end(root, &id, false)
@@ -363,15 +361,30 @@ pub fn stuck_always_on(root: &Path) -> Result<Vec<Value>> {
         .collect())
 }
 
-/// The newest line this session sent with `work agent event`.
-fn last_report(root: &Path, id: &str) -> Result<String> {
+/// The newest line this session sent with `work agent event`. An id can be
+/// used again, so older lines and lines of another project do not count; nor
+/// does a line from before the wrap-up request.
+fn last_report(root: &Path, row: &Value) -> Result<String> {
+    let id = text(field(row, "id"));
+    let project = text(field(row, "project"));
+    let zone = *careerbrew_sessions::now().offset();
+    let time = |stamp: String| sessions::claim_time(&stamp, zone);
+    let started = time(text(field(row, "started")));
+    let requested = time(text(field(row, "wrap_requested_at")));
     let events = agents::load(root).map_err(|error| crate::error(error.class, error.message))?;
     Ok(events
         .iter()
-        .filter(|row| text(field(row, "run")) == id)
-        .filter(|row| !["", "heartbeat"].contains(&text(field(row, "title")).as_str()))
-        .max_by_key(|row| text(field(row, "at")))
-        .map(|row| text(field(row, "title")))
+        .filter(|event| text(field(event, "run")) == id)
+        .filter(|event| ["", project.as_str()].contains(&text(field(event, "project")).as_str()))
+        .filter(|event| {
+            time(text(field(event, "at"))).is_some_and(|at| {
+                started.is_none_or(|started| at >= started)
+                    && requested.is_none_or(|requested| at > requested)
+            })
+        })
+        .filter(|event| !["", "heartbeat"].contains(&text(field(event, "title")).as_str()))
+        .max_by_key(|event| text(field(event, "at")))
+        .map(|event| text(field(event, "title")))
         .unwrap_or_default())
 }
 

@@ -813,6 +813,12 @@ fn pass_of(home: &Home, now: &str, line: &str) -> Value {
     serde_json::from_str(&at(home, now, line, 1)).unwrap()
 }
 
+/// The saved session store of a test home, which is not encrypted.
+fn saved_sessions(home: &Home) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(home.path("work/sessions.json")).unwrap())
+        .unwrap()
+}
+
 fn listed(home: &Home, now: &str) -> Vec<Value> {
     json_of(home, now, "work session list --json")["sessions"]
         .as_array()
@@ -1398,6 +1404,10 @@ fn the_watch_pass_hands_off_an_archived_session_and_then_ends_it() {
     };
     assert_eq!(row("sess-a1")["state"], "ended", "{rows}");
     assert_eq!(row("sess-a1")["has_handoff"], true, "{rows}");
+    assert_eq!(
+        saved_sessions(&home)["sessions"][0]["handoff"],
+        "Archived in the app; last report: parser done, next the tests"
+    );
     assert_eq!(row("sess-b2")["state"], "live", "{rows}");
     assert_eq!(row("sess-c3")["state"], "live", "{rows}");
     says(&on(&home, "day question list", 0), &["sess-b2"]);
@@ -1413,6 +1423,80 @@ fn the_watch_pass_hands_off_an_archived_session_and_then_ends_it() {
     let left = listed(&home, NINE);
     assert_eq!(left.len(), 1, "{left:?}");
     assert_eq!(left[0]["id"], "sess-c3");
+}
+
+#[test]
+fn an_archived_session_with_an_old_handoff_waits_for_a_new_report() {
+    let home = sessions_home(false);
+    open(&home, "billing", "sess-a1");
+    on(&home, "work claim take browser:sso --session sess-a1", 0);
+    on(&home, "work session handoff sess-a1 old~state", 0);
+    // A wrap-up asks for a new handoff after the saved one.
+    let mut saved = saved_sessions(&home);
+    saved["sessions"][0]["wrap_requested_at"] = "2026-10-28T09:05:00+00:00".into();
+    std::fs::write(home.path("work/sessions.json"), saved.to_string()).unwrap();
+
+    let line = "day loop pass --archived sess-a1 --json";
+    let asked = pass_of(&home, "2026-10-28T09:10:00", line);
+    assert_eq!(
+        asked["sessions"],
+        json!([{"id": "sess-a1", "action": "asked"}]),
+        "{asked}"
+    );
+    let kept = saved_sessions(&home);
+    assert_eq!(kept["sessions"][0]["ended"], "", "{kept}");
+    assert_eq!(
+        kept["sessions"][0]["handoff"],
+        "old~state".replace('~', " ")
+    );
+    assert_eq!(kept["claims"].as_array().unwrap().len(), 1, "{kept}");
+
+    at(
+        &home,
+        "2026-10-28T09:15:00",
+        "work agent event claude-code new~state --session sess-a1",
+        0,
+    );
+    let ended = pass_of(&home, "2026-10-28T09:20:00", line);
+    assert_eq!(
+        ended["sessions"],
+        json!([{"id": "sess-a1", "action": "ended"}]),
+        "{ended}"
+    );
+    assert_eq!(
+        saved_sessions(&home)["sessions"][0]["handoff"],
+        "Archived in the app; last report: new state"
+    );
+}
+
+#[test]
+fn a_reused_session_id_does_not_take_the_old_report() {
+    let home = sessions_home(false);
+    open(&home, "billing", "sess-r1");
+    on(
+        &home,
+        "work agent event claude-code old~report --session sess-r1",
+        0,
+    );
+    on(&home, "work session handoff sess-r1 old~state", 0);
+    on(&home, "work session end sess-r1", 0);
+    at(
+        &home,
+        "2026-10-28T10:00:00",
+        "work session open ledger --id sess-r1",
+        0,
+    );
+
+    let pass = pass_of(
+        &home,
+        "2026-10-28T10:30:00",
+        "day loop pass --archived sess-r1 --json",
+    );
+    assert_eq!(
+        pass["sessions"],
+        json!([{"id": "sess-r1", "action": "asked"}]),
+        "{pass}"
+    );
 }
 
 #[test]
