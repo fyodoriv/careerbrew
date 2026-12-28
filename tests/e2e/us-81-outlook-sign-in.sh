@@ -35,7 +35,7 @@ expect "$out" "connector outlook saved with secret reference keychain" "the refr
 if data_has "synthetic-refresh-token" || data_has "synthetic-access-token"; then fail "a token reached the data root"; fi
 expect "$(cb day plan)" "1 meeting(s)" "the next read refreshes the token and reads the calendar"
 out="$(cb mail scan)"
-expect "$out" "from 1 account(s)" "the device sign-in replaces the legacy Outlook entry"
+expect "$out" "from 1 of 1 account(s)" "the device sign-in replaces the legacy Outlook entry"
 expect "$out" "interview=1" "the refreshed account reads the inbox"
 refute "$out" "account error" "the legacy token is no longer read"
 # Error case: Microsoft ends the sign-in; the read shows one plain step, not empty data.
