@@ -943,14 +943,19 @@ fn dashboard_and_terminal_ranks_add_up() {
             home.write("settings.yaml", "project_priority: ['garden=*']\n");
         }
         if growth {
-            // One review block leaves room for the task in Today's first three items.
             home.write(
                 "goals.yaml",
-                "queue:\n- {id: g1, kind: grow, title: Grow at work, date: '2026-11-30'}\n",
+                "queue:\n- {id: g1, kind: grow, title: Grow at work}\n",
             );
         }
         let now = "2026-11-30T10:00:00+00:00";
-        let body = web(&home, now, "/api/focus/today");
+        // The growth goal fills Today's three slots with study blocks.
+        let path = if growth {
+            "/api/focus/week"
+        } else {
+            "/api/focus/today"
+        };
+        let body = web(&home, now, path);
         let why = body["horizon"]["items"]
             .as_array()
             .unwrap()
