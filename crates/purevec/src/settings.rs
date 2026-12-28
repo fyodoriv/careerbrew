@@ -154,6 +154,10 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_checkouts", D::Strs(&["careerbrew"]), P::Delegated, "checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated"),
     ("work_signin_probe", D::Str(""), P::Delegated, "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)"),
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
+    ("review_teams", D::Strs(&[]), P::List, "your review teams, as org/team-slug: `work review-ask waiting` leaves out requests for other teams (empty: every team)"),
+    ("review_scope", D::Strs(&[]), P::List, "path globs of the code your team reviews: `work review-ask waiting` leaves out a pull request that changes none of them (empty: every path)"),
+    ("review_all_prs", D::Strs(&[]), P::List, "repositories (owner/name) where every open pull request waits for your review"),
+    ("live_review_queue", D::Bool(false), P::Bool, "the live cycle reads the `work review-ask waiting` list, skips drafts and other teams' requests, and keeps one review session a day instead of one for each ask (off: one session for each ask)"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
 ];
 

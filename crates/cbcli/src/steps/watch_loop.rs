@@ -132,10 +132,11 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "work_signin_probe" => {
             matches!(value, Canon::Str(_))
         }
-        "inbox_expire_done" | "project_memory_sync" => matches!(value, Canon::Bool(_)),
-        "standup_me" | "work_checkouts" | "project_priority" => {
-            list(|i| matches!(i, Canon::Str(_)))
+        "inbox_expire_done" | "project_memory_sync" | "live_review_queue" => {
+            matches!(value, Canon::Bool(_))
         }
+        "standup_me" | "work_checkouts" | "project_priority" | "review_teams" | "review_scope"
+        | "review_all_prs" => list(|i| matches!(i, Canon::Str(_))),
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
         "notify_backend" => matches!(value, Canon::Str(_)),
         // Opt-in readers handle malformed values as off, even in interval turns.

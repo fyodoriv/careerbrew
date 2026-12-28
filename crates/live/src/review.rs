@@ -37,7 +37,7 @@ pub fn parse_url(url: &str) -> Result<Value> {
     )
 }
 
-fn connector(root: &Path) -> Result<Value> {
+pub(crate) fn connector(root: &Path) -> Result<Value> {
     let allowed = careerbrew_setup::plugins::effective_policy()?;
     if field(&allowed, "allowed_connectors")
         .and_then(Value::as_array)
@@ -53,7 +53,7 @@ fn connector(root: &Path) -> Result<Value> {
         .ok_or_else(|| review_error("no github connector (fix: careerbrew connect github)"))
 }
 
-fn web_host(api: &str) -> String {
+pub(crate) fn web_host(api: &str) -> String {
     careerbrew_sources::http::parse_url(api)
         .map(|url| url.host.trim_start_matches("api.").to_owned())
         .unwrap_or_default()
@@ -325,7 +325,7 @@ fn required_approvals_from(repo_api: &str, base: &str, fetch: &ReviewFetch<'_>) 
     Ok(json!({"count": count, "source": source}))
 }
 
-fn pattern(pattern: &str) -> Regex {
+pub(crate) fn pattern(pattern: &str) -> Regex {
     let anchored = pattern.starts_with('/') || pattern.trim_end_matches('/').contains('/');
     let body = pattern.trim_matches('/');
     let mut out = String::new();

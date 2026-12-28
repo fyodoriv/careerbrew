@@ -16988,3 +16988,8 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Waiting reviews (#142, #171): intentional differences
+
+- `work review-ask waiting` lists the waiting reviews; no Python answer exists. It is an argument value, so the action catalog does not change.
+- `config show` and the list of known keys hold `review_teams`, `review_scope`, `review_all_prs` and `live_review_queue`. The recorded Python answers lack them, and `tests/common/oracle.rs` drops them before it compares.

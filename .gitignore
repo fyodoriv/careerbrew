@@ -754,6 +754,9 @@ __pycache__/
 
 !/crates/live/
 /crates/live/*
+!/crates/live/src/
+/crates/live/src/*
+!/crates/live/src/waiting.rs
 !/crates/live/tests/
 /crates/live/tests/*
 !/crates/live/tests/presenter.rs

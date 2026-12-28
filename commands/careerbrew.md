@@ -49,6 +49,7 @@ When asked whether sources are current, why Today is empty, or why Standup
 warns about old inputs, run `careerbrew work live status --json`. For declared
 direct intake, pull the configured tools, retain quiet replies, store with
 `work feed add` or `work feed transcript`, then complete `careerbrew work feed cycle`.
+When the user asks what waits for their review, run `careerbrew work review-ask waiting`.
 Its required set cannot be shrunk by `--require`. Healthy direct coverage does
 not require starting stopped adapters. Row facts and proofs have separate ages;
 do not refresh their review time merely by rendering a report.
