@@ -560,7 +560,9 @@ fn data_edit_makes_only_the_files_that_texts_name() {
         assert!(!home.data.join(name).exists(), "{name}");
 
         // The form starts with a comment that says what to write.
-        let home = edit_home("grep -q '^# ' \"$1\" && printf 'x: 1\\n' >> \"$1\"\n");
+        let home = edit_home(
+            "IFS= read -r top < \"$1\"; case $top in '# '*) printf 'x: 1\\n' >> \"$1\";; esac\n",
+        );
         let got = observe_tty(&home, &["data", "edit", name], &Side::Native);
         assert_eq!(got.code, Some(0), "{got:?}");
         assert!(got.stdout.contains(&format!("saved {name}")), "{got:?}");
@@ -589,7 +591,8 @@ fn data_edit_takes_the_lock_of_the_writer_that_owns_the_file() {
         }
         .unwrap();
         std::thread::scope(|scope| {
-            let edit = scope.spawn(|| observe_tty(&home, &["data", "edit", name], &Side::Native));
+            // Run on the home as it is now: `observe_tty` restores it first.
+            let edit = scope.spawn(|| terminal_current(&home, &["data", "edit", name]));
             std::thread::sleep(std::time::Duration::from_secs(3));
             let waited = !edit.is_finished();
             drop(held);
