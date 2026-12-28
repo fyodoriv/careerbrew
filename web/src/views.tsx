@@ -927,8 +927,8 @@ export function InterviewsView({ company }: { company?: string }) {
             <Section title={`Shared patterns across ${d.patterns.companies} companies`} block="patterns">
               <p className="small muted">Typical order</p>
               <ol className="flow">{d.patterns.typical_order.map((s) => <li key={s}>{s}</li>)}</ol>
-              <div className="shares">{Object.entries(d.patterns.step_share).map(([s, v]) => <div key={s} className="share"><span>{s}</span><Bar value={v} label={`${s} share`} /></div>)}</div>
-              <p className="chips"><span className="muted small">AI tools allowed</span>{Object.entries(d.patterns.ai_policy).map(([k, v]) => <span key={k}><Badge status={k} /> {v}</span>)}</p>
+              <div className="shares">{Object.entries(d.patterns.step_share).map(([s, v]) => <div key={s} className="share"><span>{d.patterns.step_share_labels?.[s] ?? s}</span><Bar value={v} label={`${d.patterns.step_share_labels?.[s] ?? s} share`} /></div>)}</div>
+              <p className="chips"><span className="muted small">AI tools allowed</span>{Object.entries(d.patterns.ai_policy).map(([k, v]) => <span key={k}><Badge status={k} label={d.patterns.ai_policy_labels?.[k]} /> {v}</span>)}</p>
               <ul className="list small">{d.patterns.ai_shared_patterns.map((p) => <li key={p.text}>{p.text}</li>)}</ul>
             </Section>
           </div>
@@ -1276,7 +1276,7 @@ export function PracticeView() {
             {/* Two lines per topic: the narrow column stacked a five-row table block per topic (blind judge, 2026-10-22). */}
             <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
               <li key={t}>
-                <div className="row-head"><span>{t}</span><span className="nowrap"><strong>{r.due}</strong> due · {r.retention === null ? "no retention yet" : `${pct(r.retention)} kept`}</span></div>
+                <div className="row-head"><span>{d.stats.by_topic_labels?.[t] ?? t}</span><span className="nowrap"><strong>{r.due}</strong> due · {r.retention === null ? "no retention yet" : `${pct(r.retention)} kept`}</span></div>
                 <div className="muted">{r.total} cards · {r.new} new</div>
               </li>
             ))}</ul>

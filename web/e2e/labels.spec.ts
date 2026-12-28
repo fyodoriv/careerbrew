@@ -13,6 +13,7 @@ const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage"
   "origin", "tier", "chosen", "metric", "health", "allowed"]);
 const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no"]);
 const ID = /^[a-z][a-z0-9._-]{1,59}$/;
+const VERSION = /^v\d+(\.\d+)*$/;
 
 interface Ids { words: Set<string> }
 
@@ -23,7 +24,7 @@ function collect(value: unknown, path: string, ids: Ids) {
     if (typeof v !== "string") { collect(v, path, ids); continue; }
     const known = ID_FIELDS.has(key) || key === "key" || (key === "name" && /[._]/.test(v))
       || (key === "id" && (path === "/api/indie" || /[._]/.test(v)));
-    if (known && ID.test(v) && !PLAIN_WORDS.has(v)) ids.words.add(v);
+    if (known && ID.test(v) && !VERSION.test(v) && !PLAIN_WORDS.has(v)) ids.words.add(v);
   }
 }
 
@@ -88,9 +89,9 @@ function withLabels(value: unknown): unknown {
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) {
     out[key] = withLabels(v);
-    if (typeof v === "string" && (ID_FIELDS.has(key) || key === "id") && ID.test(v)) {
+    if (typeof v === "string" && (ID_FIELDS.has(key) || key === "id") && ID.test(v) && !VERSION.test(v)) {
       const words = v.replace(/[._-]+/g, " ");
-      out[`${key}_label`] = words[0].toUpperCase() + words.slice(1);
+      out[`${key}_label`] = v === "gh" ? "GitHub" : words[0].toUpperCase() + words.slice(1);
     }
   }
   return out;

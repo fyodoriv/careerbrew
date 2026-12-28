@@ -36,7 +36,7 @@ function Fact({ label, f, children, name }: { label: string; f: IndieFact; child
       <dt>{label}</dt>
       <dd>
         {known ? children ?? String(f.value) : <span className="muted">Unknown</span>}
-        {known ? f.source && <span className="muted small indie-source"> · {f.source}</span> : f.why && <span className="muted small indie-why">{f.why}</span>}
+        {known ? f.source && <span className="muted small indie-source"> · {f.source_label ?? f.source}</span> : f.why && <span className="muted small indie-why">{f.why}</span>}
       </dd>
     </div>
   );

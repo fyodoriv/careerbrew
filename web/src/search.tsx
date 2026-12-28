@@ -372,7 +372,7 @@ export function JobSearchView() {
             <DailyScan />
             {d.openings.rows.length ? (
               <>
-                <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>
+                <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${d.openings.by_source_labels?.[s] ?? s} ${n}`).join(" · ")}</p>
                 <OpeningsTable rows={d.openings.rows} />
               </>
             ) : <Empty>No openings yet: run <code>careerbrew ops run scan</code>, then evaluate the best ones with career-ops.</Empty>}

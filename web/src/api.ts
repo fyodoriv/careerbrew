@@ -78,7 +78,7 @@ export interface JobSearch {
   companies_chosen: boolean;
   picked: number;
   phase: string | null;
-  openings: { scanned: string | null; days_old: number | null; total: number; by_source: Record<string, number>; rows: SearchOpening[] };
+  openings: { scanned: string | null; days_old: number | null; total: number; by_source: Record<string, number>; by_source_labels?: Record<string, string>; rows: SearchOpening[] };
   news: { date: string; days_old: number | null; title: string; sections: { heading: string; items: string[] }[]; file: string } | null;
   switch?: JobSwitch | null;
   pipeline: { funnel: Record<string, number>; rates: Record<string, number | null>; status: string; lines: { id: string; rule: string }[]; live: SearchLive[] };
@@ -86,14 +86,14 @@ export interface JobSearch {
   next: SearchAction[];
 }
 export interface Flashcard { topic_label?: string; id: string; question: string; answer: string; explanation?: string; explanation_id?: string; topic: string; tags: string[]; deck: string; mode: "review" | "new" }
-export interface CardStats { total: number; new: number; due_now: number; due_today: number; reviewed_today: number; retention_30d: number | null; suspended: string[]; streak_days: number; new_per_day: number; by_topic: Record<string, { total: number; due: number; new: number; retention: number | null }> }
+export interface CardStats { total: number; new: number; due_now: number; due_today: number; reviewed_today: number; retention_30d: number | null; suspended: string[]; streak_days: number; new_per_day: number; by_topic_labels?: Record<string, string>; by_topic: Record<string, { total: number; due: number; new: number; retention: number | null }> }
 export interface Cards { queue: Flashcard[]; stats: CardStats }
 export type Rating = "again" | "hard" | "good" | "easy";
 export interface LibraryEntry { status_label?: string; id: string; title: string; section: string; path?: string | null; updated?: string | null; status?: string | null; truncated?: boolean | null; file: string }
 export interface Library { pages: LibraryEntry[] }
 export interface LibraryPage extends LibraryEntry { markdown: string }
 export interface CompanyRow { id: string; name: string; steps: string[]; ai: string; checked: string | null; prep_score: number | null }
-export interface Patterns { companies: number; step_share: Record<string, number>; typical_order: string[]; transitions: [string, string, number][]; ai_policy: Record<string, number>; ai_shared_patterns: { text: string }[] }
+export interface Patterns { companies: number; step_share: Record<string, number>; step_share_labels?: Record<string, string>; ai_policy_labels?: Record<string, string>; typical_order: string[]; transitions: [string, string, number][]; ai_policy: Record<string, number>; ai_shared_patterns: { text: string }[] }
 export interface Interviews { companies: CompanyRow[]; patterns: Patterns }
 export interface LoopStep { id_label?: string; id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string; sources?: string[] }[]; traps?: { text: string; sources?: string[] }[]; company_notes: string }
 export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; allowed_label?: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
@@ -144,7 +144,7 @@ export interface InboxGroupResult { decided: number; failed: { id: string; id_la
 export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string }
 // US-119: every personal project on one page (`careerbrew indie dashboard`). Each fact names its source, or says why
 // it is unknown. Money and user numbers reach only this owner page, never telemetry or an agent.
-export interface IndieFact<V = unknown> { value_label?: string; value: V | null; source: string; why: string }
+export interface IndieFact<V = unknown> { value_label?: string; source_label?: string; value: V | null; source: string; why: string }
 type Change = { change_pct?: number | null };
 export interface IndieProject { id_label?: string;
   id: string; path_exists: boolean; read_at: string; cached: boolean;

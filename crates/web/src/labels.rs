@@ -30,6 +30,9 @@ const ACRONYMS: [&str; 11] = [
     "ai", "api", "ci", "llm", "mcp", "ml", "mrr", "pm", "pr", "sql", "url",
 ];
 
+/// The fields whose keys are ids that a page shows.
+const ID_MAPS: [&str; 4] = ["ai_policy", "by_source", "by_topic", "step_share"];
+
 /// An id as words: `work.feed_sync` reads "Work feed sync".
 pub fn label(id: &str) -> String {
     if let Some((_, words)) = WORDS.iter().find(|(known, _)| *known == id) {
@@ -54,9 +57,18 @@ pub fn label(id: &str) -> String {
     out
 }
 
+/// A "v" and digits with dots is a version number, not an id.
+fn is_version(text: &str) -> bool {
+    text.strip_prefix('v').is_some_and(|rest| {
+        rest.starts_with(|c: char| c.is_ascii_digit())
+            && rest.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    })
+}
+
 /// Prose, dates, paths, and names the owner typed (capitals, spaces) are not ids.
 fn id_shaped(text: &str) -> bool {
-    text.len() <= 60
+    !is_version(text)
+        && text.len() <= 60
         && text.starts_with(|c: char| c.is_ascii_lowercase())
         && text
             .bytes()
@@ -78,14 +90,25 @@ pub fn add(value: &mut J) {
                             && (ID_FIELDS.contains(&key.as_str())
                                 || (key == "name" && id.contains(['.', '_']))) =>
                     {
-                        Some((format!("{key}_label"), label(id)))
+                        Some((format!("{key}_label"), J::Str(label(id))))
                     }
+                    // A map keyed by id: the words come as a second map.
+                    J::Obj(entries) if ID_MAPS.contains(&key.as_str()) => Some((
+                        format!("{key}_labels"),
+                        J::Obj(
+                            entries
+                                .iter()
+                                .filter(|(id, _)| id_shaped(id))
+                                .map(|(id, _)| (id.clone(), J::Str(label(id))))
+                                .collect(),
+                        ),
+                    )),
                     _ => None,
                 };
                 at += 1;
                 if let Some((name, words)) = words {
                     if !fields.iter().any(|(k, _)| *k == name) {
-                        fields.insert(at, (name, J::Str(words)));
+                        fields.insert(at, (name, words));
                         at += 1;
                     }
                 }
@@ -144,6 +167,14 @@ mod tests {
         assert_eq!(label("ci"), "CI");
         assert_eq!(label("work.pm-update"), "Work PM update");
         assert_eq!(label("tasks-md"), "TASKS.md");
+        assert!(!id_shaped("v1.2.0"));
+        assert!(id_shaped("vault.check"));
+        let mut answer = crate::reads::parse(r#"{"by_source": {"gh": 2}}"#).unwrap();
+        add(&mut answer);
+        assert_eq!(
+            json::dumps(&answer),
+            r#"{"by_source": {"gh": 2}, "by_source_labels": {"gh": "GitHub"}}"#
+        );
     }
 
     #[test]
