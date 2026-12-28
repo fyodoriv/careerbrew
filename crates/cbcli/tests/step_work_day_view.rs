@@ -256,3 +256,77 @@ fn the_view_looks_again_at_midnight_on_the_day_of_a_clock_change() {
         );
     }
 }
+
+#[test]
+fn a_waiting_draft_needs_you_and_one_that_cannot_be_read_warns() {
+    let home = home();
+    home.write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nwork_steps: [/deploy]\nredaction_terms: [zephyrcorp]\n",
+    );
+    let target = "https://example.com/zephyrcorp/thread";
+    let reply = home.base.join("reply.txt");
+    std::fs::write(&reply, "I will look.\n").unwrap();
+    let reply = reply.to_str().unwrap();
+    home.ok(NINE, &["draft", "replace", target, "--file", reply]);
+    let report = view(&home, TEN);
+    let rows = report["needs_you"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{report}");
+    assert_eq!(rows[0]["draft"], json!(true));
+    assert_eq!(rows[0]["age"], json!("1h"));
+    assert!(!report.to_string().contains("zephyrcorp"), "{report}");
+    home.write("drafts/waiting/broken.json", "not a receipt");
+    let report = view(&home, TEN);
+    let texts = column(&report["needs_you"], "text");
+    assert!(texts[1].contains("could not be read"), "{texts:?}");
+}
+
+#[test]
+fn a_goal_holds_its_projects_and_promises_and_one_status_line() {
+    let home = home();
+    for args in [
+        &["work", "project", "add", "search"][..],
+        &["work", "project", "add", "ranking", "--parent", "search"],
+        &["work", "project", "add", "docs"],
+        &["work", "project", "set", "search", "--goal", "Ship search"],
+    ] {
+        home.ok(NINE, args);
+    }
+    let line = |goal: &str, text: &str| {
+        home.run(
+            NINE,
+            &[
+                "day",
+                "update",
+                "/deploy",
+                "--goal",
+                goal,
+                "--goal-line",
+                text,
+            ],
+        )
+    };
+    let (code, out, _) = line("No such goal", "x");
+    assert_ne!(code, 0);
+    assert!(out.contains("no project is under this goal"), "{out}");
+    let (code, out, err) = line("Ship search", "index  built");
+    assert_eq!(code, 0, "{out}{err}");
+    home.ok(NINE, &["day", "update", "/standup", "--status", "done"]);
+    let report = view(&home, NINE);
+    assert_eq!(
+        report["goal_of"],
+        json!({"ranking": "Ship search", "search": "Ship search"})
+    );
+    assert_eq!(report["goal_lines"], json!({"Ship search": "index built"}));
+    // The goal line alone left the step as it was.
+    assert_eq!(step(&report, "/deploy")["status"], json!("waiting"));
+    assert_eq!(saved(&home)["version"], json!(1));
+    line("Ship search", "");
+    home.ok(
+        NINE,
+        &["work", "project", "set", "search", "--goal", "none"],
+    );
+    let report = view(&home, NINE);
+    assert_eq!(report["goal_of"], json!({}));
+    assert_eq!(report["goal_lines"], json!({}));
+}

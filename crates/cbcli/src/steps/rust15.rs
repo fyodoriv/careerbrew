@@ -3074,23 +3074,40 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let handled = args.list("handled");
     let class = args.text("error_class");
     let skip = args.text("skip");
-    if skip.is_none()
+    let goal = args.text("goal").map(str::trim);
+    let goal_line = args.text("goal_line");
+    if goal.is_some() != goal_line.is_some() {
+        return Some(workday_fail(
+            "--goal and --goal-line go together: pass both",
+            "US-94",
+        ));
+    }
+    // A goal line alone leaves the step row as it is.
+    let row_unchanged = skip.is_none()
         && status.is_none()
         && summary.is_none()
         && needs_you.is_none()
         && link.is_none()
         && handled.is_empty()
-        && class.is_none()
-    {
+        && class.is_none();
+    if row_unchanged && goal.is_none() {
         return Some(workday_fail(
             "nothing to change: pass --status, --summary, --needs-you, --error-class, --link, or --handled",
             "US-94",
         ));
     }
-    if [Some(raw_step), summary, needs_you, link, skip]
-        .iter()
-        .flatten()
-        .any(|text| odd_space(text))
+    if [
+        Some(raw_step),
+        summary,
+        needs_you,
+        link,
+        skip,
+        goal,
+        goal_line,
+    ]
+    .iter()
+    .flatten()
+    .any(|text| odd_space(text))
     {
         return None;
     }
@@ -3187,6 +3204,27 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             change.error_class = Some("tool".into());
             change.verify = Some(format!("fail: {why}"));
             verify_failure = Some(why);
+        }
+    }
+    if let (Some(goal), Some(line)) = (goal, goal_line) {
+        let every = careerbrew_projects::projects::load(root).ok()?;
+        let known: std::collections::BTreeSet<&str> = every
+            .as_object()?
+            .values()
+            .filter_map(|project| project["goal"].as_str())
+            .collect();
+        // A goal with no project would show nowhere.
+        if !known.contains(goal) {
+            return Some(workday_fail(
+                "no project is under this goal (fix: careerbrew work project set <name> --goal \"<text>\")",
+                "US-94",
+            ));
+        }
+        if careerbrew_workday::status::set_goal_line(root, day, goal, line).is_err() {
+            return Some(day_write_recovery());
+        }
+        if row_unchanged {
+            return Some(out("goal line saved\n".into(), 0));
         }
     }
     let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {

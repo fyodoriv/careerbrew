@@ -1875,6 +1875,20 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
         "",
     ),
+    // #2: a project's goal and its status line of the day.
+    ("\n                                   [--goal GOAL]", ""),
+    (
+        "  --goal GOAL           the goal this project is under (none clears)\n",
+        "",
+    ),
+    (
+        " [--goal GOAL]\n                             [--goal-line GOAL_LINE]",
+        "",
+    ),
+    (
+        "  --goal GOAL           a goal of your projects, for its status line\n  --goal-line GOAL_LINE\n                        one line: where that goal stands today (empty clears\n                        it)\n",
+        "",
+    ),
     // #414: the native command `jobs levels-sign-in`.
     (",levels,levels-sign-in,", ",levels,"),
     (", levels, levels-sign-in, ", ", levels, "),

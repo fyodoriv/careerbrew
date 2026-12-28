@@ -17546,3 +17546,4 @@ The report files are written through a temporary file and a rename.
 A new report never takes the name of a file that is there, and a write number saved as text counts.
 A dated file in `day/` with more after its date, such as `log-2026-12-27 2.md`, is a sync copy, and no day command reads it.
 The day walkers open only the folders with day input, ignore a link in any other place, and follow a linked `settings.yaml`.
+- `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.

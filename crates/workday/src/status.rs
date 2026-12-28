@@ -549,6 +549,40 @@ pub fn timed_out(
     Ok(row)
 }
 
+/// The status line of each goal today (#2).
+pub fn goal_lines(root: &Path, day: NaiveDate) -> Result<BTreeMap<String, String>> {
+    Ok(data(root, day)?
+        .get("goals")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(goal, line)| Some((goal.clone(), line.as_str()?.to_owned())))
+        .collect())
+}
+
+/// Saves today's status line of one goal; an empty line clears it.
+pub fn set_goal_line(root: &Path, day: NaiveDate, goal: &str, line: &str) -> Result<()> {
+    let line = crate::chars(&crate::one_line(line), 200);
+    with_day_lock(root, day, || {
+        let mut lines = goal_lines(root, day)?;
+        if line.is_empty() {
+            lines.remove(goal);
+        } else {
+            lines.insert(goal.to_owned(), line.clone());
+        }
+        let mut document = json!({"rows": [], "handled": {}});
+        if let (Some(target), Some(source)) =
+            (document.as_object_mut(), data(root, day)?.as_object())
+        {
+            for (key, value) in source {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+        document["goals"] = json!(lines);
+        save_document(root, day, &mut document)
+    })
+}
+
 pub fn start_record(root: &Path, day: NaiveDate) -> Result<Value> {
     let data = data(root, day)?;
     Ok(data
