@@ -146,7 +146,7 @@ pub fn my_review(
         .flatten()
         .filter(|row| !me.is_empty() && text(row["user"].get("login")) == me)
         .filter_map(|row| {
-            let at = chrono::DateTime::parse_from_rfc3339(&text(row.get("submitted_at"))).ok()?;
+            let at = careerbrew_vault::clock::aware_at(&text(row.get("submitted_at")))?;
             let result = match text(row.get("state")).as_str() {
                 "APPROVED" => "approved",
                 "CHANGES_REQUESTED" => "changes",

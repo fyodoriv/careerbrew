@@ -225,7 +225,7 @@ fn the_posted_result_is_the_owners_latest_review_after_the_ask() {
     .unwrap();
     std::env::set_var("CB_SYNTH_GH", "synthetic");
     std::env::set_var("CAREERBREW_HTTP_FIXTURES", h.base.join("http"));
-    let since = |at: &str| chrono::DateTime::parse_from_rfc3339(at).unwrap();
+    let since = |at: &str| careerbrew_vault::clock::aware_at(at).unwrap();
     let after = review::my_review(&h.root, PR, since("2026-11-02T00:00:00+00:00"));
     let none = review::my_review(&h.root, PR, since("2026-11-04T00:00:00+00:00"));
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");

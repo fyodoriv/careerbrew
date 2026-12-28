@@ -5,7 +5,6 @@
 use crate::{emit, read_json, review, setting_text, text, write_json, Result};
 use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
-use chrono::DateTime;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::time::Duration;
@@ -274,7 +273,7 @@ pub fn cycle(root: &Path) -> Result<()> {
         return Ok(());
     };
     sync(root, &slack, &|url, since| {
-        let at = DateTime::parse_from_rfc3339(since).ok()?;
+        let at = careerbrew_vault::clock::aware_at(since)?;
         review::my_review(root, url, at).ok().flatten()
     })?;
     Ok(())
