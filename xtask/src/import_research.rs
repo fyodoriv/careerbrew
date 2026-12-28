@@ -736,18 +736,21 @@ fn build(root: &Path) -> Result<Outputs> {
         ));
         let base = base_companies.contains(cid);
         let policies = if base { &base_policies } else { &ai_policies };
-        // An exact key wins. Then a key that differs only in letter case (#785).
-        let policy = policies
-            .get(&cid.replace(['-', ' '], ""))
-            .filter(|p| truthy(p))
-            .or_else(|| policies.get(cid))
-            .or_else(|| {
-                policies
-                    .iter()
-                    .filter(|(key, _)| policy_name(key) == policy_name(cid))
-                    .min_by_key(|(key, _)| key.as_str())
-                    .map(|(_, p)| p)
-            });
+        // A key matches without case, hyphens or spaces (#785). Two rules for
+        // one company stop the import: picking one could allow AI wrongly.
+        let mut keys: Vec<&str> = policies
+            .iter()
+            .filter(|(key, p)| truthy(p) && policy_name(key) == policy_name(cid))
+            .map(|(key, _)| key.as_str())
+            .collect();
+        keys.sort_unstable();
+        if keys.len() > 1 {
+            return Err(format!(
+                "{cid}: ai_policy keys {} name one company (fix: keep one rule)",
+                keys.join(" and ")
+            ));
+        }
+        let policy = keys.first().and_then(|key| policies.get(*key));
         if let Some(pol) = policy.filter(|p| truthy(p)) {
             if let Some(cited) = some(pol, "sources")? {
                 if let Some(v) = some(pol, "checked")? {

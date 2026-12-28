@@ -362,6 +362,30 @@ fn an_ai_rule_key_is_matched_without_case_or_named() {
     );
 }
 
+/// Issue #785: two rules for one company must not be picked between silently.
+#[test]
+fn two_ai_rules_for_one_company_stop_the_import() {
+    let tmp = research();
+    let root = tmp.path();
+    batch(
+        root,
+        company("Batch Co", "batch"),
+        json!({"researched_on": "2026-03-03"}),
+    );
+    let rule = |name: &str| json!({"allowed": name, "sources": [source(name)]});
+    write(
+        root,
+        "knowledge/research/ai-policy-research.yaml",
+        &json!({"ai_policy": {"BaseCo": rule("yes"), "BASECO": rule("no")}}).to_string(),
+    );
+    let run = import(root);
+    assert!(!run.status.success(), "{run:?}");
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(said.contains("ai_policy keys BASECO and BaseCo"), "{said}");
+    let extra = root.join(left_out!("companies-extra/batch-co.yaml"));
+    assert!(!extra.exists(), "nothing is written");
+}
+
 #[test]
 fn an_unknown_argument_is_a_usage_error() {
     let run = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
