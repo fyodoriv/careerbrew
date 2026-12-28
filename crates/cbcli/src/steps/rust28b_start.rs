@@ -815,6 +815,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let plan = crate::steps::rust15::plan_with(
             ctx,
             crate::steps::rust15::Opts {
+                team: get(&settings, "selected_team").is_some(),
                 started: true,
                 used: true,
                 ended: true,

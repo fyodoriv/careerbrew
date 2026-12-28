@@ -1,5 +1,9 @@
 # Rust migration plan
 
+Intentional difference from Python (#3136). Only a visible watch pass can mark the afternoon question as asked and hold wrap-up.
+`day loop pass` and JSON catch-up show the question. Plain catch-up and the loop runner leave it pending.
+The clock still runs on silent passes. Recorded Python answers stay unchanged.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
@@ -16878,6 +16882,9 @@ The terminal and JSON diagnostics also hide complete matches.
 
 Rust intentionally differs from Python in two cases.
 `__board` hides sensitive terms in the finished reply even when every post fits.
+For #3136, native `day start --update-only` keeps the selected team when discovering checkouts from work steps.
+The team gate matches `day run`. This intentional difference leaves recorded Python answers unchanged.
+
 `update` and `day start --update-only` replace a checkout path with its label before hiding terms and shortening the repair line to 200 characters.
 The native `board` and `step_map_update` tests cover these cases without changing recorded answers.
 
@@ -17576,6 +17583,9 @@ The message for a set company sink no longer says that delivery comes later, bec
 ## On-call schedule and work scope: intentional differences from Python (#35)
 
 `check: pagerduty` in `oncall.yaml` is built in, the setting `work_scope` is new, and the `sessions` text of `day run` ends the contract with its work scope sentence.
+The native PagerDuty check intentionally differs from Python (#3136).
+For plugin connectors, a rewrite of the plugin lock expires the cached answer even if the connector stays in the same row.
+User connectors still use their own file times. Recorded Python answers stay unchanged.
 
 ## Closed tickets of a grading month (#8)
 
