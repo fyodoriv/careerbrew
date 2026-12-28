@@ -74,7 +74,7 @@ function Summary({ d }: { d: IndieBoard }) {
       <tbody>
         {d.projects.map((p) => (
           <tr key={p.id} data-project={p.id}>
-            <td><strong>{p.id_label ?? p.id}</strong> <code className="small">{p.id}</code></td>
+            <td><strong>{p.id_label ?? p.id}</strong>{p.id_label && <> <code className="small">{p.id}</code></>}</td>
             <td><Attention a={p.attention} /></td>
             <td>{p.users.value === null ? <span className="muted">unknown</span> : num(p.users.value)}</td>
             <td>{p.mrr.value === null ? <span className="muted">unknown</span> : money(p.mrr.value)}</td>
@@ -108,7 +108,7 @@ function ProjectCard({ p }: { p: IndieProject }) {
       <header className="indie-card-head">
         <div>
           <h3>{p.id_label ?? p.id}</h3>
-          <code className="small">{p.id}</code>
+          {p.id_label && <code className="small">{p.id}</code>}
         </div>
         <Attention a={p.attention} />
       </header>
