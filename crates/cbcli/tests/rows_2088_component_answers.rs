@@ -1121,17 +1121,17 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
 /// Options that only the native program has, by command: an intentional
 /// difference of the named issue.
 const NEW_OPTIONS: &[(&str, &[&str])] = &[
-    ("day.handoff", &["skill"]), // #1205
-    ("day.send", &["sources"]),  // #103
-    ("day.loop", &["archived"]), // #145
-    ("day.update", &["skip"]),   // #1
+    ("day.handoff", &["skill"]),                    // #1205
+    ("day.send", &["sources"]),                     // #103
+    ("day.loop", &["archived"]),                    // #145
+    ("day.update", &["skip", "goal", "goal_line"]), // #1, #2
     (
         "work.project.set",
-        &["focus", "window_before", "window_days"],
-    ), // #20
+        &["focus", "window_before", "window_days", "goal"],
+    ), // #20, #2
     ("work.project.source", &["crucial", "changed_at"]), // #33
-    ("work.promise.add", &["ask"]), // #119
-    ("work.session.open", &["always_on"]), // #144
+    ("work.promise.add", &["ask"]),                 // #119
+    ("work.session.open", &["always_on"]),          // #144
 ];
 
 /// Commands that only the native program has.

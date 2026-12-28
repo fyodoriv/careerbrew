@@ -127,7 +127,9 @@ fn a_damaged_old_report_is_skipped_and_the_new_one_is_written_whole() {
             let path = entry.unwrap().path();
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             assert!(!name.ends_with(".tmp"), "{name}");
-            if name.starts_with("day-") && name.contains("-20261120-") && name.ends_with(".json") {
+            // `day end` names its page after the whole run: `work-day`.
+            let own = name.starts_with("day-") || name.starts_with("work-day-");
+            if own && name.contains("-20261120-") && name.ends_with(".json") {
                 assert!(is_json(&path), "{args:?}: {name}");
                 assert!(path.with_extension("html").is_file(), "{args:?}: {name}");
                 written += 1;
