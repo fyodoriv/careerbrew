@@ -17421,3 +17421,4 @@ A list that stops earlier prints one `note:` line.
 ## Six small review leftovers: intentional differences from Python (#3053)
 
 `teach next`, `work proofs list`, `work proofs view` and `day start` print one `native options:` block below the recorded help text.
+`work claim take` and `work session pr-state` name the live session when they refuse a session id that is not open.

@@ -414,15 +414,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
         let mut message = no_session(&hidden_target(target, &terms))?;
-        if let Ok(state) = careerbrew_sessions::sessions::load(root) {
-            let hint = careerbrew_sessions::sessions::live_hint(
-                &state,
-                target,
-                &careerbrew_sessions::app::calling(),
-                ctx.business_visibility()?,
-            );
-            message.push_str(&careerbrew_policy::outputs::redact(&hint, &terms));
-        }
+        message.push_str(&live_names(target, ctx, &terms)?);
         return store_error(root, message);
     }
     if !root.join("work/sessions.json").exists()
@@ -834,6 +826,21 @@ pub(super) fn refused_session(message: String) -> Option<Outcome> {
 pub(super) fn no_session(target: &str) -> Option<String> {
     let shown: String = target.chars().take(64).collect();
     Some(no_session_text(&plain_repr(&shown)?))
+}
+
+/// The live sessions that a refusal of a wrong id names, with the saved terms
+/// hidden. The caller pins the local clock first.
+pub(super) fn live_names(target: &str, ctx: &Ctx, terms: &[String]) -> Option<String> {
+    let Ok(state) = careerbrew_sessions::sessions::load(&ctx.root) else {
+        return Some(String::new());
+    };
+    let hint = careerbrew_sessions::sessions::live_hint(
+        &state,
+        target,
+        &careerbrew_sessions::app::calling(),
+        ctx.business_visibility()?,
+    );
+    Some(careerbrew_policy::outputs::redact(&hint, terms))
 }
 
 /// The target with its saved terms hidden, before `no_session` cuts it.
@@ -4227,11 +4234,13 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let state = args.text("state")?;
     read_json(&ctx.root, "work/sessions.json")?;
     let store = sessions::load(&ctx.root).ok()?;
-    if sessions::find(&store, target, true).is_none() {
-        let target = hidden_target(target, &ctx.say_terms()?);
-        return store_error(&ctx.root, no_session(&target)?);
-    }
     super::rust16::pin_local_clock(&ctx.root)?;
+    if sessions::find(&store, target, true).is_none() {
+        let terms = ctx.say_terms()?;
+        let mut message = no_session(&hidden_target(target, &terms))?;
+        message.push_str(&live_names(target, ctx, &terms)?);
+        return store_error(&ctx.root, message);
+    }
     // Resolve again under the session lock. A reused id can also name an
     // ended session, so match the exact row returned by find.
     let changed = sessions::changing(&ctx.root, |data| {
