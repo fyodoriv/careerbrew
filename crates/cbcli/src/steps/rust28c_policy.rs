@@ -352,7 +352,6 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             cfg,
             token.trim(),
             None,
-            true,
             &mut out,
         );
         return done.or_else(|| unreadable_answer(terms, kind, out));
@@ -389,14 +388,21 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ));
             return failed(out);
         }
-        Err(error) if asks => {
+        // The password program could not run or did not answer.
+        Err(error) => {
+            let fix = match error.class {
+                "OSError" | "TimeoutError" => {
+                    " (fix: install or unlock the password program, then run connect again)"
+                }
+                _ => "",
+            };
+            super::rust04::error_row(ctx, "connect", &error.class.to_ascii_lowercase());
             out.push_str(&super::say_text(
-                &format!("error: {}, so nothing was saved", error.message),
+                &format!("error: {}, so nothing was saved{fix}", error.message),
                 terms,
             ));
             return failed(out);
         }
-        Err(_) => return None,
     };
     let done = check_and_save(
         args,
@@ -407,7 +413,6 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         cfg,
         &token,
         Some((reference, backend)),
-        asks,
         &mut out,
     );
     match done {
@@ -428,7 +433,6 @@ fn check_and_save(
     mut cfg: Vec<(String, Cfg)>,
     token: &str,
     reference: Option<(&str, &str)>,
-    asked: bool,
     out: &mut String,
 ) -> Option<Outcome> {
     let no_verify = args.flag("no_verify");
@@ -445,13 +449,15 @@ fn check_and_save(
                     Cfg::Int(_) => None,
                 })
         };
-        let check = verify(
+        let Some(check) = verify(
             kind,
             &lookup,
             token,
             fixtures.as_deref().map(Path::new),
             allowed.as_deref(),
-        )?;
+        ) else {
+            return unreadable_answer(terms, kind, std::mem::take(out));
+        };
         let prefix = if check.ok { "ok    " } else { "FAIL  " };
         out.push_str(&super::say_text(
             &format!("{prefix}{}", check.message),
@@ -491,10 +497,6 @@ fn check_and_save(
     };
     cfg.push(("token".into(), Cfg::Text(reference.clone())));
     if let Err(why) = save_connector(kind, cfg) {
-        // Without a prompt nothing is written yet, so Python takes the run.
-        if !asked {
-            return None;
-        }
         let kept = if typed {
             format!("the token is in the Keychain ({reference}), but ")
         } else {
@@ -604,19 +606,20 @@ const LITERAL_SECRET: &str = "error: a secret must be a reference (keychain:<ser
 /// What a new connection says for a plain HTTP address (ledger row `connect`).
 const HTTPS_ONLY: &str = "connect needs an https:// address, so nothing was saved (fix: run connect again with the https:// address, at the prompt or as --base-url or --api).";
 
-/// True for an `http://` address that is not surely this machine: one that
-/// does not parse counts too.
+/// True for an address with no `https://` that is not surely this machine's
+/// `http://`: one that does not parse counts too.
 fn clear_text_address((key, value): &(String, Cfg)) -> bool {
     let Cfg::Text(text) = value else {
         return false;
     };
     matches!(key.as_str(), "base_url" | "api")
-        && text
+        && !text
             .trim_start()
             .to_ascii_lowercase()
-            .starts_with("http://")
-        && !careerbrew_sources::http::parse_url(text)
-            .is_ok_and(|url| matches!(url.host.as_str(), "127.0.0.1" | "localhost" | "::1"))
+            .starts_with("https://")
+        && !careerbrew_sources::http::parse_url(text).is_ok_and(|url| {
+            url.scheme == "http" && matches!(url.host.as_str(), "127.0.0.1" | "localhost" | "::1")
+        })
 }
 
 /// Drop what was typed or pasted after the hidden line.
@@ -633,7 +636,7 @@ fn input_ended(mut stdout: String) -> Option<Outcome> {
     served(stdout, 1)
 }
 
-/// After a prompt, an answer only Python reads cannot be handed over.
+/// A web page, broken JSON or an address that is not one.
 fn unreadable_answer(terms: &[String], kind: &str, mut stdout: String) -> Option<Outcome> {
     stdout.push_str(&super::say_text(
         &format!("FAIL  {kind} gave an answer careerbrew cannot read, so nothing was saved (fix: check the address, then run connect again)"),
@@ -1294,7 +1297,7 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             let text = full?;
             let dir = Path::new(&text);
             // Python prints its own spelling of the path.
-            if !super::rust24::printable(&text)
+            if text.chars().any(char::is_control)
                 || dir.components().collect::<std::path::PathBuf>().as_os_str() != dir.as_os_str()
                 || !outside_root(&dir.join("careerbrew-plugin.yaml"), &ctx.root)?
             {

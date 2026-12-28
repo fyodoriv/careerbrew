@@ -16,16 +16,15 @@
 //! that term (`careerbrew_policy::outputs::redact`); the page itself is not
 //! redacted, as in Python.
 //!
-//! A prior terms-only plugin keeps its lock entry and contributes terms.
-//! Python handles other plugin resources and policy. The scaffold refuses when:
-//! - a token prompt could run (stdin is a terminal and no `--no-prompt`);
-//! - an option or a path is not plain printable ASCII, or the company name
-//!   has a control character;
-//! - the plugin folder already exists, is relative, or sits in the data
-//!   root, or an install folder or an agent command fragment already exists;
+//! Earlier plugins keep their lock entries. A true conflict (the same name
+//! or ladder id) stops with a line that names both plugins and the field.
+//! A left-over `plugins/.staging` stays as it is. The scaffold refuses when:
+//! - an option is not plain printable ASCII, or the company name has a
+//!   control character;
+//! - a path holds a control character, is relative, or the plugin folder
+//!   already exists or sits in the data root;
 //! - `settings.yaml` holds a value PyYAML could write back differently, a
-//!   non-text ladder, or a `run_pages` or `timezone` the crates read
-//!   differently;
+//!   non-text ladder, or a `run_pages` that is not true or false;
 //! - an earlier run page reads differently natively (`unowned::summaries`),
 //!   or the clock could differ from Python's.
 use super::rust28c_policy::{guide, outside_root, slug};
@@ -80,10 +79,10 @@ fn plain(text: &str) -> bool {
     text.bytes().all(|b| (b' '..=b'~').contains(&b))
 }
 
-/// True when `pathlib.Path` prints `path` unchanged.
+/// True for an absolute path that prints unchanged, in any alphabet.
 fn plain_path(path: &str) -> bool {
     path.starts_with('/')
-        && plain(path)
+        && !path.chars().any(char::is_control)
         && !(path.contains("//")
             || path.contains("/./")
             || path.contains("/../")
@@ -327,30 +326,17 @@ fn summary(run: &Run, page: &str, seq: i64, terms: &[String]) -> String {
     ]))
 }
 
-/// `report.enabled()` over a settings map: `run_pages` (default on) and a
-/// `timezone` Python and the crates read alike; None refuses.
+/// `report.enabled()` over a settings map: `run_pages` (default on); None
+/// refuses. Any time zone works: the clock reads the setting itself.
 fn pages_on(settings: &[(Canon, Canon)]) -> Option<bool> {
-    let get = |key: &str| {
-        settings
-            .iter()
-            .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
-            .map(|(_, v)| v)
-    };
-    let pages = match get("run_pages") {
-        None => true,
-        Some(Canon::Bool(on)) => *on,
-        Some(_) => return None,
-    };
-    match get("timezone") {
-        None | Some(Canon::Null) => {}
-        Some(Canon::Str(name)) => {
-            if !name.is_empty() && careerbrew_feed::local_zone().name() != name {
-                return None;
-            }
-        }
-        Some(_) => return None,
+    let pages = settings
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == "run_pages"));
+    match pages {
+        None => Some(true),
+        Some((_, Canon::Bool(on))) => Some(*on),
+        Some(_) => None,
     }
-    Some(pages)
 }
 
 fn absent(path: &Path) -> bool {
@@ -405,39 +391,6 @@ fn scaffold_yaml(value: &Canon) -> Option<String> {
     crate::pyyaml::safe_dump_ascii_width(value, 80)
 }
 
-fn check_prior_plugins(
-    name: &str,
-    entry_count: usize,
-    plugins: &[careerbrew_setup::plugins::Installed],
-) -> Option<()> {
-    if entry_count != plugins.len() {
-        return None;
-    }
-    for plugin in plugins {
-        // Anything else can change conflict checks, defaults or deployment.
-        if plugin.name == name
-            || plugin.manifest.get("name")?.as_str()? != plugin.name
-            || !plugin.entry.get("commands")?.as_array()?.is_empty()
-            || !plugin.entry.get("extends")?.is_null()
-            || plugin.manifest.as_object()?.keys().any(|key| {
-                !matches!(
-                    key.as_str(),
-                    "name"
-                        | "version"
-                        | "description"
-                        | "requires"
-                        | "provides"
-                        | "live"
-                        | TERMS_FIELD
-                )
-            })
-        {
-            return None;
-        }
-    }
-    Some(())
-}
-
 pub(super) fn plugin_new(
     args: &Parsed,
     ctx: &Ctx,
@@ -487,16 +440,24 @@ fn merge_connectors(
     crate::pyyaml::safe_dump(&Canon::Map(saved))
 }
 
-fn check_scaffold_lock(
+/// What `plugin new` cannot create beside the installed plugins: the same
+/// name, or the same ladder id. None refuses.
+fn conflict(
     store: &careerbrew_vault::store::Store<'_>,
     lock: &mut Canon,
     name: &str,
     ladder_id: &str,
-) -> Option<()> {
-    let entries = scaffold_entries(lock)?;
+) -> Option<Option<String>> {
+    let fix =
+        |other: &str| format!("(fix: choose another name, or `careerbrew plugin remove {other}`)");
+    if scaffold_entries(lock)?.iter().any(|(k, _)| *k == s(name)) {
+        return Some(Some(format!(
+            "plugin {name} conflicts with the installed plugin {name}: name {name} {}",
+            fix(name)
+        )));
+    }
     let plugins = careerbrew_setup::redaction::installed()?;
-    check_prior_plugins(name, entries.len(), &plugins)?;
-    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "ladders")? {
+    for (origin, path) in careerbrew_setup::redaction::plugin_ladders(&plugins)? {
         let ladder = store.read_yaml(&path, Canon::Map(Vec::new()), false).ok()?;
         let Canon::Map(_) = ladder else {
             return None;
@@ -507,10 +468,26 @@ fn check_scaffold_lock(
             _ => return None,
         };
         if id == ladder_id {
-            return None; // Python reports the collision with its owning plugin.
+            let other = origin.strip_prefix("plugin:").unwrap_or(&origin);
+            return Some(Some(format!(
+                "plugin {name} conflicts with {other}: ladder id {id} {}",
+                fix(other)
+            )));
         }
     }
-    Some(())
+    Some(None)
+}
+
+/// A refusal that says why, before anything is written.
+fn stopped(args: &Parsed, ctx: &Ctx, message: &str) -> Option<Outcome> {
+    args.accept(&["no_prompt"]); // An error asks nothing.
+    super::rust04::error_row(ctx, "plugin.new", "pluginerror");
+    Some(Outcome {
+        stdout: format!("error: {message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
 }
 
 fn scaffold(
@@ -562,9 +539,6 @@ fn scaffold(
     // The data folder: a store that reads as Python does, and nothing this
     // run would replace or merge.
     let root_text = shown_root(ctx)?;
-    if !root_text.is_ascii() {
-        return None;
-    }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
@@ -583,16 +557,16 @@ fn scaffold(
             .ok()
     };
     let ladder_id = format!("{name}-eng");
-    check_scaffold_lock(&store, &mut read_lock()?, &name, &ladder_id)?;
+    if let Some(message) = conflict(&store, &mut read_lock()?, &name, &ladder_id)? {
+        return stopped(args, ctx, &message);
+    }
     let installed = ctx.root.join("plugins").join(&name);
-    for path in [
-        installed.clone(),
-        ctx.root.join("plugins/.staging"),
-        ctx.root.join("agentbrew/Agentfile.yaml"),
-    ] {
-        if !absent(&path) {
-            return None;
-        }
+    if !absent(&installed) {
+        let message = format!(
+            "{} exists but is not an installed plugin (fix: move it away, then run this again)",
+            installed.display()
+        );
+        return stopped(args, ctx, &message);
     }
     let role = careerbrew_setup::machine::role().ok()?;
     let corporate = role == "corporate";
@@ -809,7 +783,9 @@ fn scaffold(
     // Git can take long enough for another plugin to be installed.
     let registration_lock = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let mut lock = read_lock()?;
-    check_scaffold_lock(&store, &mut lock, &name, &ladder_id)?;
+    if conflict(&store, &mut lock, &name, &ladder_id)?.is_some() {
+        return None;
+    }
     let (settings_text, pages, kept) = scaffold_settings()?;
     let mut terms = ctx.say_terms()?;
     terms.extend(terms_of(&terms_text));
@@ -823,9 +799,16 @@ fn scaffold(
     }
     let plugins_dir = ctx.root.join("plugins");
     std::fs::create_dir_all(&plugins_dir).ok()?;
-    let staging = plugins_dir.join(".staging");
+    // A folder of this run only. What an earlier copy or a person left in
+    // `plugins/.staging` stays as it is.
+    let scratch = tempfile::Builder::new()
+        .prefix(".staging-")
+        .tempdir_in(&plugins_dir)
+        .ok()?;
+    let staging = scratch.path().join("plugin");
     copy_plain(&dest, &staging)?;
     std::fs::rename(&staging, &installed).ok()?;
+    drop(scratch);
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o700)).ok()?;
     store.write_text(&settings_path, &settings_text).ok()?;
@@ -1079,11 +1062,7 @@ fn scaffold(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        check_prior_plugins, guide, map, s, scaffold_entries, scaffold_yaml, Canon, TERMS_FIELD,
-    };
-    use careerbrew_setup::plugins::Installed;
-    use serde_json::json;
+    use super::{guide, map, s, scaffold_entries, scaffold_yaml, Canon};
 
     #[test]
     fn scaffold_checks_the_raw_lock_and_rendered_yaml_independently() {
@@ -1097,42 +1076,6 @@ mod tests {
         for description in ["sample", "échantillon"] {
             let manifest = map(vec![("description", s(description))]);
             assert!(scaffold_yaml(&manifest).is_some_and(|text| text.is_ascii()));
-        }
-    }
-
-    #[test]
-    fn only_independent_terms_only_plugins_can_share_the_lock() {
-        for case in [
-            "valid",
-            "name collision",
-            "different manifest name",
-            "commands",
-            "extends",
-            "policy",
-            "changed count",
-        ] {
-            let mut prior = Installed {
-                name: "demo".into(),
-                entry: json!({"commands": [], "extends": null}),
-                manifest: json!({"name":"demo","version":"1", (TERMS_FIELD):"terms.txt"}),
-                root: Default::default(),
-            };
-            let mut name = "samplekit";
-            let mut count = 1;
-            match case {
-                "name collision" => name = "demo",
-                "different manifest name" => prior.manifest["name"] = json!("other"),
-                "commands" => prior.entry["commands"] = json!(["demo.md"]),
-                "extends" => prior.entry["extends"] = json!("base"),
-                "policy" => prior.manifest["policy"] = json!({"public_metrics":false}),
-                "changed count" => count = 2,
-                _ => {}
-            }
-            assert_eq!(
-                check_prior_plugins(name, count, &[prior]).is_some(),
-                case == "valid",
-                "{case}"
-            );
         }
     }
 }

@@ -1152,18 +1152,28 @@ Intentional differences from Python:
 
 ### `plugin new` and `plugin refresh` (#1517)
 
-A scaffold can add a new name beside a terms-only plugin. Keep the
-installed entries, combine the old and new terms, and refuse conflicts
-before creating the folder. Custom resources, commands and policies
-still need Python. A signed refresh can report a missing signer file,
-invalid tag or unavailable verifier for a local release. Python still
+A scaffold adds a new name beside any installed plugin. It keeps the
+installed entries and combines the old and new terms. A signed refresh can
+report a missing signer file, invalid
+tag or unavailable verifier for a local release. Python still
 verifies signatures and installs signed releases. A native error never
 accepts a release or fetches a remote source.
 
-An interactive prompt, an existing destination, staging directory or
-connector file, a mismatched plugin name, a nonstandard lock or non-ASCII
-scaffold YAML needs Python. An unknown tool without an explicit destination
-also needs Python to check the folder before reporting the argument error.
+A nonstandard lock, a connector file of another shape or non-ASCII scaffold
+YAML needs Python. An unknown tool without an explicit destination also needs
+Python to check the folder before reporting the argument error.
+
+Since #3097 these differ from the Python answers on purpose:
+
+- A second plugin is created beside one with a policy, defaults or commands.
+- A true conflict (the same name or ladder id) exits 2 and names both
+  plugins and the field.
+- A home or plugin folder outside ASCII works, and so does any time zone.
+  A zone name the computer cannot read means UTC, with a warning.
+- A left-over `plugins/.staging` stays as it is. Each run copies through a
+  folder of its own.
+- `connect --ref` says what was wrong: an address without `https://`, an
+  answer it cannot read, or a password program that did not run or answer.
 
 Once scaffold writes begin, an installation failure exits 1 and asks the
 user to check the installed copy. Handing off then would repeat the install.
