@@ -1168,8 +1168,9 @@ fn work_collect_on_a_terminal_with_projects() {
     // keep the file's record in `work/memory-sync.json` (rust-28p).
     assert_same_tty(&h, &["work", "collect"], "terminal, a note it cannot write");
 
-    // A `~user/` notes path: `expanduser` reads the password database,
-    // which the native side does not; it still hands the run to Python.
+    // A `~user/` notes path: one clear error with the next step, no file
+    // for it, and the sources are still saved (#3023). Python instead wrote
+    // a folder named `~synth-user` when the user is unknown.
     let mut h = home(
         "rust28p-collect-tty-user",
         &[
@@ -1183,7 +1184,17 @@ fn work_collect_on_a_terminal_with_projects() {
         ],
     );
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    native_tty_refusal(&h, &["work", "collect"], "terminal, a ~user notes path");
+    no_python(&mut h);
+    let got = common::native_terminal(&h, &["work", "collect"]);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    let said = format!("{got:?}");
+    assert_eq!(said.matches("error: project synth:").count(), 1, "{said}");
+    assert!(
+        said.contains("careerbrew work project memory synth"),
+        "{said}"
+    );
+    assert!(h.data.join("work/evidence.jsonl").exists());
+    assert!(!h.data.join("~synth-user").exists());
 }
 
 /// A projects file whose project keeps its notes in the data folder.
@@ -1194,7 +1205,8 @@ const NOTES_PROJECT: (&str, &str) = (
 
 /// rust-28p (#452): the note writer of `memory_sync.sync_out` runs
 /// natively on a terminal: a new notes file (run pages on and off) and a
-/// second run that writes nothing new. An owner edit not read yet hands over.
+/// second run that writes nothing new. An owner edit not read yet is imported
+/// natively (#3023).
 #[test]
 fn work_collect_writes_project_notes_on_a_terminal() {
     strict(NOW);
@@ -1214,21 +1226,38 @@ fn work_collect_writes_project_notes_on_a_terminal() {
     no_python(&mut h);
     assert_same_tty(&h, &["work", "collect"], "terminal, pages off");
 
+    // An owner edit careerbrew has not read yet goes into the projects file
+    // first, then the new notes are added after it (#3023).
+    const OWNER: &str = "# Synth\n\nstatus: on hold\ntrackers: PROJ-7\nchannels: #synth-eng\n- design: https://example.test/synth/design\n";
     let mut h = home(
         "rust28p-collect-notes-owner",
-        &[
-            ZONE,
-            PLAIN,
-            GH_SOURCE,
-            NOTES_PROJECT,
-            ("notes/synth.md", "# Synth\n\nThe owner's own line.\n"),
-        ],
+        &[ZONE, PLAIN, GH_SOURCE, NOTES_PROJECT],
     );
-    fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    // An owner edit careerbrew has not read yet is parsed into the projects
-    // file first, and the native YAML writer orders keys and lists another
-    // way than `yaml.safe_dump`: Python runs it.
-    native_tty_refusal(&h, &["work", "collect"], "terminal, an unread owner edit");
+    add_data(&h, "notes/synth.md", OWNER);
+    let calls = h.home.join("gh-calls");
+    let tool = format!("printf 'call\\n' >> '{}'\n{}", calls.display(), gh(PRS, 0));
+    fake_tools(&mut h, &[("gh", &tool)]);
+    no_python(&mut h);
+    let got = common::native_terminal(&h, &["work", "collect"]);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "call\n");
+    let notes = std::fs::read_to_string(h.data.join("notes/synth.md")).unwrap();
+    assert!(notes.starts_with(OWNER), "{notes}");
+    assert!(notes.contains("Design review of latency"), "{notes}");
+    // Recorded from Python's `memory_sync.sync_in` for this file and clock.
+    // Compared as data: the native writer orders the keys another way.
+    let entry = |kind: &str, reference: &str| serde_json::json!({"kind": kind, "ref": reference, "checked_at": null, "status": ""});
+    assert_eq!(
+        careerbrew_projects::projects::load(&h.data).unwrap(),
+        serde_json::json!({"synth": {"memory": "notes/synth.md", "sources": [
+            {"kind": "repo", "ref": "synth/repo"},
+            entry("tracker", "PROJ-7"),
+            entry("chat", "#synth-eng"),
+            entry("url", "https://example.test/synth/design"),
+            {"kind": "memory", "ref": "notes/synth.md",
+             "checked_at": "2026-11-20T09:00:00+00:00", "status": "on hold"},
+        ]}})
+    );
 
     // A second run: the first (Python) run's notes and state are kept, and
     // both sides find nothing new to write.
@@ -1653,10 +1682,13 @@ fn work_collect_keeps_a_command_row_with_a_numeric_url() {
     );
 
     add_data(&h, "notes/synth.md", "# Notes\n\nAn unread owner edit.\n");
-    let handed_over = common::native_terminal(&h, &["work", "collect"]);
-    assert_eq!(handed_over.code, Some(64), "{handed_over:?}");
-    assert!(!h.data.join("plugins/synth/calls").exists());
-    assert!(!h.data.join("work/evidence.jsonl").exists());
+    let again = common::native_terminal(&h, &["work", "collect"]);
+    assert_eq!(again.code, Some(0), "{again:?}");
+    let notes = std::fs::read_to_string(h.data.join("notes/synth.md")).unwrap();
+    assert!(
+        notes.starts_with("# Notes\n\nAn unread owner edit.\n"),
+        "{notes}"
+    );
 }
 
 /// #2162: plugin commands run last. A source listed after a command that

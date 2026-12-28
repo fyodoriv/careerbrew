@@ -9839,10 +9839,8 @@ evidence rows (`feed.evidence_items`), `\r\n` tool output, Python's
 header, a `gh` killed by a signal, and stored rows with one id twice.
 Python still runs: a connector source (Jira, Slack, Google Docs, Zoom and
 the rest need an HTTPS client and the secret readers), a plugin (its
-sources, policy and `command` runs), a `~user/` or `..` notes path, a
-notes file with an owner edit careerbrew has not read yet (its parse
-rewrites `work/projects.yaml`, and the native YAML writer sorts keys and
-indents lists unlike `yaml.safe_dump`), a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
+sources, policy and `command` runs), a `..` notes path, a notes file
+outside the data folder that is not UTF-8, a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
 write back the same way (a float that would be written, a number in a
 version field, a raw line-end character).
 
@@ -15513,8 +15511,8 @@ When a command group grows, its diagnostic must list every choice in the live gr
 Work collect checks the project note destinations before it starts a plugin
 command. It stores the evidence with its original field types. The note writer
 reads date-only and local timestamps and converts evidence fields to text as
-Python does when it matches projects and writes notes. An unread edit can
-send the command to Python before any source runs. Run pages read the
+Python does when it matches projects and writes notes. An unread edit is
+imported natively since #3023. Run pages read the
 current report list and assign a time and sequence after collection. A prior
 sequence stored as decimal text or as a JSON float can set the next number.
 
@@ -17013,6 +17011,18 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Intentional project notes differences from Python (#3023)
+
+- `work collect` imports an unread owner edit natively.
+  The projects file holds the same data as after Python.
+  The native writer sorts the keys and indents lists another way.
+  `step_rust28b2` compares it as data.
+- A notes path that starts with `~user` gives one `error:` line with the fix, and exit 1.
+  The sources are still saved.
+  Python read the password database, and for an unknown user wrote a folder of that name.
+- A note added to a file in the data folder goes after the text that is in the file at write time.
+  An edit saved during the run stays, and the next run imports it.
 
 ## Intentional practice differences from Python
 
