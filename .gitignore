@@ -142,6 +142,7 @@ __pycache__/
 !/crates/day/examples/story_pm.rs
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/standup_prep.rs
 !/crates/day/src/impact.rs
 !/crates/day/src/board.rs
 !/crates/day/src/inbox.rs
@@ -492,6 +493,7 @@ __pycache__/
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/watch_loop.rs
+!/crates/cbcli/tests/watch_standup.rs
 !/crates/cbcli/tests/offset_pin.rs
 !/crates/cbcli/tests/z_pin.rs
 !/crates/cbcli/tests/ladder_evidence.rs

@@ -116,6 +116,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "inbox_group_min",
     "standup_minutes",
     "standup_proof_minutes",
+    "standup_prep_minutes",
     "agent_quiet_minutes",
     "work_session_cap",
     "growth_share_max",
@@ -830,6 +831,21 @@ fn calendar(
     plan.refresh_outlook = true;
     plan.calendar_read = mode;
     careerbrew_day::loader::calendar(&ctx.root, store, &plan)
+}
+
+/// Today's busy meetings for the standup page step.
+pub(super) fn standup_meetings(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    day: chrono::NaiveDate,
+) -> Vec<careerbrew_day::standup_prep::Meeting> {
+    let number = (day - chrono::NaiveDate::default()).num_days();
+    calendar(ctx, store, day, CalendarRead::Web).map_or_else(Vec::new, |read| {
+        read.day(number)
+            .iter()
+            .map(|m| (m.title.clone(), m.start_text.clone(), m.end_text.clone()))
+            .collect()
+    })
 }
 
 /// Validate local inputs without fetching subscriptions or resolving tokens.

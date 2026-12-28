@@ -1,0 +1,3 @@
+crates/day/src/standup_prep.rs,keep-native,rust-00,when the day watcher builds the standup page
+crates/cbcli/src/steps/watch_standup.rs,keep-native,rust-00,the day watcher step that builds the standup page
+crates/cbcli/tests/watch_standup.rs,keep-native,rust-00,standup page watcher cases with a fixed clock

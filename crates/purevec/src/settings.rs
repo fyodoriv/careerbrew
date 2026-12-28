@@ -134,6 +134,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_tz", D::Str(""), P::Delegated, "IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)"),
     ("standup_window", D::Str("previous-day"), P::Choice(&["previous-day", "since-last"]), "where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)"),
     ("standup_minutes", D::Int(15), P::Int(1, 240), "standup length; a report run during the standup still counts from the one before"),
+    ("standup_prep_minutes", D::Int(0), P::Int(0, 240), "minutes before the standup of the day that the day watcher builds the standup page; 0 (the default) is off, 30 is usual. The time is today's calendar meeting with a standup title, else standup_time when set"),
     ("standup_proof_minutes", D::Int(60), P::Int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),

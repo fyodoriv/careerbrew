@@ -107,6 +107,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "inbox_group_min"
         | "standup_minutes"
         | "standup_proof_minutes"
+        | "standup_prep_minutes"
         | "agent_quiet_minutes"
         | "work_session_cap"
         | "growth_share_max"
@@ -365,6 +366,9 @@ fn holds_work(root: &Path, today: &str) -> bool {
             .iter()
             .any(|rel| root.join(rel).exists())
 }
+
+#[path = "watch_standup.rs"]
+mod standup_step;
 
 type SuggestionNotifier<'a> = &'a dyn Fn(&Path, &str) -> Option<()>;
 
@@ -710,6 +714,8 @@ fn watch_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         // The projects and the record of their memory files.
         || matches!(rel, "work/projects.yaml" | "work/.projects.yaml.lock")
         || matches!(rel, "work/memory-sync.json" | "work/.memory-sync.lock")
+        // The standup page keeps the agent notes beside its rows.
+        || matches!(rel, "work/standup.json" | "work/standup-notes.json" | "work/.standup-notes.json.lock")
         // The inbox merge reads them.
         || rel == "day/signal-resets.json"
         // The sent updates the cycle learns from, and the drafts beside them.
@@ -920,7 +926,9 @@ fn turn(
     interval: Option<u64>,
     lock: &File,
     notify: SuggestionNotifier<'_>,
+    wake_in: &mut Option<u64>,
 ) -> Option<u64> {
+    *wake_in = None;
     let store = &vault.store();
     let state = read_state(store, &ctx.root)?;
     if get_pair(&state, "state") != Some(&key("on")) {
@@ -940,6 +948,8 @@ fn turn(
         log(stop.stderr.trim_end());
         return Some(0);
     }
+    // Before the work-hours gate: a standup can open the day.
+    *wake_in = standup_step::tick(ctx, vault, notify);
     let Some(s) = settings(ctx, store, interval.is_some()) else {
         if let Some(problem) = careerbrew_web::watch_input::plugin_lock(store, &ctx.root) {
             log(&problem);
@@ -1280,14 +1290,17 @@ fn watch(
         if get_pair(&state, "state") == Some(&key("paused")) {
             log("watcher: paused");
         }
-        if let Some(added) = turn(ctx, &vault, interval, &lock, notify) {
+        let mut wake_in = None;
+        if let Some(added) = turn(ctx, &vault, interval, &lock, notify, &mut wake_in) {
             every = next_wait(base, every, added);
             ran += 1;
             if turns == Some(ran) {
                 break;
             }
         }
-        let until = Instant::now() + Duration::from_secs(every);
+        // Wake when the standup page window opens (#100).
+        let pause = wake_in.map_or(every, |seconds| seconds.min(every));
+        let until = Instant::now() + Duration::from_secs(pause);
         while Instant::now() < until && !WAKE.load(Ordering::SeqCst) && !STOP.load(Ordering::SeqCst)
         {
             let left = until.saturating_duration_since(Instant::now());
