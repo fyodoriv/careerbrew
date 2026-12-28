@@ -46,6 +46,7 @@ The id is the source kind, with `#2`, `#3` for a repeated kind, in configured or
 `new` counts those that are not stored yet and that no earlier source returned.
 A source that cannot be reached prints one `source error` line, and the other sources are still saved (#3060).
 GitHub reads up to 1,000 pull requests and Outlook up to 20 pages of calendar entries; a `note:` line says when a list was cut.
+Slack, Google Drive and Zoom read up to 10 pages each. A `note:` line says when one was cut, or when a later page failed.
 When a total is lower than at the last collect, one `warning:` line says so. It never changes the exit code.
 A rolling window, such as a `limit`, can lower a total for a normal reason.
 `careerbrew report latest --json` holds the same counts in `sources`, when `run_pages` is on.

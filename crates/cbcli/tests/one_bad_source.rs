@@ -608,7 +608,8 @@ fn a_cut_or_failed_later_page_is_named_for_its_source() {
         "{out}"
     );
     for list in ["slack: the list of messages", "zoom: the list of meetings"] {
-        assert!(out.contains(&format!("note: {list} {CUT_BY_503}")), "{out}");
+        let note = format!("note: {list} is not complete: HTTP Error 503: fixture");
+        assert!(out.contains(&note), "{out}");
     }
 }
 
