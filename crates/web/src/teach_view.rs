@@ -388,23 +388,28 @@ pub fn practice_ctx(
     Some(teacher_ctx(vault, repo, public, runner))
 }
 
+// An empty override and an unset override have different native meanings.
+fn empty_exercise_override() -> bool {
+    std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty())
+}
+
 /// `repo` is the checkout Python reads (`knowledge/`), `public` its card decks.
 pub fn read(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
-    // Python reads an empty override as unset.
-    if std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty()) {
+    if empty_exercise_override() {
         return None;
     }
     let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
-    let mut step = teacher::next_step(&ctx).ok()?;
-    set_step_id(&ctx, &mut step, false).ok()?;
-    let view = json!({
-        "step": step,
-        "summary": teacher::summary(&ctx).ok()?,
-        "rules_version": teacher::rules_version(&ctx).ok()?,
-    });
-    let kind = view["step"]["kind"].as_str()?.to_owned();
-    let stored = Stored::load(&ctx, vault, &kind);
-    Some(Ok(out(&view, "", &stored)?))
+    with_step_lock(vault, || {
+        let mut step = teacher::next_step(&ctx).ok()?;
+        set_step_id(&ctx, &mut step, false).ok()?;
+        let view = json!({
+            "step": step,
+            "summary": teacher::summary(&ctx).ok()?,
+            "rules_version": teacher::rules_version(&ctx).ok()?,
+        });
+        let stored = Stored::load(&ctx, vault, view["step"]["kind"].as_str()?);
+        Some(Ok(out(&view, "", &stored)?))
+    })
 }
 
 /// The current step, its stable id and its JSON in Python's key order.
@@ -416,7 +421,7 @@ pub struct Current {
 
 /// `teach next` for the CLI: the next step, read only.
 pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Current> {
-    if std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty()) {
+    if empty_exercise_override() {
         return None;
     }
     let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
@@ -483,6 +488,9 @@ pub fn preflight(
     sid: &str,
     seconds: i64,
 ) -> Option<Result<Value, String>> {
+    if empty_exercise_override() {
+        return None;
+    }
     let ctx = teacher_ctx(vault, repo.into(), public.into(), Box::new(ReadOnly));
     Some(named_step(&ctx, sid, seconds)?.map(|(step, _)| step))
 }
@@ -637,10 +645,11 @@ fn checked(
     input: Input<'_>,
     practice: Option<PracticeRunnerFactory>,
 ) -> Option<Answer> {
-    let since = Instant::now();
-    let path = vault.root.join(".teach-complete.lock");
+    if empty_exercise_override() {
+        return None;
+    }
     let ctx = teacher_ctx(vault, repo.clone(), public.clone(), Box::new(ReadOnly));
-    let finish = || {
+    with_step_lock(vault, || {
         let (step, paid) = match named_step(&ctx, sid, seconds)? {
             Ok(found) => found,
             Err(message) => {
@@ -684,9 +693,16 @@ fn checked(
             paid,
             matches!(input, Input::Command(..)),
         )
-    };
+    })
+}
+
+/// Readers must not combine a step chosen before a finish with the
+/// occurrence number assigned after it. Neither path takes this lock twice.
+fn with_step_lock(vault: &Context, operation: impl Fn() -> Option<Answer>) -> Option<Answer> {
+    let since = Instant::now();
+    let path = vault.root.join(".teach-complete.lock");
     loop {
-        match careerbrew_vault::lock::try_with_exact_lock(&path, finish) {
+        match careerbrew_vault::lock::try_with_exact_lock(&path, &operation) {
             Ok(Some(answer)) => return answer,
             Ok(None) if since.elapsed() < std::time::Duration::from_secs(5) => {
                 std::thread::sleep(std::time::Duration::from_millis(25))

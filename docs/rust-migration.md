@@ -22,8 +22,11 @@ Rust intentionally refuses a web submission for an item that was neither current
 The old Python handler accepted arbitrary steps, including an exercise before its lesson.
 Rust counts the hints unlocked on the current exercise even if the submitted list is empty.
 The recorded answers stay unchanged. The Rust replay checks for a refusal and unchanged records in those cases.
-For a stale approval or drill, the current-step message comes before result validation.
+The earlier step check excludes approvals and repeated mistakes that arrived while the learner worked.
+An approval that was pending at the start still goes through the current decision check.
+The replay opens the offered approval or drill and checks the recorded refusal for a second decision or a blank answer.
 Repeated web items carry the same numbered id as the command, so an old tab cannot submit the next occurrence.
+The web view holds the completion lock while reading the step and its occurrence number.
 
 Both clients limit credit to 2 hours and wait up to 5 seconds for the same data folder lock.
 Rust ignores invalid timestamps when locating the last finish and uses the end of a midnight gap for the start of the day.

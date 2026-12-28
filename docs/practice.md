@@ -53,6 +53,8 @@ A lesson asks you to explain the pattern in your own words before **I understand
 `careerbrew teach next --json` gives the current step and its `id`.
 `careerbrew teach complete <id> ... --seconds N` finishes it, so a whole session can happen in a chat.
 Teach me and the command save one step at a time per data folder.
+If an approval request or repeated mistake arrives while you work, finish the open step.
+Your answer is saved once. Teach me shows the waiting item next.
 If saving stays busy for 5 seconds, wait a moment and try again.
 If another tab finished the step, refresh Teach me or ask for the next step.
 Time counts back at most 2 hours, to the last step with a valid timestamp, or to the first valid local time today, whichever is most recent.

@@ -235,6 +235,38 @@ pub fn pending(ctx: &Ctx) -> Result<Vec<Value>> {
     .collect()
 }
 
+/// A clock change alone does not undo an approval request or a repeat
+/// mistake saved while the learner worked. Keep undated records visible.
+fn arrived_later(row: &Value, key: &str, began: chrono::DateTime<chrono::FixedOffset>) -> bool {
+    row[key]
+        .as_str()
+        .and_then(row_instant)
+        .is_some_and(|at| at > began)
+}
+
+fn first_approval(ctx: &Ctx) -> Result<Option<Value>> {
+    let Some(began) = careerbrew_tutor::earlier() else {
+        return Ok(pending(ctx)?.into_iter().next());
+    };
+    let records = crate::read_json(&ctx.root, APPROVALS, json!([]))?;
+    let items = careerbrew_policy::approvals::validate_records(
+        &careerbrew_policy::Rules::python(),
+        &Out::from_value(&records),
+    )
+    .map_err(py_error)?;
+    // Reconstruct the queue at the start, retaining the actual status.
+    // decide() checks that status again under the approval lock.
+    for item in &items {
+        let row = to_value(item)?;
+        if !arrived_later(&row, "at", began)
+            && (row["status"] == "pending" || arrived_later(&row, "decided_at", began))
+        {
+            return Ok(Some(row));
+        }
+    }
+    Ok(None)
+}
+
 /// `approvals.decide` under `.approvals.json.lock`.
 pub fn decide(ctx: &Ctx, id: &str, decision: &str, note: &str) -> Result<Value> {
     careerbrew_policy::approvals::validate_decision(decision).map_err(py_error)?;
@@ -354,7 +386,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let approval = if study::corporate(ctx)? {
         None
     } else {
-        pending(ctx)?.into_iter().next()
+        first_approval(ctx)?
     };
     if let Some(approval) = approval {
         return Ok(step(
@@ -373,7 +405,10 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         ));
     }
     let s = state(ctx)?;
-    let all_mistakes = crate::load_mistakes(&ctx.root)?;
+    let mut all_mistakes = crate::load_mistakes(&ctx.root)?;
+    if let Some(began) = careerbrew_tutor::earlier() {
+        all_mistakes.retain(|row| !arrived_later(row, "at", began));
+    }
     if let Some(rep) = recent_repeat(&all_mistakes, &text(field(&s, "last_alarm"))) {
         return Ok(mistake_step(rep));
     }
@@ -760,6 +795,16 @@ pub fn complete_with_credit(
     };
     match action {
         "skip" => {
+            if kind == "approve"
+                && step["approval"]["status"]
+                    .as_str()
+                    .is_some_and(|s| s != "pending")
+            {
+                return Err(err(
+                    "ValueError",
+                    "This approval has already been decided. Refresh Teach me.",
+                ));
+            }
             if kind == "resume" {
                 set_union(
                     &mut s,

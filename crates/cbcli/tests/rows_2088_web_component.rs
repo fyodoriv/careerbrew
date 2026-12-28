@@ -1132,11 +1132,20 @@ fn teach_keeps_stored_records_and_step_key_order() {
 fn a_new_approval_or_repeat_does_not_discard_an_open_lesson() {
     let _held = env();
     for (kind, path, record) in [
-        ("approve", "approvals.json", APPROVAL.replace("08:00:00", "09:55:00")),
-        ("mistake", "tutor/mistakes.jsonl", json!({
-            "at":"2026-11-20T09:55:00Z", "repeat":true, "kind":"concept",
-            "pattern":"sets", "tip":"Check the empty list."
-        }).to_string()),
+        (
+            "approve",
+            "approvals.json",
+            APPROVAL.replace("08:00:00", "09:55:00"),
+        ),
+        (
+            "mistake",
+            "tutor/mistakes.jsonl",
+            json!({
+                "at":"2026-11-20T09:55:00Z", "repeat":true, "kind":"concept",
+                "pattern":"sets", "tip":"Check the empty list."
+            })
+            .to_string(),
+        ),
     ] {
         let home = study_home("lesson");
         let (_, opened) = view(&home, "/api/teach");
@@ -1147,7 +1156,8 @@ fn a_new_approval_or_repeat_does_not_discard_an_open_lesson() {
             .to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
         home.write(path, &record);
         assert_eq!(view(&home, "/api/teach").1["step"]["kind"], kind);
-        let body = json!({"step":step, "result":{"confirmed":true,"explanation":"Use a set."}}).to_string();
+        let body = json!({"step":step, "result":{"confirmed":true,"explanation":"Use a set."}})
+            .to_string();
         let submit = || post(&home, "/api/teach/complete", &body).expect("native");
         let (status, answer) = submit();
         assert_eq!(status, 200, "{kind}: {answer}");
@@ -1164,7 +1174,8 @@ fn a_new_approval_or_repeat_does_not_discard_an_open_lesson() {
 fn a_view_cannot_pair_an_old_exercise_with_a_new_occurrence() {
     let _held = env();
     let home = study_home("exercise");
-    let lock = careerbrew_vault::lock::acquire_exact(&home.data.join(".teach-complete.lock")).unwrap();
+    let lock =
+        careerbrew_vault::lock::acquire_exact(&home.data.join(".teach-complete.lock")).unwrap();
     let (status, body) = home.get(NOW, "/api/teach").unwrap();
     assert_eq!(status, 409, "{body}");
     assert!(body["error"].as_str().unwrap().contains("try again"));
