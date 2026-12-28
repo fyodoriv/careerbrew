@@ -293,11 +293,12 @@ fn several(text: &str) -> bool {
 }
 
 /// Whether the proofs or the page say that this work is not done.
-fn open(page: &[String], proofs: &[Proof], text: &str) -> bool {
+fn open(page: &[String], own: Option<&[Direction]>, proofs: &[Proof], text: &str) -> bool {
     let wanted = key(text);
     let status = proven(proofs, text).or_else(|| {
-        page.iter()
-            .filter_map(|line| item(line))
+        (0..page.len())
+            .filter(|at| !directions::theirs(page, *at, own))
+            .filter_map(|at| item(&page[at]))
             .find(|(_, t)| key(t) == wanted)
             .map(|(status, _)| status)
     });
@@ -310,7 +311,12 @@ fn open(page: &[String], proofs: &[Proof], text: &str) -> bool {
 
 /// Correct the draft in place; the numbers of the changed lines, and of the
 /// lines that are left for a person to check.
-fn correct(draft: &str, page: &[String], proofs: &[Proof]) -> (String, Vec<usize>, Vec<usize>) {
+fn correct(
+    draft: &str,
+    page: &[String],
+    own: Option<&[Direction]>,
+    proofs: &[Proof],
+) -> (String, Vec<usize>, Vec<usize>) {
     let mut lines: Vec<String> = draft.split('\n').map(str::to_owned).collect();
     let (mut changed, mut unsure) = (Vec::new(), Vec::new());
     for (number, text) in items(draft) {
@@ -320,10 +326,10 @@ fn correct(draft: &str, page: &[String], proofs: &[Proof]) -> (String, Vec<usize
         if several(text) {
             // Any one of its links can be the work that is not done.
             let mut words = text.split_whitespace().filter(|w| w.contains("://"));
-            if open(page, proofs, text) || words.any(|word| open(page, proofs, word)) {
+            if open(page, own, proofs, text) || words.any(|word| open(page, own, proofs, word)) {
                 unsure.push(number);
             }
-        } else if open(page, proofs, text) {
+        } else if open(page, own, proofs, text) {
             let line = &mut lines[number - 1];
             *line = line.replacen(text, &softer, 1);
             changed.push(number);
@@ -446,7 +452,7 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
     let Some(draft) = draft else {
         return out(said, 0);
     };
-    let (softer, lines, unsure) = correct(&draft, &page, &proofs);
+    let (softer, lines, unsure) = correct(&draft, &page, own.as_deref(), &proofs);
     let listed = |numbers: &[usize]| {
         let numbers: Vec<String> = numbers.iter().map(usize::to_string).collect();
         numbers.join(", ")
