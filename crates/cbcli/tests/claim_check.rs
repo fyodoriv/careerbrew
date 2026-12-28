@@ -334,3 +334,59 @@ fn a_period_follows_the_merge_or_close_date_before_the_proof_date() {
         assert!(said.contains(line), "{line:?} in {said}");
     }
 }
+
+#[test]
+fn a_linked_source_gives_the_only_dates_of_its_proof() {
+    let temp = prepared();
+    let (code, said) = save(
+        temp.path(),
+        "two.json",
+        r#"[{"claim":"synthetic exporter","date":"2026-11-10","status":"merged","role":"executed",
+          "sources":[
+            {"url":"https://example.com/pull/3","fetched_at":"2026-11-10","snapshot":"synthetic"},
+            {"url":"https://example.com/pull/4","fetched_at":"2026-11-10","snapshot":"synthetic"}],
+          "verdict":"pass"}]"#,
+    );
+    assert_eq!(code, Some(0), "{said}");
+    put(
+        temp.path(),
+        "work/evidence.jsonl",
+        "{\"kind\":\"github\",\"merged_at\":\"2026-10-28T09:00:00Z\",\"title\":\"first\",\"url\":\"https://example.com/pull/3\"}\n\
+         {\"kind\":\"github\",\"merged_at\":\"2026-11-05T09:00:00Z\",\"title\":\"second\",\"url\":\"https://example.com/pull/4\"}\n",
+    );
+    let (_, said) = check(
+        temp.path(),
+        "- Did it in November, https://example.com/pull/3\n\
+         - Did it in October, https://example.com/pull/3\n\
+         - Did it in November, https://example.com/pull/3 https://example.com/pull/4\n\
+         - The synthetic exporter landed in October\n",
+    );
+    for line in [
+        "line 1: failing, executed: period\n",
+        "line 2: sourced, executed\n",
+        "line 3: sourced, executed\n",
+        "line 4: sourced, executed\n",
+    ] {
+        assert!(said.contains(line), "{line:?} in {said}");
+    }
+}
+
+#[test]
+fn a_written_day_is_a_date_and_no_count() {
+    let temp = prepared();
+    let (_, said) = check(
+        temp.path(),
+        "- Did it on 11 November, https://example.com/pull/2\n\
+         - Did it on November 11th, https://example.com/pull/2\n\
+         - Did it on 3 November, https://example.com/pull/2\n\
+         - Merged on November 3rd, https://example.com/pull/2\n",
+    );
+    for line in [
+        "line 1: sourced, executed\n",
+        "line 2: sourced, executed\n",
+        "line 3: failing, executed: period\n",
+        "line 4: failing, executed: period\n",
+    ] {
+        assert!(said.contains(line), "{line:?} in {said}");
+    }
+}

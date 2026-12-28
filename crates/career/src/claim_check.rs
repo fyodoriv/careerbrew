@@ -249,14 +249,17 @@ type Span = (NaiveDate, NaiveDate);
 type Named = (Option<i32>, u32, Option<u32>);
 
 /// The days of each proof: the merge or close dates collected for its links,
-/// and the date of the proof where there is none.
-fn spans(proofs: &[&Proof], collected: &Collected) -> Vec<Span> {
+/// and the date of the proof where there is none. A line that links some of a
+/// proof's sources takes the dates of those only.
+fn spans(proofs: &[&Proof], links: &[&str], collected: &Collected) -> Vec<Span> {
     let day = |text: &str| NaiveDate::parse_from_str(text, "%Y-%m-%d").ok();
     let mut out = Vec::new();
     for proof in proofs {
+        let cited = proof.urls.iter().any(|u| links.contains(&u.as_str()));
         let closed: Vec<Span> = proof
             .urls
             .iter()
+            .filter(|u| !cited || links.contains(&u.as_str()))
             .filter_map(|url| collected.closed.get(url.as_str()))
             .map(|day| (*day, *day))
             .collect();
@@ -269,22 +272,35 @@ fn spans(proofs: &[&Proof], collected: &Collected) -> Vec<Span> {
     out
 }
 
+/// The written dates: an ISO date or month, "month day" and "day month".
+/// The dates a line names and the numbers that are no count both read these.
+fn date_patterns() -> [String; 3] {
+    let months = MONTHS.join("|");
+    let day = r"(0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th)?";
+    let year = r"(?:,?\s+((?:19|20)\d\d))?";
+    // "3 may" is rarely a date: day first needs another month.
+    let day_first = months.replace("|may|", "|");
+    [
+        r"\b(\d{4})-(\d{2})(?:-(\d{2}))?\b".to_owned(),
+        format!(r"\b({months})\s+{day}\b{year}"),
+        format!(r"\b{day}\s+({day_first})\b{year}"),
+    ]
+}
+
 /// The months and dates of a line with no links, in lower case.
 fn named_dates(prose: &str) -> Vec<Named> {
     let number = |text: &str| text.parse::<u32>().unwrap_or(0);
     let month = |name: &str| MONTHS.iter().position(|m| *m == name).unwrap_or(0) as u32 + 1;
-    let months = MONTHS.join("|");
-    let year = r"(?:,?\s+((?:19|20)\d\d))?";
     let part = |found: &regex::Captures, at: usize| found.get(at).map(|m| number(m.as_str()));
+    let [iso, month_day, day_month] = date_patterns();
     let mut out = Vec::new();
-    for found in pattern(r"\b(\d{4})-(\d{2})(?:-(\d{2}))?\b").captures_iter(prose) {
+    for found in pattern(&iso).captures_iter(prose) {
         out.push((
             part(&found, 1).map(|y| y as i32),
             number(&found[2]),
             part(&found, 3),
         ));
     }
-    let month_day = format!(r"\b({months})\s+(\d{{1,2}})(?:st|nd|rd|th)?\b{year}");
     for found in pattern(&month_day).captures_iter(prose) {
         out.push((
             part(&found, 3).map(|y| y as i32),
@@ -292,9 +308,6 @@ fn named_dates(prose: &str) -> Vec<Named> {
             part(&found, 2),
         ));
     }
-    // "3 may" is rarely a date: day first needs another month.
-    let day_first = months.replace("|may|", "|");
-    let day_month = format!(r"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({day_first})\b{year}");
     for found in pattern(&day_month).captures_iter(prose) {
         out.push((
             part(&found, 3).map(|y| y as i32),
@@ -302,7 +315,8 @@ fn named_dates(prose: &str) -> Vec<Named> {
             part(&found, 1),
         ));
     }
-    let in_month = format!(r"\b(?:in|during)\s+({months})\b{year}");
+    let months = MONTHS.join("|");
+    let in_month = format!(r"\b(?:in|during)\s+({months})\b(?:,?\s+((?:19|20)\d\d))?");
     for found in pattern(&in_month).captures_iter(prose) {
         out.push((part(&found, 2).map(|y| y as i32), month(&found[1]), None));
     }
@@ -318,22 +332,6 @@ fn on(spans: &[Span], (year, month, day): Named) -> bool {
                 && day.is_none_or(|d| at.day() == d)
         })
     })
-}
-
-/// Whether each month and date the line names agrees with its proofs. "month
-/// day" words are only checked against a message.
-fn period_holds(spans: &[Span], prose: &str) -> bool {
-    let iso = pattern(r"\b\d{4}-\d{2}(?:-\d{2})?\b");
-    let named = pattern(&format!(
-        r"\b(?:in|during)\s+(?:{})\b(?:\s+\d{{4}})?",
-        MONTHS.join("|")
-    ));
-    let holds = iso
-        .find_iter(prose)
-        .chain(named.find_iter(prose))
-        .flat_map(|found| named_dates(found.as_str()))
-        .all(|date| on(spans, date));
-    holds
 }
 
 /// The day of each linked Slack message: a permalink ends in `p` and the
@@ -352,7 +350,8 @@ fn message_days(links: &[&str], zone: Tz) -> Vec<Span> {
 /// The counts of a line: its numbers that are no date, year, key or link.
 fn counts(prose: &str) -> Vec<String> {
     let dates = pattern(&format!(
-        r"\b\d{{4}}-\d{{2}}(?:-\d{{2}})?\b|\b(?:{})\s+\d{{1,4}}\b|[a-z][a-z0-9]*-\d+|#\d+|\b(?:19|20)\d\d\b",
+        r"{}|\b(?:{})\s+\d{{4}}\b|[a-z][a-z0-9]*-\d+|#\d+|\b(?:19|20)\d\d\b",
+        date_patterns().join("|"),
         MONTHS.join("|")
     ));
     let rest = dates.replace_all(prose, " ");
@@ -429,9 +428,9 @@ pub fn check(
             rules.push("no-source");
         }
         if !found.is_empty() {
-            let mut days = spans(&found, collected);
+            let mut days = spans(&found, &links, collected);
             days.extend(&messages);
-            if !period_holds(&days, &prose) {
+            if !named_dates(&prose).into_iter().all(|date| on(&days, date)) {
                 rules.push("period");
             }
             // A count is backed only where the line also names its scope.
