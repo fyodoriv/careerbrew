@@ -1354,6 +1354,63 @@ fn claim_expiry_compares_times_across_utc_offsets_not_text() {
 
 /// #60: a session archived in the desktop app without a handoff is named.
 #[test]
+fn the_watch_pass_hands_off_an_archived_session_and_then_ends_it() {
+    let home = sessions_home(false);
+    open(&home, "billing", "sess-a1");
+    open(&home, "ledger", "sess-b2");
+    open(&home, "search", "sess-c3");
+    on(
+        &home,
+        "work agent event claude-code parser~done,~next~the~tests --session sess-a1",
+        0,
+    );
+
+    // #145: sess-a1 has a report, sess-b2 has none, sess-c3 is not archived.
+    let pass = json_of(
+        &home,
+        NINE,
+        "day loop pass --archived sess-a1 --archived sess-b2 --json",
+    );
+    assert_eq!(
+        pass["sessions"],
+        json!([
+            {"id": "sess-a1", "action": "ended"},
+            {"id": "sess-b2", "action": "asked"},
+        ]),
+        "{pass}"
+    );
+    // The handoff is saved and the session is ended: handoff before end,
+    // because the end refuses a session with no handoff.
+    let rows = json_of(&home, NINE, "work session list --all --json");
+    let row = |id: &str| {
+        rows["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(row("sess-a1")["state"], "ended", "{rows}");
+    assert_eq!(row("sess-a1")["has_handoff"], true, "{rows}");
+    assert_eq!(row("sess-b2")["state"], "live", "{rows}");
+    assert_eq!(row("sess-c3")["state"], "live", "{rows}");
+    says(&on(&home, "day question list", 0), &["sess-b2"]);
+
+    // The answer is a handoff; the next pass ends the session.
+    on(&home, "work session handoff sess-b2 next:~merge", 0);
+    says(
+        &on(&home, "day loop pass --archived sess-b2", 0),
+        &["session sess-b2 was archived: handoff saved, then ended"],
+    );
+    let asks = on(&home, "day question list", 0);
+    assert!(!asks.contains("sess-b2"), "{asks}");
+    let left = listed(&home, NINE);
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0]["id"], "sess-c3");
+}
+
+#[test]
 fn an_archived_app_session_without_a_handoff_is_marked() {
     let home = sessions_home(false);
     open(&home, "billing", "local_a1");

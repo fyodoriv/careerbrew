@@ -244,6 +244,89 @@ pub fn ask_cli(
     }
 }
 
+/// Close the open sessions that the owner archived in the app (#145): the
+/// handoff first, then the end. `passed` are the ids the agent names too.
+/// The rows hold ids and an action only, never the handoff text.
+pub fn close_archived(root: &Path, passed: &[String]) -> Result<Vec<Value>> {
+    let mut archived = careerbrew_sessions::app::archived();
+    archived.extend(passed.iter().map(|id| id.trim().to_owned()));
+    if archived.is_empty() {
+        return Ok(Vec::new());
+    }
+    let state = sessions::load(root).map_err(|error| crate::error(error.class, error.message))?;
+    let open = state["sessions"].as_array().into_iter().flatten();
+    Ok(open
+        .filter(|row| text(field(row, "ended")).is_empty())
+        .filter(|row| {
+            let id = text(field(row, "id"));
+            id != sessions::EMPTY_ID && archived.contains(&id)
+        })
+        .map(|row| {
+            let id = text(field(row, "id"));
+            // One broken session does not stop the pass for the others.
+            let action = close_one(root, row).unwrap_or("failed");
+            json!({"id": id, "action": action})
+        })
+        .collect())
+}
+
+fn close_one(root: &Path, row: &Value) -> Result<&'static str> {
+    let id = text(field(row, "id"));
+    if !sessions::fresh_handoff(row) {
+        let mut handoff = text(field(row, "handoff"));
+        let link = text(field(row, "handoff_link"));
+        if handoff.is_empty() {
+            let report = last_report(root, &id)?;
+            if report.is_empty() {
+                crate::questions::add(
+                    root,
+                    &step_of(&id),
+                    &format!("Session {id} was archived with no report. Where does its work stand, and what is the next step? Record the answer: careerbrew work session handoff {id} \"<answer>\""),
+                    None,
+                    "",
+                    "",
+                    "careerbrew",
+                    crate::today(),
+                )?;
+                return Ok("asked");
+            }
+            handoff = format!("Archived in the app; last report: {report}");
+        }
+        sessions::write_handoff(root, &id, &handoff, &link)
+            .map_err(|error| crate::error(error.class, error.message))?;
+    }
+    let ended = sessions::end(root, &id, false)
+        .map_err(|error| crate::error(error.class, error.message))?;
+    let done = ended["ended"]
+        .as_array()
+        .is_some_and(|rows| !rows.is_empty());
+    if !done {
+        return Ok("failed");
+    }
+    // The handoff answers the question an earlier pass asked.
+    for question in crate::questions::open_records(root, crate::today())? {
+        if text(field(&question, "step")) == step_of(&id)
+            && text(field(&question, "source")) == "careerbrew"
+        {
+            let ident = text(field(&question, "id"));
+            crate::questions::close(root, &ident, "the handoff is saved", crate::today(), None)?;
+        }
+    }
+    Ok("ended")
+}
+
+/// The newest line this session sent with `work agent event`.
+fn last_report(root: &Path, id: &str) -> Result<String> {
+    let events = agents::load(root).map_err(|error| crate::error(error.class, error.message))?;
+    Ok(events
+        .iter()
+        .filter(|row| text(field(row, "run")) == id)
+        .filter(|row| !text(field(row, "title")).is_empty())
+        .max_by_key(|row| text(field(row, "at")))
+        .map(|row| text(field(row, "title")))
+        .unwrap_or_default())
+}
+
 pub fn handoff_cli(root: &Path, target: &str, handoff: &str, link: &str) -> Value {
     let result = sessions::write_handoff(root, target, handoff, link)
         .map_err(|error| crate::error(error.class, error.message));

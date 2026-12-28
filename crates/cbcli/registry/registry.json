@@ -9226,6 +9226,16 @@
      "many": false,
      "help": "pass, status, end: ids, kinds, counts, and times for an agent",
      "default": null
+    },
+    {
+     "name": "archived",
+     "flag": "--archived",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": true,
+     "help": "pass: the id of a session the app shows as archived (give it more than once); its handoff is saved, then it is ended",
+     "default": null
     }
    ],
    "ui": false,
