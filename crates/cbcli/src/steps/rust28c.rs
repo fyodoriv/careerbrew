@@ -539,7 +539,21 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .text("text")
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body);
-            let checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            let mut checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            let claims = careerbrew_career::claims::load(&store, &ctx.root);
+            let hints = match &claims {
+                Some(proofs) => careerbrew_career::claims::hints(proofs, text),
+                None => vec![(
+                    "claim-unchecked",
+                    "the proof store could not be read: no claim was checked",
+                    "work/proofs/records.jsonl".to_owned(),
+                )],
+            };
+            checks.extend(
+                hints
+                    .into_iter()
+                    .map(|(rule, fix, line)| careerbrew_day::pm_checks::Check { rule, line, fix }),
+            );
             let refs = careerbrew_day::pm_checks::unlinked_lines(text, &[]);
             let why = if !yes && via == "slack" {
                 let mut notes = std::collections::BTreeMap::new();

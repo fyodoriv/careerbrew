@@ -3728,7 +3728,9 @@ fn replan_once(
     let document = out.join(format!("promo-{}-{}.md", a.ladder, a.level));
     // A `/` in a name is a folder, as `paths.sub` makes it.
     std::fs::create_dir_all(document.parent().unwrap_or(&out)).map_err(|_| None)?;
-    std::fs::write(document, promo::render_doc_with(a, &summary, &route)).map_err(|_| None)?;
+    let proofs = careerbrew_career::claims::load(store, &ctx.root);
+    let text = promo::render_doc_with(a, &summary, &route, proofs.as_deref());
+    std::fs::write(document, text).map_err(|_| None)?;
     promo::record_coverage(store, &ctx.root, a).map_err(|_| None)?;
     emit(
         ctx,
@@ -3942,6 +3944,8 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
             return Some(stop);
         }
     }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let proofs = careerbrew_career::claims::load(&vault.store(), &ctx.root);
     // Every refusal comes before this line: once the model is asked, a
     // refusal would make Python ask it again.
     let (summary, route) = match promo_summary(&assessment)? {
@@ -3959,7 +3963,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
         }
     };
 
-    let text = promo::render_doc_with(&assessment, &summary, &route);
+    let text = promo::render_doc_with(&assessment, &summary, &route, proofs.as_deref());
     let mut rep = Report::new(
         &format!("Promotion case: {level}"),
         &format!("Ladder {ladder} · coverage of the bar per competency"),

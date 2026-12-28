@@ -16988,3 +16988,13 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Claim labels in promotion drafts (#5)
+
+This differs from the recorded Python answers on purpose.
+
+- Each evidence line of a native promotion document ends with its claim label: `[done, led]` and the like from a judged
+  proof with the same link, else `[self-reported]`. A proof store that cannot be read adds one `Missing source:` line.
+- `day send` adds the content checks `claim-role`, `claim-not-done` and `claim-unchecked`.
+- `common::file_line` and the sealed replan case of `step_rust25` remove `[self-reported]` before they compare. The
+  `honest_claims` suite holds the labels and the checks.

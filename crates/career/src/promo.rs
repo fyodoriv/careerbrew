@@ -6,7 +6,7 @@
 
 use crate::py::{self, Re};
 use crate::when::{self, At};
-use crate::{evidence, float, py_str, truthy, Error, Result};
+use crate::{claims, evidence, float, py_str, truthy, Error, Result};
 use careerbrew_vault::canon::Canon;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -530,11 +530,18 @@ pub fn summary_prompt(a: &Assessment) -> Option<String> {
 
 /// The promotion document's text with no model (`write_doc` before it writes).
 pub fn render_doc(a: &Assessment) -> String {
-    render_doc_with(a, &fallback_summary(a), "fallback")
+    render_doc_with(a, &fallback_summary(a), "fallback", Some(&[]))
 }
 
-/// The promotion document's text with a route's summary.
-pub fn render_doc_with(a: &Assessment, summary: &str, route: &str) -> String {
+/// The promotion document's text with a route's summary. Each evidence line
+/// ends with what `proofs` says of its link; `None` is a proof store that
+/// cannot be read, and the document says so.
+pub fn render_doc_with(
+    a: &Assessment,
+    summary: &str,
+    route: &str,
+    proofs: Option<&[claims::Proof]>,
+) -> String {
     let mut lines = vec![
         format!("# Promotion case: {}", a.level),
         String::new(),
@@ -549,6 +556,13 @@ pub fn render_doc_with(a: &Assessment, summary: &str, route: &str) -> String {
         String::new(),
         "## Evidence by competency".into(),
     ];
+    if proofs.is_none() {
+        lines.push(String::new());
+        lines.push(
+            "Missing source: the proof store could not be read, so every item is self-reported."
+                .into(),
+        );
+    }
     for r in &a.rows {
         lines.push(String::new());
         lines.push(format!(
@@ -590,7 +604,16 @@ pub fn render_doc_with(a: &Assessment, summary: &str, route: &str) -> String {
                 String::new()
             };
             let at = py::take(&crate::text_of(e.get("at")), 10);
-            lines.push(format!("- {at} {}{impact}{link}", py_str(e.get("title"))));
+            let url = if truthy(e.get("url")) {
+                py_str(e.get("url"))
+            } else {
+                String::new()
+            };
+            let label = claims::label(proofs.unwrap_or_default(), &url);
+            lines.push(format!(
+                "- {at} {}{impact}{link} {label}",
+                py_str(e.get("title"))
+            ));
         }
     }
     lines.push(String::new());
@@ -618,7 +641,8 @@ pub fn render_doc_with(a: &Assessment, summary: &str, route: &str) -> String {
 
 /// `write_doc(assessment)`: the document in `out/`, then one metrics row.
 pub fn write_doc(a: &Assessment) -> Result<PathBuf> {
-    let text = render_doc(a);
+    let proofs = claims::load(&crate::context()?.store(), &crate::root()?);
+    let text = render_doc_with(a, &fallback_summary(a), "fallback", proofs.as_deref());
     let out = crate::sub(&["out", &format!("promo-{}-{}.md", a.ladder, a.level)])?;
     std::fs::write(&out, text)?;
     record_coverage(&crate::context()?.store(), &crate::root()?, a)?;
