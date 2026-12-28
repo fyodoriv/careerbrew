@@ -1198,3 +1198,184 @@ fn nested_snapshot_surrogates_keep_the_python_json_bytes() {
         assert_eq!(saved.as_bytes(), expected.as_bytes(), "{claim}");
     }
 }
+
+/// A store as a version before #673 wrote it: the id and the snapshot name
+/// are plain hashes. Invented address.
+fn legacy() -> (String, String, String) {
+    let id = format!(
+        "p{}",
+        &careerbrew_sessions::digest(&format!("url:{PR}"))[..10]
+    );
+    let name = careerbrew_sessions::digest(SNAP);
+    let row = json!({
+        "id": id, "key": format!("url:{PR}"), "claim": CLAIM, "project": "parser",
+        "start": "2026-11-03", "end": "2026-11-03", "role": "led", "status": "merged",
+        "metric": "", "metric_scope": "", "co_owners": [],
+        "sources": [{"url": PR, "fetched_at": READ, "snapshot": name}],
+        "verdict": "pass", "round": 1, "judged_at": NOW, "saved_at": NOW, "updated_at": NOW,
+        "history": [{"at": NOW, "kind": "source", "field": "refetched",
+            "old": {"fetched_at": READ, "snapshot": name}}],
+    });
+    (id, name, row.to_string() + "\n")
+}
+
+fn write_legacy(fx: &Fx) -> (String, String) {
+    let (id, name, row) = legacy();
+    fx.0.write("work/proofs/records.jsonl", &row);
+    fx.0.write(&format!("work/proofs/snapshots/{name}.txt"), SNAP);
+    (id, name)
+}
+
+/// Every file of the proof store with its bytes.
+fn stored(fx: &Fx) -> Vec<(PathBuf, Vec<u8>)> {
+    let folder = fx.0.data.join("work/proofs");
+    let mut found: Vec<_> = [folder.clone(), folder.join("snapshots")]
+        .iter()
+        .flat_map(|dir| std::fs::read_dir(dir).into_iter().flatten())
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e != "lock"))
+        .map(|path| {
+            let bytes = std::fs::read(&path).unwrap();
+            (path, bytes)
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+fn snapshot_files(fx: &Fx) -> Vec<String> {
+    stored(fx)
+        .into_iter()
+        .filter(|(path, _)| path.parent().unwrap().ends_with("snapshots"))
+        .map(|(path, _)| path.file_stem().unwrap().to_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn an_id_and_a_snapshot_name_say_nothing_about_the_address() {
+    let fx = open();
+    // The worst case: the snapshot text is the address itself.
+    let address = pull(457);
+    let item =
+        proof(json!({"sources": [{"url": address, "fetched_at": READ, "snapshot": address}]}));
+    let id = first_id(&fx.pass(std::slice::from_ref(&item)));
+    let names = snapshot_files(&fx);
+    assert_eq!((id.len(), names.len()), (17, 1), "{id} {names:?}");
+    // An attacker tries 1,000 likely addresses, the right one among them.
+    let found = (0..1000)
+        .flat_map(|number| [pull(number), format!("url:{}", pull(number))])
+        .map(|guess| careerbrew_sessions::digest(&guess))
+        .filter(|hash| hash.starts_with(&id[1..11]) || names.iter().any(|name| name.contains(hash)))
+        .count();
+    assert_eq!(found, 0);
+    // The same address again is the same record, and another store differs.
+    assert_eq!(counts(&fx.pass(std::slice::from_ref(&item))), (0, 0, 1));
+    assert_eq!(fx.only()["id"], id.as_str());
+    let other = open();
+    assert_ne!(first_id(&other.pass(&[item])), id);
+}
+
+#[test]
+fn the_proof_id_key_is_private_and_never_printed() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = granted();
+    let saved = fx.save_args(&[proof(json!({}))], &["--verdict", "pass", "--json"]);
+    let key = fx.0.read("work/proofs/id.key").trim().to_owned();
+    assert_eq!(key.len(), 64);
+    let path = fx.0.data.join("work/proofs/id.key");
+    let mode = std::fs::metadata(path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    let shown = [
+        saved.1,
+        saved.2,
+        fx.ok(&["list"]),
+        fx.ok(&["list", "--json"]),
+    ]
+    .concat();
+    assert!(!shown.contains(&key[..16]), "{shown}");
+}
+
+#[test]
+fn a_lost_or_wrong_key_stops_a_save_and_no_new_key_appears() {
+    let fx = open();
+    fx.pass(&[proof(json!({}))]);
+    let path = fx.0.data.join("work/proofs/id.key");
+    std::fs::remove_file(&path).unwrap();
+    let before = stored(&fx);
+    for (key, needle) in [
+        (
+            None,
+            "work/proofs/id.key is missing; restore that file from a backup",
+        ),
+        (Some("short"), "cannot read work/proofs/id.key; restore"),
+        (
+            Some(&"ab".repeat(32)),
+            "does not match the saved proofs; restore",
+        ),
+    ] {
+        if let Some(key) = key {
+            fx.0.write("work/proofs/id.key", key);
+        }
+        let (code, out, _) = fx.save_args(&[two(json!({}))], &["--verdict", "pass"]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains(needle), "{out}");
+        match key {
+            Some(key) => assert_eq!(fx.0.read("work/proofs/id.key"), key),
+            None => assert!(!path.exists()),
+        }
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(stored(&fx), before);
+    }
+}
+
+#[test]
+fn old_ids_move_once_and_still_find_their_proof() {
+    let fx = granted();
+    let (old, plain) = write_legacy(&fx);
+    let listed = fx.ok(&["list"]);
+    let rec = fx.only();
+    let id = rec["id"].as_str().unwrap().to_owned();
+    assert_eq!((rec["old_id"].as_str(), id.len()), (Some(old.as_str()), 17));
+    assert!(listed.contains(&format!("old id {old}")), "{listed}");
+    let name = rec["sources"][0]["snapshot"].clone();
+    assert_eq!(rec["history"][0]["old"]["snapshot"], name);
+    assert_eq!(snapshot_files(&fx), [name.as_str().unwrap()]);
+    assert_eq!(fx.snapshot(&name), SNAP);
+    assert!(!stored(&fx)
+        .iter()
+        .any(|(path, _)| path.to_string_lossy().contains(&plain)));
+    // A second run changes nothing.
+    let before = stored(&fx);
+    fx.ok(&["list"]);
+    assert_eq!(stored(&fx), before);
+    assert_eq!(counts(&fx.pass(&[proof(json!({}))])).0, 0);
+    assert_eq!(fx.only()["id"], id.as_str());
+    let out = fx.retire(&old);
+    assert!(out.contains(&id), "{out}");
+}
+
+#[test]
+fn a_save_moves_an_old_store_and_merges_into_its_record() {
+    let fx = open();
+    let (old, _) = write_legacy(&fx);
+    let got = fx.pass(&[proof(json!({}))]);
+    assert_eq!(counts(&got).0, 0, "{got}");
+    let rec = fx.only();
+    assert_eq!((&rec["old_id"], &rec["id"]), (&json!(old), &got["ids"][0]));
+}
+
+#[test]
+fn a_pipe_with_no_grant_cannot_test_a_guess_with_an_old_id() {
+    let fx = open();
+    let (old, _) = write_legacy(&fx);
+    let (code, out, _) = fx.run(&["retire", &old, "--reason", "r"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("no proof has this id"), "{out}");
+    assert!(fx.only()["retired"].is_null());
+    let (code, out) = fx.0.tty(
+        NOW,
+        &[],
+        &["work", "proofs", "retire", &old, "--reason", "r"],
+    );
+    assert_eq!(code, 0, "{out}");
+}

@@ -968,6 +968,8 @@ pub fn observation(home: &Home, output: std::process::Output) -> Observed {
             }
         }
     }
+    let mut stdout = portable(String::from_utf8(output.stdout).unwrap(), &home.aliases);
+    plain_proof_answer(home, &mut stdout, &mut files);
     files.sort();
     let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
         .unwrap_or_default()
@@ -976,9 +978,91 @@ pub fn observation(home: &Home, output: std::process::Output) -> Observed {
         .collect();
     Observed {
         code: output.status.code(),
-        stdout: portable(String::from_utf8(output.stdout).unwrap(), &home.aliases),
+        stdout,
         files,
         events,
+    }
+}
+
+/// #673 intentional difference: proof ids and snapshot names are keyed.
+/// Answers recorded from Python hold plain hashes, so give each keyed name its
+/// plain one. `snapshots` holds the name and text of each file.
+pub fn plain_proof_names(rows: &str, snapshots: &[(String, String)]) -> Vec<(String, String)> {
+    let mut names: Vec<_> = snapshots
+        .iter()
+        .filter(|(name, _)| name.starts_with('k') && name.len() == 65)
+        .map(|(name, text)| (name.clone(), careerbrew_day::sha256_hex(text)))
+        .collect();
+    for row in rows.lines() {
+        let Ok(row) = serde_json::from_str::<serde_json::Value>(row) else {
+            continue;
+        };
+        if let (Some(id), Some(key)) = (row["id"].as_str(), row["key"].as_str()) {
+            if id.len() == 17 {
+                let plain = format!("p{}", &careerbrew_day::sha256_hex(key)[..10]);
+                names.push((id.to_owned(), plain));
+            }
+        }
+    }
+    names
+}
+
+/// `text` with its plain proof names, and without the moved ids.
+pub fn with_plain_names(text: &str, names: &[(String, String)]) -> String {
+    const MOVED: &str = ", \"old_id\": \"";
+    let mut out = text.to_owned();
+    while let Some(at) = out.find(MOVED) {
+        let value = at + MOVED.len();
+        let Some(end) = out[value..].find('"') else {
+            break;
+        };
+        out.replace_range(at..value + end + 1, "");
+    }
+    for (keyed, plain) in names {
+        out = out.replace(keyed, plain);
+    }
+    out
+}
+
+fn plain_proof_answer(home: &Home, stdout: &mut String, files: &mut Vec<String>) {
+    let folder = home.data.join("work/proofs");
+    if !folder.join("id.key").exists() {
+        return;
+    }
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&home.data, Path::new(&home.key), create)
+    };
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    let read = |path: &Path| store.read_text(path, None, false).ok().flatten();
+    let records = folder.join("records.jsonl");
+    let rows = read(&records).unwrap_or_default();
+    let snapshots: Vec<_> = std::fs::read_dir(folder.join("snapshots"))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.unwrap().path();
+            let name = path.file_stem()?.to_str()?.to_owned();
+            Some((name, read(&path)?))
+        })
+        .collect();
+    let names = plain_proof_names(&rows, &snapshots);
+    *stdout = with_plain_names(stdout, &names);
+    files.retain(|line| !line.starts_with("work/proofs/id.key "));
+    for line in files.iter_mut() {
+        if line.starts_with("work/proofs/records.jsonl ") {
+            let raw = std::fs::read(&records).unwrap();
+            let text = with_plain_names(&rows, &names);
+            // A sealed line holds only a length, which follows the text.
+            *line = if raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA") {
+                let length = raw.len() + text.len() - rows.len();
+                format!("work/proofs/records.jsonl {length}")
+            } else {
+                let text = portable(text, &home.aliases);
+                file_line("work/proofs/records.jsonl", text.as_bytes())
+            };
+        } else {
+            *line = with_plain_names(line, &names);
+        }
     }
 }
 

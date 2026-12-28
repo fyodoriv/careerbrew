@@ -79,8 +79,9 @@ pub(crate) fn trace_write(path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// The records that can hold a web sign-in token: mode 0600 (#2063).
-const TOKEN_FILES: [&str; 2] = ["day/web-token.json", "day/web.json"];
+/// The records that hold a secret, a web sign-in token or the proof id key:
+/// mode 0600 (#2063, #673).
+const TOKEN_FILES: [&str; 3] = ["day/web-token.json", "day/web.json", "work/proofs/id.key"];
 
 /// Narrows token files that another writer left readable by other accounts.
 /// A link is followed: the file behind it changes. A failure changes nothing.
