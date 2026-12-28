@@ -737,11 +737,12 @@ fn build(root: &Path) -> Result<Outputs> {
         let base = base_companies.contains(cid);
         let policies = if base { &base_policies } else { &ai_policies };
         // A key matches without case, hyphens or spaces (#785). Two rules for
-        // one company stop the import: picking one could allow AI wrongly.
+        // one company stop the import, also when one is empty: picking one could
+        // allow AI wrongly.
         let mut keys: Vec<&str> = policies
             .iter()
-            .filter(|(key, p)| truthy(p) && policy_name(key) == policy_name(cid))
             .map(|(key, _)| key.as_str())
+            .filter(|key| policy_name(key) == policy_name(cid))
             .collect();
         keys.sort_unstable();
         if keys.len() > 1 {

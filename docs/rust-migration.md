@@ -16804,7 +16804,7 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 The retired script looked up an AI rule with the exact letter case of the company id.
 A rule under another case was dropped without a message.
 `cargo xtask import-research` now matches the key without case, and names each key that matches no imported company.
-Two rules that name one company under different case stop the import, so no permission is picked silently.
+Two rules that name one company under different case stop the import, also when one of them is empty, so no permission is picked silently.
 
 ## The shared default loop holds the steps of most companies: an intentional difference from Python (#784)
 
