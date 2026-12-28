@@ -279,9 +279,13 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
     }
     // A sign-in is used for the default reference only: a token the user names
     // is sent as it is.
-    let signed_in = (reference == "keychain:levels-fyi")
-        .then(super::levels_sign_in::session)
-        .flatten();
+    let kept = (reference == "keychain:levels-fyi").then(super::levels_sign_in::session);
+    let signed_in = match kept {
+        // A run that sends nothing needs no sign-in.
+        Some(Err(message)) if requested => return stop(&message),
+        Some(found) => found.ok().flatten(),
+        None => None,
+    };
     // Content-free, for the share of scans that keep pay bands (#414).
     let note = |bands: &str| {
         if signed_in.is_some() {

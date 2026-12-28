@@ -2347,6 +2347,25 @@ pub fn store_keychain(service: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// One Keychain item of this user. `None` only when the Keychain answers that
+/// it has no such item (`security` exit 44); a locked Keychain is an error.
+pub fn keychain_item(service: &str) -> Result<Option<String>> {
+    check_backend("keychain")?;
+    let user = user()?;
+    let mut command = Command::new("security");
+    command.args(["find-generic-password", "-s", service, "-a", &user, "-w"]);
+    match run_with_status(command, None, SECRET_TOOL_LIMIT, false) {
+        Ok((status, text, _)) if status.success() && !text.trim().is_empty() => {
+            Ok(Some(text.trim().to_owned()))
+        }
+        Ok((status, ..)) if status.code() == Some(44) => Ok(None),
+        _ => Err(SourceError::new(
+            "SecretError",
+            "the Keychain cannot be read (fix: unlock the login keychain)",
+        )),
+    }
+}
+
 /// Remove one Keychain item of this user. A missing item is no error.
 pub fn delete_keychain(service: &str) -> Result<()> {
     check_backend("keychain")?;

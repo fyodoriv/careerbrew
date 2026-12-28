@@ -16,7 +16,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use careerbrew_sources::{
     http,
-    transport::{delete_keychain, form_query, secret, store_keychain, unquoted, Transport},
+    transport::{delete_keychain, form_query, keychain_item, store_keychain, unquoted, Transport},
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -42,21 +42,26 @@ pub(super) struct Session {
     refresh: String,
 }
 
-fn item(name: &str) -> Option<String> {
-    secret(&format!("keychain:{name}")).ok()
+/// One Keychain item. An item that cannot be read is not an absent one.
+fn item(name: &str) -> Result<Option<String>, String> {
+    keychain_item(name).map_err(|error| error.message)
+}
+
+fn whole(refresh: Option<String>, client: Option<String>) -> Option<Session> {
+    refresh
+        .zip(client)
+        .map(|(refresh, client)| Session { client, refresh })
 }
 
 /// The kept sign-in, if the person made one.
-pub(super) fn session() -> Option<Session> {
-    let refresh = item(REFRESH)?;
-    let client = item(CLIENT)?;
-    Some(Session { client, refresh })
+pub(super) fn session() -> Result<Option<Session>, String> {
+    Ok(whole(item(REFRESH)?, item(CLIENT)?))
 }
 
 /// The Keychain command can end well and write nothing, so read it back.
 fn keep(name: &str, value: &str) -> Result<(), String> {
     store_keychain(name, value).map_err(|error| error.message)?;
-    if item(name).as_deref() != Some(value) {
+    if item(name)?.as_deref() != Some(value) {
         return Err(
             "the Keychain did not keep the levels.fyi sign-in (unlock the login keychain)".into(),
         );
@@ -69,6 +74,8 @@ struct Levels {
     base: String,
     allowed: Option<Vec<String>>,
     transport: Transport,
+    /// How long the requests of one `transport` may take together.
+    timeout: Duration,
 }
 
 struct Endpoints {
@@ -86,10 +93,17 @@ fn levels() -> Result<Levels, String> {
     http::check_host(ENDPOINT, allowed.as_deref()).map_err(|error| error.message)?;
     let (base, timeout) = server_from(std::env::var("CAREERBREW_LEVELS_URL").ok());
     let local = (base != ENDPOINT).then(|| vec!["127.0.0.1".to_owned()]);
+    // A test sets a short limit, for its own server only.
+    let timeout = std::env::var("CAREERBREW_LEVELS_SECONDS")
+        .ok()
+        .filter(|_| base != ENDPOINT)
+        .and_then(|seconds| seconds.parse().ok())
+        .map_or(timeout, Duration::from_secs);
     Ok(Levels {
         allowed: local.or(allowed),
         base,
         transport: Transport::from_env().within(timeout),
+        timeout,
     })
 }
 
@@ -242,7 +256,7 @@ fn answer(listener: TcpListener) -> Result<String, String> {
     Err("no sign-in answer came in 5 minutes; try again".into())
 }
 
-fn sign_in(levels: &Levels) -> Result<(), String> {
+fn sign_in(mut levels: Levels) -> Result<(), String> {
     let endpoints = levels.endpoints()?;
     let listener = TcpListener::bind("127.0.0.1:0")
         .map_err(|_| "no port is free for the sign-in answer".to_owned())?;
@@ -288,6 +302,8 @@ fn sign_in(levels: &Levels) -> Result<(), String> {
     eprintln!("Sign in to levels.fyi in your browser. If no page opens, open:\n{url}");
     careerbrew_web::server::open_browser(&url);
     let query = answer(listener)?;
+    // The person took their time, so the limit starts again.
+    levels.transport = levels.transport.within(levels.timeout);
     let field = |name: &str| {
         query
             .split('&')
@@ -318,29 +334,36 @@ fn sign_in(levels: &Levels) -> Result<(), String> {
 }
 
 /// Remove the sign-in here, and ask levels.fyi to end it (RFC 7009). The
-/// removal here does not wait for levels.fyi.
-fn revoke(session: &Session) -> Result<bool, String> {
-    let ended = levels().and_then(|levels| {
-        let endpoints = levels.endpoints()?;
-        let fields = [
-            ("token", session.refresh.as_str()),
-            ("token_type_hint", "refresh_token"),
-            ("client_id", session.client.as_str()),
-        ];
-        levels
-            .transport
-            .post_form_status(&endpoints.revoke, &fields, levels.allowed.as_deref())
-            .map_err(|error| error.message)
+/// removal here does not wait for levels.fyi, but it must be confirmed.
+fn revoke(session: Option<&Session>) -> Result<bool, String> {
+    let ended = session.is_some_and(|session| {
+        let sent = levels().and_then(|levels| {
+            let endpoints = levels.endpoints()?;
+            let fields = [
+                ("token", session.refresh.as_str()),
+                ("token_type_hint", "refresh_token"),
+                ("client_id", session.client.as_str()),
+            ];
+            levels
+                .transport
+                .post_form_status(&endpoints.revoke, &fields, levels.allowed.as_deref())
+                .map_err(|error| error.message)
+        });
+        sent.is_ok()
     });
-    for name in [REFRESH, CLIENT, ACCESS] {
+    // `REFRESH` goes last: a try that stops early can run again.
+    for name in [ACCESS, CLIENT, REFRESH] {
         delete_keychain(name).map_err(|error| error.message)?;
-        if item(name).is_some() {
+        if item(name)
+            .map_err(|why| format!("{why}; the removal of {name} is not confirmed"))?
+            .is_some()
+        {
             return Err(format!(
                 "the Keychain still holds {name}; remove it in Keychain Access"
             ));
         }
     }
-    Ok(ended.is_ok())
+    Ok(ended)
 }
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -353,18 +376,26 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let say = |text: &str, code: i32| Some(out(super::say_text(text, &terms), code));
     let done = |result: &str| emit(ctx, "jobs.levels_sign_in", &[("result", result)]);
-    let session = session();
-    if args.flag("revoke") && session.is_none() {
-        return say(
-            "levels.fyi: not signed in, so there is nothing to revoke",
-            0,
-        );
-    }
+    // What `--revoke` found: a sign-in may be kept in part only.
+    let kept = if args.flag("revoke") {
+        match (item(REFRESH), item(CLIENT)) {
+            (Ok(None), Ok(None)) => {
+                return say(
+                    "levels.fyi: not signed in, so there is nothing to revoke",
+                    0,
+                )
+            }
+            (Ok(refresh), Ok(client)) => Some(whole(refresh, client)),
+            (Err(why), _) | (_, Err(why)) => return say(&format!("{why}; nothing was removed"), 1),
+        }
+    } else {
+        None
+    };
     if let Some(problem) = Transport::from_env().page_proxy_problem("mcp.levels.fyi:443") {
         return super::page_proxy_refusal(problem, "jobs levels-sign-in", &terms);
     }
-    let result = match &session {
-        Some(session) if args.flag("revoke") => revoke(session).map(|ended| {
+    let result = match &kept {
+        Some(session) => revoke(session.as_ref()).map(|ended| {
             done("revoked");
             if ended {
                 "levels.fyi sign-in revoked and removed from the Keychain"
@@ -372,7 +403,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 "levels.fyi sign-in removed from the Keychain; levels.fyi did not confirm the revocation, so the token stays valid there until it ends"
             }
         }),
-        _ => levels().and_then(|levels| sign_in(&levels)).map(|()| {
+        None => levels().and_then(sign_in).map(|()| {
             done("signed-in");
             "signed in to levels.fyi: `careerbrew jobs levels <company>` now renews the token itself"
         }),

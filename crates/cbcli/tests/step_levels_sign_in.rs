@@ -28,11 +28,22 @@ while [ $# -gt 0 ]; do
 done
 case $op in
   add-generic-password) printf %s "$value" > "$dir/$item";;
-  find-generic-password) [ -f "$dir/$item" ] || exit 44; cat "$dir/$item";;
-  delete-generic-password) [ -f "$dir/$item" ] || exit 44; rm "$dir/$item";;
+  find-generic-password) [ -f "$dir/$item.locked" ] && exit 51; [ -f "$dir/$item" ] || exit 44; cat "$dir/$item";;
+  delete-generic-password)
+    [ -f "$dir/$item.stuck" ] && exit 51
+    [ -f "$dir/$item" ] || exit 44
+    rm "$dir/$item"
+    if [ -f "$dir/$item.locks" ]; then : > "$dir/$item.locked"; fi;;
 esac"#;
 
 const RESOURCE: &str = "https://mcp.levels.fyi/";
+/// None of these may reach an output stream or an event.
+const HIDDEN: [&str; 4] = [
+    "synthetic-access",
+    "synthetic-refresh",
+    "synthetic-code",
+    "canary-",
+];
 const ITEMS: [&str; 3] = ["levels-fyi", "levels-fyi-client", "levels-fyi-refresh"];
 const SIGN_IN: [&str; 2] = ["jobs", "levels-sign-in"];
 const REVOKE: [&str; 3] = ["jobs", "levels-sign-in", "--revoke"];
@@ -44,7 +55,8 @@ type Seen = Arc<Mutex<Vec<(String, String, String)>>>;
 struct Site {
     url: String,
     seen: Seen,
-    /// The status of a renewal and of a revocation.
+    /// The status of a code exchange, a renewal and a revocation.
+    exchange: Arc<Mutex<u16>>,
     renew: Arc<Mutex<u16>>,
     revoke: Arc<Mutex<u16>>,
 }
@@ -101,10 +113,12 @@ fn site() -> Site {
     let site = Site {
         url: url.clone(),
         seen: Seen::default(),
+        exchange: Arc::new(Mutex::new(200)),
         renew: Arc::new(Mutex::new(200)),
         revoke: Arc::new(Mutex::new(200)),
     };
-    let (seen, renew, revoke) = (site.seen.clone(), site.renew.clone(), site.revoke.clone());
+    let (seen, exchange) = (site.seen.clone(), site.exchange.clone());
+    let (renew, revoke) = (site.renew.clone(), site.revoke.clone());
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
@@ -126,7 +140,8 @@ fn site() -> Site {
                 "POST /register" => (201, json!({"client_id": "synthetic-client"}).to_string()),
                 "POST /token" => {
                     let renewal = request.2.contains("grant_type=refresh_token");
-                    let status = if renewal { *renew.lock().unwrap() } else { 200 };
+                    let knob = if renewal { &renew } else { &exchange };
+                    let status = *knob.lock().unwrap();
                     let turn = if renewal { 2 } else { 1 };
                     let body = if status == 200 {
                         json!({
@@ -135,18 +150,27 @@ fn site() -> Site {
                             "token_type": "Bearer", "expires_in": 3600,
                         })
                     } else {
-                        json!({"error": "invalid_grant"})
+                        let error = if status == 400 {
+                            "invalid_grant"
+                        } else {
+                            "server_error"
+                        };
+                        json!({"error": error, "error_description": "canary-page-text synthetic-code"})
                     };
                     (status, body.to_string())
                 }
                 // RFC 7009: a revocation answers with no body.
-                "POST /revoke" => (*revoke.lock().unwrap(), String::new()),
+                // A refused one may still send a page.
+                "POST /revoke" => match *revoke.lock().unwrap() {
+                    200 => (200, String::new()),
+                    status => (status, "canary-page-text".to_owned()),
+                },
                 "POST /" => (200, bands()),
                 _ => (404, String::new()),
             };
             write!(
                 stream,
-                "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status} X\r\nSet-Cookie: session=canary-cookie\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             )
             .unwrap();
@@ -192,7 +216,7 @@ fn start(home: &Home, args: &[&str]) -> Child {
     command.spawn().unwrap()
 }
 
-/// (exit code, stdout, stderr), with no token in either stream.
+/// (exit code, stdout, stderr), with nothing hidden in either stream.
 fn finish(child: Child) -> (i32, String, String) {
     let Output {
         status,
@@ -201,10 +225,10 @@ fn finish(child: Child) -> (i32, String, String) {
     } = child.wait_with_output().unwrap();
     let out = String::from_utf8(stdout).unwrap();
     let err = String::from_utf8(stderr).unwrap();
-    assert!(!out.contains("synthetic-access"), "{out}");
-    assert!(!out.contains("synthetic-refresh"), "{out}");
-    assert!(!err.contains("synthetic-access"), "{err}");
-    assert!(!err.contains("synthetic-refresh"), "{err}");
+    for hidden in HIDDEN {
+        assert!(!out.contains(hidden), "{out}");
+        assert!(!err.contains(hidden), "{err}");
+    }
     let code = status.code().unwrap();
     assert_ne!(code, 64, "handed to Python: {err}");
     (code, out, err)
@@ -294,11 +318,12 @@ fn item(home: &Home, name: &str) -> Option<String> {
     std::fs::read_to_string(home._dir.path().join("keychain").join(name)).ok()
 }
 
-/// The events, with no token in them.
+/// The events, with nothing hidden in them.
 fn events(home: &Home) -> Vec<Value> {
     let text = std::fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
-    assert!(!text.contains("synthetic-access"), "{text}");
-    assert!(!text.contains("synthetic-refresh"), "{text}");
+    for hidden in HIDDEN {
+        assert!(!text.contains(hidden), "{text}");
+    }
     text.lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect()
@@ -395,12 +420,109 @@ fn a_refused_renewal_asks_for_a_new_sign_in() {
     let site = site();
     let home = home("levels_refused_renewal", &site, &[(".plaintext", "")]);
     assert_eq!(sign_in(&home, &site).1, 0);
-    *site.renew.lock().unwrap() = 400;
-    let (code, out, err) = run(&home, &SCAN);
-    assert_eq!(code, 1, "{out}{err}");
-    assert!(out.contains("careerbrew jobs levels-sign-in"), "{out}");
+    for (status, said) in [
+        (400, "careerbrew jobs levels-sign-in"),
+        (500, "did not renew"),
+    ] {
+        *site.renew.lock().unwrap() = status;
+        let (code, out, err) = run(&home, &SCAN);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(out.contains(said), "{out}");
+    }
     assert_eq!(site.calls("POST /").len(), 0);
-    assert_eq!(scans(&home), [("sign-in".to_owned(), "failed".to_owned())]);
+    let row = ("sign-in".to_owned(), "failed".to_owned());
+    assert_eq!(scans(&home), [row.clone(), row]);
+}
+
+#[test]
+fn a_refused_exchange_keeps_nothing() {
+    let site = site();
+    let home = home("levels_refused_exchange", &site, &[(".plaintext", "")]);
+    for status in [400, 500] {
+        *site.exchange.lock().unwrap() = status;
+        let (_, code, out, err) = sign_in(&home, &site);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(out.contains("gave no token"), "{out}");
+    }
+    for name in ITEMS {
+        assert_eq!(item(&home, name), None, "{name}");
+    }
+    assert!(events(&home)
+        .iter()
+        .all(|event| event["event"] != "jobs.levels_sign_in"));
+}
+
+#[test]
+fn the_time_for_the_token_starts_at_the_answer_of_the_browser() {
+    let site = site();
+    let mut home = home("levels_slow_sign_in", &site, &[(".plaintext", "")]);
+    with_env(&mut home, "CAREERBREW_LEVELS_SECONDS", "5");
+    let child = start(&home, &SIGN_IN);
+    let page = page(&home, 0);
+    // The person takes longer than one request may.
+    std::thread::sleep(Duration::from_secs(6));
+    answer(&page, &field(&page, "state"), &site.url);
+    let (code, out, err) = finish(child);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(item(&home, "levels-fyi").unwrap(), "synthetic-access-1");
+}
+
+/// Make the fake Keychain fail for one item: `locked`, `stuck` or `locks`.
+fn knob(home: &Home, name: &str, kind: &str, on: bool) {
+    let path = home._dir.path().join(format!("keychain/{name}.{kind}"));
+    if on {
+        std::fs::write(path, "").unwrap();
+    } else {
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn a_keychain_that_cannot_be_read_is_not_signed_out() {
+    let site = site();
+    let home = home("levels_locked_keychain", &site, &[(".plaintext", "")]);
+    assert_eq!(sign_in(&home, &site).1, 0);
+    for name in ["levels-fyi-refresh", "levels-fyi-client"] {
+        knob(&home, name, "locked", true);
+        for args in [&REVOKE[..], &SCAN[..]] {
+            let (code, out, err) = run(&home, args);
+            assert_eq!(code, 1, "{out}{err}");
+            assert!(out.contains("cannot be read"), "{out}");
+        }
+        knob(&home, name, "locked", false);
+    }
+    assert!(site.calls("POST /revoke").is_empty());
+    assert!(site.calls("POST /").is_empty());
+    for name in ITEMS {
+        assert!(item(&home, name).is_some(), "{name}");
+    }
+}
+
+#[test]
+fn a_removal_that_is_not_confirmed_ends_with_an_error() {
+    let site = site();
+    let home = home("levels_stuck_keychain", &site, &[(".plaintext", "")]);
+    assert_eq!(sign_in(&home, &site).1, 0);
+    for name in ITEMS {
+        // The item stays, or the Keychain locks as the item goes.
+        for (kind, said) in [("stuck", "still holds"), ("locks", "cannot be read")] {
+            knob(&home, name, kind, true);
+            let (code, out, err) = run(&home, &REVOKE);
+            assert_eq!(code, 1, "{name} {kind}: {out}{err}");
+            assert!(out.contains(said), "{out}");
+            assert!(!out.contains("removed from the Keychain"), "{out}");
+            knob(&home, name, kind, false);
+            if kind == "locks" {
+                knob(&home, name, "locked", false);
+            }
+            assert_eq!(sign_in(&home, &site).1, 0);
+        }
+    }
+    let (code, out, err) = run(&home, &REVOKE);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(events(&home)
+        .iter()
+        .any(|event| event["result"] == "revoked"));
 }
 
 #[test]
@@ -442,6 +564,9 @@ fn revoke_removes_the_sign_in() {
             assert_eq!(item(&home, name), None, "{name}");
         }
     }
+    assert!(events(&home)
+        .iter()
+        .any(|event| event["result"] == "revoked"));
     let sent = site.calls("POST /revoke")[0].1.clone();
     assert_eq!(field(&sent, "token"), "synthetic-refresh-1");
     assert_eq!(field(&sent, "client_id"), "synthetic-client");
