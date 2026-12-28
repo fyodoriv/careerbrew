@@ -149,10 +149,12 @@ careerbrew work proofs view monthly --month 2026-11 --fill
 - **Sources first**: before a past or current month, careerbrew asks `gh` for the pull requests each `gh` source
   merged in it, and reads the closed tickets and threads that `work collect` saved.
   Work counts in the month of its merge or close date, not of its proof date.
+  Every link of a proof is looked at, and the newest merge or close date decides the month.
+  A time is read in your time zone as it was at that time.
   Collected items with no judged proof are listed below the row and are not part of it.
 - **A month with no source**: the row says so, and what you add is `(self-reported)`.
 - The `gh` list is kept in `private/work/proofs/months/<month>.json` and used again for 24 hours,
-  or longer when `gh` fails.
+  or longer when `gh` fails. A change of a `gh` source (author, limit or host) drops it.
 - **Scores**: the row holds none and changes none.
 
 careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy

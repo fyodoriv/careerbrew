@@ -4,6 +4,7 @@
 //! threads. It changes no score and writes to no document.
 
 use super::rust16::out;
+use super::rust28b2_collect::Source;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
 use careerbrew_career::month_row::{self, link, Month, Note, Sources, When};
@@ -12,6 +13,7 @@ use careerbrew_setup::value::from_canon;
 use careerbrew_vault::clock::aware_at;
 use careerbrew_vault::store::Store;
 use chrono::{DateTime, Duration, FixedOffset, Months, NaiveDate};
+use chrono_tz::Tz;
 use serde_json::{json, Value};
 use std::process::{Command, Stdio};
 
@@ -33,15 +35,16 @@ fn rows(store: &Store, ctx: &Ctx, name: &str) -> Option<Vec<Value>> {
     Some(rows.iter().map(from_canon).collect())
 }
 
-/// The day of a stamp in the user's zone: an ISO time, Jira's `+0000` too, or a date.
-fn local_day(text: &str, zone: FixedOffset) -> Option<NaiveDate> {
+/// The day of a stamp in the user's zone as it was at that time: an ISO time,
+/// Jira's `+0000` too, or a date.
+fn local_day(text: &str, zone: Tz) -> Option<NaiveDate> {
     aware_at(text)
         .map(|at| at.with_timezone(&zone).date_naive())
         .or_else(|| text.parse().ok())
 }
 
 /// The user's own notes of the month.
-fn notes(evidence: &[Value], month: Month, zone: FixedOffset) -> Vec<Note> {
+fn notes(evidence: &[Value], month: Month, zone: Tz) -> Vec<Note> {
     evidence
         .iter()
         .filter(|row| row["kind"] == "note")
@@ -74,7 +77,7 @@ struct Item {
 }
 
 impl Item {
-    fn read(row: &Value, kind: &'static str, at: &str, zone: FixedOffset) -> Option<Self> {
+    fn read(row: &Value, kind: &'static str, at: &str, zone: Tz) -> Option<Self> {
         Some(Self {
             kind,
             title: row["title"].as_str().unwrap_or("").to_owned(),
@@ -85,7 +88,7 @@ impl Item {
 }
 
 /// The closed tickets, merged pull requests and threads `work collect` saved.
-fn saved_items(evidence: &[Value], zone: FixedOffset) -> Vec<Item> {
+fn saved_items(evidence: &[Value], zone: Tz) -> Vec<Item> {
     evidence
         .iter()
         .filter_map(|row| match row["kind"].as_str()? {
@@ -97,28 +100,32 @@ fn saved_items(evidence: &[Value], zone: FixedOffset) -> Vec<Item> {
         .collect()
 }
 
-/// The pull requests each `gh` source merged in these days. `Err` is a list
-/// that is not complete.
-fn gh_items(
-    ctx: &Ctx,
-    store: &Store,
-    from: NaiveDate,
-    to: NaiveDate,
-) -> Option<(Vec<Value>, Vec<&'static str>)> {
+/// The `gh` sources, and the errors of those that are not valid.
+fn gh_sources(ctx: &Ctx, store: &Store) -> Option<(Vec<Source>, Vec<&'static str>)> {
     use super::rust14::get;
     let plugins = careerbrew_setup::redaction::installed()?;
-    let sources = super::rust28b2_collect::evidence_sources(&ctx.root, store, &plugins)?;
-    let mut rows = Vec::new();
+    let items = super::rust28b2_collect::evidence_sources(&ctx.root, store, &plugins)?;
+    let mut sources = Vec::new();
     let mut errors = Vec::new();
-    for (origin, item) in &sources {
+    for (origin, item) in &items {
         if !matches!(get(item, "kind"), Some(careerbrew_vault::canon::Canon::Str(kind)) if kind == "gh")
         {
             continue;
         }
-        let Some(source) = super::rust28b2_collect::source(item, origin) else {
-            errors.push("a gh source is not valid (fix: `careerbrew config`)");
-            continue;
-        };
+        match super::rust28b2_collect::source(item, origin) {
+            Some(source) => sources.push(source),
+            None => errors.push("a gh source is not valid (fix: `careerbrew config`)"),
+        }
+    }
+    Some((sources, errors))
+}
+
+/// The pull requests each source merged in these days. An error is a list
+/// that is not complete.
+fn gh_items(sources: &[Source], from: NaiveDate, to: NaiveDate) -> (Vec<Value>, Vec<&'static str>) {
+    let mut rows = Vec::new();
+    let mut errors = Vec::new();
+    for source in sources {
         let mut command = Command::new("gh");
         command
             .args(["search", "prs", "--author", &source.author])
@@ -142,7 +149,7 @@ fn gh_items(
         }
         rows.extend(list);
     }
-    Some((rows, errors))
+    (rows, errors)
 }
 
 /// The merged pull requests around the month. The list of the last 24 hours
@@ -152,17 +159,25 @@ fn merged(
     store: &Store,
     month: Month,
     now: DateTime<FixedOffset>,
+    zone: Tz,
 ) -> Option<(Vec<Item>, Vec<&'static str>)> {
     let path = ctx
         .root
         .join(format!("work/proofs/months/{}.json", month.name()));
+    let (sources, mut errors) = gh_sources(ctx, store)?;
+    // A saved list answers only for the sources that made it.
+    let asked: Vec<Value> = sources
+        .iter()
+        .map(|source| json!([source.author, source.limit, source.host]))
+        .collect();
     let saved: Option<Value> = store
         .read_text(&path, None, false)
         .ok()?
-        .and_then(|text| serde_json::from_str(&text).ok());
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .filter(|saved: &Value| saved["asked"].as_array() == Some(&asked));
     let items = |rows: &[Value]| {
         rows.iter()
-            .filter_map(|row| Item::read(row, "pull request", "closedAt", *now.offset()))
+            .filter_map(|row| Item::read(row, "pull request", "closedAt", zone))
             .collect::<Vec<_>>()
     };
     let kept = saved.as_ref().and_then(|saved| saved["sources"].as_array());
@@ -170,19 +185,20 @@ fn merged(
         .as_ref()
         .and_then(|saved| aware_at(saved["fetched_at"].as_str()?))
         .is_some_and(|at| (Duration::zero()..Duration::hours(24)).contains(&(now - at)));
-    if let (true, Some(rows)) = (fresh, kept) {
-        return Some((items(rows), Vec::new()));
+    if let (true, true, Some(rows)) = (fresh, errors.is_empty(), kept) {
+        return Some((items(rows), errors));
     }
     // From the month before: a proof dated in this month may have merged then.
     let from = month.first.checked_sub_months(Months::new(1))?.pred_opt()?;
-    let (rows, errors) = gh_items(ctx, store, from, month.last.succ_opt()?)?;
+    let (rows, failed) = gh_items(&sources, from, month.last.succ_opt()?);
+    errors.extend(failed);
     if !errors.is_empty() {
         let rows = kept.map_or(rows.as_slice(), Vec::as_slice);
         return Some((items(rows), errors));
     }
     if !rows.is_empty() {
         std::fs::create_dir_all(path.parent()?).ok()?;
-        let text = json!({"fetched_at":now.to_rfc3339(),"sources":rows}).to_string();
+        let text = json!({"fetched_at":now.to_rfc3339(),"asked":asked,"sources":rows}).to_string();
         store.write_text(&path, &text).ok()?;
     }
     Some((items(&rows), errors))
@@ -216,11 +232,12 @@ fn answer(
     let Some(evidence) = rows(store, ctx, "work/evidence.jsonl") else {
         return Some(fail("the evidence log work/evidence.jsonl cannot be read"));
     };
-    let notes = notes(&evidence, month, *now.offset());
-    let mut items = saved_items(&evidence, *now.offset());
+    let zone = careerbrew_tutor::local_zone(&ctx.root);
+    let notes = notes(&evidence, month, zone);
+    let mut items = saved_items(&evidence, zone);
     let mut errors = Vec::new();
     if when != When::Next {
-        let Some((pulls, failed)) = merged(ctx, store, month, now) else {
+        let Some((pulls, failed)) = merged(ctx, store, month, now, zone) else {
             return Some(fail("the sources of the month cannot be read"));
         };
         items.extend(pulls);

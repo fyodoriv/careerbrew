@@ -133,18 +133,32 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note], sources:
     judged.sort_by_key(|row| (day(&row["end"]), row["claim"].as_str()));
     for record in judged {
         let claim = one_line(record["claim"].as_str().unwrap_or(""));
-        let url = record["sources"]
+        let urls: Vec<&str> = record["sources"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(|source| source["url"].as_str())
-            .find(|url| !url.is_empty());
+            .filter(|url| !url.is_empty())
+            .collect();
         let status = record["status"].as_str().unwrap_or("");
-        let pull = url.is_some_and(|u| u.contains("/pull/") || u.contains("/merge_requests/"));
+        let is_pull = |u: &str| u.contains("/pull/") || u.contains("/merge_requests/");
+        let pull = urls.iter().any(|url| is_pull(url));
+        let done_on = |url: &str| sources.done.get(&link(url)).copied();
         // A closed pull request merged nothing; a closed ticket is done.
         let finished = matches!(status, "shipped" | "merged") || (status == "closed" && !pull);
-        let merged = url.and_then(|url| sources.done.get(&link(url)));
-        let Some(end) = merged.copied().or_else(|| day(&record["end"])) else {
+        // The newest merge or close of any link. Open work with a pull
+        // request still unmerged is not done because another link is.
+        let open = !finished
+            && urls
+                .iter()
+                .any(|url| is_pull(url) && done_on(url).is_none());
+        let newest = urls
+            .iter()
+            .filter_map(|url| Some((done_on(url)?, *url)))
+            .max_by_key(|(day, _)| *day)
+            .filter(|_| !open);
+        let merged = newest.map(|(day, _)| day);
+        let Some(end) = merged.or_else(|| day(&record["end"])) else {
             continue;
         };
         let list = if finished && when != When::Next && month.holds(end) {
@@ -164,10 +178,9 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note], sources:
         if claim.is_empty() {
             continue;
         }
-        if let Some(url) = url {
-            links.insert(link(url));
-        }
-        list.push(match url {
+        links.extend(urls.iter().map(|url| link(url)));
+        // The line shows the link that decided the month, else the first.
+        list.push(match newest.map(|(_, url)| url).or(urls.first().copied()) {
             Some(url) => {
                 sourced += 1;
                 format!("- {claim}, {url} {}", claims::label(&proofs, url))

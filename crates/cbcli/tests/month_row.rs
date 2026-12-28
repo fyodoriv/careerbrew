@@ -14,6 +14,10 @@ fn put(home: &Path, name: &str, text: &str) {
 /// The exit code and everything the command said. `owner`: the person's own
 /// terminal, not an agent's pipe.
 fn run(home: &Path, owner: bool, args: &[&str]) -> (Option<i32>, String) {
+    run_at(home, "2026-11-20T09:00:00+00:00", owner, args)
+}
+
+fn run_at(home: &Path, now: &str, owner: bool, args: &[&str]) -> (Option<i32>, String) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
     command
         .args(args)
@@ -26,7 +30,7 @@ fn run(home: &Path, owner: bool, args: &[&str]) -> (Option<i32>, String) {
         .env("CAREERBREW_HOME", home.join("data"))
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_LLM", "off")
-        .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
+        .env("CAREERBREW_NOW", now)
         .env("DO_NOT_TRACK", "1")
         .env("TZ", "UTC");
     if owner {
@@ -92,6 +96,8 @@ END"#;
 fn home() -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     gh(temp.path(), "echo '[]'");
+    // The pinned clock works only in a marked test home (#1577).
+    std::fs::write(temp.path().join(".data.careerbrew-test-owner"), "").unwrap();
     put(temp.path(), ".plaintext", "");
     put(
         temp.path(),
@@ -311,4 +317,94 @@ fn tickets_and_threads_of_the_month_are_collected() {
         "{said}"
     );
     assert_eq!(data["not_judged"], 2, "{said}");
+}
+
+/// A proof with a supporting link and a merged pull request.
+#[test]
+fn every_link_of_a_proof_is_looked_at() {
+    let doc =
+        r#"{"url":"https://example.com/design","snapshot":"synthetic","fetched_at":"2026-11-01"}"#;
+    let pull =
+        r#"{"url":"https://example.com/pull/9","snapshot":"synthetic","fetched_at":"2026-11-01"}"#;
+    for sources in [format!("{doc},{pull}"), format!("{pull},{doc}")] {
+        let temp = sourced(MERGED);
+        let file = temp.path().join("two.json");
+        let two = format!(
+            r#"[{{"claim":"synthetic two links","date":"2026-10-01","status":"merged",
+"role":"executed","sources":[{sources}],"verdict":"pass"}}]"#
+        );
+        std::fs::write(&file, two).unwrap();
+        let (code, said) = run(
+            temp.path(),
+            false,
+            &["work", "proofs", "save", "--file", file.to_str().unwrap()],
+        );
+        assert_eq!(code, Some(0), "{said}");
+        let (code, said) = fill(temp.path(), true, "2026-11");
+        assert_eq!(code, Some(0), "{said}");
+        assert!(said.contains("synthetic two links"), "{said}");
+        assert!(
+            !said.contains("- pull request: synthetic unjudged,"),
+            "judged: {said}"
+        );
+        let (code, said) = fill(temp.path(), true, "2026-10");
+        assert_eq!(code, Some(0), "{said}");
+        assert!(!said.contains("two links"), "merged in November: {said}");
+    }
+}
+
+/// Toronto is UTC-4 in July and UTC-5 on the day of the run.
+#[test]
+fn an_old_time_is_read_in_the_zone_as_it_was_then() {
+    let temp = home();
+    put(
+        temp.path(),
+        "settings.yaml",
+        "timezone: America/Toronto\nrun_pages: false\n",
+    );
+    put(
+        temp.path(),
+        "work/evidence.jsonl",
+        concat!(
+            "{\"at\":\"2026-07-01T04:30:00+00:00\",\"kind\":\"jira\",\"title\":\"ACME-7 july\",\"url\":\"https://example.com/browse/ACME-7\"}\n",
+            "{\"at\":\"2026-07-01T03:30:00+00:00\",\"kind\":\"jira\",\"title\":\"ACME-8 june\",\"url\":\"https://example.com/browse/ACME-8\"}\n",
+        ),
+    );
+    for (month, has, lacks) in [
+        ("2026-07", "ACME-7", "ACME-8"),
+        ("2026-06", "ACME-8", "ACME-7"),
+    ] {
+        // A December clock: the offset today is not the offset in July.
+        let args = [
+            "work", "proofs", "view", "monthly", "--month", month, "--fill",
+        ];
+        let (code, said) = run_at(temp.path(), "2026-12-20T09:00:00+00:00", true, &args);
+        assert_eq!(code, Some(0), "{said}");
+        assert!(said.contains(has), "{month}: {said}");
+        assert!(!said.contains(lacks), "{month}: {said}");
+    }
+}
+
+#[test]
+fn a_saved_list_is_for_one_source_and_outlives_a_failed_refresh() {
+    let temp = sourced(MERGED);
+    fill(temp.path(), true, "2026-11");
+    gh(temp.path(), "exit 1");
+    let args = [
+        "work", "proofs", "view", "monthly", "--month", "2026-11", "--fill",
+    ];
+    let (code, said) = run_at(temp.path(), "2026-11-22T09:00:00+00:00", true, &args);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(calls(temp.path()).len(), 2, "a day old: {said}");
+    assert!(said.contains("synthetic unjudged"), "{said}");
+    assert!(said.contains("warning: a pull request list"), "{said}");
+    put(
+        temp.path(),
+        "work/sources.yaml",
+        "sources:\n- kind: gh\n  author: sam-example\n",
+    );
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(calls(temp.path()).len(), 3, "another author: {said}");
+    assert!(!said.contains("synthetic unjudged"), "{said}");
 }
