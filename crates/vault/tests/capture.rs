@@ -75,3 +75,14 @@ fn endless_output_ends_at_the_byte_limit_before_the_time_limit() {
     );
     assert!(matches!(done.unwrap(), Capped::Ended(done) if done.stdout == b"short\n"));
 }
+
+#[test]
+fn the_two_streams_share_one_byte_limit() {
+    use careerbrew_vault::capture::{read_capped, Capped};
+    let mut child = shell("head -c 700000 /dev/zero; head -c 700000 /dev/zero >&2")
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let done = read_capped(&mut child, deadline, 1 << 20).unwrap();
+    assert!(matches!(done, Capped::TooMuch));
+}
