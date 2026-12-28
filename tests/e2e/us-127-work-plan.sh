@@ -33,7 +33,7 @@ expect "$skill" "the worker merges its own PR" "a careerbrew worker merges its o
 expect "$skill" "only the coordinator merges" "workers never merge in another repo"
 expect "$skill" "Author session:" "the change names its author, so the gate can refuse a review of your own work"
 expect "$skill" "prints no id" "a worker with no session id leaves the merge to the coordinator"
-expect "$skill" "Use this only in \`fyodoriv/careerbrew\`" "the merge steps stop in another repo"
+expect "$skill" "Use this only in the careerbrew repository" "the merge steps stop in another repo"
 expect "$skill" "The owner can set it while you work" "a running worker reads the setting again before it merges"
 expect "$skill" "a new chat must start on the new version" "a merge is proved by a new chat"
 expect "$skill" "When you cannot leave the sandbox" "a sandbox error never reverts a good merge"
@@ -48,7 +48,7 @@ try_merge() { # <PR body>; prints "merged" when the line gets as far as the merg
   body="$1" line="${merge_line//<PR>/1}" bash -c '
     node() { case "$2" in session) echo aaaaaaaaaaaa ;; ready) echo 1234567 ;; esac; }
     gh() { case "$2" in view) printf "%s\n" "$body" ;; merge) echo merged ;; esac; }
-    G=gate; eval "$line"' || true
+    G=gate R=owner/careerbrew; eval "$line"' || true
 }
 expect "$(try_merge $'Text\nAuthor session: aaaaaaaaaaaa')" "merged" "a change that names its author's chat can merge"
 refute "$(try_merge 'Text')" "merged" "a change with no author line never merges"
