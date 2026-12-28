@@ -2135,6 +2135,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && (end_first::end_file_ok(rel) || end_first::configured_file(rel)))
+            // The owner's end checks this history before building the log.
+            || (opts.ending && !opts.clock_end && rel == careerbrew_projects::checks::FILE)
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
