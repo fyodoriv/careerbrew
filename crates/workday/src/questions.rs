@@ -5,10 +5,11 @@ use careerbrew_vault::cli::editor_argv;
 use chrono::{DateTime, Duration, NaiveDate};
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use std::os::unix::process::CommandExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration as StdDuration;
+use std::time::{Duration as StdDuration, Instant};
 use wait_timeout::ChildExt;
 
 pub const SIGNIN: &str = "careerbrew:signin";
@@ -19,6 +20,9 @@ pub const MAX_OPTION: usize = 80;
 pub const MAX_OPTIONS: usize = 6;
 pub const MAX_RECHECK: usize = 500;
 pub const VERIFY_SECONDS: u64 = 120;
+/// All rechecks of a day start or a day end together.
+pub const SWEEP_SECONDS: u64 = 20;
+pub const NOT_CHECKED: &str = "not checked, time limit";
 pub const CLOSE_EVENT_ERROR: &str = "QuestionCloseEventError";
 const PUBLIC: &[&str] = &[
     "id",
@@ -228,17 +232,43 @@ fn trusted(root: &Path, recheck: &str) -> bool {
     state_dir().is_some_and(|state| mark(&state, root, recheck).is_file())
 }
 
+/// What the rechecks of a day start or a day end did.
+#[derive(Default)]
+pub struct Swept {
+    /// The id of each closed question, and why.
+    pub closed: Vec<(String, String)>,
+    /// The open questions that the time limit left without a check.
+    pub unchecked: Vec<String>,
+}
+
+impl Swept {
+    /// One line for each question that closed or that was not checked.
+    pub fn lines(&self) -> String {
+        let closed = self
+            .closed
+            .iter()
+            .map(|(id, why)| format!("question {id} closed: {why}\n"));
+        let unchecked = self
+            .unchecked
+            .iter()
+            .map(|id| format!("question {id} open: {NOT_CHECKED}\n"));
+        closed.chain(unchecked).collect()
+    }
+}
+
 /// Run each open recheck, as the day's start and end do. A question that has
-/// its answer closes and says why. A recheck that fails, takes over its time
-/// limit or cannot run leaves its question open. `skip` names questions that
-/// the caller checks itself.
+/// its answer closes and says why. A recheck that fails or cannot run leaves
+/// its question open. All the rechecks together get `SWEEP_SECONDS`: the ones
+/// that do not fit stay open as not checked. `skip` names questions that the
+/// caller checks itself.
 pub fn sweep(
     root: &Path,
     day: NaiveDate,
     provider: &dyn RecheckProvider,
     skip: &[String],
-) -> Vec<(String, String)> {
-    let mut closed = Vec::new();
+) -> Swept {
+    let mut swept = Swept::default();
+    let until = Instant::now() + crate::wait_limit(StdDuration::from_secs(SWEEP_SECONDS));
     let today = day.format("%Y-%m-%d").to_string();
     for question in open_records(root, day).unwrap_or_default() {
         let id = text(field(&question, "id"));
@@ -251,9 +281,17 @@ pub fn sweep(
         {
             continue;
         }
-        let Ok((state, why)) = check_one(root, &question, provider, None) else {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            swept.unchecked.push(id);
+            continue;
+        }
+        let Ok((state, why)) = check_within(root, &question, provider, None, Some(left)) else {
             continue;
         };
+        if why == NOT_CHECKED {
+            swept.unchecked.push(id);
+        }
         if state != "closed" {
             continue;
         }
@@ -262,10 +300,10 @@ pub fn sweep(
             continue;
         };
         if close(root, &id, &why, question_day, expected).unwrap_or(false) {
-            closed.push((id, why));
+            swept.closed.push((id, why));
         }
     }
-    closed
+    swept
 }
 
 /// Keep at most `limit` questions in the batched ask: the ones that stop a
@@ -456,7 +494,6 @@ fn find(root: &Path, ident: &str, day: NaiveDate) -> Result<Option<(NaiveDate, V
 pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result<Value> {
     let ident = text(field(record, "id"));
     let found = find(root, &ident, day)?;
-    trust(root, &text(field(record, "recheck")));
     if let Some((found_day, old)) = &found {
         if *found_day == day
             && !text(field(old, "closed")).is_empty()
@@ -491,6 +528,8 @@ pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result
         have.push(record.clone());
         Ok(record.clone())
     })?;
+    // Only a saved question approves its command: a refused add leaves no mark.
+    trust(root, &text(field(record, "recheck")));
     if added {
         emit(
             root,
@@ -609,12 +648,19 @@ pub fn from_row(root: &Path, row: &Value, day: NaiveDate, reopen: bool) -> Resul
 }
 
 pub fn run_verify(command: &str) -> Result<(bool, String)> {
+    run_within(command, StdDuration::from_secs(VERIFY_SECONDS))
+}
+
+/// The command runs in its own process group, so the limit ends its
+/// children too.
+fn run_within(command: &str, limit: StdDuration) -> Result<(bool, String)> {
     let argv = editor_argv(command).map_err(|_| value_error("could not split command"))?;
     let child = Command::new(&argv[0])
         .args(&argv[1..])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn();
     let mut child = match child {
         Ok(child) => child,
@@ -627,15 +673,15 @@ pub fn run_verify(command: &str) -> Result<(bool, String)> {
             return Ok((false, format!("could not start ({class})")));
         }
     };
-    let timed_out = child
-        .wait_timeout(crate::wait_limit(StdDuration::from_secs(VERIFY_SECONDS)))?
-        .is_none();
+    let timed_out = child.wait_timeout(crate::wait_limit(limit))?.is_none();
     if timed_out {
+        let group = rustix::process::Pid::from_child(&child);
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
         child.kill()?;
     }
     let status = child.wait()?;
     if timed_out {
-        return Ok((false, format!("timed out after {VERIFY_SECONDS} s")));
+        return Ok((false, format!("timed out after {} s", limit.as_secs())));
     }
     Ok((
         status.success(),
@@ -656,6 +702,19 @@ pub fn check_one(
     provider: &dyn RecheckProvider,
     deadline: Option<f64>,
 ) -> Result<(String, String)> {
+    check_within(root, question, provider, deadline, None)
+}
+
+/// `check_one`, where `left` is the time that a sweep still has for a command.
+fn check_within(
+    root: &Path,
+    question: &Value,
+    provider: &dyn RecheckProvider,
+    deadline: Option<f64>,
+    left: Option<StdDuration>,
+) -> Result<(String, String)> {
+    let full = StdDuration::from_secs(VERIFY_SECONDS);
+    let cut = left.filter(|left| *left < full);
     let recheck = text(field(question, "recheck"));
     match kind(&recheck).as_str() {
         "none" => Ok(("open".into(), "no recheck: close it by hand".into())),
@@ -677,7 +736,13 @@ pub fn check_one(
             if command.trim().is_empty() {
                 return Ok(("unknown".into(), "no work_signin_probe set".into()));
             }
-            let (ok, why) = provider.signin(root, &command)?;
+            let (ok, why) = match cut {
+                Some(limit) => run_within(&command, limit)?,
+                None => provider.signin(root, &command)?,
+            };
+            if cut.is_some() && why.starts_with("timed out") {
+                return Ok(("unknown".into(), NOT_CHECKED.into()));
+            }
             Ok(if ok {
                 ("closed".into(), "signed in".into())
             } else {
@@ -704,8 +769,10 @@ pub fn check_one(
                     "this recheck was not saved on this machine: check it by hand".into(),
                 ));
             }
-            let (ok, why) = run_verify(&recheck)?;
-            if ok {
+            let (ok, why) = run_within(&recheck, cut.unwrap_or(full))?;
+            if cut.is_some() && why.starts_with("timed out") {
+                Ok(("unknown".into(), NOT_CHECKED.into()))
+            } else if ok {
                 Ok(("open".into(), "recheck: still open".into()))
             } else if why.starts_with("exit ") {
                 Ok(("closed".into(), format!("recheck: closed ({why})")))

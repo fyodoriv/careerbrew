@@ -2166,11 +2166,16 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     let mut checked = vec!["signin".to_owned()];
     checked.extend(handoff_questions.iter().cloned());
     let answered = questions::sweep(root, day, &rest::StartRechecks, &checked);
-    if !answered.is_empty() {
+    if !answered.unchecked.is_empty() {
+        let ids = answered.unchecked.iter().map(|id| s(id.clone()));
+        record.push(("unchecked", J::L(ids.collect())));
+    }
+    if !answered.closed.is_empty() {
         record.push((
             "answered",
             J::L(
                 answered
+                    .closed
                     .iter()
                     .map(|(id, why)| J::M(vec![("id", s(id.clone())), ("why", s(why.clone()))]))
                     .collect(),
@@ -2319,6 +2324,14 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                     jt(closed, "id"),
                     jt(closed, "why")
                 ));
+            }
+        }
+        if jf(&got, "unchecked").is_some() {
+            for id in jl(&got, "unchecked") {
+                if let J::S(id) = id {
+                    let why = careerbrew_workday::questions::NOT_CHECKED;
+                    say(&format!("  question {id} open: {why}"));
+                }
             }
         }
         say(&format!(

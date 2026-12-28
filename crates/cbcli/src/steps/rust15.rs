@@ -1141,7 +1141,6 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             "session changed while the question was being saved; list sessions and retry".into(),
         );
     }
-    careerbrew_workday::questions::trust(root, recheck);
     let Some(matches) = matching_asks(root, day, &text, recheck) else {
         return Some(day_write_recovery());
     };
@@ -1172,6 +1171,9 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         };
         saved
     };
+    // The person approved this command here, also when the question was
+    // already saved.
+    careerbrew_workday::questions::trust(root, recheck);
     let field = |key: &str| saved[key].as_str().unwrap_or("");
     let s = |text: &str| Canon::Str(text.to_owned());
     let _ = careerbrew_feed::emit(
@@ -3188,7 +3190,6 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(_projects) = lock_beside(root, "work", "projects.yaml") else {
         return Some(day_write_recovery());
     };
-    careerbrew_workday::questions::trust(root, recheck);
     let Some(matches) = matching_asks(root, day, text, recheck) else {
         return Some(day_write_recovery());
     };
@@ -3215,6 +3216,9 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         saved
     };
+    // The person approved this command here, also when the question was
+    // already saved.
+    careerbrew_workday::questions::trust(root, recheck);
     let field = |key: &str| q.get(key).and_then(Value::as_str).unwrap_or("");
     let line = if field("closed").is_empty() {
         format!(
@@ -3951,14 +3955,6 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
-/// One line for each question that its recheck closed.
-pub(super) fn closed_lines(closed: &[(String, String)]) -> String {
-    closed
-        .iter()
-        .map(|(id, why)| format!("question {id} closed: {why}\n"))
-        .collect()
-}
-
 /// Finish a new work day or read back the saved end result.
 fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
@@ -3984,14 +3980,8 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             return Some(stop);
         }
         let taken = std::cell::Cell::new(false);
-        let swept = end_first::sweep_at_end(root);
-        let mut first = end_first::first_end(args, ctx, pages, &taken);
+        let first = end_first::first_end(args, ctx, pages, &taken, terms);
         if !taken.get() {
-            let said = !swept.is_empty() && !args.flag("json");
-            if let Some(end) = first.as_mut().filter(|_| said) {
-                let lines = closed_lines(&swept);
-                end.stdout.insert_str(0, &say_text(lines.trim_end(), terms));
-            }
             return first;
         }
         // Another run ended the day meanwhile. Python says so.
