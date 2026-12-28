@@ -762,6 +762,30 @@ fn feed_cycle_errors_match_python() {
     ] {
         assert_same(&home, args, true, "work.feed.cycle");
     }
+    // A list of live sources with no required one in it (#3072).
+    for (id, sources) in [
+        (
+            "feed-cycle-live-none",
+            &[PLAIN, ("work/live-sources.yaml", "sources: []\n")],
+        ),
+        (
+            "feed-cycle-live-optional",
+            &[
+                PLAIN,
+                (
+                    "work/live-sources.yaml",
+                    "sources:\n- {name: chat, kind: chat, adapter: file, inbox: /dev/null}\n",
+                ),
+            ],
+        ),
+    ] {
+        let live = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: sources,
+        });
+        assert_same(&live, &["work", "feed", "cycle"], true, id);
+    }
 }
 
 #[test]
@@ -822,18 +846,6 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
     ] {
         assert_same(&mapped, args, false, label);
     }
-    // Owner live sources: Python reads and checks them.
-    let live = prepare_setup(&Setup {
-        id: "feed-refuse-live",
-        cli: &[],
-        files: &[PLAIN, ("work/live-sources.yaml", "sources: []\n")],
-    });
-    assert_same(
-        &live,
-        &["work", "feed", "cycle"],
-        false,
-        "work.feed.cycle live sources",
-    );
     // Python's `say` cannot read the terms of a profile that is not a map.
     let redact = prepare_setup(&Setup {
         id: "feed-refuse-redact",

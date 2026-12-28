@@ -2568,7 +2568,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `work feed cycle` when `feed.mark_cycle` finds no required source: no
-/// tool map, no owner or plugin sources, and a `--require` with no
+/// tool map, no required owner or plugin source, and a `--require` with no
 /// name in it.
 fn feed_cycle(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = &ctx.root;
@@ -2581,10 +2581,6 @@ fn feed_cycle(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         || !declared.1.is_empty()
     {
         return cycle::run(args, ctx, terms);
-    }
-    let root = &ctx.root;
-    if !absent(&root.join("work/live-sources.yaml")) {
-        return None;
     }
     if tool_source_count(root)? != 0 {
         return None;
