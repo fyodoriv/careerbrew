@@ -1513,6 +1513,9 @@ fn the_web_refuses_a_save_built_on_an_old_goal_list() {
     shown["kind_label"] = json!("Learning");
     let (status, answer) = post(json!({"queue": [added], "seen": {"queue": [shown, added]}}));
     assert_eq!(status, 200, "{answer}");
+    // The removal reached the file: the old two-goal list is refused, the new one is not.
+    let (status, answer) = post(json!({"queue": [], "seen": {"queue": [first, added]}}));
+    assert_eq!(status, 409, "{answer}");
     let (status, answer) = post(json!({"long_term": [lt], "seen": {"long_term": [lt, lt_added]}}));
     assert_eq!(status, 200, "{answer}");
 }
