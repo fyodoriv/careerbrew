@@ -640,13 +640,58 @@ fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
         assert!(prompt.contains("length_of_longest_substring"), "{prompt}");
         assert!(!prompt.contains("last[c]") && !prompt.contains("Grow a window"));
     }
+    let skipped = json!({"kind":"exercise","outcome":"skipped","ref":"minimum-window-substring","at":"2026-10-19T13:00:00+00:00","seconds":0});
+    put(&home, "teach/steps.jsonl", &format!("{skipped}\n"));
+    assert_ne!(next(AT)["retry"], true);
+    put(&home, "teach/steps.jsonl", "");
+    let failed =
+        json!({"exercise":"minimum-window-substring","correct":false,"at":"2026-10-19T13:00Z"});
+    put(
+        &home,
+        "tutor/exercise-attempts.jsonl",
+        &format!("{attempts}\n{failed}\n"),
+    );
+    let retry = next(AT);
+    assert_eq!(retry["exercise"]["order"], 19);
+    assert_eq!(retry["attempts"], 1);
+    assert_eq!(retry["exercise"]["hints"].as_array().unwrap().len(), 1);
+    assert!(retry["exercise"].get("solution").is_none());
+
     let second = json!({"exercise":"minimum-window-substring","correct":true,"at":"2026-10-19T13:00:00+00:00"});
     put(
         &home,
         "tutor/exercise-attempts.jsonl",
         &format!("{attempts}\n{second}\n"),
     );
+    // No second review before midnight in the learner's time zone.
+    assert_ne!(next("2026-10-20T03:59Z")["exercise"]["order"], 16);
+    assert_eq!(next("2026-10-20T04:00Z")["exercise"]["order"], 16);
     assert_eq!(next("2026-11-16T09:00")["exercise"]["order"], 16);
+}
+
+#[test]
+fn solved_reviews_stay_on_the_goal_track() {
+    let home = prepared();
+    for (topic, id) in [
+        ("sliding window", "parse-jsonl-log"),
+        ("ai engineering", "minimum-window-substring"),
+        ("graphs", "minimum-window-substring"),
+    ] {
+        put(
+            &home,
+            "goals.yaml",
+            &format!("queue:\n- id: g\n  kind: learn\n  title: Practice\n  topics: [{topic}]\n"),
+        );
+        let solved = json!({"exercise":id,"correct":true,"at":"2026-09-01T13:00Z"});
+        put(
+            &home,
+            "tutor/exercise-attempts.jsonl",
+            &format!("{solved}\n"),
+        );
+        let next: Value =
+            serde_json::from_str(&cli(&home, AT, &["teach", "next", "--json"])).unwrap();
+        assert_ne!(next["exercise"]["id"], id, "{topic}: {next}");
+    }
 }
 
 fn practice_home() -> Home {

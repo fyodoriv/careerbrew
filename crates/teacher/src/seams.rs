@@ -301,10 +301,11 @@ pub fn review_due(
     use careerbrew_tutor::fsrs;
     use chrono::Duration;
     let mut states = std::collections::BTreeMap::<String, fsrs::CardState>::new();
+    let now = crate::now_utc(&ctx.root);
+    let zone = careerbrew_tutor::local_zone(&ctx.root);
+    let today = now.with_timezone(&zone).date_naive();
+    let mut active = None;
     for row in attempts(ctx, None)? {
-        if !truthy(field(&row, "correct")) {
-            continue;
-        }
         let Some(at) = row["at"]
             .as_str()
             .and_then(careerbrew_vault::clock::aware_at)
@@ -313,6 +314,18 @@ pub fn review_due(
         };
         let id = text(field(&row, "exercise"));
         let old = states.get(&id);
+        // One distinct review per local day. A failed try keeps its exercise open.
+        let passed = truthy(field(&row, "correct"));
+        if old.is_some_and(|state| state.due <= at) && at.with_timezone(&zone).date_naive() == today
+        {
+            if passed {
+                return Ok(None);
+            }
+            active = Some(id.clone());
+        }
+        if !passed {
+            continue;
+        }
         let mut next = fsrs::next_state(old, fsrs::rating_of("easy")?, at)?;
         let minimum = old
             .and_then(|s| s.last_review.map(|last| (s.due - last).num_days() + 1))
@@ -322,25 +335,40 @@ pub fn review_due(
             .max(at + Duration::days(minimum.min(fsrs::MAXIMUM_INTERVAL)));
         states.insert(id, next);
     }
-    let now = crate::now_utc(&ctx.root);
-    states.retain(|id, state| state.due <= now && !skip.contains(id));
+    states.retain(|id, state| {
+        state.due <= now
+            && !skip.contains(id)
+            && active.as_ref().is_none_or(|current| current == id)
+    });
     if states.is_empty() {
         return Ok(None);
     }
+    if crate::teacher::today_rows(ctx)?.iter().any(|row| {
+        row["kind"] == "exercise"
+            && row["outcome"] == "skipped"
+            && states.contains_key(&text(field(row, "ref")))
+    }) {
+        return Ok(None);
+    }
+    // AI goals can also list the general curriculum as a fallback for new work.
+    let ai = focus
+        .iter()
+        .any(|pattern| AI_PATTERNS.contains(&pattern.as_str()));
     Ok(load(ctx)?
         .into_iter()
-        .filter(|ex| allowed(ex) && states.contains_key(&text(field(ex, "id"))))
+        .filter(|ex| {
+            allowed(ex)
+                && is_ai(ex) == ai
+                && focus.contains(&text(field(ex, "pattern")))
+                && states.contains_key(&text(field(ex, "id")))
+        })
         .min_by_key(|ex| {
             let rank = match ex["difficulty"].as_str() {
                 Some("hard") => 0,
                 Some("medium") => 1,
                 _ => 2,
             };
-            (
-                !focus.contains(&text(field(ex, "pattern"))),
-                rank,
-                states[&text(field(ex, "id"))].due,
-            )
+            (rank, states[&text(field(ex, "id"))].due)
         }))
 }
 

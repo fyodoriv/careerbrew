@@ -82,10 +82,13 @@ impl Parsed {
     }
 }
 
-// A prefix must never reveal a card or change the legacy ambiguity diagnostics.
+// Native-only options must not change the legacy ambiguity diagnostics.
 // Both parsers check exact spellings before they look for abbreviations.
 fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
-    !(command == "cards.next" && option == "--answer") && option.starts_with(prefix)
+    !matches!(
+        (command, option),
+        ("cards.next", "--answer") | ("exercises.list", "--number")
+    ) && option.starts_with(prefix)
 }
 
 struct Spec<'a> {

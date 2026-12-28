@@ -456,19 +456,22 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
         let patterns = list_of(&focus, "patterns");
         if let Some(back) = seams::review_due(ctx, &patterns, &retry_later, allowed)? {
+            let (tries, hints) = unlocked_hints(ctx, &back)?;
             let mut public = public_exercise(ctx, &back)?;
-            public["starter"] = back
-                .get("starter")
-                .cloned()
-                .unwrap_or_else(|| back["signature"].clone());
-            public["hints"] = json!([]);
+            if tries == 0 {
+                public["starter"] = back
+                    .get("starter")
+                    .cloned()
+                    .unwrap_or_else(|| back["signature"].clone());
+            }
+            public["hints"] = json!(hints);
             public["tests"] = shown_tests(&back);
             public["watch_out"] = json!(watch_out(ctx, &back)?);
             return Ok(step(
                 "exercise",
                 text(field(&back, "title")),
                 "You solved this before. Try it again from memory.",
-                json!({"exercise":public, "attempts":0, "retry":true}),
+                json!({"exercise":public, "attempts":tries, "retry":true}),
             ));
         }
         seams::next_exercise(ctx, &patterns, &retry_later)?
