@@ -14446,6 +14446,8 @@ Jobs matches the saved URL after normalizing host case and one trailing dot, and
 
 A new profession search applies the shared privacy rules to the source, target and supplied meaning words before it can start the public reader. The refusal leaves the search words and the sensitive match inside Careerbrew. Rust checks the query before saving submitted preferences. The Python comparison uses its own home because Python saves those preferences before its refusal.
 
+Intentional difference from Python (#1289). Rust selects enabled boards from the scan list and names the list and board count in Sources. The example list is a fallback only. Rust accepts a short occupation code when the table lists the corresponding `.00` code.
+
 The native profession reader builds reports from O*NET, exchange rates, job postings and Hacker News replies. It classifies location and eligibility, reads pay, education and tool facts, and draws the same seeded samples as Python. The existing career-ops posting tool runs with an empty home and receives only public search fields. The native route keeps each public cache and reuses it on the next request. The comparison checks the response, samples and saved report for an empty result and for postings and replies with pay and qualification details.
 
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.

@@ -318,6 +318,12 @@ fn meanings(query: &Query, table: &BTreeMap<String, Occupation>) -> ApiResult<Ve
         let (name, rest) = row.split_once('=').unwrap_or((row, ""));
         let (titles, code) = rest.split_once('@').unwrap_or((rest, ""));
         let (name, code) = (strip(name), strip(code));
+        let full = format!("{code}.00");
+        let code = if code.len() == 7 && table.contains_key(&full) {
+            full.as_str()
+        } else {
+            code
+        };
         if !code.is_empty() && !table.is_empty() && !table.contains_key(code) {
             return Err(refuse("use a valid O*NET 31.1 occupation code"));
         }
@@ -437,20 +443,48 @@ pub(super) fn reader_missing(ctx: &Context, repo: &Path) -> bool {
     pinned(ctx, repo).is_some_and(|(path, _)| !installed(&path))
 }
 
-fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<Value> {
-    let templates = fs::read_to_string(home.join("templates/portals.example.yml")).ok()?;
-    let templates = careerbrew_setup::value::from_canon(
-        &careerbrew_vault::json_yaml::yaml_read(&templates).ok()?,
-    );
-    let companies = templates["tracked_companies"].as_array()?;
+fn enabled_boards(yaml: &str) -> Option<Vec<Value>> {
+    if yaml.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    let portals =
+        careerbrew_setup::value::from_canon(&careerbrew_vault::json_yaml::yaml_read(yaml).ok()?);
+    let companies = portals["tracked_companies"].as_array()?;
     if !companies.iter().all(Value::is_object) {
         return None;
     }
-    let mut entries = companies
-        .iter()
-        .filter(|entry| entry["enabled"].as_bool().unwrap_or(true))
-        .cloned()
-        .collect::<Vec<_>>();
+    Some(
+        companies
+            .iter()
+            .filter(|entry| entry["enabled"].as_bool().unwrap_or(true))
+            .cloned()
+            .collect(),
+    )
+}
+
+fn posting_request(
+    root: &Path,
+    home: &Path,
+    country: &str,
+    meanings: &[Meaning],
+) -> Option<(Value, String)> {
+    let mut entries = match fs::read_to_string(root.join("career-ops/portals.yml")) {
+        Ok(yaml) => enabled_boards(&yaml)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(_) => return None,
+    };
+    let example = entries.is_empty();
+    if example {
+        entries =
+            enabled_boards(&fs::read_to_string(home.join("templates/portals.example.yml")).ok()?)?;
+    }
+    let count = entries.len();
+    let noun = if count == 1 { "board" } else { "boards" };
+    let source = if example {
+        format!("You follow no boards. The example list (portals.example.yml) has {count} {noun}, so counts are a lower bound.")
+    } else {
+        format!("{count} {noun} you follow (portals.yml)")
+    };
     let phrases = meanings
         .iter()
         .flat_map(|meaning| &meaning.titles)
@@ -471,7 +505,10 @@ fn posting_request(home: &Path, country: &str, meanings: &[Meaning]) -> Option<V
         }
         entries.push(json!({"name":national,"provider":national,(national):{"keywords":titles},"max_pages":2}));
     }
-    Some(json!({"entries":entries,"phrases":phrases,"hn_months":1}))
+    Some((
+        json!({"entries":entries,"phrases":phrases,"hn_months":1}),
+        source,
+    ))
 }
 
 const READER_TIMEOUT: &str =
@@ -590,7 +627,7 @@ pub(super) fn collect(
     let at = crate::token::local_now(ctx)
         .with_timezone(&chrono::Utc)
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    let request = posting_request(&home, &query.2, &meanings)?;
+    let (request, board_source) = posting_request(&ctx.root, &home, &query.2, &meanings)?;
     let kept = reads.caches.len();
     let reply = match reads.cached(json!(["profession-postings", commit, request]), DAY, |_| {
         postings(repo, &home, &request, read)
@@ -642,7 +679,14 @@ pub(super) fn collect(
     )?;
     let sources = SOURCES
         .iter()
-        .map(|(name, url, terms)| json!({"name":name,"url":url,"terms":terms}))
+        .map(|&(name, url, terms)| {
+            let name = if name == "Company job boards" {
+                board_source.as_str()
+            } else {
+                name
+            };
+            json!({"name":name,"url":url,"terms":terms})
+        })
         .collect::<Vec<_>>();
     Some(Ok(Read {
         report: json!({

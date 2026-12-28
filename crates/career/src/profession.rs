@@ -1,7 +1,7 @@
 //! The saved profession-switch report as the Job hunt page reads it
 //! (`jobs/profession.py`, US-131): the view, and the marks on a sample.
 //!
-//! `check`, which reads job boards, O*NET and exchange rates, stays in Python.
+//! The web crate collects job boards, O*NET and exchange rates for both entry points.
 //! None means Python answers: a damaged file, or a value Python would read
 //! another way or crash on. Every None comes before the first data write.
 
@@ -1817,6 +1817,7 @@ pub struct Printed {
     /// What `--json` prints: id, at, question, result and sources.
     pub document: Canon,
     pub verdicts: Vec<String>,
+    pub board_source: Option<String>,
     /// The tables of `runs.profession_switch`, sample tables last.
     pub tables: Vec<Canon>,
     pub samples: Vec<Sampled>,
@@ -1922,6 +1923,10 @@ fn printed(report: &Report) -> Option<Printed> {
         id: report.id.clone(),
         document,
         verdicts: result.verdicts.iter().map(|v| v.text.clone()).collect(),
+        board_source: list_of(field_or_empty(report, "sources"))?
+            .iter()
+            .filter_map(|source| string(source, "name"))
+            .find(|name| name.contains("portals.example.yml") || name.contains("portals.yml")),
         tables: shown,
         samples,
         rows: report.rows.len(),

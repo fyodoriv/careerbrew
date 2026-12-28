@@ -12,7 +12,7 @@ This step comes before `careerbrew-switch-strategy`: first decide if the target 
 ## Steps
 
 1. **Ask four things in one round**: the job now, the target job, the country, and remote, hybrid, office or any.
-2. **Name 2 to 5 meanings of the target job.** One job name often covers different work ("AI engineer" can mean building products on models, training models, or research). Propose them with the titles that employers write and an O*NET code, and let the owner change them.
+2. **Name 2 to 5 meanings of the target job.** One job name often covers different work ("AI engineer" can mean building products on models, training models, or research). First collect the title words from real postings. Propose them with the titles that employers write and an O*NET code, and let the owner change them.
 3. **Save the private side.** Ask only for what is missing: `careerbrew jobs profession set --set education=bachelor --set current_base=<n> --set pay_floor=<n> --set currency=CAD`. Education is one of none, diploma, bachelor, master, phd. An empty value (`--set pay_floor=`) removes one. The values stay in `<data root>/jobs/profession.yaml`.
 4. **Read the public sources.** Run `careerbrew jobs profession check --from "<job>" --to "<job>" --country CA --place remote --meaning "<name>=<title one>,<title two>@<O*NET code>"` (one `--meaning` per meaning). It takes about a minute. If it says career-ops is not installed, run `careerbrew ops install` first.
    - `--from`, `--to` and `--meaning` go to public sites. Write profession names only: never an employer, a person, a pay number or a private word.

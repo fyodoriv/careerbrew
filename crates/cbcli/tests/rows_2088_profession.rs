@@ -491,6 +491,49 @@ fn nothing_private_is_sent() {
     assert_eq!(home.asked(), None);
 }
 
+fn followed_boards(home: &Home) {
+    let rows = (0..10)
+        .map(|n| format!("- {{name: Board {n}, provider: ashby, slug: board-{n}}}\n"))
+        .collect::<String>();
+    home.write(
+        "data/career-ops/portals.yml",
+        &format!("tracked_companies:\n{rows}- {{name: Disabled, enabled: false}}\n"),
+    );
+}
+
+fn check_board_request(home: &Home, report: &Value) {
+    let request: Value = serde_json::from_str(&home.asked().unwrap()).unwrap();
+    let entries = request["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 11);
+    for (n, entry) in entries[..10].iter().enumerate() {
+        assert_eq!(entry["slug"], format!("board-{n}"));
+    }
+    assert_eq!(entries[10]["provider"], "jobbankca");
+    assert!(report["sources"]
+        .to_string()
+        .contains("10 boards you follow"));
+}
+
+fn web_reads_the_scan_list() {
+    let home = Home::new();
+    followed_boards(&home);
+    home.postings(many(10, job));
+    let page = home.post(&with(
+        question(),
+        "meanings",
+        json!(["AI engineer=ai engineer@15-2051"]),
+    ));
+    let report = home.saved(text_of(&page["report"]["id"]));
+    assert_eq!(report["question"]["meanings"][0]["soc"], "15-2051.00");
+    check_board_request(&home, &report);
+    assert_eq!(companies(&report, MEANING).len(), 10);
+    home.write("data/career-ops/portals.yml", "tracked_companies: []\n");
+    assert!(home.check()["sources"]
+        .to_string()
+        .contains("portals.example.yml"));
+    assert!(home.asked().unwrap().contains("Sample board"));
+}
+
 fn companies_and_the_job_bank() {
     let home = Home::new();
     let report = home.check();
@@ -1372,6 +1415,7 @@ fn wrong_requests() {
 
 fn the_command_runs_the_whole_path() {
     let home = Home::new();
+    followed_boards(&home);
     let ok = |args: &[&str]| {
         let mut all = vec!["jobs", "profession"];
         all.extend(args);
@@ -1380,7 +1424,7 @@ fn the_command_runs_the_whole_path() {
         out
     };
     ok(&["set", "--set", "education=bachelor"]);
-    ok(&[
+    let output = ok(&[
         "check",
         "--from",
         "software developer",
@@ -1391,6 +1435,9 @@ fn the_command_runs_the_whole_path() {
         "--meaning",
         ASK,
     ]);
+    assert!(output.contains("10 boards you follow"), "{output}");
+    let checked: Value = serde_json::from_str(&ok(&["show", "--json"])).unwrap();
+    check_board_request(&home, &checked);
     let listed = ok(&["label"]);
     assert!(
         listed.contains(&format!("--rule {MEANING}: 0 of 2 rows labeled")),
@@ -1453,6 +1500,7 @@ fn the_profession_report_from_the_public_reads_to_the_verdict() {
     );
     nothing_private_is_sent();
     companies_and_the_job_bank();
+    web_reads_the_scan_list();
     verdicts_and_labels();
     concurrent_marks();
     pay_and_currency();
