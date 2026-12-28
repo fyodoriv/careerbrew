@@ -17267,3 +17267,9 @@ Python refuses `~` only.
 The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
 On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
 Python does not have this.
+
+## Bets and exercises: intentional differences from Python (#3073, #3066)
+
+- `indie bet --users=-1` or `--mrr=-1` names the argument and saves nothing. Python saves the bet and then fails.
+- `indie decide` refuses when the direction of the bet changed while its baseline ran.
+- An exercise run that prints more than 4 MB ends with "too much output". Python keeps it all until the time limit.
