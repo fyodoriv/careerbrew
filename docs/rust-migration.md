@@ -17568,6 +17568,9 @@ The message for a set company sink no longer says that delivery comes later, bec
 ## On-call schedule and work scope: intentional differences from Python (#35)
 
 `check: pagerduty` in `oncall.yaml` is built in, the setting `work_scope` is new, and the `sessions` text of `day run` ends the contract with its work scope sentence.
+The native PagerDuty check intentionally differs from Python (#3136).
+For plugin connectors, a rewrite of the plugin lock expires the cached answer even if the connector stays in the same row.
+User connectors still use their own file times. Recorded Python answers stay unchanged.
 
 ## Closed tickets of a grading month (#8)
 
