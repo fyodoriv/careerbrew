@@ -47,7 +47,6 @@ const WHEN_KEYS: &[&str] = &[
     "title",
     "origin",
 ];
-const LINKS_MAX: usize = 20;
 type IngestOutcome = (usize, usize, usize, Vec<(Value, String)>);
 
 pub fn feed_dir(root: &Path) -> PathBuf {
@@ -699,12 +698,10 @@ pub fn links(value: &str) -> Vec<String> {
                 .trim_end_matches(['.', ',', ';', ':', '!', '?'])
                 .to_owned();
         }
-        url = url.chars().take(500).collect();
         if !out.contains(&url) {
             out.push(url);
         }
     }
-    out.truncate(LINKS_MAX);
     out
 }
 
