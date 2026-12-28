@@ -115,9 +115,12 @@ fn start_reuses_the_server_without_lsof() {
     let mut h = home("rust28j-web", peer.port, tracked(peer.port));
     peer.track(h._dir.path(), &mut h.aliases);
     with_env(&mut h, "PATH", "/nonexistent");
-    let out = observe_current(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
+    // Only a terminal receives the sign-in link with run pages enabled.
+    let out = native_terminal(&h, &["start", "--no-watch", "--no-refresh"]);
     assert_eq!(out.code, Some(0));
-    assert!(out.stdout.contains("web app: http://127.0.0.1:"));
+    assert!(out
+        .stdout
+        .starts_with("web app: http://127.0.0.1:<port>/#token="));
 }
 
 /// A second start: the tracked web app answers, so both sides reuse it and
