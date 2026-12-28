@@ -20,6 +20,8 @@ mod no_lost_rows;
 mod one_to_one;
 #[path = "../project_levels.rs"]
 mod project_levels;
+#[path = "../python_removal_ready.rs"]
+mod python_removal_ready;
 #[path = "../session_contract.rs"]
 mod session_contract;
 #[path = "../skill_gaps.rs"]

@@ -14,6 +14,18 @@ native=target/release/careerbrew-native
 downloaded=0
 if [ -x "$native" ] && [ -f "$native.release" ]; then downloaded=1; fi
 
+# An old Python environment blocks nothing once the program answers, unless Python mode was chosen (#3062).
+old_env() { # <what> <fix>
+  if [ ! -x "$native" ] || grep -qsx 'mode=python' "$(command -v careerbrew 2>/dev/null)"; then
+    fail "$1" "$2"
+  elif [ -n "$(find src/careerbrew -name '*.py' 2>/dev/null)" ]; then
+    # The day watcher still runs its turns with .venv/bin/python in such a checkout.
+    echo "note  $1: the program answers without it, but the day watcher can still need it -> fix: $2"
+  else
+    echo "note  $1: the program does not use it, so the .venv folder can go"
+  fi
+}
+
 need git "install git"
 if command -v gh >/dev/null 2>&1; then ok "gh installed"; else echo "note  optional GitHub Sponsors measure needs GitHub CLI (gh)"; fi
 # The pinned career-ops release's Node range, as `ops status` checks it (crates/cbcli/src/steps/rust19ops.rs).
@@ -96,7 +108,7 @@ if [ -f .venv/bin/careerbrew ]; then
   shebang="$(head -1 .venv/bin/careerbrew | sed 's/^#!//')"
   # Compare physical paths: /var and /private/var (or any symlinked folder) are the same place.
   bin_dir="$(cd "$(dirname "$shebang")" 2>/dev/null && pwd -P || true)"
-  if [ "$bin_dir" = "$(cd .venv/bin && pwd -P)" ]; then ok "venv scripts point at this repo"; else fail "venv scripts point at another folder ($shebang): the repo moved" "uv sync --reinstall"; fi
+  if [ "$bin_dir" = "$(cd .venv/bin && pwd -P)" ]; then ok "venv scripts point at this repo"; else old_env "venv scripts point at another folder ($shebang): the repo moved" "uv sync --reinstall"; fi
 fi
 if [ -x .venv/bin/python ]; then
   hw="$(if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then echo arm64; else uname -m; fi)"
@@ -104,7 +116,7 @@ if [ -x .venv/bin/python ]; then
   arch="$(file -Lb .venv/bin/python 2>/dev/null)"
   case "$hw:$arch" in
     arm64:*arm64*|aarch64:*aarch64*|x86_64:*x86-64*|x86_64:*x86_64*) ok "venv architecture $hw matches hardware" ;;
-    *) fail "venv is ${arch##* } on $hw hardware" "use scripts/native-program.sh and scripts/install-launcher.sh --native" ;;
+    *) old_env "venv is ${arch##* } on $hw hardware" "use scripts/native-program.sh and scripts/install-launcher.sh --native" ;;
   esac
 fi
 # The personal facts come from the built program, never from uv.

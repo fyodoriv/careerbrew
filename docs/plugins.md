@@ -358,6 +358,11 @@ It may not import `careerbrew`: the Python form goes away with the Python packag
 Call the `careerbrew` command instead.
 Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `careerbrew checkup-runs`.
 
+`careerbrew plugin list` names each installed plugin file that imports `careerbrew` or runs `python -m careerbrew`, one `python form:` line with the replacement.
+`careerbrew checkup` puts the count and the same files in one passing row, and in its JSON report (`out/reports/latest.json`).
+No line and no row means 0 files.
+Links, files over 1 MiB and files that are not text are not read.
+
 ## Problems a plugin command finds
 
 A plugin slash command that runs a checkup can mirror the last step of `/careerbrew-checkup`. It lists each problem it found, searches the plugin's own tracker for a duplicate first, files the rest there, and reports the ids. A careerbrew problem goes to careerbrew through `/careerbrew-checkup`'s step, whose drafts must pass `careerbrew privacy scan --file` (it blocks every plugin's terms), so company content never reaches this repo.
