@@ -154,6 +154,16 @@ fn start_without_a_workday_hands_over_before_writing() {
             .unwrap();
         assert_eq!(out.status.code(), Some(64), "{args:?}: {out:?}");
         assert_eq!(super::common::data_tree(&h.data()), before);
+
+        // The same home must start natively once it has workdays.
+        h.write("settings.yaml", "run_pages: false\nwork_days: [3,4]\n");
+        let started = h
+            .command(args)
+            .env("CAREERBREW_NATIVE_PYTHON", "none")
+            .output()
+            .unwrap();
+        assert!(started.status.success(), "{args:?}: {started:?}");
+        assert!(String::from_utf8_lossy(&started.stdout).contains("planned for 2026-12-04"));
     }
 }
 

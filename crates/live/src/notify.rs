@@ -3185,6 +3185,50 @@ mod snooze_tests {
     static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
+    fn goal_acceptance_ignores_unrelated_delivery_settings_and_rejects_retries() {
+        let _environment = ENVIRONMENT.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::create_dir_all(root.join("work")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "pm_send_via: teams\n").unwrap();
+        let inbox = r#"{"items":[{"id":"offer","type":"proposal","kind":"goal","status":"open","data":{"id":"g1","kind":"learn","title":"Synthetic graphs"}}]}"#;
+        std::fs::write(root.join("day/inbox.json"), inbox).unwrap();
+        let previous =
+            ["CAREERBREW_HOME", "CAREERBREW_NOW"].map(|key| (key, std::env::var_os(key)));
+        std::env::set_var("CAREERBREW_HOME", root);
+        // A damaged plan from yesterday must fail before saving the goal.
+        std::env::set_var("CAREERBREW_NOW", "2026-12-01T09:00:00+00:00");
+        let damaged = root.join("day/plan-2026-11-30.json");
+        std::fs::write(&damaged, "{").unwrap();
+        let failed = inbox_decide_ui(root, "offer");
+        let saved_early = root.join("goals.yaml").exists();
+        let before = inbox_load(root);
+        std::fs::remove_file(damaged).unwrap();
+        std::env::set_var("CAREERBREW_NOW", "2026-11-30T09:00:00+00:00");
+        let accept = inbox_decide_ui(root, "offer");
+        let items = inbox_load(root);
+        let retry = inbox_decide_ui(root, "offer");
+        let goals = goals_load(root);
+        for (key, value) in previous {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        assert!(failed.is_err());
+        assert!(!saved_early);
+        assert_eq!(before.unwrap()[0]["status"], "open");
+        accept.unwrap();
+        assert_eq!(items.unwrap()[0]["status"], "accepted");
+        assert!(retry.is_err());
+        let goals = goals.unwrap();
+        assert_eq!(goals["queue"].as_array().unwrap().len(), 1);
+        assert_eq!(goals["queue"][0]["id"], "g1");
+    }
+
+    #[test]
     fn monday_goal_replan_keeps_fridays_unfinished_task() {
         let _environment = ENVIRONMENT.lock().unwrap();
         let dir = tempfile::tempdir().unwrap();
