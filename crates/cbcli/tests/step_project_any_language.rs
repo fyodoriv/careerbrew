@@ -126,3 +126,32 @@ fn a_name_that_overlaps_an_archived_project_says_why() {
     assert!(said.starts_with("warning: "), "{said}");
     assert!(said.contains("error: "), "{said}");
 }
+
+#[test]
+fn absorb_finds_the_project_in_a_file_of_any_size_and_language() {
+    let home = empty_home("absorb-letters");
+    ok(&home, &["work", "project", "add", "alpha"]);
+    let absorb = |name: &str, text: String| {
+        let path = home.home.join(name);
+        std::fs::write(&path, text).unwrap();
+        terminal_current(
+            &home,
+            &["work", "project", "absorb", path.to_str().unwrap()],
+        )
+    };
+    let big = format!("alpha notes\n{}", "é".repeat(600_000));
+    let cases = [
+        ("one.md", "café notes about alpha\n".to_owned()),
+        ("two.md", big),
+    ];
+    for (name, text) in cases {
+        let done = absorb(name, text);
+        assert_eq!(done.code, Some(0), "{name}: {}", done.stdout);
+    }
+    let done = absorb("three.md", "éalpha is another word\n".to_owned());
+    assert!(
+        done.stdout.contains("no project matches"),
+        "{}",
+        done.stdout
+    );
+}
