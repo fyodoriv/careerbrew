@@ -439,9 +439,7 @@ const TASKS: &str = "work/tasks.yaml";
 const MAX_HOURS: f64 = 200.0;
 const MAX_RATIO: f64 = 10.0;
 
-/// `priorities.load()` for a task file PyYAML wrote: each task a map with
-/// an `id` and no legacy `link`. Any other shape returns None, and so does
-/// text PyYAML would not write back the same way.
+/// Priority and Checklist read old task links in memory. Only edits save them.
 pub(crate) fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
     read_tasks(store, path, false).ok()
 }
@@ -495,7 +493,7 @@ fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16
                 return Err(unavailable());
             }
             let mut task = task.clone();
-            if !edit && get(&task, "link").is_some() {
+            if !edit && !matches!(get(&task, "link"), None | Some(Canon::Null | Canon::Str(_))) {
                 return Err(unavailable());
             }
             let root = path.ancestors().nth(2).unwrap_or(path);

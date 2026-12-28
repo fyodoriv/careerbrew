@@ -402,6 +402,8 @@ fn served_extra(root: &Path, examples: &[(String, String)], rel: &str) -> bool {
         // job-search goal with a switch plan, for a pace warning that
         // neither run shows.
         || rel == "jobs/search.json"
+        || crate::steps::rust15::pm_history_file(rel)
+        || rel == "work/update-success.json"
         || handoff_file(rel)
         || STATE_FILES.contains(&rel)
         || careerbrew_workexec::watch::is_loop_file(rel)

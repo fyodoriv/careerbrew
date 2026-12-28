@@ -476,6 +476,161 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
     assert!(failed.is_empty(), "{failed:#?}");
 }
 
+#[test]
+fn saving_a_job_search_plan_keeps_the_day_actions_available() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let empty = json!({"values": {}});
+    let (code, before) = ran(&server, "work.focus", empty.clone());
+    assert_eq!(code, 0, "{before}");
+    let start = json!({"values": {"start": &NOW[..10]}});
+    let (code, output) = ran(&server, "jobs.plan", start);
+    assert_eq!(code, 0, "{output}");
+    let path = home.data.join("jobs/search-plan.json");
+    let saved = std::fs::read(&path).unwrap();
+    for name in ["work.focus", "day.pm-grade"] {
+        let (code, output) = ran(&server, name, empty.clone());
+        assert_eq!(code, 0, "{name}: {output}");
+    }
+    let send = json!({"values": {}, "confirm": true});
+    let (code, output) = ran(&server, "day.send", send);
+    assert_eq!(code, 2, "{output}");
+    assert!(
+        output.contains("careerbrew config set pm_slack"),
+        "{output}"
+    );
+    day_command(
+        &home,
+        &["start", "--no-refresh", "--no-web", "--no-watch"],
+        0,
+    );
+    assert_eq!(std::fs::read(path).unwrap(), saved);
+}
+
+fn day_command(home: &Home, args: &[&str], expected: i32) -> String {
+    let now = NOW.trim_end_matches("+00:00");
+    let result = command(home, now, args).output().unwrap();
+    assert_eq!(result.status.code(), Some(expected), "{args:?}: {result:?}");
+    String::from_utf8(result.stdout).unwrap()
+}
+
+#[test]
+fn day_commands_still_work_after_a_live_cycle_and_a_sent_update() {
+    let home = action_home("telemetry_consent: 'yes'\n");
+    day_command(&home, &["work", "agent", "event", "reviewer", "Review"], 0);
+    day_command(
+        &home,
+        &["work", "check", "add", "Review", "--every", "1d"],
+        0,
+    );
+    let files = [
+        ("jobs/target.yaml", "notice_weeks: 2\n"),
+        ("work/outlook-auth.json", "{\"reconnect\":true}"),
+        ("work/update-success.json", r#"{"at":1790931600,"clients":{},"heads":{},"root":"sample"}"#),
+        ("day/signal-resets.json", r#"{"resets":{"impact|demo":"2026-10-01T09:00:00+00:00"}}"#),
+        ("work/live-sources.yaml", "sources: []\n"),
+        ("work/live/cycles.jsonl", "{\"cycle\":1,\"ok\":true}\n"),
+        ("work/live/review-sessions.json", "{}"),
+        ("work/feed/direct-cycle.json", "{\"required\":[\"chat\"]}"),
+        ("day/pm-edits.jsonl", "{\"day\":\"2026-10-01\"}\n"),
+        ("day/pm-sent-2026-10-01.md", "Review complete\n"),
+        ("day/2026-10-01.jsonl", "{\"at\":\"2026-10-01T12:00:00+00:00\",\"id\":\"note:1\",\"kind\":\"note\",\"origin\":\"user\",\"source\":\"evidence\",\"title\":\"Review\"}\n"),
+    ];
+    for (name, text) in files {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let send = day_command(&home, &["day", "send", "--yes"], 2);
+    assert!(send.contains("careerbrew config set pm_slack"), "{send}");
+    for args in [
+        &["work", "focus"][..],
+        &["day", "pm-grade"],
+        &["day", "plan"],
+        &["start", "--no-refresh", "--no-web", "--no-watch"],
+        &["day", "next"],
+        &["day", "run"],
+        &["day", "history"],
+        &["day", "end"],
+    ] {
+        day_command(&home, args, 0);
+    }
+    for (name, text) in files {
+        assert_eq!(
+            std::fs::read_to_string(home.data.join(name)).unwrap(),
+            text,
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_saved_web_draft_and_imported_ladder_survive_the_next_day() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let body = json!({"day": "2026-10-01", "text": "Review complete"});
+    let reply = ask(
+        &server,
+        "POST",
+        "/api/pm/draft",
+        &[token(TOKEN)],
+        &body.to_string(),
+    );
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let path = home.home.join("ladder.yaml");
+    std::fs::write(&path, "id: demo-eng\nlevels: [one]\ncompetencies:\n  - {id: delivery, name: Delivery, weight: 1, signals: {}, expect: {one: 1}}\n").unwrap();
+    let (code, output) = ran(&server, "ladder.import", json!({"values":{"file":path}}));
+    assert_eq!(code, 0, "{output}");
+    drop(server);
+    for args in [
+        &["start", "--no-refresh", "--no-web", "--no-watch"][..],
+        &["work", "focus"],
+        &["day", "pm-grade"],
+        &["day", "run"],
+        &["day", "history"],
+        &["day", "end"],
+    ] {
+        day_command(&home, args, 0);
+    }
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("day/pm-2026-10-01.md")).unwrap(),
+        "Review complete"
+    );
+    assert!(home.data.join("ladders/demo-eng.yaml").is_file());
+}
+
+#[test]
+fn a_team_plugin_allows_personal_previews_and_corporate_pm_updates() {
+    let home = action_home("");
+    day_command(
+        &home,
+        &["plugin", "add", "tests/fixtures/plugin-1249-team"],
+        0,
+    );
+    let preview = day_command(&home, &["jobs", "plan"], 0);
+    assert!(preview.contains("nothing was saved"), "{preview}");
+    assert!(!home.data.join("jobs/search-plan.json").exists());
+    day_command(&home, &["machine", "set", "corporate"], 0);
+    day_command(&home, &["day", "pm-grade"], 0);
+    let send = day_command(&home, &["day", "send", "--yes"], 2);
+    assert!(send.contains("careerbrew config set pm_slack"), "{send}");
+    day_command(&home, &["jobs", "plan"], 2);
+}
+
+#[test]
+fn confirming_an_empty_indie_form_only_shows_progress() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    for (name, file) in [
+        ("indie.goal", "goal.yaml"),
+        ("indie.income", "income.jsonl"),
+    ] {
+        let (code, output) = ran(&server, name, json!({"values": {}, "confirm": true}));
+        assert_eq!(code, 0, "{name}: {output}");
+        assert!(!home.data.join("indie").join(file).exists());
+    }
+}
+
 /// The web form's confirm is the owner's yes for the goal, an income and a
 /// typed reading.
 #[test]

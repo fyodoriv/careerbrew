@@ -2283,9 +2283,11 @@ pub(super) fn progress(root: &std::path::Path) -> Option<String> {
 }
 
 fn indie_goal(args: &Parsed, files: &Files) -> Option<Outcome> {
+    // The web form also sends confirmation when it only asks for progress.
+    let confirmed = args.flag("yes");
     let mut saved = None;
     if let Some(monthly) = float_arg(args, "monthly")? {
-        if !args.flag("yes") {
+        if !confirmed {
             return indie_error("pass --yes with --monthly after the owner confirms");
         }
         if !monthly.is_finite() || monthly <= 0.0 {
@@ -2413,9 +2415,10 @@ fn month_ok(month: &str) -> Option<bool> {
 }
 
 fn indie_income(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let confirmed = args.flag("yes");
     let mut added = None;
     if let Some(amount) = float_arg(args, "amount")? {
-        if !args.flag("yes") {
+        if !confirmed {
             return indie_error("pass --yes with --amount after the owner confirms");
         }
         let month = args.text("month").unwrap_or("");

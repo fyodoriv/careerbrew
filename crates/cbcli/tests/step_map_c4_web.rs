@@ -138,6 +138,41 @@ fn rows(expected: &[(&str, u64, Option<u64>)]) -> Vec<(String, u64, Option<u64>)
 }
 
 #[test]
+fn priority_counts_a_legacy_task_link_without_rewriting_the_file() {
+    let tasks = "tasks:\n- id: t001\n  title: Review changes\n  link: https://github.example.com/example/agentbrew/pull/1\n- id: t002\n  title: Review notes\n  link:\n- id: t003\n  title: Review plan\n  link: ''\n";
+    let home = Home::new(&[("settings.yaml", RANKED), ("work/tasks.yaml", tasks)]);
+    let server = serve(&home, NOW);
+    for _ in 0..2 {
+        let view = get(&server, "/api/priority");
+        assert_eq!(view["projects"][0]["open_tasks"], 0);
+        assert_eq!(view["projects"][1]["open_tasks"], 1);
+        assert_eq!(home.read("work/tasks.yaml"), tasks);
+    }
+}
+
+#[test]
+fn a_project_can_use_an_older_task_as_its_next_step() {
+    for link in ["link: https://example.com/t", "link:", "link: ''"] {
+        let tasks = format!("tasks:\n- id: t001\n  title: Review changes\n  {link}\n");
+        let home = Home::new(&[("settings.yaml", RANKED), ("work/tasks.yaml", &tasks)]);
+        add(&home, "sample", None);
+        let server = serve(&home, NOW);
+        let values = json!({"name": "sample", "task": "t001"});
+        let result = act(&server, "work.project.next", values);
+        assert_eq!(result["exit"], 0, "{result}");
+        assert!(home.read("work/projects.yaml").contains("t001"));
+        let shown = home.ok(NOW, &["work", "project", "show", "sample"]);
+        assert!(shown.contains("next: t001"), "{shown}");
+        home.ok(
+            NOW,
+            &["work", "project", "add", "practice", "--kind", "prep"],
+        );
+        home.ok(NOW, &["checklist"]);
+        assert_eq!(home.read("work/tasks.yaml"), tasks);
+    }
+}
+
+#[test]
 fn the_ranked_view_has_the_numbers_of_priority_show() {
     let home = ranked();
     let server = serve(&home, NOW);

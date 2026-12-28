@@ -16836,6 +16836,69 @@ The inbox and `goals add-long-term` read such a file natively since #2921 (below
 - **Pivot**: if 1 or more cases of an input cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
 
+## Web priority and profession checks without the Python package (#2767)
+
+Older task files store one URL in `link`.
+Priority must count that URL in memory and leave the saved task alone.
+An empty `link:` or `link: ''` means no link.
+The checklist and project commands read task IDs, titles and status without rewriting the task file.
+Hosted `step_map_c4_web` checks all three forms with project next, show and prep creation.
+Any nonzero exit or changed task file fails the check.
+A profession check without career-ops must give the install command before the user retries.
+It logs one refused web action and leaves existing reports unchanged.
+Both answers should match the previous web server.
+
+- **Hypothesis**: Reading the old link and detecting a missing posting reader will restore both web responses.
+- **Measurement**: Hosted `native-cli` runs `step_map_c4_web` and `native` runs `profession` and `profession_public`.
+- **Success**: 2 priority reads count 1 matching task with 0 file changes. A missing reader returns HTTP 400 with the install command and both retries return 200.
+- **Pivot**: If 1 count, file comparison or response differs, isolate that input before extending the reader.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://dl.acm.org/doi/10.5555/1110647.1110656).
+
+## Confirmed web actions without an amount and older tasks (#2767)
+
+The Actions form sends confirmation even when an Indie goal or income has no amount.
+Both commands should show progress without writing an amount.
+The checklist action should count an older task without rewriting its link.
+The next-step action should link that task to a project without changing the task file.
+
+- **Hypothesis**: Checking confirmation on both paths prevents the debug assertion. Reading the old link in memory restores the checklist.
+- **Measurement**: Hosted `native-cli` runs `web_actions`, `step_rust24` and `step_map_c4_web`.
+- **Success**: Both empty forms exit 0, create 0 amount files and the checklist matches 1 recorded Python answer. Linking 1 task changes only the project record.
+- **Pivot**: Investigate any 1 panic, write or recording mismatch before changing more handlers.
+- **Anchor**: The unread argument guard in [#1846](https://github.com/fyodoriv/careerbrew/issues/1846).
+
+## Day actions after saving a job search plan (#2767)
+
+`jobs plan` saves `jobs/search-plan.json`.
+Focus, PM grade and PM send do not use this file.
+
+- **Hypothesis**: Ignoring this saved plan in the day input check keeps all three actions available.
+- **Measurement**: Hosted `native-cli` runs `web_actions::saving_a_job_search_plan_keeps_the_day_actions_available`.
+- **Success**: 2 successful reads, 1 destination setup message and 0 changes to the saved plan.
+- **Pivot**: If 1 action still fails, check which other input it reads before allowing more files.
+- **Anchor**: The saved plan in [#2767](https://github.com/fyodoriv/careerbrew/issues/2767) and `rust28f::plan`.
+
+## Day commands after another action saves a record (#2767)
+
+The work-step and task planners share one list of records that do not select work.
+It covers search targets and plans, live feed configuration and receipts, standups, checks and imported ladders.
+Due checks, ladder selection and calendar reconnection still have their own readers.
+The day commands recognize dated web drafts, sent updates, watcher results and signal resets from earlier days.
+The work-step list accepts the consent values the telemetry command saves.
+This does not change telemetry delivery.
+
+PM grade and send accept both machine roles.
+A personal job plan can preview with an installed team plugin because the plugin cannot set job search preferences.
+The report page uses the same team validation as the JSON preview.
+The corporate job restriction still runs first.
+No recorded Python answers changed.
+
+- **Hypothesis**: A shared list of records that do not select a plan will stop false refusals after a live cycle, a PM update or a saved search. Validate the machine role and plugin settings separately.
+- **Measurement**: Hosted `native-cli` runs the saved-record cases in `web_actions` against the native executable.
+- **Success**: 0 unsupported-input exits across the day commands, 1 missing-destination message on send and 0 changes to the saved search plan.
+- **Pivot**: For 1 unexpected exit or change to a saved record, isolate the writer and check the reader before expanding the list.
+- **Anchor**: [Day input coverage #2198](https://github.com/fyodoriv/careerbrew/issues/2198) and [the Python removal #2767](https://github.com/fyodoriv/careerbrew/issues/2767).
+
 ## Dated long-term goals in the inbox and add-long-term (#2921)
 
 | Saved `by` in `goals.yaml` | Native answer |
