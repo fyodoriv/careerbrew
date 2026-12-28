@@ -1475,12 +1475,13 @@ fn live_status_inputs(root: &Path) -> Option<LiveState> {
     })
 }
 
-/// `calendar.now_utc().isoformat()` for a pinned clock with whole seconds;
-/// None for the wall clock (its microseconds differ on every run).
-fn pinned_utc_iso() -> Option<String> {
-    let pinned = careerbrew_vault::clock::read().ok()?;
-    if pinned.contains('.') || iso(&pinned).is_none() {
-        return None;
+/// `calendar.now_utc().isoformat()` in whole seconds: the pinned clock, else
+/// the real one. None for a pin with a fraction or one that is not a time.
+fn now_utc_whole_seconds() -> Option<String> {
+    match careerbrew_vault::clock::read() {
+        Ok(pin) if !pin.is_empty() && (pin.contains('.') || iso(&pin).is_none()) => return None,
+        Ok(_) | Err(std::env::VarError::NotPresent) => {}
+        Err(_) => return None,
     }
     Some(
         careerbrew_feed::now_utc()
@@ -1915,7 +1916,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return domain_status(args, root);
     }
     let stdout = if args.flag("json") {
-        let as_of = pinned_utc_iso()?;
+        let as_of = now_utc_whole_seconds()?;
         let running = if state.running { "true" } else { "false" };
         let mut out = String::from("{\n  \"actions\": [],\n  \"cycles\": ");
         out.push_str(&state.cycles.to_string());

@@ -81,3 +81,18 @@ fn an_outline_works_after_the_sources_are_marked_read() {
         assert!(text.contains("PROJ-9"), "{verb}: {text}");
     }
 }
+
+#[test]
+fn live_status_as_json_with_no_source_says_how_to_start() {
+    let home = Home::new();
+    let status: serde_json::Value =
+        serde_json::from_str(&home.ok(&["work", "live", "status", "--json"])).unwrap();
+    let health = &status["health"];
+    assert_eq!(health["reason"], "no-sources");
+    assert_eq!(
+        health["commands"][0],
+        "careerbrew work live start --sources <file.yaml>"
+    );
+    let as_of = health["as_of"].as_str().unwrap();
+    chrono::DateTime::parse_from_rfc3339(as_of).unwrap();
+}
