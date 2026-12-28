@@ -1100,7 +1100,7 @@ pub(in crate::steps) fn plugin_preflight(
         files.insert(p.root.join("Agentfile.yaml"));
     }
     let files: Vec<PathBuf> = files.into_iter().collect();
-    let mut found = check_facts(
+    let found = check_facts(
         &repo,
         &home,
         steps,
@@ -1108,13 +1108,8 @@ pub(in crate::steps) fn plugin_preflight(
         &report,
         &files,
         Some(installed),
+        &plan.skipped,
     )?;
-    // A step the gate left out is planned, not lost (issue #35).
-    for step in &plan.skipped {
-        found
-            .lost
-            .remove(&format!("unplanned Agentfile step: {}", step.step));
-    }
     let mut lines: Vec<String> = found
         .rows()
         .into_iter()
@@ -1197,6 +1192,7 @@ fn plugin_texts(step: &Value, file: &Path, root: &Path, texts: &mut Vec<String>)
 
 /// `check`'s facts. `plugins` is `plugin_roots`: with it, a step with no file
 /// is not counted, and a plugin step's own texts are read too.
+#[allow(clippy::too_many_arguments)]
 fn check_facts(
     repo: &Path,
     home: &Path,
@@ -1205,6 +1201,7 @@ fn check_facts(
     report: &Value,
     agentfiles: &[PathBuf],
     plugins: Option<&[Installed]>,
+    skipped: &[careerbrew_workday::gate::Skipped],
 ) -> Option<Facts> {
     let (ready, first, installed) = match careerbrew_setup::workflow::work_command(repo).ok()? {
         Some((path, text)) => {
@@ -1262,7 +1259,11 @@ fn check_facts(
             }
         }
     }
-    let lost = careerbrew_setup::preflight::unplanned_steps(steps, agentfiles);
+    let mut lost = careerbrew_setup::preflight::unplanned_steps(steps, agentfiles);
+    // A step the gate left out is planned, not lost (issue #35).
+    for step in skipped {
+        lost.remove(&format!("unplanned Agentfile step: {}", step.step));
+    }
     Some(Facts {
         ready,
         missing,
@@ -1281,6 +1282,7 @@ fn workflow_rows(
     steps: &[Value],
     required: &[&str],
     installed: &[Installed],
+    skipped: &[careerbrew_workday::gate::Skipped],
 ) -> Option<Vec<J>> {
     let report = if required.is_empty() {
         Value::Null
@@ -1288,7 +1290,7 @@ fn workflow_rows(
         command_report(repo)?
     };
     let files = default_agentfiles(repo, home, installed);
-    workflow_rows_with_report(repo, home, steps, required, &report, &files)
+    workflow_rows_with_report(repo, home, steps, required, &report, &files, skipped)
 }
 
 fn workflow_rows_with_report(
@@ -1298,8 +1300,11 @@ fn workflow_rows_with_report(
     required: &[&str],
     report: &Value,
     agentfiles: &[PathBuf],
+    skipped: &[careerbrew_workday::gate::Skipped],
 ) -> Option<Vec<J>> {
-    let found = check_facts(repo, home, steps, required, report, agentfiles, None)?;
+    let found = check_facts(
+        repo, home, steps, required, report, agentfiles, None, skipped,
+    )?;
     let rows = found.rows().into_iter().map(|(check, ok, value, safe)| {
         J::M(vec![
             ("check", s(check)),
@@ -2051,7 +2056,14 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     checks.extend(mcp_rows(&home)?);
     // The folder rows run again after the fast-forwards, on the new files. A
     // folder that only Python reads must refuse before a checkout moves.
-    let folders = workflow_rows(&repo, &home, &plan.steps, &agents, &plan.installed)?;
+    let folders = workflow_rows(
+        &repo,
+        &home,
+        &plan.steps,
+        &agents,
+        &plan.installed,
+        &plan.skipped,
+    )?;
 
     // The sweep after the start reads these two. A store it cannot read
     // refuses here. Read without creating the agent folder or a vault key.
@@ -2118,7 +2130,9 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // file. A checkout has moved, so nothing refuses from here on.
     let fresh = plan_with(ctx, opts);
     let steps = fresh.as_ref().map_or(&plan.steps, |p| &p.steps);
-    checks.extend(workflow_rows(&repo, &home, steps, &agents, &plan.installed).unwrap_or(folders));
+    let skipped = fresh.as_ref().map_or(&plan.skipped, |p| &p.skipped);
+    let rows = workflow_rows(&repo, &home, steps, &agents, &plan.installed, skipped);
+    checks.extend(rows.unwrap_or(folders));
     checks.push(cron);
     let (status, why) = if need_signin.is_empty() {
         ("none needed", String::new())
@@ -2311,11 +2325,20 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         String::new()
     };
     // `cmd_day_start`: a folder name may name the company.
-    let got = if hidden {
+    let mut got = if hidden {
         rest::redact(&J::M(record), &labels)
     } else {
         J::M(record)
     };
+    // The amounts are for this screen only (#170): the saved record and the
+    // event above hold none of them.
+    let budget = careerbrew_workday::budget::day_start(
+        root,
+        careerbrew_teacher::now_local(root).with_timezone(&careerbrew_tutor::local_zone(root)),
+    );
+    if let (J::M(fields), false) = (&mut got, budget.is_empty()) {
+        fields.push(("ai_budget", J::L(budget.iter().map(s).collect())));
+    }
     let mut stdout = String::new();
     if json {
         stdout = start_json(&got);
@@ -2420,6 +2443,9 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 }
             }
         }
+        for line in &budget {
+            say(&format!("  {line}"));
+        }
         say(&format!(
             "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {traps} shell trap(s); sign-in {status}; {} question(s)",
             refresh.len(),
@@ -2476,6 +2502,7 @@ mod workflow_tests {
                 hosts,
                 report,
                 std::slice::from_ref(&config),
+                &[],
             )
             .unwrap();
             let rows: Vec<_> = rows.iter().map(to_value).collect();

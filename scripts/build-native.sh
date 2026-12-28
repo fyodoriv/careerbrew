@@ -20,7 +20,7 @@ program=target/release/careerbrew-native
 # (include_str!; crates/cbcli/tests/map_native_build.rs keeps this list complete).
 sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml config/native-routes.txt
   config/handover-ledger.csv Agentfile.yaml
-  config/models.yaml config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
+  config/job-sample.yaml config/models.yaml config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
   tests/fixtures/web tests/fixtures/pm-promise-outcomes tests/fixtures/job-switch/sample-plan.json)
 
 key() { # The content of each input. A missing input or a failed scan is an error, so the program counts as old.

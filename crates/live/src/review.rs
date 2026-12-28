@@ -37,7 +37,7 @@ pub fn parse_url(url: &str) -> Result<Value> {
     )
 }
 
-fn connector(root: &Path) -> Result<Value> {
+pub(crate) fn connector(root: &Path) -> Result<Value> {
     let allowed = careerbrew_setup::plugins::effective_policy()?;
     if field(&allowed, "allowed_connectors")
         .and_then(Value::as_array)
@@ -53,7 +53,7 @@ fn connector(root: &Path) -> Result<Value> {
         .ok_or_else(|| review_error("no github connector (fix: careerbrew connect github)"))
 }
 
-fn web_host(api: &str) -> String {
+pub(crate) fn web_host(api: &str) -> String {
     careerbrew_sources::http::parse_url(api)
         .map(|url| url.host.trim_start_matches("api.").to_owned())
         .unwrap_or_default()
@@ -124,6 +124,51 @@ fn open(root: &Path, url: &str) -> Result<(Value, String, Value, ReviewRead)> {
         pr,
         reader,
     ))
+}
+
+/// The result of the review that the connector's user posted on `url` after
+/// `since`: `approved`, `commented` or `changes`. `None` before one is posted.
+/// A later comment does not replace an approval or a change request.
+pub fn my_review(
+    root: &Path,
+    url: &str,
+    since: chrono::DateTime<chrono::FixedOffset>,
+) -> Result<Option<String>> {
+    let (reference, repo_api, _, reader) = open(root, url)?;
+    let api = repo_api
+        .rsplit_once("/repos/")
+        .map_or(repo_api.as_str(), |(api, _)| api);
+    let me = text(field(&reader.get(&format!("{api}/user"))?, "login"));
+    let number = reference["number"].as_i64().unwrap_or_default();
+    let mut reviews = Vec::new();
+    // GitHub lists the oldest first, so the latest can be on a later page.
+    for page in 1..=10 {
+        let mut next = format!("{repo_api}/pulls/{number}/reviews?per_page=100");
+        if page > 1 {
+            next.push_str(&format!("&page={page}"));
+        }
+        let rows = reader.get(&next)?.as_array().cloned().unwrap_or_default();
+        let full = rows.len() == 100;
+        reviews.extend(rows);
+        if !full {
+            break;
+        }
+    }
+    Ok(reviews
+        .iter()
+        .filter(|row| !me.is_empty() && text(row["user"].get("login")) == me)
+        .filter_map(|row| {
+            let at = careerbrew_vault::clock::aware_at(&text(row.get("submitted_at")))?;
+            let result = match text(row.get("state")).as_str() {
+                "APPROVED" => "approved",
+                "CHANGES_REQUESTED" => "changes",
+                "COMMENTED" => "commented",
+                _ => return None,
+            };
+            (at > since).then(|| (at, result.to_owned()))
+        })
+        .max_by_key(|(at, result)| (result != "commented", *at))
+        .map(|(_, result)| result))
 }
 
 fn optional(result: careerbrew_sources::Result<Value>) -> Result<Option<Value>> {
@@ -325,7 +370,7 @@ fn required_approvals_from(repo_api: &str, base: &str, fetch: &ReviewFetch<'_>) 
     Ok(json!({"count": count, "source": source}))
 }
 
-fn pattern(pattern: &str) -> Regex {
+pub(crate) fn pattern(pattern: &str) -> Regex {
     let anchored = pattern.starts_with('/') || pattern.trim_end_matches('/').contains('/');
     let body = pattern.trim_matches('/');
     let mut out = String::new();

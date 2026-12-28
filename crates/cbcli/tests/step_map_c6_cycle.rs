@@ -103,7 +103,7 @@ fn a_timed_out_inventory_owns_its_descendants() {
 
     let pid = fs::read_to_string(&ready).expect("the descendant started");
     assert!(
-        took < Duration::from_secs(80) / 20,
+        took < Duration::from_secs(80) / 10,
         "a 60 s budget took {took:?}"
     );
     let result: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));

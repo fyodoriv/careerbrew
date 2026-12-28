@@ -649,6 +649,7 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
         reason: Default::default(),
     };
     crate::handover::clear_blame();
+    crate::handover::clear_started();
     let view = match saved_settings::prepare(&ctx, name, &parsed) {
         Ok(view) => view,
         Err(stop) => return Some(stop),

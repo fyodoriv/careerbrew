@@ -122,6 +122,9 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx, &terms)),
         _ => None,
     }?;
+    if name == "day.run" && result.code == 0 {
+        start_weekly_maintenance(ctx);
+    }
     if result.code == 0
         && args.flag("json")
         && matches!(name, "peer.status" | "day.run" | "indie.run")
@@ -130,6 +133,36 @@ fn handled(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // The whole text at once: a term can span lines.
     super::said(result, &terms, super::Said::One)
+}
+
+/// #1167: a work session starts the weekly Mac pass of the dotfiles, when the
+/// owner asks for it. The command keeps its own seven-day record and lock, and
+/// checks the machine profile, so careerbrew only starts it. Nothing waits for
+/// it, and no failure reaches the session. Its own process group keeps it
+/// alive when the session's group ends.
+fn start_weekly_maintenance(ctx: &Ctx) {
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    let asked = careerbrew_vault::transfer::Context::from_env()
+        .ok()
+        .and_then(|vault| careerbrew_vault::settings::read_settings(&vault.store()).ok())
+        .is_some_and(|saved| {
+            matches!(&saved, Canon::Map(rows) if rows.iter().any(|(key, value)| {
+                matches!(key, Canon::Str(key) if key == "work_weekly_maintenance")
+                    && matches!(value, Canon::Bool(true))
+            }))
+        });
+    if !asked || !super::rust19::personal(ctx) {
+        return;
+    }
+    // A missing command is no error: most machines have no dotfiles.
+    let _ = Command::new("dotfiles")
+        .args(["maintenance", "work-session"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
 }
 
 pub(super) fn absent(path: &Path) -> bool {

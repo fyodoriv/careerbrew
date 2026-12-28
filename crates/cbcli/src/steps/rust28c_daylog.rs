@@ -79,6 +79,7 @@ fn data_file(rel: &str) -> bool {
             | "work/feed/originals.jsonl"
             | "work/feed-rules.yaml"
             | "work/checks.yaml"
+            | "work/ai-budget.json"
             | "work/live/state.json"
             | "work/live/cycles.jsonl"
             | "work/feed/direct-cycle.json"

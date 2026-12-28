@@ -553,7 +553,8 @@ fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome
                 &public,
                 card["question"].as_str()?,
             )
-            .ok()?;
+            .ok()
+            .flatten();
             careerbrew_tutor::text(found.as_ref().and_then(|row| row.get("explanation")))
         }
     };

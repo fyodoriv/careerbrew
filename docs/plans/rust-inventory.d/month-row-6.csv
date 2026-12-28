@@ -1,0 +1,3 @@
+crates/career/src/month_row.rs,keep-native,rust-00,Draft one month row of a grading document from judged proofs and notes (#6)
+crates/cbcli/src/steps/month_fill.rs,keep-native,rust-00,Answer work proofs view monthly --fill (#6 #8)
+crates/cbcli/tests/month_row.rs,keep-native,rust-00,Synthetic cases for the month row and its sources (#6 #8)

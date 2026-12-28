@@ -106,6 +106,57 @@ The role `led` is **led**; `co-led` and `executed` are **helped**.
   `claim-not-done`: the line says work went out, or a planned item is in the past tense. A line names a proof by its
   link or its full claim. In your own terminal each check shows the line. An agent sees the rule names and the count.
 
+## Predict a one-to-one
+
+Off by default: `careerbrew config set one_to_one_predict true`.
+The records stay in `work/one-to-one/log.jsonl` in your data folder.
+Never copy a prediction into a shared document.
+
+Save each record with `careerbrew work proofs save --file <file>`.
+A prediction, before the meeting and after the prep judge passes:
+
+```yaml
+prediction:
+  meeting: "2026-12-07"
+  rating: meets          # below, meets or exceeds
+  confidence: 60         # 0 to 100
+  misses_read: 2         # required once a miss is logged: their count
+  points:                # exactly three
+    - {point: "...", proof: "https://example.com/pull/1", action: "..."}
+    - {point: "...", proof: "https://example.com/pull/2", action: "..."}
+    - {point: "...", proof: "https://example.com/pull/3", action: "..."}
+```
+
+The outcome, after the meeting:
+
+```yaml
+outcome:
+  meeting: "2026-12-07"
+  rating: below                 # leave out when none was given
+  rating_reason: "..."          # required when it differs from the prediction
+  feedback:
+    - {point: "...", predicted: 2}   # the number of the predicted point
+    - {point: "...", reason: "..."}  # a miss needs its reason
+```
+
+`careerbrew work proofs list --one-to-one` shows the misses first, then each meeting.
+A pipe shows counts only, unless a plugin sets `agent_may_read_business: true`.
+The command refuses a new prediction until `misses_read` names the count of logged misses.
+A file can hold a `proofs` list beside one record. The list is saved first; with the step off, only the list is saved.
+
+## Week page of the one-to-one
+
+Off by default: `careerbrew config set one_to_one_week_page true`.
+Run `careerbrew work proofs list --week-page` once a day, before you send the daily update.
+
+- It reads the last sent update, up to 7 days back. Lines under Tomorrow, Next, Plan and Blockers are left out.
+- Each item goes into `work/one-to-one/week-<monday>.md` in your data folder. Led items go under "How I led", the rest under "Done".
+- The status is the label of the judged proof of the link. Without a proof, "In draft" or "almost done" means in progress.
+- An item with the same link is changed, never repeated. Only lines with a status that this step writes change. Your own lines, `- [ ]` and `- [x]` included, stay.
+- When today's unsent draft says "shipped" (or a similar word) for an item that is not done, the line is rewritten to "In draft: … worked on …". Check the named lines before you send.
+- A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
+- Ratings and predictions are never changed. Nothing is written to a shared document.
+
 ## Check a draft
 
 ```bash
@@ -133,6 +184,32 @@ The scope test reads words only: a line that names the scope and also widens it 
 passes, so the judges still read each count.
 Two judges with fresh context are a step of the skill (`careerbrew-best-practices`, "Claim rules"), not of this
 command.
+
+## The row of one month
+
+A grading document has one row for each month. careerbrew drafts it and you paste it:
+
+```bash
+careerbrew work proofs view monthly --month 2026-11 --fill
+```
+
+- **Accomplishments**: the judged proofs that were done in the month (`shipped`, `merged`, or a closed ticket),
+  each with its link and label, then your notes of the month (`careerbrew work note`), each `(self-reported)`.
+- **Plan**: unfinished judged work, only for the current and the next month. A later month gets no row.
+- **Coverage**: how many claims have the link of a judged proof.
+- **Sources first**: before a past or current month, careerbrew asks `gh` for the pull requests each `gh` source
+  merged from the month before up to today, so a claim stands in the month of its newest merge. It reads the closed tickets and threads that `work collect` saved.
+  Work counts in the month of its merge or close date, not of its proof date.
+  Every link of a proof is looked at, and the newest merge or close date decides the month.
+  A time is read in your time zone as it was at that time.
+  Collected items with no judged proof are listed below the row and are not part of it.
+- **A month with no source**: the row says so, and what you add is `(self-reported)`.
+- The `gh` list is kept in `private/work/proofs/months/<month>.json` and used again for 24 hours,
+  or longer when `gh` fails. A change of a `gh` source (author, limit or host) drops it.
+- **Scores**: the row holds none and changes none.
+
+careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy
+sets `agent_may_read_business: true`.
 
 ## The manager's rating
 

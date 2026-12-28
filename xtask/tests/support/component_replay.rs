@@ -339,6 +339,10 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             let text = without(&text, events, r#""event_names""#);
             // Native only (#223): a judged draft writes its own event.
             let text = without_event(&text, "draft.judge");
+            // Native only: the size check of the crucial docs, and two action names.
+            let text = without(&text, r#""day.budget","#, r#""command_names""#);
+            let text = without(&text, r#""crucial","#, r#""actions":["#);
+            let text = without(&text, r#""fill","#, r#""actions":["#);
             // Native only (#2002): a clicked Open that did not open the web app.
             super::digest(&without(&text, r#""weblaunch","#, r#""command_names""#))
         }

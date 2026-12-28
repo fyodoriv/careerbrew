@@ -42,6 +42,7 @@ day.check,init,native,handled
 day.dismiss,init,native,handled
 day.dismiss-all,init,native,handled
 day.end,init,native,handled
+day.budget,init,native,handled
 day.handoff,init,native,handled
 day.history,init,native,handled
 day.inbox,init,native,handled
@@ -403,6 +404,7 @@ day.check,plugin,native,handled
 day.dismiss,plugin,native,handled
 day.dismiss-all,plugin,native,handled
 day.end,plugin,native,handled
+day.budget,plugin,native,handled
 day.handoff,plugin,native,handled
 day.history,plugin,native,handled
 day.inbox,plugin,native,handled
@@ -764,6 +766,7 @@ day.check,tty,native,handled
 day.dismiss,tty,native,handled
 day.dismiss-all,tty,native,handled
 day.end,tty,native,handled
+day.budget,tty,native,handled
 day.handoff,tty,native,handled
 day.history,tty,native,handled
 day.inbox,tty,native,handled
@@ -1125,6 +1128,7 @@ day.check,used,native,handled
 day.dismiss,used,native,handled
 day.dismiss-all,used,native,handled
 day.end,used,native,handled
+day.budget,used,native,handled
 day.handoff,used,native,handled
 day.history,used,native,handled
 day.inbox,used,native,handled
@@ -1486,6 +1490,7 @@ day.check,seeded,native,handled
 day.dismiss,seeded,native,handled
 day.dismiss-all,seeded,native,handled
 day.end,seeded,native,handled
+day.budget,seeded,native,handled
 day.handoff,seeded,native,handled
 day.history,seeded,native,handled
 day.inbox,seeded,native,handled

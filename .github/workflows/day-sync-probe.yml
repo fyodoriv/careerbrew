@@ -1,0 +1,31 @@
+name: day sync probe
+
+# #36: which `agentbrew sync` of the day start deploys a newly declared skill and
+# a command. The script runs the real agentbrew on synthetic items inside a
+# container with no network and no writable host path. Start it by hand:
+# `gh workflow run day-sync-probe.yml --ref <branch>`.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: day-sync-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DO_NOT_TRACK: "1"
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Measure the three syncs
+        run: bash scripts/day-sync-probe.sh

@@ -19,6 +19,8 @@ Teach me brings a solved exercise back after four weeks.
 Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
 If a try fails, you can keep working on the same exercise with a new hint.
 When the editor reloads, Teach me restores unfinished work and hides drafts that match a previous passing answer.
+Another comment or blank line does not make a passed answer new.
+In a review, a draft shows only when you saved it after your last pass.
 A pass or skip ends that day's review.
 Each success extends the gap with the card scheduler.
 Showing the solution still starts a three-day retry.
@@ -112,6 +114,7 @@ The progress and the hours are the same as in Teach me on the web.
 `--seconds` is the time you spent.
 A second submission of a used id saves nothing and earns no extra time.
 If a card falls due while you work, you can still submit the step offered when you started, including a card check or a résumé task.
+For this, pass `--seconds`: the command finds your start time from it.
 An exercise marked for retry still waits three days, even when you supply its id.
 Agents pass your own answer and never answer for you.
 Only you approve an agent's request.
@@ -262,7 +265,10 @@ The native exercise reference runner covers only the classic curriculum, so `car
 Practice runs your own Python: the checkout's `.venv`, else `python3` from `PATH`.
 With neither, the command says to install Python 3.
 The runner program is `crates/exercises/src/harness.txt`; Python reads the same file.
-The growth estimate uses the median of five CPU timings at each input size.
+The growth estimate uses the lowest of five CPU timings at each input size: a busy machine only adds time.
+The runner times each size once, then each size again, so a slow spell reaches all sizes and not one.
+A scaling row still shows the median as `ms`, and all timings as `runs`.
+A count of executed lines cannot replace the timings: it does not see the work inside `max()`, `list.remove()` or `in`.
 A failed scaling run now names the observed failure: wall timeout, signal exit,
 nonzero exit, malformed result, scale execution error, or numeric growth rejection.
 The diagnostic includes the test/scale stage, observed exit code or signal, and

@@ -1287,6 +1287,45 @@ fn measure_syntax(command: &str, argv: &[String]) -> Option<String> {
             }
         }
     }
+    // Only a shell reads `$HOME`, and only in the script that follows its
+    // `-c` flag group (`-c`, `-lc`, `-ec`). Every other word is literal text.
+    let script = |at: usize| {
+        let flag = |word: &String| {
+            word.strip_prefix('-').is_some_and(|group| {
+                group.contains('c') && group.chars().all(|c| c.is_ascii_alphabetic())
+            })
+        };
+        let shell = |word: &String| {
+            let name = word.rsplit('/').next().unwrap_or(word);
+            ["sh", "bash", "zsh", "dash", "ksh"].contains(&name)
+        };
+        at >= 2 && flag(&argv[at - 1]) && argv[..at - 1].iter().any(shell)
+    };
+    let home = |word: &str| {
+        ["$HOME", "${HOME}"].iter().any(|name| {
+            word.strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    };
+    // Quoted text is one `x` in `unquoted`, so its words line up with `argv`.
+    let bare = unquoted
+        .split([' ', '\t', '\r', '\n'])
+        .filter(|word| !word.is_empty())
+        .enumerate()
+        .filter(|&(at, _)| !script(at))
+        .any(|(_, word)| {
+            word.match_indices("$HOME").any(|(at, name)| {
+                let next = word[at + name.len()..].chars().next();
+                !next.is_some_and(|c| c.is_alphanumeric() || c == '_')
+            }) || word.contains("${HOME}")
+        });
+    // A quoted path, alone or as the value of `name=`.
+    let quoted = argv.iter().enumerate().any(|(at, word)| {
+        !script(at) && (home(word) || word.split_once('=').is_some_and(|(_, value)| home(value)))
+    });
+    if bare || quoted {
+        return Some("the measure command runs with no shell: replace $HOME with an absolute or repo-relative path".into());
+    }
     let mut before = ' ';
     for c in unquoted.chars() {
         if c == '~' && before.is_whitespace() {
@@ -1818,17 +1857,23 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     };
     let key = Canon::Str(ident.into());
     let Some((_, stored)) = all.iter_mut().find(|(k, _)| *k == key) else {
-        files.touch("indie")?;
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
         return indie_error(&no_bet(ident));
     };
     if let Some(message) = lacking(stored) {
-        files.touch("indie")?;
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
         return indie_error(&message);
     }
     // What the baseline ran and was judged by.
     let inputs = ["measure", "path", "success", "pivot", "lower_is_better"];
     if baseline.is_some() && inputs.iter().any(|name| get(stored, name) != get(&b, name)) {
-        files.touch("indie")?;
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
         return indie_error(&format!("bet {ident} changed while its baseline ran, so nothing was saved: run careerbrew indie decide {ident} {decision} --yes again"));
     }
     if let Some(reading) = &baseline {

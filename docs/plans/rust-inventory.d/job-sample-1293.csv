@@ -1,0 +1,2 @@
+crates/reports/src/bin/job-sample.rs,port,rust-19,Run the job-market posting sample from the command line
+crates/reports/src/job_sample.rs,port,rust-19,Read public job boards and print pay medians and postings

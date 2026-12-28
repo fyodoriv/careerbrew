@@ -42,7 +42,8 @@ fn commit(repo: &Path, name: &str, text: &str) {
     git(repo, &["commit", "-q", "-m", "fixture"]);
 }
 
-fn update(root: &Path, checkout: &Path, moved: bool) -> Value {
+/// The stubbed tools and records of one day start.
+fn fixture(root: &Path, settings: &str) {
     let bin = root.join("bin");
     let home = root.join("home");
     let records = root.join("records");
@@ -50,7 +51,8 @@ fn update(root: &Path, checkout: &Path, moved: bool) -> Value {
         fs::create_dir(dir).unwrap();
     }
     fs::write(records.join(".plaintext"), "").unwrap();
-    fs::write(records.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+    let settings = format!("timezone: Etc/UTC\n{settings}");
+    fs::write(records.join("settings.yaml"), settings).unwrap();
     // The real git performs all operations. No installer or sync command runs.
     for tool in ["uv", "bash"] {
         symlink("/usr/bin/true", bin.join(tool)).unwrap();
@@ -79,7 +81,13 @@ exec git "$@"
     )
     .unwrap();
     fs::set_permissions(launcher, fs::Permissions::from_mode(0o755)).unwrap();
-    let out = isolated(checkout, env!("CARGO_BIN_EXE_careerbrew-native"))
+}
+
+fn day_start(root: &Path, checkout: &Path, more: &[&str]) -> std::process::Output {
+    let bin = root.join("bin");
+    let home = root.join("home");
+    let records = root.join("records");
+    isolated(checkout, env!("CARGO_BIN_EXE_careerbrew-native"))
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
         .env("HOME", home)
         .env("CAREERBREW_BIN_DIR", bin)
@@ -92,9 +100,15 @@ exec git "$@"
         .env("CAREERBREW_EVENTS", "off")
         .env("DO_NOT_TRACK", "1")
         .env("TZ", "UTC")
-        .args(["day", "start", "--update-only", "--force", "--json"])
+        .args(["day", "start", "--update-only", "--json"])
+        .args(more)
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+fn update(root: &Path, checkout: &Path, moved: bool) -> Value {
+    fixture(root, "");
+    let out = day_start(root, checkout, &["--force"]);
     assert_eq!(
         out.status.code(),
         Some(if moved { 0 } else { 1 }),
@@ -179,6 +193,135 @@ fn refresh_preserves_edits_and_counts_the_actual_upstream_commits() {
             );
             assert_eq!(git(&checkout, &["show", ":README.md"]), "my edit");
         }
+    }
+}
+
+const RETURN: &str = "day_branch_return: true\n";
+
+/// An upstream and its clone, both on `main`. `local.cfg` is ignored, and only
+/// the second commit of `main` tracks it.
+fn pair(root: &Path) -> std::path::PathBuf {
+    let upstream = root.join("upstream");
+    git(
+        root,
+        &["init", "-q", "--template=", "-b", "main", "upstream"],
+    );
+    fs::create_dir(upstream.join("commands")).unwrap();
+    commit(&upstream, "commands/careerbrew.md", "Synthetic command.\n");
+    commit(&upstream, ".gitignore", "local.cfg\n");
+    fs::write(upstream.join("local.cfg"), "tracked\n").unwrap();
+    git(&upstream, &["add", "-f", "--", "local.cfg"]);
+    git(&upstream, &["commit", "-q", "-m", "fixture"]);
+    git(
+        root,
+        &["clone", "-q", "--template=", "upstream", "checkout"],
+    );
+    root.join("checkout")
+}
+
+/// A clean and pushed branch with one command file that `main` does not have.
+fn topic(checkout: &Path, from: &str) {
+    git(checkout, &["checkout", "-q", "-b", "topic", from]);
+    commit(checkout, "commands/topic.md", "Synthetic topic.\n");
+    git(checkout, &["push", "-q", "-u", "origin", "topic"]);
+}
+
+fn branch(checkout: &Path) -> String {
+    git(checkout, &["symbolic-ref", "--short", "HEAD"])
+}
+
+fn report(out: &std::process::Output) -> Value {
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn says_the_switch_changed_the_checkout(report: &Value) {
+    assert_eq!(report["updated"], true, "{report}");
+    let changed = report["changed_files"].as_array().unwrap();
+    assert_eq!(changed.len(), 1, "{report}");
+    let name = changed[0].as_str().unwrap();
+    assert!(name.ends_with("commands/topic.md"), "{report}");
+}
+
+#[test]
+fn a_branch_return_keeps_an_ignored_file_that_main_tracks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let checkout = pair(&root);
+    topic(&checkout, "HEAD~1");
+    fs::write(checkout.join("local.cfg"), "mine\n").unwrap();
+    fixture(&root, RETURN);
+    let report = report(&day_start(&root, &checkout, &["--force"]));
+    assert_eq!(
+        fs::read_to_string(checkout.join("local.cfg")).unwrap(),
+        "mine\n"
+    );
+    assert_eq!(branch(&checkout), "topic");
+    let note = report["branches"].to_string();
+    assert!(note.contains("kept: git refused the switch"), "{report}");
+}
+
+#[test]
+fn a_branch_return_counts_as_an_update() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let checkout = pair(&root);
+    fixture(&root, RETURN);
+    // Leaves the recent success that the last start reuses.
+    report(&day_start(&root, &checkout, &["--force"]));
+    topic(&checkout, "HEAD");
+    let full = report(&day_start(&root, &checkout, &["--force"]));
+    assert_eq!(branch(&checkout), "main");
+    says_the_switch_changed_the_checkout(&full);
+
+    git(&checkout, &["checkout", "-q", "topic"]);
+    let short = report(&day_start(&root, &checkout, &[]));
+    assert_eq!(branch(&checkout), "main");
+    assert!(short["skipped_minutes_ago"].is_number(), "{short}");
+    says_the_switch_changed_the_checkout(&short);
+}
+
+#[test]
+fn a_return_at_the_same_commit_still_reports_a_failed_stamp_removal() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let checkout = pair(&root);
+    git(&checkout, &["checkout", "-q", "-b", "topic"]);
+    git(&checkout, &["push", "-q", "-u", "origin", "topic"]);
+    fixture(&root, RETURN);
+    // A folder in place of the stamp file cannot be removed as a file.
+    fs::create_dir_all(root.join("records/work/update-success.json")).unwrap();
+    let out = day_start(&root, &checkout, &["--force"]);
+    assert_eq!(branch(&checkout), "main");
+    let said = format!("{out:?}");
+    assert!(
+        said.contains("could not remove work/update-success.json"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_plugin_without_a_digest_hands_over_before_any_switch() {
+    let digest = format!(",\"tree_sha256\":\"{}\"", "0".repeat(64));
+    for (digest, stays) in [("", "topic"), (digest.as_str(), "main")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let checkout = pair(&root);
+        topic(&checkout, "HEAD");
+        fixture(&root, RETURN);
+        let records = root.join("records");
+        fs::create_dir_all(records.join("plugins/demo")).unwrap();
+        fs::write(
+            records.join("plugins/demo/careerbrew-plugin.yaml"),
+            "name: demo\nversion: '1'\n",
+        )
+        .unwrap();
+        let lock = format!(
+            "{{\"plugins\":{{\"demo\":{{\"name\":\"demo\",\"version\":\"1\",\"origin\":\"plugin:demo\"{digest}}}}}}}"
+        );
+        fs::write(records.join("plugins.lock.json"), lock).unwrap();
+        day_start(&root, &checkout, &["--force"]);
+        assert_eq!(branch(&checkout), stays, "{digest}");
     }
 }
 

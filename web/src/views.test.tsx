@@ -4,7 +4,7 @@ import { CHANGED_EVENT } from "./live";
 import { keepDates } from "./text";
 import { PmCopyBar, PmUpdate } from "./daylog";
 import { useDayLog } from "./useDayLog";
-import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
+import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
 // The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
 const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, planned: [], blockers: [], questions: [], advice: [] }, markdown: "", pm: { subject: "Daily update", body: "", to: "" }, inbox: [], history: [] };
@@ -327,6 +327,24 @@ describe("views", () => {
     fail = false;
     fireEvent.click(retry);
     await waitFor(() => expect(page.queryByRole("region", { name: "Active now" })).toBeNull());
+  });
+
+  it("Practice reads the cards and the study numbers again with one Retry when both failed", async () => {
+    let fail = true;
+    const cards = { queue: [], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
+    const study = { reviews_total: 0, weeks: [], minutes_per_study_day: null };
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(fail
+      ? new Response(JSON.stringify({ error: "synthetic read failure" }), { status: 500 })
+      : new Response(JSON.stringify(String(url).includes("/api/study") ? study : cards), { status: 200 }))));
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    expect(await page.findByRole("alert")).toHaveTextContent("Could not load your cards: synthetic read failure");
+
+    fail = false;
+    fireEvent.click(page.getByRole("button", { name: "Retry" }));
+    expect(await page.findByText("No reviews yet. Answer the card to start your numbers.")).toBeInTheDocument();
+    expect(page.queryByRole("alert")).toBeNull();
+    cleanup();  // the next test counts every alert on the page
   });
 
   it("Today says how to start the work feed when it is empty", async () => {

@@ -1,9 +1,12 @@
 //! The team and on-call gate of a work step (#35), on a made-up home. No
 //! Python runs.
+#[path = "port_home/deadline.rs"]
+mod deadline;
 mod port_home;
 
 use port_home::Home;
 use serde_json::{json, Value};
+use std::time::{Duration, Instant};
 
 const NOW: &str = "2026-10-28T09:00:00+00:00";
 const STEPS: &str = "work_steps:\n- /synth-plain\n- {step: /synth-a, teams: [team-a]}\n\
@@ -90,15 +93,76 @@ fn an_on_call_step_runs_only_when_the_check_says_so() {
 }
 
 #[test]
+fn an_on_call_check_that_hangs_leaves_the_schedule_unread() {
+    deadline::in_child(&["day", "run", "--json"], |_| Duration::from_millis(200));
+    let h = home(ONCALL_STEP);
+    h.write("oncall.yaml", "check: sleep 30\n");
+    let started = Instant::now();
+    let (code, out, err) = deadline::run(&h, NOW, &[]);
+    assert!(started.elapsed() < Duration::from_secs(20), "{out}{err}");
+    assert_eq!(code, 0, "{out}{err}");
+    let got: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        got["skipped"],
+        json!([{"step": "/synth-pager", "why": UNREADABLE}])
+    );
+}
+
+#[test]
 fn a_plan_without_the_fields_is_as_before() {
     let h = home("work_steps: [/synth-plain]\n");
     // A check file alone changes nothing: no step asks for it.
-    h.write("oncall.yaml", "check: /nonexistent/synth-pager\n");
+    let marker = h.base.join("check-ran");
+    h.write(
+        "oncall.yaml",
+        &format!("check: touch {}\n", marker.display()),
+    );
     let got = h.json(NOW, &["day", "run", "--json"]);
     assert_eq!(names(&got), ["/careerbrew", "/synth-plain"]);
     assert_eq!(got.get("skipped"), None);
     let shown = h.ok(NOW, &["day", "run"]);
     assert!(!shown.contains("skipped "), "{shown}");
+    assert!(!marker.exists(), "the on-call check ran for no step");
+}
+
+#[test]
+fn a_watch_pass_refuses_a_watch_path_before_the_on_call_check() {
+    let h = home("");
+    let source = h.base.join("source");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: steps-co\nversion: 1.0.0\nwork_steps:\n\
+         - {step: pager-sweep, oncall: true, watch: ['file:~synthother/notes']}\n",
+    )
+    .unwrap();
+    h.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
+    let marker = h.base.join("check-ran");
+    h.write(
+        "oncall.yaml",
+        &format!("check: touch {}\n", marker.display()),
+    );
+    let (code, out, err) = h.run(NOW, &["day", "loop", "pass"]);
+    assert_eq!(code, 64, "{out}{err}");
+    assert!(!marker.exists(), "{out}{err}");
+}
+
+#[test]
+fn no_hand_over_follows_an_on_call_check_that_ran() {
+    // The two waiting steps fail the stages, which only the gated plan has.
+    let h = home(
+        "work_steps:\n- {step: /synth-pager, oncall: true}\n\
+         - {step: /synth-a, after: [/synth-b]}\n- {step: /synth-b, after: [/synth-a]}\n",
+    );
+    let marker = h.base.join("check-ran");
+    h.write(
+        "oncall.yaml",
+        &format!("check: touch {}\n", marker.display()),
+    );
+    let (code, out, err) = h.run(NOW, &["day", "loop", "pass"]);
+    assert!(marker.exists(), "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("the on-call check ran"), "{out}{err}");
 }
 
 #[test]
@@ -149,6 +213,8 @@ fn a_watch_pass_runs_no_cycle_of_a_skipped_step() {
         let ran = format!("watch pass: {} step cycle(s)", u8::from(runs));
         assert!(out.contains(&ran), "{team}: {out}{err}");
         assert_eq!(marker.exists(), runs, "{team}: {out}{err}");
+        let line = format!("skipped /team-sync: {OTHER_TEAM}");
+        assert_eq!(out.contains(&line), !runs, "{team}: {out}{err}");
     }
 }
 

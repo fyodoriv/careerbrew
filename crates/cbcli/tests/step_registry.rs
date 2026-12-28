@@ -13,6 +13,32 @@ mod catalog {
 const NOTE_223: &str = "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send";
 const NOTE_BEFORE_223: &str = "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send";
 
+/// Intentional difference (#170): `day budget` lives only in Rust, so the
+/// recorded Python registry has neither its row nor its help.
+const BUDGET: &str = "day.budget";
+
+fn without_budget(mut text: String) -> String {
+    let row = text.find("  {\n   \"name\": \"day.budget\",").unwrap();
+    let row_end = row + text[row..].find("\n  },\n").unwrap() + "\n  },\n".len();
+    text.replace_range(row..row_end, "");
+    let help = text.find("  \"day budget\": ").unwrap();
+    let help_end = help + text[help..].find('\n').unwrap() + 1;
+    text.replace_range(help..help_end, "");
+    let rows = serde_json::from_str::<Value>(REGISTRY).unwrap()["meta"]["rows"]
+        .as_u64()
+        .unwrap();
+    text.replacen(
+        &format!("\"rows\": {rows},"),
+        &format!("\"rows\": {},", rows - 1),
+        1,
+    )
+    .replace(",loop,budget}", ",loop}")
+    .replace(
+        r"\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
+        "",
+    )
+}
+
 /// Intentional differences: the recorded Python registry has no scored draft
 /// judge and no `--yes` on a draft save (#223), no `--skill` on `day handoff`
 /// (#1205), and none of `common::before_newer_options`. The recorded digests
@@ -36,6 +62,9 @@ fn python_registry() -> &'static str {
             "the session keeps one background watch with a 30 minute heartbeat; the watch pass names it when stuck",
             "pass: the id of a session the app shows as archived (give it more than once); its handoff is saved, then it is ended",
             "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
+            // Intentional difference (#33): crucial documents.
+            "doc only: each watch pass checks a crucial document for a change",
+            "ISO change time of a crucial remote document, from the agent or a connector",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();
@@ -63,7 +92,7 @@ fn python_registry() -> &'static str {
         ] {
             text = text.replace(new, old);
         }
-        text
+        without_budget(text)
     });
     &TEXT
 }
@@ -152,7 +181,7 @@ fn reference(value: &Value) -> Option<Value> {
 // Adding a synthetic web action changes the count and appends one row.
 // Reuse the tracked registry so its help text is never copied into a record.
 fn registry_parts() -> (String, &'static str) {
-    let count = committed()["rows"].as_array().unwrap().len();
+    let count = python_committed()["rows"].as_array().unwrap().len();
     let end = python_registry().find("\n ],\n \"exclusive\":").unwrap();
     let (rows, rest) = python_registry().split_at(end);
     let before = rows.replacen(
@@ -297,10 +326,6 @@ fn observe(home: &Home, code: &str, args: &[&str]) -> Value {
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
-fn committed() -> Value {
-    serde_json::from_str(REGISTRY).unwrap()
-}
-
 fn python_committed() -> Value {
     serde_json::from_str(python_registry()).unwrap()
 }
@@ -350,10 +375,12 @@ print(json.dumps([catalog, walk, fallback, json.dumps(catalog, indent=1) + "\n",
         "Python catalog drift"
     );
     let expected = python_committed();
-    assert_eq!(expected["meta"]["rows"], registry.rows.len());
+    let recorded = expected["rows"].as_array().unwrap().len();
+    assert_eq!(expected["meta"]["rows"], recorded);
+    assert_eq!(recorded + 1, registry.rows.len(), "only {BUDGET} is added");
     for (i, label) in ["catalog", "parser", "missing registry"].iter().enumerate() {
         let actual = result[i].as_array().unwrap();
-        assert_eq!(actual.len(), registry.rows.len(), "{label}");
+        assert_eq!(actual.len(), recorded, "{label}");
         for (row, seen) in expected["rows"].as_array().unwrap().iter().zip(actual) {
             assert_eq!(seen, row, "{label} disagrees for {}. {FIX}", row["name"]);
         }
@@ -388,7 +415,8 @@ print(json.dumps([list(gen.read_routes(Path("config/native-routes.txt").read_tex
 "#,
         &[],
     );
-    assert_eq!(result[0], json!(table));
+    let recorded_table: Vec<_> = table.iter().filter(|(name, _)| name != BUDGET).collect();
+    assert_eq!(result[0], json!(recorded_table));
     let recorded: Value = serde_json::from_str(&common::recorded_repair_help(
         &python_committed()["notes"].to_string(),
     ))

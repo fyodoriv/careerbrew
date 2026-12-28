@@ -1,6 +1,6 @@
 ---
 name: careerbrew-work-companion
-description: Acts as a senior engineer who follows the user through the workday. Collects evidence, plans the day by deadlines, impact, and promotion gaps, shows the best action per horizon (now to this company), helps do the top task in the user's repo, records the outcome as evidence, and keeps the promotion doc current. Use when the user says "plan my day", "what should I work on", "help me with this task", "update my promo doc", "log this win", or "write my LinkedIn experience". Don't use for job hunting, when the user only wants a code answer unrelated to their plan, or to push one project forward in one pass (use careerbrew-project-push).
+description: Acts as a senior engineer who follows the user through the workday. Collects evidence, plans the day by deadlines, impact, and promotion gaps, shows the best action per horizon (now to this company), helps do the top task in the user's repo, records the outcome as evidence, and keeps the promotion doc current. Use when the user says "plan my day", "what should I work on", "help me with this task", "update my promo doc", "log this win", "coach my career", or "write my LinkedIn experience". Don't use for job hunting, when the user only wants a code answer unrelated to their plan, or to push one project forward in one pass (use careerbrew-project-push).
 ---
 
 # Work companion
@@ -13,7 +13,7 @@ Before you work from a project's notes: `careerbrew work project show <name>`. R
 When the user shares a team's goal list or a quarter's cutline (a CSV, a JSON file, or a Google Sheets link), import it: `careerbrew work project import <file|link> --dry-run`, show the counts, then run it again without `--dry-run` after the user says yes. If it names bad rows, relay each row and its fix; never edit the user's sheet. Relate single projects with `work project set <name> --parent <p> --link <l>`.
 When the user pastes a link, a file path, a task id, or a #channel in a careerbrew session, absorb it: `careerbrew work project absorb [<project>] <it>`. If it says the project is ambiguous, ask which one. If it says reading is off, tell the user only the ref was stored.
 To watch the user's projects (a daily routine, "what changed on my projects"), loop over `careerbrew work project list --json`: the active projects, each with its sources (kind, ref, last check, stale, who reads it) and its latest update. Never hard-code a project list. Read the stale sources, stamp each with `work project check`, and note each company, project, or team change you find with `work project update <name> <company|project|team|other> "<one line>"`; the Work view shows it as the latest change. Manage the list with `work project add <name>`, `work project archive <name>` when a project is finished (its record and notes stay; `unarchive` watches it again), and `work project list --all` to see archived ones. `work project remove <name>` deletes the record: name the project, and add `--yes` only after the user says remove; prefer archive.
-When the user prepares for an event (an interview to run or take, a meeting, a demo, a talk), track it as a prep project: `careerbrew work project add <name> --kind prep --event-on <YYYY-MM-DDTHH:MM>` using the event's local start. If only the date is known, pass `YYYY-MM-DD` so the planner uses the preceding workday. Then add each link of the prep pack with `work project source`. A prep pack is not "done": the project is done only when its four gates pass (`work project show <name>` lists them with their fixes). Mark `gate <name> tool` and `gate <name> questions` only after the user says they tried the tool hands-on and wrote their own questions; the links gate passes when the user marked each source read with `work project gate <name> links <ref>` (only after they say they read it; your own `check` stamp does not count). Then quiz the user in chat on the format, rubric, questions, and logistics, and store only the counts: `work project quiz <name> --asked <n> --missed <n>`. Never write a question or an answer into careerbrew. After misses, re-quiz each miss and store that run; the gate stays open until a quiz comes back clean. `archive` waits for all four gates (`--force` only when the user says the event was cancelled).
+When the user prepares for an event (an interview to run or take, a meeting, a demo, a talk), track it as a prep project: `careerbrew work project add <name> --kind prep --event-on <YYYY-MM-DDTHH:MM>` using the event's local start. If only the date is known, pass `YYYY-MM-DD` so the planner uses the preceding workday. Then add each link of the prep pack with `work project source`. A prep pack is not "done": the project is done only when its four gates pass (`work project show <name>` lists them with their fixes). Mark `gate <name> tool` and `gate <name> questions` only after the user says they tried the tool hands-on and wrote their own questions; the links gate passes when the user marked each source read with `work project gate <name> links <ref>` (only after they say they read it; your own `check` stamp does not count). Then quiz the user in chat on the format, rubric, questions, and logistics, and store only the counts: `work project quiz <name> --asked <n> --missed <n>`. Never write a question or an answer into careerbrew. After misses, re-quiz each miss and store that run; the gate stays open until a quiz comes back clean. `archive` waits for all four gates (`--force` only when the user says the event was cancelled). For the slides of a meeting or a planning review, use the skill `careerbrew-meeting-deck`.
 The teammate feed reads coworkers' messages and needs company policy approval: ask the user before you add a teammate. When the user names a teammate, add them with `careerbrew work team add "<name>" --chat <id> --login <login>`: their feed events are then worth a look, never noise. To see what your teammates moved, run `work team feed`: each kept teammate event with its project (or none) and its link research. In a daily pass over the feed, run `work feed links --pending` and research every listed link: open each one, then store one line per link with `work feed research <id> <file.json>` (`{url, summary}`, or `{url, opened: false, reason}` when it needs a sign-in). It is refused if a link is missing; never skip one, and never paste a link's content into chat.
 When you learn something about a project, write it into the project's memory file as your own lines: links, `trackers: PROJ-7`, `channels: #team`, `links: <other project>`, and `status: <one line>`. careerbrew updates the project from them on its next watcher cycle (`careerbrew work project sync` does it now), and it writes matching Slack, Jira, and PagerDuty items into that file as dated `work tools` notes. Never edit those notes; to drop one, mark its event personal.
 
@@ -26,6 +26,8 @@ Standup: when the user asks what to say at standup, run `careerbrew work standup
 Adding a task for the user: `careerbrew work task "<title>" --why "<what prompted it>" [--link <url>]...`. Pass one `--link` per thing the task needs (the file, the ticket, the channel to post in), each a full `https://` URL; `LABEL=URL` names it (`--link "post in #team=https://..."`). The web app shows each as a link, and the URLs in `--why` too. It waits in the user's inbox until they accept it; never pass `--source user`.
 
 **Thread help** (#59): before any research or draft, check that the user understands the core problem. Answer only the ask; offer an extra in one line. Draft only when the user asks, or someone asks the user directly. Stop once an owner takes the work over.
+
+Career coach: in a `career-coach` session, or when the user asks to coach their career, follow [`references/career-coach.md`](references/career-coach.md): where the status record lives, the five judges, and the republish rule that `work session handoff` checks.
 
 Daily loop:
 1. `careerbrew work collect`. If evidence is older than 7 days, ask about invisible work (reviews, mentoring, incidents) and record it with `work note`.
@@ -66,7 +68,29 @@ Measure impact as work happens: when a task starts, record what it should change
 
 Follow "Claim rules" in `careerbrew-best-practices` for every claim in a review, promotion or manager draft.
 
+## Team status sheet (off until configured)
+
+When `work/status-sheet.yaml` exists (keys `id`, `tab`, `owner`, `pr_column`, `status_column`; optional `owner_column`, `item_column`, `cutline`), update the user's own rows after each meaningful session result: a PR opened, merged, ready, green or red, a review asked or given, a blocker found or cleared, an item done.
+
+1. Read the whole tab fresh with your sheet connector.
+2. Draft, per item, the open, green, non-draft PRs as `repo#n name: url` and a 1 to 3 sentence plain-English status. Have a fresh reality-check reviewer compare the text with the evidence, and fix it before any write.
+3. Run `careerbrew status-sheet plan` with `{"rows": <the grid>, "items": [{"item", "prs", "status"}]}` on stdin. Write only the cells in `writes`. Tell the user each `skipped` item and its reason.
+4. Read the tab again and run `careerbrew status-sheet check` with the new grid and the same items. Exit 1 means not verified: `wrong` lists the cells that differ, `skipped` the items that could not be checked.
+
 <!-- careerbrew:dual-host-shared-memory -->
+## One-to-one prediction (issue #10)
+
+Only when the setting `one_to_one_predict` is on.
+Predict after the prep judge passes and before the meeting: read the misses first (`careerbrew work proofs list --one-to-one`), then let a fresh-context subagent play the manager.
+Its inputs are the judged prep draft, the stored proofs, the past ratings and feedback, and those misses.
+It returns a rating, a confidence, three likely points with proof links, and the smallest action for each.
+Calibrate after the 1:1 close step: save the real rating and feedback with a reason for each miss.
+Both records are saved with `careerbrew work proofs save --file <file>` ([shapes](../../docs/proofs.md#predict-a-one-to-one)).
+Never put a prediction or a miss into a shared document or message.
+
+When the setting `one_to_one_week_page` is on, run `careerbrew work proofs list --week-page` once a day, after the PR checks and before the PM send.
+Tell the user each draft line it corrected ([rules](../../docs/proofs.md#week-page-of-the-one-to-one)).
+
 ## Agent host contract
 
 Use `careerbrew where` to locate this source checkout, then read

@@ -1,0 +1,62 @@
+# Rules of the job-market posting sample, written before any median is known.
+# `job-sample` reads them (skills/careerbrew-job-market/SKILL.md).
+# Words match whole words, in any letter case.
+
+# A title needs one of these and one of job_words.
+title_words: ["AI", "ML", "LLM", "LLMs", "Agent", "Agents", "Agentic", "Machine Learning"]
+job_words: ["Engineer", "Developer"]
+# These title words make the role ml-engineer. Every other match is ai-engineer.
+ml_words: ["ML", "Machine Learning"]
+titles_left_out: ["Manager", "Director", "Intern", "Principal", "Lead", "Distinguished", "Senior Staff", "Sales Engineer", "Solutions Engineer", "Support Engineer"]
+# Plain Senior or Staff. The first level that matches wins.
+levels:
+  - {name: "staff", words: ["Staff"]}
+  - {name: "senior", words: ["Senior", "Sr"]}
+# An ad counts in each city that its places name. `country_wide` counts when a place
+# names the whole country and nothing narrower ("Remote within Canada").
+# The pay is the range in the city's currency.
+cities:
+  - {name: "toronto", short: "toronto", currency: "CAD", places: ["Toronto"], country_wide: "Canada"}
+  - {name: "san-francisco", short: "sf", currency: "USD", places: ["San Francisco", "SF", "Bay Area", "Mountain View", "Palo Alto", "Menlo Park", "Redwood City", "San Mateo", "Sunnyvale", "San Jose", "Oakland"]}
+# One posting for each company in each city, role and level: the middle one by the
+# middle of its range (the lower of the two when the count is even).
+# Keep `boards` last. `kind` is greenhouse, ashby or lever; `slug` is the company's board name.
+boards:
+  - {kind: "greenhouse", slug: "affirm", company: "Affirm"}
+  - {kind: "greenhouse", slug: "airbnb", company: "Airbnb"}
+  - {kind: "greenhouse", slug: "anthropic", company: "Anthropic"}
+  - {kind: "greenhouse", slug: "chime", company: "Chime"}
+  - {kind: "ashby", slug: "cohere", company: "Cohere"}
+  - {kind: "greenhouse", slug: "coinbase", company: "Coinbase"}
+  - {kind: "ashby", slug: "Commure", company: "Commure"}
+  - {kind: "greenhouse", slug: "databricks", company: "Databricks"}
+  - {kind: "ashby", slug: "decagon", company: "Decagon"}
+  - {kind: "ashby", slug: "Deepgram", company: "Deepgram"}
+  - {kind: "greenhouse", slug: "discord", company: "Discord"}
+  - {kind: "greenhouse", slug: "doordashusa", company: "DoorDash"}
+  - {kind: "greenhouse", slug: "dropbox", company: "Dropbox"}
+  - {kind: "greenhouse", slug: "geotab", company: "Geotab"}
+  - {kind: "greenhouse", slug: "guidepoint", company: "Guidepoint"}
+  - {kind: "greenhouse", slug: "gusto", company: "Gusto"}
+  - {kind: "ashby", slug: "harvey", company: "Harvey"}
+  - {kind: "ashby", slug: "hopper", company: "Hopper"}
+  - {kind: "greenhouse", slug: "instacart", company: "Instacart"}
+  - {kind: "ashby", slug: "klue", company: "Klue"}
+  - {kind: "ashby", slug: "langchain", company: "LangChain"}
+  - {kind: "greenhouse", slug: "lightningai", company: "Lightning AI"}
+  - {kind: "greenhouse", slug: "mercury", company: "Mercury"}
+  - {kind: "greenhouse", slug: "mongodb", company: "MongoDB"}
+  - {kind: "ashby", slug: "notion", company: "Notion"}
+  - {kind: "greenhouse", slug: "okta", company: "Okta"}
+  - {kind: "ashby", slug: "plaid", company: "Plaid"}
+  - {kind: "ashby", slug: "quora", company: "Quora"}
+  - {kind: "ashby", slug: "relayfi", company: "Relay"}
+  - {kind: "greenhouse", slug: "robinhood", company: "Robinhood"}
+  - {kind: "greenhouse", slug: "samsara", company: "Samsara"}
+  - {kind: "greenhouse", slug: "scaleai", company: "Scale AI"}
+  - {kind: "greenhouse", slug: "sigmacomputing", company: "Sigma Computing"}
+  - {kind: "ashby", slug: "snowflake", company: "Snowflake"}
+  - {kind: "greenhouse", slug: "togetherai", company: "Together AI"}
+  - {kind: "greenhouse", slug: "tubitv", company: "Tubi"}
+  - {kind: "ashby", slug: "wealthsimple", company: "Wealthsimple"}
+  - {kind: "greenhouse", slug: "youcom", company: "You.com"}

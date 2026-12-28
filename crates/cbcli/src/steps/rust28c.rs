@@ -784,6 +784,12 @@ fn render_send(
             .map_err(careerbrew_web::pm_send::Failure::Send)
             .and_then(|ready| {
                 let sent = careerbrew_web::pm_send::send_live(store, &ready.live)?;
+                let shown = ready.preview.as_deref().and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+                if let Some(shown) = shown.as_ref().and_then(|shown| shown["day"].as_str()) {
+                    if shown != day {
+                        lines.push(format!("this is the update of {day}; your preview was of {shown}"));
+                    }
+                }
                 if ready.preview.as_deref().is_some_and(|raw| !consume_preview(store, raw)) {
                     lines.push("Slack accepted the update but the preview could not be cleared. Do not resend.".to_owned());
                 }

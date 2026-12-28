@@ -14,6 +14,10 @@ This intentionally differs from timing Python. Growing integers and decimal form
 The O(n) slope limit stays at 1.5. Exact counts have no small-time exemption.
 Recomputing every prefix gives the same answer but fails the growth check. Learner timings and recorded answers stay unchanged.
 
+The growth slope is an intentional difference from Python (#431, #3026).
+Rust fits the lowest of each size's `runs`; `tutor/exercises.py` fits their median (`ms`).
+Both read one practice runner, which now times the sizes in turns. The rows keep their shape.
+
 The new-user overlap fixture keeps the recorded short and long terms (#1827).
 Its temporary directory uses hexadecimal digits at the recorded path length.
 Twenty deliberately colliding names exercise the path and whole-term redaction together. Each test directory must have only hexadecimal digits after `step-`.
@@ -9618,6 +9622,19 @@ Git may access only that clone and its command directory. The installer
 and dependency commands are stubs. The test reads the index directly
 to check that a staged edit remains staged after a fast-forward.
 
+**`day.start --update-only` work-start recovery (#249).** Native only, and both
+settings are off by default. `day_branch_return true` switches a checkout from a
+branch back to the default branch when it has no unsaved file (untracked ones
+count), tracks an upstream and holds no commit that is on no remote; any other
+branch stays and is named. It deletes, resets and stashes nothing.
+An ignored file that the default branch tracks keeps the branch too. The switch
+counts in `updated` and `changed_files`. With the setting on, a plugin without a
+tree digest hands over to Python before any switch, so no branch returns.
+`day_recommended_items "program=install command,…"` names each program that is
+not installed, with its command, and installs nothing. A crashed session's
+claim needs no new step: it ends after `work_claim_minutes` (`work claim take`,
+`a_claim_expires_and_ends_with_its_session`).
+
 **`day.start --update-only` refresh stamp (2026-12-13, #477).** A successful
 refresh writes the encrypted `work/update-success.json` (Unix seconds from the shared calendar clock,
 checkout heads, and agent client roots) under an exclusive lock on the data
@@ -9722,7 +9739,7 @@ argument. Invalid UTF-8 still falls back. In `step_rust29o.rs`,
 replace the Python checks for #333, #395 and #437. The Python plan builder
 still serves fallback cases and supplies the comparison output.
 
-**`/work` argument, an intentional difference (#707).** Python ignored a track id such as `job-switch`, `work-day` or `corporate-setup`, and ran the machine's tracks for any unknown word. Rust runs or refuses the track the id names. An unknown first word starts no track and `mode.refused` names it; `--force` and the pass-through words keep the machine's tracks. The recorded answers stay as they are, because none of them uses such a word. The cases are in `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`.
+**`/work` argument, an intentional difference (#707).** Python ignored a track id such as `job-switch`, `work-day` or `corporate-setup`, and ran the machine's tracks for any unknown word. Rust runs or refuses the track the id names. An unknown first word starts no track and `mode.refused` names it; `--force` and the pass-through words keep the machine's tracks. An argument of punctuation only, such as `?`, starts no track too. The recorded answers stay as they are, because none of them uses such a word. The cases are in `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`.
 
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
@@ -13236,7 +13253,8 @@ When `day send` shows a Slack preview, it saves the channel and complete message
 A restricted run shows neither field and cannot replace the preview.
 Both command paths check the saved message before passing the shown channel to the web send decision.
 A mismatch or unreadable preview stops the send, including with `--again`.
-A preview applies only on its saved local day. A successful post clears it.
+A preview applies only on its saved local day. A successful post clears it, also a send from the web page.
+When the preview was of another day, the `--yes` answer names the day it sends and the day of the preview.
 A restricted confirmation that needs a fresh preview directs the owner to run the preview in a terminal.
 Without one, direct confirmation still works.
 The replay compares the original files and events. The Rust test checks the extra record and counts successful fake Slack posts separately.
@@ -17136,9 +17154,25 @@ A home where no project has a level or a window gets the same output as before.
 This is new in Rust, so no recorded Python answer exists for it.
 
 - `work proofs list --check <file>` is a native-only option. It checks a draft and lists no proofs.
+- `work proofs view monthly --month YYYY-MM --fill` is a native-only option (#6). It drafts one month row of a grading document and lists no proofs.
 - `work proofs save` reads a `rating:` mapping as the manager's rating, not as a proof.
 - A promotion document starts with the saved rating. With no rating it is the same as before.
   The `claim_check` suite holds the rules.
+
+## Manager-review prediction (#10)
+
+New in Rust, with no Python form and no recorded answer:
+
+- `work proofs list` takes `--one-to-one`.
+- `work proofs save --file` reads a `prediction` or an `outcome` mapping.
+- The `one_to_one_predict` setting is off. The settings listing names it only after `config set` stored it.
+
+## Week page of the one-to-one (#11)
+
+New in Rust, with no Python form and no recorded answer:
+
+- `work proofs list` takes `--week-page`.
+- The `one_to_one_week_page` setting is off. The settings listing names it only after `config set` stored it.
 
 ## Intentional project notes differences from Python (#3023)
 
@@ -17172,10 +17206,20 @@ Each case needs a native answer before Python leaves the program.
   a destination that is not a regular file,
   and a missing parent folder outside the data folder.
 
+## Waiting reviews (#142, #171): intentional differences
+
+- `work review-ask waiting` lists the waiting reviews; no Python answer exists. It is an argument value, so the action catalog does not change.
+- The settings `review_teams`, `review_scope`, `review_all_prs` and `live_review_queue` are new. The settings lists name one only after `config set` stored it.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+- #3037. In an exercise review, a draft saved after the last pass comes back after a reload. An older draft, and a pass with other comments or blank lines, give the starter code. Draft times are in `teach/draft-times.json`. A save that cannot read that file, or that fails at a write, answers 500 and says what is saved. It never hands over to Python after a write.
+
+## A past goal gets a new name: an intentional difference from Python (#2953)
+
+A saved goal with an id and a past date can change its title on the signed-in page. Its date stays.
 
 ## The watch pass closes archived sessions: an intentional difference from Python (#145)
 
@@ -17183,3 +17227,43 @@ Each case needs a native answer before Python leaves the program.
 It saves a handoff for each open session that was archived in the app, and then ends it.
 The pass JSON adds `sessions` (ids and actions) only when it touched one.
 `work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
+
+**Crucial documents (issue #33).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `work project source` takes `--crucial on|off` and `--changed-at`.
+- A watch pass reports a changed or unread crucial document under `documents`.
+- The recorded registry, catalog, help pages and `/api/actions` rows lack the two options.
+
+## Session contract lines (#50)
+
+Intentional differences from Python in `work session handoff` and `work session open`.
+
+- A handoff with a contract line left out prints a warning on stderr, and `open` warns when the saved brief has no `Pivot:` line. Exit codes and standard output are the recorded ones.
+- A contract is two different labels, or a label at the start of a line. One label word inside a sentence leaves the text as it is. A value ends at the next label.
+- A contract handoff over a limit is refused with that limit: 200 characters for the day item, 1,000 for the whole text.
+- The work-day contract of `day run` asks for the title `<emoji> <project>: <goal>` and for the contract lines in the handoff. The recorded answers and `work/sessions.py` keep the two old phrases, and the tests map them.
+- The day's handoff item holds the text before the first contract line of such a contract. The session record and the next brief hold the whole text, up to 1,000 characters. Python refused a text over 200.
+
+## Career coach page check (#199)
+
+This is an intentional difference from the recorded Python answers, which have no such check.
+Three settings are new: `coach_page_id`, `coach_source_file` and `coach_published_at`.
+`config show` and the `known:` list name one only after it is set, so the recorded answers stay as they are.
+With the page id and source file set, `work session handoff` and `work session end` of a `career-coach` session exit 1 while the page is older than the last change.
+Such a handoff is saved with `page_stale`, so `end` and the next-day sweep leave the session open until a new handoff.
+`end --all` ends every other session.
+
+## A saved measure with `$HOME` is refused: an intentional difference from Python (#393)
+
+No shell reads a saved measure, so `$HOME` reaches the program as text.
+`indie bet --measure` now refuses it with a line that asks for an absolute or repo-relative path.
+This covers unquoted and double-quoted paths, `name=` values, and `${HOME}`.
+The script of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh`) right after a flag group with `c` is left alone, because the shell reads it.
+Python refuses `~` only.
+
+## The weekly Mac pass starts from a work session (#1167)
+
+The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
+On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
+Python does not have this.
