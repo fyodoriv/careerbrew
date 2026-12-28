@@ -621,7 +621,7 @@ fn research_covers_every_link_of_the_original() {
         .collect();
     links.push(long);
     let event = format!(
-        r#"[{{"id":"e1","title":"Reading","text":"{}","actor":"me","at":"{PAGED_AT}"}}]"#,
+        r#"{{"id":"e1","title":"Reading","text":"{}","actor":"me","at":"{PAGED_AT}"}}"#,
         links.join(" ")
     );
     home.write("events.json", &event);
