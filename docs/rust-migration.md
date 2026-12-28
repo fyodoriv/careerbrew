@@ -17522,3 +17522,9 @@ The Git doubles for checkouts without ignored files accept both merge
 forms. Replay normalizes only that dual case pattern to the recorded
 spelling. It still checks the body of the case. The real Git collision
 test in `day_start_gate` covers the difference.
+
+Unlike Python, `day handoff done <id>` checks today and then the newest
+earlier handoff containing that ID. It locks and rereads the selected file.
+Tracked promises keep their existing close path. When the morning budget
+expires, questions without a check stay open and plain links go to the
+agent without a provider call.

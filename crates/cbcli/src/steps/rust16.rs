@@ -3591,6 +3591,15 @@ pub(super) fn handoff_latest_before(
     root: &Path,
     today: &str,
 ) -> Option<(Option<String>, Vec<Canon>)> {
+    handoff_matching_before(store, root, today, |items| !items.is_empty())
+}
+
+fn handoff_matching_before(
+    store: &careerbrew_vault::store::Store,
+    root: &Path,
+    today: &str,
+    matches: impl Fn(&[Canon]) -> bool,
+) -> Option<(Option<String>, Vec<Canon>)> {
     let mut found = Vec::new();
     if let Ok(entries) = std::fs::read_dir(root.join("day")) {
         for entry in entries {
@@ -3611,7 +3620,7 @@ pub(super) fn handoff_latest_before(
     for day in found {
         if day.as_str() < today {
             let items = handoff_load(store, &handoff_path(root, &day))?;
-            if !items.is_empty() {
+            if matches(&items) {
                 return Some((Some(day), items));
             }
         }
@@ -3984,9 +3993,18 @@ fn handoff_done(ctx: &Ctx, id: &str) -> Option<Outcome> {
     let day = careerbrew_workday::today().to_string();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    let contains = |items: &[Canon]| items.iter().any(|i| item_text(i, "id") == id);
+    let items = handoff_load(&store, &handoff_path(root, &day))?;
+    let (day, items) = if contains(&items) || id.starts_with("promise-") {
+        (day, items)
+    } else {
+        match handoff_matching_before(&store, root, &day, contains)? {
+            (Some(earlier), saved) => (earlier, saved),
+            (None, _) => (day, items),
+        }
+    };
     let path = handoff_path(root, &day);
-    let items = handoff_load(&store, &path)?;
-    let found = items.iter().any(|i| item_text(i, "id") == id);
+    let found = contains(&items);
     // Dropping an item rewrites the file: refuse what would differ.
     if found && items.iter().any(has_float) {
         return None;

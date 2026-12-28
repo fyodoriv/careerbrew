@@ -766,9 +766,6 @@ pub fn check_until(
     until: Instant,
 ) -> Result<(String, String)> {
     let left = until.saturating_duration_since(Instant::now());
-    if left.is_zero() {
-        return Ok(("unknown".into(), NOT_CHECKED.into()));
-    }
     check_within(
         root,
         question,
@@ -789,11 +786,12 @@ fn check_within(
     let full = StdDuration::from_secs(VERIFY_SECONDS);
     let cut = left.filter(|left| *left < full);
     let recheck = text(field(question, "recheck"));
+    let expired = left.is_some_and(|remaining| remaining.is_zero());
     match kind(&recheck).as_str() {
         "none" => Ok(("open".into(), "no recheck: close it by hand".into())),
         "url" => {
             let source = text(field(question, "source"));
-            if !source.starts_with("plugin:") || provider.may_run(root, &source)? {
+            if !expired && (!source.starts_with("plugin:") || provider.may_run(root, &source)?) {
                 if let Some(found) = provider.link_pr(root, question, deadline)? {
                     return Ok(found);
                 }
@@ -803,6 +801,7 @@ fn check_within(
                 "an agent checks the link, then closes the item when it is done".into(),
             ))
         }
+        _ if expired => Ok(("unknown".into(), NOT_CHECKED.into())),
         "signin" => {
             let settings = crate::read_yaml(root, "settings.yaml", json!({}))?;
             let command = text(field(&settings, "work_signin_probe"));
