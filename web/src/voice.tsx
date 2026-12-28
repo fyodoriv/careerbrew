@@ -71,21 +71,27 @@ export function VoicePractice() {
     if (starting.current) return; // one recording, even on a double click
     starting.current = true;
     setError(null);
+    let stream: MediaStream | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!onPage.current) { stream.getTracks().forEach((t) => t.stop()); return; }
-      const r = new MediaRecorder(stream);
+      const heard = stream;
+      const r = new MediaRecorder(heard);
       const chunks: Blob[] = [];
       r.ondataavailable = (e) => chunks.push(e.data);
       r.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
+        heard.getTracks().forEach((t) => t.stop());
         rec.current = null;
         setRecording(false);
         const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
         await grade(item, { audio: await toBase64(blob), mime: blob.type });
       };
       rec.current = r; r.start(); setRecording(true);
-    } catch (e) { setError(`Microphone not available (${e instanceof Error ? e.message : String(e)}). Type your answer instead.`); }
+    } catch (e) {
+      stream?.getTracks().forEach((t) => t.stop()); // the recorder could not start
+      rec.current = null;
+      setError(`Microphone not available (${e instanceof Error ? e.message : String(e)}). Type your answer instead.`);
+    }
     finally { starting.current = false; }
   };
 

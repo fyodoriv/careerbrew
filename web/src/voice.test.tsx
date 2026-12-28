@@ -91,4 +91,20 @@ describe("VoicePractice", () => {
     expect(stopped).toHaveBeenCalled();
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
   });
+
+  it("stops the microphone when the recorder cannot start (issue #3079)", async () => {
+    const stopped = vi.fn();
+    const stream = { getTracks: () => [{ stop: stopped }] };
+    class Recorder {
+      start() { throw new Error("synthetic recorder failure"); }
+    }
+    vi.stubGlobal("MediaRecorder", Recorder);
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn(async () => stream) } });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ...VIEW, stt: true })))));
+    const view = render(<VoicePractice />);
+    fireEvent.click(await within(view.container).findByRole("button", { name: "Record answer" }));
+    expect(await within(view.container).findByRole("alert")).toHaveTextContent("synthetic recorder failure");
+    expect(stopped).toHaveBeenCalled();
+    view.unmount();
+  });
 });
