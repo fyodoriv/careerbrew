@@ -316,16 +316,14 @@ fn removal_accepts_the_same_accented_home_as_creation() {
 // cleanup back to the launcher or discard a folder with uncertain ownership.
 #[test]
 fn removal_skips_links_in_sources_and_reports_kept_folders() {
-    for folder in ["out", "out/source", "out/notes"] {
+    for folder in ["out", "out/source"] {
         let h = home();
         install_acme(&h, "", &[]);
         restore(&h);
         let kept = h.data.join(folder);
         std::fs::create_dir_all(&kept).unwrap();
-        if folder != "out/notes" {
-            std::fs::create_dir(kept.join(".git")).unwrap();
-            std::os::unix::fs::symlink("missing", kept.join("link")).unwrap();
-        }
+        std::fs::create_dir(kept.join(".git")).unwrap();
+        std::os::unix::fs::symlink("missing", kept.join("link")).unwrap();
         std::fs::write(kept.join("notes.txt"), "keep").unwrap();
         let got = common::observe_current(
             &h,
@@ -338,10 +336,39 @@ fn removal_skips_links_in_sources_and_reports_kept_folders() {
             "{got:?}"
         );
         assert_eq!(std::fs::read(kept.join("notes.txt")).unwrap(), b"keep");
-        if folder != "out/notes" {
-            assert!(kept.join("link").is_symlink());
-        }
+        assert!(kept.join("link").is_symlink());
     }
+}
+
+#[test]
+fn removal_clears_nested_reports_and_day_gate_but_keeps_sibling_sources() {
+    let h = home();
+    install_acme(&h, "", &[]);
+    restore(&h);
+    let out = h.data.join("out");
+    let derived = [
+        "reports/latest.html",
+        "reports/archive/run.json",
+        "day-gate/result.md",
+    ];
+    for file in derived {
+        let path = out.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "synthetic report").unwrap();
+    }
+    let source = out.join("source");
+    std::fs::create_dir_all(source.join("ladders")).unwrap();
+    std::fs::write(source.join("careerbrew-plugin.yaml"), "name: sample\n").unwrap();
+    std::fs::write(source.join("ladders/edited.yaml"), "id: edited\n").unwrap();
+    run_setup(&h, &["plugin", "remove", "acme"]);
+    for file in derived {
+        assert!(!out.join(file).exists(), "derived output remains: {file}");
+    }
+    assert!(source.join("careerbrew-plugin.yaml").is_file());
+    assert_eq!(
+        std::fs::read(source.join("ladders/edited.yaml")).unwrap(),
+        b"id: edited\n"
+    );
 }
 
 #[test]
