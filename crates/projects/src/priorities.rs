@@ -1,6 +1,8 @@
 //! Task estimates, ranking, impact records and completion.
 
-use crate::{field, float, now, project_priority, projects, stamp, text, ProjectError, Result};
+use crate::{
+    field, float, now, project_priority, projects, read_yaml, stamp, text, ProjectError, Result,
+};
 use careerbrew_vault::canon::Canon;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
@@ -208,20 +210,26 @@ pub fn wrong_shape(value: &Canon, text: &str) -> Option<String> {
 }
 
 pub fn load(root: &Path) -> Result<Vec<Value>> {
-    let context = crate::context()?;
-    let store = context.store();
-    let path = root.join("work/tasks.yaml");
-    let saved = store.read_yaml(&path, Canon::Null, true)?;
-    let text = store.read_text(&path, Some(""), true)?.unwrap_or_default();
-    if let Some(message) = wrong_shape(&saved, &text) {
-        return Err(ProjectError::value(message));
-    }
-    let data = careerbrew_setup::value::from_canon(&saved);
+    let data = read_yaml(root, "work/tasks.yaml", json!({"tasks": []}))?;
     let mut tasks = data["tasks"].as_array().cloned().unwrap_or_default();
     for task in &mut tasks {
         migrate_link(task);
     }
     Ok(tasks)
+}
+
+/// The tasks for a change that saves them back. A reader takes a file of
+/// another shape as "no tasks"; a save would drop what it holds, so it stops.
+fn load_to_save(root: &Path) -> Result<Vec<Value>> {
+    let context = crate::context()?;
+    let store = context.store();
+    let path = root.join("work/tasks.yaml");
+    let saved = store.read_yaml(&path, Canon::Null, true)?;
+    let text = store.read_text(&path, Some(""), true)?.unwrap_or_default();
+    match wrong_shape(&saved, &text) {
+        Some(message) => Err(ProjectError::value(message)),
+        None => load(root),
+    }
 }
 
 pub fn save(root: &Path, tasks: &[Value]) -> Result<()> {
@@ -364,7 +372,7 @@ pub fn add(
 /// Assign the ID and save in one transaction for direct and inbox additions.
 pub fn insert_task(root: &Path, mut task: Value) -> Result<Value> {
     let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
+    let mut tasks = load_to_save(root)?;
     let id = next_id(tasks.iter().filter_map(|task| task["id"].as_str()))
         .ok_or_else(|| ProjectError::value("task ID too large"))?;
     task["id"] = json!(id);
@@ -522,7 +530,7 @@ pub fn regrade(
     }
     let checked = estimate_h.as_ref().map(hours).transpose()?;
     let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
+    let mut tasks = load_to_save(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
             continue;
@@ -644,7 +652,7 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
         ));
     }
     let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
+    let mut tasks = load_to_save(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
             continue;
@@ -726,7 +734,7 @@ pub fn done_without_hours(root: &Path, id: &str) -> Result<Value> {
 
 fn finish(root: &Path, id: &str, actual_h: Option<f64>) -> Result<Value> {
     let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
+    let mut tasks = load_to_save(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
             continue;
