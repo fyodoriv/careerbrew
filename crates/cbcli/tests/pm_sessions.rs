@@ -33,9 +33,14 @@ fn home() -> Home {
     ]);
     // `day pm-sent` keeps only the text of a shown draft, so write the files.
     for day in ["2026-11-27", "2026-11-30", "2026-12-01"] {
-        home.write(&format!("day/pm-sent-{day}.md"), SENT);
+        home.write(&format!("day/pm-sent-{day}.md"), &sent_on(day));
     }
     home
+}
+
+/// Each day's text differs, so a swap is seen. An indented line names no project.
+fn sent_on(day: &str) -> String {
+    format!("{SENT}  seen {day}")
 }
 
 fn owner(home: &Home, args: &[&str]) -> Value {
@@ -61,6 +66,9 @@ fn sources_list_todays_sessions_and_the_last_two_sent_updates() {
         port_home::column(&got["sent"], "day"),
         ["2026-12-01", "2026-11-30"]
     );
+    for (at, day) in ["2026-12-01", "2026-11-30"].iter().enumerate() {
+        assert_eq!(got["sent"][at]["text"], sent_on(day));
+    }
     assert!(got["rules"].to_string().contains("check each claim live"));
     assert!(!home.data.join("day/pm-sending-2026-12-02.json").exists());
 }
@@ -86,6 +94,10 @@ Tomorrow
         port_home::column(&got["checks"], "rule"),
         ["dropped-promise"]
     );
+    assert_eq!(got["checks"][0]["line"], "harbor");
+    // A project name inside another word does not keep the promise.
+    let inside = "Today\n**Orchard**: I merged the harbormaster fix.\n";
+    let got = owner(&home, &["day", "send", "--sources", "--text", inside]);
     assert_eq!(got["checks"][0]["line"], "harbor");
     let got = owner(&home, &["day", "send", "--sources", "--text", SENT]);
     assert_eq!(got["checks"], serde_json::json!([]));
@@ -143,6 +155,10 @@ fn the_afternoon_phase_asks_once_and_holds_the_wrap_up() {
         first.contains("afternoon update since 16:35: ask the user once"),
         "{first}"
     );
+    assert!(
+        first.contains("wrap-up held until careerbrew day end"),
+        "{first}"
+    );
     assert_eq!(day_record(&home)["wrap_control"]["hold"], true);
     // Past the wrap-up time and past the work end: still held, not asked again.
     for now in ["2026-12-02T17:10:00+00:00", "2026-12-02T18:00:00+00:00"] {
@@ -165,6 +181,8 @@ fn the_afternoon_phase_keeps_the_users_own_wrap_time() {
     );
     let out = pass(&home, "2026-12-02T16:05:00+00:00");
     assert!(out.contains("ask the user once"), "{out}");
+    // The day still ends by the clock, so the ask promises no hold.
+    assert!(!out.contains("wrap-up held"), "{out}");
     assert_eq!(day_record(&home)["wrap_control"]["at"], "17:15");
     assert_eq!(day_record(&home)["wrap_control"]["hold"], false);
 }
