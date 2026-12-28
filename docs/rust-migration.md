@@ -17274,3 +17274,9 @@ The watcher checks an update before it reloads. It compiles and imports the Pyth
 With no `day/watch.py` in the code folder, the native watcher now skips this check.
 The update that removes Python leaves `__pycache__` folders in `src/careerbrew`. The import then failed, and the old program kept running.
 Python ran the import for every code folder.
+
+## An old `running` catch-up claim is not trusted: an intentional difference from Python (#3058)
+
+A killed catch-up leaves its claim `running`, and another program can get its process id.
+The native pass trusts a `running` claim only when it is of the same day and at most one hour old.
+Python trusted any living process with the saved id, which could block every later catch-up.
