@@ -730,11 +730,17 @@ fn a_day_command_names_a_data_folder_it_cannot_write() {
         &["day", "run", "--json"],
         &["day", "start", "--update-only", "--json"],
     ];
+    // careerbrew opens the top folder again at each start, which a sandbox
+    // refuses. So close what each command writes: `day` and the update lock.
+    let lock = data.join(".update.lock");
+    std::fs::write(&lock, "").unwrap();
+    mode(&lock, 0o400);
     mode(&data.join("day"), 0o500);
     mode(&data, 0o500);
     let closed = commands.map(run);
     mode(&data, 0o700);
     mode(&data.join("day"), 0o700);
+    mode(&lock, 0o600);
     for (args, (code, out, err)) in commands.iter().zip(closed) {
         assert_eq!(code, Some(2), "{args:?}: {out}{err}");
         assert!(
