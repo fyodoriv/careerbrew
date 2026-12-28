@@ -760,9 +760,12 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut started = false;
     build_run(args, ctx, &mut started).or_else(|| {
         started.then(|| {
-            crate::steps::closed_home(&ctx.root).unwrap_or_else(|| {
-                crate::steps::rust16::fail("could not finish reading the work-day plan", "US-94")
-            })
+            let why = if crate::steps::closed_home(&ctx.root) {
+                "careerbrew cannot write to its data folder, so give this command write access to it (an agent sandbox can also refuse the write)"
+            } else {
+                "could not finish reading the work-day plan"
+            };
+            crate::steps::rust16::fail(why, "US-94")
         })
     })
 }

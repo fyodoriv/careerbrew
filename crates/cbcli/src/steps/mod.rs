@@ -687,10 +687,11 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
     });
     assert_read(name, &parsed, outcome.as_ref().map(|out| out.code));
     let mut out = outcome.unwrap_or_else(|| {
-        name.starts_with("day.")
-            .then(|| closed_home(&ctx.root))
-            .flatten()
-            .unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler")))
+        // The refusal keeps its exit code 64. Only its sentence gets exact.
+        if name.starts_with("day.") && !crate::handover::blamed() && closed_home(&ctx.root) {
+            crate::handover::blame::<()>("cannot write to its data folder");
+        }
+        refuse(name, ctx.reason.get().unwrap_or("handler"))
     });
     // Name CLI lists after redaction. Keep the row bytes and HTTP views intact.
     // cards next --answer already returns an object.
@@ -709,24 +710,19 @@ fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> O
     Some(out)
 }
 
-/// Names a data folder that refuses a write, as in an agent sandbox (#3158).
-/// Call it only after a command failed: it makes empty files and removes them.
-/// The mode bits do not show a sandbox, so only a real write can tell.
-pub(crate) fn closed_home(root: &std::path::Path) -> Option<Outcome> {
+/// True when the data folder refuses a write, as in an agent sandbox (#3158).
+/// Call it only after a command failed: it makes empty files and removes them,
+/// and it touches no record. The mode bits do not show a sandbox, so only a
+/// real write can tell.
+pub(crate) fn closed_home(root: &std::path::Path) -> bool {
     use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
     // careerbrew opens the top folder again at each start, so `day` can be the
     // only closed one.
-    let closed = [root.to_path_buf(), root.join("day")].iter().any(|folder| {
+    [root.to_path_buf(), root.join("day")].iter().any(|folder| {
         tempfile::Builder::new()
             .prefix(".write-check-")
             .tempfile_in(folder)
             .is_err_and(|error| matches!(error.kind(), PermissionDenied | ReadOnlyFilesystem))
-    });
-    closed.then(|| {
-        rust16::fail(
-            "careerbrew cannot write to its data folder (fix: run this command outside the agent sandbox, or give your user write access to the folder)",
-            "US-94",
-        )
     })
 }
 

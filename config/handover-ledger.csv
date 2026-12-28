@@ -1156,3 +1156,4 @@ day.wrap;day.start;day.run;day.check;day.render;day.update,"The wrap clock canno
 day.plan;day.next;day.log;work.focus;day.send;day.pm-grade;day.watch;start,"An invalid timezone, ladder collection or noniterable project_priority needs the example in careerbrew config set.",crates/cbcli/src/steps/saved_settings.rs::prepare,state,refuse,
 day.start,"A copy of a handoff file is in the day folder, so move or delete it, then start again.",crates/cbcli/src/steps/rust28b_day.rs::start_day,rare,refuse,
 day.handoff;start,"A copy of a handoff file is in the day folder, so move or delete it, then run the command again.",crates/cbcli/src/steps/rust28b_day.rs::handoff_copy_stop,rare,refuse,
+day.*,"careerbrew cannot write to its data folder, so give this command write access to it (an agent sandbox can also refuse the write).",crates/cbcli/src/steps/mod.rs::closed_home,state,refuse,
