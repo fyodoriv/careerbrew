@@ -3631,6 +3631,8 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
     if !sources.is_empty() && ctx.plugins_present() {
         return None;
     }
+    // One reading for all sources, so equal dates give equal ages.
+    let now = now_utc_secs(settings);
     let mut rows = Vec::new();
     for source in sources {
         let (_, locator) = super::rust28absorb::kind_ref(source)?;
@@ -3647,7 +3649,7 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
             None | Some(Canon::Null) => None,
             Some(Canon::Str(at)) if at.is_empty() => None,
             Some(Canon::Str(at)) => {
-                let elapsed = now_utc_secs(settings)?.checked_sub(stamp_secs(at)?)?;
+                let elapsed = now?.checked_sub(stamp_secs(at)?)?;
                 Some(careerbrew_projects::python_round(
                     elapsed as f64 / 86400.0,
                     1,
