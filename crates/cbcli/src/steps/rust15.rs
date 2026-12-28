@@ -2287,7 +2287,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .iter()
         .map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
         .collect::<Option<Vec<_>>>()?;
-    let prior = careerbrew_day::promises::view::previous_workday(day, &|date| {
+    let prior = careerbrew_day::promises::view::sent_day(root, day, &|date| {
         work_days.contains(&weekday(date))
     });
     Some(Ok(Plan {

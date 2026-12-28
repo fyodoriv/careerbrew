@@ -16483,3 +16483,9 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Sent PM promises after a day with no update (#56)
+
+Intentional difference from Python: Python read only the previous workday's sent update.
+Native reads the last configured workday, at most 14 calendar days back, that has one; without one, `from` is the previous workday and `missing` is true.
+`map_331.rs` holds both cases.
