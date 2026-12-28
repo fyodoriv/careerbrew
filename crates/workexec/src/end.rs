@@ -200,10 +200,18 @@ pub fn phase(root: &Path, schedule: impl Into<Schedule>) -> Result<&'static str>
 
 /// The plan's `wrap_up`: when wrap-up starts, the phase now and the end-of-day command.
 pub fn view(root: &Path, at: DateTime<FixedOffset>) -> Result<Value> {
-    let (wrap_at, end_at) = times(root, at)?;
+    let zone = careerbrew_projects::zone::local_zone(root);
+    // On the zone's own clock each wall time takes its own offset, so the
+    // hours stay right on a clock-change day. Another offset stays.
+    let schedule = if *at.with_timezone(&zone).fixed_offset().offset() == *at.offset() {
+        Schedule::local(at, zone)
+    } else {
+        at.into()
+    };
+    let (wrap_at, end_at) = times(root, schedule)?;
     let data = day_data(root, at.date_naive())?;
     Ok(json!({
-        "at": iso_minutes(&wrap_at), "phase": phase(root, at)?, "command": COMMAND,
+        "at": iso_minutes(&wrap_at), "phase": phase(root, schedule)?, "command": COMMAND,
         "hold": truthy(field(&control_of(&data), "hold")), "end_at": iso_minutes(&end_at),
     }))
 }

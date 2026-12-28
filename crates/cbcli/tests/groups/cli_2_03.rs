@@ -2,6 +2,8 @@
 
 #[path = "../map_quiet_asks.rs"]
 mod map_quiet_asks;
+#[path = "../day_clock_change.rs"]
+mod day_clock_change;
 #[path = "../model_guard.rs"]
 mod model_guard;
 #[path = "../offset_pin.rs"]
