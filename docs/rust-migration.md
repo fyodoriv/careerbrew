@@ -6,6 +6,8 @@ Intentional differences from Python (#3137). Recorded answers stay unchanged.
   Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
 - If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.
   A failed first request still reports a source error.
+- The GitHub search limit applies to pull requests. Evidence and chat read review 1,001 on page eleven.
+  After 100 full pages, collection warns if it has no match and the chat reader returns an incomplete-history error.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.

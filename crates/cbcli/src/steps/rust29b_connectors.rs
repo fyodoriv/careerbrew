@@ -403,7 +403,8 @@ impl Conn {
                 continue;
             }
             let mut hit = false;
-            for page in 1..=SEARCH_LIMIT / 100 {
+            // The search limit applies to pull requests, not their reviews.
+            for page in 1..=careerbrew_live::review::MAX_REVIEW_PAGES {
                 let reviews = match self.review_page(&page_url(&url, page), &auth) {
                     Ok(reviews) => reviews,
                     Err(fail) if page > 1 => {
@@ -429,6 +430,11 @@ impl Conn {
                 }
                 if hit || reviews.len() < 100 {
                     break;
+                }
+                if page == careerbrew_live::review::MAX_REVIEW_PAGES {
+                    self.events.push(Ev::Cut(
+                        "github: the list of reviews is not complete: page limit reached".into(),
+                    ));
                 }
             }
             if hit {
