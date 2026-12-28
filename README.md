@@ -209,6 +209,7 @@ git clone git@github.com:fyodoriv/careerbrew.git && cd careerbrew && scripts/set
 ```bash
 careerbrew init                 # create private/ files from profile/examples
 careerbrew data edit profile.yaml   # open the profile in an editor
+careerbrew data edit work/feed-rules.yaml   # a file that is not there starts from an example
 careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
 careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
 careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts

@@ -17785,3 +17785,6 @@ A damaged file is found with `careerbrew data show <file> --keys`, not with `car
 The `verify` error of a work step shows `careerbrew checkup` as its example.
 The replay compare maps that one example back to the recorded spelling.
 The web app's refused write and the meeting prep page name existing commands too.
+`data edit` makes a missing file for four names that texts send a person to: `jobs/preferences-2027.yaml`, `jobs/target.yaml`, `jobs/market.yaml` and `work/feed-rules.yaml`.
+The editor opens a commented example, and an untouched example makes no file.
+It edits `prep/stories.yaml` and `work/feed-rules.yaml` under the lock of the command that writes them.

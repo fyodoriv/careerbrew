@@ -542,6 +542,65 @@ fn data_edit_in_a_terminal_matches_python() {
     }
 }
 
+/// Texts send a person to these files before they exist (#3188). An untouched
+/// form makes no file, a filled one is saved, and no other name is made.
+#[test]
+fn data_edit_makes_only_the_files_that_texts_name() {
+    strict(NOW);
+    for name in [
+        "jobs/preferences-2027.yaml",
+        "jobs/target.yaml",
+        "jobs/market.yaml",
+        "work/feed-rules.yaml",
+    ] {
+        let home = edit_home("exit 0\n");
+        let got = observe_tty(&home, &["data", "edit", name], &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(got.stdout.contains("was not made"), "{got:?}");
+        assert!(!home.data.join(name).exists(), "{name}");
+
+        // The form starts with a comment that says what to write.
+        let home = edit_home("grep -q '^# ' \"$1\" && printf 'x: 1\\n' >> \"$1\"\n");
+        let got = observe_tty(&home, &["data", "edit", name], &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(got.stdout.contains(&format!("saved {name}")), "{got:?}");
+        assert!(home.data.join(name).is_file(), "{name}");
+    }
+    let home = edit_home("printf 'x: 1\\n' > \"$1\"\n");
+    let got = observe_tty(&home, &["data", "edit", "jobs/other.yaml"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(!home.data.join("jobs/other.yaml").exists());
+}
+
+/// An edit of a file that another command writes waits for that command's lock.
+#[test]
+fn data_edit_takes_the_lock_of_the_writer_that_owns_the_file() {
+    strict(NOW);
+    for name in ["prep/stories.yaml", "work/feed-rules.yaml"] {
+        let home = edit_home("printf 'x: 1\\n' > \"$1\"\n");
+        let target = home.data.join(name);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::write(&target, "x: 0\n").unwrap();
+        let held = match name {
+            "prep/stories.yaml" => careerbrew_vault::lock::acquire_parent(&target),
+            _ => careerbrew_vault::lock::acquire_exact(
+                &careerbrew_feed::feed::feed_dir(&home.data).join(".lock"),
+            ),
+        }
+        .unwrap();
+        std::thread::scope(|scope| {
+            let edit = scope.spawn(|| observe_tty(&home, &["data", "edit", name], &Side::Native));
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let waited = !edit.is_finished();
+            drop(held);
+            let got = edit.join().unwrap();
+            assert!(waited, "{name} did not wait: {got:?}");
+            assert_eq!(got.code, Some(0), "{got:?}");
+        });
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "x: 1\n");
+    }
+}
+
 /// An editor that cannot start gives Python's error line.
 #[test]
 fn data_edit_with_a_missing_editor_matches_python() {
