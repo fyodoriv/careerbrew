@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # e2e: weight: 120  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
-# e2e: serial: US-71 also runs step_rust28a, whose missing-front test binds port 8799 (#2767).
+# e2e: serial: its step_rust28a cases start target/debug/careerbrew-native, which another story's cargo build replaces (#2767).
 # US-37: the web app's API is local-only: token required, foreign Host refused, job views blocked on corporate machines (and their sidebar group hidden), responses never cached or framed;
 # `careerbrew open` stops a careerbrew server on its port that nothing tracks and opens a working link (issue #118).
 source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
-out="$(cd "$ROOT" && scripts/native-suites.sh run step_rust28a step_week_view web_rows_server web_sign_in 2>&1)" || { echo "$out"; fail "API tests"; }
+# Only the step_rust28a and step_week_view cases asserted here: the gate's replay job runs both suites (#3056).
+out="$(cd "$ROOT" && scripts/native-suites.sh run \
+  step_rust28a::native_session_cookies_do_not_authorize_other_api_routes \
+  step_rust28a::the_rust_server_runs_with_no_python \
+  step_week_view::the_planner_views_answer_as_python_or_hand_over \
+  web_rows_server web_sign_in 2>&1)" || { echo "$out"; fail "API tests"; }
 # API guard tests: the exit code above fails on a failure, this fails on a proof that did not run.
 expect_tests "$out" native_session_cookies_do_not_authorize_other_api_routes the_rust_server_runs_with_no_python \
   the_planner_views_answer_as_python_or_hand_over a_company_page_lists_its_sources_by_title_in_every_server \
