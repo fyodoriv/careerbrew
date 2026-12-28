@@ -179,12 +179,12 @@ fn read(
     })
 }
 
+/// One posted review: state, user name, whether a person, time.
+type Submitted = (String, String, bool, chrono::DateTime<chrono::FixedOffset>);
+
 /// The reviews that count, with their state, author and time. None when the
 /// list cannot be trusted or has a second page.
-fn submitted(
-    read: &PrRead,
-    allowed: Option<&[String]>,
-) -> Option<Vec<(String, String, bool, chrono::DateTime<chrono::FixedOffset>)>> {
+fn submitted(read: &PrRead, allowed: Option<&[String]>) -> Option<Vec<Submitted>> {
     let url = format!("{}/reviews?per_page=100", read.endpoint);
     let reviews = read
         .client
