@@ -193,7 +193,19 @@ fn written(root: &Path, base: &Path) -> Value {
                 dirs.push(path.clone());
             } else if !name.ends_with(".lock") {
                 let text = std::fs::read_to_string(&path).unwrap();
-                out.insert(name.to_owned(), json!(timeless(&masked(&text, base))));
+                let mut text = timeless(&masked(&text, base));
+                // #1: Python files have no schema stamp at the top level.
+                if name.starts_with("day/work-2") {
+                    for key in ["updated_at", "version"] {
+                        let at = format!(",\n  \"{key}\": ");
+                        if let Some(start) = text.find(&at) {
+                            let line = start + at.len();
+                            let end = line + text[line..].find([',', '\n']).unwrap();
+                            text.replace_range(start..end, "");
+                        }
+                    }
+                }
+                out.insert(name.to_owned(), json!(text));
             }
         }
     }

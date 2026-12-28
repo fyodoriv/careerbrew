@@ -13,7 +13,7 @@ test("Actions: profile update hides values and changes encrypted data", async ({
     const before = readFileSync(profile);
     const canary = "SYNTHETIC-PROFILE-CANARY";
     await page.goto(`${fixture.base}/#/actions/data.set&token=${REPAIR_TOKEN}`);
-    const form = page.getByRole("form", { name: "Run data.set" });
+    const form = page.getByRole("form", { name: "Run Data set" });
     await expect(form).toBeVisible();
     await form.getByLabel("file", { exact: true }).fill("profile.yaml");
     await form.getByLabel("name", { exact: true }).fill(canary);
@@ -42,9 +42,9 @@ test("Actions: profile form meets the comfort budget", async ({ page }) => {
         await page.setViewportSize({ width, height: 800 });
         await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
         await page.goto(`${fixture.base}/#/actions/data.set&token=${REPAIR_TOKEN}`);
-        const form = page.getByRole("form", { name: "Run data.set" });
+        const form = page.getByRole("form", { name: "Run Data set" });
         await expect(form).toBeVisible();
-        const axe = await new AxeBuilder({ page }).include("form[aria-label='Run data.set']").analyze();
+        const axe = await new AxeBuilder({ page }).include("form[aria-label='Run Data set']").analyze();
         expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
         const geometry = await form.evaluate((element) => ({
           overflow: document.documentElement.scrollWidth > window.innerWidth,

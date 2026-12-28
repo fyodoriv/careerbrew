@@ -12,12 +12,12 @@ export interface Meeting { start: string; end: string; title: string }
 // Issue #143: a task's links and its own why travel with every task row.
 export interface TaskLink { label: string; url: string }
 export interface TaskContext { links?: TaskLink[]; task_why?: string }
-export interface ScheduleItem extends TaskContext { task: string; title: string; start: string; end: string; carry_over: boolean; reason: string; project?: string | null }
+export interface ScheduleItem extends TaskContext { task: string; title: string; start: string; end: string; carry_over: boolean; reason: string; reason_label?: string; project?: string | null }
 export interface Plan { day: string; meetings: Meeting[]; free_minutes: number; focus_minutes: number; calibration: number; schedule: ScheduleItem[]; unplaced: string[]; unplaced_titles?: string[]; calendar_errors: string[]; calendar_connected?: boolean }
-export interface NextStep extends TaskContext { kind: string; text: string; plain?: string; task?: string; title?: string; reason?: string }
-export interface ResultRow { id: string; at: string; kind: string; title: string; source: string; feed_source?: string }
+export interface NextStep extends TaskContext { kind: string; text: string; plain?: string; task?: string; title?: string; reason?: string; reason_label?: string }
+export interface ResultRow { kind_label?: string; source_label?: string; id: string; at: string; kind: string; title: string; source: string; feed_source?: string }
 export type SourceHealthStatus = "healthy" | "missing" | "stopped" | "stale" | "error" | "unknown";
-export interface SourceHealth { name: string; required: boolean; health: SourceHealthStatus; acquired_at: string | null; checked_at: string | null; age_seconds: number | null; max_age_minutes: number }
+export interface SourceHealth { health_label?: string; name: string; required: boolean; health: SourceHealthStatus; acquired_at: string | null; checked_at: string | null; age_seconds: number | null; max_age_minutes: number }
 export interface FeedHealth {
   version: 1; as_of: string; status: SourceHealthStatus;
   reason: "current" | "no-sources" | "direct-gap" | "adapters-stopped" | "required-gap" | "optional-gap" | "invalid-config";
@@ -27,23 +27,23 @@ export interface FeedHealth {
 }
 // `lesson` is here only when the `daily_lesson` setting is on and something is due (issue #279).
 export interface Today { plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson?: { kind: string; title: string; why: string } }
-export interface FeedAsk { id: string; source: string; kind: string; at: string; title: string; url: string; waiting_minutes: number; work_minutes: number; overdue: boolean }
+export interface FeedAsk { kind_label?: string; source_label?: string; id: string; source: string; kind: string; at: string; title: string; url: string; waiting_minutes: number; work_minutes: number; overdue: boolean }
 // `limit`: the most asks one answer may hold (server.ASKS_LIMIT); past it, the rest are only in the terminal (issue #275).
 export interface FeedAsks { asks: FeedAsk[]; total: number; limit: number; events: number; overdue_hours: number; closed_today?: number }
 // The last day of a week plan says what was left: `unplaced` (no room in the days) and `too_big` (more than the focus time of any whole day).
 export interface TooBig { task: string; title?: string; minutes: number }
 export interface WeekDay { day: string; weekday: string; workday: boolean; meetings: Meeting[]; schedule: ScheduleItem[]; free_minutes: number; unplaced: string[]; unplaced_titles?: string[]; too_big?: TooBig[]; day_focus_minutes?: number; calendar_connected?: boolean }
 export interface Week { days: WeekDay[]; calendar_errors?: string[] }
-export interface TierRow { company: string; title: string; want: number; p_offer: number; ev: number; url: string; posting_id?: string; chosen?: boolean; expired?: boolean }
+export interface TierRow { tier_label?: string; company: string; title: string; want: number; p_offer: number; ev: number; url: string; posting_id?: string; chosen?: boolean; expired?: boolean }
 export interface Strategy { phase?: string; readiness?: number; steps?: string[]; tiers?: Record<"dream" | "target" | "practice", TierRow[]>; skill_gaps?: [string, number][]; used_this_season?: string[] }
-export interface BoardJob { id: string; company: string; role: string; stage: string | null; want: number | null; salary: number | null; location: string[] | null; remote: string | null; url: string | null; reason_no: string | null; last_their_contact: string | null; created: string | null }
-export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "target" | "practice", TierRow[]> }; board: BoardJob[] }
+export interface BoardJob { stage_label?: string; id: string; company: string; role: string; stage: string | null; want: number | null; salary: number | null; location: string[] | null; remote: string | null; url: string | null; reason_no: string | null; last_their_contact: string | null; created: string | null }
+export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "target" | "practice", TierRow[]>; suggested_labels?: Record<string, string> }; board: BoardJob[]; unread_reports?: string[] }
 // US-117: the job-search command center (`/api/jobs/search`, careerbrew.jobs.center). Dates are "YYYY-MM-DD".
 export interface SearchAction { id: string; do: string; why: string; command: string | null; link: string | null; date?: string; skill?: string }
 export interface SearchMilestone { id: string; label: string; date: string; days: number; state: "done" | "next" | "later" }
-export interface SearchCompany { company: string; tier: "dream" | "target" | "practice"; title: string | null; want: number | null; ev: number | null; url: string | null; stage: string | null; expired?: boolean }
-export interface SearchOpening { advertised_comp?: string | null; id: string; company: string; title: string; where: string; remote: boolean; pay: [number | null, number | null] | null; want: number; url: string; source: string; chosen: string | null; spent: boolean; expired?: boolean }
-export interface SearchLive { company: string; stage: string; at: string | null; tier: string | null; quiet_days: number | null; follow_up: boolean }
+export interface SearchCompany { stage_label?: string; tier_label?: string; company: string; tier: "dream" | "target" | "practice"; title: string | null; want: number | null; ev: number | null; url: string | null; stage: string | null; expired?: boolean }
+export interface SearchOpening { chosen_label?: string; source_label?: string; advertised_comp?: string | null; id: string; company: string; title: string; where: string; remote: boolean; pay: [number | null, number | null] | null; want: number; url: string; source: string; chosen: string | null; spent: boolean; expired?: boolean }
+export interface SearchLive { stage_label?: string; company: string; stage: string; at: string | null; tier: string | null; quiet_days: number | null; follow_up: boolean }
 // The job-switch block (careerbrew.jobs.center.switch): the newest out/reports/job-switch-<date>.json, ranked in code.
 export type CanadaWord = "yes" | "region" | "ask" | "no";
 export interface SwitchCompany {
@@ -56,13 +56,13 @@ export interface SwitchCompany {
   // Ask-first rows: the ask-by date has passed (issue 831). Older payloads lack it.
   overdue?: boolean;
 }
-export interface SwitchWeek { week: number; date: string; stage: string; main: string; side: string; check: string; hours: number | null; now: boolean }
+export interface SwitchWeek { stage_label?: string; week: number; date: string; stage: string; main: string; side: string; check: string; hours: number | null; now: boolean }
 export interface JobSwitch {
   // date is null when the only file's name holds no real day: then only its problem shows.
   date: string | null; days_old: number | null; file: string; rule: string;
   ranked: SwitchCompany[]; ask: SwitchCompany[]; excluded: SwitchCompany[]; counts: Record<CanadaWord, number>;
   weeks: SwitchWeek[]; this_week: number | null; starts: string | null;
-  phases: { weeks: string; dates: string; stage: string; do: string; check: string }[];
+  phases: { stage_label?: string; weeks: string; dates: string; stage: string; do: string; check: string }[];
   measures: { metric: string; baseline: string; target: string; pivot: string; command: string }[];
   before_start: string; problems: string[];
   // The plan's own checks (bad rows, a week over the weekly hour limit) and its extra lists; older payloads lack them.
@@ -79,47 +79,47 @@ export interface JobSearch {
   companies_chosen: boolean;
   picked: number;
   phase: string | null;
-  openings: { scanned: string | null; days_old: number | null; total: number; by_source: Record<string, number>; rows: SearchOpening[] };
-  news: { date: string; days_old: number | null; title: string; sections: { heading: string; items: string[] }[]; file: string } | null;
+  openings: { scanned: string | null; days_old: number | null; total: number; by_source: Record<string, number>; by_source_labels?: Record<string, string>; rows: SearchOpening[]; unread?: string[] };
+  news: { date: string; days_old: number | null; title: string; sections: { heading: string; items: string[] }[]; file: string; error?: string } | null;
   switch?: JobSwitch | null;
   pipeline: { funnel: Record<string, number>; rates: Record<string, number | null>; status: string; lines: { id: string; rule: string }[]; live: SearchLive[] };
   hours: { week: number; plan: number; cap: number; total: number; target_total: number; used_pct: number | null; weeks_elapsed: number; started: string | null; set: boolean; income_per_hour: { value: number | null; why: string | null } };
   next: SearchAction[];
 }
-export interface Flashcard { id: string; question: string; answer: string; explanation?: string; explanation_id?: string; topic: string; tags: string[]; deck: string; mode: "review" | "new" }
-export interface CardStats { total: number; new: number; due_now: number; due_today: number; reviewed_today: number; retention_30d: number | null; suspended: string[]; streak_days: number; new_per_day: number; by_topic: Record<string, { total: number; due: number; new: number; retention: number | null }> }
+export interface Flashcard { topic_label?: string; id: string; question: string; answer: string; explanation?: string; explanation_id?: string; topic: string; tags: string[]; deck: string; mode: "review" | "new" }
+export interface CardStats { total: number; new: number; due_now: number; due_today: number; reviewed_today: number; retention_30d: number | null; suspended: string[]; streak_days: number; new_per_day: number; by_topic_labels?: Record<string, string>; by_topic: Record<string, { total: number; due: number; new: number; retention: number | null }> }
 export interface Cards { queue: Flashcard[]; stats: CardStats }
-export interface Study { open_question: { id: string; topic: string; question: string } | null; due_now: number; reviews_week: number; reviews_total: number; next_topic: string | null; weeks: { from: string; reviews: number }[]; minutes_per_study_day: number | null }
+export interface Study { next_topic_label?: string; open_question: { id: string; topic: string; topic_label?: string; question: string } | null; due_now: number; reviews_week: number; reviews_total: number; next_topic: string | null; weeks: { from: string; reviews: number }[]; minutes_per_study_day: number | null }
 export type Rating = "again" | "hard" | "good" | "easy";
-export interface LibraryEntry { id: string; title: string; section: string; path?: string | null; updated?: string | null; status?: string | null; truncated?: boolean | null; file: string }
+export interface LibraryEntry { status_label?: string; id: string; title: string; section: string; path?: string | null; updated?: string | null; status?: string | null; truncated?: boolean | null; file: string }
 export interface Library { pages: LibraryEntry[] }
 export interface LibraryPage extends LibraryEntry { markdown: string }
 export interface CompanyRow { id: string; name: string; steps: string[]; ai: string; checked: string | null; prep_score: number | null }
-export interface Patterns { companies: number; step_share: Record<string, number>; typical_order: string[]; transitions: [string, string, number][]; ai_policy: Record<string, number>; ai_shared_patterns: { text: string }[] }
+export interface Patterns { companies: number; step_share: Record<string, number>; step_share_labels?: Record<string, string>; ai_policy_labels?: Record<string, string>; typical_order: string[]; transitions: [string, string, number][]; ai_policy: Record<string, number>; ai_shared_patterns: { text: string }[] }
 export interface Interviews { companies: CompanyRow[]; patterns: Patterns }
-export interface LoopStep { id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string; sources?: string[] }[]; traps?: { text: string; sources?: string[] }[]; company_notes: string }
-export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
+export interface LoopStep { id_label?: string; id: string; name?: string; description?: string; typical_minutes?: string; evaluated?: string[]; tips?: { text: string; sources?: string[] }[]; traps?: { text: string; sources?: string[] }[]; company_notes: string }
+export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; allowed_label?: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
 export interface Competency { id: string; name: string; coverage: number; need: number; credit: number; priority: number; how_to_close: string }
 export interface Task { id: string; title: string; impact: number; urgency: number; estimate_h: number; competencies: string[]; due?: string | null; score: number; promo_bonus: number; project?: string | null }
 export interface ProjectRow { name: string; title: string; group: string; parent: string; links: string[]; children: number; depth: number; sources: number; stale: number; archived: boolean; rank?: number | null; focus?: "focus" | "background" }
-export interface WatchedSource { kind: string; ref: string; checked_at: string | null; stale: boolean; reference: boolean; reader: string; status?: string }
+export interface WatchedSource { kind_label?: string; status_label?: string; kind: string; ref: string; checked_at: string | null; stale: boolean; reference: boolean; reader: string; status?: string }
 // A prep project's readiness gate (issue #276): tool, links, questions, quiz; the quiz result is counts only.
 export interface PrepGate { gate: string; text: string; done: boolean; at: string | null; note: string; fix: string }
 export interface Prep { event_on: string; done: number; total: number; ready: boolean; gates: PrepGate[]; quiz: { at: string; asked: number; missed: number; score: number } | null; quizzes: number }
-export interface WatchedProject { name: string; title?: string; group: string; parent: string; archived: boolean; stale_after_days: number; stale: number; last_checked_at: string | null; latest_update: { at: string; kind: string; text?: string } | null; sources: WatchedSource[]; prep?: Prep; focus?: "focus" | "background" }
+export interface WatchedProject { name: string; title?: string; group: string; parent: string; archived: boolean; stale_after_days: number; stale: number; last_checked_at: string | null; latest_update: { at: string; kind: string; kind_label?: string; text?: string } | null; sources: WatchedSource[]; prep?: Prep; focus?: "focus" | "background" }
 // Active now (issue #198): one ranked project, the same numbers as `careerbrew work priority show`.
 // Agent activity on Work (issue #272): each background agent's run, its state from its last event.
 export type AgentStatus = "running" | "quiet" | "done" | "failed";
-export interface AgentRun { agent: string; run: string; project: string; status: AgentStatus; title: string; url: string; at: string; started_at: string; events: number }
+export interface AgentRun { status_label?: string; agent: string; run: string; project: string; status: AgentStatus; title: string; url: string; at: string; started_at: string; events: number }
 export interface Agents { counts: Record<AgentStatus, number>; quiet_minutes: number; groups: { project: string; running: number; last_at: string; runs: AgentRun[] }[] }
 export interface PriorityRow { name: string; rank: number; match: string[]; open_tasks: number; today: number }
-export interface Work { promo: { ladder?: string; level?: string; overall?: number; competencies: Competency[]; error?: string }; gaps: Competency[]; tasks: Task[]; projects?: ProjectRow[]; watched?: WatchedProject[]; evidence: { id: string; kind: string; title: string; at: string; tags: string[] }[] }
+export interface Work { promo: { ladder?: string; level?: string; level_label?: string; overall?: number; competencies: Competency[]; error?: string }; gaps: Competency[]; tasks: Task[]; projects?: ProjectRow[]; watched?: WatchedProject[]; evidence: { id: string; kind: string; kind_label?: string; title: string; at: string; tags: string[] }[] }
 // Issue #520: the Projects page (`#/work/projects`, `/api/work/projects`): every project once, grouped by status.
 export interface WorkProject { name: string; title: string; group: string; parent: string; status: "active" | "inactive"; status_reason: string; status_since: string; last_update: string | null; sources: number; stale: number; prep?: Prep }
 export interface WorkProjects { projects: WorkProject[] }
 export interface FocusItem extends TaskContext { title: string; why: string; ref?: string | null; project?: string | null }
 export interface Horizon { id: string; label: string; items: FocusItem[]; empty: string }
-export interface StaleSource { project: string; kind: string; ref: string; age_days: number | null; limit: number }
+export interface StaleSource { kind_label?: string; project: string; kind: string; ref: string; age_days: number | null; limit: number }
 export interface TomorrowItem extends TaskContext { title: string; project?: string | null; start: string; end: string; ref: string }
 export interface Tomorrow { day: string; items: TomorrowItem[]; empty: string }
 export interface Focus { at: string; ladder?: string; company_ladder?: boolean; stale?: StaleSource[]; horizons: Horizon[]; tomorrow?: Tomorrow }
@@ -129,36 +129,38 @@ export interface FocusBlock { id: string; at: string; horizon?: Horizon; ladder?
 // project and that project's rank in project_priority (priority), its group of alike rows, and "maybe done".
 export interface Signal { what: string; url: string; at: string }
 export interface InboxItem {
+  kind_label?: string;
   id: string; type: "proposal" | "question"; kind: string; text: string; status: string; created_at?: string;
   what?: string; why?: string; accept?: string; dismiss?: string;
   added_by?: string; links?: TaskLink[]; lands?: { label: string; url: string } | null; project?: string; priority?: number | null;
   group?: string; maybe_done?: Signal; expired?: Signal;
 }
 export interface InboxGroup {
+  kind_label?: string;
   id: string; kind: string; count: number; label: string; why: string; accept: string; dismiss: string; added_by: string;
   links: TaskLink[]; lands: { label: string; url: string } | null; project: string; priority: number | null; created_at: string; ids: string[];
 }
 export interface InboxView { inbox: InboxItem[]; groups?: InboxGroup[]; expired?: InboxItem[] }
-export interface InboxGroupResult { decided: number; failed: { id: string; error: string }[]; left: number }
+export interface InboxGroupResult { decided: number; failed: { id: string; id_label?: string; error: string }[]; left: number }
 // Issue #268: a promise you made in a sent message, tracked as a project until done (`work promise list`).
 export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string; ask?: boolean }
 // US-119: every personal project on one page (`careerbrew indie dashboard`). Each fact names its source, or says why
 // it is unknown. Money and user numbers reach only this owner page, never telemetry or an agent.
-export interface IndieFact<V = unknown> { value: V | null; source: string; why: string }
+export interface IndieFact<V = unknown> { value_label?: string; source_label?: string; value: V | null; source: string; why: string }
 type Change = { change_pct?: number | null };
-export interface IndieProject {
+export interface IndieProject { id_label?: string;
   id: string; path_exists: boolean; read_at: string; cached: boolean;
   users: IndieFact<number> & Change & { at?: string };
   mrr: IndieFact<number> & Change & { at?: string };
   revenue: IndieFact<number> & Change & { month?: string };
   open_source: IndieFact<boolean> & { visibility?: string };
   license: IndieFact<string>;
-  ci: IndieFact<string> & { status?: string; workflows?: number; branch?: string };
+  ci: IndieFact<string> & { status?: string; status_label?: string; workflows?: number; branch?: string };
   rust: IndieFact<boolean> & { share_pct?: number | null };
   stars: IndieFact<number>; open_prs: IndieFact<number>; outside_authors: IndieFact<number>;
   release: IndieFact<string> & { at?: string };
   tasks: IndieFact<string> & { open: IndieFact<number> };
-  bet: IndieFact<string> & { kind: string; hypothesis: string; metric: string; success: number | null; pivot: number | null; lacks: string[]; held: boolean; reading: string; reading_at: string; reading_change_pct: number | null; deadline: string; days_left: number | null };
+  bet: IndieFact<string> & { kind: string; kind_label?: string; reading_label?: string; hypothesis: string; metric: string; success: number | null; pivot: number | null; lacks: string[]; held: boolean; reading: string; reading_at: string; reading_change_pct: number | null; deadline: string; days_left: number | null };
   goal: IndieFact<string>;
   next: { kind: string; do: string };
   last_commit: IndieFact<string> & { days?: number | null };
@@ -172,6 +174,9 @@ export interface IndieBoard {
   totals: { projects: number; users: number | null; mrr: number | null; revenue: number | null; open_source: number; ci_green: number; rust: number; open_tasks: number; outcomes: number; agent_hours: number | null; needs_you: number };
 }
 
+// Issues #1 and #2: the work day that `day update` writes. `sections` is the page order.
+export interface WorkDayStep { step: string; status: string; summary: string; needs_you: string; link: string; started: string; ended: string; next: string; seconds: number | null }
+export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; refresh_in_seconds: number | null; sections: { id: string; title: string }[]; needs_you: { step: string; text: string; link: string; age: string }[]; steps: WorkDayStep[] }
 export interface Promises { promises: PromiseRow[]; steps: Record<string, string> }
 export interface ChecklistStep { id: string; title: string; why: string; view: string; command: string; done: boolean }
 export interface Checklist { steps: ChecklistStep[]; done: number; total: number; hidden: boolean; show: boolean }
@@ -189,12 +194,12 @@ export interface PmCutCandidate {
   date_basis: "saved" | "report-day" | "unavailable";
 }
 export interface DayLogView extends InboxView { log: DayLog; markdown: string; pm: { subject: string; body: string; draft?: string; edited?: boolean; updated_at?: string; to: string; via: "slack" | "email"; slack_configured?: boolean; left_out?: string[]; cut_context?: { schema: 1; candidates: PmCutCandidate[] }; why?: PmWhy[]; checks?: PmCheck[] }; history: string[] }
-export interface Setting { key: string; value: unknown; source: string; default: unknown; help: string }
+export interface Setting { key_label?: string; source_label?: string; value_label?: string; key: string; value: unknown; source: string; default: unknown; help: string }
 // Issue #110: what you did on each row you report on since the last standup.
 // Issue #229: `extra` marks an action an agent passed (Slack, meetings, mail); `agent_written` a talking point an agent wrote.
 export interface StandupAction { title: string; at: string; when: string; kinds: string[]; nouns: string[]; repo: string; url: string; keys: string[]; via: string; extra?: boolean }
 // Issue #271: `proofs` are the live checks a row passed (only with `--proof`); a row that failed never reaches the view.
-export interface StandupProof { source: string; url: string; checked_at: string; quote: string; when: string }
+export interface StandupProof { source_label?: string; source: string; url: string; checked_at: string; quote: string; when: string }
 export interface StandupRow { title: string; status: string; owner: string; mine: boolean; keys: string[]; url: string; talking_point: string; talking_points?: string[]; agent_written?: boolean; actions: StandupAction[]; proofs?: StandupProof[] }
 export interface StandupGroup { label: string; never_rows: boolean; talking_point: string; talking_points?: string[]; actions: StandupAction[] }
 export interface Standup {
@@ -211,24 +216,24 @@ export type NotificationAction = "read" | "accept" | "dismiss" | "snooze";
 export interface NotificationItem { id: string; kind: string; source: string; headline: string; title: string; why: string; next: string; priority: number; priority_why: string; count: number; at: string; status: "new" | "snoozed" | "read" | "done" | "dismissed"; snooze_until: string; resolved: string; url: string; link_label: string; accept_label: string; actions: NotificationAction[]; popup: string }
 export interface NotificationStatus { enabled: boolean; min_priority: number; quiet_hours: string; daily_cap: number; batch_minutes: number; snooze_minutes: number; backend_kind: string; backend_note: string; quiet_now: boolean; sent_today: number; open: number; unread: number }
 export interface Notifications { items: NotificationItem[]; status: NotificationStatus }
-export interface ActionArg { name: string; flag: string | null; kind: "flag" | "choice" | "int" | "number" | "text"; choices: string[] | null; required: boolean; many: boolean; help: string; default: unknown }
-export interface Action { name: string; command: string; help: string; args: ActionArg[]; ui: boolean; terminal_only: string | null; confirm: string | null }
+export interface ActionArg { name_label?: string; name: string; flag: string | null; kind: "flag" | "choice" | "int" | "number" | "text"; choices: string[] | null; required: boolean; many: boolean; help: string; default: unknown }
+export interface Action { name_label?: string; name: string; command: string; help: string; args: ActionArg[]; ui: boolean; terminal_only: string | null; confirm: string | null }
 export interface ActionResult { action: string; argv: string[]; exit: number; output: string }
-export interface Metric { metric: string; value: number | null; status: Status; success: number; pivot: number; question: string; action: string; higher_is_better: boolean }
+export interface Metric { metric_label?: string; status_label?: string; metric: string; value: number | null; status: Status; success: number; pivot: number; question: string; action: string; higher_is_better: boolean }
 export interface Review { metrics: Metric[] }
 export interface Handovers { calls: number; handed: number; share: number | null; commands: { command: string; count: number }[] }
 // A run page's content-free summary (`careerbrew report latest --json`); the page itself comes from /api/reports/<id>.
 export interface RunItem { id: string; label: string; evidence?: string; why?: string; command: string }
-export interface RunSummary { id: string; run: string; title: string; at: string; status: "ok" | "blocked"; personal: boolean; counts: Record<string, number>; commands: string[]; done: RunItem[]; blockers: RunItem[]; next: RunItem[] }
-export interface ConnectorStatus { kind: string; origin: string; secret: string | null; secret_ok: boolean | null; missing: string[]; ready: boolean; steps: string[] }
-export interface Setup { role: string; plugins: { name: string; version: string; extends: string | null; exec: boolean; provides: string[] }[]; policy: Record<string, unknown>; connectors: ConnectorStatus[] }
-export interface Overview { role: string; plugins: { name: string }[]; watcher: { state: string; running: boolean; reloads: number; today: Record<string, number> } }
+export interface RunSummary { status_label?: string; id: string; run: string; title: string; at: string; status: "ok" | "blocked"; personal: boolean; counts: Record<string, number>; commands: string[]; done: RunItem[]; blockers: RunItem[]; next: RunItem[] }
+export interface ConnectorStatus { kind_label?: string; origin_label?: string; kind: string; origin: string; secret: string | null; secret_ok: boolean | null; missing: string[]; ready: boolean; steps: string[] }
+export interface Setup { role_label?: string; role: string; plugins: { name: string; version: string; extends: string | null; exec: boolean; provides: string[] }[]; policy: Record<string, unknown>; connectors: ConnectorStatus[] }
+export interface Overview { role: string; plugins: { name: string }[]; watcher: { state: string; state_label?: string; running: boolean; reloads: number; today: Record<string, number> } }
 
 export interface Exercise { id: string; order: number; pattern: string; difficulty: string; title: string; statement: string; signature: string; lesson: string; starter: string; hints: string[]; tests: { args: unknown; expected: unknown; note: string }[]; worked_example?: { title: string; statement: string; solution: string }; watch_out?: string[] }
 export interface Approval { id: string; title: string; detail: string; by: string; at: string; status: string; note: string }
-export interface Mistake { at: string; source: string; pattern: string; kind: string; detail: string; tip: string; repeat: boolean }
+export interface Mistake { kind_label?: string; at: string; source: string; pattern: string; kind: string; detail: string; tip: string; repeat: boolean }
 export interface TeachSummary { steps: number; minutes: number; by_kind: Record<string, number>; mistake_repeat_rate: number | null }
-export interface Step {
+export interface Step { kind_label?: string;
   kind: "approve" | "mistake" | "card" | "lesson" | "exercise" | "drill" | "validate" | "resume" | "done" | "goal";
   title: string; why: string; started: string; setup?: string;
   approval?: Approval; mistake?: Mistake; card?: Flashcard; pattern?: string; lesson?: string; guides?: { title: string; url: string }[]; prompt?: string; example?: { title: string; statement: string; solution: string };
@@ -239,15 +244,15 @@ export interface Grade { passed: number; total: number; correct: boolean; comple
 export interface SubmitResult { grade: Grade; error: string | null; failing: { i: number; args: unknown; expected: unknown; got?: string; error?: string; line?: number }[]; mistakes: Mistake[]; solution: string | null }
 export interface TeachReply { message: string; next: Step; result?: SubmitResult }
 export interface Teach { step: Step; summary: TeachSummary; rules_version: string }
-export interface Goal { id?: string; kind: string; title: string; date?: string | null; company?: string | null; topics?: string[]; minutes_per_day?: number }
+export interface Goal { kind_label?: string; id?: string; kind: string; title: string; date?: string | null; company?: string | null; topics?: string[]; minutes_per_day?: number }
 export interface Goals { queue: Goal[]; long_term: { id?: string; text: string; by?: string | null }[]; upcoming: Goal | null; history: Goal[]; focus: { why: string; activities: string[] }; days_left: number | null; kinds: string[]; plan?: Plan }
 export interface GrowthReport {
   error?: string;
   goal: { title: string; minutes_per_day?: number } | null;
   share?: { now: number | null; now_why: string | null; open: number | null; open_why: string | null; target: number };
-  tasks?: { id: string; title?: string; area: string }[];
+  tasks?: { id: string; id_label?: string; title?: string; area: string; area_label?: string }[];
   areas?: { id: string; title: string; lesson: boolean; solved: number; exercises: number; done_tasks: number }[];
-  moves?: { area: string; move: string; benefit: string; first_step: string }[];
+  moves?: { area: string; area_label?: string; move: string; benefit: string; first_step: string }[];
   push?: { bonus: number; why: string };
 }
 export interface Improvement { signal: string; ref: string; proposal: string; auto?: string }
@@ -319,7 +324,7 @@ export class ApiError extends Error {
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
-  const res = await fetch(path, { ...init, headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json", ...(init?.headers ?? {}) } });
+  const res = await fetch(path, { ...init, headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json", "X-Careerbrew-Labels": "1", ...(init?.headers ?? {}) } });
   const body = await res.json().catch(() => undefined);
   if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
   if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | undefined)?.error ?? res.statusText);
@@ -348,7 +353,7 @@ async function runActionOrThrow(name: string, values: Record<string, unknown>, c
   return out;
 }
 
-export interface DrillView { item: { id: string; topic: string; prompt: string; mode: string } | null; criteria: { id: string; text: string }[]; stt: boolean }
+export interface DrillView { item: { id: string; topic: string; topic_label?: string; prompt: string; mode: string } | null; criteria: { id: string; text: string }[]; stt: boolean }
 // A voice answer's keyword grade is only a proposal (#770): nothing is recorded until the confirm call.
 export interface DrillVoiceReply { transcript: string; source: "audio" | "typed"; item: string; met: string[]; missed: string[]; recorded: false; feedback: string[] }
 export interface DrillVoiceRecorded { row: { met: string[]; missed: string[]; score: number; rating: string }; feedback: string[] }
@@ -365,6 +370,9 @@ export interface ProfessionSwitch {
   } | null;
   me: Record<string, string | number>; countries: [string, string][]; places: string[]; levels: string[];
 }
+
+// The goals form posts the lists it read, so the labels the server added stay out of what it sends.
+const dropLabels = (key: string, value: unknown) => (key.endsWith("_label") ? undefined : value);
 
 export const api = {
   overview: () => call<Overview>("/api/overview"),
@@ -420,6 +428,7 @@ export const api = {
   reports: view<{ reports: RunSummary[] }>("/api/reports"),
   report: (id: string) => call<{ summary: RunSummary; html: string }>(`/api/reports/${encodeURIComponent(id)}`),
   setup: view<Setup>("/api/setup"),
+  workday: view<WorkDay>("/api/workday"),
   cards: view<Cards>("/api/cards"),
   study: view<Study>("/api/study"),
   reviewCard: (id: string, rating: Rating, seconds?: number) => call<{ review: { due: string; leech: boolean } }>(`/api/cards/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ rating, seconds }) }),
@@ -437,11 +446,12 @@ export const api = {
   improvements: view<{ improvements: Improvement[] }>("/api/teach/improvements"),
   goals: view<Goals>("/api/goals"),
   growth: view<GrowthReport>("/api/growth"),
-  saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"] }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body) }),
+  // `seen` is the list the save was built on: the server refuses a save on an old one.
+  saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"]; seen?: { queue?: Goal[]; long_term?: Goals["long_term"] } }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body, dropLabels) }),
   chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string> }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
   unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string> }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
   flagExplanation: (id: string, note: string) => call<{ flag: { note: string; at: string } }>(`/api/explanations/${encodeURIComponent(id)}/flag`, { method: "POST", body: JSON.stringify({ note }) }),
-  watch: (action: "on" | "off" | "pause" | "resume" | "reload") => call<{ watcher: { state: string; running: boolean } }>(`/api/watch/${action}`, { method: "POST", body: "{}" }),
+  watch: (action: "on" | "off" | "pause" | "resume" | "reload") => call<{ watcher: { state: string; state_label?: string; running: boolean } }>(`/api/watch/${action}`, { method: "POST", body: "{}" }),
 };
 
 // The address to link to when `raw` is a full http(s) URL with a host; null for javascript:, data:, file:, or a bare path.

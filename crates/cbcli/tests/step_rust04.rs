@@ -204,8 +204,9 @@ fn draft_commands_refuse_what_they_cannot_match() {
         cases.push(route(&home, "ask-link.txt", directory, &["--json"]));
         cases.push(judge(&home, "draft-ok.txt", "C100", directory, &[]));
     }
-    // Universal newlines would rewrite the carriage returns.
-    cases.push(route(&home, "ask-cr.txt", "directory.json", &[]));
+    // The case of `ask-cr.txt` is served natively now. Its number stays used, so the
+    // next case keeps its recorded answer.
+    oracle::retired(&oracle::next_case());
     // A path `expanduser` would change.
     let mut tilde = route(&home, "ask-link.txt", "directory.json", &[]);
     tilde[3] = "~/synthetic-ask.txt".to_owned();
@@ -220,6 +221,10 @@ fn draft_commands_refuse_what_they_cannot_match() {
     let ask = path(&home, "ask-link.txt");
     let missing = observe(&home, &["draft", "route", "--ask", &ask], &Side::Native);
     assert_eq!(missing.code, Some(2));
+    // Windows line ends are read as line ends, as Python reads them.
+    let cr = route(&home, "ask-cr.txt", "directory.json", &[]);
+    let argv: Vec<&str> = cr.iter().map(String::as_str).collect();
+    assert_eq!(observe(&home, &argv, &Side::Native).code, Some(0));
 }
 
 // ---------- "privacy.scan" --file ----------

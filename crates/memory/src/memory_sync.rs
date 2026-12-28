@@ -2,7 +2,7 @@
 
 use crate::{
     digest, error, field, read_json, read_jsonl, read_text, research, strings, text, write_json,
-    write_json_if_changed, write_text, Result,
+    write_json_if_changed, Result,
 };
 use careerbrew_policy::text::{splitlines, strip};
 use careerbrew_projects::{project_priority, projects};
@@ -97,12 +97,29 @@ fn read(root: &Path, path: &Path) -> Result<Option<String>> {
 }
 
 fn append_file(root: &Path, path: &Path, before: &str, section: &str) -> Result<()> {
+    append_file_with(root, path, before, section, || Ok(()))
+}
+
+/// `before_replace` runs before a file in the data folder is replaced.
+pub fn append_file_with(
+    root: &Path,
+    path: &Path,
+    before: &str,
+    section: &str,
+    mut before_replace: impl FnMut() -> Result<()>,
+) -> Result<()> {
     if inside(root, path) {
         // The person can save the file after `before` was read (#3023): add
         // to the text that is there now. `record` then keeps the old hash,
         // so the next run imports their edit.
-        let latest = read(root, path)?.unwrap_or_else(|| before.to_owned());
-        return write_text(path, &format!("{latest}{section}"));
+        for _ in 0..3 {
+            let latest = read(root, path)?;
+            let text = format!("{}{section}", latest.as_deref().unwrap_or(before));
+            if replace_inside(root, path, latest.as_deref(), &text, &mut before_replace)? {
+                return Ok(());
+            }
+        }
+        return Err(error("OSError", "the notes file keeps changing"));
     }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -115,8 +132,36 @@ fn append_file(root: &Path, path: &Path, before: &str, section: &str) -> Result<
     Ok(())
 }
 
+/// Replace a file in the data folder only while it still holds `seen`
+/// (#3035). `false` leaves it. A save between this last read and the rename
+/// is still lost (docs/rust-migration.md).
+fn replace_inside(
+    root: &Path,
+    path: &Path,
+    seen: Option<&str>,
+    text: &str,
+    before_replace: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
+    let mut hook = Ok(());
+    let wrote = crate::context()?
+        .store()
+        .write_text_checked(path, text, || {
+            hook = before_replace();
+            hook.is_ok() && matches!(read(root, path), Ok(now) if now.as_deref() == seen)
+        })?;
+    hook?;
+    Ok(wrote)
+}
+
 fn rewrite(root: &Path, path: &Path, old: &str, new: &str) -> Result<bool> {
     rewrite_with_storage(root, path, old, new, || Ok(()))
+}
+
+/// A memory file outside the data root that is not UTF-8. `read` shows it
+/// with replacement characters, so writing that text back would damage it.
+fn not_utf8(root: &Path, path: &Path) -> bool {
+    !inside(root, path)
+        && std::fs::read(path).is_ok_and(|bytes| std::str::from_utf8(&bytes).is_err())
 }
 
 fn rewrite_with_storage(
@@ -126,6 +171,9 @@ fn rewrite_with_storage(
     new: &str,
     before_replace: impl FnOnce() -> Result<()>,
 ) -> Result<bool> {
+    if not_utf8(root, path) {
+        return Ok(false);
+    }
     let Some(now) = read(root, path)? else {
         return Ok(false);
     };
@@ -134,8 +182,7 @@ fn rewrite_with_storage(
     }
     let text = format!("{new}{}", &now[old.len()..]);
     if inside(root, path) {
-        write_text(path, &text)?;
-        return Ok(true);
+        return replace_inside(root, path, Some(&now), &text, before_replace);
     }
     let mut file = tempfile::NamedTempFile::new_in(
         path.parent()
@@ -392,7 +439,15 @@ struct Counts {
     status: usize,
 }
 
-fn apply(every: &mut Value, name: &str, memory: &str, found: Parsed, stamp: &str) -> Counts {
+/// `held`: an earlier import of this text left this proposal waiting.
+fn apply(
+    every: &mut Value,
+    name: &str,
+    memory: &str,
+    found: Parsed,
+    stamp: &str,
+    held: &dyn Fn(&str, &str) -> bool,
+) -> Counts {
     let known_projects = every
         .as_object()
         .map(|rows| rows.keys().cloned().collect::<BTreeSet<_>>())
@@ -404,10 +459,20 @@ fn apply(every: &mut Value, name: &str, memory: &str, found: Parsed, stamp: &str
         .flatten()
         .map(|source| (text(field(source, "kind")), text(field(source, "ref"))))
         .collect::<BTreeSet<_>>();
+    let waits = |kind: &str, reference: &str| {
+        held(kind, reference)
+            && project["proposed"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|item| {
+                    text(field(item, "kind")) == kind && text(field(item, "ref")) == reference
+                })
+    };
     let new = found
         .refs
         .into_iter()
-        .filter(|reference| !have.contains(reference))
+        .filter(|reference| !have.contains(reference) && !waits(&reference.0, &reference.1))
         .collect::<Vec<_>>();
     let add = new
         .iter()
@@ -505,8 +570,10 @@ fn import(
     own: &BTreeSet<String>,
     stamp: &str,
     terms: &[String],
+    held: &BTreeSet<String>,
 ) -> Result<Counts> {
     let mut total = Counts::default();
+    let hash = digest(content);
     for (name, memory) in users {
         if every.get(name).is_none() {
             continue;
@@ -531,6 +598,7 @@ fn import(
             memory,
             parse(content, &tracked, own, terms)?,
             stamp,
+            &|kind, reference| held.contains(&mark(&hash, name, kind, reference)),
         );
         total.sources += got.sources;
         total.proposed += got.proposed;
@@ -540,12 +608,18 @@ fn import(
     Ok(total)
 }
 
+/// One proposal that an import of the text with digest `hash` leaves waiting.
+fn mark(hash: &str, name: &str, kind: &str, reference: &str) -> String {
+    digest(&format!("{hash} {name} {kind} {reference}"))
+}
+
 fn parse_into(
     root: &Path,
     key: &str,
     users: &[(String, String)],
     content: &str,
     state: &mut Value,
+    stop: &mut dyn FnMut() -> Result<()>,
 ) -> Result<Counts> {
     let rec = state["files"]
         .get(key)
@@ -559,12 +633,34 @@ fn parse_into(
     let mut total = Counts::default();
     let terms = careerbrew_setup::redaction::terms_for_print(root)
         .map_err(careerbrew_projects::ProjectError::value)?;
+    let mut rec = rec;
+    let held = strings(rec.get("proposed_from")).into_iter().collect();
     projects::with_lock(root, || {
         let mut every = projects::load(root)?;
-        total = import(&mut every, users, content, &own, &stamp, &terms)?;
-        projects::save(root, &every)
+        total = import(&mut every, users, content, &own, &stamp, &terms, &held)?;
+        // A stop after the save must not add, on the next run, what this one
+        // only proposes (#3035): record those before the projects.
+        let hash = digest(content);
+        let left = users
+            .iter()
+            .flat_map(|(name, _)| {
+                let waiting = every[name]["proposed"].as_array().into_iter().flatten();
+                waiting.map(|item| {
+                    let (kind, reference) = (field(item, "kind"), field(item, "ref"));
+                    mark(&hash, name, &text(kind), &text(reference))
+                })
+            })
+            .collect::<BTreeSet<_>>();
+        if !left.is_empty() {
+            rec["proposed_from"] = json!(left);
+            let mut saved = read_state(root)?;
+            saved["files"][key]["proposed_from"] = rec["proposed_from"].clone();
+            write_json_if_changed(root, "work/memory-sync.json", &saved)?;
+        }
+        stop()?;
+        projects::save(root, &every)?;
+        stop()
     })?;
-    let mut rec = rec;
     rec["hash"] = json!(digest(content));
     let present = splitlines(content)
         .into_iter()
@@ -595,7 +691,7 @@ fn catch_up(root: &Path, key: &str, text: Option<&str>, state: &mut Value) -> Re
         return Ok(());
     }
     if let Some((_, users)) = files(root)?.get(key) {
-        parse_into(root, key, users, text, state)?;
+        parse_into(root, key, users, text, state, &mut || Ok(()))?;
     }
     Ok(())
 }
@@ -660,7 +756,8 @@ fn preview_one(
         let own = own(&rec, &content);
         let terms = careerbrew_setup::redaction::terms_for_print(root)
             .map_err(careerbrew_projects::ProjectError::value)?;
-        import(every, users, &content, &own, "", &terms)?;
+        let held = strings(rec.get("proposed_from")).into_iter().collect();
+        import(every, users, &content, &own, "", &terms, &held)?;
     }
     Ok(())
 }
@@ -697,6 +794,11 @@ pub fn preview_in(root: &Path) -> Result<Value> {
 }
 
 pub fn sync_in(root: &Path) -> Result<Value> {
+    sync_in_with(root, || Ok(()))
+}
+
+/// `stop` runs on each side of the save of the projects.
+pub fn sync_in_with(root: &Path, mut stop: impl FnMut() -> Result<()>) -> Result<Value> {
     let mut out = empty_counts();
     if !enabled(root)? {
         return Ok(out);
@@ -722,7 +824,7 @@ pub fn sync_in(root: &Path) -> Result<Value> {
                 continue;
             }
             increment(&mut out, "files", 1);
-            let got = parse_into(root, &key, &users, &text, &mut state)?;
+            let got = parse_into(root, &key, &users, &text, &mut state, &mut stop)?;
             for (name, count) in [
                 ("sources", got.sources),
                 ("proposed", got.proposed),
@@ -1160,7 +1262,7 @@ pub fn sync_out_with(
     mut observer: impl FnMut(&Path) -> Result<()>,
 ) -> Result<Value> {
     let mut out = empty_out();
-    out["removed"] = json!(forget_with(root, &personal_ids(root)?, &mut observer)?);
+    out["removed"] = json!(forget_with(root, &personal_ids(root)?, &mut observer)?.0);
     if !enabled(root)? {
         out["reason"] = json!(OFF_SYNC);
         return Ok(out);
@@ -1356,6 +1458,12 @@ pub fn forget_personal(root: &Path) -> Result<usize> {
 
 /// Remove the notes for exactly the events marked personal by this command.
 pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
+    Ok(forget_reporting(root, ids)?.0)
+}
+
+/// [`forget`] that also names the files it left as they are, because they
+/// are not UTF-8. Their notes stay listed for the next run.
+pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<PathBuf>)> {
     forget_with(root, ids, &mut |_| Ok(()))
 }
 
@@ -1363,9 +1471,10 @@ fn forget_with(
     root: &Path,
     ids: &BTreeSet<String>,
     observer: &mut impl FnMut(&Path) -> Result<()>,
-) -> Result<usize> {
+) -> Result<(usize, Vec<PathBuf>)> {
+    let mut left = Vec::new();
     if ids.is_empty() {
-        return Ok(0);
+        return Ok((0, left));
     }
     let want = ids.iter().map(|id| digest(id)).collect::<BTreeSet<_>>();
     let mut removed = 0usize;
@@ -1403,6 +1512,10 @@ fn forget_with(
                     // No file means no line to remove. Forget the reference.
                     return Ok(true);
                 };
+                if not_utf8(root, &path) {
+                    left.push(path.clone());
+                    return Ok(false);
+                }
                 catch_up(root, &key, Some(&before), &mut state)?;
                 if let Some(current) = state["files"].get(&key).cloned() {
                     rec = current;
@@ -1441,7 +1554,7 @@ fn forget_with(
         if state != start {
             write_json_if_changed(root, "work/memory-sync.json", &state)?;
         }
-        Ok(removed)
+        Ok((removed, left))
     })
 }
 

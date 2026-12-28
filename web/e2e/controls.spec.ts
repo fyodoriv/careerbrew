@@ -4,6 +4,7 @@ import type { Page, Route } from "@playwright/test";
 import { NOW, OUT, TOKEN } from "../playwright.config";
 import { profession } from "./profession-fixture";
 import { runOwnedVisit, trackPageErrors } from "./controls-route-owner";
+import { inLanes, LANES } from "./lanes";
 
 // The control inventory (US-72): every input, select, textarea, checkbox, button, form, and button-styled link in
 // every view, by accessible name, with each view's folded parts open, for a personal and a corporate machine.
@@ -299,7 +300,7 @@ const VISITS: Visit[] = [
   {
     view: "Actions", state: "a list field with one input per item", hash: "actions/work.project.add", ready: heading("work.project.add"),
     after: async (page) => {
-      const form = page.getByRole("form", { name: "Run work.project.add" });
+      const form = page.getByRole("form", { name: "Run Work project add" });
       await form.getByRole("button", { name: "Add link" }).click();
       await expect(form.getByLabel("link 1", { exact: true })).toBeVisible();
       await expect(form.getByLabel("Remove link 2", { exact: true })).toBeEnabled();
@@ -385,7 +386,11 @@ for (const corporate of [false, true]) {
     const found = new Map<string, Set<string>>();
     const add = (keys: string[], state: string) => keys.forEach((k) => found.set(k, (found.get(k) ?? new Set()).add(state)));
     const context = page.context();
-    for (const v of VISITS) {
+    // A visit changes nothing on the server and patches only its own page, so a few run at once (lanes.ts). Their
+    // controls are added in VISITS order afterwards, so the report does not depend on which visit ended first.
+    const visits = await inLanes(VISITS, LANES, async (v) => {
+      const shown: [string[], string][] = [];
+      const keep = (keys: string[], state: string) => { shown.push([keys, state]); };
       await runOwnedVisit(context, async (page) => {
         trackPageErrors(page, errors);
         const snapshot = async () => (await controls(page)).map((k) => (v.as ? `${v.as}:${k.slice(k.indexOf(":") + 1)}` : k));
@@ -420,13 +425,15 @@ for (const corporate of [false, true]) {
           await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
           // A view first shows its last answer from the page's cache, then the fresh one (issue #142): wait for it.
           await expect(page.locator(".updated").filter({ hasText: "refreshing" })).toHaveCount(0);
-          await v.after?.(page, async () => add(await snapshot(), `${v.view}: ${v.state}`));
+          await v.after?.(page, async () => keep(await snapshot(), `${v.view}: ${v.state}`));
           await page.evaluate(() => document.querySelectorAll("details").forEach((d) => (d.open = true)));
-          if (v.view === "Actions") await actionForms(page, add);
+          if (v.view === "Actions") await actionForms(page, keep);
         }
-        add(await snapshot(), `${v.view}: ${v.state}`);
+        keep(await snapshot(), `${v.view}: ${v.state}`);
       });
-    }
+      return shown;
+    });
+    for (const [keys, state] of visits.flat()) add(keys, state);
 
     const tests = specTests();
     const patterns = COVERAGE.generated.map((g) => ({ ...g, re: new RegExp(g.match) }));

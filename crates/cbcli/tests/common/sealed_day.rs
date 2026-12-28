@@ -1,4 +1,4 @@
-use super::common::{Home, Setup};
+use super::common::{before_schema, Home, Setup};
 use std::{fs, path::Path};
 
 pub const WORK: &str = "day/work-2026-11-20.json";
@@ -65,6 +65,13 @@ pub fn sealed_texts_but(h: &Home, skip: &str) -> serde_json::Value {
             let text = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
             let rel = Path::new(&path).strip_prefix(&h.data).unwrap();
             let text = String::from_utf8(text).unwrap().replace(root, "<root>");
+            // Intentional difference (#1): the saved work day says its schema
+            // version and when it was written.
+            let text = if rel.starts_with("day") && rel.display().to_string().contains("work-2") {
+                before_schema(&text)
+            } else {
+                text
+            };
             (rel.display().to_string(), serde_json::Value::from(text))
         })
         .collect::<serde_json::Map<_, _>>()

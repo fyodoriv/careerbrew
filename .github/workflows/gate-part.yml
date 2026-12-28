@@ -28,7 +28,7 @@ on:
         type: string
         default: ""
       suites:
-        description: run only these careerbrew-cli test programs (empty runs all)
+        description: run only these careerbrew-cli test programs, or quick (empty runs all)
         type: string
         default: ""
       pr_suites:
@@ -106,8 +106,17 @@ jobs:
       - name: No background git maintenance
         run: sudo git config --system maintenance.auto false && sudo git config --system gc.auto 0
 
+      # `quick` becomes names here; the summary says which slow suites do not run.
+      - name: Suites of a quick run
+        if: inputs.suites == 'quick'
+        id: quick
+        run: |
+          names="$(scripts/native-suites.sh quick 2>"$RUNNER_TEMP/quick.txt")"
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/quick.txt"
+          echo "suites=$names" >> "$GITHUB_OUTPUT"
+
       - name: Check the suite names
-        if: inputs.suites != ''
+        if: inputs.suites != '' && inputs.suites != 'quick'
         env:
           SUITES: ${{ inputs.suites }}
         run: scripts/native-suites.sh check "$SUITES"
@@ -310,7 +319,7 @@ jobs:
         id: rust-replay
         continue-on-error: true
         env:
-          SUITES: ${{ inputs.suites || steps.pr.outputs.suites }}
+          SUITES: ${{ steps.quick.outputs.suites || inputs.suites || steps.pr.outputs.suites }}
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
         run: |
@@ -332,7 +341,7 @@ jobs:
           bash scripts/no-python.sh replay scripts/step-oracle.sh replay --trace ${names[@]+"${names[@]}"}
 
       - name: Compare the YAML emitter with recorded answers
-        if: inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')
+        if: inputs.rust_group == 'cli-replay' || contains(inputs.suites, 'pyyaml_emitter') || contains(steps.quick.outputs.suites, 'pyyaml_emitter') || contains(steps.pr.outputs.suites, 'pyyaml_emitter')
         id: yaml-replay
         continue-on-error: true
         env:
@@ -388,7 +397,8 @@ jobs:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
           RUST_TEST_GROUP: ${{ inputs.rust_group }}
-          NATIVE_SUITES: ${{ inputs.suites }}
+          NATIVE_SUITES: ${{ steps.quick.outputs.suites || inputs.suites }}
+          NATIVE_QUICK: ${{ inputs.suites == 'quick' && '1' || '' }}
           E2E_SHARD: ${{ inputs.shard }}
           E2E_STORIES: ${{ inputs.stories }}
           NATIVE_SHARD: ${{ (inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'broken-inputs') && inputs.shard || '' }}

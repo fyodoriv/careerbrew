@@ -158,6 +158,15 @@ impl Ledger {
     fn save(&self) -> Option<()> {
         self.vault.store().write_jsonl(&self.path, &self.rows).ok()
     }
+
+    /// Read the list again and change it under its lock, so a row another
+    /// command saved stays. Never ask a model inside `change`.
+    fn change<T>(ctx: &Ctx, change: impl FnOnce(Self) -> Option<T>) -> Option<T> {
+        let path = ctx.root.join("career/gains.jsonl");
+        careerbrew_vault::lock::with_lock(&path, || change(Self::read(ctx)?))
+            .ok()
+            .flatten()
+    }
 }
 
 /// `calendar.now()`: today in the owner's zone, and its ISO stamp.
@@ -326,35 +335,38 @@ pub(super) fn add(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome>
     if gain_day > today {
         return fail("a gain's day cannot be in the future");
     }
-    let Some(mut ledger) = Ledger::read(ctx) else {
+    let gain_day = gain_day.format("%Y-%m-%d").to_string();
+    let added = Ledger::change(ctx, |mut ledger| {
+        let id = format!("g{:03}", ledger.rows.len() + 1);
+        ledger.rows.push(Canon::Map(
+            [
+                ("id", text(&id)),
+                ("stage", text(stage)),
+                ("tool", text(tool)),
+                ("how", text(how)),
+                ("evidence", text(evidence)),
+                ("evidence_kind", text(kind.name())),
+                ("day", text(&gain_day)),
+                ("spend_usd", Canon::Float(spend)),
+                ("added_at", text(stamp)),
+                ("state", text("pending")),
+                ("rounds", Canon::List(Vec::new())),
+            ]
+            .into_iter()
+            .map(|(key, value)| (text(key), value))
+            .collect(),
+        ));
+        ledger.save()?;
+        Some((id, ledger.rows.len()))
+    });
+    let Some((id, gains)) = added else {
         return stopped(BAD_GAINS);
     };
-    let id = format!("g{:03}", ledger.rows.len() + 1);
-    let gain_day = gain_day.format("%Y-%m-%d").to_string();
-    ledger.rows.push(Canon::Map(
-        [
-            ("id", text(&id)),
-            ("stage", text(stage)),
-            ("tool", text(tool)),
-            ("how", text(how)),
-            ("evidence", text(evidence)),
-            ("evidence_kind", text(kind.name())),
-            ("day", text(&gain_day)),
-            ("spend_usd", Canon::Float(spend)),
-            ("added_at", text(stamp)),
-            ("state", text("pending")),
-            ("rounds", Canon::List(Vec::new())),
-        ]
-        .into_iter()
-        .map(|(key, value)| (text(key), value))
-        .collect(),
-    ));
-    ledger.save()?;
     emit(
         ctx,
         "career.gain",
         &[
-            ("gains", ledger.rows.len().to_string()),
+            ("gains", gains.to_string()),
             ("stage_index", stage_at.to_string()),
             ("tool_index", tool_at.to_string()),
         ],
@@ -565,6 +577,13 @@ struct Round {
     budget: Option<Budget>,
 }
 
+fn find(rows: &[Canon], ident: &str) -> Option<(usize, Pairs)> {
+    rows.iter().enumerate().find_map(|(at, row)| match row {
+        Canon::Map(pairs) if word(pairs, "id") == Some(ident) => Some((at, pairs.clone())),
+        _ => None,
+    })
+}
+
 enum Stop {
     /// A `GainError`.
     Gain(String),
@@ -573,17 +592,10 @@ enum Stop {
 }
 
 fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
-    let mut ledger = Ledger::read(ctx).ok_or(Stop::Damaged(BAD_GAINS))?;
+    let ledger = Ledger::read(ctx).ok_or(Stop::Damaged(BAD_GAINS))?;
     let damaged = || Stop::Damaged(BAD_GAINS);
-    let (at, mut gain) = ledger
-        .rows
-        .iter()
-        .enumerate()
-        .find_map(|(at, row)| match row {
-            Canon::Map(pairs) if word(pairs, "id") == Some(ident) => Some((at, pairs.clone())),
-            _ => None,
-        })
-        .ok_or_else(|| Stop::Gain(format!("no gain {ident} (careerbrew career gains)")))?;
+    let missing = || Stop::Gain(format!("no gain {ident} (careerbrew career gains)"));
+    let (_, gain) = find(&ledger.rows, ident).ok_or_else(missing)?;
     let state = word(&gain, "state").ok_or_else(damaged)?.to_owned();
     let Some(Canon::List(rounds)) = get(&gain, "rounds") else {
         return Err(damaged());
@@ -695,15 +707,31 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     }
     set(&mut round, "result", text(next));
     let state = if next == "pending" { "pending" } else { next };
-    set(&mut gain, "state", text(state));
     rounds.push(Canon::Map(round));
-    set(&mut gain, "rounds", Canon::List(rounds));
-    if state == "unconfirmed" {
-        let task = file_task(ctx, &gain, &stamp).ok_or(Stop::Damaged(BAD_TASK))?;
-        set(&mut gain, "task", text(task));
-    }
-    ledger.rows[at] = Canon::Map(gain);
-    ledger.save().ok_or_else(damaged)?;
+    // The judges took a while: another command may have saved the list. Their
+    // answers are about the row as it was read, so a changed row keeps.
+    Ledger::change(ctx, |mut ledger| {
+        let Some((at, mut row)) = find(&ledger.rows, ident) else {
+            return Some(Err(missing()));
+        };
+        if row != gain {
+            return Some(Err(Stop::Gain(format!(
+                "gain {ident} changed while the judges answered, so nothing was saved (careerbrew career gain judge {ident})"
+            ))));
+        }
+        set(&mut row, "state", text(state));
+        set(&mut row, "rounds", Canon::List(rounds));
+        if state == "unconfirmed" {
+            let Some(task) = file_task(ctx, &row, &stamp) else {
+                return Some(Err(Stop::Damaged(BAD_TASK)));
+            };
+            set(&mut row, "task", text(task));
+        }
+        ledger.rows[at] = Canon::Map(row);
+        ledger.save()?;
+        Some(Ok(()))
+    })
+    .ok_or_else(damaged)??;
     emit(
         ctx,
         "career.judge",

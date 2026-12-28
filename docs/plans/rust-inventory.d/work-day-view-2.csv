@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_work_day_view.rs,keep-native,rust-00,"the saved work day version, --skip and the Work day view (issues 1 and 2), synthetic data"
+crates/web/src/workday_view.rs,keep-native,rust-00,"GET /api/workday, the read-only Work day view (issues 1 and 2)"

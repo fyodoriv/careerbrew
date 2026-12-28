@@ -86,6 +86,14 @@ if [ "$kill" != off ] && [ -x "$program" ]; then
     way=native
   fi
 fi
+# A checkout without the Python package (#3062): only the program can answer.
+if [ "$way" = python ] && [ -f "$root/Cargo.toml" ] && [ ! -f "$root/pyproject.toml" ]; then
+  if [ ! -x "$program" ]; then
+    printf 'careerbrew: the program is missing. Run %s/scripts/native-program.sh, then try again.\n' "$root" >&2
+    exit 1
+  fi
+  way=native
+fi
 # One content-free row for each start: which side started, and when (docs/observability.md).
 if [ "${1:-}" != --version ] && [ "${CAREERBREW_EVENTS:-}" != off ]; then
   logs="${CAREERBREW_HOME:-$root/private}/logs"

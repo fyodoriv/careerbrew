@@ -20,18 +20,17 @@ use oracle::{assert_same, prepare_setup};
 
 use common::*;
 use std::fs::OpenOptions;
-use std::io::{Read, Write};
+#[path = "common/web_peer.rs"]
+mod web_peer;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
+use web_peer::{fake_web, TOKEN};
 
 const NOW: &str = "2026-11-30T07:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
 const INIT: &[&str] = &["init"];
-const TOKEN: &str =
-    "{\n  \"created\": \"2026-11-29T07:00:00+00:00\",\n  \"token\": \"synthetic_token_0123456789abcdef\"\n}";
-
 fn leak(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
 }
@@ -39,39 +38,6 @@ fn leak(text: String) -> &'static str {
 fn free_port() -> u16 {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     listener.local_addr().unwrap().port()
-}
-
-/// A stand-in for a running careerbrew web app: every request gets
-/// `200 {"ok": true}`, which is all `server._ping` checks.
-fn fake_web() -> u16 {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let port = listener.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else {
-                continue;
-            };
-            std::thread::spawn(move || {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let mut got = Vec::new();
-                let mut buf = [0u8; 4096];
-                while !got.windows(4).any(|w| w == b"\r\n\r\n") {
-                    match stream.read(&mut buf) {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => got.extend_from_slice(&buf[..n]),
-                    }
-                }
-                let body = b"{\"ok\": true}";
-                let head = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                );
-                let _ = stream.write_all(head.as_bytes());
-                let _ = stream.write_all(body);
-            });
-        }
-    });
-    port
 }
 
 /// A home after `init` and `config set serve_port <port>`, plus `files`.
@@ -105,13 +71,16 @@ fn tracked(port: u16) -> Vec<(&'static str, &'static str)> {
 #[test]
 fn start_with_a_second_web_token_reuses_the_app() {
     strict(NOW);
-    let port = fake_web();
+    let peer = fake_web();
+    let port = peer.port;
     // The setup of `rust28j-web` is recorded; the second token comes after it.
     let h = home("rust28j-web", port, tracked(port));
-    let second = format!(
-        "{{\n  \"pid\": 1,\n  \"port\": {port},\n  \"token\": \"synthetic_old_token_0123456789\"\n}}"
-    );
-    std::fs::write(h.data.join("day/web.json"), second).unwrap();
+    let second = serde_json::json!({
+        "pid": peer.pid(), "port": port, "kind": "native",
+        "build": format!("fixture-{}", u128::MAX),
+        "token": "synthetic_old_token_0123456789"
+    });
+    std::fs::write(h.data.join("day/web.json"), second.to_string()).unwrap();
     let args = &["start", "--no-watch", "--no-refresh"];
     let got = observe_current(&h, args, &Side::Native);
     assert_eq!(got.code, Some(0), "{}", got.stdout);
@@ -138,13 +107,31 @@ fn observe_locked(home: &Home, args: &[&str], side: &Side) -> Observed {
     observed
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn start_reuses_the_server_without_lsof() {
+    strict(NOW);
+    let peer = fake_web();
+    let mut h = home("rust28j-web", peer.port, tracked(peer.port));
+    peer.track(h._dir.path(), &mut h.aliases);
+    with_env(&mut h, "PATH", "/nonexistent");
+    // Only a terminal receives the sign-in link with run pages enabled.
+    let out = native_terminal(&h, &["start", "--no-watch", "--no-refresh"]);
+    assert_eq!(out.code, Some(0));
+    assert!(out
+        .stdout
+        .starts_with("web app: http://127.0.0.1:<port>/#token="));
+}
+
 /// A second start: the tracked web app answers, so both sides reuse it and
 /// add its step to the page. No Python on the native side.
 #[test]
 fn start_reuses_a_running_web_app_like_python() {
     strict(NOW);
-    let port = fake_web();
-    let h = home("rust28j-web", port, tracked(port));
+    let peer = fake_web();
+    let port = peer.port;
+    let mut h = home("rust28j-web", port, tracked(port));
+    peer.track(h._dir.path(), &mut h.aliases);
     assert_same(
         &h,
         &["start", "--no-watch", "--no-refresh"],
@@ -178,8 +165,10 @@ fn home_with_native_web(port: u16, files: Vec<(&'static str, &'static str)>) -> 
 #[test]
 fn start_reuses_the_tracked_native_web_front_like_python() {
     strict(NOW);
-    let port = fake_web();
-    let h = home_with_native_web(port, tracked(port));
+    let peer = fake_web();
+    let port = peer.port;
+    let mut h = home_with_native_web(port, tracked(port));
+    peer.track(h._dir.path(), &mut h.aliases);
     let args = &["start", "--no-watch", "--no-refresh"];
     assert_same(&h, args, true, "tracked native web front");
 }
@@ -206,12 +195,14 @@ fn start_refuses_a_missing_native_front_before_writing_a_token() {
 }
 
 /// `start` over a running server with an expired token renews it and keeps
-/// the server. This process holds the port, so `lsof` names it.
+/// the server. The synthetic child owns the port.
 #[test]
 fn start_renews_an_expired_token_and_keeps_the_server() {
     strict(NOW);
-    let port = fake_web();
+    let peer = fake_web();
+    let port = peer.port;
     let mut h = home("rust28j-web", port, tracked(port));
+    peer.track(h._dir.path(), &mut h.aliases);
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let file = h.data.join("day/web-token.json");
     std::fs::write(&file, TOKEN.replace("2026-11-29", "2026-01-01")).unwrap();
@@ -229,7 +220,7 @@ fn start_renews_an_expired_token_and_keeps_the_server() {
     let changed = meta.modified().unwrap();
     let nanos = changed.duration_since(std::time::UNIX_EPOCH).unwrap();
     let build = format!("{}-{}", meta.len(), nanos.as_nanos());
-    let pid = std::process::id();
+    let pid = peer.pid();
     let state = format!(
         "{{\"build\": \"{build}\", \"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}"
     );
@@ -376,8 +367,10 @@ fn start_settles_a_missing_token_like_open() {
 #[test]
 fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
     strict(NOW);
-    let port = fake_web();
-    let h = home("rust28j-both", port, tracked(port));
+    let peer = fake_web();
+    let port = peer.port;
+    let mut h = home("rust28j-both", port, tracked(port));
+    peer.track(h._dir.path(), &mut h.aliases);
     for args in [
         &["start", "--no-refresh"][..],
         &["start", "--no-web", "--no-refresh"][..],
@@ -746,8 +739,10 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
 #[test]
 fn start_on_a_terminal_prints_the_sign_in_link() {
     strict(NOW);
-    let port = fake_web();
+    let peer = fake_web();
+    let port = peer.port;
     let mut h = home("rust28j-web", port, tracked(port));
+    peer.track(h._dir.path(), &mut h.aliases);
     let args = ["start", "--no-watch", "--no-refresh"];
     let served = native_terminal(&h, &args);
     assert_eq!(served.code, Some(0), "{served:?}");

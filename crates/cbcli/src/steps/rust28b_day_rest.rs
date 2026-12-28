@@ -335,10 +335,9 @@ pub(super) fn urlsplit(url: &str) -> Option<Result<Split, ()>> {
 /// text where TOML 1.1 (the `toml` crate) and 1.0 (`tomllib`) differ, or a
 /// value JSON does not hold (a date or time, a float that is not finite).
 pub(super) fn toml_loads(text: &str) -> Option<Result<Value, ()>> {
-    if !text.is_ascii()
-        || text
-            .chars()
-            .any(|c| (c < ' ' && c != '\t' && c != '\n') || c == '\u{7f}')
+    if text
+        .chars()
+        .any(|c| (c < ' ' && c != '\t' && c != '\n') || c == '\u{7f}')
         || text.contains("\\e")
         || text.contains("\\x")
     {

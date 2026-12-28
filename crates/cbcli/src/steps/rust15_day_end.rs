@@ -298,7 +298,11 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     let _lock = lock_beside(root, "day", &name)?;
     let data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
     let data = data.as_object().cloned().unwrap_or_default();
-    if only_if_missing && careerbrew_day::truthy(data.get(key)) {
+    // An end whose process is gone is not there: the claim is free again.
+    if only_if_missing
+        && careerbrew_day::truthy(data.get(key))
+        && !(key == "end" && stopped(data.get(key)))
+    {
         return Some(false);
     }
     let mut merged = data
@@ -307,14 +311,42 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
         .cloned()
         .unwrap_or_default();
     merged.extend(value.as_object()?.clone());
+    // A finished end drops the process id of its claim.
+    if merged.get("pid").is_some_and(Value::is_null) {
+        merged.remove("pid");
+    }
     let mut document = Map::new();
     document.insert("rows".into(), json!([]));
     document.insert("handled".into(), json!({}));
     document.extend(data);
-    document.insert("day".into(), json!(day));
     document.insert(key.into(), Value::Object(merged));
-    careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
+    let date = day.parse::<chrono::NaiveDate>().ok()?;
+    careerbrew_workday::status::save_document(root, date, &mut Value::Object(document)).ok()?;
     Some(true)
+}
+
+/// The process that claimed `end` and has not finished it yet.
+fn claim_pid(end: Option<&Value>) -> Option<libc::pid_t> {
+    let pid = end?.get("pid")?.as_u64()?;
+    libc::pid_t::try_from(pid).ok().filter(|pid| *pid > 0)
+}
+
+fn runs(pid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 sends nothing; it only asks whether the process exists.
+    let found = unsafe { libc::kill(pid, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+
+/// An end claimed the day and its process stopped before it finished.
+fn stopped(end: Option<&Value>) -> bool {
+    claim_pid(end).is_some_and(|pid| !runs(pid))
+}
+
+/// True when the day holds such a claim. It writes nothing: the claim step,
+/// after every check, takes the claim over.
+pub(super) fn stopped_claim(root: &Path, day: &str) -> bool {
+    careerbrew_workday::read_json(root, &format!("day/work-{day}.json"), json!({}))
+        .is_ok_and(|record| stopped(record.get("end")))
 }
 
 /// What the checks leave for the rest of the run.
@@ -580,7 +612,6 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
             clock_end: by_clock,
             // A watch pass has already validated the cycle fields. The end
             // uses the same declared steps to build its final plan.
-            all_step_fields: by_clock,
             daily: true,
             stamped: true,
             used: true,
@@ -673,7 +704,8 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     // The owner's end claims the day before it loads the calendar, as Python
     // does: a run that loses asks no calendar and refreshes no sign-in.
     if let EndBy::Owner(taken, _) = by {
-        match put(root, &iso, "end", json!({"at": at, "by": "owner"}), true) {
+        let claim = json!({"at": at, "by": "owner", "pid": std::process::id()});
+        match put(root, &iso, "end", claim, true) {
             Some(true) => {}
             Some(false) => {
                 taken.set(true);
@@ -832,6 +864,7 @@ fn finish(
         "handoff": {"prs": prs, "questions": questions, "other": other},
         "loops": {"stopped": stopped.len(), "running": running.len()},
         "page": shown_page,
+        "pid": null,
     });
     put(root, iso, "end", rec, false)?;
     let count = |key: &str| Canon::Int(outcomes[key].as_u64().unwrap_or(0).into());

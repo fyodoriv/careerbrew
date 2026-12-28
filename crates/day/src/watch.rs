@@ -185,7 +185,8 @@ pub fn run_cycle(root: &Path, day: NaiveDate, providers: &mut impl Providers) ->
         let started = providers.wall_time();
         if gap > 0 {
             if let Some(at) = last {
-                if elapsed(started, at)?.num_seconds() < gap {
+                // A time in the future is due: the clock moved back (#3072).
+                if (0..gap).contains(&elapsed(started, at)?.num_seconds()) {
                     continue;
                 }
             }

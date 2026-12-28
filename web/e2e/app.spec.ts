@@ -244,7 +244,7 @@ test("sidebar groups: Work under Plan, Review under System, and Actions says wha
   const nav = page.getByRole("navigation", { name: "Views" });
   await expect(nav.locator(".nav-label")).toHaveText(["Plan", "Job search", "System"]);
   const links = (group: string) => nav.locator(".nav-group").filter({ has: page.locator(".nav-label", { hasText: group }) }).getByRole("link");
-  await expect(links("Plan")).toHaveText(["Dashboard", "Teach me", "Today", "Standup", "Notifications", "Goals", "Week", "Indie", "Work"]);
+  await expect(links("Plan")).toHaveText(["Dashboard", "Teach me", "Today", "Work day", "Standup", "Notifications", "Goals", "Week", "Indie", "Work"]);
   await expect(links("Job search")).toHaveText(["Command center", "Job hunt", "Interviews", "Practice", "Library"]);
   await expect(links("System")).toHaveText(["Review", "Reports", "Actions", "Setup"]);
   await page.screenshot({ path: `${OUT}/sidebar-groups.png` });
@@ -340,7 +340,7 @@ const fitPages: { name: string; open: (page: Page) => Promise<void> }[] = [
   })),
   { name: "Actions: a read-only action's output", open: async (page) => {
     await page.getByLabel("Filter actions").fill("config.show");
-    await page.getByRole("button", { name: "config.show", exact: true }).click();
+    await page.getByRole("button", { name: "Config show", exact: true }).click();
     await page.getByRole("button", { name: "Run" }).click();
     await expect(page.getByLabel("Result")).toContainText("exit 0");
   } },
@@ -504,13 +504,13 @@ test("Actions: every CLI action runs from the web app with a generated form", as
   await page.getByRole("link", { name: "Actions", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Actions \(\d{3}\)/ })).toBeVisible();
   await page.getByLabel("Filter actions").fill("config.set");
-  await page.getByRole("button", { name: "config.set" }).click();
+  await page.getByRole("button", { name: "Config set" }).click();
   await page.getByLabel("key").fill("questions_per_day");
   await page.getByLabel("value").fill("4");
   await page.getByRole("button", { name: "Run" }).click();
   await expect(page.getByLabel("Result")).toContainText("questions_per_day = 4");
   await page.getByLabel("Filter actions").fill("secret");
-  await page.getByRole("button", { name: "secret.set" }).click();
+  await page.getByRole("button", { name: "Secret set" }).click();
   await expect(page.getByText(/Terminal only/)).toBeVisible();
   await page.screenshot({ path: `${OUT}/actions.png`, fullPage: true });
 });
@@ -581,7 +581,7 @@ test("cross-host help names the published skill and supported transcript hosts",
   await expect(page.getByText("Nothing imported yet. Ask your agent to run the careerbrew-notion-import skill.")).toBeVisible();
   await page.getByRole("link", { name: "Actions", exact: true }).click();
   await page.getByLabel("Filter actions").fill("work.feed.transcript");
-  await page.getByRole("button", { name: "work.feed.transcript", exact: true }).click();
+  await page.getByRole("button", { name: "Work feed transcript", exact: true }).click();
   await expect(page.getByLabel("file", { exact: true })).toHaveAttribute("placeholder", "Claude/Codex JSONL");
 });
 
@@ -592,7 +592,7 @@ for (const [viewport, width, height] of [["phone", 390, 844], ["desktop", 1280, 
       await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
       await page.goto("/#/actions");
       await page.getByLabel("Filter actions").fill("work.feed.transcript");
-      await page.getByRole("button", { name: "work.feed.transcript", exact: true }).click();
+      await page.getByRole("button", { name: "Work feed transcript", exact: true }).click();
       const field = page.getByLabel("file", { exact: true });
       const metrics = await field.evaluate((element) => {
         const input = element as HTMLInputElement;

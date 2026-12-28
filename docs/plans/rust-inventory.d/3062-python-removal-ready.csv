@@ -1,0 +1,1 @@
+crates/cbcli/tests/python_removal_ready.rs,keep-native,rust-00,Checks that an install keeps working when the Python files leave (#3062)

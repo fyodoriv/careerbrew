@@ -1869,7 +1869,7 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         return indie_error(&message);
     }
     // What the baseline ran and was judged by.
-    let inputs = ["measure", "path", "success", "pivot", "lower_is_better"];
+    let inputs = ["measure", "path", "success", "pivot", "higher_is_better"];
     if baseline.is_some() && inputs.iter().any(|name| get(stored, name) != get(&b, name)) {
         let Some(()) = files.touch("indie") else {
             return stop();

@@ -169,6 +169,7 @@ __pycache__/
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
+!/crates/day/src/pm_shape.rs
 !/crates/day/src/pm_checks.rs
 !/crates/day/src/pm_hints.rs
 !/crates/day/src/focus.rs
@@ -341,6 +342,7 @@ __pycache__/
 !/crates/cbcli/src/handover.rs
 !/crates/cbcli/src/events.rs
 !/crates/cbcli/src/routed.rs
+!/crates/cbcli/src/scan_cache.rs
 !/crates/cbcli/src/args.rs
 !/crates/cbcli/src/args/
 !/crates/cbcli/src/args/measurement.rs
@@ -349,19 +351,24 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/no_lost_rows.rs
 !/crates/cbcli/tests/test_switches.rs
 !/crates/cbcli/tests/skill_gaps.rs
 !/crates/cbcli/tests/groups/
 /crates/cbcli/tests/groups/*
 !/crates/cbcli/tests/groups/*.rs
+!/crates/cbcli/tests/odd_character.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/claim_check.rs
+!/crates/cbcli/tests/one_bad_source.rs
 !/crates/cbcli/tests/one_to_one.rs
 !/crates/cbcli/tests/week_page.rs
 !/crates/cbcli/tests/month_row.rs
 !/crates/cbcli/tests/honest_claims.rs
 !/crates/cbcli/tests/day_damaged.rs
+!/crates/cbcli/tests/day_clock_change.rs
 !/crates/cbcli/tests/coach_page.rs
+!/crates/cbcli/tests/pm_sessions.rs
 !/crates/cbcli/tests/session_ids.rs
 !/crates/cbcli/tests/session_contract.rs
 !/crates/cbcli/tests/map_signal_rules.rs
@@ -373,6 +380,7 @@ __pycache__/
 !/crates/cbcli/tests/work_day_live.rs
 !/crates/cbcli/tests/plugin_init_live.rs
 !/crates/cbcli/tests/plugin_init_native.rs
+!/crates/cbcli/tests/plugin_connect_messages.rs
 !/crates/cbcli/tests/project_levels.rs
 !/crates/cbcli/tests/rust16_live.rs
 !/crates/cbcli/tests/rust16_native.rs
@@ -416,6 +424,7 @@ __pycache__/
 !/crates/cbcli/tests/learn_rows.rs
 !/crates/cbcli/tests/ops_rows.rs
 !/crates/cbcli/tests/day_rows.rs
+!/crates/cbcli/tests/day_settings_3082.rs
 !/crates/cbcli/tests/indie_rows.rs
 !/crates/cbcli/tests/rows_voice.rs
 !/crates/cbcli/tests/rows_time_saved.rs
@@ -522,6 +531,7 @@ __pycache__/
 !/crates/cbcli/tests/study_view.rs
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
+!/crates/cbcli/tests/python_removal_ready.rs
 !/crates/cbcli/tests/watch_loop.rs
 !/crates/cbcli/tests/watch_standup.rs
 !/crates/cbcli/tests/offset_pin.rs
@@ -570,6 +580,7 @@ __pycache__/
 !/xtask/src/bin/story-pm-sent.rs
 !/xtask/src/bin/story-sink.rs
 !/xtask/src/bin/web-seed.rs
+!/xtask/src/crate_layers.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
@@ -623,6 +634,7 @@ __pycache__/
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
+!/xtask/tests/crate_layers.rs
 !/xtask/tests/project_identity.rs
 !/xtask/tests/direct_cuts.rs
 !/xtask/tests/web_answers.rs
@@ -907,5 +919,6 @@ __pycache__/
 !/crates/cbcli/tests/group_usage.rs
 !/crates/cbcli/tests/cli_orders.rs
 !/crates/cbcli/tests/session_ask_complete.rs
+!/crates/cbcli/tests/feed_questions_clock.rs
 !/crates/cbcli/tests/question_trust.rs
 !/crates/cbcli/tests/waiting_reviews.rs

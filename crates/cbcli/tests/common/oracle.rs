@@ -146,6 +146,11 @@ pub fn snapshot(
                         // Generated setup plans also carry inferred names (#816).
                         json!(mask(&name, normalize(&common::before_816(&name, text))))
                     }
+                    // Intentional difference (#1): the saved work day says its
+                    // schema version and when it was written.
+                    Ok(text) if name.contains("day/work-2") => {
+                        json!(mask(&name, normalize(&common::before_schema(text))))
+                    }
                     Ok(text) => json!(mask(&name, normalize(text))),
                     Err(_) => json!(bytes),
                 };
@@ -1015,6 +1020,23 @@ pub fn same_naming_live(home: &Home, args: &[&str], label: &str, live: &str) {
     let named = format!("shows them); live today: {live} (breaks");
     case["python"]["stdout"] = json!(recorded.replace(end, &named));
     let native = common::observe(home, args, &Side::Native);
+    compare(&case, &native, true, label);
+}
+
+/// Intentional difference (#3063): `plugin add` and `plugin refresh` now save
+/// setting defaults under the settings lock, so they leave its lock file. The
+/// record lacks it.
+#[allow(dead_code)]
+pub fn same_but_settings_lock(home: &Home, args: &[&str], label: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = replay_case(home, args, label);
+    let mut native = common::observe(home, args, &Side::Native);
+    native
+        .files
+        .retain(|file| !file.starts_with(".settings.yaml.lock "));
     compare(&case, &native, true, label);
 }
 

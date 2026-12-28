@@ -65,6 +65,7 @@ Measure impact as work happens: when a task starts, record what it should change
 - A company plugin may set the update's sections, order and length (`pm_format`, [plugins](../../docs/plugins.md#daily-update-format)). Follow the `format-*` hints before the owner saves.
 - After each owner edit, compare the shown text with the saved/sent text line by line. Existing encrypted edit history yields one candidate rule per changed line. Inspect it only through the privacy-gated data CLI when business access is allowed. Check the source context before reusing a candidate. Stable automatic cut/rename/part rules still need two edited days; a first edit is evidence, not permission to invent a new fact.
 - `day send` checks no-action status lines and missing `In draft` markers when the matching source proves draft state. Checks also cover an explicit `--text` override. Fix the flagged line with the owner; do not expose it through restricted agent output.
+- Before you write or rewrite the update, run `careerbrew day send --sources`. It lists today's sessions, the last 2 sent updates of the past 14 days and the writing rules, and it sends nothing. Have a fresh subagent read each session's transcript, also an archived one, when its handoff is empty. Never read the data files. Then run `careerbrew day send --sources --text "<draft>"` and fix each line in `checks`.
 
 Follow "Claim rules" in `careerbrew-best-practices` for every claim in a review, promotion or manager draft.
 
@@ -100,4 +101,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append one dated line to `skills/careerbrew-work-companion/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.
+Save one line, what worked, what failed, and why, with `careerbrew day handoff add lessons "<line>" --skill work-companion`. Never append to `LESSONS.md` by hand. If the behavior should change, update this skill and add a case in `evals/cases/`.

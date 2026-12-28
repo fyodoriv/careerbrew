@@ -5224,11 +5224,13 @@ fn project_requirements_match_python() {
     );
     assert_eq!(empty.code, Some(1));
     assert!(empty.stdout.contains("prd check:"));
-    same(
-        &fresh,
-        &["work", "project", "prd", "billing"],
-        "blank plan slot",
-    );
+    // Intentional difference from the recorded Python (#3070): a number in
+    // the plan slot is the person's text and stays.
+    let blank = ["work", "project", "prd", "billing"];
+    replay_case(&fresh, &blank, "blank plan slot");
+    let kept = observe(&fresh, &blank, &Side::Native);
+    assert!(kept.stdout.starts_with("kept "), "{}", kept.stdout);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), doc);
     let home = prepare_setup(&Setup {
         id: "requirements",
         cli: &[

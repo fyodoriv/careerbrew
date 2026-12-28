@@ -283,6 +283,7 @@ impl Prepared {
         pin: Option<&str>,
         restart: bool,
         archived: &[String],
+        min_seconds: i64,
     ) -> Result<Value> {
         let root = ctx.root.as_path();
         let start = Instant::now();
@@ -336,6 +337,7 @@ impl Prepared {
                         .as_ref()
                         .is_some_and(|reviews| reviews.run(ctx, step, seconds))
                 }),
+                min_seconds,
             },
         )?;
         if !closed.is_empty() {
@@ -390,7 +392,18 @@ fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links) -> Result<Value> {
     let settings = zone_settings(root).ok_or_else(unavailable)?;
     refresh_clock(ctx, pin).ok_or_else(unavailable)?;
     let schedule = schedule(root, pin);
-    native_tick(
+    let mut hours = settings.clone();
+    add_team_hours(ctx, &mut hours).ok_or_else(unavailable)?;
+    // Before the wrap-up check: the first afternoon pass holds it.
+    // Off by default: a pass without the setting reads no work days.
+    let asked = if hours.get("pm_draft_at").is_some()
+        && work_day(&hours, schedule.at.date_naive()).ok_or_else(unavailable)?
+    {
+        end::afternoon(root, schedule)?
+    } else {
+        None
+    };
+    let mut wrap = native_tick(
         root,
         schedule,
         |starts| {
@@ -399,7 +412,20 @@ fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links) -> Result<Value> {
                 .start(root, schedule, starts)
         },
         |first| clock_end(ctx, pages(&settings), schedule, links.clone(), first),
-    )
+    )?;
+    if let Some(asked) = asked {
+        wrap["pm_draft"] = asked;
+    }
+    Ok(wrap)
+}
+
+/// Whether `day` is one of the owner's work days.
+fn work_day(settings: &Value, day: chrono::NaiveDate) -> Option<bool> {
+    let mut inputs = careerbrew_day::planner::Inputs::default();
+    if let Some(days) = settings.get("work_days") {
+        inputs.set_work_days(&careerbrew_setup::value::to_canon(days))?;
+    }
+    Some(inputs.workday((day - chrono::NaiveDate::default()).num_days()))
 }
 
 fn native_tick(
@@ -566,10 +592,16 @@ pub(super) fn run(
     // status, so their notices wait for a pass that the agent reads.
     prepared.deliver = (action == "pass" || (action == "catch-up" && args.flag("json")))
         && !ctx.owner_in_web_app();
+    // `pass` and `catch-up` wake an agent up; `run` waits by itself (#57).
+    let agent_min = settings
+        .get("work_loop_min_seconds")
+        .and_then(Value::as_i64)
+        .unwrap_or(watch::AGENT_MIN_SECONDS);
+    let own_min = watch::MIN_SECONDS;
     let result = match action {
-        "pass" => prepared.pass(ctx, pin, true, archived),
+        "pass" => prepared.pass(ctx, pin, true, archived, agent_min),
         "catch-up" => watch::catch_up_at(root, schedule(root, pin), || {
-            prepared.pass(ctx, pin, false, archived)
+            prepared.pass(ctx, pin, false, archived, agent_min)
         }),
         "run" => {
             let mut first = Some(prepared);
@@ -579,7 +611,7 @@ pub(super) fn run(
                 |_| {
                     // Keep the first pass's calendar links from the readiness check.
                     if let Some(next) = first.take() {
-                        return next.pass(ctx, pin, false, archived);
+                        return next.pass(ctx, pin, false, archived, own_min);
                     }
                     restore_now(pin);
                     let mut settings = zone_settings(root)
@@ -590,7 +622,7 @@ pub(super) fn run(
                     }
                     add_team_hours(ctx, &mut settings).ok_or_else(unavailable)?;
                     match prepare(ctx, &settings, pin) {
-                        Some(Ok(next)) => next.pass(ctx, pin, false, archived),
+                        Some(Ok(next)) => next.pass(ctx, pin, false, archived, own_min),
                         Some(Err(_)) | None => Err(unavailable()),
                     }
                 },
@@ -736,6 +768,25 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
             time(&wrap["wrap_at"]), time(&wrap["end_at"])
         ));
     }
+    let afternoon = &wrap["pm_draft"];
+    if afternoon["ask"] == true {
+        // A wrap time the user chose still ends the day by the clock.
+        let hold = if afternoon["held"] == true {
+            " wrap-up held until careerbrew day end;"
+        } else {
+            ""
+        };
+        push(&format!(
+            "  afternoon update since {}: ask the user once, then run careerbrew day send --sources and refresh the draft;{hold} nothing is sent",
+            time(&afternoon["since"])
+        ));
+    } else if afternoon.is_object() {
+        push("  afternoon update: keep the draft current from careerbrew day send --sources; do not ask again");
+        if afternoon["held"] == true {
+            // An ask with no answer must stay in view.
+            push("  wrap-up held: no handoff for tomorrow until careerbrew day end");
+        }
+    }
     let seconds = pass["seconds"].as_f64().unwrap_or_default();
     for session in pass["sessions"].as_array().into_iter().flatten() {
         let id = session["id"].as_str().unwrap_or_default();
@@ -750,9 +801,14 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
             ),
         });
     }
+    let pace = if pass["floored"] == true {
+        "the lower limit for an agent: work_loop_min_seconds".to_owned()
+    } else {
+        format!("{} x the median pass", watch::FACTOR)
+    };
     push(&format!(
-        "watch pass: {} step cycle(s), {failed} failed, {seconds} s; next pass at {} (every {} s, {} x the median pass)",
-        steps.len(), time(&pass["next_at"]), pass["interval"], watch::FACTOR
+        "watch pass: {} step cycle(s), {failed} failed, {seconds} s; next pass at {} (every {} s, {pace})",
+        steps.len(), time(&pass["next_at"]), pass["interval"]
     ));
     output
 }
@@ -821,7 +877,7 @@ fn pass_json(pass: &Value) -> String {
                 value,
                 &[
                     "phase", "wrap_at", "end_at", "started", "reminded", "ended", "sessions",
-                    "handoff",
+                    "handoff", "pm_draft",
                 ],
             ),
             _ => value_json(value),

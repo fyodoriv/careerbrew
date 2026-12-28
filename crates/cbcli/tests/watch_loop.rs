@@ -1561,6 +1561,50 @@ fn a_source_edit_reloads_the_paused_watcher_without_a_signal() {
     assert!(home.python_starts().is_empty());
 }
 
+/// The update that removes Python leaves `__pycache__` folders in
+/// `src/careerbrew`, and the old virtual environment stays. With no
+/// `day/watch.py` there is nothing to check, so the update is taken (#3058).
+#[test]
+fn an_update_without_the_python_watcher_reloads() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("src/careerbrew");
+    let cache = code.join("day/__pycache__");
+    fs::create_dir_all(&cache).unwrap();
+    // The stub of the environment fails every import.
+    fs::write(home.dir.path().join("python"), "#!/bin/sh\nexit 1\n").unwrap();
+    let watcher = start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
+    fs::write(cache.join("watch.cpython-313.pyc"), "old").unwrap();
+    // No `.py` file is left to change the code stamp: ask for the reload.
+    watcher.signal("-USR2");
+    until("the reload answers", || {
+        home.state()["reload_error"].is_string() || reloaded(&home)
+    });
+    let state = home.state();
+    assert_eq!(state["reload_error"], Value::Null, "{state}");
+    assert_eq!(state["reloads"], 1, "{state}");
+}
+
+/// Some Python files stay but `day/watch.py` does not: a broken checkout, not
+/// the removal of Python. The update is still refused (#3058).
+#[test]
+fn a_partial_checkout_without_the_python_watcher_does_not_reload() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("src/careerbrew");
+    fs::create_dir_all(code.join("day")).unwrap();
+    fs::write(code.join("day/status.py"), "value = 1\n").unwrap();
+    fs::write(home.dir.path().join("python"), "#!/bin/sh\nexit 1\n").unwrap();
+    let watcher = start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
+    watcher.signal("-USR2");
+    until("the reload answers", || {
+        home.state()["reload_error"].is_string() || reloaded(&home)
+    });
+    let state = home.state();
+    assert!(state["reload_error"].is_string(), "{state}");
+    assert!(!reloaded(&home), "{state}");
+}
+
 #[test]
 fn a_code_change_reloads_only_when_the_check_passes() {
     for (precheck, passes) in [("true", true), ("false", false)] {
@@ -1632,6 +1676,32 @@ fn a_reload_signal_during_a_turn_is_not_lost() {
         home.state()["reloads"] == 1 && reloaded(&home)
     });
     assert_eq!(home.state()["pid"], Value::from(watcher.0.id()));
+}
+
+/// `off` during a long turn leaves the old loop alive with its stop flag.
+/// An `on` in that time only wakes it, so it must stay (#3058).
+#[test]
+fn day_watch_off_then_on_during_a_turn_keeps_the_watcher() {
+    let home = held();
+    let mut watcher = start(&home, &[]);
+    until("the Python turn", || home.python_starts().len() == 1);
+    for action in ["off", "on"] {
+        let out = home.run(&["day", "watch", action]);
+        assert!(out.status.success(), "{action}: {out:?}");
+    }
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    until("the next turn or the end", || {
+        home.python_starts().len() == 2 || watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(
+        watcher.0.try_wait().unwrap().is_none(),
+        "no watcher is left"
+    );
+    // A later `off` still ends it.
+    assert!(home.run(&["day", "watch", "off"]).status.success());
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
 }
 
 #[test]

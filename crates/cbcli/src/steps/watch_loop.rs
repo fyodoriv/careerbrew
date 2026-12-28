@@ -133,6 +133,7 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "notify_quiet_hours"
         | "work_signin_probe"
         | "work_gate_root"
+        | "work_gate_status"
         | "work_gate_sync" => {
             matches!(value, Canon::Str(_))
         }
@@ -176,6 +177,8 @@ fn log(line: &str) {
 static WAKE: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
 static RELOAD: AtomicBool = AtomicBool::new(false);
+/// A wake that came after a stop: `day watch on` after `off` (#3058).
+static CALLED_BACK: AtomicBool = AtomicBool::new(false);
 
 const SIGINT: i32 = 2;
 const SIGTERM: i32 = 15;
@@ -196,12 +199,18 @@ extern "C" {
 
 extern "C" fn on_signal(signum: i32) {
     match signum {
-        SIGUSR1 => WAKE.store(true, Ordering::SeqCst),
+        SIGUSR1 => {
+            CALLED_BACK.store(STOP.load(Ordering::SeqCst), Ordering::SeqCst);
+            WAKE.store(true, Ordering::SeqCst);
+        }
         SIGUSR2 => {
             RELOAD.store(true, Ordering::SeqCst);
             WAKE.store(true, Ordering::SeqCst);
         }
-        _ => STOP.store(true, Ordering::SeqCst),
+        _ => {
+            STOP.store(true, Ordering::SeqCst);
+            CALLED_BACK.store(false, Ordering::SeqCst);
+        }
     }
 }
 
@@ -241,9 +250,13 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
     }
     let running = match start(ctx, &store, interval)? {
         Ok(running) => running,
-        Err(()) => {
+        Err(stuck) => {
+            let stdout = match stuck {
+                Some(pid) => format!("error: {}\n", super::stuck_watcher(pid)),
+                None => "error: the watcher could not start (breaks US-26)\n".into(),
+            };
             return Some(Outcome {
-                stdout: "error: the watcher could not start (breaks US-26)\n".into(),
+                stdout,
                 stderr: String::new(),
                 code: 1,
                 emit_event: true,
@@ -270,13 +283,18 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
 }
 
 /// The CLI and web use the same readiness checks and detached loop.
-fn start(ctx: &Ctx, store: &Store<'_>, interval: Option<i64>) -> Option<Result<bool, ()>> {
+/// Err holds the pid of an old Python watcher that did not stop.
+fn start(ctx: &Ctx, store: &Store<'_>, interval: Option<i64>) -> Option<Result<bool, Option<i64>>> {
     // Python can fall back to UTC when the native clock gives no answer.
     crate::steps::rust18::py_now(ctx)?;
     let running = watch_ready(store, &ctx.root)?;
     let cmd = loop_command(interval)?;
+    let running = match super::retire_python_watcher(store, &ctx.root, running) {
+        Ok(running) => running,
+        Err(pid) => return Some(Err(Some(pid))),
+    };
     let launched = start_loop(store, &ctx.root, running, cmd);
-    Some(launched.map(|_| running).ok_or(()))
+    Some(launched.map(|_| running).ok_or(None))
 }
 
 fn now_stamp() -> String {
@@ -1161,8 +1179,12 @@ fn precheck() -> bool {
             let Some(dir) = code_dir() else {
                 return false;
             };
-            // A checkout without `src/` has no Python code to break (#2244).
-            if !dir.is_dir() {
+            // Without a Python file there is nothing to check: a checkout
+            // without `src/` (#2244), or the `__pycache__` folders that stay
+            // after Python leaves (#3058).
+            let mut sources = Vec::new();
+            walk(&dir, &mut sources);
+            if sources.is_empty() {
                 return true;
             }
             let mut cmd = Command::new(python);
@@ -1251,7 +1273,12 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
         let interval = interval.and_then(|n| i64::try_from(n).ok());
         return match start(&ctx, &vault.store(), interval) {
             Some(Ok(_)) => 0,
-            Some(Err(())) => 1,
+            Some(Err(stuck)) => {
+                if let Some(pid) = stuck {
+                    eprintln!("error: {}", super::stuck_watcher(pid));
+                }
+                1
+            }
             None => crate::UNSUPPORTED,
         };
     }
@@ -1307,7 +1334,7 @@ fn watch(
     let base = interval.unwrap_or_else(|| saved_interval(&store));
     let mut every = base;
     let mut ran = 0;
-    while !STOP.load(Ordering::SeqCst) {
+    while !STOP.load(Ordering::SeqCst) || called_back(&store, root) {
         // Cleared before any read: a signal during this pass skips the sleep.
         WAKE.store(false, Ordering::SeqCst);
         if RELOAD.swap(false, Ordering::SeqCst) || code_stamp(&binary) != stamp {
@@ -1349,6 +1376,18 @@ fn watch(
         log(r#"{"exit": "ok"}"#);
     }
     Ok(0)
+}
+
+/// `off`, then `on` during a long turn: `on` saw this loop's lock and only
+/// woke it, so this loop stays (#3058).
+fn called_back(store: &Store<'_>, root: &Path) -> bool {
+    let back = CALLED_BACK.swap(false, Ordering::SeqCst)
+        && read_state(store, root)
+            .is_some_and(|state| get_pair(&state, "state") == Some(&key("on")));
+    if back {
+        STOP.store(false, Ordering::SeqCst);
+    }
+    back
 }
 
 /// Replace this process with the updated code when it passes the check:

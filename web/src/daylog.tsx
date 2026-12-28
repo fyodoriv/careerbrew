@@ -12,7 +12,7 @@ import { slug } from "./paging";
 import { useData } from "./useData";
 import type { Loadable } from "./useData";
 import { friendlyDay, longDay, shortDay } from "./dates";
-import { keepDates, withCode } from "./text";
+import { keepDates, withCode, withIds } from "./text";
 import { CopyResult } from "./copy";
 import { useCopy } from "./useCopy";
 import { timeDone, useOpened } from "./timing";
@@ -119,12 +119,42 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   // Edits are kept per day on the server (issue #52), so a reload keeps them; an empty box resets to the draft.
   const act = useAct();
   const sendAct = useAct();
-  const save = async (text: string) => {
-    if (text === pm.body && !(pm.edited && text === "")) return;
+  // What the server holds. Saves run one after another, so a later text is never dropped behind a running save.
+  const stored = useRef(pm.body);
+  // What the box holds now: a save answer speaks only for this text.
+  const box = useRef(pm.body);
+  useEffect(() => { box.current = body; }, [body]);
+  useEffect(() => { stored.current = pm.body; }, [pm.body]);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const waiting = useRef(0); // saves asked for and not yet answered
+  const write = async (text: string) => {
+    if (text === stored.current && !(pm.edited && text === "")) return;
     const r = await act.run(() => api.savePmDraft(day, text));
-    if (r) setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
+    if (!r) return;
+    stored.current = text;
+    // An empty save resets to the draft, so the box holds the draft then.
+    if (waiting.current === 1 && (box.current === text || (text === "" && box.current === (pm.draft ?? pm.body)))) setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
+  };
+  const save = (text: string) => {
+    waiting.current += 1;
+    return saving.current = saving.current.then(() => write(text)).finally(() => { waiting.current -= 1; });
+  };
+  // A short pause in typing saves too: a reload while the box has the focus fires no blur. An empty box waits for
+  // the blur, so clearing it to type again does not reset it to the draft.
+  const pause = useRef<number | undefined>(undefined);
+  const hold = () => { window.clearTimeout(pause.current); pause.current = undefined; };
+  // A box that goes away before the pause ends (a new day, another view) saves its text now, for its own day.
+  const flush = useRef(() => {});
+  flush.current = () => { if (pause.current === undefined) return; hold(); void save(box.current); };
+  useEffect(() => () => flush.current(), []);
+  const typed = (text: string) => {
+    hold();
+    box.current = text;
+    setSaved(null);
+    if (text) pause.current = window.setTimeout(() => { pause.current = undefined; void save(text); }, 800);
   };
   const reset = async () => {
+    hold();
     setBody(pm.draft ?? pm.body);
     await save("");
   };
@@ -165,7 +195,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       {/* under the card's title, not above the card: there it stacked under Copy update's own line */}
       <About block="pm-update" />
       <label className="sr-only" htmlFor="pm-body">PM update</label>
-      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); setAgain(false); clear(); }} onBlur={() => save(body)} />
+      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); typed(e.target.value); setAgain(false); clear(); }} onBlur={() => { hold(); void save(body); }} />
       <div className="quick-add">
         <button type="button" onClick={() => { timeDone("pm_update", "copy"); const payload = pmCopyPayload(pm, body); copy(payload.text, payload.html); }}>{copied?.ok ? "Copied" : "Copy"}</button>
         {pm.via === "slack" ? (
@@ -178,7 +208,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
         <ActStatus act={{ busy: act.busy, error: null }} label="Saving…" />
         <ActStatus act={{ busy: sendAct.busy, error: null }} label="Sending…" />
         {pm.via === "slack" && pm.to && pm.slack_configured === false && <span className="muted small">Connect Slack to send: <code>careerbrew connect slack</code>.</span>}
-        {!pm.to && <span className="muted small">{pm.via === "slack" ? <>Set where it goes: <code>careerbrew config set pm_slack #channel-or-member-id</code></> : <>Set your PM's address: <code>careerbrew config set pm_email you@example.com</code></>}, or in Setup (pm_send_via switches Slack or email).</span>}
+        {!pm.to && <span className="muted small">{pm.via === "slack" ? <>Set where it goes: <code>careerbrew config set pm_slack #channel-or-member-id</code></> : <>Set your PM's address: <code>careerbrew config set pm_email you@example.com</code></>}, or in Setup (<code>pm_send_via</code> switches Slack or email).</span>}
       </div>
       {unknown && <p className="muted small pm-cuts">Cannot verify which previously cut labels are absent from this text.</p>}
       {cuts.length > 0 && (
@@ -191,7 +221,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       {pm.why && pm.why.length > 0 && (
         <div className="pm-why" data-pm-why>
           <p className="muted small">Why it matters, per line (for you only: never copied or sent)</p>
-          <ul className="small">{pm.why.map((w) => <li key={w.label}><strong>{w.label}</strong>: {w.note}</li>)}</ul>
+          <ul className="small">{pm.why.map((w) => <li key={w.label}><strong>{w.label}</strong>: {withIds(w.note)}</li>)}</ul>
         </div>
       )}
       {pm.checks && pm.checks.length > 0 && (
@@ -329,7 +359,7 @@ function GroupFailures({ result, action }: { result: InboxGroupResult; action: "
   return (
     <div className="callout callout-error group-failures" role="alert">
       <p>{result.decided} {action}ed, {result.failed.length} failed (still open){result.left > 0 ? `, ${result.left} added since (still open)` : ""}</p>
-      <ul>{shown.map((f) => <li key={f.id}><code>{f.id}</code>: {withCode(f.error)}</li>)}</ul>
+      <ul>{shown.map((f) => <li key={f.id}><strong>{f.id_label ?? f.id}</strong>: {withCode(f.error)}</li>)}</ul>
       {more > 0 && <p>and {more} more</p>}
     </div>
   );
@@ -437,7 +467,7 @@ export const EXPLAINER =
   "A suggestion is a change careerbrew proposes: a task to plan, a ticket to track in a project, a goal. careerbrew adds them from what it reads in your work tools; plugins and agents add their own. Nothing changes until you press Accept. Dismiss hides one for good. Each row says why it is here, who added it, and what each button will do. When a source shows one already done, careerbrew moves it to Done elsewhere.";
 
 // One row of the suggestions list: a suggestion, or a group of alike ones at the place of its oldest.
-interface Entry { key: string; kind: string; project: string; priority: number | null; at: string; item?: InboxItem; group?: InboxGroup; members?: InboxItem[] }
+interface Entry { key: string; kind: string; kind_label?: string; project: string; priority: number | null; at: string; item?: InboxItem; group?: InboxGroup; members?: InboxItem[] }
 
 function entries(items: InboxItem[], groups: InboxGroup[]): Entry[] {
   const byId = new Map(groups.map((g) => [g.id, g]));
@@ -445,10 +475,10 @@ function entries(items: InboxItem[], groups: InboxGroup[]): Entry[] {
   const out: Entry[] = [];
   for (const i of items) {
     const g = i.group ? byId.get(i.group) : undefined;
-    if (!g) out.push({ key: i.id, kind: i.kind, project: i.project ?? "", priority: i.priority ?? null, at: i.created_at ?? "", item: i });
+    if (!g) out.push({ key: i.id, kind: i.kind, kind_label: i.kind_label, project: i.project ?? "", priority: i.priority ?? null, at: i.created_at ?? "", item: i });
     else if (!seen.has(g.id)) {
       seen.add(g.id);
-      out.push({ key: g.id, kind: g.kind, project: g.project, priority: g.priority, at: g.created_at, group: g, members: items.filter((x) => x.group === g.id) });
+      out.push({ key: g.id, kind: g.kind, kind_label: g.kind_label, project: g.project, priority: g.priority, at: g.created_at, group: g, members: items.filter((x) => x.group === g.id) });
     }
   }
   return out;
@@ -497,7 +527,7 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
         ) : (
           <>
             {rows.length ? (
-              <Paged id={b.block} rows={entries(rows, d.groups ?? [])} size={PAGE_SIZE[b.block]} noun={b.noun} facet={(e) => e.kind} choices={CHOICES} sorts={SORTS}>
+              <Paged id={b.block} rows={entries(rows, d.groups ?? [])} size={PAGE_SIZE[b.block]} noun={b.noun} facet={(e) => e.kind} facetName={(v) => entries(rows, d.groups ?? []).find((e) => e.kind === v)?.kind_label ?? v} choices={CHOICES} sorts={SORTS}>
                 {(shown) => <ul className="rows">{shown.map((e) => (e.group ? <GroupRow key={e.key} g={e.group} members={e.members ?? []} onDone={onDone} /> : <Item key={e.key} item={e.item as InboxItem} onDone={onDone} />))}</ul>}
               </Paged>
             ) : <Empty>{b.empty}</Empty>}
@@ -556,22 +586,18 @@ export function DayLog({ log }: { log: Loadable<DayLogView> }) {
 // The kept logs of earlier days, last on Today.
 export function EarlierDays({ log }: { log: Loadable<DayLogView> }) {
   const [day, setDay] = useState("");
-  const [text, setText] = useState<string | null>(null);
-  const act = useAct();
-  const pick = async (d: string) => {
-    setDay(d);
-    setText(null);
-    if (d) { const r = await act.run(() => api.daylogFor(d)); if (r) setText(r.markdown); }
-  };
+  // useData drops the answer of an earlier choice; the text shows only under the day it belongs to.
+  const q = useData(async () => (day ? api.daylogFor(day) : null), [day]);
+  const text = q.data?.day === day ? q.data.markdown : null;
   const days = log.data?.history ?? [];
   if (days.length < 2) return null;
   return (
     <Section title="Earlier days" block="earlier-days">
-      <label className="field">Day <select aria-label="Earlier day" value={day} onChange={(e) => pick(e.target.value)}>
+      <label className="field">Day <select aria-label="Earlier day" value={day} onChange={(e) => setDay(e.target.value)}>
         <option value="">Choose…</option>
         {days.slice(1).map((d) => <option key={d} value={d}>{d}</option>)}
       </select></label>
-      <ActStatus act={act} label="Loading…" />
+      <ActStatus act={{ busy: q.loading && !!day, error: q.loading || !day ? null : q.error }} label="Loading…" />
       {text && <pre className="page">{text}</pre>}
     </Section>
   );
@@ -601,6 +627,11 @@ function settingText(value: unknown): string {
   return value.some((v) => typeof v === "object" && v !== null) ? JSON.stringify(value) : value.join(",");
 }
 
+// A value with no words for it is the person's own text or a number: shown exactly, in code.
+function literal(text: string) {
+  return text && <code>{text}</code>;
+}
+
 export function SettingsEditor() {
   const q = useData(api.config);
   const [rows, setRows] = useState<DayLogSettings | null>(null);
@@ -626,11 +657,11 @@ export function SettingsEditor() {
         <thead><tr><th>Setting</th><th>Value</th><th>From</th><th></th></tr></thead>
         <tbody>{items.map((s) => (
           <tr key={s.key} className="setting-row">
-            <td><code>{s.key}</code><div className="muted small">{s.help}</div></td>
+            <td>{s.key_label && <div>{s.key_label}</div>}<code className="small">{s.key}</code><div className="muted small">{withIds(s.help)}</div></td>
             <td>{edit?.key === s.key
               ? <input aria-label={`New value for ${s.key}`} value={edit.value} onChange={(e) => setEdit({ key: s.key, value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && save()} />
-              : settingText(s.value)}</td>
-            <td className="muted small">{s.source}</td>
+              : s.value_label ?? literal(settingText(s.value))}</td>
+            <td className="muted small">{s.source_label ?? s.source}</td>
             <td>{edit?.key === s.key
               ? <button type="button" disabled={act.busy} onClick={save}>Save</button>
               : <button type="button" className="secondary" onClick={() => setEdit({ key: s.key, value: settingText(s.value ?? "") })}>Change</button>}</td>

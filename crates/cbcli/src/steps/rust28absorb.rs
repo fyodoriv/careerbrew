@@ -85,6 +85,26 @@ enum Plan {
     },
 }
 
+/// The first 20,000 characters of a file, the part a project name is looked
+/// for in. A file of any size is read only that far.
+fn head(path: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    // A character takes four bytes at most.
+    let file = std::fs::File::open(path).ok()?;
+    file.take(4 * 20_000).read_to_end(&mut bytes).ok()?;
+    let text = match std::str::from_utf8(&bytes) {
+        Ok(text) => text,
+        // The cut may fall inside a character.
+        Err(error) if error.error_len().is_none() => {
+            std::str::from_utf8(&bytes[..error.valid_up_to()]).ok()?
+        }
+        Err(_) => return None,
+    };
+    let text = text.replace("\r\n", "\n");
+    Some(text.chars().take(20_000).collect())
+}
+
 /// `work project absorb [<project>] <ref>`.
 pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `read_allowed=may_show_business()`: false only with no terminal, no
@@ -111,18 +131,12 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let local_doc = kind == "doc" && std::path::Path::new(&norm).is_absolute();
     let document = if terminal && local_doc && named.is_none() {
-        // Python uses only the first 20,000 characters to match a name.
-        // The ASCII subset has the same name boundaries on both sides.
         let path = std::path::Path::new(&norm);
         let meta = path.symlink_metadata().ok()?;
-        if !meta.is_file() || meta.len() > 1024 * 1024 {
+        if !meta.is_file() {
             return None;
         }
-        let text = std::fs::read_to_string(path).ok()?;
-        if !text.is_ascii() {
-            return None;
-        }
-        Some(text)
+        Some(head(path)?)
     } else {
         None
     };
@@ -647,30 +661,32 @@ pub(super) fn local_notes(
     Some(Ok(key_lines(&text, terms)))
 }
 
+/// The text as Python's `re` reads it, to match on a copy. Python's `\w` is a
+/// letter or a number: a mark or a joiner beside a word ends it there, so each
+/// is a plain sign here.
+fn as_python(text: &str) -> String {
+    static WORD: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let word =
+        WORD.get_or_init(|| regex::Regex::new(r"^[\p{L}\p{N}]$").expect("fixed word pattern"));
+    text.chars()
+        .map(|c| match c {
+            // `\s` in Python holds this one too.
+            '\u{1f}' => ' ',
+            // Python's `(?i)` reads both as `i`.
+            '\u{130}' | '\u{131}' => 'i',
+            _ if c.is_ascii() || c.is_whitespace() => c,
+            _ if word.is_match(c.encode_utf8(&mut [0; 4])) => c,
+            _ => '!',
+        })
+        .collect()
+}
+
 /// `research._key_lines`: the lines that look like a decision, a date or a
 /// question.
 pub(super) fn key_lines(text: &str, terms: &[String]) -> Vec<String> {
     const MAX_NOTES: usize = 8;
     static KEY_LINE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let key_line = KEY_LINE.get_or_init(|| regex::Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("fixed note pattern"));
-    // Python's `\w` is a letter or a number: a mark or a joiner beside a word
-    // ends it there, so match on a copy where each is a plain sign.
-    static WORD: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let word =
-        WORD.get_or_init(|| regex::Regex::new(r"^[\p{L}\p{N}]$").expect("fixed word pattern"));
-    let as_python = |line: &str| -> String {
-        line.chars()
-            .map(|c| match c {
-                // `\s` in Python holds this one too.
-                '\u{1f}' => ' ',
-                // Python's `(?i)` reads both as `i`.
-                '\u{130}' | '\u{131}' => 'i',
-                _ if c.is_ascii() || c.is_whitespace() => c,
-                _ if word.is_match(c.encode_utf8(&mut [0; 4])) => c,
-                _ => '!',
-            })
-            .collect()
-    };
     careerbrew_policy::text::splitlines(text)
         .into_iter()
         .map(|line| line.trim_matches([' ', '-', '*', '#', '\t']))
@@ -997,6 +1013,7 @@ fn matched(
     let mine = refs::tokens(kind, norm)?;
     let lower = norm.to_ascii_lowercase();
     let mut scores: Vec<(&str, usize)> = Vec::new();
+    let document = document.map(as_python);
     for (name, record) in every {
         if !printable(name) {
             return None;
@@ -1010,10 +1027,10 @@ fn matched(
             let theirs = refs::tokens(k, r)?;
             score += mine.iter().filter(|t| theirs.contains(t)).count();
         }
-        let mentions = document.is_some_and(|text| {
-            let pattern = format!(r"(?i-u:\b{}\b)", regex::escape(name));
-            regex::Regex::new(&pattern)
-                .is_ok_and(|pattern| pattern.is_match(&text[..text.len().min(20_000)]))
+        let mentions = document.as_deref().is_some_and(|text| {
+            // A letter of any language beside the name makes another word.
+            let pattern = format!(r"(?i)\b{}\b", regex::escape(name));
+            regex::Regex::new(&pattern).is_ok_and(|pattern| pattern.is_match(text))
         });
         if lower.contains(name.as_str()) || mentions {
             score += 1;
@@ -1063,18 +1080,10 @@ pub(super) fn utc_now(ctx: &Ctx, store: &Store) -> Option<String> {
     let zone = careerbrew_tutor::local_zone(&ctx.root);
     let at = match careerbrew_vault::clock::read() {
         Ok(pinned) if !pinned.is_empty() => {
-            let aware = chrono::DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M:%S%:z")
-                .or_else(|_| chrono::DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M%:z"));
-            match aware {
-                Ok(at) => at,
-                Err(_) => {
-                    let naive = chrono::NaiveDateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M:%S")
-                        .or_else(|_| {
-                            chrono::NaiveDateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M")
-                        })
-                        .ok()?;
-                    zone.from_local_datetime(&naive).single()?.fixed_offset()
-                }
+            let (naive, offset) = careerbrew_vault::clock::parse(&pinned).ok()?;
+            match offset {
+                Some(offset) => offset.from_local_datetime(&naive).single()?,
+                None => zone.from_local_datetime(&naive).single()?.fixed_offset(),
             }
         }
         _ => chrono::Utc::now().with_timezone(&zone).fixed_offset(),

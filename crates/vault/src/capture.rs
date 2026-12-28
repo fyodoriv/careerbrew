@@ -24,8 +24,27 @@ pub struct Captured {
 /// output is dropped, like `subprocess.run(timeout=...)`. A process that the
 /// child started is left running.
 pub fn read_within(child: &mut Child, deadline: Instant) -> io::Result<Option<Captured>> {
-    let result = drain(child, deadline);
-    if !matches!(result, Ok(Some(_))) {
+    Ok(match read_capped(child, deadline, usize::MAX)? {
+        Capped::Ended(done) => Some(done),
+        Capped::Late | Capped::TooMuch => None,
+    })
+}
+
+/// How a child with an output limit ended.
+pub enum Capped {
+    Ended(Captured),
+    /// The deadline passed first.
+    Late,
+    /// The two outputs together went over the limit.
+    TooMuch,
+}
+
+/// [`read_within`] for a child whose output nothing bounds: it is also killed
+/// when its two outputs together pass `most` bytes, so endless printing
+/// cannot fill the memory.
+pub fn read_capped(child: &mut Child, deadline: Instant, most: usize) -> io::Result<Capped> {
+    let result = drain(child, deadline, most);
+    if !matches!(result, Ok(Capped::Ended(_))) {
         // Both do nothing for a child that is already reaped.
         let _ = child.kill();
         let _ = child.wait();
@@ -33,7 +52,7 @@ pub fn read_within(child: &mut Child, deadline: Instant) -> io::Result<Option<Ca
     result
 }
 
-fn drain(child: &mut Child, deadline: Instant) -> io::Result<Option<Captured>> {
+fn drain(child: &mut Child, deadline: Instant, most: usize) -> io::Result<Capped> {
     let mut stdout = child.stdout.take();
     let mut stderr = child.stderr.take();
     let fds: [Option<RawFd>; 2] = [
@@ -57,7 +76,7 @@ fn drain(child: &mut Child, deadline: Instant) -> io::Result<Option<Captured>> {
         if let Some(status) = status {
             if polls.iter().all(|p| p.fd < 0) {
                 let [stdout, stderr] = output;
-                return Ok(Some(Captured {
+                return Ok(Capped::Ended(Captured {
                     status,
                     stdout,
                     stderr,
@@ -66,7 +85,10 @@ fn drain(child: &mut Child, deadline: Instant) -> io::Result<Option<Captured>> {
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            return Ok(None);
+            return Ok(Capped::Late);
+        }
+        if output[0].len() + output[1].len() > most {
+            return Ok(Capped::TooMuch);
         }
         let wait = remaining.as_millis().clamp(1, 5) as libc::c_int;
         // SAFETY: both entries are writable, and the pipes they name stay

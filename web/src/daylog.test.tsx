@@ -199,6 +199,102 @@ describe("daily log panel", () => {
     expect(JSON.parse(posts[0].body)).toEqual({ day: "2026-10-19", text: "My own words" });
   });
 
+  it("saves the PM update after a pause in typing, with the focus still in the box (issue #3079)", async () => {
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(JSON.parse(String(init.body)));
+      const out = String(url).endsWith("/api/pm/draft") ? { saved: true, edited: true } : view;
+      return Promise.resolve(new Response(JSON.stringify(out), { status: 200 }));
+    }));
+    render(<DayLogPanel />);
+    const box = await screen.findByLabelText("PM update");
+    box.focus();
+    fireEvent.change(box, { target: { value: "My own" } });
+    fireEvent.change(box, { target: { value: "My own words" } });
+    expect(await screen.findByText("Your edits are saved for this day.", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(posts).toEqual([{ day: "2026-10-19", text: "My own words" }]);
+  });
+
+  it("does not call newer text saved when an older save answers late (issue #3079)", async () => {
+    let answer: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const reply = () => new Response(JSON.stringify(init?.method === "POST" ? { saved: true, edited: true } : view), { status: 200 });
+      if (!String(url).endsWith("/api/pm/draft")) return Promise.resolve(reply());
+      return new Promise<Response>((resolve) => { answer = () => resolve(reply()); });
+    }));
+    render(<DayLogPanel />);
+    const box = await screen.findByLabelText("PM update");
+    fireEvent.change(box, { target: { value: "First words" } });
+    fireEvent.blur(box);
+    await waitFor(() => expect(answer).toBeDefined()); // the save is on its way
+    fireEvent.change(box, { target: { value: "First words and more" } });
+    await act(async () => { answer!(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByText("Your edits are saved for this day.")).toBeNull();
+  });
+
+  it("does not call the first text saved while a later one still waits, when the person types it again (issue #3101)", async () => {
+    const answers: (() => void)[] = [];
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const reply = () => new Response(JSON.stringify(init?.method === "POST" ? { saved: true, edited: true } : view), { status: 200 });
+      if (!String(url).endsWith("/api/pm/draft")) return Promise.resolve(reply());
+      sent.push((JSON.parse(String(init?.body)) as { text: string }).text);
+      return new Promise<Response>((resolve) => { answers.push(() => resolve(reply())); });
+    }));
+    render(<DayLogPanel />);
+    const box = await screen.findByLabelText("PM update");
+    fireEvent.change(box, { target: { value: "Text A" } });
+    fireEvent.blur(box);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    fireEvent.change(box, { target: { value: "Text B" } });
+    fireEvent.blur(box); // B waits behind A
+    fireEvent.change(box, { target: { value: "Text A" } });
+    await act(async () => { answers[0](); });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => { answers[1](); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByText("Your edits are saved for this day.")).toBeNull(); // the server holds B
+    fireEvent.blur(box);
+    await waitFor(() => expect(answers).toHaveLength(3));
+    expect(sent).toEqual(["Text A", "Text B", "Text A"]);
+    await act(async () => { answers[2](); });
+    expect(await screen.findByText("Your edits are saved for this day.")).toBeInTheDocument();
+  });
+
+  it("saves typed text for its own day when the new day replaces the box before the pause ends (issue #3101)", async () => {
+    clearCache();
+    let today = view;
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/pm/draft")) posts.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? { saved: true, edited: true } : today)));
+    }));
+    render(<DayLogPanel />);
+    fireEvent.change(await screen.findByLabelText("PM update"), { target: { value: "Late words" } });
+    today = { ...view, log: { ...view.log, day: "2026-10-20" }, pm: { ...view.pm, body: "The new day's draft" } };
+    act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
+    await waitFor(() => expect(screen.getByLabelText("PM update")).toHaveValue("The new day's draft"));
+    await waitFor(() => expect(posts).toEqual([{ day: "2026-10-19", text: "Late words" }]));
+    clearCache();
+  });
+
+  it("shows the log of the day chosen last, when the first choice answers late (issue #3101)", async () => {
+    const answers: Record<string, () => void> = {};
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      const day = /\/api\/daylog\/([\d-]+)$/.exec(String(url))?.[1];
+      if (!day) return Promise.resolve(new Response(JSON.stringify({ ...view, history: ["2026-10-19", "2026-10-18", "2026-10-17"] })));
+      return new Promise<Response>((resolve) => { answers[day] = () => resolve(new Response(JSON.stringify({ day, markdown: `Log of ${day}` }))); });
+    }));
+    render(<DayLogPanel />);
+    const list = await screen.findByLabelText("Earlier day");
+    fireEvent.change(list, { target: { value: "2026-10-18" } });
+    fireEvent.change(list, { target: { value: "2026-10-17" } });
+    await waitFor(() => expect(answers["2026-10-17"]).toBeDefined());
+    await act(async () => { answers["2026-10-17"](); });
+    await act(async () => { answers["2026-10-18"]?.(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByText("Log of 2026-10-17")).toBeInTheDocument();
+    expect(screen.queryByText("Log of 2026-10-18")).toBeNull();
+  });
+
   // Task goals-form-keeps-typed-text: a new answer with a new draft (the fresh one after the page's cached one,
   // issue #142, or a live refresh after the watcher found new work) never drops what the owner is typing.
   async function cachedThenNewDraft() {
@@ -289,6 +385,18 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
     return Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? decided : inboxView), { status: 200 }));
   }));
   const suggests = () => screen.findByRole("region", { name: "careerbrew suggests (4)" });
+
+  it("names a kind in the filter with its words, for a row alone and for a group (issue #1624)", async () => {
+    window.history.replaceState(null, "", "#/today");
+    // Filter buttons show only when the list is longer than one page of ten.
+    const more = Array.from({ length: 12 }, (_, n) => row(`SYN-4${n}`, { kind: "goal", kind_label: "Goal idea" }));
+    const named = { ...inboxView, inbox: [...inboxView.inbox.map((i) => ({ ...i, kind_label: i.kind === "source" ? "Tracker source" : "Agent task" })), ...more], groups: [{ ...group, kind_label: "Tracker source" }] };
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(named), { status: 200 }))));
+    render(<DayLogPanel />);
+    const block = await screen.findByRole("region", { name: /^careerbrew suggests/ });
+    expect(within(block).getByRole("button", { name: /^Tracker source \(/ })).toBeInTheDocument();
+    expect(within(block).getByRole("button", { name: /^Agent task \(/ })).toBeInTheDocument();
+  });
 
   it("says what a suggestion is, and each row shows its source, links, and what Accept and Dismiss will do", async () => {
     window.history.replaceState(null, "", "#/today");
@@ -665,6 +773,7 @@ describe("Settings list values (#860)", () => {
     expect(shown).not.toContain("[object Object]");
     expect(JSON.parse(shown)).toEqual(steps);
     const plain = screen.getByText("work_days").closest("tr")!;
+    expect(plain.querySelectorAll("td")[1].querySelector("code")).toHaveTextContent("mon,tue");
     expect(plain.querySelectorAll("td")[1]).toHaveTextContent(/^mon,tue$/);
     fireEvent.click(within(row).getByRole("button", { name: "Change" }));
     const input = screen.getByLabelText("New value for work_steps") as HTMLInputElement;

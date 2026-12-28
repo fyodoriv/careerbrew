@@ -1,8 +1,9 @@
 import type { ReactElement } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Goal, Goals, Step, Teach } from "./api";
 import { GoalsView, TeachView } from "./teach";
+import { clearCache } from "./cache";
 
 // Task goals-form-keeps-typed-text: a form in a block that shows the page's cached answer first (issue #142) keeps
 // what the owner typed when the fresh answer replaces the cached one, and still takes the fresh lists.
@@ -126,6 +127,29 @@ describe("Goals keeps typed text across the cached-to-fresh swap", () => {
   });
 });
 
+describe("Goals refuses a save on an old list (issue #3079)", () => {
+  it("names the list it saw, and after a refusal shows the newest one", async () => {
+    const [a, b] = [goal("Cloud exam"), goal("Added elsewhere")];
+    let stored = [a];
+    const posts: { seen?: { queue: Goal[] } }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/tab-key")) return json({ key: null });
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ error: "Your goals changed somewhere else, so nothing was saved" }), { status: 409 });
+      }
+      return json(String(url).endsWith("/api/goals") ? goals(stored) : {});
+    }));
+    render(<GoalsView />);
+    const remove = await screen.findByRole("button", { name: "Remove Cloud exam" });
+    stored = [a, b];
+    fireEvent.click(remove);
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed somewhere else, so nothing was saved");
+    expect(posts[0].seen?.queue).toEqual([a]);
+    expect(await screen.findByRole("button", { name: "Remove Added elsewhere" })).toBeInTheDocument();
+  });
+});
+
 describe("Teach me keeps typed text across the cached-to-fresh swap", () => {
   // The server stamps `started` on every read of the step, so the cached and the fresh answer differ only there.
   const lesson = (started: string): Teach => ({
@@ -186,6 +210,22 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     return drafts;
   }
 
+  it("Tab indents, and Escape then Tab or Shift+Tab leaves the editor (issue #3079)", async () => {
+    const drafts = draftServer(exerciseTeach("editor-keys-3079"), () => json({ saved: true }));
+    render(<TeachView />);
+    const editor = await screen.findByRole("textbox", { name: "Your solution" });
+    expect(editor).toHaveAccessibleDescription("Tab indents. To leave the editor, press Escape, then Tab.");
+    expect(fireEvent.keyDown(editor, { key: "Tab" })).toBe(false); // taken: it indents
+    for (const shiftKey of [false, true]) {
+      fireEvent.keyDown(editor, { key: "Escape" });
+      if (shiftKey) fireEvent.keyDown(editor, { key: "Shift", shiftKey });
+      expect(fireEvent.keyDown(editor, { key: "Tab", shiftKey })).toBe(true); // left to the browser
+    }
+    expect(fireEvent.keyDown(editor, { key: "Tab" })).toBe(false);
+    // The indent is saved on a timer: let it go out here, not into the next test's server.
+    await waitFor(() => expect(drafts).toHaveLength(1), { timeout: 3000 });
+  });
+
   it("shows Not saved with the fix when a save fails, keeps the code, and clears after the next keystroke saves", async () => {
     const id = "draft-save-retry-857";
     const drafts = draftServer(exerciseTeach(id), (_body, call) => call === 1
@@ -235,5 +275,27 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     rejectFirst(new TypeError("Failed to fetch"));
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// Issue #3101: a box whose read fails says so, with Retry; it never just disappears.
+describe("Teach boxes show a failed read", () => {
+  it.each([
+    ["what the teacher noticed", "/api/teach/improvements", TeachView, { improvements: [{ signal: "slow", proposal: "Shorter drills" }] }, /What the teacher noticed/],
+    ["Growing into AI engineering", "/api/growth", GoalsView, { error: "The growth report is empty." }, /The growth report is empty/],
+  ] as const)("%s", async (label, path, View, answer, shown) => {
+    clearCache();
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      const p = String(url);
+      if (p === path) return Promise.resolve(fail ? new Response(JSON.stringify({ error: "boom" }), { status: 500 }) : json(answer));
+      const others: Record<string, unknown> = { "/api/goals": goals([]), "/api/teach": { step: { kind: "lesson", title: "Lesson", why: "w", started: "2026-10-19T09:00:00+00:00", lesson: "l", prompt: "p" }, summary: { steps: 0, minutes: 0, by_kind: {}, mistake_repeat_rate: null }, rules_version: "1" }, "/api/teach/improvements": { improvements: [] } };
+      return Promise.resolve(json(others[p] ?? {}));
+    }));
+    render(<View />);
+    const box = (await screen.findByText(`Could not load ${label}:`, { exact: false })).closest<HTMLElement>(".block-error")!;
+    fail = false;
+    fireEvent.click(within(box).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(shown)).toBeInTheDocument();
   });
 });

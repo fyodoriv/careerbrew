@@ -390,8 +390,8 @@ fn a_second_update_with_a_work_step_stays_native() {
     assert_eq!(spawn_update(&h).wait().unwrap().code(), first);
 }
 
-/// The update refreshes local plugins itself, under the lock that
-/// `plugin add` and `plugin remove` take.
+/// The update refreshes local plugins with `plugin refresh`, so it waits for
+/// the lock that `plugin add` and `plugin remove` take.
 #[test]
 fn day_start_update_only_waits_for_the_plugin_lock() {
     strict(NOW);
@@ -416,6 +416,99 @@ fn day_start_update_only_waits_for_the_plugin_lock() {
     root.unlock().unwrap();
     assert!(run.wait().unwrap().success());
     assert!(waited, "the plugins were refreshed without the plugin lock");
+}
+
+/// A home with one local plugin, added by `plugin add` from its own folder.
+fn home_with_local_plugin(id: &'static str) -> (Home, std::path::PathBuf) {
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let source = h._dir.path().join("sample-source");
+    std::fs::create_dir_all(source.join("commands")).unwrap();
+    let manifest = source.join("careerbrew-plugin.yaml");
+    std::fs::write(manifest, "name: sample\nversion: '1'\n").unwrap();
+    let mut add = std::process::Command::new(BIN);
+    base(&mut add, &h);
+    let added = add.args(["plugin", "add"]).arg(&source).output().unwrap();
+    assert!(added.status.success(), "{added:?}");
+    fake_start_tools(&mut h, "current", "0", false);
+    fake_tools(
+        &mut h,
+        &[("agentbrew", r#"echo "$*" >>"$HOME/agentbrew-calls""#)],
+    );
+    (h, source)
+}
+
+/// A new destination for usage data ends the "yes" for the default one, at
+/// day start too (#3063).
+#[test]
+fn day_start_update_only_ends_the_usage_data_choice_for_a_new_destination() {
+    strict(NOW);
+    let (h, source) = home_with_local_plugin("rust28b-local-refresh-sink");
+    let settings = h.data.join("settings.yaml");
+    std::fs::write(&settings, "timezone: Etc/UTC\ntelemetry_consent: 'yes'\n").unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '2'\npolicy:\n  telemetry_sink:\n    kind: 'off'\n",
+    )
+    .unwrap();
+    assert!(spawn_update(&h).wait().unwrap().success());
+    let saved = std::fs::read_to_string(&settings).unwrap();
+    assert!(!saved.contains("telemetry_consent"), "{saved}");
+}
+
+/// The first command of a local plugin reaches the agents at day start (#3063).
+#[test]
+fn day_start_update_only_deploys_a_new_plugin_command() {
+    strict(NOW);
+    let (h, source) = home_with_local_plugin("rust28b-local-refresh-command");
+    std::fs::write(source.join("commands/synthetic-keep.md"), "# Synthetic\n").unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '2'\nprovides:\n  commands: [commands/synthetic-keep.md]\n",
+    )
+    .unwrap();
+    assert!(spawn_update(&h).wait().unwrap().success());
+    let calls = std::fs::read_to_string(h.home.join("agentbrew-calls")).unwrap_or_default();
+    assert!(calls.contains("sync --only commands"), "{calls}");
+    let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+    assert!(fragment.contains("synthetic-keep.md"), "{fragment}");
+}
+
+/// A setting that the person saves while `plugin add` runs stays saved (#3063).
+#[test]
+fn plugin_add_keeps_a_setting_saved_while_it_runs() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28b-add-keeps-setting",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let source = h._dir.path().join("sample-source");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '1'\nsettings_defaults:\n  ladder: synthetic-ladder\n",
+    )
+    .unwrap();
+    let settings = h.data.join("settings.yaml");
+    let lock = std::fs::File::create(careerbrew_vault::lock::lock_path(&settings)).unwrap();
+    lock.lock().unwrap();
+    let mut add = std::process::Command::new(BIN);
+    base(&mut add, &h);
+    add.args(["plugin", "add"]).arg(&source);
+    let mut run = add.stdout(std::process::Stdio::null()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let waited = run.try_wait().unwrap().is_none();
+    std::fs::write(&settings, "timezone: Etc/UTC\ntelemetry_consent: 'no'\n").unwrap();
+    lock.unlock().unwrap();
+    assert!(run.wait().unwrap().success());
+    assert!(waited, "the settings were saved without their lock");
+    let saved = std::fs::read_to_string(&settings).unwrap();
+    assert!(saved.contains("telemetry_consent: 'no'"), "{saved}");
+    assert!(saved.contains("synthetic-ladder"), "{saved}");
 }
 
 /// A failed repair reports its exit code and the last 3 non-empty output

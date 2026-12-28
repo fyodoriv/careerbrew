@@ -266,6 +266,25 @@ fn a_queued_ask_gets_a_status_reaction_and_a_draft_does_not() {
     assert!(!kept.contains("/pull/2"), "{kept}");
 }
 
+#[test]
+fn a_saved_reply_that_names_its_link_permalink_gets_a_status_reaction() {
+    let mut reply = answer(vec![pr(1, json!({}))]);
+    reply["data"]["p0"] = json!({"pullRequest": pr(1, json!({"state": "OPEN"}))});
+    let home = home("reviews-permalink", &reply);
+    let settings = format!("{SETTINGS}review_status_reactions: 'on'\n");
+    fs::write(home.data.join("settings.yaml"), settings).unwrap();
+    start(&home);
+    let thread = "?thread_ts=1792937000.000100&cid=C1";
+    cycle_with(&home, &[1], "permalink", thread);
+    let sealed = fs::read(home.data.join("work/live/reactions.json")).unwrap();
+    let key = fs::read_to_string(&home.key).unwrap();
+    let plain = careerbrew_vault::open(Some(key.trim()), &sealed).unwrap();
+    let kept = String::from_utf8(plain).unwrap();
+    // The reaction goes to the message and the thread that the link names.
+    assert!(kept.contains("/pull/1"), "{kept}");
+    assert!(kept.contains("1792937000.000100"), "{kept}");
+}
+
 fn start(home: &Home) {
     let sources = home.data.join("sources.yaml").display().to_string();
     native(home, &["work", "live", "start", "--sources", &sources]);
@@ -273,6 +292,11 @@ fn start(home: &Home) {
 
 /// One live cycle whose chat holds a new review ask for each number.
 fn cycle(home: &Home, numbers: &[u64]) -> String {
+    cycle_with(home, numbers, "url", "")
+}
+
+/// The same cycle; the chat holds each link under `link_name`, ending in `query`.
+fn cycle_with(home: &Home, numbers: &[u64], link_name: &str, query: &str) -> String {
     static SENT: AtomicU64 = AtomicU64::new(0);
     let asks: Vec<Value> = numbers
         .iter()
@@ -280,7 +304,7 @@ fn cycle(home: &Home, numbers: &[u64]) -> String {
             let sent = SENT.fetch_add(1, Ordering::Relaxed);
             json!({"ts": format!("1792937999.{sent:06}"),
                 "text": format!("@owner can you review {SHOP}/{number}"),
-                "url": format!("https://chat.example.com/archives/C1/p1792937999{sent:06}"),
+                link_name: format!("https://chat.example.com/archives/C1/p1792937999{sent:06}{query}"),
                 "actor": "other", "kind": "mention", "to_me": true,
                 "channel": "team-alpha", "thread": format!("chat:r{sent}"), "from": "Bo Chen"})
         })

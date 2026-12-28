@@ -1122,6 +1122,7 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
 /// difference of the named issue.
 const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ("day.handoff", &["skill"]), // #1205
+    ("day.send", &["sources"]),  // #103
     ("day.loop", &["archived"]), // #145
     (
         "work.project.set",
@@ -1133,7 +1134,7 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
 ];
 
 /// Commands that only the native program has.
-const NEW_COMMANDS: &[&str] = &["day.budget"]; // #170
+const NEW_COMMANDS: &[&str] = &["day.budget", "jobs.levels-sign-in"]; // #170, #414
 
 /// The rows without the new commands, the new options and the judge help of
 /// issue #223.

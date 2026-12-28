@@ -18,6 +18,18 @@ use std::time::{Duration, Instant, SystemTime};
 /// The time limit of one part when `work_gate_seconds` is not set.
 const SECONDS: u64 = 120;
 
+/// The time `careerbrew --version` may take before the launcher is a problem.
+const LAUNCHER_SECONDS: u64 = 5;
+
+/// The fixes file of the local day, as the day log names it. A pin without a
+/// zone counts. Returns the day with it.
+pub(super) fn fixes_file(root: &Path) -> (NaiveDate, PathBuf) {
+    let today = crate::steps::rust16::local_now(root)
+        .and_then(|(_, date, _)| date.parse().ok())
+        .unwrap_or_else(careerbrew_workday::today);
+    (today, root.join(format!("out/day-gate/fixes-{today}.md")))
+}
+
 /// The seconds left of a part, or None when the limit passed.
 fn left(deadline: Instant) -> Option<u64> {
     let left = deadline.saturating_duration_since(Instant::now());
@@ -109,7 +121,7 @@ fn checkouts(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(out)
 }
 
-/// The sync command of the setting. None when it succeeded. It runs in its
+/// One command of a setting, or the launcher check. None when it succeeded. It runs in its
 /// own process group, so the time limit also stops what it started.
 fn sync(command: &str, seconds: u64) -> Option<String> {
     let could_not = || Some("could not run".to_owned());
@@ -225,10 +237,7 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let home = PathBuf::from(std::env::var("HOME").ok()?);
     let root = ctx.root.as_path();
-    // The local day, as the day log names it. A pin without a zone counts.
-    let today = crate::steps::rust16::local_now(root)
-        .and_then(|(_, date, _)| date.parse().ok())
-        .unwrap_or_else(careerbrew_workday::today);
+    let (today, file) = fixes_file(root);
     let mut problems = Vec::new();
     let settings =
         careerbrew_workday::read_yaml(root, "settings.yaml", json!({})).unwrap_or_else(|_| {
@@ -296,8 +305,21 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
+    // The health check only names problems: a later step fixes them.
+    let mut status = Value::Null;
+    if let Some(command) = set("work_gate_status") {
+        let failed = sync(command, seconds);
+        status = json!({"ok": failed.is_none()});
+        match failed {
+            None => lines.push("  status: ok".to_owned()),
+            Some(why) => problems.push(format!("status: {why}")),
+        }
+    }
+    if let Some(why) = sync("careerbrew --version", LAUNCHER_SECONDS) {
+        problems.push(format!("launcher: {why}"));
+    }
+
     // One file for the day. A later run of the day replaces its text.
-    let file = root.join(format!("out/day-gate/fixes-{today}.md"));
     let mut fixes = Value::Null;
     if !problems.is_empty() || file.exists() {
         let text: String = problems.iter().map(|p| format!("- {p}\n")).collect();
@@ -329,6 +351,7 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let body = json!({
             "checkouts": repos,
             "sync": synced,
+            "status": status,
             "last_day": day,
             "handoff": items,
             "memory": memory,

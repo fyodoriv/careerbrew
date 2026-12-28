@@ -20,3 +20,20 @@ export function keepDates(text: string | null | undefined): ReactNode {
 export function withCode(text: string): ReactNode {
   return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
+
+// A setting or action name inside a sentence (pm_send_via, work.project.set) is what a person types, so it shows as
+// code (#1624). "e.g." stays prose: each part of a dotted name has two letters or more.
+export function withIds(text: string): ReactNode {
+  const parts = text.split(/\b([a-z][a-z0-9-]*(?:_[a-z0-9-]+)+|[a-z][a-z0-9-]+(?:\.[a-z][a-z0-9_-]+)+)\b/);
+  return parts.length === 1 ? text : parts.map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+}
+
+// The key a card's shortcuts act on. None with Cmd, Ctrl or Alt (Cmd+1 is the browser's), none while typing, and
+// no Space or Enter on a link or button: that key presses it.
+export function cardKey(e: KeyboardEvent): string | null {
+  if (e.metaKey || e.ctrlKey || e.altKey) return null;
+  const on = e.target instanceof Element ? e.target : null;
+  if (on?.closest("input, textarea, select")) return null;
+  if ((e.key === " " || e.key === "Enter") && on?.closest("a[href], button, summary")) return null;
+  return e.key;
+}

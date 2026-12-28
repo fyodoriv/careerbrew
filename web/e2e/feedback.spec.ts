@@ -134,7 +134,7 @@ test("Library: reporting a problem shows sending, then the error and its fix", a
 test("Actions: running an action shows running, then the error and its fix", async ({ page }) => {
   await go(page, "Actions");
   await page.getByLabel("Filter actions").fill("config.set");
-  await page.getByRole("button", { name: "config.set" }).click();
+  await page.getByRole("button", { name: "Config set" }).click();
   await page.getByLabel("key").fill("questions_per_day");
   await page.getByLabel("value").fill("4");
   const release = await slowFailure(page, "**/api/actions/*");

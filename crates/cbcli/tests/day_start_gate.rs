@@ -34,6 +34,10 @@ fn home(id: &'static str) -> Home {
         &mut h,
         &[
             ("git", GIT),
+            (
+                "careerbrew",
+                "if [ -f \"$HOME/slow-launcher\" ]; then exec /bin/sleep 20; fi",
+            ),
             ("good-sync", "exit 0"),
             ("bad-sync", "echo 'no network' >&2; exit 3"),
             (
@@ -165,6 +169,43 @@ fn a_slow_part_stops_at_its_limit_and_the_day_still_starts() {
     // A process that the sync started is stopped with it.
     std::thread::sleep(std::time::Duration::from_secs(4));
     assert!(!h.home.join("late").exists());
+}
+
+#[test]
+fn a_slow_launcher_and_a_failing_status_command_each_add_one_line() {
+    let h = home("day-gate-health");
+    write(&h.home.join("slow-launcher"), "");
+    settings(&h, "work_gate_status: bad-sync\nwork_gate_seconds: 1\n");
+    let (code, out) = run(&h, &["day", "start", "--gate", "--json"]);
+    assert_eq!(code, 0, "{out}");
+    let body: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(body["status"]["ok"], false);
+    let file = h.data.join("out/day-gate/fixes-2026-11-20.md");
+    let fixes = std::fs::read_to_string(file).unwrap();
+    let lines: Vec<&str> = fixes.lines().filter(|l| l.starts_with("- ")).collect();
+    assert_eq!(
+        lines,
+        [
+            "- status: exit 3: no network",
+            "- launcher: stopped at the time limit of 5 s",
+        ]
+    );
+}
+
+#[test]
+fn day_run_names_the_fixes_file_only_when_it_exists() {
+    let h = home("day-gate-run");
+    let plan = || {
+        let (code, out) = run(&h, &["day", "run", "--json"]);
+        assert_eq!(code, 0, "{out}");
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    assert!(plan().get("fixes").is_none());
+    settings(&h, "work_gate_status: bad-sync\n");
+    let (code, out) = run(&h, &["day", "start", "--gate"]);
+    assert_eq!(code, 0, "{out}");
+    let fixes = plan()["fixes"].as_str().unwrap().to_owned();
+    has(&fixes, "out/day-gate/fixes-2026-11-20.md");
 }
 
 /// The system git, on two synthetic repositories.
