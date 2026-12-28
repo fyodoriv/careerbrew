@@ -66,7 +66,7 @@ pub(super) fn pagerduty(
     if let Some(known) = cached(root, now, &mark) {
         return Some(known);
     }
-    let mut conn = super::rust29b_connectors::Conn::new()?;
+    let mut conn = super::rust29b_connectors::Conn::new(root)?;
     crate::handover::program_started();
     let on_call = conn.on_call(&connector).ok()?;
     // A failed save only costs the next run one more read.

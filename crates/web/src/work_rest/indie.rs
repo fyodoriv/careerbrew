@@ -96,6 +96,7 @@ fn metric(
     id: &str,
     key: &str,
     hint: &str,
+    zone: chrono_tz::Tz,
 ) -> Option<(J, Option<f64>)> {
     let configured = has(bet, &format!("{key}_command")) || key == "mrr" && has(bet, "mrr_stripe");
     let rows = matching(facts, id).filter(|row| string(row, "field") == Some(key));
@@ -111,9 +112,17 @@ fn metric(
         };
         let at = string(last, "at")?;
         let amount = indie_amount(mget(last, "value")?)?;
+        // Readings are stored in UTC; a day is one on the owner's clock.
+        let day = |at: &str| {
+            careerbrew_vault::clock::aware_at(at).map_or_else(
+                || at.chars().take(10).collect(),
+                |at| at.with_timezone(&zone).date_naive().to_string(),
+            )
+        };
+        let today: String = day(at);
         let earlier = rows
             .rev()
-            .find(|row| string(row, "at").is_some_and(|prior| prior.get(..10) < at.get(..10)));
+            .find(|row| string(row, "at").is_some_and(|prior| day(prior) < today));
         let previous = match earlier {
             Some(row) => Some(indie_amount(mget(row, "value")?)?),
             None => None,
@@ -367,10 +376,11 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
     } else {
         snapshot.facts
     };
+    let zone = careerbrew_tutor::local_zone(&snapshot.ctx.root);
     let (users, users_amount) = metric(facts, bet, id, "users",
-        &format!("no source: careerbrew indie bet {id} --users-command '<command that prints the count>' (PostHog, D1, a script) or --users N"))?;
+        &format!("no source: careerbrew indie bet {id} --users-command '<command that prints the count>' (PostHog, D1, a script) or --users N"), zone)?;
     let (mrr, mrr_amount) = metric(facts, bet, id, "mrr",
-        &format!("no source: careerbrew indie bet {id} --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N"))?;
+        &format!("no source: careerbrew indie bet {id} --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N"), zone)?;
     let goal = if has(bet, "goal") {
         goal(bet, id)?
     } else {

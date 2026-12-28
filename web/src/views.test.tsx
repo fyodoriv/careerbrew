@@ -598,6 +598,24 @@ describe("views", () => {
     cleanup();
   });
 
+  it("Dashboard counts the age of an ask in calendar days over a clock change (issue #3145)", async () => {
+    vi.stubEnv("TZ", "America/Toronto");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-01T23:30:00-05:00"));  // 24.5 hours after local midnight
+    const row = { name: "promise-0000000c", title: "Can you check the draft?", to: "Kim", due: "", overdue: false, made_at: "2026-11-01T12:00:00-05:00", url: "https://example.com/t/3", parent: "", next: "research", steps: {}, closed: "", ask: true };
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      const u = String(url);
+      const body = u.includes("/api/promises") ? { steps: {}, promises: [row] } : u.includes("/api/daylog") ? EMPTY_LOG : { id: "", at: "2026-11-01T23:30" };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }));
+    const { container } = render(<DashboardView />);
+    const block = await within(container).findByRole("region", { name: "Commitments (1)" });
+    expect(within(block).getByText(/asked Kim · sent today · waiting for an answer/)).toBeInTheDocument();
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
   it("Dashboard shows a sent ask with its age and closes it as answered (issue #119)", async () => {
     const row = { name: "promise-0000000b", title: "Can you review the plan?", to: "Kim", due: "", overdue: false, made_at: "2026-10-17T12:00:00Z", url: "https://example.com/t/2", parent: "", next: "research", steps: {}, closed: "", ask: true };
     const posts: string[] = [];

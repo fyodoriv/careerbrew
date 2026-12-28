@@ -1398,6 +1398,19 @@ These are intentional differences from Python:
 - A review draft reads all changed files, up to 1,000. Above that it says the list is cut.
 - `status-sheet --help` and wrong arguments answer without reading the input.
 
+## The calendar day on your clock (#3145)
+
+These are intentional differences from Python, which cut the day from UTC text or used today's offset for an earlier midnight.
+The day is now the day in the time zone of the data folder.
+
+- A review counts for the day on your clock.
+- An active workday that started late in the evening or just after midnight is seen.
+- The growth target, the user and revenue change, the archive day, the memory recall and the field report start use that day.
+- The weekly telemetry report counts two local days as two, and skips a week that began before your yes.
+
+Saved records read as before. `status_since` of a newly archived project is the local day; `archived_at` stays UTC.
+The tests are in `local_day_3145`, `python_ports_303` and `step_map_telemetry`.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)

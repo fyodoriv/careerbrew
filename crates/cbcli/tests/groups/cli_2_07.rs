@@ -14,6 +14,8 @@ mod draft_judge_gate;
 mod honest_claims;
 #[path = "../lesson_save.rs"]
 mod lesson_save;
+#[path = "../local_day_3145.rs"]
+mod local_day_3145;
 #[path = "../month_row.rs"]
 mod month_row;
 #[path = "../no_lost_rows.rs"]
