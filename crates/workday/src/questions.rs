@@ -293,8 +293,9 @@ pub fn cap(got: &mut Value, limit: usize) {
         } else {
             2
         };
-        let created = chrono::DateTime::parse_from_rfc3339(&text(field(question, "createdAt")))
-            .map_or(i64::MAX, |at| at.timestamp());
+        let stamp = text(field(question, "createdAt"));
+        let created =
+            careerbrew_vault::clock::aware_at(&stamp).map_or(i64::MAX, |at| at.timestamp());
         (rank, created)
     });
     let waiting = ask
