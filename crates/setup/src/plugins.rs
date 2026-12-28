@@ -873,7 +873,13 @@ pub fn team_file_problem(ctx: &Context, selected: Option<&str>) -> Option<String
             }
             Some(Err(None)) => continue,
             Some(Err(Some(line))) => (line, "invalid team_settings mapping".to_owned()),
-            None => (1, "cannot read team_settings".to_owned()),
+            None => {
+                return Some(damaged::file_message(
+                    &format!("plugins/{name}/{rel}"),
+                    "cannot read team_settings",
+                    "restore the team file from a backup",
+                ))
+            }
         };
         return Some(damaged::message(
             &format!("plugins/{name}/{rel}"),

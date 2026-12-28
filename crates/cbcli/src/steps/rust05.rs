@@ -477,12 +477,8 @@ fn stored_settings(store: &Store) -> Option<Canon> {
     Some(data)
 }
 
-/// An installed plugin whose manifest or team file turned invalid: Python
-/// stops with this sentence, which names the plugin and the fix (#2128). It
-/// is checked before the redaction terms, which such a plugin makes
-/// unreadable. The sentence may quote the manifest, so it goes to stderr,
-/// where Python's traceback puts it; stdout stays empty. A team file in a form
-/// the YAML reader refuses is not called broken: PyYAML may read it.
+/// Diagnose a damaged team file before reporting a generic manifest error.
+/// Unsupported YAML can still be valid in PyYAML.
 pub(super) fn broken_plugin(
     ctx: &Ctx,
     command: &str,
@@ -495,7 +491,19 @@ pub(super) fn broken_plugin(
     if !error.message.contains(" has an invalid manifest: ") {
         return None;
     }
-    for plugin in careerbrew_setup::plugins::installed_in(vault, false).ok()? {
+    let installed = careerbrew_setup::plugins::installed_in(vault, false).ok()?;
+    if let Some(problem) = careerbrew_setup::plugins::team_file_problem(vault, None) {
+        let message = super::machine_facts::terms_for(ctx, &installed)
+            .map(|terms| careerbrew_policy::outputs::redact_union(&problem, &terms))
+            .unwrap_or_else(|| "error: cannot check private terms (fix: restore the plugin and its team settings file from a backup). Nothing was changed.".into());
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: format!("{message}\n"),
+            code: 1,
+            emit_event: false,
+        });
+    }
+    for plugin in installed {
         let Some(team) = plugin.manifest["team_settings"].as_str() else {
             continue;
         };

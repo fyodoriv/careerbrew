@@ -1428,33 +1428,65 @@ pub(super) mod populated {
         ready_with_plugins(ctx, false, false, true)
     }
 
-    /// Check the project record once, before ingestion. With sync off, a
+    pub(crate) struct Import {
+        pub allowed: bool,
+        pub publication_error: Option<(&'static str, String)>,
+    }
+
+    /// A terminal reports a failed open after saving events. With sync off, a
     /// failed promise lookup does not prevent the feed from saving events.
-    pub(crate) fn ready_for_add(ctx: &Ctx) -> Option<std::result::Result<bool, Outcome>> {
+    pub(crate) fn ready_for_add(
+        ctx: &Ctx,
+        location: &str,
+    ) -> Option<std::result::Result<Import, Outcome>> {
         let allowed = ready_with_plugins(ctx, false, false, false)?;
         let context = careerbrew_feed::context().ok()?;
-        let (problem, fix) = match careerbrew_projects::projects::read_document(
+        let ready = |publication_error| {
+            Some(Ok(Import {
+                allowed,
+                publication_error,
+            }))
+        };
+        let sync = || allowed && careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true);
+        let failure = match careerbrew_projects::projects::read_document(
             &context.store(),
             &ctx.root,
             false,
         ) {
-            Ok(_) => return Some(Ok(allowed)),
+            Ok(value)
+                if !matches!(value, Canon::Map(_))
+                    && careerbrew_day::inbox::truthy(&value)
+                    && sync() =>
+            {
+                let message = format!("work/projects.yaml{location}: expected a mapping (fix: replace the list or bare value with a projects mapping)");
+                return ready(Some(("attributeerror", message)));
+            }
+            Ok(_) => return ready(None),
             Err(StoreError::Codec("yaml")) => return None,
-            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => (
+            Err(error) => error,
+        };
+        if !sync() {
+            return ready(None);
+        }
+        let (problem, fix) = match &failure {
+            StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied => (
                 "no permission to read it",
                 "run chmod u+r work/projects.yaml in the data folder",
             ),
-            Err(StoreError::NoKey | StoreError::Vault) => (
+            StoreError::NoKey | StoreError::Vault => (
                 "cannot open the sealed project record",
                 "restore the file and its matching key from a backup",
             ),
-            Err(_) => (
+            _ => (
                 "cannot read the project file",
                 "restore the file from a backup",
             ),
         };
-        if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).unwrap_or(true) {
-            return Some(Ok(allowed));
+        if ctx.terminal() && matches!(failure, StoreError::Io(_)) {
+            return ready(Some((
+                "oserror",
+                format!("work/projects.yaml: {problem} (fix: {fix})"),
+            )));
         }
         Some(Err(closed_projects(problem, fix)))
     }
@@ -1469,22 +1501,8 @@ pub(super) mod populated {
         }
     }
 
-    /// The class of the exception Python's project memory sync stops with on
-    /// this project file, after the `added` line (#2496). It reads the file
-    /// only on a terminal with the sync on, and a false value such as `[]`
-    /// holds no project.
-    pub(crate) fn memory_stop(ctx: &Ctx, allowed: bool) -> Option<&'static str> {
-        if !allowed || !careerbrew_memory::memory_sync::enabled(&ctx.root).ok()? {
-            return None;
-        }
-        let context = careerbrew_feed::context().ok()?;
-        let value =
-            careerbrew_projects::projects::read_document(&context.store(), &ctx.root, false)
-                .ok()?;
-        if matches!(value, Canon::Map(_)) || !careerbrew_day::inbox::truthy(&value) {
-            return None;
-        }
-        // Python forgets the personal notes before it reads the file.
+    /// As in normal publication, remove notes that have become personal.
+    pub(crate) fn memory_stop(ctx: &Ctx) {
         let removed = careerbrew_memory::memory_sync::forget_personal(&ctx.root).unwrap_or(0);
         if removed > 0 {
             work::emit(
@@ -1493,7 +1511,6 @@ pub(super) mod populated {
                 &[("dropped", removed.to_string()), ("status", quote("ok"))],
             );
         }
-        Some("attributeerror")
     }
 
     pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {

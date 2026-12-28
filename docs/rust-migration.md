@@ -14739,8 +14739,10 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 
 ### Damaged files and the piped Outlook sign-in (#2116, #2128, #2150)
 
-`settings team` and `config show` name an installed plugin whose manifest or team file turned invalid, with the fix, on stderr (#2128).
-A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
+When an installed team file breaks, `settings team` and `config show` exit 1 without changing settings (#2128).
+Intentional difference from Python: stderr names the relative file, the line when known and the repair instead of blaming the manifest.
+The command hides sensitive terms in the complete message.
+YAML forms outside the native reader, such as explicit set tags, still go to Python.
 `connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
 
 ### Invalid feed and day inputs (#2113)
@@ -15729,23 +15731,16 @@ Grading saves the draft and reports which levels the ladder offers.
 
 ## A feed import next to an odd project file (#2496)
 
-When project memory sync is on and the caller can read business data, `work feed add` checks `work/projects.yaml` before saving events.
-If the file cannot be read, the command exits with code 1, prints one repair on stderr and changes nothing.
-This includes a folder in place of the file, a disk error, missing read permission and a sealed file with a missing or wrong key.
-Restore the file from a backup with its matching key, or restore read permission if that is the problem.
-Then retry the import.
+On a terminal with project memory sync enabled, `work feed add` saves the events and prints the added count before reporting that it cannot open `work/projects.yaml`.
+A folder, denied permission, a nonempty list or a truthy scalar stops publication with exit 1.
+Intentional difference from Python: one line on stderr replaces the traceback. It names the file, the line when known and the repair.
+The imported events remain saved. Retrying the same input after repair adds no duplicates.
+Personal notes are removed before the refusal. No further writes follow it.
 
-With sync off or without business access, the import still saves the events.
-The preflight creates no key. It leaves an unreadable sealed file intact.
-A readable list or bare value follows the recorded Python behavior.
-A nonempty value of that kind stops memory publication after the added line and the removal of personal notes.
-A false value such as `[]` holds no projects.
-
-- **Hypothesis**: checking read errors before import prevents partial writes without blocking imports that skip publication.
-- **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
-- **Success**: 0 changed files on a read failure that blocks publication, 2 saved events in each successful two-event fixture, and 0 Python calls.
-- **Pivot**: revisit the preflight on 1 wrong exit, unexpected write or error on stdout.
-- **Anchor**: Owner decision on damaged files, 26 December 2026, and #2496.
+With sync off or without business access, the import skips publication.
+An empty list or false scalar still means no projects.
+Malformed YAML and a sealed record with a missing or wrong key stop before ingestion when required.
+Restore the sealed record and its matching key from a backup. The check creates no key.
 
 ### `metrics weekly` over an output link (#2592)
 
