@@ -1838,23 +1838,48 @@ pub fn start_presenter(root: &Path, popup_id: &str, helper: &Path) -> Result<boo
     Ok(false)
 }
 
-/// The click is applied but the web app did not open. One pop-up says so and
-/// gives the retry command. It ignores quiet hours, because the owner just
-/// clicked. It has no action buttons, so it cannot repeat the action.
-fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
-    emit(
-        root,
-        "notify.error",
-        vec![
-            ("source_kind", Canon::Str("alerter".into())),
-            ("error", Canon::Str("WebLaunch".into())),
-            ("story", Canon::Str("us-62".into())),
-        ],
-    )?;
-    let id = if target.is_empty() {
-        String::new()
+/// Set by a terminal-notifier click command: the notifier's path. It marks a
+/// `notify open` that has no terminal to print to.
+pub const CLICK_ENV: &str = "CAREERBREW_NOTIFY_CLICK";
+
+/// The click did not open the web app. One pop-up says so and gives the retry
+/// command. It ignores quiet hours, because the owner just clicked. It has no
+/// click action, so it cannot repeat the action. Its group names the target, so
+/// it replaces only an earlier explanation for the same one.
+pub fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
+    let kind = Path::new(exe)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(exe)
+        .to_owned();
+    let error = |class: &str| {
+        emit(
+            root,
+            "notify.error",
+            vec![
+                ("source_kind", Canon::Str(kind.clone())),
+                ("error", Canon::Str(class.into())),
+                ("story", Canon::Str("us-62".into())),
+            ],
+        )
+    };
+    // A log that cannot be written does not stop the pop-up.
+    let logged = error("WebLaunch");
+    let group = format!(
+        "careerbrew-open-error-{}",
+        target.to_owned().pipe_empty("list")
+    );
+    // terminal-notifier has neither option.
+    let closing: &[&str] = if kind == "alerter" {
+        &["-closeLabel", "Close", "-timeout", "600"]
     } else {
-        format!(" {target}")
+        &[]
+    };
+    // A reminder is not in the saved list, so its text promises nothing.
+    let (saved, id) = if target.is_empty() {
+        ("", String::new())
+    } else {
+        ("Your notification is saved. ", format!(" {target}"))
     };
     use std::os::unix::process::CommandExt;
     let shown = Command::new(exe)
@@ -1866,10 +1891,10 @@ fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
         ])
         .arg("-message")
         .arg(format!(
-            "Your notification is saved. To try again, run: careerbrew notify open{id}"
+            "{saved}To try again, run: careerbrew notify open{id}"
         ))
-        .args(["-group", "careerbrew-open-error"])
-        .args(["-closeLabel", "Close", "-timeout", "600"])
+        .args(closing)
+        .args(["-group", &group])
         // alerter waits: its own process, so the caller never waits.
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -1877,17 +1902,9 @@ fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
         .process_group(0)
         .spawn();
     if shown.is_err() {
-        emit(
-            root,
-            "notify.error",
-            vec![
-                ("source_kind", Canon::Str("alerter".into())),
-                ("error", Canon::Str("OSError".into())),
-                ("story", Canon::Str("us-62".into())),
-            ],
-        )?;
+        error("OSError")?;
     }
-    Ok(())
+    logged
 }
 
 /// The text of an `osascript` pop-up: redacted, at most 180 characters.
@@ -1949,13 +1966,13 @@ fn notifier_args(popup: &Value, exe: &str) -> Vec<String> {
     } else if kind == "terminal-notifier" {
         args.extend([
             "-execute".into(),
-            click_command(&text(field(popup, "target"))),
+            click_command(&text(field(popup, "target")), exe),
         ]);
     }
     args
 }
 
-fn click_command(nid: &str) -> String {
+fn click_command(nid: &str, notifier: &str) -> String {
     let executable = std::env::current_exe()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "live-component".into());
@@ -1965,6 +1982,11 @@ fn click_command(nid: &str) -> String {
             parts.push(format!("{key}={value}"));
         }
     }
+    // A click has a short PATH, so the notifier's full path goes with it.
+    let notifier = std::path::absolute(notifier)
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| notifier.to_owned());
+    parts.push(format!("{CLICK_ENV}={notifier}"));
     parts.extend([executable, "notify".into(), "open".into()]);
     if !nid.is_empty() {
         parts.push(nid.into());
@@ -2024,7 +2046,7 @@ pub fn remind(
             .map_err(|_| "OSError")
     } else {
         let command = if kind == "terminal-notifier" {
-            args.extend(["-execute".to_owned(), click_command("")]);
+            args.extend(["-execute".to_owned(), click_command("", &exe)]);
             Some((exe.as_str(), args))
         } else if cfg!(target_os = "macos")
             && std::env::var("CAREERBREW_NOTIFY").map_or(true, |value| value != "off")

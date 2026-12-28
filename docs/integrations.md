@@ -317,7 +317,7 @@ The native notification check uses the saved queue and open feed asks. Notificat
 
 If a detached notifier stops before confirming launch, Notifications says “delivery not confirmed.” The item stays open and is not automatically sent again, because it may already have appeared. Review the item there; snooze it to request a later retry, or mark it read or dismiss it.
 
-If you click **Open** on an alerter pop-up and the web app cannot open, a second pop-up says so and gives the retry command, `careerbrew notify open <id>`. The notification stays in the list, marked read.
+If you click **Open** on an alerter pop-up, or click a terminal-notifier pop-up, and the web app cannot open, a second pop-up says so and gives the retry command, `careerbrew notify open <id>`. The notification stays in the list and is marked read. One exception: a terminal-notifier click that finds a damaged `day/web.json` leaves it unread. The pop-up for a failed reminder click names no saved notification, because a reminder is not in the list. A second click on the same notification replaces that pop-up; another notification gets its own. The same command typed in a terminal prints the error and shows no pop-up. A terminal-notifier pop-up that was shown before this change still fails without a message.
 
 | Priority | What |
 |---|---|

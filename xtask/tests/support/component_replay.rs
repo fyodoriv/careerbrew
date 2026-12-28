@@ -315,7 +315,9 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
         Some("reports-component") => {
             let text = without(text, r#""work.growth","#, r#""command_names""#);
             let events = r#""growth.day","growth.idea","#;
-            super::digest(&without(&text, events, r#""event_names""#))
+            let text = without(&text, events, r#""event_names""#);
+            // Native only (#2002): a clicked Open that did not open the web app.
+            super::digest(&without(&text, r#""weblaunch","#, r#""command_names""#))
         }
         Some("teacher-component") => super::digest(&without(text, ", grow", "kind must be one of")),
         Some("voice-component") => {
