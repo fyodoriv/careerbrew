@@ -113,7 +113,7 @@ if [ -x .venv/bin/python ]; then
   arch="$(file -Lb .venv/bin/python 2>/dev/null)"
   case "$hw:$arch" in
     arm64:*arm64*|aarch64:*aarch64*|x86_64:*x86-64*|x86_64:*x86_64*) ok "venv architecture $hw matches hardware" ;;
-    *) old_env "venv is ${arch##* } on $hw hardware""use scripts/native-program.sh and scripts/install-launcher.sh --native" ;;
+    *) old_env "venv is ${arch##* } on $hw hardware" "use scripts/native-program.sh and scripts/install-launcher.sh --native" ;;
   esac
 fi
 # The personal facts come from the built program, never from uv.

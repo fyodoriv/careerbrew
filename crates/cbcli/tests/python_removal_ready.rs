@@ -77,7 +77,7 @@ fn a_launcher_on_a_checkout_without_python_runs_the_program_or_names_one_step() 
 
 #[test]
 fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
-    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n")]);
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
     let plugin = home.base.join("demo-source");
     std::fs::create_dir_all(plugin.join("commands")).unwrap();
     for (name, text) in [
