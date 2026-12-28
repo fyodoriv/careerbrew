@@ -526,7 +526,7 @@ pub(super) fn read(repo: &Path, registry: &Registry) -> Option<Value> {
         .iter()
         .filter_map(|row| row.get("name")?.as_str().map(str::to_owned))
         .collect();
-    let commands = members.len();
+    let actions = members.len();
     let router = std::fs::read_to_string(repo.join("web/src/router.ts")).ok()?;
     let (_, views) = router.split_once("export const VIEWS = [")?;
     let (views, _) = views.split_once("] as const;")?;
@@ -536,7 +536,7 @@ pub(super) fn read(repo: &Path, registry: &Registry) -> Option<Value> {
         .map(|(id, _)| id.to_owned())
         .collect();
     let view_count = views.len();
-    if view_count == 0 || commands == 0 || !repo.join("Agentfile.yaml").is_file() {
+    if view_count == 0 || actions == 0 || !repo.join("Agentfile.yaml").is_file() {
         return None;
     }
     members.extend(views);
@@ -570,7 +570,7 @@ pub(super) fn read(repo: &Path, registry: &Registry) -> Option<Value> {
         .count();
     Some(
         json!({"groups": groups, "views": view_count, "skills": skill_count,
-               "commands": commands, "agent_commands": agent_commands}),
+               "commands": agent_commands, "actions": actions}),
     )
 }
 
@@ -615,5 +615,6 @@ mod tests {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let surface = read(&repo, &Registry::load().expect("action registry")).expect("surface");
         assert_eq!(surface["groups"].as_u64(), Some(groups.len() as u64));
+        assert!(surface["actions"].as_u64().unwrap() > surface["commands"].as_u64().unwrap());
     }
 }

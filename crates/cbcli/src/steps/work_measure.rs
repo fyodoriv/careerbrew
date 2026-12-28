@@ -313,7 +313,7 @@ fn baseline_read(root: &Path) -> Option<Value> {
                 || (*field == "surface"
                     && entry.as_object().is_some_and(|surface| {
                         surface.len() == 5
-                            && ["groups", "views", "skills", "commands", "agent_commands"]
+                            && ["groups", "views", "skills", "commands", "actions"]
                                 .iter()
                                 .all(|name| surface.get(*name).is_some_and(Value::is_u64))
                     }))
