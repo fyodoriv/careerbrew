@@ -317,7 +317,13 @@ impl Prepared {
 fn documents(ctx: &Ctx, deliver: bool, pass: &mut Value) {
     let terms = ctx.say_terms().unwrap_or_default();
     let hide = |text: &str| say_text(text, &terms).trim_end().to_owned();
-    let rows: Vec<Value> = super::super::rust24::crucial::check(ctx, deliver)
+    let Some(notices) = super::super::rust24::crucial::check(ctx, deliver) else {
+        pass["documents_error"] = json!(
+            "crucial documents were not checked: the project records could not be read or saved"
+        );
+        return;
+    };
+    let rows: Vec<Value> = notices
         .into_iter()
         .map(|notice| {
             let mut row = json!({
@@ -647,6 +653,9 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
             ),
         });
     }
+    if let Some(why) = pass["documents_error"].as_str() {
+        push(&format!("  {why}"));
+    }
     if let Some(stale) = pass["stale"].as_array() {
         for step in stale {
             let id = step["id"].as_str().unwrap_or_default();
@@ -703,6 +712,7 @@ fn pass_json(pass: &Value) -> String {
         "phase",
         "wrap_up",
         "documents",
+        "documents_error",
     ] {
         let Some(value) = pass.get(key) else { continue };
         let text = match key {

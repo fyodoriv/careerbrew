@@ -45,7 +45,7 @@ pub(super) fn mark(args: &Parsed, ctx: &Ctx, name: &str) -> Option<Outcome> {
             return refuse("--changed-at does not go with --crucial off")
         }
         Some(value) => match source_time(value) {
-            Some(time) => Some(stamp(time)),
+            Some(time) => Some(revision_stamp(time)),
             None => return refuse("--changed-at takes an ISO time, as 2026-10-06T09:00:00Z"),
         },
     };
@@ -86,7 +86,7 @@ pub(super) fn mark(args: &Parsed, ctx: &Ctx, name: &str) -> Option<Outcome> {
             return None;
         };
         if crucial == Some(false) {
-            for key in ["crucial", "changed_at", "seen", "untold"] {
+            for key in ["crucial", "changed_at", "fresh", "seen", "untold"] {
                 pop(source, key);
             }
         } else {
@@ -100,6 +100,8 @@ pub(super) fn mark(args: &Parsed, ctx: &Ctx, name: &str) -> Option<Outcome> {
             }
             if let Some(time) = &changed_at {
                 put(source, "changed_at", Canon::Str(time.clone()));
+                // The next pass takes it as a new look at the document.
+                put(source, "fresh", Canon::Bool(true));
             }
             baseline(ctx, source, &norm);
         }
@@ -160,8 +162,9 @@ fn text_of(pairs: &Pairs, key: &str) -> String {
     }
 }
 
-fn stamp(time: chrono::DateTime<chrono::Utc>) -> String {
-    time.to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+/// A revision keeps its fraction: two changes can share one second.
+fn revision_stamp(time: chrono::DateTime<chrono::Utc>) -> String {
+    time.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, false)
 }
 
 // ---------- reading a revision ----------
@@ -268,6 +271,8 @@ struct Observed {
     project: String,
     reference: String,
     local: bool,
+    /// The given time, when the agent gave it since the last pass.
+    given: Option<String>,
     revision: Result<String, String>,
 }
 
@@ -293,17 +298,22 @@ fn observe(
     if let Some(path) = path {
         return (true, content_hash(&path).map_err(str::to_owned));
     }
-    let given = source_time(&text_of(source, "changed_at"));
+    // A stored time says nothing about the document now.
+    let given = fresh_time(source).and_then(|time| source_time(&time));
     let read = match remote.get_or_insert_with(|| Remote::new(ctx)) {
         Some(remote) => remote.modified(reference, left.min(REQUEST_LIMIT)),
         None => Err("the reading policy cannot be loaded".into()),
     };
     let revision = match (read, given) {
-        (Ok(read), given) => Ok(stamp(given.map_or(read, |given| given.max(read)))),
-        (Err(_), Some(given)) => Ok(stamp(given)),
+        (Ok(read), given) => Ok(revision_stamp(given.map_or(read, |given| given.max(read)))),
+        (Err(_), Some(given)) => Ok(revision_stamp(given)),
         (Err(why), None) => Err(format!("{why}; give its change time with --changed-at")),
     };
     (false, revision)
+}
+
+fn fresh_time(source: &Pairs) -> Option<String> {
+    (get(source, "fresh") == Some(&Canon::Bool(true))).then(|| text_of(source, "changed_at"))
 }
 
 /// An active project: not archived, and not quiet until a later day.
@@ -364,11 +374,8 @@ pub(in crate::steps) struct Notice {
 
 /// The crucial documents of every watched project. `deliver` is off for a
 /// run that nobody reads: it records changes and keeps them for later.
-pub(in crate::steps) fn check(ctx: &Ctx, deliver: bool) -> Vec<Notice> {
-    pass(ctx, deliver).unwrap_or_default()
-}
-
-fn pass(ctx: &Ctx, deliver: bool) -> Option<Vec<Notice>> {
+/// `None` when the records could not be read or saved.
+pub(in crate::steps) fn check(ctx: &Ctx, deliver: bool) -> Option<Vec<Notice>> {
     let vault = vault_context()?;
     let store = vault.store();
     let every = load_projects(&store, &ctx.root)?;
@@ -387,6 +394,7 @@ fn pass(ctx: &Ctx, deliver: bool) -> Option<Vec<Notice>> {
                 project: project.clone(),
                 reference,
                 local,
+                given: fresh_time(&source),
                 revision,
             });
         }
@@ -395,7 +403,9 @@ fn pass(ctx: &Ctx, deliver: bool) -> Option<Vec<Notice>> {
         return Some(Vec::new());
     }
     let sessions = live_sessions(&ctx.root, today);
-    let at = stamp(now.to_utc());
+    let at = now
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let (out, changes) = under_lock(ctx, || {
         let mut every = load_projects(&store, &ctx.root)?;
         let before = every.clone();
@@ -437,6 +447,10 @@ fn pass(ctx: &Ctx, deliver: bool) -> Option<Vec<Notice>> {
                 continue;
             }
             let changed = is_newer(source, revision, seen.local, ctx, &seen.reference);
+            // Used now, unless the agent gave another time since the read.
+            if seen.given.is_some() && seen.given == fresh_time(source) {
+                pop(source, "fresh");
+            }
             if changed || get(source, "seen").is_none() {
                 put(source, "seen", Canon::Str(revision.clone()));
             }

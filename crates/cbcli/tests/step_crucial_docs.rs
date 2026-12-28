@@ -154,20 +154,62 @@ fn a_remote_document_changes_by_the_time_the_agent_gives() {
     assert_eq!(code, 0, "{out}{err}");
     session(&home);
     // No connector answer is allowed here, and the given time is the baseline.
-    let rows = documents(&home);
-    assert!(rows.iter().all(|row| row["state"] != "changed"), "{rows:?}");
+    assert_eq!(documents(&home), Vec::<Value>::new());
 
     let give = |time: &str| {
         let (code, out, err) = source(&home, &["doc-other-2", "--changed-at", time]);
         assert_eq!(code, 0, "{out}{err}");
     };
     give("2026-10-01T09:00Z");
-    assert!(documents(&home).iter().all(|row| row["state"] != "changed"));
+    assert_eq!(documents(&home), Vec::<Value>::new());
     give("2026-10-06T09:00:00+00:00");
     told(&documents(&home), json!("s1"));
     give("2026-10-06T09:00:00Z");
-    assert!(documents(&home).iter().all(|row| row["state"] != "changed"));
+    assert_eq!(documents(&home), Vec::<Value>::new());
     assert_eq!(updates(&home), 1);
+    // With no new time and no connector answer, the pass did not check it.
+    let rows = documents(&home);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["state"], "unread", "{rows:?}");
+    let why = rows[0]["why"].as_str().unwrap();
+    assert!(why.contains("--changed-at"), "{why}");
+}
+
+#[test]
+fn two_revisions_within_one_second_are_both_told() {
+    let home = home();
+    session(&home);
+    let give = |time: &str| {
+        let args = ["doc-other-2", "--crucial", "on", "--changed-at", time];
+        let (code, out, err) = source(&home, &args);
+        assert_eq!(code, 0, "{out}{err}");
+    };
+    give("2026-10-06T09:00:00Z");
+    assert_eq!(documents(&home), Vec::<Value>::new());
+    give("2026-10-06T09:00:00.100Z");
+    told(&documents(&home), json!("s1"));
+    give("2026-10-06T09:00:00.900Z");
+    told(&documents(&home), json!("s1"));
+    assert_eq!(updates(&home), 2);
+}
+
+#[test]
+fn a_failed_check_is_said_and_the_next_pass_reports_the_change() {
+    let home = home();
+    let path = doc(&home, "spec.md", "# one\n");
+    mark(&home, &path);
+    session(&home);
+    doc(&home, "spec.md", "# two\n");
+    let records = home.data.join("work/projects.yaml");
+    let kept = std::fs::read(&records).unwrap();
+    std::fs::write(&records, "projects: [\n").unwrap();
+
+    let (value, _) = pass(&home);
+    let said = value["documents_error"].as_str().unwrap_or_default();
+    assert!(said.contains("not checked"), "{value}");
+
+    std::fs::write(&records, kept).unwrap();
+    told(&documents(&home), json!("s1"));
 }
 
 #[test]
@@ -195,7 +237,15 @@ fn the_connector_gives_the_change_time_on_the_owners_terminal() {
     let args = ["work", "project", "check", "billing", "doc-prd-1"];
     let (code, out, err) = home.run_with("2026-10-01T09:00:00+00:00", &envs, &args);
     assert_eq!(code, 0, "{out}{err}");
-    mark(&home, "doc-prd-1");
+    let given = [
+        "doc-prd-1",
+        "--crucial",
+        "on",
+        "--changed-at",
+        "2026-10-02T09:00Z",
+    ];
+    let (code, out, err) = source(&home, &given);
+    assert_eq!(code, 0, "{out}{err}");
     session(&home);
 
     let (code, out) = home.tty(NOW, &envs, &["day", "loop", "pass"]);
@@ -206,6 +256,14 @@ fn the_connector_gives_the_change_time_on_the_owners_terminal() {
     assert!(code <= 1, "{out}");
     assert!(!out.contains("crucial doc"), "{out}");
     assert_eq!(updates(&home), 1);
+
+    // No token: the connector fails, and the old time does not hide that.
+    let (code, out) = home.tty(NOW, &envs[..1], &["day", "loop", "pass"]);
+    assert!(code <= 1, "{out}");
+    assert!(
+        out.contains("crucial doc unread: billing doc-prd-1"),
+        "{out}"
+    );
 }
 
 #[test]

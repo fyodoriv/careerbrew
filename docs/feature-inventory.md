@@ -199,7 +199,7 @@ the editor refuses the stale save. Reopen the file and apply the edit again.
 
 `work project check <name> --since` lists sources to read without changing their check times. For a local document or memory source it checks the file timestamp.
 
-`work project source <name> doc <ref> --crucial on` marks a document that each watch pass checks: a local file by its content, a remote document by the change time of the Google Drive connector or `--changed-at`. A change adds one dated project update, and the live session of the project is told once. A document that cannot be read is named with its reason. The text of a document is only hashed.
+`work project source <name> doc <ref> --crucial on` marks a document that each watch pass checks: a local file by its content, a remote document by the change time of the Google Drive connector or `--changed-at`. A change adds one dated project update, and the live session of the project is told once. A document that cannot be read is named with its reason. A given time counts for the next pass only, so an old time never hides a failed read. The text of a document is only hashed.
 Rust can also read changes through the configured GitHub, Jira, Slack or
 Google Docs connector when business reading is on. Absorb can save the
 fetched notes in the project's memory or the nearest parent's memory.
