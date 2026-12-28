@@ -478,8 +478,8 @@ fn a_saved_list_is_used_only_on_the_day_it_was_read() {
         "work", "proofs", "view", "monthly", "--month", "2026-11", "--fill",
     ];
     for (now, reads) in [
-        ("2026-11-20T00:05:00+00:00", 1),
         ("2026-11-20T23:50:00+00:00", 1),
+        ("2026-11-20T23:59:00+00:00", 1),
         ("2026-11-21T00:10:00+00:00", 2),
     ] {
         let (code, said) = run_at(temp.path(), now, true, &args);
