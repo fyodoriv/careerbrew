@@ -44,12 +44,17 @@ fn reveal_one_card_after_recall() {
         id: "recall",
         cli: &[],
         files: &[PLAIN, TERMS, ("tutor/decks/mine.yaml",
-            "- id: recall1\n  topic: cs\n  question: First out?\n  answer: Oldest zebrafruit item\n")],
+            "cards:\n- id: recall1\n  topic: cs\n  question: First out?\n  answer: Oldest zebrafruit item\n")],
     });
     let run = |args: &[&str]| common::observe(&h, args, &common::Side::Native);
     let next = run(&["cards", "next", "--json"]);
     let rows: Vec<serde_json::Value> = serde_json::from_str(&next.stdout).unwrap();
+    assert!(!rows.is_empty());
     assert!(rows.iter().all(|row| row.get("answer").is_none()));
+    let json = run(&["cards", "next", "--answer", "recall1", "--json"]);
+    let revealed: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+    assert!(revealed["answer"].as_str().unwrap().starts_with("Oldest"));
+    assert!(!json.stdout.contains("zebrafruit"));
     let answer = run(&["cards", "next", "--answer", "recall1"]);
     assert_eq!(answer.code, Some(0));
     assert!(answer.stdout.contains("Oldest") && !answer.stdout.contains("zebrafruit"));

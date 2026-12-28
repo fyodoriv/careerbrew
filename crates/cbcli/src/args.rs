@@ -111,6 +111,18 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
             default: arg.get("default").unwrap_or(&Json::Null),
         });
     }
+    // Native-only option. Keep the frozen Python action registry intact.
+    if row.get("name").and_then(Json::as_str) == Some("cards.next") {
+        out.push(Spec {
+            name: "answer",
+            flag: Some("--answer"),
+            kind: "text",
+            choices: None,
+            required: false,
+            many: false,
+            default: &Json::Null,
+        });
+    }
     Some(out)
 }
 

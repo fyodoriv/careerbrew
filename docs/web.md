@@ -62,6 +62,8 @@ time when known. An older record can name the update's day or say the date
 is unavailable. The banner stays on this screen, outside the copied or sent
 update.
 
+On Today, the PM box keeps the space used by the refresh note when the saved day log is replaced. A first load without a saved answer needs no extra space.
+
 ## Design
 
 Today and Standup share `feedHealth.tsx`. It reads uncached

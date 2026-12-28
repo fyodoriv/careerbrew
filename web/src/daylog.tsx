@@ -417,7 +417,7 @@ function DoneElsewhere({ rows, onDone }: { rows: InboxItem[]; onDone: (v: DayLog
 export function PmUpdate({ log }: { log: Loadable<DayLogView> }) {
   return (
     <div className="stack" data-block="pm-update" data-daylog-fresh={dayLogFresh(log)}>
-      <State q={log} label="the PM update">{(d) => <PmReport key={d.log.day} pm={d.pm} day={d.log.day} />}</State>
+      <State q={log} label="the PM update" reserveNote>{(d) => <PmReport key={d.log.day} pm={d.pm} day={d.log.day} />}</State>
     </div>
   );
 }

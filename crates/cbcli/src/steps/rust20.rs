@@ -110,6 +110,9 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let out = match name {
         "cards.public-check" => public_check(),
+        "cards.next" if args.text("answer").is_some() => {
+            return card_answer(args, &files, &terms);
+        }
         "cards.next" => cards_next(args, &files),
         "cards.add" => cards_add(args, &files, ctx),
         "cards.grade" => cards_grade(args, &files, ctx),
@@ -514,6 +517,34 @@ impl Files<'_> {
 }
 
 // ---------- cards ----------
+
+/// Reveal one card without changing the queue or recording a grade.
+fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
+    let id = args.text("answer")?;
+    let json = args.flag("json");
+    args.accept(&["count"]);
+    let public = public_dir()?;
+    files.decks_ok()?;
+    files.public_ok(&public)?;
+    let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
+    let Some(answer) = cards.get(id).and_then(|card| card["answer"].as_str()) else {
+        return ok(
+            say_text(
+                "No answer found. Run careerbrew cards next for a card ID.",
+                terms,
+            ),
+            1,
+        );
+    };
+    // Redact the whole answer before escaping newlines or quotes for JSON.
+    let answer = careerbrew_policy::outputs::redact(answer, terms);
+    let text = if json {
+        serde_json::json!({"answer": answer}).to_string()
+    } else {
+        answer
+    };
+    ok(format!("{text}\n"), 0)
+}
 
 fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     let count = usize::try_from(args.int("count")?).ok()?;

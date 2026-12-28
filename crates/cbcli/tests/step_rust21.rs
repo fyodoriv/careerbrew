@@ -837,7 +837,15 @@ fn owner_date_error_leaves_the_current_goal_alone() {
     // Intentional Python difference (#1928): reject the edit before archiving Review.
     let got = common::observe(
         &home,
-        &["goals", "set", "Expired", "--kind", "grow", "--date", "2020-01-01"],
+        &[
+            "goals",
+            "set",
+            "Expired",
+            "--kind",
+            "grow",
+            "--date",
+            "2020-01-01",
+        ],
         &common::Side::Native,
     );
     assert_eq!(got.code, Some(1));

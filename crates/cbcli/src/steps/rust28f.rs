@@ -879,6 +879,9 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     }
     let &(_, unit, what) = METRICS.iter().find(|m| m.0 == name)?;
     let data = compute(io, &public_dir()?)?;
+    let comparison = data.get("comparisons")?.get(name)?;
+    let missing = matches!(name, "drill-score" | "card-retention")
+        && matches!(comparison.get("samples"), Some(J::Int(0)));
     let value = data.get("values")?.get(name)?.num();
     let change = data
         .get("change_pct")?
@@ -888,9 +891,9 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     if args.flag("json") {
         let out = J::map(vec![
             ("metric", J::str(name)),
-            ("value", J::Float(value)),
+            ("value", if missing { J::Null } else { J::Float(value) }),
             ("unit", J::str(unit)),
-            ("comparison", data.get("comparisons")?.get(name)?.clone()),
+            ("comparison", comparison.clone()),
             ("baseline", data.get("baseline")?.clone()),
             ("change_pct", change),
             ("started", data.get("started")?.clone()),
@@ -902,7 +905,12 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         _ => String::new(),
     };
     let label = super::say_text(&format!("{name}: {what}{suffix}"), terms);
-    ok(format!("{label}{}\n", fmt_g(value)?), 0)
+    let shown = if missing {
+        "no data yet".to_owned()
+    } else {
+        fmt_g(value)?
+    };
+    ok(format!("{label}{shown}\n"), 0)
 }
 
 /// Ends a command with its run page (`report.finish`); `steps` are the

@@ -384,13 +384,13 @@ fn owner_goal(
     if !ctx.root.is_absolute() {
         return None;
     }
-    let day = today(vault)?;
+    let local_day = today(vault)?;
     zone_valid(vault)?;
     for rel in [
         ".plaintext",
         "goals.yaml",
         "day",
-        &format!("day/plan-{day}.json"),
+        &format!("day/plan-{local_day}.json"),
     ] {
         match ctx.root.join(rel).symlink_metadata() {
             Ok(meta) if (rel == "day" && meta.is_dir()) || (rel != "day" && meta.is_file()) => {}
@@ -474,6 +474,14 @@ fn owner_goal(
     };
     if let Some(problem) = problem {
         return ok(format!("{problem}\n"), 1);
+    }
+    if let Some(date) = goal["date"].as_str() {
+        if date < local_day.as_str() {
+            return ok(
+                format!("{date} is in the past. Your goals are unchanged. Use --date with today ({local_day}) or a later date.\n"),
+                1,
+            );
+        }
     }
     if matches!(goal["kind"].as_str(), Some("interview" | "job-search"))
         && matches!(vault.role(), Ok(careerbrew_vault::sync::Role::Corporate))

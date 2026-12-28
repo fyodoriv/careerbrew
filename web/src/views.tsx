@@ -57,7 +57,7 @@ export function DataTable({ children }: { children: ReactNode }) {
 // "Loading <label>…", with the seconds once it takes 3 s or more. When it fails: an error with its fix and a
 // Retry button, and the rest of the page stays. With the last answer cached: that answer at once, marked
 // "Updated hh:mm", while the fresh one loads.
-export function State<T>({ q, label, compact, children }: { q: Loadable<T>; label: string; compact?: boolean; children: (d: T) => ReactNode }) {
+export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
     if (q.error && !q.loading) return <BlockError label={label} error={q.error} retry={q.reload} />;
     return <Loading label={label} compact={compact} />;
@@ -65,16 +65,22 @@ export function State<T>({ q, label, compact, children }: { q: Loadable<T>; labe
   return (
     <>
       {q.error && !q.loading && <BlockError label={label} error={q.error} retry={q.reload} />}
-      <CachedNote q={q} />
+      <CachedNote q={q} reserve={reserveNote} />
       {children(q.data)}
     </>
   );
 }
 
 // "Updated hh:mm" while a block shows its cached answer: refreshing, or not refreshed when that failed.
-export function CachedNote({ q }: { q: Pick<Loadable<unknown>, "cached" | "loading"> }) {
-  if (!q.cached) return null;
-  return <p className="muted small updated">Updated {clock(q.cached.at)} · {q.loading ? (q.cached.stale ? "new data, refreshing…" : "refreshing…") : "not refreshed"}</p>;
+export function CachedNote({ q, reserve }: { q: Pick<Loadable<unknown>, "cached" | "loading">; reserve?: boolean }) {
+  // Preserve line wrapping only for a block that opened from cache.
+  const [initial] = useState(q.cached);
+  const stamp = q.cached ?? (reserve ? initial : null);
+  if (!stamp) return null;
+  const status = q.cached && !q.loading ? "not refreshed" : stamp.stale ? "new data, refreshing…" : "refreshing…";
+  const message = `Updated ${clock(stamp.at)} · ${status}`;
+  if (!q.cached) return <p aria-hidden="true" className="muted small" data-note-space={message} />;
+  return <p className="muted small updated">{message}</p>;
 }
 
 function clock(ms: number): string {

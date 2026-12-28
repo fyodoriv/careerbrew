@@ -24,6 +24,13 @@ Success: 5 of 5 cases red before and green after, with 0 px movement.
 Pivot: Revisit any of the 5 cases if 1 fails after the change.
 Anchor: https://web.dev/articles/cls and the interview drill skill's recall step.
 
+Intentional differences from Python in the native CLI
+
+- With zero samples, `jobs metric drill-score` and `card-retention` print `no data yet` and return JSON null for value. A measured zero stays numeric. Weekly JSON keeps its numeric values and sample counts. Pivot checks require observations.
+- `cards next --answer ID` reveals one answer without grading. The ordinary queue still hides answers.
+- `goals set` rejects dates before the local day before it changes history.
+- With an empty `work_days` list, `work focus` explains how to set a day and exits with code 1 without writing a plan.
+
 ## Explicit opt-ins (#2890)
 
 Python treated nonempty text, including `"false"`, as permission to export metrics, notify, open links or run daily job scans.

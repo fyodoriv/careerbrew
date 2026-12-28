@@ -264,6 +264,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         planner_settings(ctx, &store, true)?
     };
+    if name == "work.focus" && !cfg.inputs.days.contains(&true) {
+        let line = "No workdays are set. Add at least one day to work_days in Settings, then run careerbrew work focus again.\n";
+        return super::said(super::rust16::out(line.into(), 1), &terms, super::Said::One);
+    }
     if sender {
         // Python rates the gaps for the saved ladder and level.
         cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
