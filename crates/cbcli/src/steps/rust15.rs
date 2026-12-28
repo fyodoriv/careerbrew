@@ -377,7 +377,16 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
-        let message = no_session(&hidden_target(target, &terms))?;
+        let mut message = no_session(&hidden_target(target, &terms))?;
+        if let Ok(state) = careerbrew_sessions::sessions::load(root) {
+            let hint = careerbrew_sessions::sessions::live_hint(
+                &state,
+                target,
+                &careerbrew_sessions::app::calling(),
+                ctx.business_visibility()?,
+            );
+            message.push_str(&careerbrew_policy::outputs::redact(&hint, &terms));
+        }
         return store_error(root, message);
     }
     if !root.join("work/sessions.json").exists()
@@ -487,8 +496,16 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !printable(raw) && !raw.is_empty() {
         return None;
     }
-    if raw.is_empty() || careerbrew_sessions::sessions::check_id(raw).is_ok() {
+    if raw.is_empty() {
         return open_known_project(args, ctx, project, raw);
+    }
+    match careerbrew_sessions::sessions::check_id(raw) {
+        Ok(_) => return open_known_project(args, ctx, project, raw),
+        // #49: the bare prefix has its own line; Python accepted it.
+        Err(error) if raw.trim() == careerbrew_sessions::sessions::EMPTY_ID => {
+            return refused_session(error.message)
+        }
+        Err(_) => {}
     }
     // Python prints repr() of at most 40 characters. Printable ASCII
     // needs only the chosen quote and backslash escaped.
@@ -579,7 +596,35 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
             stdout.push_str(&format!("project handoff: {brief}\n"));
         }
     }
-    Some(out(stdout, 0))
+    let mut answer = out(stdout, 0);
+    answer.stderr = open_notes(ctx, project, args.text("id").unwrap_or("").trim())?;
+    Some(answer)
+}
+
+/// Notes beside an open that worked: an old row with the empty id (#49), and
+/// an id that is not the calling session's (#99). Neither refuses.
+fn open_notes(ctx: &Ctx, project: &str, typed: &str) -> Option<String> {
+    use careerbrew_sessions::sessions::{load, EMPTY_ID};
+    let mut notes = String::new();
+    let empty = load(&ctx.root).is_ok_and(|state| {
+        state["sessions"].as_array().is_some_and(|rows| {
+            rows.iter()
+                .any(|row| row["id"] == EMPTY_ID && row["project"] == project && row["ended"] == "")
+        })
+    });
+    if empty {
+        notes.push_str("note: an old session with the empty id local_ is still saved for this project; it blocks nothing. Close it: careerbrew work session handoff local_ \"<status and next step>\", then careerbrew work session end local_\n");
+    }
+    if typed.is_empty() {
+        return Some(notes);
+    }
+    let own = careerbrew_sessions::app::calling();
+    if let Some(right) = own.first().filter(|_| !own.iter().any(|id| id == typed)) {
+        notes.push_str(&format!("note: {typed} is not the id of this session, which is {right}. If you are not registering another session, close this one (careerbrew work session handoff {typed} \"<status>\", then careerbrew work session end {typed}) and open with {right}\n"));
+    }
+    // The session is already saved: a missing term list must not refuse now.
+    let terms = ctx.say_terms().unwrap_or_default();
+    Some(careerbrew_policy::outputs::redact(&notes, &terms))
 }
 
 fn ask_clock() -> Option<(String, String)> {

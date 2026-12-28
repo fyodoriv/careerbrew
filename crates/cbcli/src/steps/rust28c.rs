@@ -2769,6 +2769,10 @@ pub(super) fn next_step(
         }
     };
     let window = match planner.moment(today.day.0, today.now) {
+        plan::Moment::Away => {
+            noted();
+            return Some((report(format!("next: {}\n", plan::AWAY)), None));
+        }
         plan::Moment::Meeting => {
             noted();
             let line = "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n";

@@ -209,7 +209,7 @@ fn native_help_matches_every_pinned_parser_page() {
     );
     let mut expected = String::new();
     for (path, page) in &reg.help {
-        // #776: the native card reveal is the only extra line on this page.
+        // Intentional native help additions (#776, #1309). Check the exact suffix.
         if path == "cards next" {
             expected.push_str(
                 page.strip_suffix(
@@ -217,8 +217,21 @@ fn native_help_matches_every_pinned_parser_page() {
                 )
                 .unwrap(),
             );
+        } else if path == "exercises list" {
+            expected.push_str(
+                page.strip_suffix("  --number N    open one exercise without its solution\n")
+                    .unwrap(),
+            );
         } else {
-            expected.push_str(&before_20(&before_223(page)));
+            if path == "day start" {
+                // Intentional Python difference #27: disclose both repair cases.
+                assert!(page
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("empty or differs from the gh login"));
+            }
+            expected.push_str(&before_20(&common::recorded_repair_help(&before_223(page))));
         }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
         for flag in ["--he", "--hel", "--help", "-h"] {
@@ -744,11 +757,18 @@ fn where_uses_the_running_checkout_and_never_guesses_for_a_copy() {
     std::fs::write(root.join("config/native-routes.txt"), "").unwrap();
     std::fs::write(root.join("Cargo.toml"), "").unwrap();
     std::fs::copy(BIN, &bin).unwrap();
-    let direct = Command::new(&bin)
-        .env_clear()
-        .arg("where")
-        .output()
-        .unwrap();
+    // Another test can fork while the copy is open for writing, so Linux
+    // may refuse the first start for a moment.
+    let mut tries = 0;
+    let direct = loop {
+        match Command::new(&bin).env_clear().arg("where").output() {
+            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => break result.unwrap(),
+        }
+    };
     assert!(direct.status.success());
     assert_eq!(text(&direct.stdout), format!("{}\n", root.display()));
     let copy = root.join("standalone");

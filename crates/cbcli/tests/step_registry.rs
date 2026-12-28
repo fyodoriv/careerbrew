@@ -126,7 +126,7 @@ fn reference(value: &Value) -> Option<Value> {
     known.into_iter().find_map(|(name, expected)| {
         if &expected == value {
             Some(
-                json!({"fixture":name, "digest":careerbrew_day::sha256_hex(&expected.to_string())}),
+                json!({"fixture":name, "digest":careerbrew_day::sha256_hex(&common::recorded_repair_help(&expected.to_string()))}),
             )
         } else {
             None
@@ -157,7 +157,7 @@ fn pack_registry(text: &str) -> Value {
         .strip_prefix(&before)
         .and_then(|s| s.strip_suffix(after))
         .expect("the web probe must only append one action");
-    let saved = json!({"append":row, "digest":careerbrew_day::sha256_hex(text)});
+    let saved = json!({"append":row, "digest":careerbrew_day::sha256_hex(&common::recorded_repair_help(text))});
     assert_eq!(unpack(&saved).as_str().unwrap(), text);
     saved
 }
@@ -181,7 +181,7 @@ fn unpack(saved: &Value) -> Value {
         let text = format!("{before}{row}{after}");
         assert_eq!(
             saved["digest"],
-            careerbrew_day::sha256_hex(&text),
+            careerbrew_day::sha256_hex(&common::recorded_repair_help(&text)),
             "stale web registry"
         );
         return json!(text);
@@ -197,7 +197,7 @@ fn unpack(saved: &Value) -> Value {
     };
     assert_eq!(
         saved["digest"],
-        careerbrew_day::sha256_hex(&result.to_string()),
+        careerbrew_day::sha256_hex(&common::recorded_repair_help(&result.to_string())),
         "stale registry fixture"
     );
     result
@@ -374,7 +374,11 @@ print(json.dumps([list(gen.read_routes(Path("config/native-routes.txt").read_tex
         &[],
     );
     assert_eq!(result[0], json!(table));
-    assert_eq!(result[1], python_committed()["notes"]);
+    let recorded: Value = serde_json::from_str(&common::recorded_repair_help(
+        &python_committed()["notes"].to_string(),
+    ))
+    .unwrap();
+    assert_eq!(result[1], recorded);
 }
 
 fn retired<'a>(kept: &'a str, table: &[(String, String)]) -> BTreeSet<&'a str> {

@@ -253,6 +253,10 @@ pub fn before_816(rel: &str, text: &str) -> String {
     if suite == "step_rust29f_used" && report {
         return text.replace("closes promotion gap delivery;", "closes promotion gap ;");
     }
+    // #816: every task in this suite is untagged.
+    if suite == "step_handover_2171" && report {
+        return text.replace("closes promotion gap delivery;", "closes promotion gap ;");
+    }
     let mut original = text.to_owned();
     if !rel.starts_with("day/plan-") || !text.contains("closes promotion gap ") {
         return original;
@@ -272,7 +276,8 @@ pub fn before_816(rel: &str, text: &str) -> String {
             | ("step_rust28l", "Small synthetic fix")
             | ("step_web_accept_titles", "fix PROJ-123 login timeout")
             | ("rows_2088_component_answers", "beta fix")
-            | ("step_map_day_log", "Fix the flaky checkout test") => "quality",
+            | ("step_map_day_log", "Fix the flaky checkout test")
+            | ("step_handover_2171", "Fix the synthetic alert") => "quality",
             (
                 "step_day_plan_tasks",
                 "Synthetic\nzeta review" | "Synthetic zeta review" | "Synthetic review",
@@ -311,6 +316,7 @@ pub fn before_816(rel: &str, text: &str) -> String {
             ("step_rust28c" | "step_rust28h", "Mentor a synthetic teammate on code review") => {
                 "leadership,collaboration"
             }
+            ("step_rust28c", "Mentor a synthetic newcomer") => "leadership",
             (
                 "step_day_rows"
                 | "step_rust28c_calendar"
@@ -336,12 +342,18 @@ pub fn before_816(rel: &str, text: &str) -> String {
             _ => continue,
         };
         if let Some(reason) = row["reason"].as_str() {
-            let blank = reason.replace(
-                &format!("closes promotion gap {gap};"),
-                "closes promotion gap ;",
-            );
-            if blank != reason {
+            let named = format!("closes promotion gap {gap};");
+            let blank = reason.replace(&named, "closes promotion gap ;");
+            if blank == reason {
+                continue;
+            }
+            if original.contains(reason) {
                 original = original.replacen(reason, &blank, 1);
+            } else if let Some(at) = reason.find(&named) {
+                // #816: JSON escapes a quote or non-ASCII text after the gap.
+                let head = &reason[..at + named.len()];
+                let undone = head.replace(&named, "closes promotion gap ;");
+                original = original.replacen(head, &undone, 1);
             }
         }
     }
@@ -654,6 +666,35 @@ pub fn round_agrees((want, direct, console): &(Observed, Observed, Observed)) ->
     console == want && (refused || direct == want)
 }
 
+/// #809: Rust says how many mail accounts were read, and names a scan that
+/// read none first. Python counted the configured accounts, so an expected
+/// Python answer is adjusted here. The recorded answers stay as they are.
+pub fn mail_summary(text: &str) -> String {
+    let Some((head, tail)) = text.split_once(" account(s) in ") else {
+        return text.to_owned();
+    };
+    let Some((start, all)) = head.rsplit_once(" from ") else {
+        return text.to_owned();
+    };
+    let all: usize = match all.parse() {
+        Ok(all) if all > 0 && start.contains("mail: ") => all,
+        _ => return text.to_owned(),
+    };
+    let read = all - text.matches("account error ").count();
+    let failed = if read == 0 {
+        "mail scan FAILED: no account was read, so this is not an empty inbox\n"
+    } else {
+        ""
+    };
+    let start = start.replacen("mail: ", &format!("{failed}mail: "), 1);
+    format!("{start} from {read} of {all} account(s) in {tail}")
+}
+
+fn with_mail_counts(mut observed: Observed) -> Observed {
+    observed.stdout = mail_summary(&observed.stdout);
+    observed
+}
+
 /// Only the live checks and recorder start Python.
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
     let minute = || {
@@ -661,11 +702,12 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
         now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 60
     };
     let (want, direct, console) = within_one_minute(minute, round_agrees, || {
-        let want = observe(home, args, &Side::Python);
+        let want = with_mail_counts(observe(home, args, &Side::Python));
         let direct = observe(home, args, &Side::Native);
         let mut console = observe(home, args, &Side::Console);
         if direct.code == Some(64) {
             drop_refusal_event(&mut console);
+            console = with_mail_counts(console);
         }
         (want, direct, console)
     });
@@ -1276,10 +1318,11 @@ fn plain_proof_answer(home: &Home, stdout: &mut String, files: &mut Vec<String>)
         if line.starts_with("work/proofs/records.jsonl ") {
             let raw = std::fs::read(&records).unwrap();
             let text = with_plain_names(&rows, &names);
-            // A sealed line holds only a length, which follows the text.
+            // A sealed line holds only a length, which grows in steps: seal again.
             *line = if raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA") {
-                let length = raw.len() + text.len() - rows.len();
-                format!("work/proofs/records.jsonl {length}")
+                let key = keys(false).unwrap();
+                let sealed = careerbrew_vault::seal(&key, text.as_bytes()).unwrap();
+                file_line("work/proofs/records.jsonl", &sealed)
             } else {
                 let text = portable(text, &home.aliases);
                 file_line("work/proofs/records.jsonl", text.as_bytes())
@@ -1695,4 +1738,13 @@ pub fn still(body: &str) -> String {
         out = format!("{out}{KEY}<saved>{rest}");
     }
     out
+}
+
+// Intentional Python difference #27. Restore only the exact changed wording
+// for checks against historical parser, catalog and web registry recordings.
+pub fn recorded_repair_help(text: &str) -> String {
+    text.replace("repair Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. Uses gh at connection time. Requires owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day")
+        .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day")
+        .replace("fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.", "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)")
+        .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
 }
