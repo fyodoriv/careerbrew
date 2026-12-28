@@ -192,8 +192,14 @@ pub(super) fn theirs(page: &[String], at: usize) -> bool {
     over(page, at).0.is_some_and(|name| NOTES.contains(&name))
 }
 
-/// Make the planned lines of the page those of the last sent update.
-pub(super) fn plan(page: &mut Vec<String>, directions: &[Direction], planned: &[&str]) {
+/// Make the planned lines of the page those of the last sent update. A line
+/// that is not the text of a sent update holds words of the person and stays.
+pub(super) fn plan(
+    page: &mut Vec<String>,
+    directions: &[Direction],
+    planned: &[&str],
+    wrote: &[String],
+) {
     let mut wanted: Vec<(&str, String)> = Vec::new();
     for text in planned {
         let row = (of(directions, text), format!("{PLANNED}{text}"));
@@ -206,15 +212,26 @@ pub(super) fn plan(page: &mut Vec<String>, directions: &[Direction], planned: &[
     while at < page.len() {
         let (name, part) = over(page, at);
         if part == Some(NEXT) && page[at].starts_with(PLANNED) && !theirs(page, at) {
-            let row = wanted
-                .iter()
-                .position(|(n, line)| Some(*n) == name && *line == page[at]);
-            match row.filter(|row| !kept.contains(row)) {
-                Some(row) => kept.push(row),
-                None => {
-                    page.remove(at);
-                    continue;
+            let words = &page[at][PLANNED.len()..];
+            if wrote.iter().any(|text| text == words) {
+                let row = wanted
+                    .iter()
+                    .position(|(n, line)| Some(*n) == name && *line == page[at]);
+                match row.filter(|row| !kept.contains(row)) {
+                    Some(row) => kept.push(row),
+                    None => {
+                        page.remove(at);
+                        continue;
+                    }
                 }
+            } else {
+                // A planned line with a note after it is not planned twice.
+                let noted = wanted.iter().position(|(_, line)| {
+                    page[at]
+                        .strip_prefix(line.as_str())
+                        .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+                });
+                kept.extend(noted);
             }
         }
         at += 1;

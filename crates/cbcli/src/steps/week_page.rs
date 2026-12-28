@@ -133,12 +133,52 @@ fn item(line: &str) -> Option<(String, &str)> {
     Some((format!("[{status}]"), text))
 }
 
+/// The texts of the sent updates that can have written a line of this page:
+/// from the last week before it up to today. An unreadable one is left out,
+/// so its lines count as the person's.
+fn written(ctx: &Ctx, monday: NaiveDate, today: NaiveDate) -> Vec<String> {
+    let first = monday.checked_sub_days(Days::new(LOOK_BACK));
+    first
+        .into_iter()
+        .flat_map(|day| day.iter_days().take_while(|day| *day <= today))
+        .filter_map(|day| {
+            careerbrew_day::pm_learn::pm_sent_text(&ctx.root, &day.to_string())
+                .ok()
+                .flatten()
+        })
+        .flat_map(|sent| {
+            bullets(&sent)
+                .into_iter()
+                .map(|(_, _, item)| item.to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The text of an item after a refresh. The words of a line change only when
+/// this step wrote them; words added after them stay.
+fn reworded(said: &str, text: &str, wrote: &[String]) -> String {
+    let wanted = key(text);
+    let added = wrote
+        .iter()
+        .filter(|old| key(old) == wanted)
+        .filter_map(|old| said.strip_prefix(old.as_str()))
+        .filter(|rest| !rest.starts_with(char::is_alphanumeric))
+        .min_by_key(|rest| rest.len());
+    match added {
+        Some(rest) if text.ends_with(rest.trim()) => text.to_owned(),
+        Some(rest) => format!("{text}{rest}"),
+        None => said.to_owned(),
+    }
+}
+
 /// Put one item on the page. True when it changed the page, and whether the
 /// item is new.
 fn put(
     page: &mut Vec<String>,
     proofs: &[Proof],
     own: Option<&[Direction]>,
+    wrote: &[String],
     text: &str,
 ) -> Option<bool> {
     let wanted = key(text);
@@ -159,7 +199,9 @@ fn put(
     } else {
         DONE
     };
-    let line = format!("- {status} {text}");
+    let said = old.and_then(|at| item(&page[at]));
+    let words = said.map_or_else(|| text.to_owned(), |(_, t)| reworded(t, text, wrote));
+    let line = format!("- {status} {words}");
     // With directions, the section is the direction and `section` its part.
     let name = own.map(|own| directions::of(own, text));
     if let Some(at) = old {
@@ -352,10 +394,11 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
     if let Some(own) = &own {
         directions::prepare(&mut page, own);
     }
+    let wrote = written(ctx, monday, today);
     let done: Vec<bool> = sent
         .iter()
         .flat_map(|(_, text)| items(text))
-        .filter_map(|(_, text)| put(&mut page, &proofs, own.as_deref(), text))
+        .filter_map(|(_, text)| put(&mut page, &proofs, own.as_deref(), &wrote, text))
         .collect();
     if let Some(own) = &own {
         if let Some((_, text)) = &sent {
@@ -364,7 +407,7 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
                 .filter(|(part, _, _)| *part == Part::Planned)
                 .map(|(_, _, item)| *item)
                 .collect();
-            directions::plan(&mut page, own, &planned);
+            directions::plan(&mut page, own, &planned, &wrote);
         }
         if met {
             directions::notes(&mut page);
@@ -441,7 +484,6 @@ pub(super) fn run(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if std::fs::create_dir_all(&folder).is_err() {
         return Some(fail("could not save the week page"));
     }
-    let locked =
-        careerbrew_vault::lock::with_lock(&folder.join("week.md"), || sync(ctx, store, today));
+    let locked = lock::with_lock(&folder.join("week.md"), || sync(ctx, store, today));
     Some(locked.unwrap_or_else(|_| fail("could not lock the week page")))
 }

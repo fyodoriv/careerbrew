@@ -483,8 +483,7 @@ fn a_refresh_keeps_what_a_person_added_to_an_item() {
         sync(home.path());
 
         // Words changed inside the generated text stay as the person left them.
-        let own = read(home.path(), PAGE).replace("wrote synthetic notes", "wrote my own notes");
-        let own = own
+        let own = read(home.path(), PAGE)
             .replace("shipped the synthetic", "shipped (with Sam) the synthetic")
             .replace("/pull/1\n", &format!("/pull/1{note}\n"))
             .replace("/pull/3\n", &format!("/pull/3{note}\n"));
