@@ -44,7 +44,7 @@ fn reveal_one_card_after_recall() {
         id: "recall",
         cli: &[],
         files: &[PLAIN, TERMS, ("tutor/decks/mine.yaml",
-            "cards:\n- id: recall1\n  topic: cs\n  question: First out?\n  answer: Oldest zebrafruit item\n")],
+            "cards:\n- id: recall1\n  topic: cs\n  question: First out?\n  answer: Oldest zebrafruit item\n- id: numeric\n  topic: cs\n  question: Six times seven?\n  answer: 42\n")],
     });
     let run = |args: &[&str]| common::observe(&h, args, &common::Side::Native);
     let next = run(&["cards", "next", "--json"]);
@@ -58,6 +58,9 @@ fn reveal_one_card_after_recall() {
     let answer = run(&["cards", "next", "--answer", "recall1"]);
     assert_eq!(answer.code, Some(0));
     assert!(answer.stdout.contains("Oldest") && !answer.stdout.contains("zebrafruit"));
+    let number = run(&["cards", "next", "--answer", "numeric"]);
+    assert_eq!(number.code, Some(0));
+    assert_eq!(number.stdout, "42\n");
     assert_eq!(run(&["cards", "next", "--answer", "missing"]).code, Some(1));
 }
 

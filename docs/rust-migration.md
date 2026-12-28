@@ -31,6 +31,14 @@ Intentional differences from Python in the native CLI
 - `goals set` rejects dates earlier than today in the configured time zone. The upcoming goal and queue stay unchanged.
 - With an empty `work_days` list, `work focus` explains how to set a day and exits with code 1 without writing a plan.
 
+### Review checks for #2953
+
+Hypothesis: The CLI, web form and saved plan give consistent answers for missing measurements and invalid dates.
+Measurement: Run hosted native-cli, native and the US-47 goals browser story.
+Success: All 5 review cases pass with 0 saved readings for missing data and 0 goal changes after a refused date.
+Pivot: Revisit validation if 1 case fails or an existing expired queue entry prevents a valid edit.
+Anchor: https://github.com/fyodoriv/careerbrew/issues/1928 and https://github.com/fyodoriv/careerbrew/issues/769
+
 ## Explicit opt-ins (#2890)
 
 Python treated nonempty text, including `"false"`, as permission to export metrics, notify, open links or run daily job scans.

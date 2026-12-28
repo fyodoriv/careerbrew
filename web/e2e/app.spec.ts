@@ -428,6 +428,10 @@ test("Goals: only the owner sets them, and the day re-plans at once", async ({ p
   await page.getByRole("button", { name: "Add a goal" }).click();
   await page.getByLabel("Goal kind").selectOption("promotion");
   await page.getByLabel("Goal title").fill("Promotion packet");
+  const date = page.getByLabel("Goal date");
+  await expect(date).toHaveAttribute("min", TODAY);
+  await date.fill(addDays(TODAY, -1));
+  expect(await date.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
   await page.getByLabel("Goal date").fill(addDays(TODAY, 1));  // still ahead, so it drives the day
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText('now follow "Promotion packet"');

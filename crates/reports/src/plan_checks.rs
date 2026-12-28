@@ -654,6 +654,7 @@ mod tests {
             "0.4",
             "2026-12-21",
             "none as of Dec 21",
+            "no data yet on Dec 21",
             "0.4 on 2027-02-30",
             "2nd attempt on 2027-02-01; score not measured",
         ] {
@@ -661,6 +662,7 @@ mod tests {
             assert_eq!(problems(&plan).len(), 1, "{baseline}");
         }
         for baseline in [
+            "no data yet",
             "0.4 on 2027-02-01",
             "0 on 2027-02-01",
             "40% on Feb 1",
