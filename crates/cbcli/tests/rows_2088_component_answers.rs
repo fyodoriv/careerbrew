@@ -1076,7 +1076,16 @@ fn a_team_home_view_answers_as_python() {
     let mut wrong = Vec::new();
     for path in TEAM_GETS {
         let got = answered(&home, server.1, &signed("GET", path, ""));
-        if got != want[*path] {
+        // Intentional difference #1562. The untagged task matches quality.
+        let mut expected = want[*path].clone();
+        if path.starts_with("/api/focus") {
+            expected = serde_json::from_str(&expected.to_string().replace(
+                "promotion bonus 2 for ) / sqrt(1h)",
+                "promotion bonus 2 for quality) / sqrt(1h)",
+            ))
+            .unwrap();
+        }
+        if got != expected {
             wrong.push(format!("{path}: native {got} python {}", want[*path]));
         }
     }

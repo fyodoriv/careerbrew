@@ -1,7 +1,7 @@
 //! The mail, day and peer cases of `tests/unit/test_issue_801.py`,
 //! `test_issue_811.py`, `test_issue_812.py`, issues 43 and 46 and
-//! `test_peers.py` (#1812), with no Python. Synthetic data only. Only one test
-//! here uses the web front, which reads process-wide variables.
+//! `test_peers.py` (#1812), with no Python. Synthetic data only. The web front reads
+//! process-wide variables, so serialize its requests.
 mod port_home;
 use port_home::Home;
 use serde_json::{json, Value};
@@ -62,10 +62,16 @@ fn a_null_subject_in_one_account_keeps_the_interview_from_the_other() {
 
 const SETTINGS: (&str, &str) = ("settings.yaml", "run_pages: false\n");
 
-fn next(home: &Home, now: &str) -> Value {
-    let (status, body) = home.get(now, "/api/today").expect("served natively");
+fn web(home: &Home, now: &str, path: &str) -> Value {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap();
+    let (status, body) = home.get(now, path).expect("served natively");
     assert_eq!(status, 200, "{body}");
-    body["next"].clone()
+    body
+}
+
+fn next(home: &Home, now: &str) -> Value {
+    web(home, now, "/api/today")["next"].clone()
 }
 
 #[test]
@@ -875,5 +881,91 @@ fn each_side_names_a_skill_and_sources_that_exist() {
         for source in sources.split(' ') {
             assert!(repo.join(source).exists(), "{source}");
         }
+    }
+}
+
+// Intentional Python difference (#1562): name inferred promotion dimensions
+// and include project and growth terms in the terminal's arithmetic.
+fn check_sum(text: &str, promo: bool, project: bool, growth: bool) {
+    let line = text
+        .split_once("score ")
+        .unwrap_or_else(|| panic!("{text}"))
+        .1;
+    let (score, formula) = line.split_once(" = (").unwrap();
+    let (terms, size) = formula.split_once(") / sqrt(").unwrap();
+    let hours: f64 = size.split_once("h)").unwrap().0.parse().unwrap();
+    let mut sum = 0.0;
+    for term in terms.split(" + ") {
+        let value = term
+            .split_whitespace()
+            .find_map(|s| s.parse::<f64>().ok())
+            .unwrap();
+        sum += value;
+        if term.contains("bonus") {
+            assert!(
+                !term.split_once(" for ").unwrap().1.trim().is_empty(),
+                "{term}"
+            );
+        }
+    }
+    assert!(
+        (sum / hours.sqrt() - score.parse::<f64>().unwrap()).abs() <= 0.01,
+        "{text}"
+    );
+    assert_eq!(terms.contains("promotion bonus"), promo, "{text}");
+    assert_eq!(terms.contains("project bonus"), project, "{text}");
+    assert_eq!(terms.contains("growth bonus"), growth, "{text}");
+    if promo {
+        assert!(terms.contains("delivery"), "{text}");
+    }
+}
+
+const CASES: [(bool, bool, bool); 4] = [
+    (true, false, false),
+    (false, true, false),
+    (false, false, true),
+    (true, true, true),
+];
+
+#[test]
+fn dashboard_and_terminal_ranks_add_up() {
+    for (promo, project, growth) in CASES {
+        let title = match (promo, growth) {
+            (true, true) => "Ship vector search",
+            (true, false) => "Ship a table",
+            (false, true) => "Add vector search",
+            _ => "Rename a table",
+        };
+        let task =
+            json!({"id":"t001","title":title,"status":"open","estimate_h":4,"competencies":[]});
+        let home = Home::new(&[("work/tasks.yaml", &format!("tasks:\n- {task}\n"))]);
+        if project {
+            home.write("settings.yaml", "project_priority: ['garden=*']\n");
+        }
+        if growth {
+            home.write(
+                "goals.yaml",
+                "queue:\n- {id: g1, kind: grow, title: Grow at work}\n",
+            );
+        }
+        let now = "2026-11-30T10:00:00+00:00";
+        // The growth goal fills Today's three slots with study blocks.
+        let path = if growth {
+            "/api/focus/week"
+        } else {
+            "/api/focus/today"
+        };
+        let body = web(&home, now, path);
+        let why = body["horizon"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["ref"] == "t001")
+            .and_then(|item| item["why"].as_str())
+            .unwrap_or_else(|| panic!("{body}"));
+        check_sum(why, promo, project, growth);
+        let (code, out) = home.tty(now, &[], &["work", "focus"]);
+        assert_eq!(code, 0, "{title}: {out}");
+        check_sum(&out, promo, project, growth);
     }
 }

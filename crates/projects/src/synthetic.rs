@@ -6,7 +6,6 @@ use crate::{
 use chrono::NaiveDate;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -280,9 +279,31 @@ fn readiness_gates(base: &Path) -> Result<Value> {
 }
 
 fn priority_view(row: &Value) -> Value {
-    let mut positions = BTreeMap::new();
-    positions.insert(text(field(row, "id")), 1);
-    json!({"id": row["id"], "score": row["score"], "estimate": priorities::estimate(row), "parts": row["parts"], "why": focus::task_why(row, &positions, 1)})
+    // The recorded project-only fixture includes the formatted reason.
+    let parts = &row["parts"];
+    let due = parts["due_days"].as_i64();
+    let why = focus::Rank {
+        score: row["score"].as_f64().unwrap(),
+        impact: parts["impact"].as_f64().unwrap(),
+        urgency: parts["urgency"].as_f64().unwrap()
+            - if due.is_some_and(|d| d <= 2) {
+                3.0
+            } else {
+                0.0
+            },
+        due,
+        size: parts["size_h"].as_f64().unwrap(),
+        project: parts["project"].as_str().unwrap(),
+        project_bonus: parts["project_bonus"].as_f64().unwrap(),
+        project_rank: parts["project_rank"].as_u64().unwrap() as usize,
+        projects: parts["projects"].as_u64().unwrap() as usize,
+        promotion: 0.0,
+        dimensions: &[],
+        growth: 0.0,
+        area: "",
+    }
+    .explain(1, 1);
+    json!({"id": row["id"], "score": row["score"], "estimate": priorities::estimate(row), "parts": parts, "why": why})
 }
 
 fn priorities_tickets(base: &Path) -> Result<Value> {
