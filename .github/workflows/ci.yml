@@ -1,5 +1,5 @@
 name: CI
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && inputs.suites != '' && inputs.suites != 'all' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || '' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' || inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' || inputs.part == 'native-cli' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || '' }}"
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -34,7 +34,7 @@ on:
         options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
-        description: Test names for record-steps or short native-cli, oracle-drivers for the pinned fixture recorders, or story names for short e2e
+        description: Test names for record-steps or short native-cli (empty is quick, all runs every suite), oracle-drivers for the pinned fixture recorders, or story names for short e2e
         type: string
         default: ""
       rehearse:
@@ -365,14 +365,14 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
-      # A short native-cli run is one job: the first share replays and tests the named suites itself.
+      # A quick or short native-cli run is one job: the first share replays and tests its suites itself.
       selected: >-
         ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
-        (inputs.part != 'native-cli' || inputs.suites == '' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
+        (inputs.part != 'native-cli' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
       rust_group: ${{ matrix.part.rust_group }}
       shard: ${{ matrix.part.shard || '' }}
       # Only a one-part native-cli run can be short, so no run that reports local-gate skips a test.
-      suites: ${{ inputs.part == 'native-cli' && inputs.suites != 'all' && inputs.suites || '' }}
+      suites: ${{ inputs.part == 'native-cli' && inputs.suites != 'all' && (inputs.suites || 'quick') || '' }}
       rehearse: true
       steps: ${{ matrix.part.steps }}
       gitleaks_asset: linux_x64

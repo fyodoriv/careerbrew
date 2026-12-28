@@ -76,7 +76,7 @@ can follow.
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` is a [quick run](#quick-runs) unless `suites` says `all` or [names suites](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -163,9 +163,29 @@ The draft job does not replay the recorded answers of other suites. One such
 change passed its draft checks and its reviews, and then changed 28 recorded
 answers in the full gate of a train.
 
+### Quick runs
+
+A `part=native-cli` run that somebody starts by hand is quick when `suites` is empty or `quick`.
+It is one job, `native-cli-1`, and the run name says `quick native-cli`.
+`-f suites=all` starts the replay job and both shares, and the run name says `all native-cli`.
+A pull request, a push to `main`, the nightly run and `part=all` are never quick.
+
+- [`config/slow-suites.tsv`](../config/slow-suites.tsv) names the slow suites, their seconds and their owner file patterns, 15 rows at most.
+- A quick run skips a slow suite when none of its owner files, its test file or its recorded answers changed since `origin/main`.
+- The job summary names every skipped suite.
+- A missing or damaged list, or an unknown base, runs every suite.
+- A quick run also tests the library and the programs of `careerbrew-cli`. It runs no doc tests.
+- `scripts/native-suites.sh quick [base]` prints the suites a quick run tests.
+
+Judge it after 40 quick runs and 20 train gates (issue #3047).
+
+- **Success**: the median `native-cli` run falls from 50 to 22 runner minutes or less, and at most 1 of 20 train gates is red only because of a skipped suite.
+- **Pivot**: go back to full runs when the median stays above 30 after 10 runs, or when 2 of 20 train gates are red only because of a skipped suite.
+
 ### Run only some suites
 
-A manual `native-cli` run starts three jobs in parallel by default.
+A manual `native-cli` run with `suites=all` starts three jobs in parallel.
+An empty value is a quick run, which starts one job.
 They cover the replay without Python and two shares of the remaining tests.
 `suites` names file suites
 of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by
@@ -182,8 +202,8 @@ gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28a
 - The gate part runs only the named modules or standalone suites. It skips doc tests and library
   tests. The YAML emitter comparison runs only with `pyyaml_emitter`.
 - A wrong name fails before setup and lists the near names.
-- An empty value or `all` runs the whole part. Every part but `native-cli` and
-  [`e2e`](#run-only-some-stories) ignores `suites`.
+- `all` runs the whole part, and an empty value is a [quick run](#quick-runs). Every part but
+  `native-cli` and [`e2e`](#run-only-some-stories) ignores `suites`.
 - A short run reports no `local-gate`. The whole gate still runs for a ready
   pull request and for each train.
 
@@ -192,7 +212,7 @@ the branch changes since `origin/main`: a test file, its recorded answers, or
 a step module (`src/steps/<name>.rs` gives `step_<name>*`, when no other file
 of the crate names the module). A `.rs` change under `crates/*/src` or
 `xtask/src` also adds `repository_contracts` and `step_one_reader`, which read
-the source tree. No suite reads `.gitignore`. It prints `all`
+the source tree. No suite reads `.gitignore`. It prints `quick`
 for any other code, and `none` when it finds no suite; start no run then. It guesses from file names, so a suite it leaves out can still fail in
 the whole gate.
 
