@@ -1472,7 +1472,7 @@ pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Optio
         }
     }
     if command != DayCommand::NextAfterHours {
-        if let Some(stop) = damaged_day(&store, &ctx.root, command) {
+        if let Some(stop) = damaged_day(&store, &ctx.root, command, Some(day)) {
             return Some(Some(stop));
         }
     }
@@ -1499,7 +1499,12 @@ pub(super) fn damaged_stop(message: String) -> Outcome {
     }
 }
 
-pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
+pub(super) fn damaged_day(
+    store: &Store,
+    root: &Path,
+    command: DayCommand,
+    day: Option<&str>,
+) -> Option<Outcome> {
     use careerbrew_day::saved_inputs::{self, Reader};
     let log = matches!(command, DayCommand::Log | DayCommand::End);
     if let Some(problem) =
@@ -1510,10 +1515,9 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     if !log {
         return None;
     }
-    if command == DayCommand::Log {
-        let day = wall_day(report_wall(root)?);
-        if let Some(problem) = inputs::check_damage(store, root, &day)
-            .or_else(|| inputs::saved_block_damage(store, root, &day, false))
+    if let (DayCommand::Log, Some(day)) = (command, day) {
+        if let Some(problem) = inputs::check_damage(store, root, day)
+            .or_else(|| inputs::saved_block_damage(store, root, day, false))
         {
             return Some(damaged_stop(problem));
         }

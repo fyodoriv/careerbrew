@@ -43,7 +43,9 @@ pub(super) fn check_damage(store: &Store<'_>, root: &Path, day: &str) -> Option<
         return None;
     }
     let today = day.parse::<NaiveDate>().ok()?;
-    let file = store.read_yaml(&path, Canon::Null, false).ok();
+    // Match checks::stored. Empty and comment-only documents use the default.
+    let empty = Canon::Map(vec![(Canon::Str("checks".into()), Canon::List(Vec::new()))]);
+    let file = store.read_yaml(&path, empty, false).ok();
     let Some(Canon::List(rows)) = file.as_ref().and_then(|doc| get(doc, "checks")) else {
         return Some(input_problem(store, root, FILE, &["checks"], 1, "checks"));
     };
