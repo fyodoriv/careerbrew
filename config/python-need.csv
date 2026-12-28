@@ -294,6 +294,7 @@ GET /api/changes,init,native,native-route
 GET /api/tab-key,init,native,native-route
 GET /api/ping,init,native,native-route
 GET /api/handovers,init,native,native-route
+GET /api/workday,init,native,native-route
 GET /api/checks,init,native,ported
 GET /api/overview,init,native,ported
 GET /api/today,init,native,ported
@@ -656,6 +657,7 @@ GET /api/changes,plugin,native,native-route
 GET /api/tab-key,plugin,native,native-route
 GET /api/ping,plugin,native,native-route
 GET /api/handovers,plugin,native,native-route
+GET /api/workday,plugin,native,native-route
 GET /api/checks,plugin,native,ported
 GET /api/overview,plugin,native,ported
 GET /api/today,plugin,native,ported
@@ -1018,6 +1020,7 @@ GET /api/changes,tty,native,native-route
 GET /api/tab-key,tty,native,native-route
 GET /api/ping,tty,native,native-route
 GET /api/handovers,tty,native,native-route
+GET /api/workday,tty,native,native-route
 GET /api/checks,tty,native,ported
 GET /api/overview,tty,native,ported
 GET /api/today,tty,native,ported
@@ -1380,6 +1383,7 @@ GET /api/changes,used,native,native-route
 GET /api/tab-key,used,native,native-route
 GET /api/ping,used,native,native-route
 GET /api/handovers,used,native,native-route
+GET /api/workday,used,native,native-route
 GET /api/checks,used,native,ported
 GET /api/overview,used,native,ported
 GET /api/today,used,native,ported
@@ -1742,6 +1746,7 @@ GET /api/changes,seeded,native,native-route
 GET /api/tab-key,seeded,native,native-route
 GET /api/ping,seeded,native,native-route
 GET /api/handovers,seeded,native,native-route
+GET /api/workday,seeded,native,native-route
 GET /api/checks,seeded,native,ported
 GET /api/overview,seeded,native,ported
 GET /api/today,seeded,native,ported

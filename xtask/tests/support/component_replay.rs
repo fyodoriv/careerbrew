@@ -337,6 +337,13 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             let text = without(text, r#""work.growth","#, r#""command_names""#);
             let events = r#""growth.day","growth.idea","#;
             let text = without(&text, events, r#""event_names""#);
+            // Native only (#1): the Work day view.
+            let routes = r#""work.projects","workday"]"#;
+            let text = if text.contains(routes) {
+                checked_field(&text, routes, r#""work.projects"]"#, 1)
+            } else {
+                text
+            };
             // Native only (#223): a judged draft writes its own event.
             let text = without_event(&text, "draft.judge");
             // Native only (#2002): a clicked Open that did not open the web app.

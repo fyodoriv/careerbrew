@@ -40,13 +40,18 @@ fn without_budget(mut text: String) -> String {
 }
 
 /// Intentional differences: the recorded Python registry has no scored draft
-/// judge and no `--yes` on a draft save (#223), no `--skill` on `day handoff`
-/// (#1205), and none of `common::before_newer_options`. The recorded digests
-/// prove that nothing else differs.
+/// judge and no `--yes` on a draft save (#223), no `--skip` on `day update`
+/// (#1), no `--skill` on `day handoff` (#1205), and none of
+/// `common::before_newer_options`. The recorded digests prove that nothing
+/// else differs.
 fn python_registry() -> &'static str {
     static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         let mut text = common::before_newer_options_json(REGISTRY)
             .replace(NOTE_223, NOTE_BEFORE_223)
+            .replace(
+                "; a step left out on purpose takes --skip with the reason",
+                "",
+            )
             .replace(
                 "   \"day.loop\": {\n    \"archived\": \"append\"\n   },\n",
                 "",
@@ -66,6 +71,7 @@ fn python_registry() -> &'static str {
             "doc only: each watch pass checks a crucial document for a change",
             "ISO change time of a crucial remote document, from the agent or a connector",
             "print what to write the update from; sends nothing",
+            "skip this step today and say why; pass no --status and no --summary",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();
@@ -90,6 +96,8 @@ fn python_registry() -> &'static str {
             (r"  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n", ""),
             (r"\n                              [--skill SKILL]", ""),
             (r"  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n", ""),
+            (r"\n                             [--skip SKIP]", ""),
+            (r"  --skip SKIP           skip this step today and say why; pass no --status and\n                        no --summary\n", ""),
         ] {
             text = text.replace(new, old);
         }

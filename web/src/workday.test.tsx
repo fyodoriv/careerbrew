@@ -1,0 +1,54 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { WorkDayView } from "./workday";
+
+const SECTIONS = ["Needs you", "Goals", "Commitments", "Projects", "Steps", "Updates"];
+const IDS = ["needs_you", "goals", "commitments", "projects", "steps", "updates"];
+const step = (name: string, status: string) => ({ step: name, status, summary: "", needs_you: "", link: "javascript:alert(1)", started: "", ended: "", next: "", seconds: null });
+const DAY = {
+  day: "2026-01-05", version: 1, updated_at: "2026-01-05T08:00:00+00:00", stale_after_minutes: 30,
+  refresh_in_seconds: 5, sections: IDS.map((id, i) => ({ id, title: SECTIONS[i] })),
+  needs_you: [{ step: "review", text: "Pick the release date", link: "", age: "2 h" }],
+  steps: [step("review", "blocked"), step("mail", "done"), step("lunch", "skipped")],
+};
+
+function answer(url: string): unknown {
+  if (url.includes("/api/workday")) return DAY;
+  if (url.includes("/api/goals")) return { upcoming: null, long_term: [], days_left: null };
+  if (url.includes("/api/promises")) return { promises: [] };
+  if (url.includes("/api/work/projects")) return { projects: [] };
+  return { log: { done: {} } };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("Work day view", () => {
+  it("keeps the fixed section order, folds finished steps, and says when the data is old", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown) => new Response(JSON.stringify(answer(String(url))), { status: 200 })));
+    render(<WorkDayView />);
+    await screen.findByText("Pick the release date");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(SECTIONS);
+    const steps = within(screen.getByRole("region", { name: "Steps" }));
+    expect(steps.getByText("Finished steps (2)").closest("details")?.open).toBe(false);
+    expect(screen.queryByRole("link", { name: "Open" })).toBeNull();
+    expect(screen.getByText(/This may be out of date/)).toBeTruthy();
+  });
+
+  it("looks again when the server says, at most once a minute", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetched = vi.fn(async (url: unknown) => new Response(JSON.stringify(answer(String(url))), { status: 200 }));
+    vi.stubGlobal("fetch", fetched);
+    const reads = () => fetched.mock.calls.filter(([url]) => String(url).includes("/api/workday")).length;
+    render(<WorkDayView />);
+    await screen.findByText("Pick the release date");
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const first = reads();
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(reads()).toBe(first);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await waitFor(() => expect(reads()).toBe(first + 1));
+  });
+});

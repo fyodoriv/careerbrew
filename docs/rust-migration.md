@@ -17284,3 +17284,11 @@ Closing it needs a lock that the person's editor honors.
 When an import leaves proposed sources, `work/memory-sync.json` gets one digest for each of them (`proposed_from`, tied to the text) before `work/projects.yaml` is saved.
 An import of the same text then adds none of those, so a stop between the two saves changes nothing.
 Python adds them on that second run.
+
+## Intentional work day differences from Python (issues 1 and 2)
+
+- Each write of `day/work-<day>.json` adds `version` (1) and `updated_at`.
+  The replay tests take both fields out before they compare.
+  A file without `version` still loads; a newer version is refused.
+- `day update --skip "<reason>"` writes the status `skipped`.
+- `GET /api/workday` and the web Work day view exist in the Rust program only.

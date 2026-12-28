@@ -2023,7 +2023,8 @@ fn row_ok(row: &Value, extra_rows: bool) -> bool {
         .unwrap_or("waiting");
     let started = map.get("started").and_then(Value::as_str).unwrap_or("");
     step.starts_with('/')
-        && careerbrew_workday::status::STATUSES.contains(&status)
+        && (careerbrew_workday::status::STATUSES.contains(&status)
+            || status == careerbrew_workday::status::SKIPPED)
         && (started.is_empty() || aware_stamp(started))
         && map.iter().all(|(key, value)| match key.as_str() {
             k if ROW_TEXT.contains(&k) => value.is_string(),
@@ -2072,6 +2073,10 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
     };
     map.iter().all(|(key, value)| match key.as_str() {
         "day" => value.as_str().is_some_and(day_form),
+        "version" => value
+            .as_i64()
+            .is_some_and(|v| v <= careerbrew_workday::status::SCHEMA_VERSION),
+        "updated_at" => value.is_string(),
         "rows" => value.as_array().is_some_and(|rows| {
             let mut steps: Vec<&str> = Vec::new();
             rows.iter().all(|row| {
@@ -3035,7 +3040,9 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let link = args.text("link");
     let handled = args.list("handled");
     let class = args.text("error_class");
-    if status.is_none()
+    let skip = args.text("skip");
+    if skip.is_none()
+        && status.is_none()
         && summary.is_none()
         && needs_you.is_none()
         && link.is_none()
@@ -3047,7 +3054,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             "US-94",
         ));
     }
-    if [Some(raw_step), summary, needs_you, link]
+    if [Some(raw_step), summary, needs_you, link, skip]
         .iter()
         .flatten()
         .any(|text| odd_space(text))
@@ -3073,6 +3080,14 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ..day_opts()
     };
     let Some(result) = plan_result(ctx, opts) else {
+        // A file of a newer schema also fails the plan: say so (issue #1).
+        let header = careerbrew_workday::status::header(root, careerbrew_workday::today());
+        if let Some(error) = header
+            .err()
+            .filter(|e| e.message.contains("schema version"))
+        {
+            return Some(workday_fail(&error.message, "US-94"));
+        }
         return staging_fault(ctx).map(|why| workday_fail(&why, "US-94"));
     };
     let plan = match result {
@@ -3096,7 +3111,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             "US-100",
         ));
     }
-    let proof = if let (Some("done"), Some((step, command))) = (status, proof) {
+    let proof = if let (Some("done"), None, Some((step, command))) = (status, skip, proof) {
         let origin = step["from"].as_str()?;
         if !careerbrew_workexec::gate::may_run(root, origin).ok()? {
             if plan_locks(root, &plan).is_none() {
@@ -3124,6 +3139,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         handled_items: handled.to_vec(),
         error_class: class.map(str::to_owned),
         verify: None,
+        skip: skip.map(str::to_owned),
     };
     let mut verify_failure = None;
     if let Some(command) = proof {
@@ -3146,7 +3162,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Err(error) if error.class == "ValueError" => return Some(day_update_error(&error.message)),
         Err(_) => return Some(day_write_recovery()),
     };
-    if needs_you.is_some() || status.is_some() {
+    if needs_you.is_some() || status.is_some() || skip.is_some() {
         let reopen = status == Some("blocked");
         if careerbrew_workday::questions::from_row(root, &row, day, reopen).is_err() {
             return Some(day_write_recovery());
@@ -3859,6 +3875,16 @@ fn work_day_run(
                 entry.why = why;
                 blockers.push(entry);
             }
+            "skipped" => {
+                let mut entry = item(
+                    &step,
+                    format!("{step} skipped"),
+                    String::new(),
+                    detail(row)?,
+                );
+                entry.evidence = "skipped on purpose".to_owned();
+                done.push(entry);
+            }
             _ => {}
         }
     }
@@ -4445,9 +4471,9 @@ fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             for (key, value) in data.as_object()? {
                 document.insert(key.clone(), value.clone());
             }
-            document.insert("day".into(), Value::from(day.to_string()));
             document.insert("questions".into(), Value::Array(have));
-            careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
+            careerbrew_workday::status::save_document(root, day, &mut Value::Object(document))
+                .ok()?;
         }
         Some(true)
     });

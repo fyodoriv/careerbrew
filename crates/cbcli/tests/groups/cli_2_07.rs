@@ -26,6 +26,8 @@ mod skill_gaps;
 mod step_pending_handoffs;
 #[path = "../step_weekly_maintenance.rs"]
 mod step_weekly_maintenance;
+#[path = "../step_work_day_view.rs"]
+mod step_work_day_view;
 #[path = "../strategy_contracts.rs"]
 mod strategy_contracts;
 #[path = "../task_lock_proofs.rs"]

@@ -1,6 +1,6 @@
 //! Question records, rechecks and restricted projections.
 
-use crate::{digest, emit, field, one_line, stamp, text, value_error, write_json, Result};
+use crate::{digest, emit, field, one_line, stamp, text, value_error, Result};
 use careerbrew_vault::cli::editor_argv;
 use chrono::{DateTime, Duration, NaiveDate};
 use regex::Regex;
@@ -464,13 +464,8 @@ fn change<T>(
                     target.insert(key.clone(), value.clone());
                 }
             }
-            document["day"] = json!(day.format("%Y-%m-%d").to_string());
             document["questions"] = Value::Array(have);
-            write_json(
-                root,
-                &format!("day/work-{}.json", day.format("%Y-%m-%d")),
-                &document,
-            )?;
+            crate::status::save_document(root, day, &mut document)?;
         }
         Ok(out)
     })
@@ -642,7 +637,55 @@ pub fn from_row(root: &Path, row: &Value, day: NaiveDate, reopen: bool) -> Resul
         let record = record(&step, &needs_you, None, "", "", "row", &ident, None)?;
         save(root, &record, day, reopen)?;
     } else {
-        close(root, &ident, "the row no longer waits on you", day, None)?;
+        close_for_row(root, row, day)?;
+    }
+    Ok(())
+}
+
+/// Close the row's ask only while the saved row is still the one written: a
+/// newer write may have asked again. The row lock is today's day lock.
+fn close_for_row(root: &Path, row: &Value, day: NaiveDate) -> Result<()> {
+    let step = text(field(row, "step"));
+    let ident = row_id(&step);
+    let status = text(field(row, "status"));
+    let at = stamp();
+    for current in days(day) {
+        let close = || {
+            change(root, current, |have| {
+                let Some(question) = have.iter_mut().find(|question| {
+                    text(field(question, "id")) == ident
+                        && text(field(question, "closed")).is_empty()
+                }) else {
+                    return Ok(Some(false));
+                };
+                let same = crate::status::stored(root, day)?
+                    .get(&step)
+                    .is_some_and(|saved| {
+                        text(field(saved, "status")) == status
+                            && text(field(saved, "needs_you")).is_empty()
+                    });
+                if !same {
+                    return Ok(None);
+                }
+                question["closed"] = json!("the row no longer waits on you");
+                question["closedAt"] = json!(at);
+                Ok(Some(true))
+            })
+        };
+        // `change` already holds today's lock for today's records.
+        let got = if current == day {
+            close()?
+        } else {
+            crate::status::with_day_lock(root, day, close)?
+        };
+        match got {
+            Some(true) => {
+                return emit(root, "workday.question", json!({"action": "close"}))
+                    .map_err(|error| crate::error(CLOSE_EVENT_ERROR, error.message));
+            }
+            Some(false) => {}
+            None => break,
+        }
     }
     Ok(())
 }

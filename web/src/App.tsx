@@ -11,6 +11,7 @@ import { ProjectsView } from "./projects";
 import { useSession } from "./session";
 import { SignInPage } from "./signin";
 import { StandupView } from "./standup";
+import { WorkDayView } from "./workday";
 import { GoalsView, TeachView } from "./teach";
 import { ProfessionSwitchBlock } from "./profession";
 import { DashboardView, InterviewsView, JobsView, LibraryView, Loading, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
@@ -44,6 +45,7 @@ export default function App() {
     teach: <TeachView />,
     goals: <GoalsView />,
     today: <TodayView />,
+    workday: <WorkDayView />,
     standup: <StandupView />,
     notifications: <NotificationsView focus={route.param} />,
     week: <WeekView />,

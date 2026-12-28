@@ -170,6 +170,19 @@ fn before_223(page: &str) -> String {
     .fold(page.to_owned(), |page, (new, old)| page.replace(new, old))
 }
 
+/// Intentional difference (#1): `day update` has `--skip`, which the recorded
+/// Python page does not know.
+fn before_skip(page: &str) -> String {
+    if !page.starts_with("usage: careerbrew day update ") {
+        return page.to_owned();
+    }
+    page.replace("\n                             [--skip SKIP]", "")
+        .replace(
+            "  --skip SKIP           skip this step today and say why; pass no --status and\n                        no --summary\n",
+            "",
+        )
+}
+
 #[test]
 fn native_help_matches_every_pinned_parser_page() {
     use careerbrew_cli::{events::Caps, registry::Registry, run, Env};
@@ -218,7 +231,7 @@ fn native_help_matches_every_pinned_parser_page() {
                     .contains("empty or differs from the gh login"));
             }
             expected.push_str(&common::before_newer_options(
-                &common::recorded_repair_help(&before_223(page)),
+                &common::recorded_repair_help(&before_skip(&before_223(page))),
             ));
         }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
@@ -568,7 +581,7 @@ fn bare_commands_report_every_required_argument_like_argparse() {
         assert_eq!(code, 2, "{name}");
         assert_eq!(got.status.code(), Some(code), "{name}");
         assert_eq!(
-            common::before_newer_options(&before_223(text(&got.stderr))),
+            common::before_newer_options(&before_skip(&before_223(text(&got.stderr)))),
             stderr,
             "{name}"
         );

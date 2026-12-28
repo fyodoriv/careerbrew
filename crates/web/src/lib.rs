@@ -43,3 +43,4 @@ pub mod watch_input;
 mod work_page;
 pub mod work_rest;
 pub mod work_views;
+pub mod workday_view;

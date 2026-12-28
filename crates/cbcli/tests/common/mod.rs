@@ -243,6 +243,18 @@ thread_local! {
     static TEST_CONTENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// #1 intentional difference: a saved work day without the schema version
+/// and the write time that the recorded Python files do not have.
+pub fn before_schema(text: &str) -> String {
+    if std::env::var_os("CAREERBREW_STEP_RECORD").is_some() {
+        return text.to_owned();
+    }
+    static STAMPED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#",\n  "(?:version": \d+|updated_at": "[^"]*")"#).unwrap()
+    });
+    STAMPED.replace_all(text, "").into_owned()
+}
+
 /// #816: compare the recorded bytes after undoing only the inferred
 /// gap names in these synthetic plans. Explicit tags already had names.
 pub fn before_816(rel: &str, text: &str) -> String {
@@ -386,11 +398,16 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
         }
         _ => bytes,
     };
+    let work = rel.contains("day/work-2");
     let bytes = if let Some(text) = std::str::from_utf8(bytes)
         .ok()
-        .filter(|s| s.contains("closes promotion gap "))
+        .filter(|s| work || s.contains("closes promotion gap "))
     {
-        original = before_816(rel, text);
+        original = if work {
+            before_schema(text)
+        } else {
+            before_816(rel, text)
+        };
         original.as_bytes()
     } else {
         bytes
@@ -1208,7 +1225,8 @@ pub fn observed_files(home: &Home) -> Vec<String> {
         let Some((rel, _)) = line.split_once(' ') else {
             continue;
         };
-        if !rel.starts_with("day/plan-") {
+        let work = rel.contains("day/work-2");
+        if !work && !rel.starts_with("day/plan-") {
             continue;
         }
         let Ok(raw) = std::fs::read(home.data.join(rel)) else {
@@ -1228,7 +1246,11 @@ pub fn observed_files(home: &Home) -> Vec<String> {
         let Ok(text) = std::str::from_utf8(&plain) else {
             continue;
         };
-        let original = before_816(rel, text);
+        let original = if work {
+            before_schema(text)
+        } else {
+            before_816(rel, text)
+        };
         if original != text {
             *line = file_line(
                 rel,

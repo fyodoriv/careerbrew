@@ -235,3 +235,12 @@ input: "/work; two MCP connectors failed, and you have one question for me about
 expect:
   - "Reconnects the failed connectors with the host's reconnect tool without asking"
   - "Starts the start step and each ready step in the same turn that asks the question, and sends the answer only to the step it changes"
+---
+id: work-day-points-to-the-view-and-skips-with-a-reason
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work; skip the linkedin step today, and tell me where to see what needs me"
+expect:
+  - "Writes the skip with `careerbrew day update --step <step> --skip` and a reason, and does not edit the day file or a page by hand"
+  - "Points to the web Work day page (`#/workday`) and treats the static page as an export"

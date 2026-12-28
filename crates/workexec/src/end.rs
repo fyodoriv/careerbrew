@@ -7,8 +7,8 @@
 //! `NotPorted` before it writes anything.
 
 use crate::{
-    day_data, day_relative, emit, error, field, iso_auto, iso_day, iso_minutes, now, setting_int,
-    setting_text, text, value_error, with_day_lock, write_json, Result,
+    day_data, emit, error, field, iso_auto, iso_day, iso_minutes, now, setting_int, setting_text,
+    text, value_error, with_day_lock, Result,
 };
 use chrono::{DateTime, Duration, FixedOffset, NaiveDateTime, NaiveTime, Offset, TimeZone};
 use regex::Regex;
@@ -240,6 +240,7 @@ pub(crate) fn control_inner(
     if !at_text.is_empty() || hold {
         let day = now().date_naive();
         with_day_lock(root, day, || {
+            careerbrew_workday::status::header(root, day)?;
             let mut data = day_data(root, day)?;
             if truthy(field(&data, "end")) {
                 return Err(value_error(
@@ -266,7 +267,7 @@ pub(crate) fn control_inner(
             if hold && lose_hold {
                 return Ok(());
             }
-            write_json(root, &day_relative(day), &document)
+            careerbrew_workday::status::save_document(root, day, &mut document)
         })?;
         emit(
             root,
@@ -383,6 +384,7 @@ pub fn save_wrap(
     let at = schedule.at;
     let day = at.date_naive();
     with_day_lock(root, day, || {
+        careerbrew_workday::status::header(root, day)?;
         let data = day_data(root, day)?;
         let control = control_of(&data);
         let (starts, _) = window(root, schedule, &control)?;
@@ -413,7 +415,7 @@ pub fn save_wrap(
         }
         document["day"] = json!(iso_day(day));
         document["wrapup"] = record;
-        write_json(root, &day_relative(day), &document)?;
+        careerbrew_workday::status::save_document(root, day, &mut document)?;
         Ok(true)
     })
 }
@@ -425,6 +427,7 @@ pub fn claim_clock_end(root: &Path, schedule: impl Into<Schedule>) -> Result<boo
     let at = schedule.at;
     let day = at.date_naive();
     with_day_lock(root, day, || {
+        careerbrew_workday::status::header(root, day)?;
         let data = day_data(root, day)?;
         let control = control_of(&data);
         if truthy(field(&data, "end"))
@@ -440,7 +443,7 @@ pub fn claim_clock_end(root: &Path, schedule: impl Into<Schedule>) -> Result<boo
         }
         document["day"] = json!(iso_day(day));
         document["end"] = json!({"at": iso_minutes(&at), "by": "clock"});
-        write_json(root, &day_relative(day), &document)?;
+        careerbrew_workday::status::save_document(root, day, &mut document)?;
         Ok(true)
     })
 }
