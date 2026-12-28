@@ -50,6 +50,10 @@ fn every_day_planner_command_does_what_the_skill_says() {
     let add = ["work", "task", "Synthetic note", "--source", "agent"];
     let (code, out, err) = run(&add);
     assert_ne!(code, 0, "no --why: {out}{err}");
+    assert!(
+        err.contains("an agent-added task needs --why"),
+        "{out}{err}"
+    );
     let (code, out, err) = run(&[&add[..], &["--why", "synthetic cause"]].concat());
     assert_eq!(code, 0, "{out}{err}");
     // `day plan` prints counts, not titles: read the saved plan.
@@ -73,10 +77,14 @@ fn every_day_planner_command_does_what_the_skill_says() {
     assert_eq!(code, 0, "{inbox}{out}{err}");
     assert!(planned(), "the accepted task is in the plan");
     let task = item["data"]["task"].as_str().unwrap();
+    let done = || home.read("work/tasks.yaml").contains("status: done");
+    assert!(!done(), "the task is open before work done");
     let (code, out, err) = run(&["work", "done", task, "0.5"]);
     assert_eq!(code, 0, "a task id closes: {out}{err}");
+    assert!(done(), "work done saves the status");
     let (code, out, err) = run(&["work", "done", "goal:cards", "0.5"]);
     assert_ne!(code, 0, "a study block has no done command: {out}{err}");
+    assert!(err.contains("unknown task goal:cards"), "{out}{err}");
 }
 
 #[test]
@@ -98,11 +106,13 @@ fn a_blocker_is_posted_once_and_only_where_the_owner_allows_it() {
         "skills/careerbrew-work-day/SKILL.md",
         &[
             "keep trying safe ways round",
-            "say `post_blockers: true`",
-            "else save a draft",
-            "Never post twice in a row",
+            "Never post a blocker: the owner sends it",
+            "Draft it only when the project's standing rules say `post_blockers: true`",
+            "One draft per blocker",
+            "an edit, not a second post",
         ],
     );
+    holds("docs/integrations.md", &["the session never posts it"]);
 }
 
 #[test]
