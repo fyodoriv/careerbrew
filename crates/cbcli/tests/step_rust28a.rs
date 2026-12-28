@@ -2324,8 +2324,8 @@ fn a_terminal_notifier_click_reports_a_failed_web_launch() {
         };
         // A real click has /usr/bin on its PATH. The test PATH holds stubs
         // only, so `env` is named in full.
-        assert!(command.starts_with("env "), "{command}");
-        let command = format!("/usr/bin/{command}");
+        let rest = command.strip_prefix("'env' ").expect("an env command");
+        let command = format!("/usr/bin/env {rest}");
         let click = || {
             let mut cmd = Command::new("/bin/sh");
             cmd.args(["-c", &command]);
@@ -2334,6 +2334,13 @@ fn a_terminal_notifier_click_reports_a_failed_web_launch() {
         };
         let clicked = click();
         assert_eq!(clicked.status.code(), Some(code), "{id}: {clicked:?}");
+        // Damaged web state stops the click before the mark.
+        let after: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+        )
+        .unwrap();
+        let status = if damaged { "new" } else { "read" };
+        assert_eq!(after["items"][0]["status"], status, "{id}");
         let shown = settled(if code == 0 { 1 } else { 2 });
         if code == 0 {
             assert_eq!(shown.len(), 1, "{id}: {shown:?}");
@@ -2352,6 +2359,24 @@ fn a_terminal_notifier_click_reports_a_failed_web_launch() {
             let again = settled(3);
             assert_eq!(again.len(), 3, "{id}: {again:?}");
             assert_eq!(again[1], again[2], "{id}");
+
+            // A reminder's click has no ID, and nothing was saved for it.
+            let reminder = command
+                .strip_suffix(&format!(" '{nid}'"))
+                .expect("the ID is last");
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", reminder]);
+            base(&mut cmd, &h);
+            let reminded = cmd.env("BROWSER", &browser.0).output().unwrap();
+            assert_eq!(reminded.status.code(), Some(code), "{id}: {reminded:?}");
+            let shown = settled(4);
+            assert_eq!(shown.len(), 4, "{id}: {shown:?}");
+            assert!(
+                shown[3].ends_with(
+                    "-message To try again, run: careerbrew notify open -group careerbrew-open-error-list"
+                ),
+                "{shown:?}"
+            );
         }
 
         // From a terminal: the same text and exit code, and no pop-up.
@@ -2367,7 +2392,7 @@ fn a_terminal_notifier_click_reports_a_failed_web_launch() {
         let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
         assert_eq!(
             events.matches("\"weblaunch\"").count(),
-            if code == 0 { 0 } else { 2 },
+            if code == 0 { 0 } else { 3 },
             "{id}: {events}"
         );
     }
