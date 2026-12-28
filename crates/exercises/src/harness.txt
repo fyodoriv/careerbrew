@@ -1,5 +1,5 @@
 
-import json, sys, time, traceback
+import __future__, json, sys, time, traceback
 from collections import deque
 
 class ListNode:
@@ -69,7 +69,8 @@ import typing
 ns.update({k: getattr(typing, k) for k in ("List", "Optional", "Dict", "Tuple", "Set")})
 results = []
 try:
-    exec(compile(payload["code"], "solution.py", "exec"), ns)
+    # Annotations stay unevaluated, so `dict | None` in a signature runs on Python 3.9 (#3066).
+    exec(compile(payload["code"], "solution.py", "exec", __future__.annotations.compiler_flag), ns)
 except Exception as e:
     print(json.dumps({"error": f"{type(e).__name__}: {e}", "line": getattr(e, "lineno", None)})); sys.exit(0)
 target = ns.get(payload["function"])
