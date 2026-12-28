@@ -486,7 +486,55 @@ fn find(root: &Path, ident: &str, day: NaiveDate) -> Result<Option<(NaiveDate, V
     Ok(None)
 }
 
+/// A replacement belongs to today's row. Copy a carried ask forward so a
+/// late writer for yesterday cannot change today's question. The newest
+/// record with this ID wins in listed_from, even after it is closed.
+pub(crate) fn replace_open(
+    root: &Path,
+    day: NaiveDate,
+    row: &Value,
+    document: &mut Value,
+) -> Result<bool> {
+    let ask = row["needs_you"].as_str().unwrap_or_default();
+    let id = row_id(&text(field(row, "step")));
+    let Some((home, mut question)) = find(root, &id, day)? else {
+        return Ok(false);
+    };
+    if question["closed"] != "" || question["text"] == ask {
+        return Ok(false);
+    }
+    if ask.is_empty() {
+        question["closed"] = json!("the row no longer waits on you");
+        question["closedAt"] = json!(stamp());
+    } else {
+        question["text"] = json!(ask);
+    }
+    if home == day {
+        if let Some(old) = document["questions"]
+            .as_array_mut()
+            .and_then(|qs| qs.iter_mut().rev().find(|q| q["id"] == id))
+        {
+            *old = question;
+        }
+    } else if let Some(qs) = document["questions"].as_array_mut() {
+        qs.push(question);
+    } else {
+        document["questions"] = json!([question]);
+    }
+    Ok(ask.is_empty())
+}
+
 pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result<Value> {
+    save_record(root, record, day, reopen, false)
+}
+
+fn save_record(
+    root: &Path,
+    record: &Value,
+    day: NaiveDate,
+    reopen: bool,
+    row_ask: bool,
+) -> Result<Value> {
     let ident = text(field(record, "id"));
     let found = find(root, &ident, day)?;
     if let Some((found_day, old)) = &found {
@@ -504,7 +552,17 @@ pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result
         .map(|(day, _)| *day)
         .unwrap_or(day);
     let mut added = true;
-    let got = change(root, home, |have| {
+    let replace = |have: &mut Vec<Value>| {
+        // A newer update may have committed between the row and this call.
+        // Check while holding today's lock, including for a carried question.
+        if row_ask
+            && !crate::status::stored(root, day)?
+                .get(&text(field(record, "step")))
+                .is_some_and(|row| row["needs_you"] == record["text"])
+        {
+            added = false;
+            return Ok(record.clone());
+        }
         for question in have.iter_mut() {
             if text(field(question, "id")) == ident && text(field(question, "closed")).is_empty() {
                 let created = field(question, "createdAt")
@@ -522,7 +580,12 @@ pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result
         have.retain(|question| text(field(question, "id")) != ident);
         have.push(record.clone());
         Ok(record.clone())
-    })?;
+    };
+    let got = if row_ask && home != day {
+        crate::status::with_day_lock(root, day, || change(root, home, replace))?
+    } else {
+        change(root, home, replace)?
+    };
     // Only a saved question approves its command: a refused add leaves no mark.
     trust(root, &text(field(record, "recheck")));
     if added {
@@ -635,7 +698,7 @@ pub fn from_row(root: &Path, row: &Value, day: NaiveDate, reopen: bool) -> Resul
     let needs_you = text(field(row, "needs_you"));
     if !needs_you.is_empty() {
         let record = record(&step, &needs_you, None, "", "", "row", &ident, None)?;
-        save(root, &record, day, reopen)?;
+        save_record(root, &record, day, reopen, true)?;
     } else {
         close_for_row(root, row, day)?;
     }
@@ -652,12 +715,15 @@ fn close_for_row(root: &Path, row: &Value, day: NaiveDate) -> Result<()> {
     for current in days(day) {
         let close = || {
             change(root, current, |have| {
-                let Some(question) = have.iter_mut().find(|question| {
-                    text(field(question, "id")) == ident
-                        && text(field(question, "closed")).is_empty()
-                }) else {
+                let Some(question) = have
+                    .iter_mut()
+                    .find(|question| text(field(question, "id")) == ident)
+                else {
                     return Ok(Some(false));
                 };
+                if !text(field(question, "closed")).is_empty() {
+                    return Ok(None);
+                }
                 let same = crate::status::stored(root, day)?
                     .get(&step)
                     .is_some_and(|saved| {

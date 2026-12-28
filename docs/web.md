@@ -568,6 +568,10 @@ records. A task edit also upgrades links stored in the older single-link field.
 ## Work day write paths
 
 The Work day page only reads. Each part of it has one command that writes it.
+Needs you uses the current question on a blocked step, even after an interrupted replacement.
+Clearing the ask closes the question when the step is saved. Restarting a step keeps the previous result in history until the new run finishes.
+If the draft or feed cannot be checked, verify delivery in the thread before sending.
+Goal updates keep the full line after collapsing whitespace. Adding the first goal refreshes an open page.
 
 | What the page shows | Command |
 |---|---|

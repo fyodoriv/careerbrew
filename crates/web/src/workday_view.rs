@@ -143,6 +143,13 @@ fn drafts(ctx: &Context, now: DateTime<FixedOffset>) -> Vec<J> {
             if !warning.is_empty() {
                 return draft(warning, String::new(), String::new());
             }
+            if row["status"] == "not checked" {
+                let words = format!(
+                    "Delivery not checked for {}. Check the thread before sending.",
+                    text(row, "recipient")
+                );
+                return need("", words, text(row, "url"), String::new());
+            }
             let words = format!(
                 "Send your draft to {}: {}",
                 text(row, "recipient"),
@@ -218,7 +225,14 @@ pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
                 .get(&step)
                 .map(|row| text(row, "link"))
                 .unwrap_or_default();
-            need(&step, text(q, "text"), link, text(q, "age"))
+            // A carried or previously interrupted row question can lag the row.
+            let ask = rows
+                .get(&step)
+                .filter(|_| text(q, "id") == questions::row_id(&step))
+                .map(|row| text(row, "needs_you"))
+                .filter(|ask| !ask.is_empty())
+                .unwrap_or_else(|| text(q, "text"));
+            need(&step, ask, link, text(q, "age"))
         })
         .collect();
     let mut steps = Vec::new();

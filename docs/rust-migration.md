@@ -16,6 +16,39 @@ Until Python leaves (#2767), rollback to Python still returns bare lists.
 The Python recordings stay unchanged. The registry test excludes the text input `work feed analyze --json`.
 Multi-command flows check the card and project keys before comparing each array with the recorded bytes.
 
+## Work day consistency (#3131, #3135)
+
+### Reruns and question closure (#3151)
+
+- **Hypothesis**: Keeping a finished result with the day preserves it across a rerun without counting an interrupted completion. Clearing an ask in that write closes it even if the command stops.
+- **Measurement**: `gh workflow run ci.yml --ref fix/day-consistency-3131 -f part=native-cli -f suites=step_work_day_view`
+- **Success**: Both rerun transitions (2 of 2) preserve the prior result, the saved replacement matches the page, and 0 open questions remain after clearing the ask.
+- **Pivot**: Revisit the day record if 1 interrupted update contributes a false completion or 1 slow-step median disagrees.
+- **Anchor**: [Review of #3151](https://github.com/fyodoriv/careerbrew/pull/3151), Beck 2002.
+
+When a finished step restarts, the day file keeps its previous status and duration under `last_finished` for that step.
+The CLI and slow-step calculation use that result until the next finish. A first attempt has no previous result.
+Clearing a row's ask closes its question in the same write. The synthetic tests check the saved question and the page separately.
+
+### Original cases
+
+Intentional difference from Python (#3135). A day update replaces an open question for the row in the same day file write.
+A late question writer checks the saved ask under the day lock. The history index follows the day commit.
+`day history` uses the committed status and time for each available row and keeps archived entries without a day file.
+The synthetic cases in `step_work_day_view` cover both interruption orders. Recorded answers stay unchanged.
+
+Intentional differences from Python (#3131). Work day uses the current row for a replacement question.
+Goal status lines keep all characters after whitespace normalization.
+When a draft check cannot read the feed, the page asks the owner to verify delivery and omits the unsent badge.
+Readable drafts keep their normal action. The CLI receipt format stays unchanged.
+The live version includes the metadata of the root `goals.yaml` file so the first goal refreshes an open page.
+
+- **Hypothesis**: Using the committed day as the source of truth prevents obsolete questions and false completions. Work day should also preserve goal text, notice goal writes and flag uncertain delivery.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_work_day_view` on the topic branch, with synthetic interruptions and a delayed writer.
+- **Success**: Both 2 of 2 consistency cases and 4 Rust cases of the 6 Work day cases pass. The PM editor and local date grouping need TypeScript.
+- **Pivot**: Split any single repair above 150 changed lines. Revisit the design if 1 existing case regresses.
+- **Anchor**: Beck 2002, Test-Driven Development. See [the day writes](https://github.com/fyodoriv/careerbrew/issues/3135).
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.

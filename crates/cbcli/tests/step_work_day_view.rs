@@ -110,6 +110,227 @@ fn a_blocked_step_needs_you_once() {
     assert_eq!(column(&report["needs_you"], "text"), [ask]);
 }
 
+// Intentional differences from Python. Recreate the exact write boundaries
+// without depending on process scheduling or changing any recorded answers.
+fn block(home: &Home, now: &str, ask: &str) {
+    home.ok(
+        now,
+        &[
+            "day",
+            "update",
+            "/deploy",
+            "--status",
+            "blocked",
+            "--needs-you",
+            ask,
+        ],
+    );
+}
+
+#[test]
+fn an_interrupted_replacement_shows_the_current_question() {
+    use careerbrew_workday::status;
+    let home = home();
+    block(&home, NINE, "Approve release?");
+    home.front(TEN);
+    let ask = "Choose rollback time?";
+    // Stop after the row commit, before the caller can publish the question.
+    status::update(
+        &home.data,
+        "/deploy",
+        &["/deploy".into()],
+        &status::Update {
+            status: Some("blocked".into()),
+            needs_you: Some(ask.into()),
+            ..Default::default()
+        },
+        "2026-10-28".parse().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(column(&saved(&home)["questions"], "text"), [ask]);
+    assert_eq!(column(&view(&home, TEN)["needs_you"], "text"), [ask]);
+}
+
+#[test]
+fn clearing_the_ask_closes_it_at_the_row_commit() {
+    use careerbrew_workday::status;
+    let home = home();
+    block(&home, NINE, "Approve release?");
+    home.front(TEN);
+    status::update(
+        &home.data,
+        "/deploy",
+        &["/deploy".into()],
+        &status::Update {
+            status: Some("done".into()),
+            needs_you: Some(String::new()),
+            ..Default::default()
+        },
+        "2026-10-28".parse().unwrap(),
+    )
+    .unwrap();
+    let document = saved(&home);
+    assert!(!document["questions"][0]["closed"]
+        .as_str()
+        .unwrap()
+        .is_empty());
+    assert_eq!(view(&home, TEN)["needs_you"], json!([]));
+}
+
+#[test]
+fn reruns_keep_the_last_finished_result_until_the_next_finish() {
+    let home = home();
+    let update = |args: &[&str]| {
+        home.ok(
+            TEN,
+            &[&["day", "update", "/deploy", "--status"][..], args].concat(),
+        );
+    };
+    let history = || home.json(TEN, &["day", "history", "--days", "1", "--json"]);
+    home.ok(NINE, &["day", "update", "/deploy", "--status", "running"]);
+    update(&["done"]);
+    update(&["running"]);
+    assert_eq!(history()["days"][0]["done"], 1);
+    assert_eq!(history()["steps"][0]["seconds"], 3600);
+    update(&["failed", "--error-class", "tool"]);
+    update(&["waiting"]);
+    let report = history();
+    assert_eq!(report["days"][0]["failed"], 1);
+    assert_eq!(report["days"][0]["done"], 0);
+}
+
+#[test]
+fn slow_flags_and_history_use_the_same_committed_times() {
+    let home = home();
+    home.write(
+        "day/work-history.json",
+        r#"{"days":{
+        "2026-10-25":{"/deploy":{"status":"done","seconds":10}},
+        "2026-10-26":{"/deploy":{"status":"done","seconds":20}}
+    }}"#,
+    );
+    // The third day committed before the index write.
+    home.write(
+        "day/work-2026-10-27.json",
+        r#"{"rows":[{"step":"/deploy","status":"done","seconds":30}]}"#,
+    );
+    let history = home.json(TEN, &["day", "history", "--days", "4", "--json"]);
+    assert_eq!(history["steps"][0]["median"], 20);
+    home.front(TEN);
+    let flags = careerbrew_workexec::timing::flags(
+        &home.data,
+        &[json!({"step":"/deploy","status":"done","seconds":50})],
+        "2026-10-28".parse().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(flags["/deploy"]["median"], history["steps"][0]["median"]);
+    assert_eq!(flags["/deploy"]["slow"], true);
+}
+
+#[test]
+fn a_delayed_writer_cannot_replace_a_newer_question() {
+    let home = home();
+    block(&home, NINE, "Approve build A?");
+    let older = saved(&home)["rows"][0].clone();
+    let ask = "Approve build B?";
+    block(&home, TEN, ask);
+    home.front(TEN);
+    careerbrew_workday::questions::from_row(
+        &home.data,
+        &older,
+        "2026-10-28".parse().unwrap(),
+        true,
+    )
+    .unwrap();
+    assert_eq!(column(&saved(&home)["questions"], "text"), [ask]);
+    assert_eq!(column(&view(&home, TEN)["needs_you"], "text"), [ask]);
+}
+
+#[test]
+fn history_does_not_count_an_uncommitted_completion() {
+    let home = home();
+    home.ok(
+        NINE,
+        &["day", "update", "/careerbrew", "--status", "running"],
+    );
+    let running = home.read(FILE);
+    home.ok(TEN, &["day", "update", "/careerbrew", "--status", "done"]);
+    let history = || home.json(TEN, &["day", "history", "--days", "1", "--json"]);
+    assert_eq!(history()["days"][0]["done"], 1);
+    let done = home.read(FILE);
+    // The history rename survived, but the day rename did not.
+    home.write(FILE, &running);
+    assert_eq!(history()["steps"], json!([]));
+    // A stop after the day commit but before indexing must also be safe.
+    home.write(FILE, &done);
+    home.write("day/work-history.json", "{}");
+    assert_eq!(history()["days"][0]["done"], 1);
+}
+
+#[test]
+fn a_goal_line_keeps_character_201() {
+    let home = home();
+    home.ok(NINE, &["work", "project", "add", "search"]);
+    home.ok(
+        NINE,
+        &["work", "project", "set", "search", "--goal", "Ship search"],
+    );
+    let line = "a".repeat(201);
+    home.ok(
+        NINE,
+        &[
+            "day",
+            "update",
+            "/deploy",
+            "--goal",
+            "Ship search",
+            "--goal-line",
+            &line,
+        ],
+    );
+    assert_eq!(view(&home, NINE)["goal_lines"]["Ship search"], json!(line));
+}
+
+#[test]
+fn an_unreadable_feed_does_not_prompt_a_second_send() {
+    let home = home();
+    let reply = home.base.join("reply.txt");
+    std::fs::write(&reply, "I will look.").unwrap();
+    home.ok(
+        NINE,
+        &[
+            "draft",
+            "replace",
+            "https://example.com/thread",
+            "--file",
+            reply.to_str().unwrap(),
+        ],
+    );
+    std::fs::create_dir_all(home.data.join("work/feed/events.jsonl")).unwrap();
+    let report = view(&home, TEN);
+    let row = &report["needs_you"][0];
+    assert!(
+        row["text"].as_str().unwrap().contains("not checked"),
+        "{report}"
+    );
+    // The draft badge says "not sent".
+    assert_ne!(row["draft"], true);
+}
+
+#[test]
+fn the_first_goal_changes_the_live_version() {
+    let home = home();
+    let version = || home.get(NINE, "/api/changes").unwrap().1["version"].clone();
+    let before = version();
+    assert_eq!(version(), before);
+    // Only the owner can run goals add-long-term. Supply its saved file.
+    home.write(
+        "goals.yaml",
+        "long_term:\n- {id: lead, text: Lead a team}\nqueue: []\n",
+    );
+    assert_ne!(version(), before);
+}
+
 #[test]
 fn a_file_without_a_version_loads_and_a_newer_one_is_refused() {
     let home = home();
