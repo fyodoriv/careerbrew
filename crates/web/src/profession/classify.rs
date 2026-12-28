@@ -59,6 +59,18 @@ pattern!(
     r#"(?s:\bto (?:join|support|help|serve|collaborate|partner|work (?:with|closely))\b.*)"#,
     true
 );
+pattern!(
+    WELCOME,
+    r#"[^.;\n]{0,80}\b(?:applicants|candidates|residents|citizens)\b[^.;\n]{0,40}?\b(?:are|is)\s+(?:also\s+)?(?:welcome|eligible)\b"#,
+    true
+);
+pattern!(
+    NOT_WELCOME,
+    r#"\b(?:no|not|unless|only|except)\b|n['’]t\b"#,
+    true
+);
+// Where a title turns from the job to its team.
+pattern!(TEAM_BREAK, r#"[,|(:]|\s[-–—]\s"#, false);
 pattern!(SENTENCE_END, r#"(?<!\bU\.S)\.\s|[;\n]"#, false);
 pattern!(ANY_DEGREE, r#"\bdegree (?:in|or equivalent)\b"#, true);
 pattern!(
@@ -136,12 +148,12 @@ pattern!(
 );
 pattern!(
     DEGREE_3,
-    r#"(?:(?<!scrum[ -])\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|(?<!scrum[ -])\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|(?-i:\bB[SA](?:\s?[/,]\s?(?:or )?|\s+or\s+)MS\b)|(?-i:\bMS\b)(?=\s*(?:[/,]?\s*(?:or )?(?:ph\.?\s?d|doctora|B[SA]\b)|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    r#"(?:(?<!scrum[ -])\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|(?<!scrum[ -])\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|(?<![ap]\.)(?<!\bDr\. )(?<!\bMr\. )(?<!\bMs\. )(?<!\bProf\. )\bM\.\s?[SA]\b\.?|(?-i:\bB[SA](?:\s?[/,]\s?(?:or )?|\s+or\s+)MS\b)|(?-i:\bMS\b)(?=\s*(?:[/,]?\s*(?:or )?(?:ph\.?\s?d|doctora|B[SA]\b)|or\b|in\b|degree|(?:is )?required\b))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
     true
 );
 pattern!(
     DEGREE_2,
-    r#"(?:\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    r#"(?:\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree|(?:is )?required\b))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
     true
 );
 pattern!(
@@ -304,6 +316,14 @@ fn eligible(text: &str, country: &Country) -> String {
         if outside.is_none() && (!named.is_empty() || has(&REGION, &said)) {
             outside = Some(collapse(&said, 300));
         }
+    }
+    let welcomed = || {
+        WELCOME.find_iter(text).filter_map(Result::ok).any(|m| {
+            !has(&NOT_WELCOME, m.as_str()) && rules::countries_in(m.as_str()).contains(country.code)
+        })
+    };
+    if outside.is_some() && welcomed() {
+        return String::new();
     }
     outside.unwrap_or_default()
 }
@@ -728,10 +748,13 @@ fn hn_post(row: &Value, phrases: &Regex) -> Option<Value> {
     if company.is_empty() || has(&SEEKER, text) {
         return None;
     }
-    let hit = phrases
-        .find_iter(text)
-        .filter_map(Result::ok)
-        .find(|hit| !has(&AUDIENCE, &text[back(text, hit.start(), 60)..hit.start()]))?;
+    let hit = phrases.find_iter(text).filter_map(Result::ok).find(|hit| {
+        !has(&AUDIENCE, &text[back(text, hit.start(), 60)..hit.start()])
+            && !URL
+                .find_iter(text)
+                .filter_map(Result::ok)
+                .any(|link| link.range().contains(&hit.start()))
+    })?;
     let start = text[..hit.start()].rfind('\n').map_or(0, |i| i + 1);
     let end = text[hit.end()..]
         .find('\n')
@@ -759,13 +782,12 @@ pub(super) fn rows(
         "internship",
         "co-op",
         "recruiter",
-        "sales",
         "account executive",
-        "customer success",
-        "marketing",
         "trainer",
         "annotator",
     ];
+    // These also name the team an engineer works for.
+    const TEAMS: &[&str] = &["sales", "customer success", "marketing"];
     let phrases: Vec<_> = meanings.iter().flat_map(|m| m.titles.iter()).collect();
     let asked = careerbrew_tutor::casefold(
         &phrases
@@ -787,13 +809,15 @@ pub(super) fn rows(
         }
     };
     let requested = phrases_re(phrases.iter().map(|p| p.as_str()).collect());
-    let other = phrases_re(
-        OTHER_ROLES
+    let not_asked = |words: &[&'static str]| {
+        words
             .iter()
             .copied()
             .filter(|p| !asked.contains(p))
-            .collect(),
-    );
+            .collect::<Vec<_>>()
+    };
+    let other = phrases_re(not_asked(OTHER_ROLES));
+    let team = phrases_re(not_asked(TEAMS));
     let every: Vec<_> = meanings
         .iter()
         .flat_map(|m| {
@@ -818,7 +842,16 @@ pub(super) fn rows(
     let mut result = IndexMap::new();
     for posting in reply["postings"].as_array()?.iter().chain(&hn) {
         let title = posting["title"].as_str()?;
-        if !has(&requested, title) || has(&other, title) {
+        let Some(job) = requested.find(title).ok().flatten() else {
+            continue;
+        };
+        // "Data Scientist, Marketing" is the job; "Marketing Data Scientist"
+        // and "AI Engineer Sales Lead" are not.
+        let own = match TEAM_BREAK.find(&title[job.end()..]).ok().flatten() {
+            Some(cut) => &title[..job.end() + cut.start()],
+            None => title,
+        };
+        if has(&other, title) || has(&team, own) {
             continue;
         }
         let slug = every
@@ -1231,9 +1264,8 @@ mod tests {
     #[test]
     fn a_job_title_inside_a_link_is_not_an_opening() {
         let phrases = compile(r"(?<!\w)ai[\s/-]+engineer(?!\w)", true);
-        let post = |text: &str| {
-            json!({"company":"Sample","url":"https://news.example.com/1","text":text})
-        };
+        let post =
+            |text: &str| json!({"company":"Sample","url":"https://news.example.com/1","text":text});
         let link = post("Sample | Remote\nRead https://example.com/blog/ai-engineer today");
         assert_eq!(hn_post(&link, &phrases), None);
         let both = post("Sample | Remote\nhttps://example.com/ai-engineer\nAI Engineer | Canada");

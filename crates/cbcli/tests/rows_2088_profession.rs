@@ -1509,7 +1509,13 @@ fn a_label_string_may_start_with_an_unmarked_row() {
     for first in ["-", "--"] {
         let letters = format!("{first}{}", "r".repeat(rows - first.len()));
         let (code, said) = home.cli(&[
-            "jobs", "profession", "label", "--rule", MEANING, "--labels", &letters,
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            MEANING,
+            "--labels",
+            &letters,
         ]);
         assert_eq!(code, 0, "{letters}: {said}");
     }
@@ -1521,8 +1527,9 @@ fn a_cleared_label_does_not_return_from_an_older_report() {
     let report = home.check();
     let id = report["samples"][MEANING][0]["id"].clone();
     let mark = |home: &Home, report: &Value, letter: &str| {
-        let marks: serde_json::Map<_, _> =
-            [(id.as_str().unwrap().to_owned(), json!(letter))].into_iter().collect();
+        let marks: serde_json::Map<_, _> = [(id.as_str().unwrap().to_owned(), json!(letter))]
+            .into_iter()
+            .collect();
         home.post(&json!({"action": "label", "id": report["id"], "rule": MEANING, "marks": marks}));
     };
     let label_of = |report: &Value| {

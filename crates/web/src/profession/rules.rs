@@ -120,7 +120,8 @@ fn one_place(parts: &[&str]) -> BTreeSet<&'static str> {
 
 pub fn countries_in(text: &str) -> BTreeSet<&'static str> {
     let mut result = BTreeSet::new();
-    for segment in LOCATION_SEP.split(text) {
+    let text = careerbrew_career::profession_rules::plain_regions(text);
+    for segment in LOCATION_SEP.split(&text) {
         let mut place = Vec::new();
         for part in segment.split(',') {
             let trimmed = part.trim();

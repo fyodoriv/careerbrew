@@ -676,15 +676,19 @@ fn finish_check(
         }
         let old_country = rules::country(&previous.question.country).unwrap();
         for (rule, rows) in &previous.samples {
-            for row in rows.iter().filter(|sample| !sample.label.is_empty()) {
-                kept.insert(
-                    (
-                        rule.clone(),
-                        row.row.id.clone(),
-                        view::claim(rule, &row.row, old_country),
-                    ),
-                    row.label.clone(),
+            for row in rows {
+                let key = (
+                    rule.clone(),
+                    row.row.id.clone(),
+                    view::claim(rule, &row.row, old_country),
                 );
+                // Reports are read oldest first: an empty label of a later
+                // one means that you cleared it.
+                if row.label.is_empty() {
+                    kept.shift_remove(&key);
+                } else {
+                    kept.insert(key, row.label.clone());
+                }
             }
         }
     }

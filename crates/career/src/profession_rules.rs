@@ -4,6 +4,7 @@
 
 use careerbrew_vault::canon::Canon;
 use regex::Regex;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
@@ -194,9 +195,54 @@ pub fn places_differ(title: &str) -> bool {
     !found.eq(words.find_iter(&seen).map(|m| m.as_str()))
 }
 
+/// "New South Wales" is Australia, not Wales, and "Bavaria, DE" is Germany,
+/// not Delaware.
+pub fn plain_regions(text: &str) -> Cow<'_, str> {
+    static REGIONS: OnceLock<[Regex; 2]> = OnceLock::new();
+    let [wales, land] = REGIONS.get_or_init(|| {
+        [
+            r"(?i)\bnew south wales\b",
+            r"(?i)\b(?:bavaria|bayern|baden-württemberg|hesse|hessen|lower saxony|niedersachsen|saxony|sachsen|north rhine-westphalia|nordrhein-westfalen)\s*,\s*(?-i:DE)\b",
+        ]
+        .map(|pattern| Regex::new(pattern).expect("a fixed pattern"))
+    });
+    match wales.replace_all(text, "Australia") {
+        Cow::Borrowed(text) => land.replace_all(text, "Germany"),
+        Cow::Owned(text) => Cow::Owned(land.replace_all(&text, "Germany").into_owned()),
+    }
+}
+
+/// Whether your skills name this one, as whole words: "django" is not Go.
+/// Both are casefolded. A digit or a plural "s" may follow, as in "python3".
+pub fn names_skill(skills: &str, name: &str) -> bool {
+    let joined = |c: char| c.is_alphanumeric() || c == '_';
+    !name.is_empty()
+        && skills.match_indices(name).any(|(at, _)| {
+            let after = &skills[at + name.len()..];
+            let after = after.strip_prefix('s').unwrap_or(after);
+            !skills[..at].chars().next_back().is_some_and(joined)
+                && !after
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '+' | '#'))
+        })
+}
+
+/// What helps after too many wrong rows. Other job titles change which openings
+/// are read, not how their pay or degree is read.
+pub fn after_wrong_rows(stopped: &[String]) -> &'static str {
+    if stopped.iter().any(|rule| rule.starts_with("openings:")) {
+        "Change the job titles of this meaning and check again."
+    } else {
+        "Other job titles do not fix this: the program read these rows wrong. Report one of the wrong lines as a problem."
+    }
+}
+
 /// Every country a location names, sorted.
 pub fn countries_in(text: &str) -> BTreeSet<&'static str> {
     let p = patterns();
+    let text = plain_regions(text);
+    let text = text.as_ref();
     let mut out = BTreeSet::new();
     for segment in p.segments.split(text) {
         let mut place: Vec<&str> = Vec::new();

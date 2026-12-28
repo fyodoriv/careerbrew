@@ -16483,3 +16483,25 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Profession report: intentional differences from Python (#1223)
+
+The Python program keeps these misreads.
+The native program repairs them, so its answer differs on purpose.
+The answers recorded from Python stay as they are.
+
+| Input | Python | Native |
+|---|---|---|
+| `jobs profession label --labels -rr` (the first row unmarked) | Refuses the value as an option. | Reads the row marks. |
+| Title "Data Scientist, Marketing" or "AI Engineer - Sales" | Drops the opening. | Keeps it: a team after `,`, `\|`, `(`, `:` or a spaced dash is not another job. |
+| Your skills name "django", a posting asks for "Go" | Hides the gap. | Lists it: a skill is a whole word. |
+| A job title only inside a link of a Hacker News post | Counts an opening. | Skips the link. |
+| You clear a label, then check again | An older report returns the label. | The label stays clear. |
+| Most job boards fail | Keeps the reply for a day. | Reads again on the next check. |
+| Too many wrong pay or education rows | Says to change the job titles. | Says that other job titles do not fix a reading error. |
+| "BS required", "MS required" | Reads no degree. | Reads the degree. |
+| "6 p.m. a few days", "Dr. M. A. Jones" | Reads a master's degree. | Reads no degree. |
+| "New South Wales"; "Munich, Bavaria, DE" | Also Great Britain; the United States. | Australia; Germany. |
+| "US residents only. Canadian applicants are welcome." for Canada | Closed. | Open. |
+
+One limit: a label that you add to an older report, after a newer check, does not reach the next check.
