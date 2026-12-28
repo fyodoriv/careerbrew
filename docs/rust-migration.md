@@ -16503,5 +16503,6 @@ The answers recorded from Python stay as they are.
 | "6 p.m. a few days", "Dr. M. A. Jones" | Reads a master's degree. | Reads no degree. |
 | "New South Wales"; "Munich, Bavaria, DE" | Also Great Britain; the United States. | Australia; Germany. |
 | "US residents only. Canadian applicants are welcome." for Canada | Closed. | Open. |
+| The same welcome "to apply for other roles" (or other teams, future openings) | Closed. | Closed. |
 
 One limit: a label that you add to an older report, after a newer check, does not reach the next check.

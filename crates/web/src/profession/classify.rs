@@ -69,6 +69,12 @@ pattern!(
     r#"\b(?:no|not|unless|only|except)\b|n['’]t\b"#,
     true
 );
+// A welcome for some other job does not open this one.
+pattern!(
+    ELSEWHERE,
+    r#"\b(?:other|another|different|future|upcoming|later)\s+(?:[\w-]+\s+){0,2}?(?:roles?|positions?|teams?|openings?|jobs?|opportunit(?:y|ies)|postings?|vacanc(?:y|ies))\b"#,
+    true
+);
 // Where a title turns from the job to its team.
 pattern!(TEAM_BREAK, r#"[,|(:]|\s[-–—]\s"#, false);
 pattern!(SENTENCE_END, r#"(?<!\bU\.S)\.\s|[;\n]"#, false);
@@ -319,7 +325,12 @@ fn eligible(text: &str, country: &Country) -> String {
     }
     let welcomed = || {
         WELCOME.find_iter(text).filter_map(Result::ok).any(|m| {
-            !has(&NOT_WELCOME, m.as_str()) && rules::countries_in(m.as_str()).contains(country.code)
+            // The match stops at "welcome": the rest of the sentence may limit it.
+            let rest = SENTENCE_END.split(&text[m.end()..]).find_map(Result::ok);
+            !has(&NOT_WELCOME, m.as_str())
+                && !has(&ELSEWHERE, m.as_str())
+                && !has(&ELSEWHERE, rest.unwrap_or(""))
+                && rules::countries_in(m.as_str()).contains(country.code)
         })
     };
     if outside.is_some() && welcomed() {
