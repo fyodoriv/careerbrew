@@ -355,6 +355,7 @@ __pycache__/
 !/crates/cbcli/tests/groups/
 /crates/cbcli/tests/groups/*
 !/crates/cbcli/tests/groups/*.rs
+!/crates/cbcli/tests/odd_character.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/claim_check.rs
 !/crates/cbcli/tests/one_to_one.rs

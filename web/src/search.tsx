@@ -18,8 +18,13 @@ const pct = (v: number | null | undefined) => (v === null || v === undefined ? "
 const days = (n: number) => (n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ? "" : "s"}` : `${-n} day${n === -1 ? "" : "s"} ago`);
 
 // A target problem and the file that fixes it. A damaged file names itself.
+// Files the page left out, so one of them does not stop the others.
+export function Unread({ files }: { files?: string[] }) {
+  return files?.map((file) => <p key={file} className="callout callout-warn"><code>{file}</code> cannot be read. Save it as UTF-8 text without control characters, then reload.</p>);
+}
+
 export function TargetProblem({ problem }: { problem: string }) {
-  const named = /^(\S+\.yaml) holds a second byte-order mark/.exec(problem)?.[1];
+  const named = /^(\S+\.yaml) (?:holds a second byte-order mark|cannot be read)/.exec(problem)?.[1];
   const file = named ?? "jobs/target.yaml";
   const line = named ? problem : `${file}: ${problem}`;
   return <p className="callout callout-warn">{line}. Fix it with <code>careerbrew data edit {file}</code>.</p>;
@@ -360,7 +365,7 @@ export function JobSearchView() {
                 </ol>
                 {d.target.plan_late_days > 0 && d.target.plan_end && <p className="callout callout-warn">Your week plan ends {friendlyDay(d.target.plan_end)}, {d.target.plan_late_days} days after the offer date. Start sooner or plan fewer weeks.</p>}
               </>
-            ) : d.target.problems.some((p) => p.startsWith("goals.yaml holds"))
+            ) : d.target.problems.some((p) => p.startsWith("goals.yaml "))
               ? <Empty>No target shown: goals.yaml is not read.</Empty>
               : <Empty>No target yet: run <code>careerbrew goals set "&lt;role&gt;" --kind job-search --date &lt;YYYY-MM-DD&gt;</code> with the day the new job starts.</Empty>}
             {d.target.problems.map((p) => <TargetProblem key={p} problem={p} />)}
@@ -382,6 +387,7 @@ export function JobSearchView() {
           </Section>
           <Section title="Latest openings" block="search-openings" action={<span className="count">{d.openings.total}</span>}>
             <DailyScan />
+            <Unread files={d.openings.unread} />
             {d.openings.rows.length ? (
               <>
                 <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${d.openings.by_source_labels?.[s] ?? s} ${n}`).join(" · ")}</p>
@@ -390,7 +396,9 @@ export function JobSearchView() {
             ) : <Empty>No openings yet: run <code>careerbrew ops run scan</code>, then evaluate the best ones with career-ops.</Empty>}
           </Section>
           <Section title="This week's job news" block="search-news" action={d.news ? <span className="count">{friendlyDay(d.news.date)}</span> : undefined}>
-            {d.news ? (
+            {d.news?.error ? (
+              <p className="callout callout-warn"><code>{d.news.file}</code> {d.news.error}. Ask your agent to run the <code>careerbrew-job-hunt</code> skill again.</p>
+            ) : d.news ? (
               <>
                 <p><strong>{d.news.title}</strong></p>
                 {d.news.sections.map((s) => (

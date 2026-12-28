@@ -101,21 +101,7 @@ fn strings(value: &Canon) -> Option<Vec<String>> {
 }
 
 use crate::stored::truthy;
-
-/// Python's `casefold`, or None for a letter it folds another way.
-fn folded(value: &str) -> Option<String> {
-    for c in value.chars().filter(|c| !c.is_ascii()) {
-        let lower = c.to_lowercase().collect::<String>();
-        if lower.to_uppercase().to_lowercase() != lower {
-            return None;
-        }
-    }
-    Some(careerbrew_tutor::casefold(value))
-}
-
-fn company(name: &str) -> Option<String> {
-    Some(company_key(&folded(name)?))
-}
+use careerbrew_tutor::casefold;
 
 fn put(items: &mut Pairs, key: &str, value: Canon) {
     match items
@@ -198,11 +184,9 @@ fn row(value: &Canon) -> Option<Row> {
     Some(Row {
         id: string(value, "id")?,
         meaning: string(value, "meaning")?,
-        key: company(&company_name)?,
+        key: company_key(&company_name),
         company: company_name,
-        // A title Python casefolds another way would merge other jobs.
-        title: string(value, "title")
-            .filter(|t| folded(t).is_some() && !rules::places_differ(t))?,
+        title: string(value, "title").filter(|t| !rules::places_differ(t))?,
         url: string(value, "url")?,
         location: string(value, "location").filter(|t| !rules::reads_apart(t))?,
         workplace: string(value, "workplace")?,
@@ -817,7 +801,7 @@ fn gaps(
         }
     }
     if checked.contains("tools") && !texted.is_empty() {
-        let skills = folded(&strings(field(&report.me, "skills")?)?.join(" | "))?;
+        let skills = casefold(&strings(field(&report.me, "skills")?)?.join(" | "));
         let misread = wrong(report).remove("tools")?;
         let mut asked = counter(
             texted
@@ -830,7 +814,7 @@ fn gaps(
         for (tool, n) in asked {
             let mut known = false;
             for name in tool_names(tool) {
-                known |= rules::names_skill(&skills, &folded(&name)?);
+                known |= rules::names_skill(&skills, &casefold(&name));
             }
             if !known && missing < 5 {
                 missing += 1;

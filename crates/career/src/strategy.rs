@@ -1,8 +1,8 @@
 //! Season planning (`jobs/strategy.py`), shared by the CLI and the web
 //! server. Build and render both outputs before touching either file.
 use crate::career_ops::{
-    company_key, digits_id, plugin_tutor_knowledge, report_files_utf8, report_id, report_text,
-    tracker_stages, tracker_stages_utf8, ReportFile,
+    company_key, digits_id, plain_spaces, plugin_tutor_knowledge, report_files_utf8, report_id,
+    report_text, tracker_stages, tracker_stages_utf8, ReportFile,
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
@@ -74,6 +74,7 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
     if checks.try_exists().ok()? {
         let mut verdicts = BTreeMap::new();
         for line in std::fs::read_to_string(checks).ok()?.lines() {
+            let line = &plain_spaces(line);
             if !report_text(line) {
                 return None;
             }

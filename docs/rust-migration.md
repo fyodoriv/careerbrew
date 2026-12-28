@@ -96,6 +96,14 @@ Two intentional differences from Python apply to native commands.
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
 
+**One odd file does not stop a page, an intentional difference (#3096).** Python and the first port stopped a whole view on one of these. Rust reads each as a person does, and the recorded answers stay as they are. The cases are in `odd_character`.
+
+- The profession report folds `ß` to `ss` and `ς` to `σ`.
+- A no-break, thin or ideographic space in a report or in the job inbox is a space.
+- A bare `<` in the job news is text.
+- A goal date without quotes is that date.
+- A report, job inbox or news page that cannot be read is named in its own box. So is `goals.yaml`. The other boxes stay.
+
 Two intentional differences from the Python answers have native regression tests.
 
 - #1317 (`port_jobs_search`, `step_rust28f`). Before the first offer, weekly

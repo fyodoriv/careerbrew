@@ -13,6 +13,7 @@ import { TaskLinks, TaskWhy } from "./links";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
 import { useHashState } from "./router";
+import { Unread } from "./search";
 import { keepDates, withCode, withIds } from "./text";
 import { useData } from "./useData";
 import { FeedHealthNotice, SourceAge } from "./feedHealth";
@@ -771,6 +772,7 @@ export function JobsView() {
       {(d) => (
         <div className="stack">
           <ActStatus act={act} label="Saving your choice…" />
+          <Unread files={d.unread_reports} />
           <Section title="Season strategy" block="strategy" action={d.strategy.phase ? <div className="readiness"><span className="muted small">Readiness</span><Bar value={d.strategy.readiness ?? 0} label="Readiness" /></div> : undefined}>
             {d.strategy.phase ? (
               <>

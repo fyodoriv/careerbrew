@@ -37,7 +37,7 @@ export interface Week { days: WeekDay[]; calendar_errors?: string[] }
 export interface TierRow { tier_label?: string; company: string; title: string; want: number; p_offer: number; ev: number; url: string; posting_id?: string; chosen?: boolean; expired?: boolean }
 export interface Strategy { phase?: string; readiness?: number; steps?: string[]; tiers?: Record<"dream" | "target" | "practice", TierRow[]>; skill_gaps?: [string, number][]; used_this_season?: string[] }
 export interface BoardJob { stage_label?: string; id: string; company: string; role: string; stage: string | null; want: number | null; salary: number | null; location: string[] | null; remote: string | null; url: string | null; reason_no: string | null; last_their_contact: string | null; created: string | null }
-export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "target" | "practice", TierRow[]>; suggested_labels?: Record<string, string> }; board: BoardJob[] }
+export interface Jobs { strategy: Strategy & { suggested?: Record<"dream" | "target" | "practice", TierRow[]>; suggested_labels?: Record<string, string> }; board: BoardJob[]; unread_reports?: string[] }
 // US-117: the job-search command center (`/api/jobs/search`, careerbrew.jobs.center). Dates are "YYYY-MM-DD".
 export interface SearchAction { id: string; do: string; why: string; command: string | null; link: string | null; date?: string; skill?: string }
 export interface SearchMilestone { id: string; label: string; date: string; days: number; state: "done" | "next" | "later" }
@@ -79,8 +79,8 @@ export interface JobSearch {
   companies_chosen: boolean;
   picked: number;
   phase: string | null;
-  openings: { scanned: string | null; days_old: number | null; total: number; by_source: Record<string, number>; by_source_labels?: Record<string, string>; rows: SearchOpening[] };
-  news: { date: string; days_old: number | null; title: string; sections: { heading: string; items: string[] }[]; file: string } | null;
+  openings: { scanned: string | null; days_old: number | null; total: number; by_source: Record<string, number>; by_source_labels?: Record<string, string>; rows: SearchOpening[]; unread?: string[] };
+  news: { date: string; days_old: number | null; title: string; sections: { heading: string; items: string[] }[]; file: string; error?: string } | null;
   switch?: JobSwitch | null;
   pipeline: { funnel: Record<string, number>; rates: Record<string, number | null>; status: string; lines: { id: string; rule: string }[]; live: SearchLive[] };
   hours: { week: number; plan: number; cap: number; total: number; target_total: number; used_pct: number | null; weeks_elapsed: number; started: string | null; set: boolean; income_per_hour: { value: number | null; why: string | null } };
