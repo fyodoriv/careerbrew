@@ -5,7 +5,9 @@ Intentional difference from Python (#57). Rust wraps these `--json` lists in obj
 `learn replay list` uses `replays`, `report list` uses `reports`, and `signals` uses `signals`.
 `work project list` uses `projects` and `work team list` uses `members`.
 The row bytes stay the same, including redactions. Empty results contain an empty array.
-Existing objects such as `cards next --answer` and the HTTP API keep their shapes.
+Existing objects such as `cards next --answer` keep their shapes.
+`POST /api/actions/<name>` keeps its response fields, but its `output` text follows the CLI.
+Until Python leaves (#2767), rollback to Python still returns bare lists.
 `crates/cbcli/tests/common/mod.rs` maps the recorded pipe and terminal answers at replay time.
 The Python recordings stay unchanged. The registry test excludes the text input `work feed analyze --json`.
 Multi-command flows check the card and project keys before comparing each array with the recorded bytes.

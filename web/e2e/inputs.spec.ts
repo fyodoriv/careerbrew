@@ -828,7 +828,7 @@ test("Actions: generated fields of every kind reach the command: text, list, num
   await form.getByLabel("json", { exact: true }).check();
   let r = await run(form);
   expect(r.argv).toBe("careerbrew cards next --count=2 --json");
-  expect(JSON.parse(r.output)).toHaveLength(2);
+  expect(JSON.parse(r.output).cards).toHaveLength(2);
 
   // text and a comma-separated list
   form = await pick("work.project.add", "Work project add");

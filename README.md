@@ -161,7 +161,9 @@ Agents can start with `careerbrew actions @agent --json`, which skips 20 web mir
 
 **Breaking CLI change (#57)**. Read list results from these keys with `--json`.
 For example, use `careerbrew work project list --json | jq '.projects[].name'`.
-Empty lists keep their key. Row fields and HTTP responses stay the same.
+Empty lists keep their key. Row fields and HTTP response fields stay the same.
+For `POST /api/actions/<name>`, the `output` field contains CLI text, so it includes the new keys.
+Python rollback still prints bare lists.
 
 | Command | List key |
 |---|---|
