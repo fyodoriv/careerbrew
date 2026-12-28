@@ -402,6 +402,8 @@ fn company_sinks_keep_native_add_and_refresh() {
             if args[1] == "add" {
                 // Keep the installed plugin for refresh, without the setup log.
                 std::fs::remove_file(home.data.join("logs/events.jsonl")).unwrap();
+                // The settings lock is newer than the recorded inputs (#3063).
+                std::fs::remove_file(home.data.join(".settings.yaml.lock")).unwrap();
                 std::fs::write(&manifest, text.replace("version: '1'", "version: '2'")).unwrap();
                 keep(&home);
             }

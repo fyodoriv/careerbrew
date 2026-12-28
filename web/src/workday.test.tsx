@@ -10,6 +10,7 @@ const DAY = {
   refresh_in_seconds: 5, sections: IDS.map((id, i) => ({ id, title: SECTIONS[i] })),
   needs_you: [{ step: "review", text: "Pick the release date", link: "", age: "2 h" }],
   steps: [step("review", "blocked"), step("mail", "done"), step("lunch", "skipped")],
+  goal_of: {} as Record<string, string>, goal_lines: {} as Record<string, string>,
 };
 
 function answer(url: string): unknown {
@@ -35,6 +36,46 @@ describe("Work day view", () => {
     expect(steps.getByText("Finished steps (2)").closest("details")?.open).toBe(false);
     expect(screen.queryByRole("link", { name: "Open" })).toBeNull();
     expect(screen.getByText(/This may be out of date/)).toBeTruthy();
+  });
+
+  it("groups projects and promises by goal, and folds a goal with no update today", async () => {
+    const project = (name: string) => ({ name, title: name, status: "active", last_update: null });
+    const grouped = { ...DAY, goal_of: { search: "Ship search", "reply-review": "Ship search", billing: "Cut cost" }, goal_lines: { "Ship search": "index built" } };
+    const fetched = async (url: unknown) => {
+      const at = String(url);
+      const body = at.includes("/api/workday") ? grouped
+        : at.includes("/api/work/projects") ? { projects: [project("search"), project("billing"), project("constructor")] }
+        : at.includes("/api/promises") ? { promises: [{ name: "reply-review", title: "Reply to the review", closed: "", to: "", due: "", overdue: false, url: "" }] }
+        : answer(at);
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    vi.stubGlobal("fetch", vi.fn(fetched));
+    render(<WorkDayView />);
+    const projects = within(await screen.findByRole("region", { name: "Projects" }));
+    expect((await projects.findByText("Ship search · index built (1)")).closest("details")?.open).toBe(true);
+    expect(projects.getByText("Cut cost (1)").closest("details")?.open).toBe(false);
+    expect(projects.getByText("Not under a goal (1)").closest("details")?.open).toBe(false);
+    const promises = within(screen.getByRole("region", { name: "Commitments" }));
+    expect(await promises.findByRole("heading", { level: 3 })).toHaveProperty("textContent", "Ship search · index built");
+  });
+
+  it("shows every date as a friendly day, never as an ISO date (US-76)", async () => {
+    const dated: Record<string, unknown> = {
+      "/api/workday": { ...DAY, day: "2021-01-05", updated_at: "" },
+      "/api/goals": { upcoming: null, long_term: [{ text: "Synthetic goal", by: "2021-03-01" }], days_left: null },
+      "/api/promises": { promises: [{ name: "p1", title: "Synthetic promise", to: "", due: "2021-01-08", overdue: false, url: "", closed: "" }] },
+      "/api/work/projects": { projects: [{ name: "synthetic", title: "Synthetic project", status: "active", last_update: "2021-01-04T12:00:00+00:00" }] },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown) => {
+      const path = Object.keys(dated).find((p) => String(url).endsWith(p));
+      return new Response(JSON.stringify(path ? dated[path] : answer(String(url))), { status: 200 });
+    }));
+    const { container } = render(<WorkDayView />);
+    expect(await screen.findByText(/No update time is saved for Tue Jan 5, 2021\./)).toBeTruthy();
+    expect(await screen.findByText("· by Mon Mar 1, 2021")).toBeTruthy();
+    expect(await screen.findByText("· due Fri Jan 8, 2021")).toBeTruthy();
+    expect(await screen.findByText("Mon Jan 4, 2021")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 
   it("looks again when the server says, at most once a minute", async () => {

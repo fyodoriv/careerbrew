@@ -153,6 +153,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
     ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
+    ("proofs_fetch_tickets", D::Bool(false), P::Bool, "`work proofs view monthly --fill` also asks each jira source for the closed tickets of the month (read only; off: it reads only what `work collect` saved)"),
     ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
     ("coach_page_id", D::Str(""), P::Text, "the published page of your career coach (#199); with coach_source_file, a `career-coach` session is not done while the page is older than your last change; empty: off"),
     ("coach_source_file", D::Str(""), P::Text, "the file that page is built from (holds your top action); `~/` is your home folder, else relative to the data folder"),
@@ -180,6 +181,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("review_teams", D::Strs(&[]), P::List, "your review teams, as org/team-slug: `work review-ask waiting` leaves out requests for other teams (empty: every team)"),
     ("review_scope", D::Strs(&[]), P::List, "path globs of the code your team reviews: `work review-ask waiting` leaves out a pull request that changes none of them (empty: every path)"),
     ("review_all_prs", D::Strs(&[]), P::List, "repositories (owner/name) where every open pull request waits for your review"),
+    ("review_skip_unless_asked", D::Strs(&[]), P::List, "repositories (owner/name) that `work review-ask waiting` leaves out unless a review request names you"),
     ("live_review_queue", D::Bool(false), P::Bool, "the live cycle reads the `work review-ask waiting` list, skips drafts and other teams' requests, and keeps one review session a day instead of one for each ask (off: one session for each ask)"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
     ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
@@ -1339,8 +1341,10 @@ const HIDDEN: &[&str] = &[
     "operator_sends_drafts",
     "pm_draft_at",
     "pm_standup_draft",
+    "proofs_fetch_tickets",
     "review_all_prs",
     "review_scope",
+    "review_skip_unless_asked",
     "review_status_reactions",
     "review_teams",
     "standup_prep_minutes",
@@ -1445,6 +1449,7 @@ const NATIVE: &[(&str, P, &str)] = &[
     ("work_gate_status", P::Text, "the status command `day start --gate` runs; a failure goes to the fixes file (empty: none)"),
     ("work_gate_seconds", P::Int(1, 3600), "seconds each part of `day start --gate` may take (unset: 120)"),
     ("sessions_merge_own_approved", P::Bool, "a project session merges its own pull request when it is approved, green, without open review threads and without conflicts (default: false)"),
+    ("work_scope", P::Choice(&["own", "all"]), "whose issues and pull requests work-day sessions act on: own (the ones you wrote or are assigned to, and reviews asked of you) or all (default: own)"),
 ];
 
 fn native(key: &str) -> Option<&'static (&'static str, P, &'static str)> {

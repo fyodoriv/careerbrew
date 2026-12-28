@@ -49,6 +49,8 @@ pub struct Sweep {
     pub done: BTreeMap<String, &'static str>,
     /// Reviewed, with no commit since.
     pub current: usize,
+    /// `review_scope` is empty, so every changed path counts.
+    pub scope_unset: bool,
 }
 
 impl Sweep {
@@ -74,6 +76,8 @@ struct Rules {
     teams: BTreeSet<String>,
     scope: Vec<Regex>,
     repos: BTreeSet<String>,
+    /// Repositories that count only when a request names the user.
+    quiet: BTreeSet<String>,
 }
 
 fn list(root: &Path, key: &str) -> Result<Vec<String>> {
@@ -116,7 +120,12 @@ pub fn sweep(root: &Path, links: &[String]) -> Result<Sweep> {
             .iter()
             .map(|repo| repo.to_lowercase())
             .collect(),
+        quiet: list(root, "review_skip_unless_asked")?
+            .iter()
+            .map(|repo| repo.to_lowercase())
+            .collect(),
     };
+    out.scope_unset = rules.scope.is_empty();
     let source = match review::connector(root) {
         Ok(source) => source,
         Err(error) => {
@@ -345,8 +354,10 @@ fn classify(
         Some("yours")
     } else if bot {
         Some("from a bot")
-    } else if draft {
+    } else if draft && !by_name {
         Some("draft")
+    } else if !by_name && rules.quiet.contains(&repo) {
+        Some("repository skipped unless asked")
     } else if !(rules.teams.is_empty()
         || by_team
         || by_name

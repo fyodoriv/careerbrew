@@ -34,7 +34,7 @@ const views = [
   { name: "Practice", heading: "Progress", text: /due now|No reviews yet/ },
   { name: "Library", heading: /Pages \(\d+\)/, text: /How to/ },
   { name: "Work", heading: /Promotion case/, text: /What is missing/ },
-  { name: "Review", heading: "Outcome metrics", text: /estimate_ratio/ },
+  { name: "Review", heading: "Outcome metrics", text: /Estimate ratio/ },
   { name: "Reports", heading: /Run pages \(\d+\)/, text: / done, / },
   { name: "Setup", heading: "This machine", text: /Day watcher/ },
 ];
@@ -275,7 +275,7 @@ test("Work: the watch list shows one section per active project, 5 per page (iss
   const sections = watch.locator("section.watched-project");
   await expect(sections).toHaveCount(5);
   await expect(sections.first()).toHaveAttribute("aria-label", "billing");
-  await expect(sections.first()).toContainText("Latest change (team");
+  await expect(sections.first()).toContainText("Latest change (Team");
   await watch.getByRole("button", { name: "Next" }).click();
   await expect(sections).toHaveCount(1);
   await expect(sections.first()).toHaveAttribute("aria-label", "payments");

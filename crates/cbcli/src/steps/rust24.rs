@@ -604,6 +604,8 @@ pub(super) fn unknown_text(every: &[(String, Canon)], name: &str) -> Option<Opti
     } else {
         names.join(", ")
     };
+    // The answer is one line: a tab or a line end in the name is one space.
+    let name = name.replace("\r\n", " ").replace(['\t', '\r', '\n'], " ");
     Some(Some(format!(
         "unknown project {name} (fix: `careerbrew work project add {name}`; have: {have})"
     )))
@@ -3259,7 +3261,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let title = args.text("title");
     let group = args.text("group");
-    if [title, group]
+    let goal = args.text("goal");
+    if [title, group, goal]
         .iter()
         .flatten()
         .any(|text| !typed_line(text))
@@ -3272,7 +3275,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(Change::Error(message));
         }
         let record = record_mut(&mut every, name)?;
-        for (value, key, limit) in [(title, "title", 200), (group, "group", 60)] {
+        for (value, key, limit) in [
+            (title, "title", 200),
+            (group, "group", 60),
+            (goal, "goal", 200),
+        ] {
             let Some(value) = value else { continue };
             let stored = if value == "none" {
                 String::new()
@@ -7268,7 +7275,8 @@ fn spaced_json(value: &serde_json::Value) -> String {
     }
 }
 
-const SINK_SET: &str = "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set (delivery to a company system comes with its own pull request)";
+const SINK_SET: &str =
+    "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set";
 
 /// `_plugin_sink_guard`: an installed plugin names a sink other than PostHog.
 fn plugin_sink_named() -> Option<bool> {

@@ -629,7 +629,9 @@ fn end_result(h: &Home, side: &Side) -> serde_json::Value {
         }
     }
     let text = std::fs::read_to_string(h.data.join(WORK)).unwrap();
-    let mut work: serde_json::Value = serde_json::from_str(&text).unwrap();
+    // Intentional difference (#1): the saved work day says its schema version
+    // and when it was written.
+    let mut work: serde_json::Value = serde_json::from_str(&common::before_schema(&text)).unwrap();
     let shape: String = work["end"]["pm"]["updated_at"]
         .as_str()
         .unwrap()

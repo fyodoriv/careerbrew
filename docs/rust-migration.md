@@ -17246,7 +17246,7 @@ The native program now serves this text. Before, it refused the command. Where a
 - A draft also prints to a pipe when the terminal encoding is UTF-8.
 - A channel id and a teammate id are compared exactly as given.
 - `plugin new` accepts a company name such as "Nestlé". The short name uses the possible letters only.
-- A project name with such letters is an unknown project, not an unsupported command.
+- A project name with such letters is an unknown project, not an unsupported command. A tab or a line end in the name prints as one space.
 - `signals` and `signals reset` accept a source name with such letters.
 - `tests/step_text_any_language.rs` is the table of cases.
 
@@ -17298,6 +17298,7 @@ The row takes it as `url` when `url`, `webLink` and `link` are absent; Python ga
 
 - `work review-ask waiting` lists the waiting reviews; no Python answer exists. It is an argument value, so the action catalog does not change.
 - The settings `review_teams`, `review_scope`, `review_all_prs` and `live_review_queue` are new. The settings lists name one only after `config set` stored it.
+- `review_skip_unless_asked` is new and listed the same way. A draft that names the user is listed, and an empty `review_scope` prints a `scope not set` line.
 
 ## Intentional practice differences from Python
 
@@ -17550,3 +17551,17 @@ The report files are written through a temporary file and a rename.
 A new report never takes the name of a file that is there, and a write number saved as text counts.
 A dated file in `day/` with more after its date, such as `log-2026-12-27 2.md`, is a sync copy, and no day command reads it.
 The day walkers open only the folders with day input, ignore a link in any other place, and follow a linked `settings.yaml`.
+
+## A PostHog host in a plugin is a readiness finding (#117)
+
+On a corporate machine `machine ready` adds one failed row that Python does not have when a plugin names a PostHog host in `allowed_hosts`, and `checkup` counts it.
+The message for a set company sink no longer says that delivery comes later, because it is built.
+
+## On-call schedule and work scope: intentional differences from Python (#35)
+
+`check: pagerduty` in `oncall.yaml` is built in, the setting `work_scope` is new, and the `sessions` text of `day run` ends the contract with its work scope sentence.
+
+## Closed tickets of a grading month (#8)
+
+The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
+- `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.

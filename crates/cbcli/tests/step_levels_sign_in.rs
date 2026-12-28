@@ -329,14 +329,12 @@ fn events(home: &Home) -> Vec<Value> {
         .collect()
 }
 
-fn scans(home: &Home) -> Vec<(String, String)> {
+/// The statuses of one kind of event, in order.
+fn statuses(home: &Home, name: &str) -> Vec<String> {
     events(home)
         .iter()
-        .filter(|event| event["event"] == "jobs.levels")
-        .map(|event| {
-            let text = |key: &str| event[key].as_str().unwrap().to_owned();
-            (text("auth"), text("bands"))
-        })
+        .filter(|event| event["event"] == name)
+        .map(|event| event["status"].as_str().unwrap().to_owned())
         .collect()
 }
 
@@ -411,8 +409,11 @@ fn a_sign_in_keeps_the_tokens_and_each_scan_renews_them() {
     let (code, ..) = run(&home, &SCAN);
     assert_eq!(code, 0);
     assert_eq!(site.calls("POST /token").len(), 2);
-    let row = |bands: &str| ("sign-in".to_owned(), bands.to_owned());
-    assert_eq!(scans(&home), [row("saved"), row("reused")]);
+    assert_eq!(statuses(&home, "jobs.levels"), ["kept", "reused"]);
+    assert_eq!(statuses(&home, "jobs.levels_sign_in"), ["login"]);
+    assert!(events(&home)
+        .iter()
+        .any(|event| event["command"] == "jobs.levels-sign-in"));
 }
 
 #[test]
@@ -430,8 +431,7 @@ fn a_refused_renewal_asks_for_a_new_sign_in() {
         assert!(out.contains(said), "{out}");
     }
     assert_eq!(site.calls("POST /").len(), 0);
-    let row = ("sign-in".to_owned(), "failed".to_owned());
-    assert_eq!(scans(&home), [row.clone(), row]);
+    assert_eq!(statuses(&home, "jobs.levels"), ["failed", "failed"]);
 }
 
 #[test]
@@ -520,9 +520,7 @@ fn a_removal_that_is_not_confirmed_ends_with_an_error() {
     }
     let (code, out, err) = run(&home, &REVOKE);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(events(&home)
-        .iter()
-        .any(|event| event["result"] == "revoked"));
+    assert!(statuses(&home, "jobs.levels_sign_in").contains(&"ended".to_owned()));
 }
 
 #[test]
@@ -564,9 +562,7 @@ fn revoke_removes_the_sign_in() {
             assert_eq!(item(&home, name), None, "{name}");
         }
     }
-    assert!(events(&home)
-        .iter()
-        .any(|event| event["result"] == "revoked"));
+    assert!(statuses(&home, "jobs.levels_sign_in").contains(&"ended".to_owned()));
     let sent = site.calls("POST /revoke")[0].1.clone();
     assert_eq!(field(&sent, "token"), "synthetic-refresh-1");
     assert_eq!(field(&sent, "client_id"), "synthetic-client");

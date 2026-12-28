@@ -1200,12 +1200,18 @@ fn project_update_forwards_a_naive_clock_on_an_offset_change_day() {
         ],
     });
     let args = ["work", "project", "update", "alpha", "team", "Ready"];
-    // Toronto changes offset on November 1. Use the same wall time on
-    // both days to isolate the clock guard from the project record.
+    // Toronto changes offset on November 1. Since #3059 that day is no longer
+    // handed to Python: the answer and the saved row equal Python's. Use the
+    // same wall time on both days: both take the winter offset.
     home.env
         .push(("CAREERBREW_NOW".into(), "2026-11-01T09:00:00".into()));
-    assert_refused_unwritten(&home, &args, "two offsets in one day");
-    refused(&home, &args, "two offsets in one day");
+    let (changed, _) = compare_live(&home, &args, true, "two offsets in one day");
+    assert_eq!(changed.code, Some(0));
+    assert!(
+        changed.stdout.contains("2026-11-01T14:00:00+00:00"),
+        "{}",
+        changed.stdout
+    );
     home.env.last_mut().unwrap().1 = "2026-11-02T09:00:00".into();
     let (saved, _) = compare_live(&home, &args, true, "one offset all day");
     assert_eq!(saved.code, Some(0));

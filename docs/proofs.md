@@ -228,9 +228,13 @@ careerbrew work proofs view monthly --month 2026-11 --fill
   Every link of a proof is looked at, and the newest merge or close date decides the month.
   A time is read in your time zone as it was at that time.
   Collected items with no judged proof are listed below the row and are not part of it.
+- **Closed tickets** (off by default): `careerbrew config set proofs_fetch_tickets true` makes `--fill` also ask each
+  `jira` source for your closed tickets of the same days. It keeps the `jql` of the source and adds the days.
+  Chat threads are not fetched: the Slack connector cannot ask for the dates of one month, and `--fill` says so.
 - **A month with no source**: the row says so, and what you add is `(self-reported)`.
-- The `gh` list is kept in `private/work/proofs/months/<month>.json` and used again for 24 hours,
-  or longer when `gh` fails. A change of a `gh` source (author, limit or host) drops it.
+- The `gh` list is kept in `private/work/proofs/months/<month>.json`, the tickets in `<month>-tickets.json` beside it.
+  Each list is used again on the day it was fetched, and longer when the fetch fails (`--fill` then warns).
+  A change of a source (`gh`: author, limit or host; `jira`: address, email or `jql`) drops its list.
 - **Scores**: the row holds none and changes none.
 
 careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy

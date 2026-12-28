@@ -95,6 +95,13 @@ reads it as a string. A plugin with
 `telemetry: false` also stops sends. If two plugins name different sinks,
 careerbrew stops sends and names the conflict.
 
+The sink is the only opt-in of a company: `policy.telemetry: true` alone sends
+nothing from a corporate machine, and `telemetry`, `public_metrics` and
+`metrics_share` stay off there until the company approves each one.
+On a corporate machine `careerbrew machine ready` prints one failed row when a
+plugin's `allowed_hosts` names a PostHog host; `careerbrew checkup` shows it only
+in the readiness count.
+
 `careerbrew telemetry status` names the active host and the plugin that
 set it. With `consent: ask`, run `careerbrew telemetry on` to accept that
 destination. With `consent: managed`, the first send sets the starting point
@@ -407,7 +414,7 @@ A plugin adds `/work` steps under `work_steps:` (issue #257). A step is a name, 
 
 A skipped step is not in the plan. `careerbrew day run` shows one line with the reason (`skipped` in `--json`). `careerbrew day loop pass` shows the same line and runs no cycle of that step.
 
-For `oncall`, put one command in `oncall.yaml` in your data folder: `check: <command>`. It runs like `verify`, without a shell. Exit 0 means on call and exit 1 means off call. A missing file, any other exit or a timeout means the schedule could not be read, and the step is skipped with that line. Only you write this file; a plugin cannot set the command. careerbrew has no built-in PagerDuty client yet: your command asks your schedule. The command starts only for a day command that can still run: when careerbrew meets an input it cannot read after the check, the command stops with an error. A step that the gate leaves out is not counted as missing from your Agentfile `workSteps`.
+For `oncall`, put one command in `oncall.yaml` in your data folder: `check: <command>`. It runs like `verify`, without a shell. Exit 0 means on call and exit 1 means off call. A missing file, any other exit or a timeout means the schedule could not be read, and the step is skipped with that line. Only you write this file; a plugin cannot set the command. With `check: pagerduty`, careerbrew reads the schedule itself, with your first PagerDuty connector (`careerbrew connect pagerduty`). You are on call when `GET /oncalls` names a schedule for you now; a policy level without a schedule does not count. The answer is kept for 5 minutes in `work/oncall-cache.json`. A failed read is never kept, and the step is skipped with the same line. The answer is used only while the same connector is in place and its files are unchanged; a new token under the same secret name is seen within 5 minutes. Any other value is your own command; if your own program is named `pagerduty`, give its path (`check: ./pagerduty` or an absolute path). The command starts only for a day command that can still run: when careerbrew meets an input it cannot read after the check, the command stops with an error. A step that the gate leaves out is not counted as missing from your Agentfile `workSteps`.
 
 A scheduled `cycle` script can start with this shell guard:
 

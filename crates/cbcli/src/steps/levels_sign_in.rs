@@ -375,7 +375,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let terms = ctx.say_terms()?;
     let say = |text: &str, code: i32| Some(out(super::say_text(text, &terms), code));
-    let done = |result: &str| emit(ctx, "jobs.levels_sign_in", &[("result", result)]);
+    let done = |status: &str| emit(ctx, "jobs.levels_sign_in", &[("status", status)]);
     // What `--revoke` found: a sign-in may be kept in part only.
     let kept = if args.flag("revoke") {
         match (item(REFRESH), item(CLIENT)) {
@@ -396,7 +396,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let result = match &kept {
         Some(session) => revoke(session.as_ref()).map(|ended| {
-            done("revoked");
+            done("ended");
             if ended {
                 "levels.fyi sign-in revoked and removed from the Keychain"
             } else {
@@ -404,7 +404,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }),
         None => levels().and_then(sign_in).map(|()| {
-            done("signed-in");
+            done("login");
             "signed in to levels.fyi: `careerbrew jobs levels <company>` now renews the token itself"
         }),
     };

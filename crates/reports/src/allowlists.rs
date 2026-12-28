@@ -62,6 +62,8 @@ pub const EVENT_NAMES: &[&str] = &[
     "indie.scan",
     "jobs.application",
     "jobs.choose",
+    "jobs.levels",
+    "jobs.levels_sign_in",
     "jobs.profession",
     "jobs.scan.daily",
     "jobs.strategy",

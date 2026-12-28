@@ -1875,6 +1875,20 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
         "",
     ),
+    // #2: a project's goal and its status line of the day.
+    ("\n                                   [--goal GOAL]", ""),
+    (
+        "  --goal GOAL           the goal this project is under (none clears)\n",
+        "",
+    ),
+    (
+        " [--goal GOAL]\n                             [--goal-line GOAL_LINE]",
+        "",
+    ),
+    (
+        "  --goal GOAL           a goal of your projects, for its status line\n  --goal-line GOAL_LINE\n                        one line: where that goal stands today (empty clears\n                        it)\n",
+        "",
+    ),
     // #414: the native command `jobs levels-sign-in`.
     (",levels,levels-sign-in,", ",levels,"),
     (", levels, levels-sign-in, ", ", levels, "),
@@ -1920,11 +1934,14 @@ pub fn recorded_repair_help(text: &str) -> String {
 pub fn before_session_contract(text: &str) -> String {
     let goal = careerbrew_sessions::sessions::GOAL_CONTRACT;
     let key = format!(", \"goal_contract\": {}", serde_json::json!(goal));
+    // #35 added the default work scope sentence.
+    let scope = " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.";
     text.replace(goal, "")
         .replace(&key, "")
+        .replace(scope, "")
         .replace(
-        "agent session `<emoji> <project>: <goal>`",
-        "agent session `<emoji> <name>`",
-    )
-    .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+            "agent session `<emoji> <project>: <goal>`",
+            "agent session `<emoji> <name>`",
+        )
+        .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
 }

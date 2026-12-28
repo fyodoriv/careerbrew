@@ -1,6 +1,6 @@
 //! Record terminal comparisons on the pinned console. Replay only the native side.
 use super::common::{self, Home, Observed, Side};
-use super::oracle::{answer, next_case, observed, portable_args, result};
+use super::oracle::{answer, next_case, observed, portable_args, result, without_new_lock};
 use serde_json::json;
 
 // Each suite uses the helpers its commands need.
@@ -55,7 +55,8 @@ pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
         }
         expected["stdout"] = text.into();
     }
-    assert_eq!(result(&direct), expected, "{label}: terminal");
+    let direct = without_new_lock(&json!(args), &expected, result(&direct));
+    assert_eq!(direct, expected, "{label}: terminal");
 }
 
 /// `observe_tty` that answers each `Enter=…) ` prompt with the next reply of

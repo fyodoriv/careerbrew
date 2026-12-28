@@ -37,6 +37,8 @@ function specTests(): { has: (name: string) => boolean } {
 // One control: "<view>: <role> <accessible name>". Roles follow ARIA (a date input is "date", a styled link "link").
 // The name follows the accessible-name rules this app uses: aria-labelledby, aria-label, its <label>, its text, then
 // title or placeholder. A form has no name of its own unless labelled, so it is named by its submit button.
+// The Actions view shows words for an action or a field (#1624) and keeps the id in data-action or data-arg: those
+// controls are listed by the id, so controls.json tells a generated control from one with its own words.
 async function controls(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
@@ -60,6 +62,11 @@ async function controls(page: Page): Promise<string[]> {
       if (el instanceof HTMLButtonElement || el instanceof HTMLAnchorElement) return clean(el.textContent);
       return clean(el.getAttribute("title") || el.getAttribute("placeholder"));
     };
+    const keyOf = (el: Element): string => {
+      const name = nameOf(el);
+      const id = el.getAttribute("data-action") ?? el.getAttribute("data-arg");
+      return name && id ? (el instanceof HTMLFormElement ? `Run ${id}` : id) : name;
+    };
     const roleOf = (el: Element): string => {
       if (el instanceof HTMLButtonElement) return "button";
       if (el instanceof HTMLAnchorElement) return "link";
@@ -71,7 +78,7 @@ async function controls(page: Page): Promise<string[]> {
     };
     const view = clean(document.querySelector("main h1")?.textContent);
     const found = Array.from(document.querySelectorAll("input, select, textarea, button, form, a.button")).filter(shown);
-    return [...new Set(found.map((el) => `${view}: ${roleOf(el)} ${nameOf(el) || "(no name)"}`))];
+    return [...new Set(found.map((el) => `${view}: ${roleOf(el)} ${keyOf(el) || "(no name)"}`))];
   });
 }
 
@@ -212,6 +219,7 @@ const VISITS: Visit[] = [
       await expect(group.getByRole("button", { name: "Yes, dismiss all" })).toBeVisible();
     },
   },
+  { view: "Work day", state: "as seeded", hash: "workday", ready: heading("Needs you") },
   { view: "Standup", state: "as seeded", hash: "standup", ready: heading("Order export") },
   { view: "Notifications", state: "as seeded", hash: "notifications", ready: heading(/^Open \(\d+\)$/) },
   {
@@ -298,7 +306,7 @@ const VISITS: Visit[] = [
   { view: "Reports", state: "as seeded", hash: "reports", ready: heading(/Run pages \(\d+\)/) },
   { view: "Actions", state: "as seeded", hash: "actions", ready: heading(/Actions \(\d+\)/) },
   {
-    view: "Actions", state: "a list field with one input per item", hash: "actions/work.project.add", ready: heading("work.project.add"),
+    view: "Actions", state: "a list field with one input per item", hash: "actions/work.project.add", ready: heading("Work project add"),
     after: async (page) => {
       const form = page.getByRole("form", { name: "Run Work project add" });
       await form.getByRole("button", { name: "Add link" }).click();

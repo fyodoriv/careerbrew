@@ -723,7 +723,10 @@ fn changes(
                 Ok(text)
                     if home.fixture == "day.end" && name == "records/day/work-2026-12-03.json" =>
                 {
-                    digest(home, &end_record(home, text))
+                    digest(home, &end_record(home, &common::before_schema(text)))
+                }
+                Ok(text) if name.starts_with("records/day/work-") => {
+                    digest(home, &common::before_schema(text))
                 }
                 Ok(text) => digest(home, text),
                 Err(_) => careerbrew_day::sha256_hex(&format!("{bytes:?}")),

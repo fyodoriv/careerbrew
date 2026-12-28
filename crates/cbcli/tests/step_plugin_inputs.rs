@@ -584,8 +584,15 @@ fn connector_denial_matches_before_and_after_a_lock_change() {
     for cmd in [args[0], args[2], args[3]] {
         oracle::assert_same(&h, cmd, true, "denied connector in the live roster");
     }
-    // Coverage with a populated source list still belongs to Python.
-    refuses(&h, args[1]);
+    // #3072 intentional difference: a source list with no required source
+    // now gets the answer of an empty list.
+    common::restore(&h);
+    let none = common::observe_current(&h, args[1], &Side::Native);
+    assert_eq!(none.code, Some(2), "{}", none.stdout);
+    assert_eq!(
+        none.stdout,
+        "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+    );
     fs::write(&lock, "{").unwrap();
     for cmd in args {
         refuses(&h, cmd);

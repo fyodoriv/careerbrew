@@ -48,7 +48,7 @@ const fieldName = (arg: ActionArg) => arg.name_label ?? arg.name.replace(/_/g, "
 function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: unknown) => void }) {
   const label = `${fieldName(arg)}${arg.required ? " (required)" : ""}`;
   if (arg.kind === "flag") {
-    return <label className="field"><input type="checkbox" aria-required={arg.required || undefined} checked={Boolean(value)} onChange={(e) => set(e.target.checked)} /> {label}</label>;
+    return <label className="field"><input data-arg={arg.name} type="checkbox" aria-required={arg.required || undefined} checked={Boolean(value)} onChange={(e) => set(e.target.checked)} /> {label}</label>;
   }
   if (arg.kind === "choice" && arg.choices) {
     return (
@@ -175,7 +175,7 @@ export function ActionsView({ name }: { name?: string }) {
         <input className="filter" aria-label="Filter actions" placeholder="Filter, e.g. day or backup" value={filter} onChange={(e) => setFilter(e.target.value)} />
         {list.length ? (
           <ul className="rows">{list.map((a) => (
-            <li key={a.name}><button type="button" className="link" aria-current={a.name === picked ? "true" : undefined} onClick={() => setPicked(a.name)}>{a.name_label ?? a.name}</button>
+            <li key={a.name}><button type="button" className="link" data-action={a.name} aria-current={a.name === picked ? "true" : undefined} onClick={() => setPicked(a.name)}>{a.name_label ?? a.name}</button>
               <span className="muted small"> {withIds(a.help)}{a.terminal_only ? " · terminal only" : ""}{a.confirm ? " · asks to confirm" : ""}</span></li>
           ))}</ul>
         ) : <Empty>No action matches.</Empty>}

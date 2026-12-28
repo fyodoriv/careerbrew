@@ -139,6 +139,13 @@ fn saved(
         } else {
             String::from_utf8_lossy(&raw).into_owned()
         };
+        // Intentional difference (#1): the saved work day says its schema
+        // version and when it was written.
+        let text = if name.starts_with("day/work-2") {
+            common::before_schema(&text)
+        } else {
+            text
+        };
         if flow.files.iter().any(|(n, t)| *n == name && *t == text) {
             continue;
         }

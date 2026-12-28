@@ -1124,6 +1124,7 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ("day.handoff", &["skill"]), // #1205
     ("day.send", &["sources"]),  // #103
     ("day.loop", &["archived"]), // #145
+    ("day.update", &["skip"]),   // #1
     (
         "work.project.set",
         &["focus", "window_before", "window_days"],
@@ -1181,7 +1182,12 @@ fn a_team_home_view_answers_as_python() {
         let mut got = answered(&home, server.1, &signed("GET", path, ""));
         if *path == "/api/actions" {
             // Intentional difference #27. The current confirmation covers stale headers.
-            got = serde_json::from_str(&common::recorded_repair_help(&got.to_string())).unwrap();
+            // #1 intentional difference: the note names `day update --skip`.
+            let text = common::recorded_repair_help(&got.to_string()).replace(
+                "; a step left out on purpose takes --skip with the reason",
+                "",
+            );
+            got = serde_json::from_str(&text).unwrap();
         }
         // Intentional difference #1562. The untagged task matches quality.
         let mut expected = want[*path].clone();
