@@ -643,6 +643,22 @@ mod promo_review_tests {
         assert_eq!(metrics[1], ("gap_closure", Some(Num::Float(0.0))));
     }
 
+    #[test]
+    fn first_labelled_score_keeps_the_legacy_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = Reader {
+            store: Store::new(dir.path(), false, &|_| unreachable!()),
+            root: dir.path().to_owned(),
+        };
+        std::fs::write(r.path("metrics.jsonl"), r#"{"metric":"promo_coverage","at":"2026-12-01T12:00:00Z","value":0.7}
+{"metric":"promo_coverage","at":"2026-12-10T12:00:00Z","ladder":"generic-swe","level":"senior","value":0.9}
+{"metric":"promo_coverage","at":"2026-12-10T13:00:00Z","value":0.1}
+"#).unwrap();
+        let metrics = upkeep(&r, &toronto("2026-12-10T10:00:00-05:00")).unwrap();
+        assert_eq!(metrics[0], ("promo_coverage", Some(Num::Float(0.9))));
+        assert_eq!(metrics[1], ("gap_closure", Some(Num::Float(0.2))));
+    }
+
     /// #3133 Keep Python's cutoff instant but show a valid local hour.
     #[test]
     fn review_resolves_the_missing_hour_six_days_ago() {
