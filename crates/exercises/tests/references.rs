@@ -571,6 +571,43 @@ fn a_slow_large_size_does_not_reject_linear_growth() {
     ));
 }
 
+/// A slow spell covers some seconds. Each size is timed once per round, so
+/// one spell cannot cover all runs of one size only (#431, #3026).
+#[test]
+fn the_practice_runner_times_the_sizes_in_turns() {
+    let practice = runner::PythonPractice {
+        interpreter: common::interpreter(),
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let log = folder.path().join("calls");
+    let mut ex = exercise("contains-duplicate");
+    ex["scale"] = serde_json::json!({
+        "expected": "O(n)",
+        "sizes": [10, 1000],
+        "max_batch": 1,
+        "generator": format!(
+            "def make(n):\n    with open({:?}, 'a') as log:\n        log.write(f'{{n}} ')\n    return [list(range(n))]\n",
+            log.to_str().unwrap()
+        ),
+    });
+    let code = ex["solution"].as_str().unwrap().to_owned();
+    let out = practice.run(&ex, &code).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        "10 100 1000 ".repeat(5)
+    );
+    let rows = out["scale"].as_array().unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|row| row["n"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [10, 100, 1000]
+    );
+    assert!(rows
+        .iter()
+        .all(|row| row["runs"].as_array().unwrap().len() == 5));
+}
+
 /// The naive answer scans the whole list for the two heaviest stones in every
 /// round. Small sizes keep the real run short; the slope is still near 2.
 #[test]
