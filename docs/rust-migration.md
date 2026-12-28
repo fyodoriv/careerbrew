@@ -17417,3 +17417,17 @@ Outlook evidence reads the next pages on the same scheme, host and port, up to 2
 A list that stops earlier prints one `note:` line.
 
 `work proofs list` and `view` accept a project name in any language.
+
+## A small input mistake names its reason: an intentional difference from Python (#3100)
+
+Python answered each of these with a traceback, a general line or an import.
+The command now ends with one line and exit 2:
+
+- A `--rows` row with a field of the wrong kind is named by its number, from a pipe and from a file.
+  A number as a title, status, owner or URL is refused with "put it in quotes"; Python turned it into text.
+- `work gaps` and `work plan` answer an unknown `--ladder` or `--level` as `ladder levels` does.
+- `day log --date` with a word such as `yesterday` shows the date form.
+- A ladder file that lacks a part is named by `ladder list`, `ladder levels`, `work gaps` and `work plan`.
+
+`ladder import` refuses only a real anchor, alias or tag.
+A `*`, `&` or `!` in quoted text, block text or a comment is content, as in PyYAML.

@@ -229,9 +229,83 @@ pub(super) fn ladders() -> Option<std::collections::BTreeMap<String, Value>> {
     Some(lads)
 }
 
+/// The answer to a ladder mistake, as `ladder levels` writes it.
+fn ladder_mistake(message: &str, terms: &[String]) -> Option<Outcome> {
+    ok(
+        super::say_text(&format!("error: {message} (breaks US-88)"), terms),
+        2,
+    )
+}
+
+/// The first ladder file that lacks a part, by its name. None when every
+/// file reads, or for another fault, such as a locked file.
+fn broken_ladder(terms: &[String]) -> Option<Outcome> {
+    for (origin, path) in promo::ladder_files().ok()? {
+        let data = careerbrew_career::peek_yaml(&path, serde_json::json!({})).ok()?;
+        let Err(error) = promo::validate_ladder(&data) else {
+            continue;
+        };
+        if error.class != "LadderError" {
+            return None;
+        }
+        let file = path.file_name()?.to_str()?;
+        let name = match origin.as_str() {
+            "user" => format!("ladders/{file}"),
+            origin => format!("{origin} ladder {file}"),
+        };
+        let missing: Vec<&str> = ["id", "levels", "competencies"]
+            .into_iter()
+            .filter(|key| data.get(key).is_none())
+            .collect();
+        let missing = match missing.as_slice() {
+            [] => String::new(),
+            keys => format!("; missing: {}", keys.join(", ")),
+        };
+        return ladder_mistake(&format!("{name}: {}{missing}", error.message), terms);
+    }
+    None
+}
+
+/// The answer to an unknown `ladder` or a `level` that it does not have.
+fn unknown_target(
+    lads: &std::collections::BTreeMap<String, Value>,
+    ladder: &str,
+    level: &str,
+    terms: &[String],
+) -> Option<Outcome> {
+    let Some(lad) = lads.get(ladder) else {
+        let have: Vec<String> = lads.keys().cloned().collect();
+        let message = format!("unknown ladder {ladder}; have {}", py::list_repr(&have));
+        return ladder_mistake(&message, terms);
+    };
+    let names = strings(lad.get("levels"))?;
+    if names.iter().any(|name| name == level) {
+        return None;
+    }
+    ladder_mistake(
+        &format!("level {level} not in {}", py::list_repr(&names)),
+        terms,
+    )
+}
+
+/// A ladder mistake that stops `work gaps` and `work plan` before their
+/// assessment: a broken file, or a `--ladder` or `--level` that is not there.
+fn assessment_mistake(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    let Some(lads) = ladders() else {
+        return broken_ladder(terms);
+    };
+    let (ladder, level) = target(ctx)?;
+    let ladder = given(args, "ladder").unwrap_or(&ladder);
+    let level = given(args, "level").unwrap_or(&level);
+    unknown_target(&lads, ladder, level, terms)
+}
+
 fn ladder_list(terms: &[String]) -> Option<Outcome> {
     let mut out = String::new();
-    for (id, lad) in ladders()? {
+    let Some(lads) = ladders() else {
+        return broken_ladder(terms);
+    };
+    for (id, lad) in lads {
         let levels = strings(lad.get("levels"))?.join(",");
         let origin = lad.get("origin")?.as_str()?;
         out.push_str(&super::say_text(
@@ -287,23 +361,13 @@ fn ladder_levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
     let (lid, lvl) = target(ctx)?;
     let lid = given(args, "ladder").map_or(lid, str::to_owned);
     let lvl = given(args, "level").map_or(lvl, str::to_owned);
-    let lads = ladders()?;
-    let Some(lad) = lads.get(&lid) else {
-        let have: Vec<String> = lads.keys().cloned().collect();
-        let msg = format!("unknown ladder {lid}; have {}", py::list_repr(&have));
-        return ok(
-            super::say_text(&format!("error: {msg} (breaks US-88)"), terms),
-            2,
-        );
+    let Some(lads) = ladders() else {
+        return broken_ladder(terms);
     };
-    let names = strings(lad.get("levels"))?;
-    if !names.contains(&lvl) {
-        let msg = format!("level {lvl} not in {}", py::list_repr(&names));
-        return ok(
-            super::say_text(&format!("error: {msg} (breaks US-88)"), terms),
-            2,
-        );
+    if let Some(out) = unknown_target(&lads, &lid, &lvl, terms) {
+        return Some(out);
     }
+    let lad = lads.get(&lid)?;
     // The shapes `levels()` reads, checked so that a value Python would
     // list, crash on or print another way goes to Python.
     for c in lad.get("competencies")?.as_array()? {
@@ -430,6 +494,9 @@ fn gaps_key_failure(ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn work_gaps(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    if let Some(out) = assessment_mistake(args, ctx, terms) {
+        return Some(out);
+    }
     let assessment = assessment(args, ctx)?;
     let mut out = String::new();
     for (i, g) in promo::gaps(&assessment).iter().enumerate() {
@@ -678,11 +745,8 @@ fn lacks_parts(data: &Canon) -> bool {
 /// anchors and aliases (shared objects dump with `&id001`), tags,
 /// directives, complex keys, a BOM or a carriage return.
 fn odd_yaml(text: &str) -> bool {
-    static SPECIAL_TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"(^|[\s\[\]{},:])[&*!][^\s\[\]{},]+").expect("YAML token")
-    });
     text.contains(['\r', '\u{feff}'])
-        || SPECIAL_TOKEN.is_match(text)
+        || careerbrew_vault::pyyaml_read::uses_anchor_alias_or_tag(text)
         || text.lines().any(|line| {
             let line = line.trim_start();
             line.starts_with('%') || line.starts_with('?')
@@ -1011,6 +1075,9 @@ fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let capacity: f64 = hours.parse().ok()?;
     if !capacity.is_finite() {
         return None;
+    }
+    if let Some(out) = assessment_mistake(args, ctx, terms) {
+        return Some(out);
     }
     let assessment = assessment(args, ctx)?;
     let gaps: Vec<(String, f64)> = promo::gaps(&assessment)
@@ -1551,9 +1618,31 @@ fn rows_refusal(terms: &[String], inputs: &[(&str, &[u8])]) -> Option<(&'static 
     ))
 }
 
+/// The row field of the wrong kind, in the order Python checks a row.
+fn field_fault(row: &serde_json::Map<String, Value>) -> Option<String> {
+    if row.get("mine").is_some_and(|v| !v.is_boolean()) {
+        return Some("mine is true or false".to_owned());
+    }
+    let text = |v: &Value| v.is_null() || v.is_string();
+    for name in ["title", "status", "owner", "url"] {
+        if row.get(name).is_some_and(|v| !text(v)) {
+            return Some(format!("{name} is not text (fix: put it in quotes)"));
+        }
+    }
+    let words = |v: &Value| {
+        text(v)
+            || v.as_array()
+                .is_some_and(|list| list.iter().all(Value::is_string))
+    };
+    ["keys", "key", "repos", "repo", "aliases"]
+        .into_iter()
+        .find(|name| row.get(*name).is_some_and(|v| !words(v)))
+        .map(|name| format!("{name} is a word or a list of words"))
+}
+
 /// The first thing Python says is wrong with these rows, for the faults native
-/// reads the same way: no rows, a cut-off list, a missing title, a bad key,
-/// and a group that matches nothing.
+/// reads the same way: no rows, a cut-off list, a missing title, a field of
+/// the wrong kind, a bad key, and a group that matches nothing.
 fn rows_message(text: &str, terms: &[String]) -> Option<String> {
     let none = format!("no rows ({ROWS_FIX}; an empty list [] clears them)");
     let trimmed = text.trim();
@@ -1580,9 +1669,6 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
         return Some(none);
     };
     let rows = rows.as_array().filter(|rows| rows.len() <= 300)?;
-    if !data["ticket_projects"].is_null() {
-        return None;
-    }
     let groups = match &data["groups"] {
         Value::Null => &[][..],
         groups => groups.as_array()?.as_slice(),
@@ -1596,7 +1682,11 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
     };
     let blank = |v: &Value| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty());
     for (n, row) in (1..).zip(rows) {
-        let map = row.as_object()?;
+        let Some(map) = row.as_object() else {
+            return Some(format!(
+                "row {n}: a row is a mapping with a title (and status, owner, keys, project, repos, aliases)"
+            ));
+        };
         if blank(&row["title"]) {
             return Some(format!(
                 "row {n}: missing title (fix: every row needs a title)"
@@ -1604,6 +1694,9 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
         }
         if parsed(serde_json::json!([row]), Value::Null).is_some() {
             continue;
+        }
+        if let Some(fault) = field_fault(map) {
+            return Some(format!("row {n}: {fault}"));
         }
         // Only the keys are at fault when the row reads without them.
         let mut rest = map.clone();
@@ -1615,11 +1708,7 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
             match &row[field] {
                 Value::Null => {}
                 Value::String(key) => keys.push(key.as_str()),
-                list => {
-                    for key in list.as_array()? {
-                        keys.push(key.as_str()?);
-                    }
-                }
+                list => keys.extend(list.as_array()?.iter().filter_map(Value::as_str)),
             }
         }
         let valid = regex::Regex::new(r"^[A-Za-z][A-Za-z0-9]+-[0-9]+$").ok()?;
@@ -2213,11 +2302,22 @@ fn day_log(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         super::say_text(&line, terms)
     } else {
         let requested = match given(args, "date") {
-            Some(text) => Some(
-                super::rust16::iso_date(text)?
-                    .parse::<chrono::NaiveDate>()
-                    .ok()?,
-            ),
+            Some(text) => {
+                let day = super::rust16::iso_date(text)
+                    .and_then(|day| day.parse::<chrono::NaiveDate>().ok());
+                if day.is_none() {
+                    let shown = careerbrew_policy::approvals::py_repr(text);
+                    return super::said(
+                        super::rust16::fail(
+                            &format!("the date looks like 2026-11-03, not {shown}"),
+                            "US-59",
+                        ),
+                        terms,
+                        super::Said::One,
+                    );
+                }
+                day
+            }
             None => None,
         };
         let show = args.flag("show") && ctx.business_visibility()?;
