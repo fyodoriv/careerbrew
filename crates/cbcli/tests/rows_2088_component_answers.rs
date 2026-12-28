@@ -1102,7 +1102,9 @@ fn without_the_draft_judge(answer: &mut Value) {
             continue;
         }
         if row["name"] == "draft.judge" {
-            row.as_object_mut().unwrap().remove("help");
+            let row = row.as_object_mut().unwrap();
+            row.remove("help");
+            row.remove("agent_note");
         }
         row["args"].as_array_mut().unwrap().retain(|arg| {
             !["scores", "rewrite", "yes"]

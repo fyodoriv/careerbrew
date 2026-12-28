@@ -16809,3 +16809,6 @@ These answers differ on purpose:
 - In an agent host, an unscored `draft judge` pass adds one line that says no
   record was saved.
 - With `--scores`, a channel that lists no `owns` words has no topic check.
+- The recorded registry, catalog, help pages and `/api/actions` rows lack the new
+  options and texts. The `step_registry`, `cli` and
+  `rows_2088_component_answers` suites remove them before they compare.

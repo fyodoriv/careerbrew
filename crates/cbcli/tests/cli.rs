@@ -130,6 +130,9 @@ mod oracle;
 /// Intentional difference (#223): `draft` has a scored judge and a `--yes` that
 /// the recorded Python pages do not know.
 fn before_223(page: &str) -> String {
+    if !page.starts_with("usage: careerbrew draft ") {
+        return page.to_owned();
+    }
     [
         (
             "judge a draft before it is saved: the channel, the\n                        mentions and seven scores; exit 1 on a failure\n",
