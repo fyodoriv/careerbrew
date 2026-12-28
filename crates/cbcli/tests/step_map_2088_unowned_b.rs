@@ -18,6 +18,25 @@ fn same(home: &Home, args: &[&str], key: &str) {
     });
     let native = observe(home, args, &Side::Native);
     assert_ne!(native.code, Some(64), "{key}: {native:?}");
+    if key == "unknown company guide" {
+        // Intentional difference (#784): the default loop holds only the steps
+        // that more than half of the sourced companies use, and says so. The
+        // recorded guide holds team matching, which 2 of 5 use.
+        let got = result(&native);
+        for part in ["code", "events"] {
+            assert_eq!(got[part], want[part], "{key}: {part}");
+        }
+        let text = native.stdout;
+        assert!(
+            text.contains("steps that more than half of the sourced companies use"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("Team matching") && text.contains("Offer and negotiation"),
+            "{text}"
+        );
+        return;
+    }
     assert_eq!(result(&native), want, "{key}");
 }
 

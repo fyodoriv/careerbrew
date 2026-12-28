@@ -161,7 +161,15 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
     let expected: Value =
         serde_json::from_str(include_str!("fixtures/web_interview_unicode.json")).unwrap();
     for (route, body) in expected.as_object().unwrap() {
-        assert_eq!(detail(&state, route), *body, "{route}");
+        let mut body = body.clone();
+        // Intentional difference (#784): a step that half of the companies or
+        // fewer use is not in the typical order.
+        if route == "/api/interviews" {
+            let share = body["patterns"]["step_share"].clone();
+            let order = body["patterns"]["typical_order"].as_array_mut().unwrap();
+            order.retain(|step| share[step.as_str().unwrap()].as_f64().unwrap() > 0.5);
+        }
+        assert_eq!(detail(&state, route), body, "{route}");
     }
     let case: Value =
         serde_json::from_str(include_str!("fixtures/web_interview_ambiguous.json")).unwrap();

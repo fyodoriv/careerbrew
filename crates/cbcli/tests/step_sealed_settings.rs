@@ -39,6 +39,19 @@ fn bytes(h: &Home, file: &str, sealed: bool) -> Vec<u8> {
     }
 }
 
+/// Intentional difference (#784): the default loop no longer holds team
+/// matching, which 2 of 5 sourced companies use, so its two checks are gone.
+fn prep_check_without_team_match(h: &Home, args: &[&str], label: &str) {
+    let case = oracle::replay_case(h, args, label);
+    let native = common::observe(h, args, &common::Side::Native);
+    let parse = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+    let mut want = parse(case["python"]["stdout"].as_str().unwrap());
+    let gaps = want["gaps"].as_array_mut().unwrap();
+    gaps.retain(|gap| !gap["id"].as_str().unwrap().starts_with("team-match:"));
+    assert_eq!(native.code.map(i64::from), case["python"]["code"].as_i64());
+    assert_eq!(parse(&native.stdout), want, "{label}");
+}
+
 #[test]
 fn settings_and_learning_records_match_python() {
     strict(NOW);
@@ -81,7 +94,11 @@ fn settings_and_learning_records_match_python() {
                 fs::write(root.join("settings.yaml"), "telemetry_consent: 'yes'\n").unwrap();
                 fs::write(root.join("telemetry.json"),r#"{"install_id":"0123456789abcdef0123456789abcdef","telemetry_consent_time":"2026-11-01T09:00:00Z"}"#).unwrap();
             }
-            oracle::assert_same(&h, args, true, file);
+            if args[0] == "prep" {
+                prep_check_without_team_match(&h, args, file);
+            } else {
+                oracle::assert_same(&h, args, true, file);
+            }
             let record = bytes(&h, file, sealed);
             if let Some(plain) = &expected {
                 assert_eq!(&record, plain, "{args:?}");

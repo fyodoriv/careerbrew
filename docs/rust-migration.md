@@ -16804,3 +16804,10 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 The retired script looked up an AI rule with the exact letter case of the company id.
 A rule under another case was dropped without a message.
 `cargo xtask import-research` now matches the key without case, and names each key that matches no imported company.
+
+## The shared default loop holds the steps of most companies: an intentional difference from Python (#784)
+
+Python put each step that 40% of the sourced companies use in the typical order and the default loop, while the guide said "most".
+A step now needs more than half of them, and the guide states this rule.
+With the five tracked companies, team matching leaves the default.
+The recorded answers that hold it stay as recorded, and the replay tests name the difference.

@@ -534,7 +534,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a candidate, **I want** the patterns shared across all researched companies (steps, order, AI rules), **so that** I prepare for what nearly every loop has before company specifics.
 - **Acceptance criteria**:
   - Given the sourced companies, when I run `careerbrew interview-patterns`, then step frequency, the typical order, common transitions, AI-policy counts, and shared AI patterns appear.
-  - Given an unknown company, when I ask for its loop, then the default loop is built from those patterns.
+  - Given an unknown company, when I ask for its loop, then the default loop holds the steps that more than half of those companies use, plus system design from level 3 and offer negotiation, and the guide says so.
 - **Metric**: `loops_sourced` in `careerbrew review`. **Target**: 100%.
 - **Skill**: `skills/careerbrew-interview-coach`
 - **Web views**: Interviews
