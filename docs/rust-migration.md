@@ -16825,3 +16825,30 @@ The recorded Python planner put that step after every dispatcher.
 It reads the card decks, `tutor/card-state.json` and `tutor/card-reviews.jsonl`, and writes nothing.
 A damaged record answers HTTP 500 with the repair; the request never goes to Python.
 There is no `careerbrew study stats` command: a new command needs a matching Python parser until the parser parity check is gone.
+
+## AI rule keys in the research import: an intentional difference from Python (#785)
+
+The retired script looked up an AI rule with the exact letter case of the company id.
+A rule under another case was dropped without a message.
+`cargo xtask import-research` now matches the key without case, and names each key that matches no imported company.
+Two rules that name one company under different case stop the import, also when one of them is empty, so no permission is picked silently.
+
+## The shared default loop holds the steps of most companies: an intentional difference from Python (#784)
+
+Python put each step that 40% of the sourced companies use in the typical order and the default loop, while the guide said "most".
+A step now needs more than half of them, and the guide states this rule.
+With the five tracked companies, team matching leaves the default.
+The recorded answers that hold it stay as recorded, and the replay tests name the difference.
+
+## Command center shows a resource's checked date and names a dropped link: an intentional difference from Python (#768)
+
+Python kept `gap`, `resource`, `cost`, `hours` and an https link of a study resource, and dropped any other link with no word.
+Each resource row now also holds `checked`, the Date checked, or null.
+A link that is missing or not an https link is now a plan problem.
+The recorded answers stay as recorded, and the replay tests add `checked` to them.
+
+## Each peer source file has one owner: an intentional difference from Python (#739)
+
+Python's `peer status` listed `commands/work.md` for both sides.
+It now belongs to the work side only.
+The recorded answers stay as recorded, and the replay test drops the path from the indie sources.

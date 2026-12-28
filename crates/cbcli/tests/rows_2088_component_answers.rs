@@ -680,6 +680,20 @@ fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
     }
 }
 
+/// Intentional difference (#784): 2 of 5 sourced companies use team matching,
+/// so it left the typical order and the default loop. A list holds step ids or
+/// step objects.
+fn without_team_match(steps: &mut Value) {
+    let steps = steps.as_array_mut().expect("a list of steps");
+    let before = steps.len();
+    steps.retain(|step| step != "team-match" && step["id"] != "team-match");
+    assert_eq!(
+        steps.len() + 1,
+        before,
+        "the recorded list held team matching"
+    );
+}
+
 /// The routes the front once forwarded: each answers as the Python handler.
 #[test]
 fn the_once_forwarded_routes_answer_as_the_python_handler() {
@@ -749,6 +763,13 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
         let home = seeded(id);
         let server = native(&home, "off");
         let got = answered(&home, server.1);
+        let mut want = want;
+        if id == "goals-interview-unknown-company" {
+            without_team_match(&mut want["body"]["focus"]["loop"]);
+            // The body is 14 bytes shorter without that step.
+            assert_eq!(want["headers"][1][1], "1224", "{id}");
+            want["headers"][1][1] = "1210".into();
+        }
         if got != want {
             wrong.push(format!("{id}: native {got} python {want}"));
         }
@@ -1118,6 +1139,16 @@ fn a_team_home_view_answers_as_python() {
                 "promotion bonus 2 for quality) / sqrt(1h)",
             ))
             .unwrap();
+        }
+        if *path == "/api/interviews" {
+            without_team_match(&mut expected["body"]["patterns"]["typical_order"]);
+        }
+        if *path == "/api/interviews/example" {
+            without_team_match(&mut expected["body"]["loop"]);
+            // Only team matching cited this source.
+            let sources = expected["body"]["source_list"].as_object_mut().unwrap();
+            let dropped = sources.remove("techinterviewhandbook-tech-interview-han-2");
+            assert!(dropped.is_some(), "the recorded list held the source");
         }
         if got != expected {
             wrong.push(format!("{path}: native {got} python {}", want[*path]));

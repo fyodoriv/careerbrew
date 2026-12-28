@@ -922,7 +922,14 @@ fn questions_and_resources(
             continue;
         }
         let mut row = texts(entry, &["gap", "resource", "cost", "hours"], terms);
-        row.push(("link", link(entry, "link")));
+        let proof = link(entry, "link");
+        if matches!(proof, J::Null) {
+            problems.push(J::Str(format!(
+                "resources[{i}]: link is missing or not an https link"
+            )));
+        }
+        row.push(("link", proof));
+        row.push(("checked", date(saved_day(entry, "checked")?)));
         resources.push(J::map(row));
     }
     Some((questions, resources))
