@@ -1621,6 +1621,11 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let dest = plugins.join(&name);
+    if prior.is_none() && !absent(&dest)? {
+        return Some(super::recovery(
+            "the existing plugin folder has no install record and was kept",
+        ));
+    }
     if !removable_tree(&dest)? {
         return None;
     }
@@ -1719,23 +1724,30 @@ fn source_folder(path: &Path) -> Option<bool> {
     Some(!absent(&path.join("careerbrew-plugin.yaml"))? || !absent(&path.join(".git"))?)
 }
 
-/// Remove derived files but keep source trees and their ancestors.
-fn clear_outputs(path: &Path) -> std::io::Result<()> {
-    if !path.try_exists()? || source_folder(path).ok_or(std::io::ErrorKind::InvalidData)? {
-        return Ok(());
+/// Plan file cleanup before changing anything. Never remove output
+/// directories or descend into a checkout, even to inspect links.
+fn output_files(path: &Path, cache: bool, files: &mut Vec<PathBuf>) -> Option<bool> {
+    match kind(path)? {
+        Kind::Absent => return Some(false),
+        Kind::Dir => {}
+        _ => return None,
     }
-    for entry in std::fs::read_dir(path)? {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            clear_outputs(&entry.path())?;
-        } else {
-            std::fs::remove_file(entry.path())?;
+    if source_folder(path)? {
+        return Some(true);
+    }
+    let mut kept = false;
+    for entry in std::fs::read_dir(path).ok()? {
+        let path = entry.ok()?.path();
+        match kind(&path)? {
+            Kind::Dir if cache => kept |= output_files(&path, true, files)?,
+            Kind::File if !cache || path.extension().is_some_and(|ext| ext == "json") => {
+                files.push(path);
+            }
+            Kind::Dir | Kind::File => kept = true,
+            _ => return None,
         }
     }
-    if std::fs::read_dir(path)?.next().transpose()?.is_none() {
-        std::fs::remove_dir(path)?;
-    }
-    Ok(())
+    Some(kept)
 }
 
 /// Remove the installed copy and clear derived outputs.
@@ -1820,10 +1832,20 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => return None,
     }
+    let unsafe_output = || {
+        super::unowned::ok(
+            "Removal could not finish safely in out or cache, so the plugin was kept.\n".into(),
+            1,
+        )
+    };
+    let mut files = Vec::new();
+    let mut kept_outputs = false;
     for derived in ["out", "cache"] {
-        if !removable_tree(&ctx.root.join(derived))? {
-            return None;
-        }
+        let Some(kept) = output_files(&ctx.root.join(derived), derived == "cache", &mut files)
+        else {
+            return unsafe_output();
+        };
+        kept_outputs |= kept;
     }
     let strategy = ctx.root.join("jobs/strategy.json");
     if matches!(kind(&strategy)?, Kind::Dir) {
@@ -1892,11 +1914,13 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    let Some(line) = said(
-        ctx,
-        &installed,
-        &format!("removed plugin {name}; purged {removed_rows} record(s)"),
-    ) else {
+    let mut summary = format!("removed plugin {name}; purged {removed_rows} record(s)");
+    if kept_outputs {
+        summary.push_str(
+            "\nSome files or folders in out or cache were kept. Review them before sharing.",
+        );
+    }
+    let Some(line) = said(ctx, &installed, &summary) else {
         return failed();
     };
     if store.prepare_write_key().is_err() || std::fs::create_dir_all(&plugins).is_err() {
@@ -1934,30 +1958,24 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // A file that stays stops the removal: it must not be reported as gone.
-    for derived in ["out", "cache"] {
-        if !gone(clear_outputs(&ctx.root.join(derived))) {
-            return failed();
+    for file in files {
+        if !gone(std::fs::remove_file(file)) {
+            return unsafe_output();
         }
     }
     if !gone(std::fs::remove_file(&strategy)) {
         return failed();
     }
-    let previous = scratch.path().join("previous");
-    let removed = match std::fs::rename(&folder, &previous) {
-        Ok(()) => true,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => return failed(),
-    };
     let lock = Canon::Map(vec![(
         Canon::Str("plugins".to_owned()),
         Canon::Map(entries),
     )]);
     if store.write_json(&lock_path, &lock).is_err() {
-        if removed && std::fs::rename(&previous, &folder).is_err() {
-            // Preserve the prior install for recovery if restoring it fails.
-            let _ = scratch.keep();
-        }
         return failed();
+    }
+    // A crash must never leave a registration pointing at a missing copy.
+    if !gone(std::fs::rename(&folder, scratch.path().join("previous"))) {
+        return Some(super::recovery("registration removed but the installed folder was kept; inspect it before reinstalling"));
     }
     if let Some(deployment) = deployment {
         if deployment.write_fragment(ctx, &lock).is_err() {
@@ -1982,16 +2000,16 @@ fn purge_paths(root: &Path, dir: &Path, paths: &mut Vec<PathBuf>) -> Option<()> 
         let entry = entry.ok()?;
         let path = entry.path();
         // Even taking a JSONL lock would change an installed tree hash.
-        if (dir == root && entry.file_name() == "plugins") || entry.file_name() == "logs" {
+        if (dir == root
+            && ["plugins", "out", "cache"]
+                .iter()
+                .any(|name| entry.file_name() == *name))
+            || entry.file_name() == "logs"
+        {
             continue;
         }
         let kind = entry.file_type().ok()?;
         if kind.is_dir() {
-            if (path.starts_with(root.join("out")) || path.starts_with(root.join("cache")))
-                && source_folder(&path)?
-            {
-                continue;
-            }
             purge_paths(root, &path, paths)?;
         }
         if path

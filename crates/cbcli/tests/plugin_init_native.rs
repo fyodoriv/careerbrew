@@ -311,3 +311,116 @@ fn removal_accepts_the_same_accented_home_as_creation() {
     run_setup(&h, &["plugin", "remove", "samplekit", "--purge-data"]);
     assert!(!h.data.join("plugins/samplekit").exists());
 }
+
+// Intentional differences from Python (#3140): never hand unsafe output
+// cleanup back to the launcher or discard a folder with uncertain ownership.
+#[test]
+fn removal_skips_links_in_sources_and_reports_kept_folders() {
+    for folder in ["out", "out/source", "out/notes"] {
+        let h = home();
+        install_acme(&h, "", &[]);
+        restore(&h);
+        let kept = h.data.join(folder);
+        std::fs::create_dir_all(&kept).unwrap();
+        if folder != "out/notes" {
+            std::fs::create_dir(kept.join(".git")).unwrap();
+            std::os::unix::fs::symlink("missing", kept.join("link")).unwrap();
+        }
+        std::fs::write(kept.join("notes.txt"), "keep").unwrap();
+        let got = common::observe_current(
+            &h,
+            &["plugin", "remove", "acme", "--purge-data"],
+            &Side::Native,
+        );
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(
+            got.stdout.contains("kept") && got.stdout.contains("out"),
+            "{got:?}"
+        );
+        assert_eq!(std::fs::read(kept.join("notes.txt")).unwrap(), b"keep");
+        if folder != "out/notes" {
+            assert!(kept.join("link").is_symlink());
+        }
+    }
+}
+
+#[test]
+fn unsafe_output_stops_removal_without_handing_off() {
+    let h = home();
+    install_acme(&h, "", &[]);
+    restore(&h);
+    let out = h.data.join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("before"), "keep").unwrap();
+    std::os::unix::fs::symlink("missing", out.join("link")).unwrap();
+    let got = common::observe_current(&h, &["plugin", "remove", "acme"], &Side::Native);
+    assert_eq!(got.code, Some(1), "{got:?}");
+    assert!(
+        got.stdout.contains("out") && got.stdout.contains("kept"),
+        "{got:?}"
+    );
+    assert!(out.join("before").is_file() && out.join("link").is_symlink());
+    assert!(h.data.join("plugins/acme").is_dir());
+}
+
+#[test]
+fn adding_the_same_source_repairs_an_interrupted_replacement() {
+    let h = home();
+    restore(&h);
+    run_setup(&h, &["plugin", "new", "Samplekit", "--no-prompt"]);
+    let installed = h.data.join("plugins/samplekit");
+    let saved = h.data.join("plugins/.staging");
+    std::fs::rename(&installed, &saved).unwrap();
+    let source = h.home.join("careerbrew-plugins/careerbrew-samplekit");
+    run_setup(&h, &["plugin", "add", source.to_str().unwrap()]);
+    assert!(installed.join("careerbrew-plugin.yaml").is_file());
+    assert!(saved.join("careerbrew-plugin.yaml").is_file());
+    run_setup(&h, &["plugin", "verify"]);
+}
+
+#[test]
+fn plain_add_keeps_an_unregistered_folder() {
+    let h = home();
+    restore(&h);
+    std::fs::write(h.data.join(".plaintext"), "").unwrap();
+    let source = h.home.join("sample");
+    let existing = h.data.join("plugins/sample");
+    std::fs::create_dir_all(&existing).unwrap();
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: 0.1.0\n",
+    )
+    .unwrap();
+    std::fs::write(existing.join("notes"), "keep").unwrap();
+    let got = common::observe_current(
+        &h,
+        &["plugin", "add", source.to_str().unwrap()],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(got.stdout.contains("kept"), "{got:?}");
+    assert_eq!(std::fs::read(existing.join("notes")).unwrap(), b"keep");
+}
+
+#[test]
+fn plain_add_also_repairs_a_missing_registered_folder() {
+    let h = home();
+    restore(&h);
+    std::fs::write(h.data.join(".plaintext"), "").unwrap();
+    let source = h.home.join("sample");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: 0.1.0\n",
+    )
+    .unwrap();
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    run_setup(&h, &args);
+    let folder = h.data.join("plugins/sample");
+    let prior = h.data.join("plugins/previous");
+    std::fs::rename(&folder, &prior).unwrap();
+    run_setup(&h, &args);
+    assert!(prior.join("careerbrew-plugin.yaml").is_file());
+    assert!(folder.join("careerbrew-plugin.yaml").is_file());
+}

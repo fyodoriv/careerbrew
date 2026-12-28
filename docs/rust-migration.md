@@ -17509,7 +17509,7 @@ Pivot: split a repair over 150 changed lines into a separate issue.
 Anchor: Beck (2002), [issue #3140](https://github.com/fyodoriv/careerbrew/issues/3140).
 Intentional difference from Python. Removal clears derived files around editable Git or plugin trees, even after their registration is gone.
 Intentional difference from Python. Plugin creation holds the settings lock for the final read and write. Replay allows only the extra empty lock file.
-Intentional difference from Python. Refresh swaps the staged and installed directories atomically on Linux and macOS. If the filesystem cannot swap them, refresh fails with the prior copy intact.
+Intentional difference from Python. Refresh swaps the staged and installed directories atomically on Linux and macOS. On filesystems without exchange it saves the old copy in a fresh folder and restores it if the second rename fails.
 Intentional difference from Python. Evidence purge skips installed plugins and editable sources in output trees so it cannot change their JSONL files or create sibling locks.
 Removal accepts accented home paths natively and still refuses paths inside Git metadata. Synthetic tests cover the five cases without changing any recorded Python answers.
 
@@ -17520,3 +17520,10 @@ Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites
 Success: 4 of 4 review cases covered with zero user folders removed.
 Pivot: stop cleanup on 1 unsafe path and preserve the installation.
 Anchor: [PR #3155](https://github.com/fyodoriv/careerbrew/pull/3155), Beck (2002).
+
+Intentional differences from Python. Removal keeps output directories, including empty cache directories.
+It skips checkouts and nested output folders and warns when it leaves content for review.
+Unsafe cleanup exits 1 so an older launcher cannot retry with recursive deletion.
+Removal saves the registration change before moving the installed copy.
+Re-adding the same local source can repair a missing copy after an interrupted replacement.
+An existing `.staging` directory stays untouched.
