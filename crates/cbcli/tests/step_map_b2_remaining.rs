@@ -540,13 +540,17 @@ fn the_mail_scan_limits_each_provider_to_received_inbox_metadata() {
             );
             assert!(session.seen().is_empty() && jmap.seen().is_empty());
             assert!(
-                text.contains("1 message(s) from 1 account(s)") && text.contains("interview=1"),
+                text.contains("1 message(s) from 1 of 1 account(s)")
+                    && text.contains("interview=1"),
                 "{text}"
             );
             assert!(!inbox.exists());
             continue;
         }
-        assert!(text.contains("5 message(s) from 3 account(s)"), "{text}");
+        assert!(
+            text.contains("5 message(s) from 3 of 3 account(s)"),
+            "{text}"
+        );
         assert!(
             text.contains("linkedin_alert=1, linkedin_application=1, interview=3, other=0"),
             "{text}"
@@ -687,7 +691,14 @@ fn missing_jmap_inbox_stops_before_any_email_query() {
     ),
     );
     let text = mail_scan(&home);
-    assert!(text.contains("0 message(s) from 1 account(s)"), "{text}");
+    assert!(
+        text.starts_with("mail scan FAILED: no account was read"),
+        "{text}"
+    );
+    assert!(
+        text.contains("0 message(s) from 0 of 1 account(s)"),
+        "{text}"
+    );
     assert!(
         text.contains("(partial scan)") && text.contains("account error test-jmap: RuntimeError"),
         "{text}"
