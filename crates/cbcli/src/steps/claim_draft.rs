@@ -9,7 +9,7 @@ use careerbrew_career::{claim_check, claims};
 use careerbrew_vault::store::Store;
 use serde_json::{json, Value};
 
-fn fail(message: &str, story: &str) -> Outcome {
+pub(super) fn fail(message: &str, story: &str) -> Outcome {
     out(format!("error: {message} (breaks {story})\n"), 2)
 }
 

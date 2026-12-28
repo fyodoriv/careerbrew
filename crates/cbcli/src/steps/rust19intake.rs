@@ -130,7 +130,9 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if let Some(rating) = beside.filter(|_| saved.code == 0) {
             let rated = super::claim_draft::save_rating(ctx, &store, &rating, false);
             if rated.code != 0 {
-                return Some(rated);
+                // The shape was read before the save, so only the write fails.
+                let why = "the proofs are saved, the rating is not: save the file again";
+                return Some(super::claim_draft::fail(why, "US-129"));
             }
             // With `--json` the answer stays the one object of the proofs.
             if !args.flag("json") {

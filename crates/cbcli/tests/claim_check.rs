@@ -212,6 +212,17 @@ fn a_file_with_proofs_and_a_rating_saves_both() {
     }
     let (_, said) = check(temp.path(), "- I helped (self-reported)\n");
     assert!(said.starts_with("Manager rating of 2026-11-15"), "{said}");
+
+    // A rating that cannot be written still says what happened to the proofs.
+    let stored = temp.path().join("data/work/rating.json");
+    std::fs::remove_file(&stored).unwrap();
+    std::fs::create_dir(&stored).unwrap();
+    let (code, said) = save(temp.path(), "mixed.json", &mixed(rating));
+    assert_ne!(code, Some(0), "{said}");
+    assert!(
+        said.contains("the proofs are saved, the rating is not"),
+        "{said}"
+    );
 }
 
 #[test]
