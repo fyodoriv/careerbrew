@@ -45,7 +45,7 @@ Multi-command flows check the card and project keys before comparing each array 
 - **Measurement**: `gh workflow run ci.yml --ref fix/day-consistency-3131 -f part=native-cli -f suites=step_work_day_view`
 - **Success**: Both rerun transitions (2 of 2) preserve the prior result, the saved replacement matches the page, and 0 open questions remain after clearing the ask.
 - **Pivot**: Revisit the day record if 1 interrupted update contributes a false completion or 1 slow-step median disagrees.
-- **Anchor**: [Review of #3151](https://github.com/fyodoriv/careerbrew/pull/3151), Beck 2002.
+- **Anchor**: Review of #3151, Beck 2002.
 
 When a finished step restarts, the day file keeps its previous status and duration under `last_finished` for that step.
 The CLI and slow-step calculation use that result until the next finish. A first attempt has no previous result.
@@ -68,7 +68,7 @@ The live version includes the metadata of the root `goals.yaml` file so the firs
 - **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_work_day_view` on the topic branch, with synthetic interruptions and a delayed writer.
 - **Success**: Both 2 of 2 consistency cases and 4 Rust cases of the 6 Work day cases pass. The PM editor and local date grouping need TypeScript.
 - **Pivot**: Split any single repair above 150 changed lines. Revisit the design if 1 existing case regresses.
-- **Anchor**: Beck 2002, Test-Driven Development. See [the day writes](https://github.com/fyodoriv/careerbrew/issues/3135).
+- **Anchor**: Beck 2002, Test-Driven Development. See the day writes (#3135).
 
 ## Promotion documents and weekly reviews (#3133)
 
@@ -17666,7 +17666,7 @@ Hypothesis: plugin removal preserves editable sources and other installs, creati
 Measurement: run `plugin_init_native` on hosted Linux with one synthetic regression per case.
 Success: 5 of 5 pass with zero lost sources or settings.
 Pivot: split a repair over 150 changed lines into a separate issue.
-Anchor: Beck (2002), [issue #3140](https://github.com/fyodoriv/careerbrew/issues/3140).
+Anchor: Beck (2002), issue #3140.
 Intentional difference from Python. Removal clears derived files around editable Git or plugin trees, even after their registration is gone.
 Intentional difference from Python. Plugin creation holds the settings lock for the final read and write. Replay allows only the extra empty lock file.
 Intentional difference from Python. Refresh swaps the staged and installed directories atomically on Linux and macOS. On filesystems without exchange it saves the old copy in a fresh folder and restores it if the second rename fails.
@@ -17679,7 +17679,7 @@ Hypothesis: removal keeps unowned folders, reports skipped content and refuses u
 Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites="plugin_init_native map_policy_settings step_rust07"`.
 Success: 4 of 4 review cases covered with zero user folders removed.
 Pivot: stop cleanup on 1 unsafe path and preserve the installation.
-Anchor: [PR #3155](https://github.com/fyodoriv/careerbrew/pull/3155), Beck (2002).
+Anchor: PR #3155, Beck (2002).
 
 Intentional differences from Python. Removal keeps output directories, including empty cache directories.
 It clears nested output files, including reports and day-gate results. It skips trees marked by `.git` or `careerbrew-plugin.yaml` and warns when it leaves content for review.
@@ -17692,7 +17692,7 @@ Hypothesis: removal clears nested reports and day-gate files while keeping sibli
 Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites=plugin_init_native`.
 Success: 0 derived files remain and both source markers protect their trees.
 Pivot: stop if 1 source file disappears or 1 derived file remains.
-Anchor: [Plugin removal](privacy.md), [PR #3155](https://github.com/fyodoriv/careerbrew/pull/3155).
+Anchor: [Plugin removal](privacy.md), PR #3155.
 
 ## A small input mistake names its reason: an intentional difference from Python (#3100)
 

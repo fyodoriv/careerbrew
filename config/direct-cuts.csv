@@ -89,6 +89,7 @@ crates/web/src/reads.rs,1,cuts a list or number, not text
 crates/web/src/server.rs,2,route names used as telemetry keys only
 crates/web/src/setting_values.rs,1,echoes the setting value the owner just typed
 crates/web/src/work_page.rs,1,cuts a list or number, not text
+crates/web/src/work_rest/indie.rs,1,takes the date of a time stamp
 crates/web/src/work_rest/indie/local.rs,1,classify the license from raw text
 crates/workday/src/steps.rs,2,raw front matter parsing limit preserves workflow flags; description hidden before sentence cut
 crates/workexec/src/lib.rs,1,cuts a digest hash to short form
