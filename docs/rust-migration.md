@@ -16689,3 +16689,13 @@ The answers recorded from Python stay as they are.
 | The same welcome "to apply for other roles" (or other teams, future openings) | Closed. | Closed. |
 
 One limit: a label that you add to an older report, after a newer check, does not reach the next check.
+
+## Local file telemetry sink (#1823)
+
+The `file` sink is new in Rust. Python has no such sink and still refuses it, so PostHog stays off.
+The recorded Python answers are unchanged.
+
+| Input | Native differs on purpose |
+|---|---|
+| A sink kind careerbrew does not know | The message lists `posthog, splunk-hec, file or off`. |
+| `consent: managed` on a kind that does not take it | The message says `allowed only for splunk-hec and file`. |

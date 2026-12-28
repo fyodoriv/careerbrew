@@ -154,6 +154,7 @@ Setup records its outcome locally only when this checkout has a native release p
 If the program is missing or fails, setup keeps its own exit code. The recorder never tries a virtual environment or another checkout's launcher.
 
 The event log is also the source of field telemetry. The default adapter sends allowlisted fields to PostHog EU on eligible personal machines. A company plugin can send the same usage counts through the native Splunk HEC sender (US-282). See the [company log sink contract](plugins.md#company-log-sink).
+A plugin can also name a [local file](plugins.md#local-file-sink) (#1823). Nothing is sent over the network then.
 The HEC sender reports the HTTP status even when redirect policy rejects the destination or an error body ends early.
 It never forwards the POST to a redirect destination or prints the server's error text.
 When a redirect is blocked, the transport retains both the HTTP status and the local policy reason.

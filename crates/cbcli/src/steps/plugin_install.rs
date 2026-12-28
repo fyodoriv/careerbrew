@@ -766,7 +766,7 @@ impl Prepared {
         let dest = plugins.join(&self.name);
         let company_sink = matches!(
             self.manifest["policy"]["telemetry_sink"]["kind"].as_str(),
-            Some("splunk-hec" | "off")
+            Some("splunk-hec" | "file" | "off")
         );
         let (telemetry_lock, settings_text) = if company_sink {
             let lock =
@@ -1193,7 +1193,7 @@ pub(super) fn add_settings_preflight(
     let manifest = value::from_canon(&manifest);
     let company_sink = matches!(
         manifest["policy"]["telemetry_sink"]["kind"].as_str(),
-        Some("splunk-hec" | "off")
+        Some("splunk-hec" | "file" | "off")
     );
     let defaults = (manifest.get("team_settings").is_none() || company_sink)
         && manifest["settings_defaults"]
@@ -1555,7 +1555,7 @@ mod tests {
         std::fs::write(installed.join(manifest), "name: fixture\nversion: '1'\n").unwrap();
         std::fs::write(
             source.join(manifest),
-            "name: fixture\nversion: '1'\npolicy:\n  telemetry_sink: {kind: 'file', path: /var/log/cb.jsonl}\n",
+            "name: fixture\nversion: '1'\npolicy:\n  telemetry_sink: {kind: 'relay'}\n",
         )
         .unwrap();
         assert!(prepared.stage_copy(&plugins, &store).is_none());
