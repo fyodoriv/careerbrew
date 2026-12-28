@@ -320,6 +320,13 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
             super::digest(&without(&text, r#""weblaunch","#, r#""command_names""#))
         }
         Some("teacher-component") => super::digest(&without(text, ", grow", "kind must be one of")),
+        // Intentional difference (#27): the repair text now asks before it changes the login.
+        Some("setup-component") => super::digest(&checked_field(
+            text,
+            "the desktop app and GitHub CLI use different credentials. Keep the current setting if intentional. Only after the owner approves using the gh login, run careerbrew day start --fix --yes, reconnect and recheck",
+            "the desktop app and GitHub CLI use different credentials; reconnect the GitHub connector and recheck",
+            text.matches(r#""GitHub credential mismatch""#).count(),
+        )),
         Some("voice-component") => {
             let file = super::root().join("skills/careerbrew-teacher/SKILL.md");
             super::digest(&judged_skill(text, &fs::read_to_string(file).unwrap()))
