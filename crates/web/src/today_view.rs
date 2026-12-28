@@ -348,7 +348,7 @@ fn next_step(
     Some((next, false))
 }
 
-/// The body of `GET /api/today`, or None to forward.
+/// The lesson of the day, or None when the setting is off.
 fn daily_lesson(ctx: &Context, dist: &Path) -> Option<J> {
     let repo = crate::tutor_views::repo(dist)?;
     let public = crate::tutor_views::public_dir(dist)?;
@@ -361,6 +361,7 @@ fn daily_lesson(ctx: &Context, dist: &Path) -> Option<J> {
     ]))
 }
 
+/// The body of `GET /api/today`, or None to forward.
 pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) -> Option<J> {
     let dist = request.dist;
     let at = focus_views::clock(ctx)?;

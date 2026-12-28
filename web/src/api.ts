@@ -101,12 +101,12 @@ export interface LoopStep { id: string; name?: string; description?: string; typ
 export interface InterviewDetail { company: string; known: boolean; loop: LoopStep[]; uncovered?: string[]; company_tips: { text: string }[]; values: string[]; ai_policy?: { allowed: string; summary: string; checked: string }; ai_shared?: { text: string }[]; stale?: { reason: string; at: string } | null; source_list: Record<string, { title: string; url: string; checked?: string }> }
 export interface Competency { id: string; name: string; coverage: number; need: number; credit: number; priority: number; how_to_close: string }
 export interface Task { id: string; title: string; impact: number; urgency: number; estimate_h: number; competencies: string[]; due?: string | null; score: number; promo_bonus: number; project?: string | null }
-export interface ProjectRow { name: string; title: string; group: string; parent: string; links: string[]; children: number; depth: number; sources: number; stale: number; archived: boolean; rank?: number | null }
+export interface ProjectRow { name: string; title: string; group: string; parent: string; links: string[]; children: number; depth: number; sources: number; stale: number; archived: boolean; rank?: number | null; focus?: "focus" | "background" }
 export interface WatchedSource { kind: string; ref: string; checked_at: string | null; stale: boolean; reference: boolean; reader: string; status?: string }
 // A prep project's readiness gate (issue #276): tool, links, questions, quiz; the quiz result is counts only.
 export interface PrepGate { gate: string; text: string; done: boolean; at: string | null; note: string; fix: string }
 export interface Prep { event_on: string; done: number; total: number; ready: boolean; gates: PrepGate[]; quiz: { at: string; asked: number; missed: number; score: number } | null; quizzes: number }
-export interface WatchedProject { name: string; title?: string; group: string; parent: string; archived: boolean; stale_after_days: number; stale: number; last_checked_at: string | null; latest_update: { at: string; kind: string; text?: string } | null; sources: WatchedSource[]; prep?: Prep }
+export interface WatchedProject { name: string; title?: string; group: string; parent: string; archived: boolean; stale_after_days: number; stale: number; last_checked_at: string | null; latest_update: { at: string; kind: string; text?: string } | null; sources: WatchedSource[]; prep?: Prep; focus?: "focus" | "background" }
 // Active now (issue #198): one ranked project, the same numbers as `careerbrew work priority show`.
 // Agent activity on Work (issue #272): each background agent's run, its state from its last event.
 export type AgentStatus = "running" | "quiet" | "done" | "failed";

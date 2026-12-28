@@ -523,6 +523,13 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         std::fs::create_dir_all(root.join("work")).ok()?;
         return refused_session("unknown project: add it first with `careerbrew work project add <name>` (careerbrew work project list shows them)".to_owned());
     }
+    if let Some(why) = super::project_levels::outside_window(
+        root,
+        project,
+        ctx.business_visibility() == Some(true),
+    ) {
+        return refused_session(why);
+    }
     let raw = args.text("id").unwrap_or("");
     if !printable(raw) && !raw.is_empty() {
         return None;

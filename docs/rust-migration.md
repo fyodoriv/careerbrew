@@ -17123,6 +17123,11 @@ These answers differ on purpose:
 - The `daily_lesson` setting is new and off. The settings listing, the `/api/config` view and the known-key list of the unknown-key error include it, so they are one row longer than the recorded answers.
   The comparing tests remove that row (intended difference).
 
+## Project levels: an intentional difference from Python (#20)
+
+`work project set` takes `--focus focus|background|none`, and `--window-before` with `--window-days` (#21). The recorded Python command has neither, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
+A home where no project has a level or a window gets the same output as before.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

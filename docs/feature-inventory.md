@@ -187,6 +187,8 @@ report and lists only counts in the report summary.
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
 
 Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default. The native ranking accepts simple bracket classes and repeated stars.
+`work project set <name> --focus focus|background|none` sets which projects matter now; lists, the session list and the day brief put focus first.
+`work project set <name> --window-before <text> --window-days <n>` opens sessions only before a matching calendar meeting. Public holidays count as workdays when they are in `work_days`.
 `work project source --remove` prints a command that restores the last source removed from that project.
 On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 

@@ -590,6 +590,21 @@ describe("views", () => {
     expect(screen.getByRole("link", { name: "Import a sheet" })).toHaveAttribute("href", "#/actions/work.project.import");
   });
 
+  it("Work puts focus projects first and folds background ones into one line (issue #20)", async () => {
+    cleanup();
+    const row = (name: string, extra: object) => ({ name, title: "", group: "", parent: "", links: [], children: 0, depth: 0, sources: 1, stale: 0, ...extra });
+    mockApi({ promo: { competencies: [] }, gaps: [], tasks: [], evidence: [], watched: [], projects: [
+      row("alpha", {}),
+      row("beta", { focus: "background" }),
+      row("gamma", { focus: "focus" }),
+    ] });
+    render(<WorkView />);
+    const section = await screen.findByRole("region", { name: "Projects" });
+    await within(section).findByText("Background (1): beta");
+    const items = [...section.querySelectorAll("li")];
+    expect(items.map((li) => li.querySelector("strong")?.textContent)).toEqual(["gamma", "alpha"]);
+  });
+
   it("Work shows one section per watched project: stale sources first, last check, and the latest change (issue #172)", async () => {
     cleanup();  // the tree test's Work view is still on the page
     vi.setSystemTime(new Date("2026-10-23T12:00:00Z"));
