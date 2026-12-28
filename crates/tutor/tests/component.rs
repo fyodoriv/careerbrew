@@ -598,6 +598,8 @@ fn notion_bundle(to: &std::path::Path, file: &str, edit: impl FnOnce(&mut Value)
 
 #[test]
 fn a_notion_manifest_must_count_every_kind() {
+    let _env = lock();
+    let _home = deck_home();
     let bundle = tempfile::tempdir().unwrap();
     notion_bundle(bundle.path(), "manifest.json", |manifest| {
         manifest["counts"] = json!({});
@@ -611,6 +613,8 @@ fn a_notion_manifest_must_count_every_kind() {
 
 #[test]
 fn a_notion_job_without_a_title_names_the_file_and_row() {
+    let _env = lock();
+    let _home = deck_home();
     let bundle = tempfile::tempdir().unwrap();
     notion_bundle(bundle.path(), "jobs.json", |jobs| {
         jobs[1].as_object_mut().unwrap().remove("title");
