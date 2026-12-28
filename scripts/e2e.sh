@@ -175,7 +175,9 @@ fi
 run_file() { # run_file <file>: run one story file; write <name>.log and <name>.result to $E2E_LOGS
   local log start r found
   log="$E2E_LOGS/$(basename "$1" .sh)"; start=$(date +%s)
-  if E2E_STORY="$(basename "$1" .sh)" bash "$1" > "$log.log" 2>&1; then
+  # TEMPORARY (#3056 B): time stamps of each story line; removed before review.
+  exec 7>"$log.trace"
+  if E2E_STORY="$(basename "$1" .sh)" BASH_XTRACEFD=7 PS4='+T ${EPOCHREALTIME} ${BASH_SOURCE##*/}:${LINENO} ' bash -x "$1" > "$log.log" 2>&1; then
     r=ok
   else
     local child_status=$?
@@ -186,6 +188,7 @@ run_file() { # run_file <file>: run one story file; write <name>.log and <name>.
     r=FAIL
     printf 'FAIL: the native program handed over (exit 64) and tests/e2e/handovers.tsv does not hold:\n%s\n' "$found" >> "$log.log"
   fi
+  awk -v n="${1##*/}" '/^\++T /{t=$2; if (p != "" && t - p >= 1) printf "trace %s %.1f s %s\n", n, t - p, l; p=t; l=substr($0, index($0,$3), 160)} END{}' "$log.trace"
   echo "$r" > "$log.result"
   echo "e2e: $r $1 ($(( $(date +%s) - start )) s)"
 }
