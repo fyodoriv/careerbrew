@@ -30,9 +30,10 @@ pub(super) fn read(source: &Io, today: i64, terms: &[String]) -> Option<Option<N
     for entry in std::fs::read_dir(folder).ok()? {
         let entry = entry.ok()?;
         let name = entry.file_name();
+        // A name that is not text is not a news page.
         let Some(stamp) = name
-            .to_str()?
-            .strip_prefix("job-trends-")
+            .to_str()
+            .and_then(|name| name.strip_prefix("job-trends-"))
             .and_then(|name| name.strip_suffix(".html"))
         else {
             continue;
@@ -45,26 +46,45 @@ pub(super) fn read(source: &Io, today: i64, terms: &[String]) -> Option<Option<N
     let Some((day, page)) = newest else {
         return Some(None);
     };
-    let text = source.store().read_text(&page, Some(""), false).ok()??;
-    let end = text
-        .char_indices()
-        .nth(2_000_000)
-        .map_or(text.len(), |(i, _)| i);
-    let (title, sections) = sections(&text[..end], terms)?;
+    // A page that cannot be read keeps its box, which names the file.
+    let parsed = source
+        .store()
+        .read_text(&page, Some(""), false)
+        .ok()
+        .flatten()
+        .and_then(|text| {
+            let end = text
+                .char_indices()
+                .nth(2_000_000)
+                .map_or(text.len(), |(i, _)| i);
+            sections(&text[..end], terms)
+        });
+    let unread = parsed.is_none();
+    let (title, sections) = parsed.unwrap_or_else(|| ("Job news".into(), Vec::new()));
     let age = today - day;
+    let mut json = vec![
+        ("date", J::Str(crate::search::civil(day))),
+        ("days_old", J::Int(age)),
+        ("title", J::Str(title)),
+        ("sections", J::List(sections)),
+        (
+            "file",
+            J::Str(format!("out/reports/{}", page.file_name()?.to_str()?)),
+        ),
+    ];
+    if unread {
+        json.push(("error", J::str("cannot be read")));
+    }
     Some(Some(News {
         age,
-        json: J::map(vec![
-            ("date", J::Str(crate::search::civil(day))),
-            ("days_old", J::Int(age)),
-            ("title", J::Str(title)),
-            ("sections", J::List(sections)),
-            (
-                "file",
-                J::Str(format!("out/reports/{}", page.file_name()?.to_str()?)),
-            ),
-        ]),
+        json: J::map(json),
     }))
+}
+
+/// A `<` that no tag, end tag, comment or declaration follows is text, as a
+/// person reads `Pay is < $150k`.
+fn opens_markup(html: &str) -> bool {
+    matches!(html.as_bytes(), [b'<', next, ..] if next.is_ascii_alphabetic() || b"/!?".contains(next))
 }
 
 fn sections(mut html: &str, terms: &[String]) -> Option<(String, Vec<J>)> {
@@ -88,7 +108,7 @@ fn sections(mut html: &str, terms: &[String]) -> Option<(String, Vec<J>)> {
             html = &html[doctype.len()..];
             continue;
         }
-        if html.starts_with('<') {
+        if opens_markup(html) {
             let tag = TAG.captures(html)?;
             let name = tag.get(2)?.as_str().to_ascii_lowercase();
             let closing = tag.get(1)?.as_str() == "/";
@@ -144,7 +164,9 @@ fn sections(mut html: &str, terms: &[String]) -> Option<(String, Vec<J>)> {
             }
             html = &html[end..];
         } else {
-            let end = html.find('<').unwrap_or(html.len());
+            // A first `<` here is text.
+            let skip = usize::from(html.starts_with('<'));
+            let end = html[skip..].find('<').map_or(html.len(), |at| at + skip);
             if active.is_some() {
                 unescape(&html[..end], &mut buffer)?;
             }

@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../odd_character.rs"]
+mod odd_character;
 #[path = "../step_map_c6_recheck.rs"]
 mod step_map_c6_recheck;
 #[path = "../step_map_c6_serve.rs"]
