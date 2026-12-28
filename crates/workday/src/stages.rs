@@ -269,6 +269,37 @@ fn dependencies(declared: &[Value], late: &BTreeSet<String>) -> Result<Dependenc
             }
         }
     }
+    // A start gate runs alone and is declared before a dispatcher, which then waits for it (#255).
+    // A step the gate itself waits for cannot wait for that dispatcher.
+    let gates = finite
+        .iter()
+        .filter_map(|step| {
+            let name = text(field(step, "step"));
+            if !alone(step) || name == "/careerbrew" || waits.contains(&name) {
+                return None;
+            }
+            let mut closure = BTreeSet::new();
+            let mut todo = vec![name.clone()];
+            while let Some(next) = todo.pop() {
+                if closure.insert(next.clone()) {
+                    todo.extend(deps[&next].iter().cloned());
+                }
+            }
+            (!operators.iter().any(|operator| closure.contains(operator)))
+                .then_some((name, closure))
+        })
+        .collect::<Vec<_>>();
+    // A dispatcher that an earlier one waits for takes that place, or a gate between them loops.
+    let mut place = index.clone();
+    for operator in operators.iter().filter(|name| !waits.contains(*name)) {
+        let mut todo = deps[operator].clone();
+        while let Some(next) = todo.pop() {
+            if operators.contains(&next) && place[&next] > index[operator] {
+                place.insert(next.clone(), index[operator]);
+                todo.extend(deps[&next].iter().cloned());
+            }
+        }
+    }
     for step in declared {
         let name = text(field(step, "step"));
         if by.contains_key("/careerbrew") && name != "/careerbrew" {
@@ -286,7 +317,11 @@ fn dependencies(declared: &[Value], late: &BTreeSet<String>) -> Result<Dependenc
             && name != "/careerbrew"
         {
             for operator in &operators {
-                if waits.contains(operator) {
+                if waits.contains(operator)
+                    || gates.iter().any(|(gate, closure)| {
+                        index[gate] < place[operator] && closure.contains(&name)
+                    })
+                {
                     continue;
                 }
                 add(
@@ -296,6 +331,12 @@ fn dependencies(declared: &[Value], late: &BTreeSet<String>) -> Result<Dependenc
                     operator,
                     format!("after operator-turn dispatcher {operator}"),
                 );
+            }
+        }
+        if operators.contains(&name) && !waits.contains(&name) {
+            for (gate, _) in gates.iter().filter(|(gate, _)| index[gate] < place[&name]) {
+                let reason = format!("after {gate}, which runs alone");
+                add(&mut deps, &mut why, &name, gate, reason);
             }
         }
         if field(step, "long_running")

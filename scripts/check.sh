@@ -304,7 +304,13 @@ if [ -f Cargo.toml ]; then
           cargo test --doc -p careerbrew-cli
         ;;
       # Combine the two smaller groups to fit the five macOS runner slots.
-      xtask-new-user) rust_tests xtask && rust_tests new-user ;;
+      # Both run, so one Mac night lists every failure (#2004).
+      xtask-new-user)
+        local failed=0
+        rust_tests xtask || failed=1
+        rust_tests new-user || failed=1
+        return "$failed"
+        ;;
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask --no-fail-fast -- --exact "${package_skip[@]}" ;;
       # Linux only: nextest runs the test files side by side (#1240).
     xtask-nextest)

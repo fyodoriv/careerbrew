@@ -59,7 +59,10 @@ pub fn project(report: &Report, computed: &Computed<'_>, sample_order: &[String]
                 ("state", s(v.state)),
                 (
                     "estimate",
-                    v.estimate.as_ref().map_or(J::Null, |e| s(e.range())),
+                    v.estimate
+                        .as_ref()
+                        .filter(|e| !e.wide())
+                        .map_or(J::Null, |e| s(e.range())),
                 ),
             ])
         })
@@ -283,7 +286,13 @@ fn tables(report: &Report, computed: &Computed<'_>) -> Vec<J> {
                         s(&v.meaning.name),
                         s(v.estimate.as_ref().map_or_else(
                             || v.state.to_owned(),
-                            |e| format!("{} (estimate)", e.range()),
+                            |e| {
+                                if e.wide() {
+                                    "Too uncertain".into()
+                                } else {
+                                    format!("{} (estimate)", e.range())
+                                }
+                            },
                         )),
                         s(&v.openings_text),
                         s(&v.text),

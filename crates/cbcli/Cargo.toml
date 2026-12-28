@@ -61,6 +61,8 @@ wait-timeout = "=0.2.1"
 rpassword = "=7.5.5"
 unicode-normalization = "=0.1.26"
 htmlize = { version = "1.1.0", features = ["unescape"] }
+hmac = "=0.12.1"
+sha2 = "=0.10.9"
 
 [dev-dependencies]
 rand_mt = { version = "=6.1.0", default-features = false }

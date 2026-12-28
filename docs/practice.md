@@ -9,7 +9,26 @@ careerbrew has two ways to practise:
 
 Both use spaced repetition. Cards come from your own decks (`careerbrew cards add`) and from imports (the Notion import fills the `notion` deck).
 
+## Revisit a coding exercise
+
+Run `careerbrew exercises list --number 016`, or open `/exercises` on your signed-in local web server and enter 016.
+Both show the prompt and starter without a saved answer or solution.
+Use the exercise ID with `careerbrew exercises submit` to check your attempt.
+
+Teach me brings a solved exercise back after four weeks.
+Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
+If a try fails, you can keep working on the same exercise with a new hint.
+When the editor reloads, Teach me restores unfinished work and hides drafts that match a previous passing answer.
+A pass or skip ends that day's review.
+Each success extends the gap with the card scheduler.
+Showing the solution still starts a three-day retry.
+
 ## How a session works
+
+Practice and `careerbrew cards next` keep due reviews first.
+For new cards, the teacher checks the current goal's topics against card topics and tags.
+Matching cards come first, then the rest fill any open slots.
+Without goal topics, the usual rotation stays the same.
 
 1. Open **Practice** (or run `careerbrew cards review`).
 2. Read the question and answer it from memory, out loud or on paper.
@@ -18,6 +37,10 @@ Both use spaced repetition. Cards come from your own decks (`careerbrew cards ad
 5. The next card appears. Due reviews come first, then new cards.
 
 When two reviews overlap, the second waits for the first to save its schedule and log entry. The web app, CLI and Python share a lock on the folder that holds `card-state.json`. Each project deck has its own folder.
+
+The **Progress** card shows three numbers: the topic of the open question, the reviews of the last 7 days and the next topic.
+**All numbers** opens the rest, with the reviews of the last 4 weeks and the minutes per study day.
+The page reads them from `/api/study`, which only reads your stored cards and reviews.
 
 ## The practices behind it
 

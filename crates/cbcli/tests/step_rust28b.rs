@@ -1436,7 +1436,11 @@ fn while_plan_waits_for_feed(
     let feed = careerbrew_vault::lock::acquire_exact(&home.data.join("work/feed/.lock")).unwrap();
     let sent = home.data.join("day/.pm-sent-2026-11-18.lock");
     std::thread::scope(move |scope| {
-        let command = scope.spawn(|| observe_current(home, args, side));
+        let pin = common::pin_here();
+        let command = scope.spawn(move || {
+            pin();
+            observe_current(home, args, side)
+        });
         let deadline = Instant::now() + Duration::from_secs(12);
         let mut waiting = false;
         while !command.is_finished() && Instant::now() < deadline {

@@ -35,7 +35,13 @@ fn home(
     cli: &'static [&'static [&'static str]],
     files: &'static [(&'static str, &'static str)],
 ) -> Home {
-    let mut h = prepare_setup(&Setup { id, cli, files });
+    let setup = Setup { id, cli, files };
+    let mut h = if id == "rust28b-newuser-overlap" {
+        oracle::pin_zone();
+        oracle::setup_in(&setup, overlap_dir(id))
+    } else {
+        prepare_setup(&setup)
+    };
     synthetic_index(&mut h);
     fake_tools(&mut h, &[("bash", CURRENT_BUILD)]);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
@@ -84,6 +90,40 @@ fn new_user_with_an_installed_plugin_writes_the_same_page_as_python() {
     );
     plant_repos(&h);
     assert_same(&h, &args(&[]), true, "machine.new-user");
+}
+
+// Match the oracle's canonical path length for sealed plugin locks.
+// A fresh random hash keeps concurrent homes distinct. Hex excludes zyx.
+fn overlap_dir(seed: &str) -> tempfile::TempDir {
+    use std::hash::{BuildHasher, RandomState};
+    let root = std::fs::canonicalize("/tmp").unwrap();
+    let width = 32 - root.as_os_str().len();
+    let nonce = RandomState::new().hash_one(seed);
+    tempfile::Builder::new()
+        .prefix(&format!("step-{nonce:0width$x}"))
+        .rand_bytes(0)
+        .tempdir_in(root)
+        .unwrap()
+}
+
+#[test]
+fn overlapping_terms_cannot_hide_the_page_path() {
+    use careerbrew_policy::outputs::redact_union;
+    let terms = ["zyx".to_owned(), "zyxquo".to_owned()];
+    for i in 0..20 {
+        let candidate = format!("step-{i}-ZyX");
+        assert_ne!(redact_union(&candidate, &terms), candidate);
+        let dir = overlap_dir(&candidate);
+        let name = dir.path().file_name().unwrap().to_str().unwrap();
+        let suffix = name.strip_prefix("step-").unwrap();
+        assert!(!suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_hexdigit()));
+        let path = dir.path().to_str().unwrap();
+        assert_eq!(path.len(), 38);
+        assert_eq!(
+            redact_union(&format!("{path}/Zyxquo"), &terms),
+            format!("{path}/[REDACTED]")
+        );
+    }
 }
 
 /// A short term in the data root and a longer one from the plugin (#700):

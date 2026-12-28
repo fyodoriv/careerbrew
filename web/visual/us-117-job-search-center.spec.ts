@@ -103,7 +103,7 @@ const SWITCH = {
     loop_coverage: [{ part: "system_design", name: "System design", weeks: [1, 4, 7] }, { part: "behavioral", name: "Behavioral scope", weeks: [2, 4, 6, 8] }, { part: "deep_dive", name: "Technical deep dive", weeks: [5] }],
     learning_rules: [{ rule: "Revisit each story on spaced practice days.", cite: "Distributed practice review (2006)", source: "https://doi.org/10.1037/0033-2909.132.3.354" }],
     resources: [
-      { gap: "System design", resource: "A system design primer", cost: "free", hours: "20 h", link: "https://learn.example.com/design" },
+      { gap: "System design", resource: "A system design primer", cost: "free", hours: "20 h", link: "https://learn.example.com/design", checked: addDays(TODAY, -3) },
       { gap: "Staff scope and behavioral", resource: "A staff engineer guide", cost: "book, about US$50", hours: "8 h", link: null },
     ],
   },

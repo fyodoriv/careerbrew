@@ -89,7 +89,7 @@
    "machine.split-plugin-evidence": "rewrites the company plugin's evidence file and reinstalls the plugin (try --dry-run first)",
    "day.end": "stops careerbrew's loops for the day and writes tomorrow's handoff",
    "day.send": "sends the PM update (Slack, or an email draft)",
-   "day.start": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+   "day.start": "fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.",
    "plugin.update": "replaces an installed plugin with another signed release",
    "plugin.add": "installs a plugin (with --allow-exec its commands can run on this machine)",
    "data.encrypt": "re-encrypts every data file",
@@ -161,7 +161,7 @@
    "work.project.quiz": "agents: ask the quiz in chat (format, rubric, questions, logistics), then store only the counts; never write a question or an answer; after misses, re-quiz each miss and store that run",
    "work.project.gate": "agents: mark tool, questions, or a link read only after the owner says it is done; reading a link yourself does not count",
    "work.project.check": "agents: run --since first to see what changed; then stamp only the sources you read, one ref at a time, never a reference",
-   "draft.judge": "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send",
+   "draft.judge": "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send",
    "draft.fit": "agents: read the thread to its newest message first, pass --seen <its ts>, and follow the kind: none (no reply), emoji (suggest the reaction), ack or stop (use its text), reply (write or keep yours)",
    "draft.replace": "agents: every draft goes through this (or `draft check` after a chat tool save); a step that writes drafts declares `uses: slack-draft:<target>`; on a mismatch, tell the owner before anyone sends",
    "data.show": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents, except jobs/market.yaml (it holds your offers); any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business",
@@ -8799,7 +8799,7 @@
      "choices": null,
      "required": false,
      "many": false,
-     "help": "repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day",
+     "help": "repair Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. Uses gh at connection time. Requires owner approval with --yes. Does not start the day",
      "default": null
     },
     {
@@ -8815,7 +8815,7 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+   "confirm": "fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.",
    "agent_note": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight"
   },
   {
@@ -10523,6 +10523,16 @@
      "default": null
     },
     {
+     "name": "yes",
+     "flag": "--yes",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "save without a PASS record; works for a person at a terminal only",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -10582,6 +10592,16 @@
      "required": true,
      "many": false,
      "help": "a text file with what the chat tool shows now",
+     "default": null
+    },
+    {
+     "name": "yes",
+     "flag": "--yes",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "save without a PASS record; works for a person at a terminal only",
      "default": null
     }
    ],
@@ -10644,7 +10664,7 @@
   {
    "name": "draft.judge",
    "command": "careerbrew draft judge",
-   "help": "check a draft's channel before it is saved: the owning channel, no duplicate thread, every mention a member; exit 1 on a failure",
+   "help": "judge a draft before it is saved: the channel, the mentions and seven scores; exit 1 on a failure",
    "args": [
     {
      "name": "draft",
@@ -10685,12 +10705,32 @@
      "many": false,
      "help": "the draft opens a new thread (fails when an open thread asks the same)",
      "default": null
+    },
+    {
+     "name": "scores",
+     "flag": "--scores",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
+     "default": null
+    },
+    {
+     "name": "rewrite",
+     "flag": "--rewrite",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the judge's new text; needed when a score is under 4",
+     "default": null
     }
    ],
    "ui": false,
    "terminal_only": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
    "confirm": null,
-   "agent_note": "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send"
+   "agent_note": "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send"
   }
  ],
  "exclusive": {
@@ -11039,7 +11079,7 @@
   "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n",
   "day check": "usage: careerbrew day check [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the steps it set back for a retry or marked failed, for an agent\n",
   "day active": "usage: careerbrew day active [-h] [--window-hours N]\n\noptions:\n  -h, --help        show this help message and exit\n  --window-hours N  whole hours from today's latest day start (default 14)\n",
-  "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",
+  "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",
   "day history": "usage: careerbrew day history [-h] [--days N] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --days N    how many days back, today included (1-120, default 7)\n  --json      the steps and days, for an agent (a plugin's step names hidden\n              unless business data may show)\n",
   "day render": "usage: careerbrew day render [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "day end": "usage: careerbrew day end [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      counts, ids, and the page path for an agent (never the draft\n              text)\n",
@@ -11088,12 +11128,12 @@
   "peer status": "usage: careerbrew peer status [-h] [--for {indie,work}] [--json]\n\noptions:\n  -h, --help          show this help message and exit\n  --for {indie,work}\n  --json\n",
   "peer experiment": "usage: careerbrew peer experiment [-h] [--side {indie,work}] [--start CHANGE]\n                                  [--metric METRIC] [--lesson LESSON]\n                                  [--close] [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --side {indie,work}\n  --start CHANGE       one line: the change this side makes\n  --metric METRIC      indie: hours_per_outcome, asks_per_outcome,\n                       outcomes_per_week; work: step_fail_rate,\n                       step_blocked_rate, step_minutes\n  --lesson LESSON      the peer lesson this trial tries, like L-work-1\n  --close\n  --json\n",
   "review": "usage: careerbrew review [-h] [--html]\n\noptions:\n  -h, --help  show this help message and exit\n  --html\n",
-  "draft": "usage: careerbrew draft [-h] {fit,replace,show,check,route,judge} ...\n\npositional arguments:\n  {fit,replace,show,check,route,judge}\n    fit                 what a reply should be on the thread's newest message:\n                        none, emoji, ack, stop, or reply (prints no thread\n                        text)\n    replace             save a reply draft safely: clear the old one, save,\n                        read it back, fail on a mismatch (one writer per\n                        target)\n    show                read one saved draft (a live cycle's reply draft or\n                        review notes); the text shows only in your terminal or\n                        the web app\n    check               compare a draft you saved in a chat tool with what it\n                        reads back; exit 1 when they differ (prints no text)\n    route               where an access ask goes: the owning team's channel,\n                        and an open thread to link instead of a new one\n                        (prints ids only)\n    judge               check a draft's channel before it is saved: the owning\n                        channel, no duplicate thread, every mention a member;\n                        exit 1 on a failure\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "draft": "usage: careerbrew draft [-h] {fit,replace,show,check,route,judge} ...\n\npositional arguments:\n  {fit,replace,show,check,route,judge}\n    fit                 what a reply should be on the thread's newest message:\n                        none, emoji, ack, stop, or reply (prints no thread\n                        text)\n    replace             save a reply draft safely: clear the old one, save,\n                        read it back, fail on a mismatch (one writer per\n                        target)\n    show                read one saved draft (a live cycle's reply draft or\n                        review notes); the text shows only in your terminal or\n                        the web app\n    check               compare a draft you saved in a chat tool with what it\n                        reads back; exit 1 when they differ (prints no text)\n    route               where an access ask goes: the owning team's channel,\n                        and an open thread to link instead of a new one\n                        (prints ids only)\n    judge               judge a draft before it is saved: the channel, the\n                        mentions and seven scores; exit 1 on a failure\n\noptions:\n  -h, --help            show this help message and exit\n",
   "draft fit": "usage: careerbrew draft fit [-h] --thread THREAD [--draft DRAFT] [--seen SEEN]\n                            [--major MAJOR] [--json]\n\noptions:\n  -h, --help       show this help message and exit\n  --thread THREAD  a JSON file: {\"messages\": [{\"ts\": ..., \"text\": ..., \"mine\":\n                   false}, ...]}\n  --draft DRAFT    a text file with the reply you drafted\n  --seen SEEN      the ts of the newest message your draft answers (newer ones\n                   make it stale)\n  --major MAJOR    after a release started: the major issue that must stop it,\n                   in one line\n  --json\n",
-  "draft replace": "usage: careerbrew draft replace [-h] --file FILE [--session SESSION] [--json]\n                                target\n\npositional arguments:\n  target             the draft's target, for example C123/1700000000.000100 (a\n                     channel and thread)\n\noptions:\n  -h, --help         show this help message and exit\n  --file FILE        a text file with the draft\n  --session SESSION  the project session that writes it: claims the target\n                     first; exit 1 when another session claimed it (issue\n                     #274)\n  --json\n",
+  "draft replace": "usage: careerbrew draft replace [-h] --file FILE [--session SESSION] [--yes]\n                                [--json]\n                                target\n\npositional arguments:\n  target             the draft's target, for example C123/1700000000.000100 (a\n                     channel and thread)\n\noptions:\n  -h, --help         show this help message and exit\n  --file FILE        a text file with the draft\n  --session SESSION  the project session that writes it: claims the target\n                     first; exit 1 when another session claimed it (issue\n                     #274)\n  --yes              save without a PASS record; works for a person at a\n                     terminal only\n  --json\n",
   "draft show": "usage: careerbrew draft show [-h] target\n\npositional arguments:\n  target      the draft's target, as the live cycle prints it (chat:a1,\n              review:<digest>)\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "draft check": "usage: careerbrew draft check [-h] --sent SENT --read-back READ_BACK\n\noptions:\n  -h, --help            show this help message and exit\n  --sent SENT           a text file with the draft you saved\n  --read-back READ_BACK\n                        a text file with what the chat tool shows now\n",
+  "draft check": "usage: careerbrew draft check [-h] --sent SENT --read-back READ_BACK [--yes]\n\noptions:\n  -h, --help            show this help message and exit\n  --sent SENT           a text file with the draft you saved\n  --read-back READ_BACK\n                        a text file with what the chat tool shows now\n  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n",
   "draft route": "usage: careerbrew draft route [-h] --ask ASK --directory DIRECTORY\n                              [--teammate TEAMMATE] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --ask ASK             a text file with the blocked message\n  --directory DIRECTORY\n                        a JSON file of support channels (id, owns, members)\n                        and open threads\n  --teammate TEAMMATE   the blocked teammate's member id, to tag in the thread\n                        or link from the original\n  --json\n",
-  "draft judge": "usage: careerbrew draft judge [-h] --draft DRAFT --channel CHANNEL --directory\n                              DIRECTORY [--new-thread]\n\noptions:\n  -h, --help            show this help message and exit\n  --draft DRAFT         a text file with the draft\n  --channel CHANNEL     the channel id the draft goes to\n  --directory DIRECTORY\n                        the same JSON file `draft route` reads\n  --new-thread          the draft opens a new thread (fails when an open\n                        thread asks the same)\n"
+  "draft judge": "usage: careerbrew draft judge [-h] --draft DRAFT --channel CHANNEL --directory\n                              DIRECTORY [--new-thread] [--scores SCORES]\n                              [--rewrite REWRITE]\n\noptions:\n  -h, --help            show this help message and exit\n  --draft DRAFT         a text file with the draft\n  --channel CHANNEL     the channel id the draft goes to\n  --directory DIRECTORY\n                        the same JSON file `draft route` reads\n  --new-thread          the draft opens a new thread (fails when an open\n                        thread asks the same)\n  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n"
  }
 }

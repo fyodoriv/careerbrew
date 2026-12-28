@@ -261,7 +261,10 @@ fn argv_for(
             (name, arg_name),
             ("indie.goal", "monthly") | ("indie.income", "amount") | ("indie.measure", "value")
         );
-        if missing(value) && !(owner_number && matches!(value, Some(Value::Number(_)))) {
+        // Empty text clears the stored measure command, as `--measure ""` does.
+        let clears = (name, arg_name) == ("indie.bet", "measure")
+            && value.and_then(Value::as_str) == Some("");
+        if missing(value) && !clears && !(owner_number && matches!(value, Some(Value::Number(_)))) {
             if required {
                 return Err(refused(format!("{arg_name} is required for {name}")));
             }
@@ -370,7 +373,8 @@ pub(crate) fn post_with(path: &str, body: &Value, before_proof: impl FnOnce()) -
         Some(_) => return refused("send {values: {...}, confirm: true|false}".into()),
         None => Map::new(),
     };
-    let confirm = truthy(body.get("confirm"));
+    // Only the Boolean confirms: the text "false" is no yes (#1793).
+    let confirm = body.get("confirm") == Some(&Value::Bool(true));
     let registry: Value = serde_json::from_str(REGISTRY).ok()?;
     let rows = field(&registry, "rows")?.as_array()?;
     let Some(action) = rows

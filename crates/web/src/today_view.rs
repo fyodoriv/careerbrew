@@ -241,13 +241,20 @@ fn next_step(
     let kind = |kind: &str| ("kind", json::s(kind));
     let upcoming = || planner.inputs.calendar.day(day).iter();
     let window = match planner.moment(day, now) {
-        Moment::Meeting => {
+        moment @ (Moment::Away | Moment::Meeting) => {
             let current = upcoming().find(|m| m.start <= now && now < m.end)?;
             let line =
                 "You are in a meeting. Afterwards, log any decision with `careerbrew work note`.";
             let next = vec![
                 kind("meeting"),
-                ("text", json::s(line)),
+                (
+                    "text",
+                    json::s(if matches!(moment, Moment::Away) {
+                        careerbrew_day::planner::AWAY
+                    } else {
+                        line
+                    }),
+                ),
                 ("until", json::s(&current.end_text)),
             ];
             return Some((next, false));
@@ -327,7 +334,7 @@ fn next_step(
                     "plain",
                     json::s(format!("{window} min free: this task fits.")),
                 ),
-                ("reason", json::s(planner.fallback_reason(ranked))),
+                ("reason", json::s(planner.reason(ranked))),
             ]
         }
         None => {

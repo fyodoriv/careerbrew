@@ -479,12 +479,10 @@ fn load_with_lock(
     day_plan.calendar_read = careerbrew_day::meetings::CalendarRead::Web;
     day_plan.python_due = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
-    let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
     let read_files = || {
         Some(Files {
             tasks: exists("work/tasks.yaml")?,
             metrics: exists("metrics.jsonl")?,
-            yesterday: exists(&yesterday)?,
         })
     };
     if let Some(settings) = settings {

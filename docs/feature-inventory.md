@@ -208,6 +208,8 @@ fetched notes in the project's memory or the nearest parent's memory.
 <a name="collect"></a>
 ### Work evidence and day watcher
 
+`day history` sums manual asks by local day from the event log. The target is zero. A new reply request must name a thread and use the `manual` source or the `operator-pointed` tag. Each live cycle counts a thread once and separately counts matches in the watcher’s prior follow-ups. Only the counts enter the log. A day without work steps appears only for a positive count. It is labeled “asks only” and excluded from the workday total.
+
 **Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
 On a permitted terminal, `day results --show` lists titles in chronological order with local times. Undated rows come first.
 
@@ -436,6 +438,7 @@ After practice, `drill progress` can build the readiness chart from saved attemp
 - The job-switch skill uses the local Rust helper `switch-report` to check each week and render the ranked stage board. Before saving, the same helper names practice gaps, lines that send you to your employer, and job-search words in text for work.
 
 - The native Job hunt view reads and labels saved profession reports in Rust. A new check starts one child for public sources and stages both the settings and the report before saving them.
+- The profession check combines the job scan’s boards with the public examples and counts each board once. It recognizes skills covered by other tools and explains wide ranges in the verdict.
 
 <a name="notice"></a>
 ### Actionable notifications
@@ -546,6 +549,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — Practice deck. Publishing needs a public-content check.
 
+- Practice and `cards next` put goal topics first among new cards, after due reviews.
 - After recall, use `cards next --answer ID` to reveal one answer without grading.
 - **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
 - **Web views** — `practice`
@@ -582,7 +586,7 @@ and hyphens, up to 64 characters in total.
 <a name="exercises"></a>
 ### Coding exercises
 
-**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
+**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises list --number 016` (web `/exercises`), spaced retries in Teach me, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
 
 **Setup (3/5)** — Language tools and exercise files.
 

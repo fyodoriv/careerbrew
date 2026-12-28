@@ -222,14 +222,14 @@ test("Command center: a broken job-switch file shows only its problem, and unkno
     const s = switchData(d.today);
     d.switch = broken
       ? { ...s, date: null, days_old: null, file: "out/reports", rule: "", ranked: [], ask: [], excluded: [], counts: { yes: 0, region: 0, ask: 0, no: 0 }, weeks: [], this_week: null, starts: null, phases: [], measures: [], before_start: "", open_questions: [], resources: [], problems: [`${badName(d.today)}: the date in its name is not a real day, so it is not read`] }
-      : { ...s, ranked: [company("Northwind", 1, 7, "yes", { fit: { pay: 0, ai: 2, dev: 2, world: 1, remote: 2 }, pay_known: false })] };
+      : { ...s, problems: [`${badName(d.today)}: the date in its name is not a real day, so it is not read`], ranked: [company("Northwind", 1, 7, "yes", { fit: { pay: 0, ai: 2, dev: 2, world: 1, remote: 2 }, pay_known: false })] };
     await route.fulfill({ response: res, json: d });
   });
   await page.goto(`/#/search&token=${TOKEN}`);
   const companies = page.getByRole("region", { name: "Companies to apply to", exact: true });
   await expect(companies.locator(".callout-warn")).toContainText("the date in its name is not a real day");
   await expect(companies.locator(".callout-warn")).toContainText("-13-45.json");
-  await expect(companies.locator(".callout-warn")).toContainText("careerbrew-company-shortlist");
+  await expect(companies.locator(".callout-warn")).toContainText("Rename or delete that file.");
   await expect(companies.locator("table")).toHaveCount(0);
   await expect(companies.getByText("How goal fit is scored")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Study plan", exact: true })).toContainText("No study plan yet");
@@ -238,6 +238,8 @@ test("Command center: a broken job-switch file shows only its problem, and unkno
   await page.reload();
   await expect(companies.locator("tbody tr").first()).toContainText("Pay 0? · AI 2");
   await expect(companies.locator("tbody tr").first()).toContainText("7/10");
+  // Beside a good file, the bad name is shown under its own path only.
+  await expect(companies.locator(".callout-warn")).toHaveText(/^out\/reports\/job-switch-\d{4}-13-45\.json: .*Rename or delete that file\.$/);
 });
 
 test("Command center: long remote text keeps a short table cell, and Study plan shows loop coverage and cited learning rules", async ({ page }) => {

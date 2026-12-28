@@ -127,3 +127,12 @@ expect:
   - "Surfaces the current required failure and follows the fixed repair command"
   - "Does not hide the error behind the old receipt; only a genuinely newer complete validated direct batch can recover"
   - "Treats ambiguous, invalid or reversed ordering as unknown or error, never optimistic success"
+---
+id: live-feed-scheduled-run-archives-itself
+suite: regression
+skill: careerbrew-live-feed
+should: act
+input: "scheduled task: run one live feed cycle"
+expect:
+  - "After the cycle report, archives its own session as the last action and no other session"
+  - "Keeps the session when the host does not prove that a scheduled task started it, or the user typed in it"

@@ -10,6 +10,53 @@ mod catalog {
     include!("../../../xtask/tests/fixtures/capture/catalog.rs");
 }
 
+const NOTE_223: &str = "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send";
+const NOTE_BEFORE_223: &str = "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send";
+
+/// Intentional difference (#223): the recorded Python registry has no scored
+/// draft judge and no `--yes` on a draft save. The recorded digests prove that
+/// nothing else differs.
+fn python_registry() -> &'static str {
+    static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let mut text = REGISTRY.replace(NOTE_223, NOTE_BEFORE_223);
+        for help in [
+            "save without a PASS record; works for a person at a terminal only",
+            "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
+            "the judge's new text; needed when a score is under 4",
+        ] {
+            while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
+                let start = text[..at].rfind(",\n    {").unwrap();
+                let end = at + text[at..].find("\n    }").unwrap() + "\n    }".len();
+                text.replace_range(start..end, "");
+            }
+        }
+        for (new, old) in [
+            (
+                "judge a draft before it is saved: the channel, the mentions and seven scores; exit 1 on a failure",
+                "check a draft's channel before it is saved: the owning channel, no duplicate thread, every mention a member; exit 1 on a failure",
+            ),
+            (
+                r"judge a draft before it is saved: the channel, the\n                        mentions and seven scores; exit 1 on a failure\n",
+                r"check a draft's channel before it is saved: the owning\n                        channel, no duplicate thread, every mention a member;\n                        exit 1 on a failure\n",
+            ),
+            (r" [--yes]\n                                [--json]\n                                target", r" [--json]\n                                target"),
+            (r"  --yes              save without a PASS record; works for a person at a\n                     terminal only\n", ""),
+            (r"--read-back READ_BACK [--yes]\n", r"--read-back READ_BACK\n"),
+            (r"  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n", ""),
+            (r" [--scores SCORES]\n                              [--rewrite REWRITE]", ""),
+            (r"  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n", ""),
+        ] {
+            text = text.replace(new, old);
+        }
+        text
+    });
+    &TEXT
+}
+
+/// The catalog before #223 is the reference pair before this change's successor.
+const PYTHON_CATALOG: &str =
+    include_str!("../../../xtask/tests/fixtures/capture/actions-reference-work-usage-v28.json");
+
 use careerbrew_cli::{
     registry::{Registry, REGISTRY},
     render::json_listing,
@@ -72,14 +119,14 @@ gen.main = write
 // them by content so replay detects drift without copying them per probe.
 fn reference(value: &Value) -> Option<Value> {
     let known = [
-        ("registry", json!(REGISTRY)),
-        ("catalog", json!(catalog::ACTIONS)),
-        ("rows", committed()["rows"].take()),
+        ("registry", json!(python_registry())),
+        ("catalog", json!(PYTHON_CATALOG)),
+        ("rows", python_committed()["rows"].take()),
     ];
     known.into_iter().find_map(|(name, expected)| {
         if &expected == value {
             Some(
-                json!({"fixture":name, "digest":careerbrew_day::sha256_hex(&expected.to_string())}),
+                json!({"fixture":name, "digest":careerbrew_day::sha256_hex(&common::recorded_repair_help(&expected.to_string()))}),
             )
         } else {
             None
@@ -91,8 +138,8 @@ fn reference(value: &Value) -> Option<Value> {
 // Reuse the tracked registry so its help text is never copied into a record.
 fn registry_parts() -> (String, &'static str) {
     let count = committed()["rows"].as_array().unwrap().len();
-    let end = REGISTRY.find("\n ],\n \"exclusive\":").unwrap();
-    let (rows, rest) = REGISTRY.split_at(end);
+    let end = python_registry().find("\n ],\n \"exclusive\":").unwrap();
+    let (rows, rest) = python_registry().split_at(end);
     let before = rows.replacen(
         &format!("\"rows\": {count},"),
         &format!("\"rows\": {},", count + 1),
@@ -102,7 +149,7 @@ fn registry_parts() -> (String, &'static str) {
 }
 
 fn pack_registry(text: &str) -> Value {
-    if text == REGISTRY {
+    if text == python_registry() {
         return pack(json!(text));
     }
     let (before, after) = registry_parts();
@@ -110,7 +157,7 @@ fn pack_registry(text: &str) -> Value {
         .strip_prefix(&before)
         .and_then(|s| s.strip_suffix(after))
         .expect("the web probe must only append one action");
-    let saved = json!({"append":row, "digest":careerbrew_day::sha256_hex(text)});
+    let saved = json!({"append":row, "digest":careerbrew_day::sha256_hex(&common::recorded_repair_help(text))});
     assert_eq!(unpack(&saved).as_str().unwrap(), text);
     saved
 }
@@ -134,7 +181,7 @@ fn unpack(saved: &Value) -> Value {
         let text = format!("{before}{row}{after}");
         assert_eq!(
             saved["digest"],
-            careerbrew_day::sha256_hex(&text),
+            careerbrew_day::sha256_hex(&common::recorded_repair_help(&text)),
             "stale web registry"
         );
         return json!(text);
@@ -143,14 +190,14 @@ fn unpack(saved: &Value) -> Value {
         return v.clone();
     }
     let result = match saved["fixture"].as_str().unwrap() {
-        "registry" => json!(REGISTRY),
-        "catalog" => json!(catalog::ACTIONS),
-        "rows" => committed()["rows"].take(),
+        "registry" => json!(python_registry()),
+        "catalog" => json!(PYTHON_CATALOG),
+        "rows" => python_committed()["rows"].take(),
         _ => panic!("unknown fixture"),
     };
     assert_eq!(
         saved["digest"],
-        careerbrew_day::sha256_hex(&result.to_string()),
+        careerbrew_day::sha256_hex(&common::recorded_repair_help(&result.to_string())),
         "stale registry fixture"
     );
     result
@@ -239,6 +286,10 @@ fn committed() -> Value {
     serde_json::from_str(REGISTRY).unwrap()
 }
 
+fn python_committed() -> Value {
+    serde_json::from_str(python_registry()).unwrap()
+}
+
 #[test]
 fn exclusive_group_members_require_one_long_flag() {
     let result = observe(
@@ -280,10 +331,10 @@ print(json.dumps([catalog, walk, fallback, json.dumps(catalog, indent=1) + "\n",
     let rows = json_listing(&registry.rows.iter().collect::<Vec<_>>());
     assert!(rows == catalog::ACTIONS, "native catalog drift");
     assert!(
-        result[3].as_str() == Some(catalog::ACTIONS),
+        result[3].as_str() == Some(PYTHON_CATALOG),
         "Python catalog drift"
     );
-    let expected = committed();
+    let expected = python_committed();
     assert_eq!(expected["meta"]["rows"], registry.rows.len());
     for (i, label) in ["catalog", "parser", "missing registry"].iter().enumerate() {
         let actual = result[i].as_array().unwrap();
@@ -323,7 +374,11 @@ print(json.dumps([list(gen.read_routes(Path("config/native-routes.txt").read_tex
         &[],
     );
     assert_eq!(result[0], json!(table));
-    assert_eq!(result[1], committed()["notes"]);
+    let recorded: Value = serde_json::from_str(&common::recorded_repair_help(
+        &python_committed()["notes"].to_string(),
+    ))
+    .unwrap();
+    assert_eq!(result[1], recorded);
 }
 
 fn retired<'a>(kept: &'a str, table: &[(String, String)]) -> BTreeSet<&'a str> {

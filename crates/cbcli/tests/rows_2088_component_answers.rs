@@ -680,6 +680,20 @@ fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
     }
 }
 
+/// Intentional difference (#784): 2 of 5 sourced companies use team matching,
+/// so it left the typical order and the default loop. A list holds step ids or
+/// step objects.
+fn without_team_match(steps: &mut Value) {
+    let steps = steps.as_array_mut().expect("a list of steps");
+    let before = steps.len();
+    steps.retain(|step| step != "team-match" && step["id"] != "team-match");
+    assert_eq!(
+        steps.len() + 1,
+        before,
+        "the recorded list held team matching"
+    );
+}
+
 /// The routes the front once forwarded: each answers as the Python handler.
 #[test]
 fn the_once_forwarded_routes_answer_as_the_python_handler() {
@@ -749,6 +763,13 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
         let home = seeded(id);
         let server = native(&home, "off");
         let got = answered(&home, server.1);
+        let mut want = want;
+        if id == "goals-interview-unknown-company" {
+            without_team_match(&mut want["body"]["focus"]["loop"]);
+            // The body is 14 bytes shorter without that step.
+            assert_eq!(want["headers"][1][1], "1224", "{id}");
+            want["headers"][1][1] = "1210".into();
+        }
         if got != want {
             wrong.push(format!("{id}: native {got} python {want}"));
         }
@@ -1094,6 +1115,26 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
     json!({"status": status, "body": body})
 }
 
+/// The `draft` rows without the arguments and the judge help of issue #223.
+fn without_the_draft_judge(answer: &mut Value) {
+    let rows = answer["body"]["actions"].as_array_mut().unwrap();
+    for row in rows {
+        if !row["name"].as_str().unwrap().starts_with("draft.") {
+            continue;
+        }
+        if row["name"] == "draft.judge" {
+            let row = row.as_object_mut().unwrap();
+            row.remove("help");
+            row.remove("agent_note");
+        }
+        row["args"].as_array_mut().unwrap().retain(|arg| {
+            !["scores", "rewrite", "yes"]
+                .iter()
+                .any(|new| arg["name"] == *new)
+        });
+    }
+}
+
 #[test]
 fn a_team_home_view_answers_as_python() {
     let want = oracle::answer("team/views", json!(TEAM_GETS), || {
@@ -1109,7 +1150,11 @@ fn a_team_home_view_answers_as_python() {
     let server = native(&home, "off");
     let mut wrong = Vec::new();
     for path in TEAM_GETS {
-        let got = answered(&home, server.1, &signed("GET", path, ""));
+        let mut got = answered(&home, server.1, &signed("GET", path, ""));
+        if *path == "/api/actions" {
+            // Intentional difference #27. The current confirmation covers stale headers.
+            got = serde_json::from_str(&common::recorded_repair_help(&got.to_string())).unwrap();
+        }
         // Intentional difference #1562. The untagged task matches quality.
         let mut expected = want[*path].clone();
         if path.starts_with("/api/focus") {
@@ -1118,6 +1163,21 @@ fn a_team_home_view_answers_as_python() {
                 "promotion bonus 2 for quality) / sqrt(1h)",
             ))
             .unwrap();
+        }
+        if *path == "/api/interviews" {
+            without_team_match(&mut expected["body"]["patterns"]["typical_order"]);
+        }
+        if *path == "/api/interviews/example" {
+            without_team_match(&mut expected["body"]["loop"]);
+            // Only team matching cited this source.
+            let sources = expected["body"]["source_list"].as_object_mut().unwrap();
+            let dropped = sources.remove("techinterviewhandbook-tech-interview-han-2");
+            assert!(dropped.is_some(), "the recorded list held the source");
+        }
+        // Intentional difference #223. The draft judge is new in Rust.
+        if *path == "/api/actions" {
+            without_the_draft_judge(&mut got);
+            without_the_draft_judge(&mut expected);
         }
         if got != expected {
             wrong.push(format!("{path}: native {got} python {}", want[*path]));

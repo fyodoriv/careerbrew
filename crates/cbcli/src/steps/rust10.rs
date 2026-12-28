@@ -60,7 +60,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let (out, how) = match name {
         "draft.fit" => return draft_fit(args, ctx, &terms),
-        "draft.check" => (draft_check(args)?, Said::One),
+        "draft.check" => (draft_check(args, ctx)?, Said::One),
         "work.agent.event" => (work::agent_event(args, ctx)?, Said::One),
         "work.claim.take" => (work::claim_take(args, ctx)?, Said::One),
         "work.claim.release" => (work::claim_release(args, ctx)?, Said::One),
@@ -157,11 +157,17 @@ fn read_text(path: &str) -> Option<String> {
 
 // ---------- draft check ----------
 
-fn draft_check(args: &Parsed) -> Option<Outcome> {
+fn draft_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let sent = args.text("sent")?;
     let back = args.text("read_back")?;
     if !plain_path(sent) || !plain_path(back) {
         return None;
+    }
+    // Only a judged text may be kept in a chat tool as a ready draft.
+    if let Some(Read::Text(text)) = read(sent) {
+        if let Some(outcome) = super::draft_gate::refusal(ctx, args, &text) {
+            return Some(outcome);
+        }
     }
     let mut texts = Vec::new();
     for path in [sent, back] {
@@ -2101,7 +2107,15 @@ pub(crate) mod work {
         }
         // `_draft_text(a.file)` runs before `drafts.replace` checks the target.
         let file = crate::events::expand_user(raw_file, std::env::var("HOME").ok())?;
-        let body = match super::read(&file)? {
+        let read = super::read(&file)?;
+        // Before any handover: an unjudged text is never saved by an agent.
+        if let super::Read::Text(body) = &read {
+            if let Some(outcome) = crate::steps::draft_gate::refusal(ctx, args, body) {
+                emit(ctx, "draft.replace", &[("status", quote("unjudged"))]);
+                return Some(outcome);
+            }
+        }
+        let body = match read {
             super::Read::Text(body) if super::draft_text(&body) => super::universal_lines(body),
             super::Read::Text(_) => return None,
             super::Read::Missing => {
@@ -2784,11 +2798,23 @@ pub(super) mod hunt {
         let partial = !errors.is_empty() || !cuts.is_empty();
         let groups = mail::classify(&messages);
         let count = |key: &str| groups[key].as_array().map(Vec::len).unwrap_or_default();
-        let mut out = format!(
-            "mail: {} message(s) from {} account(s) in {days} day(s){}: linkedin_alert={}, linkedin_application={}, interview={}, other={}\n",
-            messages.len(), accounts.len(), if partial { " (partial scan)" } else { "" },
+        // Each account adds at most one error: the rest were read.
+        let (read, all) = (accounts.len() - errors.len(), accounts.len());
+        let mut out = String::new();
+        if all > 0 && read == 0 {
+            // Exit 0 stays: scripts run this under `set -e` (#809).
+            out.push_str("mail scan FAILED: no account was read, so this is not an empty inbox\n");
+        }
+        let of = if all > 0 {
+            format!("{read} of {all}")
+        } else {
+            "0".to_owned()
+        };
+        out.push_str(&format!(
+            "mail: {} message(s) from {of} account(s) in {days} day(s){}: linkedin_alert={}, linkedin_application={}, interview={}, other={}\n",
+            messages.len(), if partial { " (partial scan)" } else { "" },
             count("linkedin_alert"), count("linkedin_application"), count("interview"), count("other"),
-        );
+        ));
         for cut in cuts {
             out.push_str(&cut);
         }

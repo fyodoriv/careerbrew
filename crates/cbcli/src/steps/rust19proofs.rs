@@ -1,5 +1,6 @@
 //! US-129. Only the public projection leaves the store on a pipe.
 //! Terminals and explicit plugin grants use the full renderer (#1420).
+use super::proof_ids::Key;
 use super::rust16::{out, pin_clock};
 use super::rust24::{emit_json, quoted};
 use super::Ctx;
@@ -41,7 +42,26 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 super::Said::One,
             );
         }
-        let groups = query(args, load(&store, &path)?, &terms, show)?;
+        let rows = load(&store, &path)?;
+        if super::proof_ids::needs_move(&ctx.root, &rows) {
+            // #673: answer first, then move. An answer that is handed to
+            // Python (`None`) must leave the store as it was.
+            return careerbrew_vault::lock::with_lock(&path, || {
+                let mut rows = load(&store, &path)?;
+                let moved = match plan(&store, &ctx.root, &mut rows) {
+                    Ok(moved) => moved,
+                    Err(why) => return super::said(refused(why), &terms, super::Said::One),
+                };
+                let groups = query(args, rows.clone(), &terms, show)?;
+                let shown = render(args, ctx, groups, &terms, show)?;
+                match keep(&store, &ctx.root, &path, &rows, moved) {
+                    Ok(()) => Some(shown),
+                    Err(why) => super::said(refused(why), &terms, super::Said::One),
+                }
+            })
+            .ok()?;
+        }
+        let groups = query(args, rows, &terms, show)?;
         return render(args, ctx, groups, &terms, show);
     }
     pin_clock(&ctx.root)?;
@@ -55,8 +75,18 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let result = careerbrew_vault::lock::with_lock(&path, || {
         let mut rows = load(&store, &path)?;
+        let moved = match plan(&store, &ctx.root, &mut rows) {
+            Ok(moved) => moved,
+            Err(why) => return Some(refused(why)),
+        };
         let id = args.text("id")?;
-        let Some(rec) = rows.iter_mut().find(|r| r["id"] == id) else {
+        // An old id is the plain hash: only the owner may look one up, or it
+        // would confirm a guessed address.
+        let mut found = rows.iter().position(|r| r["id"] == id);
+        if found.is_none() && ctx.business_visibility()? {
+            found = rows.iter().position(|r| r["old_id"] == id);
+        }
+        let Some(rec) = found.map(|at| &mut rows[at]) else {
             return Some(out(
                 "error: no proof has this id (see careerbrew work proofs list) (breaks US-129)\n"
                     .into(),
@@ -70,6 +100,9 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         let (action, text) = edit(rec, args, reason, &ctx.root)?;
+        if let Err(why) = keep(&store, &ctx.root, &path, &rows, moved) {
+            return Some(refused(why));
+        }
         if let Some(action) = action {
             let data = rows.iter().map(to_canon).collect::<Vec<_>>();
             if store.write_jsonl(&path, &data).is_err() {
@@ -100,6 +133,40 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
     .ok()??;
     super::said(result, &terms, super::Said::One)
+}
+
+type Moved = Option<(Key, bool)>;
+
+/// Moves names from before #673 in memory, and returns the key to `keep`
+/// them with and whether a record changed. The caller holds the records lock.
+fn plan(store: &Store, root: &Path, rows: &mut [Value]) -> Result<Moved, &'static str> {
+    if !super::proof_ids::needs_move(root, rows) {
+        return Ok(None);
+    }
+    let key = super::proof_ids::open(store, root, rows)?;
+    let changed = super::proof_ids::migrate(rows, &key);
+    Ok(Some((key, changed)))
+}
+
+/// Writes what `plan` moved: the key, the snapshot names, then the records.
+fn keep(
+    store: &Store,
+    root: &Path,
+    path: &Path,
+    rows: &[Value],
+    moved: Moved,
+) -> Result<(), &'static str> {
+    let Some((key, changed)) = moved else {
+        return Ok(());
+    };
+    super::proof_ids::move_snapshots(store, root, &key)?;
+    if changed {
+        let data = rows.iter().map(to_canon).collect::<Vec<_>>();
+        store
+            .write_jsonl(path, &data)
+            .map_err(|_| "could not save the new proof ids")?;
+    }
+    Ok(())
 }
 
 fn load(store: &Store, path: &Path) -> Option<Vec<Value>> {
@@ -244,7 +311,8 @@ fn edit(
     let now = careerbrew_teacher::now_local(root)
         .to_utc()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    let id = args.text("id")?;
+    // The record's own id: the caller may have given an old one.
+    let id = rec["id"].as_str()?.to_owned();
     let (action, history, text) = if let Some(field) = args.text("field") {
         let value = clean(args.text("value")?)?;
         let value = correction(rec, field, value)?;
@@ -471,6 +539,9 @@ fn owner_lines(row: &Value) -> Option<String> {
         extra.push(format!("with {}", owners.join(", ")));
     }
     extra.retain(|part| !part.is_empty());
+    if let Some(old) = row["old_id"].as_str() {
+        extra.push(format!("old id {old}"));
+    }
     let mut lines = format!("\n      {}", extra.join(" | "));
     for source in row["sources"].as_array()? {
         lines.push_str(&format!(

@@ -19,7 +19,7 @@ const VIEWS = [
   { id: "search", name: "Command center", ready: "Target and timeline" },
   { id: "jobs", name: "Job hunt", ready: /Dream companies/ },
   { id: "interviews", name: "Interviews", ready: /Typical order/ },
-  { id: "practice", name: "Practice", ready: /Due now/ },
+  { id: "practice", name: "Practice", ready: /due now|No reviews yet/ },
   { id: "library", name: "Library", ready: /How to/ },
   { id: "indie", name: "Indie", ready: /careerbrew indie scan/ },
   { id: "work", name: "Work", ready: /What is missing/ },
@@ -333,4 +333,12 @@ test("a view switch after /api/changes moved shows the last data and says new da
   reads.release("pass");
   await expect(page.locator("main .updated")).toHaveCount(0);
   await expect(page.getByText(/The nearest goal still ahead/).first()).toBeVisible();
+});
+
+test("Practice: a failed study read shows its error and keeps the card", async ({ page }) => {
+  await page.route("**/api/study", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: FAILURE }) }));
+  await page.goto(`/#token=${TOKEN}`);
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(FAILURE);
+  await expect(page.getByRole("button", { name: "Show answer (Space)" })).toBeVisible();
 });
