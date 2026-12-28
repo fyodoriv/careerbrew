@@ -16706,3 +16706,15 @@ Python's `privacy.scan_repo` blocks every match.
 The native scan lists one kind as `WARN` and does not count it as a finding: the term spelled plainly inside a longer ordinary word, in a tracked file that the push does not change and that `origin/main` already holds ([privacy.md](privacy.md)).
 The answers recorded from Python stay as they are: their repos have no `origin/main`, so every match blocks.
 The new cases are in `xtask/tests/leak_check.rs`.
+
+## Chat commitments (#38)
+
+- **Hypothesis**: Recognizing owner plans and short replies will recover missed promises while filtering quotes and conditions.
+- **Measurement**: Hosted `cargo test --locked -p careerbrew-projects --test chat_promises -- --nocapture` counts matches in two fixed groups of 30. The US-99 day plan case checks session order.
+- **Success**: At least 27 hits, at most 2 false hits and 1 due chat project ahead of PM work.
+- **Pivot**: Below 27 hits, above 2 false hits or 0 due chat projects, inspect missed cases and narrow or extend the rules.
+- **Anchor**: [US-99 thread example](https://github.com/fyodoriv/careerbrew/issues/38).
+
+Rust intentionally differs from the recorded Python answers. It recognizes owner plans, dated wishes, team commitments and short acknowledgments. It skips quoted and conditional examples. An explicit scope reply such as “step A + B” can extend the previous owner promise in the same thread. Redaction precedes truncation.
+
+The US-99 Rust CLI story checks the morning handoff and the optional `chat_promises` block. The plan lists commitments due today through Sunday, then up to three overdue entries, before PM items. The `more_overdue` count covers the rest. The handoff retains the full list. A completion report cannot extend a promise. A check such as “check if the deploy finished” counts as a task. Next week starts on Monday. Each live session counts once.

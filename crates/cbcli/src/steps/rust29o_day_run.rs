@@ -1283,15 +1283,37 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     plan_locks_ready(root, &plan)?;
     crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
     *started = true;
+    let mut due = careerbrew_projects::promises::due_chat(root, day).ok()?;
+    // Keep the full morning handoff, but reserve the first slots for current work.
+    let today = day.to_string();
+    let overdue = due.partition_point(|item| item.date < today);
+    due.rotate_left(overdue);
+    let more_overdue = overdue.saturating_sub(3);
+    due.truncate(due.len() - more_overdue);
+    let mut chat = Vec::new();
     let view = careerbrew_day::promises::view::view_with_live(root, day, &is_workday, || {
         let live = careerbrew_sessions::sessions::load(root)?;
-        Ok(live["sessions"]
+        let projects = live["sessions"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
             .filter_map(|row| row["project"].as_str().map(str::to_owned))
-            .collect())
+            .collect::<std::collections::BTreeSet<_>>();
+        for item in due {
+            let covered = projects.contains(&item.name) || projects.contains(&item.parent);
+            let name = if hidden || item.parent.is_empty() || projects.contains(&item.name) {
+                item.name
+            } else {
+                item.parent
+            };
+            chat.push(obj(vec![
+                ("covered", O::B(covered)),
+                ("session_project", st(name)),
+                ("due", st(item.date)),
+            ]));
+        }
+        Ok(projects)
     })
     .ok()?;
     let view = if hidden {
@@ -1328,7 +1350,14 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("needs_recording", from_value(&view["needs_recording"])?),
         ("from", from_value(&view["from"])?),
         ("items", O::L(items)),
-        ("rule", st(PM_RULE)),
+        (
+            "rule",
+            st(if chat.is_empty() {
+                PM_RULE.to_owned()
+            } else {
+                PM_RULE.replace("count these first", "count these after chat promises")
+            }),
+        ),
     ]);
     let attention = O::M(
         ATTENTION
@@ -1411,7 +1440,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("check", st("careerbrew day check")),
         ("render", st("careerbrew day render")),
     ]);
-    let plan_o = obj(vec![
+    let mut fields = vec![
         ("start_of_day", start_of_day),
         ("day", st(day.to_string())),
         ("machine", role.clone()),
@@ -1450,11 +1479,21 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             O::L(END_OF_DAY.iter().map(|s| st(*s)).collect()),
         ),
         ("wrap_up", wrap_up),
+    ];
+    if !chat.is_empty() {
+        fields.push(("chat_promises", obj(vec![
+            ("items", O::L(chat)),
+            ("more_overdue", O::I(more_overdue as i64)),
+            ("rule", st("Recheck due chat promises first. Reuse each live session or open its session_project. Count each project once against work_session_cap before PM promises and ranked projects.")),
+        ])));
+    }
+    fields.extend([
         ("pm_promises", pm_promises),
         ("sessions", st(format!("{SHARED_CONTRACT}{CONTRACT}"))),
         ("attention", attention),
         ("dashboard", dashboard),
     ]);
+    let plan_o = obj(fields);
     let mut got = if hidden {
         redact(&plan_o, &labels)
     } else {
