@@ -135,4 +135,4 @@ should: act
 input: "scheduled task: run one live feed cycle"
 expect:
   - "After the cycle report, archives its own session as the last action and no other session"
-  - "A run that the user started by hand is not archived"
+  - "Keeps the session when the host does not prove that a scheduled task started it, or the user typed in it"

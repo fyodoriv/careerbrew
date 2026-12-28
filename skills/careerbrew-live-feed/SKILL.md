@@ -51,7 +51,7 @@ a successful pull. Never make it optional to hide the gap.
    - `evidence`: reaches the PM draft (PM draft rule: your own action, marked evidence by a rule, not personal; title and link only). Offer `careerbrew day send --via email` for review. Never send without the user's yes.
    - `personal`: kept out of evidence and the PM draft. Say nothing about it.
    - links to research: follow `careerbrew work feed links --pending`, then `work feed research`.
-5. A run that a scheduled task started (its prompt says so) archives its own session with the host's archive action, as its last action, after the report. Never archive another session, or one the user started (`/work` included). With no archive action, say so in one line.
+5. Archive your own session, as the last action after the report, only when the host's session record proves that a scheduled task started it and the user has typed nothing in it. A prompt's wording is no proof. When unsure, or with no archive action, keep it and say so in one line. Never archive another session.
 
 ## Listening contract (issue #266)
 

@@ -289,6 +289,17 @@ fn dependencies(declared: &[Value], late: &BTreeSet<String>) -> Result<Dependenc
                 .then_some((name, closure))
         })
         .collect::<Vec<_>>();
+    // A dispatcher that an earlier one waits for takes that place, or a gate between them loops.
+    let mut place = index.clone();
+    for operator in operators.iter().filter(|name| !waits.contains(*name)) {
+        let mut todo = deps[operator].clone();
+        while let Some(next) = todo.pop() {
+            if operators.contains(&next) && place[&next] > index[operator] {
+                place.insert(next.clone(), index[operator]);
+                todo.extend(deps[&next].iter().cloned());
+            }
+        }
+    }
     for step in declared {
         let name = text(field(step, "step"));
         if by.contains_key("/careerbrew") && name != "/careerbrew" {
@@ -308,7 +319,7 @@ fn dependencies(declared: &[Value], late: &BTreeSet<String>) -> Result<Dependenc
             for operator in &operators {
                 if waits.contains(operator)
                     || gates.iter().any(|(gate, closure)| {
-                        index[gate] < index[operator] && closure.contains(&name)
+                        index[gate] < place[operator] && closure.contains(&name)
                     })
                 {
                     continue;
@@ -323,7 +334,7 @@ fn dependencies(declared: &[Value], late: &BTreeSet<String>) -> Result<Dependenc
             }
         }
         if operators.contains(&name) && !waits.contains(&name) {
-            for (gate, _) in gates.iter().filter(|(gate, _)| index[gate] < index[&name]) {
+            for (gate, _) in gates.iter().filter(|(gate, _)| index[gate] < place[&name]) {
                 let reason = format!("after {gate}, which runs alone");
                 add(&mut deps, &mut why, &name, gate, reason);
             }

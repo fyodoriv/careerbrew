@@ -16803,4 +16803,4 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 
 The Rust planner makes an operator-turn dispatcher wait for a step that runs alone and is declared before it.
 The recorded Python planner put that step after every dispatcher.
-`a_start_gate_runs_before_the_dispatchers_declared_after_it` in `crates/workday/tests/component.rs` pins the Rust order.
+`a_start_gate_runs_before_the_dispatchers_declared_after_it` in `crates/cbcli/tests/common/dispatch.rs` pins the Rust order.

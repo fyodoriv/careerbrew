@@ -207,7 +207,7 @@ should: act
 input: "day start says a site needs sign-in"
 expect:
   - "Opens the sign-in page as the active browser tab and checks that it shows sign-in before asking"
-  - "Names the window and tab in the ask; with no browser tool, gives the link and says no tab is open"
+  - "Names the window and tab in the ask; when no page can be found or opened, still asks, names the steps that need sign-in and says no tab is open"
 ---
 id: work-day-start-gate-before-dispatchers
 suite: regression
