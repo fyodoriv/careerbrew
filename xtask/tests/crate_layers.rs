@@ -88,7 +88,7 @@ fn run(root: &Path) -> (bool, String) {
 
 fn affected_after(path: &str) -> String {
     let dir = repo(GOOD);
-    write(dir.path(), path, "// changed\n");
+    write(dir.path(), path, "# changed\n");
     commit(dir.path());
     let (ok, text) = run(dir.path());
     assert!(ok, "{text}");
@@ -116,16 +116,6 @@ fn good_layers_pass_and_name_the_widest_crate() {
 #[test]
 fn a_lower_layer_that_uses_a_higher_one_fails_with_the_edge() {
     let dir = repo(
-        r#"{"layers":[
-            {"name":"leaf","crates":["low","side","top"]},
-            {"name":"domain","crates":["mid"]}],
-            "shared":[]}"#,
-    );
-    let (ok, text) = run(dir.path());
-    assert!(ok, "a higher layer may use a lower one: {text}");
-    write(
-        dir.path(),
-        "config/rust-layers.json",
         r#"{"layers":[
             {"name":"leaf","crates":["mid","side"]},
             {"name":"domain","crates":["low","top"]}],
