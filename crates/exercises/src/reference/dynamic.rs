@@ -6,13 +6,52 @@ use std::collections::HashMap;
 fn number(x: BigUint) -> Number {
     x.to_string().parse().unwrap()
 }
-fn climb_stairs((n,): (usize,)) -> Number {
+
+// Only the answer goes to the functional checker. The step count belongs
+// to this invocation of the solver and is read by the scale check.
+#[derive(serde::Serialize)]
+#[serde(transparent)]
+pub(super) struct Stairs {
+    answer: Number,
+    #[serde(skip)]
+    pub(super) steps: usize,
+}
+
+// Count transitions in the actual solution. The cost of adding and
+// printing growing BigUints is outside the exercise's unit-cost model.
+pub(super) fn climb_stairs((n,): (usize,)) -> Stairs {
     let (mut a, mut b) = (BigUint::from(1u8), BigUint::from(1u8));
+    let mut steps = 0;
     for _ in 1..n {
         a += &b;
+        steps += 1;
         std::mem::swap(&mut a, &mut b)
     }
-    number(b)
+    Stairs {
+        answer: number(b),
+        steps,
+    }
+}
+
+#[test]
+fn recomputing_each_stair_prefix_fails_linear_growth() {
+    use serde_json::json;
+    let mut rows = Vec::new();
+    for n in [64, 256, 1024] {
+        let mut steps = 0;
+        let mut answer = Number::from(0);
+        for prefix in 1..=n {
+            let result = climb_stairs((prefix,));
+            answer = result.answer;
+            steps += result.steps;
+        }
+        assert_eq!(answer, climb_stairs((n,)).answer);
+        assert_eq!(steps, n * (n - 1) / 2);
+        rows.push(json!({"n": n, "steps": steps}));
+    }
+    let cx = crate::decide::complexity(Some(&json!({"expected":"O(n)"})), &rows).unwrap();
+    assert_eq!(cx["ok"], false);
+    assert!(cx["slope"].as_f64().unwrap() >= 2.0);
 }
 fn min_cost_climbing_stairs((cost,): (Vec<i64>,)) -> i64 {
     let (mut a, mut b) = (0i64, 0);

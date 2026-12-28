@@ -451,7 +451,8 @@ fn a_sealed_team_still_stops_start_before_writes() {
 #[test]
 fn a_quoted_port_connects_to_the_tracked_server() {
     strict(NOW);
-    let port = fake_web();
+    let peer = fake_web();
+    let port = peer.port;
     let h = used("start-no-collection", &[PLAIN]);
     late(
         &h,
@@ -465,7 +466,14 @@ fn a_quoted_port_connects_to_the_tracked_server() {
     late(&h, ("day/web-token.json", TOKEN));
     late(
         &h,
-        ("day/web.json", &format!(r#"{{"pid":1,"port":{port}}}"#)),
+        (
+            "day/web.json",
+            &format!(
+                r#"{{"pid":{},"port":{port},"kind":"native","build":"fixture-{}"}}"#,
+                peer.pid(),
+                u128::MAX
+            ),
+        ),
     );
     let result = run(
         &h,

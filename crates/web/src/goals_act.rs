@@ -336,9 +336,54 @@ fn with_iso_dates(body: &Map<String, Value>) -> Map<String, Value> {
     body
 }
 
+const OLD_LIST: &str = "Your goals changed somewhere else, so nothing was saved";
+
+/// True when each list the page says it saw is still the saved one. A save
+/// sends a whole list, so an old list would delete what was added since.
+/// None for another shape, as for any unknown field.
+fn unchanged(data: &Saved, seen: &Value) -> Option<bool> {
+    let mut same_all = true;
+    for (key, rows) in seen.as_object()? {
+        let saved = match key.as_str() {
+            "queue" => Canon::List(data.queue.clone()),
+            "long_term" => long_term_shown(&data.long_term),
+            _ => return None,
+        };
+        same_all &= same(&careerbrew_setup::value::from_canon(&saved), rows);
+    }
+    Some(same_all)
+}
+
+/// Equal as the page reads them: a browser writes `90.0` as `90`, and it
+/// never sends back the `_label` fields the server added.
+fn same(saved: &Value, seen: &Value) -> bool {
+    match (saved, seen) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            let fields =
+                |m: &Map<String, Value>| m.keys().filter(|k| !k.ends_with("_label")).count();
+            fields(a) == fields(b)
+                && a.iter()
+                    .filter(|(k, _)| !k.ends_with("_label"))
+                    .all(|(k, v)| b.get(k).is_some_and(|w| same(v, w)))
+        }
+        _ => saved == seen,
+    }
+}
+
 /// The served body shapes; None forwards the request.
 pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> Option<Answer> {
-    let body = &with_iso_dates(body);
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(reason) => return Some(Err((500, reason))),
+    };
+    let mut body = with_iso_dates(body);
+    // The lists the page built its save on (#3079). A caller without them is not checked.
+    let seen = body.remove("seen");
+    let body = &body;
     let teacher = teacher(&repo)?;
     if teacher.root != ctx.root {
         return None;
@@ -347,14 +392,49 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let path = sub(&ctx.root, "goals.yaml")?;
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
+    if let Some(seen) = seen {
+        if !unchanged(&data, &seen)? {
+            return Some(Err((409, OLD_LIST.to_owned())));
+        }
+    }
+    // Check both POST forms before a combined request can write long-term goals.
+    let today = now.date_naive().to_string();
+    let queue = body
+        .get("queue")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
+    for goal in body.get("upcoming").into_iter().chain(queue) {
+        let Some(date) = goal
+            .get("date")
+            .filter(|d| plain_date(d))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        if date.is_empty() || date >= today.as_str() {
+            continue;
+        }
+        // The form submits the whole queue. An existing goal can expire between visits.
+        let retained = !body.contains_key("upcoming")
+            && data.queue.iter().any(|saved| {
+                let same = |key| text_of(saved, key) == goal.get(key).and_then(Value::as_str);
+                // A goal with an id may get a new name.
+                let known = goal.get("id").and_then(Value::as_str).is_some();
+                same("date") && same(if known { "id" } else { "title" })
+            });
+        if !retained {
+            return Some(Err((400, format!("{date} is in the past. Your goals are unchanged. Choose today ({today}) or a later date."))));
+        }
+    }
     if body.len() == 2 {
         let queue = body.get("queue")?.as_array()?;
         let items = body.get("long_term")?.as_array()?;
-        let long_term = long_term_rows(items)?;
+        let long_term = long_term_rows(items, &terms)?;
         if job_hunt_on_work_machine(ctx, &teacher, &kept_dates(queue, &data.queue)) {
             // Python saves the long-term goals, then refuses the queue.
             let read = || reload_long_term(ctx, &path, &data, now.date_naive());
-            if let Err(e) = set_long_term(ctx, &path, read, items)? {
+            if let Err(e) = set_long_term(ctx, &path, read, items, &terms)? {
                 return Some(Err(e));
             }
         }
@@ -370,6 +450,7 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
             &path,
             || reload_long_term(ctx, &path, &data, now.date_naive()),
             value.as_array()?,
+            &terms,
         ),
         "queue" => set_queue(ctx, &teacher, data, value.as_array()?, None, &now),
         "upcoming" => {
@@ -579,6 +660,10 @@ pub fn append_owner_goal(
     if let Some(refusal) = saved_time_refusal(rows) {
         return Some(Err(refusal));
     }
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(reason) => return Some(Err((500, reason))),
+    };
     before_lock();
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, today)?;
@@ -597,7 +682,7 @@ pub fn append_owner_goal(
         before_save();
         reload_long_term(ctx, &path, &data, today)
     };
-    Some(set_long_term(ctx, &path, read_for_save, &items)?.map(|_| items.len()))
+    Some(set_long_term(ctx, &path, read_for_save, &items, &terms)?.map(|_| items.len()))
 }
 
 fn reload_long_term(ctx: &Context, path: &Path, before: &Saved, today: NaiveDate) -> Option<Saved> {
@@ -611,8 +696,9 @@ fn set_long_term(
     path: &Path,
     read_for_save: impl FnOnce() -> Option<Saved>,
     items: &[Value],
+    terms: &[String],
 ) -> Option<Answer> {
-    let rows = long_term_rows(items)?;
+    let rows = long_term_rows(items, terms)?;
     let count = rows.len();
     let mut data = read_for_save()?;
     data.long_term = Canon::List(rows);
@@ -625,7 +711,7 @@ fn set_long_term(
     Some(Ok(answer))
 }
 
-fn long_term_rows(items: &[Value]) -> Option<Vec<Canon>> {
+fn long_term_rows(items: &[Value], terms: &[String]) -> Option<Vec<Canon>> {
     let mut rows = Vec::new();
     for item in items {
         let item = item.as_object()?;
@@ -655,7 +741,7 @@ fn long_term_rows(items: &[Value]) -> Option<Vec<Canon>> {
             (s("id"), Canon::Str(id)),
             (
                 s("text"),
-                Canon::Str(line.chars().take(300).collect::<String>()),
+                Canon::Str(careerbrew_policy::outputs::cut(&line, 300, terms)),
             ),
             (
                 s("by"),
@@ -938,7 +1024,7 @@ fn apply_queue<T>(
     };
     // `calendar.events_for` logs each calendar it cannot read.
     for note in &plan.errors {
-        if let Some((kind, error)) = note.split_once(": ") {
+        if let Some((kind, error)) = careerbrew_day::meetings::damage::event_fields(note) {
             emit(
                 &ctx.root,
                 "calendar.error",
@@ -1111,6 +1197,7 @@ fn inbox_plan(
     day.next_step = false;
     day.calendar_notes = false;
     day.remote_calendars = true;
+    day.calendar_read = careerbrew_day::meetings::CalendarRead::Web;
     day.calendar_snapshot = calendar.cloned();
     day.goal_queue = Some(
         queue
@@ -1119,11 +1206,9 @@ fn inbox_plan(
             .collect(),
     );
     day.interview_loops = Some(crate::jobs_views::planning_loops(ctx, &teacher.repo));
-    let yesterday = format!("day/plan-{}.json", day.day.plus(-1));
     let files = loader::Files {
         tasks: root.join("work/tasks.yaml").try_exists().ok()?,
         metrics: root.join("metrics.jsonl").try_exists().ok()?,
-        yesterday: root.join(yesterday).try_exists().ok()?,
     };
     let planner = loader::planner(
         root,

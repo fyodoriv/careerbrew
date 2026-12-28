@@ -8,8 +8,8 @@
 //! serialized type is still compared. Everything else must match byte for
 //! byte. The native side has no Python (`CAREERBREW_NATIVE_PYTHON` names a
 //! missing file).
-use crate::common::*;
-use crate::oracle::{self, prepare_setup};
+use super::common::*;
+use super::oracle::{self, prepare_setup};
 use std::fs::OpenOptions;
 use std::process::Command;
 
@@ -75,8 +75,7 @@ pub fn mask_json(value: &mut serde_json::Value) {
 
 /// The data-root files with the refresh's clock files masked.
 pub fn masked_files(h: &Home) -> Vec<String> {
-    let mut files = Vec::new();
-    walk_with(&h.data, &h.data, &mut files, &h.aliases);
+    let mut files = observed_files(h);
     let receipt = "osascript-argv.txt";
     let path = h.home.join(receipt);
     if path.exists() {

@@ -254,6 +254,18 @@ fn missing_index_files_fail_on_both() {
 }
 
 #[test]
+fn an_agent_guide_of_10000_bytes_fails_on_both() {
+    let dir = repo();
+    write(dir.path(), "AGENTS.md", &"x".repeat(9_999));
+    assert!(same(dir.path()).status.success());
+    write(dir.path(), "AGENTS.md", &"x".repeat(10_000));
+    let out = same(dir.path());
+    assert_eq!(out.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("move text into docs/"));
+}
+
+#[test]
 fn a_wrong_argument_is_a_usage_error() {
     let out = run({
         let mut c = Command::new(XTASK);

@@ -14,7 +14,7 @@ pub const WALL_SECONDS: u64 = 15;
 pub const SCALE_WALL_SECONDS: u64 = 600;
 /// The scaling run's timed runs share one process, so they share a larger CPU limit.
 pub const SCALE_CPU_SECONDS: u64 = 60;
-/// Timed runs per input size; the decision uses the median.
+/// Timed runs per input size; the decision uses the lowest.
 pub const SCALE_REPEATS: u64 = 5;
 /// Maximum fitted growth exponent per expected class (halfway to the next class).
 pub const COMPLEXITY_SLOPE: &[(&str, f64)] = &[
@@ -121,6 +121,18 @@ fn row_number(row: &Value, key: &str) -> f64 {
         .map_or(f64::NAN, py::number_f64)
 }
 
+/// The lowest of a row's timed runs, else its `ms`. A busy machine only adds
+/// CPU time, so the lowest run is the closest to the cost of the code.
+fn fastest_ms(row: &Value) -> f64 {
+    row["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_f64)
+        .min_by(f64::total_cmp)
+        .unwrap_or_else(|| row_number(row, "ms"))
+}
+
 /// The complexity decision on one scaling run: `None` when there is
 /// nothing to judge, else `{expected, slope, ok}`.
 pub fn complexity(spec: Option<&Value>, scale: &[Value]) -> Option<Value> {
@@ -135,9 +147,20 @@ pub fn complexity(spec: Option<&Value>, scale: &[Value]) -> Option<Value> {
     if scale.len() < 2 {
         return None;
     }
+    // Only a complete series of native work counts can replace timings.
+    // The small-time exemption has no meaning for exact counts.
+    let counted = scale.iter().all(|row| row["steps"].is_u64());
+    let metric = if counted { "steps" } else { "ms" };
     let points: Vec<(f64, f64)> = scale
         .iter()
-        .map(|row| (row_number(row, "n"), row_number(row, "ms")))
+        .map(|row| {
+            let cost = if counted {
+                row_number(row, metric)
+            } else {
+                fastest_ms(row)
+            };
+            (row_number(row, "n"), cost)
+        })
         .collect();
     let slope = growth_slope(&points);
     let limit = slope_limit(expected.as_str().unwrap_or(""));
@@ -146,7 +169,7 @@ pub fn complexity(spec: Option<&Value>, scale: &[Value]) -> Option<Value> {
         .get("floor_ms")
         .and_then(Value::as_f64)
         .unwrap_or(SMALL_MS);
-    let ok = slope <= limit || last < floor;
+    let ok = slope <= limit || (!counted && last < floor);
     Some(json!({"expected": expected, "slope": py::float_value(py::round2(slope)), "ok": ok}))
 }
 

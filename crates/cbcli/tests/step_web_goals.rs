@@ -123,8 +123,7 @@ const ALL: &[&str] = &[
 ];
 
 fn files(home: &Home) -> Vec<String> {
-    let mut out = Vec::new();
-    walk(&home.data, &home.data, &mut out);
+    let mut out = observed_files(home);
     out.sort();
     out
 }
@@ -193,7 +192,10 @@ fn python_post(home: &Home, zone: &str, path: &str, body: &str) -> (u16, String)
 fn front(home: &Home, zone: &str) -> State {
     for (name, value) in [
         ("HOME", home.home.as_os_str()),
-        ("CAREERBREW_HOME", home.data.as_os_str()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data.as_os_str()),
+        ),
         ("CAREERBREW_KEY_FILE", home.key.as_ref()),
         ("CAREERBREW_EVENTS", "on".as_ref()),
         ("CAREERBREW_NOW", NOW.as_ref()),
@@ -266,8 +268,39 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[&str]) {
         let (got, answer) =
             native_post(home, zone, GOALS, body).unwrap_or_else(|| panic!("{label}: forwarded"));
         assert_eq!(got, 200, "{label}: {answer}");
-        assert_eq!(step["answer"], answer, "{label}");
-        assert_eq!(step["files"], json!(files(home)), "{label}: files");
+        // #816: delivery earns a larger bonus than design for the shipment.
+        let mut expected = step["answer"]
+            .as_str()
+            .unwrap()
+            .replace(
+                "closes promotion gap ; impact 5",
+                "closes promotion gap delivery; impact 5",
+            )
+            .replace(
+                "closes promotion gap ; impact 3",
+                "closes promotion gap collaboration; impact 3",
+            );
+        let mut written = files(home);
+        if key == "goal_saves_match_the_python_handler#18" {
+            // #2831 replaces only this subscription error with a repair.
+            const OLD: &str = r#""ics: SecretError""#;
+            const NEW: &str = r#""item 1 could not be read (SecretError). Subscribe again or remove item 1 from day/calendars.yaml.""#;
+            expected = expected.replacen(OLD, NEW, 1);
+
+            // The recording stores the plan's size and digest. Undo just
+            // that replacement in memory before comparing all its bytes.
+            let path = "day/plan-2026-11-20.json";
+            let plan = std::fs::read_to_string(home.data.join(path)).unwrap();
+            let original = plan.replacen(NEW, OLD, 1);
+            assert_ne!(original, plan, "{label}: missing saved repair");
+            let row = written
+                .iter_mut()
+                .find(|line| line.starts_with("day/plan-2026-11-20.json "))
+                .unwrap();
+            *row = file_line(path, original.as_bytes());
+        }
+        assert_eq!(expected, answer, "{label}");
+        assert_eq!(step["files"], json!(written), "{label}: files");
         assert_eq!(step["events"], json!(events(home)), "{label}: events");
     }
 }
@@ -379,6 +412,52 @@ fn a_queue_save_keeps_the_day_a_goal_was_set() {
     assert!(saved.contains("2026-01-05T09:00:00+00:00"), "{saved}");
 }
 
+// Intentional Python difference (#1928). Even a direct POST must preserve the current goal.
+fn past_goal_dates_leave_the_queue_alone() {
+    const SAVED: &str = "queue:\n- {id: old, title: Old, kind: learn, date: '2026-11-01', minutes_per_day: 30}\n- {id: soon, title: Soon, kind: learn, date: '2026-12-01', minutes_per_day: 30}\n";
+    let h = home(
+        "past-web-goals",
+        &[],
+        &[PLAIN, PERSONAL, ("goals.yaml", SAVED)],
+    );
+    restore(&h);
+    let expired = json!({"title":"Wrong year", "kind":"learn", "date":"20251120"});
+    for body in [
+        json!({"upcoming":expired}),
+        json!({"queue":[expired]}),
+        json!({"queue":[expired], "long_term":[{"text":"Later"}]}),
+    ] {
+        let (code, answer) = native_post(&h, "UTC", GOALS, &body.to_string()).unwrap();
+        assert_eq!(code, 400, "{answer}");
+        assert!(
+            answer.contains("2025-11-20") && answer.contains("today"),
+            "{answer}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("goals.yaml")).unwrap(),
+            SAVED
+        );
+    }
+    // A saved goal that expired must not block adding today's goal.
+    let body = json!({"queue":[
+        {"id":"old","title":"Old","kind":"learn","date":"2026-11-01","minutes_per_day":30},
+        {"title":"Today","kind":"learn","date":"2026-11-20"}
+    ]});
+    let (code, answer) = native_post(&h, "UTC", GOALS, &body.to_string()).unwrap();
+    assert_eq!(code, 200, "{answer}");
+    let saved = || std::fs::read_to_string(h.data.join("goals.yaml")).unwrap();
+    // An expired goal may get a new name.
+    let body = json!({"queue":[
+        {"id":"old","title":"New name","kind":"learn","date":"2026-11-01","minutes_per_day":30}
+    ]});
+    let (code, answer) = native_post(&h, "UTC", GOALS, &body.to_string()).unwrap();
+    assert_eq!(code, 200, "{answer}");
+    let goals = saved();
+    for kept in ["id: old", "title: New name", "2026-11-01"] {
+        assert!(goals.contains(kept), "{kept}: {goals}");
+    }
+}
+
 fn plan_keeps_the_offset_from_before_the_clock_change() {
     const FALL_BACK: &[(&str, &str)] = &[
         PLAIN,
@@ -433,6 +512,7 @@ fn goal_saves_match_the_python_handler() {
     plan_write_fails(&filled);
     plan_keeps_the_offset_from_before_the_clock_change();
     a_queue_save_keeps_the_day_a_goal_was_set();
+    past_goal_dates_leave_the_queue_alone();
     let legacy = home("web-goals-legacy", &[], &[PLAIN, PERSONAL, LEGACY]);
     same(&legacy, "UTC", false, &[LONG, UP_LEARN]);
     same(&legacy, "UTC", false, &[UP_NONE]);

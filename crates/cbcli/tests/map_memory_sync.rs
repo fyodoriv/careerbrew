@@ -464,6 +464,21 @@ fn matching_items_become_dated_notes_with_their_link_once() {
 }
 
 #[test]
+fn a_notes_file_that_is_not_utf8_is_left_as_it_is_and_named() {
+    let fx = items();
+    fx.write();
+    let mut bytes = std::fs::read(&fx.mem).unwrap();
+    bytes.extend_from_slice(b"\ncaf\xe9\n");
+    std::fs::write(&fx.mem, &bytes).unwrap();
+    let said = fx.mark_personal(MENTION);
+    assert_eq!(std::fs::read(&fx.mem).unwrap(), bytes, "{said}");
+    assert!(
+        said.contains("is not UTF-8 text, so it was left as it is"),
+        "{said}"
+    );
+}
+
+#[test]
 fn an_event_marked_personal_later_leaves_memory_and_keeps_the_mode() {
     use std::os::unix::fs::PermissionsExt;
     let fx = items();
@@ -856,5 +871,102 @@ fn the_sync_events_hold_no_content() {
     );
     for leak in ["eng-billing", "Invoice", "schema frozen", "PROJ-7", "acme"] {
         assert!(!log.contains(leak), "{leak}");
+    }
+}
+
+/// #3023: the person saves the notes file between the read and the write.
+/// Their edit stays, inside and outside the data folder, and the next sync
+/// imports it.
+#[test]
+fn an_edit_between_the_read_and_the_write_is_kept() {
+    let fx = billing();
+    let root = fx.home.data.clone();
+    let inside = root.join("notes/billing.md");
+    std::fs::create_dir_all(inside.parent().unwrap()).unwrap();
+    for (memory, file) in [
+        ("notes/billing.md", inside),
+        (fx.mem.to_str().unwrap(), fx.mem.clone()),
+    ] {
+        std::fs::write(&file, "# billing\n").unwrap();
+        memory_sync::append_locked(
+            &root,
+            memory,
+            "2026-10-21 test",
+            &["one".to_owned()],
+            || {
+                std::fs::write(&file, "# billing\ntrackers: PROJ-9\n").unwrap();
+                Ok(())
+            },
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            text.starts_with("# billing\ntrackers: PROJ-9\n") && text.contains("- one"),
+            "{memory}: {text}"
+        );
+        assert!(memory_sync::unread_edit(&root, memory).unwrap(), "{memory}");
+    }
+}
+
+/// #3035: the person saves a data-folder notes file after it was read again
+/// and before it is replaced. No line of theirs is lost.
+#[test]
+fn a_save_just_before_the_replace_is_kept() {
+    let fx = billing();
+    let root = fx.home.data.clone();
+    let file = root.join("notes/billing.md");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "# billing\n").unwrap();
+    let mut saved = false;
+    memory_sync::append_file_with(&root, &file, "# billing\n", "- one\n", || {
+        if !saved {
+            saved = true;
+            std::fs::write(&file, "# billing\n- owner\n")?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(saved);
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "# billing\n- owner\n- one\n"
+    );
+}
+
+/// #3035: a stop on either side of the save of the projects. The next run
+/// ends as one unbroken run does: 20 added and 1 proposed, also when older
+/// proposals were waiting.
+#[test]
+fn a_stop_during_the_import_adds_no_proposed_source() {
+    let links = |last: usize| -> String {
+        (1..=last)
+            .map(|n| format!("https://github.com/acme/repo-{n}\n"))
+            .collect()
+    };
+    for (older, stop_at) in [(false, 1), (false, 2), (true, 1), (true, 2)] {
+        let fx = billing();
+        if older {
+            fx.append(&links(41));
+            fx.read();
+            fx.append("One more line.\n");
+        } else {
+            fx.read();
+            fx.append(&links(21));
+        }
+        let sources = fx.sources("billing").len();
+        let mut calls = 0;
+        let stopped = memory_sync::sync_in_with(fx.root(), || {
+            calls += 1;
+            if calls == stop_at {
+                return Err(careerbrew_projects::ProjectError::value("stop"));
+            }
+            Ok(())
+        });
+        assert!(stopped.is_err());
+        fx.read();
+        let proposed = fx.project("billing")["proposed"].clone();
+        let at = format!("older {older}, stop {stop_at}: {proposed}");
+        assert_eq!(fx.sources("billing").len(), sources + 20, "{at}");
+        assert_eq!(proposed.as_array().map(Vec::len), Some(1), "{at}");
     }
 }

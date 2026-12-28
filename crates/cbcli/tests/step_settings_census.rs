@@ -416,7 +416,13 @@ fn prefix_for(command: &str, key: &str) -> &'static str {
     }
 }
 
-fn set_one(h: &Home, command: &str, key: &str, value: &str, port: u16) -> Option<std::fs::File> {
+fn set_one(
+    h: &Home,
+    command: &str,
+    key: &str,
+    value: &str,
+    (port, pid): (u16, u32),
+) -> Option<std::fs::File> {
     use std::fs;
     restore(h);
     let mut prefix = prefix_for(command, key);
@@ -445,7 +451,10 @@ fn set_one(h: &Home, command: &str, key: &str, value: &str, port: u16) -> Option
             fs::write(day.join("web-token.json"), refresh::TOKEN).unwrap();
             fs::write(
                 day.join("web.json"),
-                format!(r#"{{"pid":1,"port":{port},"kind":"native"}}"#),
+                format!(
+                    r#"{{"pid":{pid},"port":{port},"kind":"native","build":"fixture-{}"}}"#,
+                    u128::MAX
+                ),
             )
             .unwrap();
         }
@@ -483,7 +492,8 @@ fn saved_setting_reader_table() {
         files: &[(".plaintext", "")],
     });
     day_home::day_tools(&mut h);
-    let port = refresh::fake_web();
+    let peer = refresh::fake_web();
+    let port = (peer.port, peer.pid());
     let mut fixtures = vec![];
     for &(command, keys) in READERS {
         for key in keys.split_whitespace() {
@@ -587,7 +597,17 @@ fn saved_setting_reader_table() {
                 insensitive += 1;
             }
             for value in cases(command, key) {
-                let row = &answers[value];
+                // #2890: compare malformed opt-ins to Python's disabled control.
+                // The YAML loader resolves a bare yes to a boolean.
+                let expected =
+                    if matches!(key, "notify_events" | "metrics_share" | "jobs_scan_daily")
+                        && !matches!(value, "true" | "yes" | "false")
+                    {
+                        "false"
+                    } else {
+                        value
+                    };
+                let row = &answers[expected];
                 let _lock = set_one(&h, command, key, value, port);
                 let case = format!("{command} {key}={value}");
                 let count = conversion == "int(x)";
@@ -633,7 +653,8 @@ fn saved_setting_reader_table() {
                     assert_damage(&h, &args, &diagnostic(key));
                     continue;
                 }
-                let native = observe_current(&h, &args, &Side::Native);
+                let mut native = observe_current(&h, &args, &Side::Native);
+                native.stdout = common::before_session_contract(&native.stdout);
                 if json!(native.code) != row["code"]
                     || row["output"]
                         .as_str()
@@ -723,7 +744,7 @@ fn slack_checks_the_destination_before_requesting_a_reply() {
     )
     .unwrap();
     for target in ["0", "false", "''", "[]", "{}", "null", "'#sample'"] {
-        set_one(&h, "day send", "pm_slack", target, 0);
+        set_one(&h, "day send", "pm_slack", target, (0, 0));
         fs::File::options()
             .write(true)
             .open(&reply)

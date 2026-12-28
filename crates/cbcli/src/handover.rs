@@ -14,6 +14,21 @@ thread_local! {
     /// this module. Scope: one thread of one CLI run. `steps::run` clears it
     /// before a handler, and `refuse` takes it.
     static ROW: Cell<Option<&'static str>> = const { Cell::new(None) };
+    /// Whether this command already started a program of the owner, so no
+    /// other program may run it again. Owner: this module. Scope: one thread
+    /// of one CLI run. `steps::run` clears it before a handler.
+    static STARTED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The on-call command of a work step starts now (#35). From here a refusal
+/// is final.
+pub(crate) fn program_started() {
+    STARTED.set(true);
+}
+
+/// Forget a program started before this run.
+pub(crate) fn clear_started() {
+    STARTED.set(false);
 }
 
 /// A refusal site names its own ledger row, as in `return blame(part)`. The
@@ -40,10 +55,22 @@ pub(crate) fn refuse(name: &str, reason: &'static str) -> Outcome {
             careerbrew_web::refusal::lines(name, reason, row)
         )
     };
+    let (stderr, code) = if STARTED.take() {
+        let lines = careerbrew_web::refusal::lines(name, reason, row);
+        (
+            format!(
+                "{lines}error: the on-call check ran, then {name} met an input it cannot read; \
+                 the command stopped here (breaks US-94)\n"
+            ),
+            1,
+        )
+    } else {
+        (stderr, UNSUPPORTED)
+    };
     Outcome {
         stdout: String::new(),
         stderr,
-        code: UNSUPPORTED,
+        code,
         emit_event: false,
     }
 }

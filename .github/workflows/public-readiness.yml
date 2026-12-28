@@ -7,11 +7,10 @@ name: public-readiness
 
 on:
   workflow_call:
-    outputs:
+    inputs:
       docs_only:
-        value: ${{ jobs.public-readiness.outputs.docs_only }}
-      web_only:
-        value: ${{ jobs.public-readiness.outputs.web_only }}
+        type: boolean
+        default: false
   push:
     branches: [main]
   workflow_dispatch:
@@ -29,9 +28,6 @@ jobs:
     name: public-readiness
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      docs_only: ${{ steps.paths.outputs.docs_only }}
-      web_only: ${{ steps.paths.outputs.web_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,41 +82,21 @@ jobs:
           mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      - name: Build release-tree
+        run: cargo build --quiet --locked -p careerbrew-xtask --bin release-tree
+
       - name: Readiness (scripts/public-readiness.sh --released)
+        env:
+          PUBLIC_READINESS_BIN: target/debug/release-tree
         run: scripts/public-readiness.sh --released
 
-      - name: Classify the complete PR diff
-        id: paths
-        if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git diff --no-renames --name-only -z "$BASE" HEAD -- > "$RUNNER_TEMP/paths"
-          docs=false
-          web=false
-          if [ -s "$RUNNER_TEMP/paths" ]; then
-            docs=true
-            web=true
-          fi
-          while IFS= read -r -d '' path; do
-            case "$path" in
-              README.md|CONTRIBUTING.md|INSTALL.md|RECURRING.md|docs/*.md) ;;
-              *) docs=false ;;
-            esac
-            case "$path" in
-              web/*) ;;
-              *) web=false ;;
-            esac
-          done < "$RUNNER_TEMP/paths"
-          printf 'docs_only=%s\nweb_only=%s\n' "$docs" "$web" >> "$GITHUB_OUTPUT"
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: steps.paths.outputs.docs_only == 'true'
+        if: github.event_name == 'pull_request' && inputs.docs_only
         with:
           node-version: 24
 
       - name: Documentation and safety checks
-        if: steps.paths.outputs.docs_only == 'true'
+        if: github.event_name == 'pull_request' && inputs.docs_only
         env:
           CHECK_STEPS: docs activation-anchors learnings leaks sources handbook stories secrets tasks merges
         run: |

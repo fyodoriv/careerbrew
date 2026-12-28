@@ -127,6 +127,62 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
+/// Intentional difference (#223): `draft` has a scored judge and a `--yes` that
+/// the recorded Python pages do not know.
+/// #1205: nor do they know `day handoff --skill`.
+fn before_223(page: &str) -> String {
+    if page.starts_with("usage: careerbrew day handoff ") {
+        return page
+            .replace("\n                              [--skill SKILL]", "")
+            .replace(
+                "  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n",
+                "",
+            );
+    }
+    if !page.starts_with("usage: careerbrew draft ") {
+        return page.to_owned();
+    }
+    [
+        (
+            "judge a draft before it is saved: the channel, the\n                        mentions and seven scores; exit 1 on a failure\n",
+            "check a draft's channel before it is saved: the owning\n                        channel, no duplicate thread, every mention a member;\n                        exit 1 on a failure\n",
+        ),
+        (" [--yes]\n                                [--json]\n", " [--json]\n"),
+        (
+            "  --yes              save without a PASS record; works for a person at a\n                     terminal only\n",
+            "",
+        ),
+        ("--read-back READ_BACK [--yes]\n", "--read-back READ_BACK\n"),
+        (
+            "  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n",
+            "",
+        ),
+        (
+            " [--scores SCORES]\n                              [--rewrite REWRITE]",
+            "",
+        ),
+        (
+            "  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n",
+            "",
+        ),
+    ]
+    .iter()
+    .fold(page.to_owned(), |page, (new, old)| page.replace(new, old))
+}
+
+/// Intentional difference (#1): `day update` has `--skip`, which the recorded
+/// Python page does not know.
+fn before_skip(page: &str) -> String {
+    if !page.starts_with("usage: careerbrew day update ") {
+        return page.to_owned();
+    }
+    page.replace("\n                             [--skip SKIP]", "")
+        .replace(
+            "  --skip SKIP           skip this step today and say why; pass no --status and\n                        no --summary\n",
+            "",
+        )
+}
+
 #[test]
 fn native_help_matches_every_pinned_parser_page() {
     use careerbrew_cli::{events::Caps, registry::Registry, run, Env};
@@ -142,7 +198,9 @@ fn native_help_matches_every_pinned_parser_page() {
         },
     };
     assert!(reg.help.len() >= 334);
-    let paths: Vec<_> = reg.help.iter().map(|(path, _)| path.as_str()).collect();
+    let newer = |path: &str| common::NEWER_PAGES.contains(&path);
+    let pages = reg.help.iter().map(|(path, _)| path.as_str());
+    let paths: Vec<_> = pages.filter(|path| !newer(path)).collect();
     let output = cli_reference::parser(
         home.path(),
         "native_help_matches_every_live_parser_page",
@@ -152,7 +210,32 @@ fn native_help_matches_every_pinned_parser_page() {
     );
     let mut expected = String::new();
     for (path, page) in &reg.help {
-        expected.push_str(page);
+        // Intentional native help additions (#776, #1309). Check the exact suffix.
+        if path == "cards next" {
+            expected.push_str(
+                page.strip_suffix(
+                    "  --answer ID    show the answer and any explanation after recall\n",
+                )
+                .unwrap(),
+            );
+        } else if path == "exercises list" {
+            expected.push_str(
+                page.strip_suffix("  --number N    open one exercise without its solution\n")
+                    .unwrap(),
+            );
+        } else if !newer(path) {
+            if path == "day start" {
+                // Intentional Python difference #27: disclose both repair cases.
+                assert!(page
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("empty or differs from the gh login"));
+            }
+            expected.push_str(&common::before_newer_options(
+                &common::recorded_repair_help(&before_skip(&before_223(page))),
+            ));
+        }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
         for flag in ["--he", "--hel", "--help", "-h"] {
             argv.push(flag.into());
@@ -194,7 +277,10 @@ fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
         assert!(actual.stderr.is_empty());
         assert_eq!(text(&actual.stdout), page);
     }
-    let expected: String = pages.iter().map(|(_, page)| page.as_str()).collect();
+    let expected: String = pages
+        .iter()
+        .map(|(_, page)| common::before_newer_options(&before_223(page)))
+        .collect();
     assert_eq!(out, expected);
     for (key, value) in [
         ("COLUMNS", "120"),
@@ -496,7 +582,11 @@ fn bare_commands_report_every_required_argument_like_argparse() {
         let got = cmd.args(name.split('.')).output().unwrap();
         assert_eq!(code, 2, "{name}");
         assert_eq!(got.status.code(), Some(code), "{name}");
-        assert_eq!(text(&got.stderr), stderr, "{name}");
+        assert_eq!(
+            common::before_newer_options(&before_skip(&before_223(text(&got.stderr)))),
+            stderr,
+            "{name}"
+        );
         assert!(got.stdout.is_empty(), "{name}");
     }
     for (args, columns) in [
@@ -675,12 +765,19 @@ fn where_uses_the_running_checkout_and_never_guesses_for_a_copy() {
     std::fs::create_dir_all(root.join("config")).unwrap();
     std::fs::write(root.join("config/native-routes.txt"), "").unwrap();
     std::fs::write(root.join("Cargo.toml"), "").unwrap();
-    std::fs::hard_link(BIN, &bin).unwrap();
-    let direct = Command::new(&bin)
-        .env_clear()
-        .arg("where")
-        .output()
-        .unwrap();
+    std::fs::copy(BIN, &bin).unwrap();
+    // Another test can fork while the copy is open for writing, so Linux
+    // may refuse the first start for a moment.
+    let mut tries = 0;
+    let direct = loop {
+        match Command::new(&bin).env_clear().arg("where").output() {
+            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => break result.unwrap(),
+        }
+    };
     assert!(direct.status.success());
     assert_eq!(text(&direct.stdout), format!("{}\n", root.display()));
     let copy = root.join("standalone");
@@ -794,7 +891,11 @@ fn option_groups_reject_every_ordered_conflict_before_dispatch() {
         isolated(&mut native);
         let got = native.args(&argv).output().unwrap();
         assert_eq!(got.status.code(), Some(code), "{argv:?}");
-        assert_eq!(text(&got.stderr), err, "{argv:?}");
+        assert_eq!(
+            common::before_newer_options(&before_223(text(&got.stderr))),
+            err,
+            "{argv:?}"
+        );
         assert!(got.stdout.is_empty(), "{argv:?}");
         if cases == 0 {
             let piped = native.env_remove("COLUMNS").output().unwrap();
@@ -812,4 +913,61 @@ fn option_groups_reject_every_ordered_conflict_before_dispatch() {
     }
     assert!(cases >= 21);
     assert!(files(home.path()).is_empty());
+}
+
+/// Review leftover (#3053): a person finds each native option in `--help`.
+#[test]
+fn help_names_the_native_only_options_below_the_recorded_text() {
+    let home = tempfile::tempdir().unwrap();
+    for (path, options) in [
+        ("teach next", &["--daily"][..]),
+        (
+            "work proofs list",
+            &["--check DRAFT", "--one-to-one", "--week-page"],
+        ),
+        ("work proofs view", &["--fill"]),
+        ("day start", &["--gate"]),
+        ("cards next", &["--answer ID"]),
+        ("exercises list", &["--number N"]),
+    ] {
+        let mut args: Vec<_> = path.split_whitespace().collect();
+        args.push("--help");
+        let page = native(home.path(), &args);
+        let page = text(&page.stdout);
+        for option in options {
+            assert!(page.contains(option), "{path}: {option}: {page}");
+        }
+    }
+}
+
+/// #3053: an import takes every pin that the shared clock reader takes.
+#[test]
+fn an_import_reads_the_pinned_clock_as_the_shared_reader_does() {
+    for (pin, saved) in [
+        ("2026-11-20 09:00:00+00:00", "2026-11-20T09:00:00+00:00"),
+        ("2026-11-20", "2026-11-20T00:00:00+00:00"),
+        ("2026-11-20T09:00:00.5+00:00", "2026-11-20T09:00:00+00:00"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        // The pinned clock works only in a marked test home (#1577).
+        let home = careerbrew_vault::test_home::marked(temp.path().join("data"));
+        std::fs::create_dir(&home).unwrap();
+        std::fs::write(home.join(".plaintext"), "").unwrap();
+        std::fs::write(home.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+        let sheet = temp.path().join("sheet.csv");
+        std::fs::write(&sheet, "name\nalpha\n").unwrap();
+        let done = Command::new(BIN)
+            .args(["work", "project", "import", sheet.to_str().unwrap()])
+            .env_clear()
+            // The import refuses without a user home.
+            .env("HOME", temp.path())
+            .env("CAREERBREW_HOME", &home)
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", pin)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{pin}: {}", text(&done.stderr));
+        let projects = std::fs::read_to_string(home.join("work/projects.yaml")).unwrap();
+        assert!(projects.contains(saved), "{pin}: {projects}");
+    }
 }

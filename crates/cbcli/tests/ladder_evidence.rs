@@ -253,7 +253,7 @@ fn isolated(test: &str, check: impl FnOnce(&Path)) {
         .env_clear()
         .env("CB_LADDER_CASE", test)
         .env("HOME", home.path())
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_KEY_FILE", home.path().join("key"))
         .env("CAREERBREW_ENCRYPT", "off")
         .env("CAREERBREW_EVENTS", "off")

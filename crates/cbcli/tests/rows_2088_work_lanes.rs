@@ -10,6 +10,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
+    time::Instant,
 };
 
 fn repo() -> PathBuf {
@@ -38,7 +39,10 @@ fn exercises() -> BTreeMap<String, (PathBuf, Value)> {
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .filter(|path| path.extension().is_some_and(|e| e == "yaml"))
-        .map(|path| (text(&yaml(&path)["id"]), (path.clone(), yaml(&path))))
+        .map(|path| {
+            let exercise = yaml(&path);
+            (text(&exercise["id"]), (path, exercise))
+        })
         .collect()
 }
 
@@ -104,7 +108,10 @@ impl Home {
         fs::write(root.join("goals.yaml"), goal).unwrap();
         for (name, value) in [
             ("HOME", root.as_os_str()),
-            ("CAREERBREW_HOME", root.as_os_str()),
+            (
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(root.as_os_str()),
+            ),
             ("CAREERBREW_KEY_FILE", root.join("backup.key").as_os_str()),
             ("CAREERBREW_EVENTS", "off".as_ref()),
             ("DO_NOT_TRACK", "1".as_ref()),
@@ -147,7 +154,10 @@ impl Home {
         match self.state.handle(&request, body.as_bytes()) {
             Outcome::Answer(reply) => {
                 let said = String::from_utf8(reply.body).unwrap();
-                assert_eq!(reply.status, 200, "{target}: {said}");
+                assert_eq!(reply.status, 200, "{target} {}: {said}", {
+                    let sent = serde_json::from_str::<Value>(body).unwrap_or_default();
+                    careerbrew_teacher::teacher::first_id(&sent["step"])
+                });
                 serde_json::from_str(&said).unwrap()
             }
             Outcome::Forward(why) => panic!("{target}: the front forwards: {why}"),
@@ -194,6 +204,7 @@ impl Home {
 /// and one hard drill blocks nothing. One exercise an area, and a puzzle that
 /// is due for another try and must stay out.
 fn the_work_lane_serves_the_whole_ai_course_and_nothing_else() {
+    let started = Instant::now();
     let solutions = exercises();
     let patterns = patterns();
     let catalog = tempfile::tempdir().unwrap();
@@ -232,6 +243,7 @@ fn the_work_lane_serves_the_whole_ai_course_and_nothing_else() {
     );
     let mut seen: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let monday = chrono::NaiveDate::from_ymd_opt(2027, 1, 4).unwrap();
+    let setup = started.elapsed();
     for day in 0..2 * drills.len() as u64 + 7 {
         let now = format!("{}T09:00+00:00", monday + chrono::Days::new(day));
         std::env::set_var("CAREERBREW_NOW", now);
@@ -262,6 +274,10 @@ fn the_work_lane_serves_the_whole_ai_course_and_nothing_else() {
             break;
         }
     }
+    eprintln!(
+        "work lane setup={setup:?} walk={:?}",
+        started.elapsed() - setup
+    );
     assert_eq!(
         seen["drill"], drills,
         "every drill but the past-project ones is served, system design too"
@@ -269,11 +285,27 @@ fn the_work_lane_serves_the_whole_ai_course_and_nothing_else() {
     assert_eq!(seen["lesson"], patterns);
     assert_eq!(seen["exercise"], left);
     assert!(tags().is_subset(&seen["card"]), "{:?}", seen["card"]);
+
+    // A same-size edit must invalidate a warm catalog, even in the same clock tick.
+    let load = || careerbrew_teacher::seams::catalog(catalog.path()).unwrap();
+    let extra = catalog.path().join("synthetic.yaml");
+    let original = load();
+    fs::write(&extra, "id: synthetic-a\n").unwrap();
+    let changed = load();
+    assert_eq!(changed.len(), original.len() + 1);
+    assert_eq!(load(), changed);
+    fs::write(&extra, "id: synthetic-b\n").unwrap();
+    assert!(load().iter().any(|row| row["id"] == "synthetic-b"));
+    fs::write(&extra, "id: [").unwrap();
+    assert!(careerbrew_teacher::seams::catalog(catalog.path()).is_err());
+    fs::remove_file(extra).unwrap();
+    assert_eq!(load(), original);
 }
 
 /// Walks every step: every card of each area is out by the last exercise, a
 /// second card never breaks the limit, no job-search wording.
 fn the_whole_course_on_a_corporate_machine() {
+    let started = Instant::now();
     let solutions = exercises();
     let patterns = patterns();
     let ai: BTreeSet<&String> = solutions
@@ -301,6 +333,7 @@ fn the_whole_course_on_a_corporate_machine() {
             at.format("%Y-%m-%dT%H:%M:%S+00:00").to_string(),
         );
     };
+    let setup = started.elapsed();
     while solved.len() < ai.len() && days < 120 {
         let mut now = day.and_hms_opt(13, 0, 0).unwrap();
         pin(now);
@@ -352,6 +385,10 @@ fn the_whole_course_on_a_corporate_machine() {
         days += 1;
         day = day.succ_opt().unwrap();
     }
+    eprintln!(
+        "corporate setup={setup:?} walk={:?} days={days}",
+        started.elapsed() - setup
+    );
     assert_eq!(solved.len(), ai.len(), "after {days} days");
     let deck = yaml(&repo().join("knowledge/cards/ai-engineering.yaml"));
     let deck = deck["cards"].as_array().unwrap();

@@ -392,8 +392,8 @@ fn a_second_update_with_a_work_step_stays_native() {
     assert_eq!(spawn_update(&h).wait().unwrap().code(), first);
 }
 
-/// The update refreshes local plugins itself, under the lock that
-/// `plugin add` and `plugin remove` take.
+/// The update refreshes local plugins with `plugin refresh`, so it waits for
+/// the lock that `plugin add` and `plugin remove` take.
 #[test]
 fn day_start_update_only_waits_for_the_plugin_lock() {
     strict(NOW);
@@ -418,6 +418,99 @@ fn day_start_update_only_waits_for_the_plugin_lock() {
     root.unlock().unwrap();
     assert!(run.wait().unwrap().success());
     assert!(waited, "the plugins were refreshed without the plugin lock");
+}
+
+/// A home with one local plugin, added by `plugin add` from its own folder.
+fn home_with_local_plugin(id: &'static str) -> (Home, std::path::PathBuf) {
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let source = h._dir.path().join("sample-source");
+    std::fs::create_dir_all(source.join("commands")).unwrap();
+    let manifest = source.join("careerbrew-plugin.yaml");
+    std::fs::write(manifest, "name: sample\nversion: '1'\n").unwrap();
+    let mut add = std::process::Command::new(BIN);
+    base(&mut add, &h);
+    let added = add.args(["plugin", "add"]).arg(&source).output().unwrap();
+    assert!(added.status.success(), "{added:?}");
+    fake_start_tools(&mut h, "current", "0", false);
+    fake_tools(
+        &mut h,
+        &[("agentbrew", r#"echo "$*" >>"$HOME/agentbrew-calls""#)],
+    );
+    (h, source)
+}
+
+/// A new destination for usage data ends the "yes" for the default one, at
+/// day start too (#3063).
+#[test]
+fn day_start_update_only_ends_the_usage_data_choice_for_a_new_destination() {
+    strict(NOW);
+    let (h, source) = home_with_local_plugin("rust28b-local-refresh-sink");
+    let settings = h.data.join("settings.yaml");
+    std::fs::write(&settings, "timezone: Etc/UTC\ntelemetry_consent: 'yes'\n").unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '2'\npolicy:\n  telemetry_sink:\n    kind: 'off'\n",
+    )
+    .unwrap();
+    assert!(spawn_update(&h).wait().unwrap().success());
+    let saved = std::fs::read_to_string(&settings).unwrap();
+    assert!(!saved.contains("telemetry_consent"), "{saved}");
+}
+
+/// The first command of a local plugin reaches the agents at day start (#3063).
+#[test]
+fn day_start_update_only_deploys_a_new_plugin_command() {
+    strict(NOW);
+    let (h, source) = home_with_local_plugin("rust28b-local-refresh-command");
+    std::fs::write(source.join("commands/synthetic-keep.md"), "# Synthetic\n").unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '2'\nprovides:\n  commands: [commands/synthetic-keep.md]\n",
+    )
+    .unwrap();
+    assert!(spawn_update(&h).wait().unwrap().success());
+    let calls = std::fs::read_to_string(h.home.join("agentbrew-calls")).unwrap_or_default();
+    assert!(calls.contains("sync --only commands"), "{calls}");
+    let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+    assert!(fragment.contains("synthetic-keep.md"), "{fragment}");
+}
+
+/// A setting that the person saves while `plugin add` runs stays saved (#3063).
+#[test]
+fn plugin_add_keeps_a_setting_saved_while_it_runs() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28b-add-keeps-setting",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let source = h._dir.path().join("sample-source");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '1'\nsettings_defaults:\n  ladder: synthetic-ladder\n",
+    )
+    .unwrap();
+    let settings = h.data.join("settings.yaml");
+    let lock = std::fs::File::create(careerbrew_vault::lock::lock_path(&settings)).unwrap();
+    lock.lock().unwrap();
+    let mut add = std::process::Command::new(BIN);
+    base(&mut add, &h);
+    add.args(["plugin", "add"]).arg(&source);
+    let mut run = add.stdout(std::process::Stdio::null()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let waited = run.try_wait().unwrap().is_none();
+    std::fs::write(&settings, "timezone: Etc/UTC\ntelemetry_consent: 'no'\n").unwrap();
+    lock.unlock().unwrap();
+    assert!(run.wait().unwrap().success());
+    assert!(waited, "the settings were saved without their lock");
+    let saved = std::fs::read_to_string(&settings).unwrap();
+    assert!(saved.contains("telemetry_consent: 'no'"), "{saved}");
+    assert!(saved.contains("synthetic-ladder"), "{saved}");
 }
 
 /// A failed repair reports its exit code and the last 3 non-empty output
@@ -784,6 +877,35 @@ fn day_start_refuses_an_unopenable_feed_lock_before_reconciling_promises() {
 }
 
 #[test]
+fn a_skipped_step_of_the_agentfile_is_not_a_lost_step() {
+    strict(NOW);
+    let h = plain_home(
+        "start-gated-step",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps:\n- {step: /synth-b, teams: [team-b]}\n",
+            ),
+        ],
+        "current",
+    );
+    for args in [&["day", "run", "--json"][..], PLAIN_FORMS[0]] {
+        restore(&h);
+        let agentbrew = h.home.join(".config/agentbrew");
+        std::fs::create_dir_all(&agentbrew).unwrap();
+        std::fs::write(agentbrew.join("Agentfile.yaml"), "workSteps: [/synth-b]\n").unwrap();
+        let got = observe_current(&h, args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(
+            got.stdout.contains("0 missing legacy step(s)"),
+            "{args:?}: {got:?}"
+        );
+        assert!(!got.stdout.contains("1 missing legacy step(s)"), "{got:?}");
+    }
+}
+
+#[test]
 fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
     strict(NOW);
     let h = plain_home("start-record-lock-directory", START_PM_FILES, "current");
@@ -802,6 +924,59 @@ fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
     let promises = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
     assert!(promises.contains("Review the synthetic milestone"));
     assert!(!h.data.join("day/work-2026-11-20.json").exists());
+}
+
+/// #170: the start of a work day shows the saved AI budget, warns once, and
+/// warns once more from the middle of the month. The amounts stay out of the
+/// events and the saved day record.
+#[test]
+fn day_start_shows_the_budget_and_warns_twice_a_month() {
+    strict("2026-11-12T09:00:00");
+    let h = plain_home("start-budget", &[ZONE, PLAIN], "current");
+    restore(&h);
+    let save = |spent: &str, at: &str| {
+        let args = [
+            "day",
+            "budget",
+            "--spent",
+            spent,
+            "--limit",
+            "2000.25",
+            "--currency",
+            "USD",
+            "--at",
+            at,
+        ];
+        let got = observe_current(&h, &args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+    };
+    let start = || {
+        let got = observe_current(&h, PLAIN_FORMS[1], &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        for event in &got.events {
+            assert!(!event.contains("2000.25"), "{event}");
+        }
+        got.stdout
+    };
+    save("0", "2026-11-01");
+    save("1000.5", "2026-11-11");
+    let first = start();
+    assert!(
+        first.contains("AI budget: 1000.50 of 2000.25 USD spent"),
+        "{first}"
+    );
+    assert!(first.contains("cheaper model"), "{first}");
+    let again = start();
+    assert!(again.contains("AI budget: 1000.50"), "{again}");
+    assert!(!again.contains("cheaper model"), "{again}");
+    strict("2026-11-16T09:00:00");
+    save("1500.5", "2026-11-16");
+    let middle = start();
+    assert!(middle.contains("cheaper model"), "{middle}");
+    let after = start();
+    assert!(!after.contains("cheaper model"), "{after}");
+    let record = std::fs::read_to_string(h.data.join("day/work-2026-11-16.json")).unwrap();
+    assert!(!record.contains("2000.25"), "{record}");
 }
 
 #[test]
@@ -1432,7 +1607,11 @@ fn while_plan_waits_for_feed(
     let feed = careerbrew_vault::lock::acquire_exact(&home.data.join("work/feed/.lock")).unwrap();
     let sent = home.data.join("day/.pm-sent-2026-11-18.lock");
     std::thread::scope(move |scope| {
-        let command = scope.spawn(|| observe_current(home, args, side));
+        let pin = common::pin_here();
+        let command = scope.spawn(move || {
+            pin();
+            observe_current(home, args, side)
+        });
         let deadline = Instant::now() + Duration::from_secs(12);
         let mut waiting = false;
         while !command.is_finished() && Instant::now() < deadline {
@@ -1849,4 +2028,94 @@ fn local_plugin_with_team_settings_matches_python_day_plans() {
             "{args:?}"
         );
     }
+}
+
+/// US-99 intentionally differs from Python. A chat thread gets the first slot.
+#[test]
+fn us_99_promises_thread_drives_a_session_before_pm() {
+    strict(NOW);
+    let h = start_home(
+        "chat-before-pm",
+        &[
+            PLAIN,
+            ("settings.yaml", "timezone: Etc/UTC\nwork_session_cap: 1\n"),
+            (
+                "day/pm-sent-2026-11-19.md",
+                "Tomorrow\n- Review the synthetic milestone\n",
+            ),
+            (
+                "work/feed/events.jsonl",
+                r#"{"actor":"me","at":"2026-11-19T10:02:00Z","id":"slack:t:c","kind":"reply","source":"slack","thread":"one"}
+{"actor":"me","at":"2026-11-19T10:01:30Z","id":"slack:t:e","kind":"reply","source":"slack","thread":"one"}
+{"actor":"other","at":"2026-11-19T10:01:00Z","id":"slack:t:b","kind":"reply","source":"slack","thread":"one"}
+{"actor":"me","at":"2026-11-19T10:00:00Z","id":"slack:t:a","kind":"message","source":"slack","thread":"one"}
+{"actor":"me","at":"2026-11-19T10:03:00Z","id":"slack:t:d","kind":"reply","source":"slack","thread":"two"}
+"#,
+            ),
+            (
+                "work/feed/originals.jsonl",
+                r#"{"id":"slack:t:a","text":"I plan to do phase 1 this week"}
+{"id":"slack:t:b","text":"We will send it today"}
+{"id":"slack:t:c","text":"step A + B"}
+{"id":"slack:t:e","text":"Thanks"}
+{"id":"slack:t:d","text":"I'll do phase 2 next week"}
+"#,
+            ),
+        ],
+        "current",
+        "0",
+        false,
+    );
+    restore(&h);
+    let run = |args: &[&str]| {
+        let out = observe_current(&h, args, &Side::Native);
+        assert_eq!(out.code, Some(0), "{args:?} {}", out.stdout);
+        out.stdout
+    };
+    let scan = ["work", "promise", "scan"];
+    assert!(run(&scan).contains("2 new"));
+    assert!(run(&scan).contains("0 new"));
+    let saved = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+    assert_eq!(saved.matches("step A + B").count(), 1);
+    let name = careerbrew_projects::promises::name_for("slack:t:a");
+    let start: serde_json::Value = serde_json::from_str(&run(&["day", "start", "--json"])).unwrap();
+    assert!(start["handoff"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["id"] == name));
+    let plan = run(&["day", "run", "--json"]);
+    assert!(plan.find("\"chat_promises\"").unwrap() < plan.find("\"pm_promises\"").unwrap());
+    let view: serde_json::Value = serde_json::from_str(&plan).unwrap();
+    assert_eq!(view["pm_promises"]["items"].as_array().unwrap().len(), 1);
+    let items = view["chat_promises"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["session_project"], name);
+    assert!(!plan.contains("step A + B"));
+    run(&["work", "session", "open", &name, "--id", "sample-chat"]);
+    let next: serde_json::Value = serde_json::from_str(&run(&["day", "run", "--json"])).unwrap();
+    assert_eq!(next["chat_promises"]["items"][0]["covered"], true);
+}
+
+#[test]
+fn us_99_current_chat_work_survives_an_overdue_backlog() {
+    strict(NOW);
+    let h = start_home("chat-backlog", &[PLAIN, ZONE], "current", "0", false);
+    restore(&h);
+    let mut records = String::from("projects:\n");
+    for i in 1..=6 {
+        let event = format!("slack:t:{i}");
+        let name = careerbrew_projects::promises::name_for(&event);
+        let date = if i == 6 { 21 } else { i };
+        records.push_str(&format!("  {name}:\n    title: Review synthetic notes\n    kind: promise\n    promise:\n      event: '{event}'\n      due: '2026-11-{date:02}'\n"));
+    }
+    std::fs::create_dir_all(h.data.join("work")).unwrap();
+    std::fs::write(h.data.join("work/projects.yaml"), records).unwrap();
+    let out = observe_current(&h, &["day", "run", "--json"], &Side::Native);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let plan: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    let chat = &plan["chat_promises"];
+    assert_eq!(chat["items"][0]["due"], "2026-11-21");
+    assert_eq!(chat["items"].as_array().unwrap().len(), 4);
+    assert_eq!(chat["more_overdue"], 2);
 }

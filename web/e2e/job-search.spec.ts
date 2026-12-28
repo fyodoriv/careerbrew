@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { NOW, OUT, TOKEN } from "../playwright.config";
+import { company, day, switchData, type Payload } from "./switch-data";
 
 // US-117: the job-search command center. On the shared seed (career-ops reports, a strategy, no
 // job-search goal yet) every block shows: the openings come from the scan with their source, and the empty target
@@ -59,36 +60,6 @@ test("Command center: a target plans its milestones back from the start day, and
 
 // The job-switch file (careerbrew.jobs.center.switch) replaces Target companies with the ranked shortlist, and fills
 // Study plan and Measures. Synthetic companies; the ranking itself is computed and tested in port_jobs_center.rs.
-const company = (name: string, rank: number, score: number, canada: "yes" | "region" | "ask" | "no", extra: Record<string, unknown> = {}) => ({
-  company: name, rank, score, canada, fit: { pay: 2, ai: 2, dev: 2, world: 1, remote: score - 7 }, pay_known: true,
-  role: "Staff Engineer", fit_note: "", where_remote: "North America", canada_label: "Job post", canada_note: "", evidence: "Remote in Canada",
-  when: "Top pick · Mon Apr 26", pay: "US$240k", rounds: "1 Recruiter · 2 Coding · 3 Design", judge: "Product sense", ai: "Not allowed",
-  prep: "Two design drills", story: "", next: "Apply the week of Mon Apr 26", stage: "Not started", loop_source_kind: "official page",
-  canada_url: `https://jobs.example.com/${rank}`, loop_source: "https://jobs.example.com/loop", post_date: null, ask_by: null, checked: null, ...extra,
-});
-
-// One synthetic job-switch payload; `weekDays` places each study week's Monday in days from today.
-type Payload = { today: string; switch?: unknown };
-const day = (today: string, n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-function switchData(today: string, weekDays = [-7, 0, 7, 14, 21, 28]) {
-  const at = (n: number) => day(today, n);
-  const now = weekDays.findIndex((n) => n <= 0 && n > -7);
-  return {
-    date: at(-1), days_old: 1, file: `out/reports/job-switch-${at(-1)}.json`, rule: "Goal fit = pay + AI + developer tools + helps the world or creativity + remote-first.",
-    ranked: [company("Northwind", 1, 9, "region", { post_date: at(-30), checked: at(-1) }), company("Contoso", 2, 8, "yes", { where_remote: "US + Canada" })],
-    ask: [company("Litware", 0, 8, "ask", { post_date: at(-30), ask_by: at(20), canada_note: "Names Remote, no country" })],
-    excluded: [company("Proseware", 0, 8, "no", { evidence: "0 of 12 open posts name Canada" })],
-    counts: { yes: 1, region: 1, ask: 1, no: 1 },
-    weeks: weekDays.map((n, i) => ({ week: i + 1, date: at(n), stage: i < 3 ? "Foundations" : "Staff design", main: `Main task ${i + 1}`, side: `Side task ${i + 1}`, check: i === 2 ? "8 stories ready" : "", hours: 5, now: i === now })),
-    this_week: now >= 0 ? now + 1 : null, starts: weekDays.length ? at(weekDays[0]) : null,
-    phases: [{ weeks: "1–3", dates: "three weeks", stage: "Foundations", do: "System design basics", check: "8 stories ready" }, { weeks: "4–6", dates: "three weeks", stage: "Staff design", do: "Design drills", check: "Mock 4 of 5" }],
-    measures: [{ metric: "Study hours per week", baseline: "0 h", target: "5 h a week", pivot: "Under 3 h two weeks in a row: drop a resource", command: "careerbrew jobs metric hours-week" }],
-    before_start: "Block 5 hours a week.", problems: [] as string[], plan_problems: [] as string[], ended: null as string | null,
-    open_questions: [{ question: "Does Litware hire remote in Canada?", next: "Ask the recruiter", by: at(20) }],
-    resources: [{ gap: "System design", resource: "A design primer", cost: "free", hours: "20 h", link: "https://learn.example.com/design" }],
-  };
-}
-
 test("Command center: a job-switch file shows the ranked companies, Ask first, Excluded, this week of the study plan, and the measures", async ({ page }) => {
   await page.route("**/api/jobs/search", async (route) => {
     const res = await route.fetch();
@@ -222,14 +193,14 @@ test("Command center: a broken job-switch file shows only its problem, and unkno
     const s = switchData(d.today);
     d.switch = broken
       ? { ...s, date: null, days_old: null, file: "out/reports", rule: "", ranked: [], ask: [], excluded: [], counts: { yes: 0, region: 0, ask: 0, no: 0 }, weeks: [], this_week: null, starts: null, phases: [], measures: [], before_start: "", open_questions: [], resources: [], problems: [`${badName(d.today)}: the date in its name is not a real day, so it is not read`] }
-      : { ...s, ranked: [company("Northwind", 1, 7, "yes", { fit: { pay: 0, ai: 2, dev: 2, world: 1, remote: 2 }, pay_known: false })] };
+      : { ...s, problems: [`${badName(d.today)}: the date in its name is not a real day, so it is not read`], ranked: [company("Northwind", 1, 7, "yes", { fit: { pay: 0, ai: 2, dev: 2, world: 1, remote: 2 }, pay_known: false })] };
     await route.fulfill({ response: res, json: d });
   });
   await page.goto(`/#/search&token=${TOKEN}`);
   const companies = page.getByRole("region", { name: "Companies to apply to", exact: true });
   await expect(companies.locator(".callout-warn")).toContainText("the date in its name is not a real day");
   await expect(companies.locator(".callout-warn")).toContainText("-13-45.json");
-  await expect(companies.locator(".callout-warn")).toContainText("careerbrew-company-shortlist");
+  await expect(companies.locator(".callout-warn")).toContainText("Rename or delete that file.");
   await expect(companies.locator("table")).toHaveCount(0);
   await expect(companies.getByText("How goal fit is scored")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Study plan", exact: true })).toContainText("No study plan yet");
@@ -238,6 +209,8 @@ test("Command center: a broken job-switch file shows only its problem, and unkno
   await page.reload();
   await expect(companies.locator("tbody tr").first()).toContainText("Pay 0? · AI 2");
   await expect(companies.locator("tbody tr").first()).toContainText("7/10");
+  // Beside a good file, the bad name is shown under its own path only.
+  await expect(companies.locator(".callout-warn")).toHaveText(/^out\/reports\/job-switch-\d{4}-13-45\.json: .*Rename or delete that file\.$/);
 });
 
 test("Command center: long remote text keeps a short table cell, and Study plan shows loop coverage and cited learning rules", async ({ page }) => {

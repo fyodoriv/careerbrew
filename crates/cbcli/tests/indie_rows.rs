@@ -497,6 +497,16 @@ fn a_measure_command_runs_in_the_repo_and_must_print_a_number() {
     assert_eq!(indie.readings("alpha")[0]["value"], 7.0);
     indie.ok(&["indie", "bet", "alpha", "--measure", "echo none", "--yes"]);
     indie.refused(&["indie", "measure", "alpha"], "must print a number");
+    // Intentional Python difference (#769). A missing sample is not a broken command.
+    indie.ok(&[
+        "indie",
+        "bet",
+        "alpha",
+        "--measure",
+        "echo no data yet",
+        "--yes",
+    ]);
+    indie.refused(&["indie", "measure", "alpha"], "no data yet");
     assert_eq!(indie.readings("alpha").len(), 1);
 }
 
@@ -955,6 +965,24 @@ fn only_the_owner_changes_a_stored_command_or_line() {
             assert_eq!(field.as_f64(), Some(value.parse().unwrap()));
         }
     }
+}
+
+#[test]
+fn a_wrong_count_is_named_and_nothing_is_saved() {
+    let indie = Indie::new("indie-wrong-count");
+    indie.scan();
+    indie.activate("alpha");
+    let before = std::fs::read_to_string(indie.home.data.join("indie/bets.yaml")).unwrap();
+    for flag in ["--users", "--mrr"] {
+        let arg = format!("{flag}=-1");
+        let args = ["indie", "bet", "alpha", "--kind", "sponsors", &arg];
+        let want = format!("argument {flag}: use 0 or a larger number");
+        let said = indie.refused(&args, &want);
+        assert!(!said.contains("damaged"), "{said}");
+    }
+    let after = std::fs::read_to_string(indie.home.data.join("indie/bets.yaml")).unwrap();
+    assert_eq!(after, before);
+    assert!(!indie.home.data.join("indie/facts.jsonl").exists());
 }
 
 #[test]
@@ -1434,5 +1462,162 @@ fn a_models_file_with_no_usable_session_model_is_a_clear_error() {
         models_file(&mut indie, models);
         let want = "config/models.yaml has no session_models alias 'opus'";
         indie.refused(&["indie", "run", "--json"], want);
+    }
+}
+
+impl Indie {
+    fn bets_file(&self) -> PathBuf {
+        self.home.data.join("indie/bets.yaml")
+    }
+
+    /// The bets file after `args`, with the file then put back.
+    fn after(&self, args: &[&str]) -> String {
+        let old = std::fs::read_to_string(self.bets_file()).unwrap();
+        self.ok(args);
+        let new = std::fs::read_to_string(self.bets_file()).unwrap();
+        std::fs::write(self.bets_file(), old).unwrap();
+        new
+    }
+
+    /// Runs `args` while another writer holds the bets lock and saves
+    /// `meanwhile`: the command must wait for that save.
+    fn beside(&self, args: &[&str], meanwhile: &str) -> (i32, String) {
+        let lock = careerbrew_vault::lock::acquire_parent(&self.bets_file()).unwrap();
+        let mut command = Command::new(BIN);
+        command.args(args);
+        base(&mut command, &self.home);
+        command
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        assert!(child.try_wait().unwrap().is_none(), "{args:?} did not wait");
+        std::fs::write(self.bets_file(), meanwhile).unwrap();
+        drop(lock);
+        let done = child.wait_with_output().unwrap();
+        let text = String::from_utf8([done.stdout, done.stderr].concat()).unwrap();
+        (done.status.code().unwrap(), text)
+    }
+}
+
+#[test]
+fn a_bet_command_saved_meanwhile_still_needs_the_owners_yes() {
+    let indie = Indie::new("indie-bet-lock");
+    indie.scan();
+    let with_command = indie.after(&["indie", "bet", "alpha", "--measure", "echo 1"]);
+    let change = ["indie", "bet", "alpha", "--measure", "echo 2"];
+    let (code, text) = indie.beside(&change, &with_command);
+    assert_eq!(code, 2, "{text}");
+    assert!(text.contains("is the owner's call"), "{text}");
+    assert_eq!(indie.saved_bet("alpha")["measure"], "echo 1");
+}
+
+#[test]
+fn a_scan_keeps_a_bet_saved_meanwhile() {
+    for (id, args) in [
+        ("indie-scan-lock", ["indie", "scan", "--json"]),
+        ("indie-run-lock", ["indie", "run", "--json"]),
+    ] {
+        let indie = Indie::new(id);
+        indie.scan();
+        let edited = indie.after(&["indie", "bet", "alpha", "--hypothesis", "kept words"]);
+        // A new repo makes the scan save the bets.
+        indie.repo("delta", &[(NOW, "feat: new")]);
+        let (code, text) = indie.beside(&args, &edited);
+        assert_eq!(code, 0, "{text}");
+        assert_eq!(indie.saved_bet("alpha")["hypothesis"], "kept words");
+        assert!(indie.saved_bet("delta")["path"].is_string(), "{text}");
+    }
+}
+
+#[test]
+fn a_decision_keeps_an_edit_saved_while_the_baseline_ran() {
+    let indie = Indie::new("indie-decide-lock");
+    indie.scan();
+    // The command changes the bet while it measures. `pa[y]` does not match
+    // the command's own stored text.
+    let measure = format!(
+        "sh -c \"sed -i.bak 's/people pa[y] for/people stay for/' '{}'; echo 5\"",
+        indie.bets_file().display()
+    );
+    indie.fill("alpha", "product", &measure);
+    indie.decide("alpha", "activate");
+    assert_eq!(indie.state("alpha"), "active");
+    let hypothesis = indie.saved_bet("alpha")["hypothesis"].to_string();
+    assert!(hypothesis.contains("people stay for alpha"), "{hypothesis}");
+}
+
+#[test]
+fn data_edit_keeps_a_bet_saved_meanwhile_and_names_a_changed_command() {
+    let mut indie = Indie::new("indie-data-edit");
+    indie.scan();
+    indie.fill("alpha", "product", FIVE);
+    let script = indie.home.home.join("editor.sh");
+    let editor = format!("/bin/sh '{}'", script.display());
+    with_env(&mut indie.home, "EDITOR", &editor);
+    let edit = |text: &str| {
+        std::fs::write(&script, text).unwrap();
+        terminal_current(&indie.home, &["data", "edit", "indie/bets.yaml"])
+    };
+    let other = format!(
+        "echo '# other' >> '{}'\necho '# mine' >> \"$1\"\n",
+        indie.bets_file().display()
+    );
+    let seen = edit(&other);
+    assert_eq!(seen.code, Some(1), "{}", seen.stdout);
+    let want = "bets changed while the editor was open";
+    assert!(seen.stdout.contains(want), "{}", seen.stdout);
+    let saved = std::fs::read_to_string(indie.bets_file()).unwrap();
+    assert!(saved.contains("# other") && !saved.contains("# mine"));
+    let seen = edit("sed -i.bak 's/echo 5/echo 6/' \"$1\"\nrm \"$1.bak\"\n");
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    let want = "changed the measure command or a line of bet alpha";
+    assert!(seen.stdout.contains(want), "{}", seen.stdout);
+    assert_eq!(indie.saved_bet("alpha")["measure"], "echo 6");
+    // Words alone change no command: no extra line.
+    let seen = edit("echo '# mine' >> \"$1\"\n");
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    assert!(!seen.stdout.contains("measure command"), "{}", seen.stdout);
+}
+
+#[test]
+fn a_decision_is_refused_when_the_bet_changes_under_the_baseline() {
+    for (id, change, want) in [
+        ("indie-decide-gone", None, "no bet alpha"),
+        (
+            "indie-decide-cleared",
+            Some(&["--measure", ""][..]),
+            "lacks measure",
+        ),
+        (
+            "indie-decide-replaced",
+            Some(&["--measure", "echo 9"][..]),
+            "changed while its baseline ran",
+        ),
+        (
+            "indie-decide-direction",
+            Some(&["--lower-is-better"][..]),
+            "changed while its baseline ran",
+        ),
+    ] {
+        let indie = Indie::new(id);
+        indie.scan();
+        // The measure command is the other writer: it saves `next`.
+        let next = indie.home.home.join("next.yaml");
+        let measure = format!(
+            "sh -c \"cp '{}' '{}'; echo 5\"",
+            next.display(),
+            indie.bets_file().display()
+        );
+        indie.fill("alpha", "product", &measure);
+        let saved = match change {
+            None => "bets: {}\n".to_owned(),
+            Some(edit) => indie.after(&[&["indie", "bet", "alpha"], edit, &["--yes"]].concat()),
+        };
+        std::fs::write(&next, &saved).unwrap();
+        indie.refused(&["indie", "decide", "alpha", "activate", "--yes"], want);
+        let left = std::fs::read_to_string(indie.bets_file()).unwrap();
+        assert_eq!(left, saved, "{id}");
+        assert!(indie.readings("alpha").is_empty(), "{id}");
     }
 }

@@ -118,6 +118,30 @@ impl Fixture {
 }
 
 #[test]
+fn update_checks_settings_before_replacing_the_release() {
+    let f = Fixture::new();
+    assert!(f.install("v1").status.success());
+    fs::write(
+        f.root.join("repo/careerbrew-plugin.yaml"),
+        "name: demo\nversion: '3'\nsettings_defaults: {target_level: staff}\n",
+    )
+    .unwrap();
+    f.git(&["commit", "-q", "-am", "new defaults"]);
+    f.git(&["tag", "-s", "v3", "-m", "third release"]);
+    let settings = f.root.join("records/settings.yaml");
+    let text = "timezone: Etc/UTC\n\t\n";
+    fs::write(&settings, text).unwrap();
+    let before = f.record();
+    let out = f.run(&["plugin", "update", "demo", "v3"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("settings.yaml line 2 has a tab"));
+    assert_eq!(f.record(), before);
+    assert_eq!(fs::read_to_string(settings).unwrap(), text);
+}
+
+#[test]
 fn signed_release_lifecycle() {
     let f = Fixture::new();
     let added = f.install("v1");

@@ -11,7 +11,10 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 fn setup(root: &Path) {
     std::fs::create_dir_all(root.join("home")).unwrap();
     std::env::set_var("HOME", root.join("home"));
-    std::env::set_var("CAREERBREW_HOME", root.join("data"));
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(root.join("data")),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", root.join("keys/backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_ENCRYPT", "on");

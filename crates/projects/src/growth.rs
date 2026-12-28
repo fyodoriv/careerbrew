@@ -427,6 +427,7 @@ fn studied(root: &Path, now: DateTime<FixedOffset>) -> Result<i64> {
     let zone = crate::zone::local_zone(root);
     let seconds = read_jsonl(root, "teach/steps.jsonl")?
         .iter()
+        .filter(|row| text(field(row, "outcome")) != "skipped")
         .filter(|row| {
             careerbrew_vault::clock::aware_at(&text(field(row, "at"))).is_some_and(|at| {
                 at.with_timezone(&zone).date_naive() == now.with_timezone(&zone).date_naive()
@@ -719,6 +720,8 @@ pub fn idea(root: &Path, repo: &Path, now: DateTime<FixedOffset>) -> Result<Opti
     }
     let areas_of = tasks.iter().map(|t| area_of(t, &work)).collect::<Vec<_>>();
     let (_, state) = areas(root, repo, &tasks, &areas_of)?;
+    let terms =
+        careerbrew_setup::redaction::terms_for_print(root).map_err(crate::ProjectError::value)?;
     Ok(moves(&state, &tasks, &work).first().map(|(id, area)| {
         let why = format!(
             "{}. First step: {}",
@@ -735,7 +738,7 @@ pub fn idea(root: &Path, repo: &Path, now: DateTime<FixedOffset>) -> Result<Opti
             "status": "proposed",
             "source": "agent",
             "added_at": now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
-            "why": why.chars().take(300).collect::<String>(),
+            "why": careerbrew_policy::outputs::cut(&why,300,&terms),
             "links": [],
         })
     }))

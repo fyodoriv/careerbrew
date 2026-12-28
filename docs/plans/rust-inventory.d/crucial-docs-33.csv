@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust24_crucial.rs,keep-native,rust-00,crucial documents in the watch pass (issue 33)
+crates/cbcli/tests/step_crucial_docs.rs,keep-native,rust-00,synthetic documents for the watch pass check of crucial sources (issue 33)

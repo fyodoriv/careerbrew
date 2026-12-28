@@ -9,8 +9,11 @@ pub mod health;
 pub mod listen;
 pub mod live;
 pub mod notify;
+pub mod reactions;
 pub mod review;
+pub mod status_sheet;
 pub mod synthetic;
+pub mod waiting;
 
 pub use careerbrew_feed::{
     compact, context, emit, field, now, now_iso, now_utc, now_utc_iso, read_json, read_jsonl,
@@ -82,7 +85,11 @@ pub fn setting(root: &Path, key: &str, default: Value) -> Result<Value> {
 }
 
 pub fn setting_bool(root: &Path, key: &str, default: bool) -> Result<bool> {
-    Ok(truthy(Some(&setting(root, key, json!(default))?)))
+    let value = setting(root, key, json!(default))?;
+    if let Some(name) = careerbrew_vault::settings::opt_in_key(key) {
+        return Ok(careerbrew_vault::settings::opt_in(name, value.as_bool()));
+    }
+    Ok(truthy(Some(&value)))
 }
 
 pub fn setting_i64(root: &Path, key: &str, default: i64) -> Result<i64> {

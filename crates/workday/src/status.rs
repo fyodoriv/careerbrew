@@ -15,6 +15,12 @@ pub const ERROR_CLASSES: &[&str] = &["env", "auth", "network", "conflict", "tool
 pub const ENDS: &[&str] = &["done", "blocked", "failed"];
 pub const MAX_ATTEMPTS: i64 = 2;
 pub const MAX_TEXT: usize = 200;
+/// The schema of `day/work-<day>.json`. A file without a version is older
+/// and loads as it is; a newer one is refused (issue #1).
+pub const SCHEMA_VERSION: i64 = 1;
+/// A step the day leaves out on purpose; `day update --skip` writes it with
+/// its reason. It is not in `STATUSES`, the list `--status` offers.
+pub const SKIPPED: &str = "skipped";
 const HISTORY: &str = "day/work-history.json";
 
 pub fn path_for(root: &Path, day: NaiveDate) -> PathBuf {
@@ -27,7 +33,34 @@ fn relative(day: NaiveDate) -> String {
 
 pub(crate) fn data(root: &Path, day: NaiveDate) -> Result<Value> {
     let data = read_json(root, &relative(day), json!({}))?;
+    if let Some(version) = data.get("version").and_then(Value::as_i64) {
+        if version > SCHEMA_VERSION {
+            return Err(value_error(format!(
+                "{} has schema version {version}, newer than this careerbrew reads ({SCHEMA_VERSION}): update careerbrew, then run again",
+                relative(day)
+            )));
+        }
+    }
     Ok(if data.is_object() { data } else { json!({}) })
+}
+
+/// The schema version of the day's file (None: written before versions, or
+/// no file) and the time of its last write.
+pub fn header(root: &Path, day: NaiveDate) -> Result<(Option<i64>, String)> {
+    let data = data(root, day)?;
+    Ok((
+        data.get("version").and_then(Value::as_i64),
+        text(field(&data, "updated_at")),
+    ))
+}
+
+/// Saves the day's state with its schema version and the time of this write.
+/// Every writer of `day/work-<day>.json` ends here, under `with_day_lock`.
+pub fn save_document(root: &Path, day: NaiveDate, document: &mut Value) -> Result<()> {
+    document["day"] = json!(day.format("%Y-%m-%d").to_string());
+    document["version"] = json!(SCHEMA_VERSION);
+    document["updated_at"] = json!(stamp());
+    write_json(root, &relative(day), document)
 }
 
 pub(crate) fn with_day_lock<T>(
@@ -131,12 +164,17 @@ fn write_document(
     day: NaiveDate,
     rows: &[Value],
     owners: &BTreeMap<String, String>,
+    goal: Option<(&str, &str)>,
 ) -> Result<()> {
     let mut document = data(root, day)?;
-    document["day"] = json!(day.format("%Y-%m-%d").to_string());
+    if let Some((goal, line)) = goal {
+        let mut lines = goal_lines(root, day)?;
+        set_line(&mut lines, goal, line);
+        document["goals"] = json!(lines);
+    }
     document["rows"] = Value::Array(rows.to_vec());
     document["handled"] = json!(owners);
-    write_json(root, &relative(day), &document)
+    save_document(root, day, &mut document)
 }
 
 fn next_action(step: &str, status: &str, error_class: &str) -> String {
@@ -176,7 +214,7 @@ fn close(row: &mut Value, previous: &str, stamp: &str) {
     if status == "running" {
         row["ended"] = json!("");
         row["seconds"] = Value::Null;
-    } else if ENDS.contains(&status.as_str()) {
+    } else if ENDS.contains(&status.as_str()) || status == SKIPPED {
         row["ended"] = json!(stamp);
         row["seconds"] =
             seconds(&text(field(row, "started")), stamp).map_or(Value::Null, |value| json!(value));
@@ -259,6 +297,8 @@ pub struct Update {
     pub handled_items: Vec<String>,
     pub error_class: Option<String>,
     pub verify: Option<String>,
+    /// The reason a step is skipped; sets the status to `skipped`.
+    pub skip: Option<String>,
 }
 
 pub fn update(
@@ -267,6 +307,19 @@ pub fn update(
     plan_steps: &[String],
     update: &Update,
     day: NaiveDate,
+) -> Result<Value> {
+    update_with_goal(root, step, plan_steps, update, day, None)
+}
+
+/// `update` that saves a goal's status line in the same write: a refused
+/// update keeps the line that was there.
+pub fn update_with_goal(
+    root: &Path,
+    step: &str,
+    plan_steps: &[String],
+    update: &Update,
+    day: NaiveDate,
+    goal: Option<(&str, &str)>,
 ) -> Result<Value> {
     let step = crate::steps::normalize(step)?;
     if !plan_steps.contains(&step) {
@@ -281,6 +334,18 @@ pub fn update(
                 "unknown status {status:?}; use one of: {}",
                 STATUSES.join(", ")
             )));
+        }
+    }
+    if let Some(reason) = &update.skip {
+        if update.status.is_some() || update.summary.is_some() {
+            return Err(value_error(
+                "--skip goes alone: its reason is the row's summary, so drop --status and --summary",
+            ));
+        }
+        if one_line(reason).is_empty() {
+            return Err(value_error(
+                "--skip needs a reason: --skip \"<why this step does not run today>\"",
+            ));
         }
     }
     if let Some(class) = &update.error_class {
@@ -348,6 +413,12 @@ pub fn update(
                 };
             }
         }
+        if let Some(reason) = &update.skip {
+            row["status"] = json!(SKIPPED);
+            row["summary"] = json!(limited("skip", reason)?);
+            row["needs_you"] = json!("");
+            row["retry"] = json!(false);
+        }
         let at = stamp();
         if update.status.as_deref() == Some("running") && previous != "running" {
             let attempt = if row.get("retry").and_then(Value::as_bool).unwrap_or(false) {
@@ -404,7 +475,7 @@ pub fn update(
             have.push(row.clone());
         }
         record_history(root, day, &row)?;
-        write_document(root, day, &have, &owners)?;
+        write_document(root, day, &have, &owners, goal)?;
         Ok(row)
     })?;
     let changed = before != text(field(&row, "status"));
@@ -473,7 +544,7 @@ pub fn timed_out(
         close(&mut row, "running", &at);
         have[position] = row.clone();
         record_history(root, day, &row)?;
-        write_document(root, day, &have, &owners)?;
+        write_document(root, day, &have, &owners, None)?;
         Ok(Some(row))
     })?;
     if let Some(row) = &row {
@@ -497,6 +568,44 @@ pub fn timed_out(
     Ok(row)
 }
 
+/// The status line of each goal today (#2).
+pub fn goal_lines(root: &Path, day: NaiveDate) -> Result<BTreeMap<String, String>> {
+    Ok(data(root, day)?
+        .get("goals")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(goal, line)| Some((goal.clone(), line.as_str()?.to_owned())))
+        .collect())
+}
+
+fn set_line(lines: &mut BTreeMap<String, String>, goal: &str, line: &str) {
+    let line = crate::chars(&crate::one_line(line), 200);
+    if line.is_empty() {
+        lines.remove(goal);
+    } else {
+        lines.insert(goal.to_owned(), line);
+    }
+}
+
+/// Saves today's status line of one goal; an empty line clears it.
+pub fn set_goal_line(root: &Path, day: NaiveDate, goal: &str, line: &str) -> Result<()> {
+    with_day_lock(root, day, || {
+        let mut lines = goal_lines(root, day)?;
+        set_line(&mut lines, goal, line);
+        let mut document = json!({"rows": [], "handled": {}});
+        if let (Some(target), Some(source)) =
+            (document.as_object_mut(), data(root, day)?.as_object())
+        {
+            for (key, value) in source {
+                target.insert(key.clone(), value.clone());
+            }
+        }
+        document["goals"] = json!(lines);
+        save_document(root, day, &mut document)
+    })
+}
+
 pub fn start_record(root: &Path, day: NaiveDate) -> Result<Value> {
     let data = data(root, day)?;
     Ok(data
@@ -516,9 +625,8 @@ pub fn save_start(root: &Path, record: &Value, day: NaiveDate) -> Result<()> {
                 target.insert(key.clone(), value.clone());
             }
         }
-        document["day"] = json!(day.format("%Y-%m-%d").to_string());
         document["start"] = record.clone();
-        write_json(root, &relative(day), &document)
+        save_document(root, day, &mut document)
     })
 }
 
@@ -532,6 +640,14 @@ pub fn counts(rows: &[Value]) -> BTreeMap<String, i64> {
         if let Some(count) = out.get_mut(&status) {
             *count += 1;
         }
+    }
+    // Counted only when there is one, so a day without skips reads as before.
+    let skipped = rows
+        .iter()
+        .filter(|row| text(field(row, "status")) == SKIPPED)
+        .count() as i64;
+    if skipped > 0 {
+        out.insert(SKIPPED.into(), skipped);
     }
     out.insert(
         "needs_you".into(),

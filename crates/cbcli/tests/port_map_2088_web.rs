@@ -22,7 +22,7 @@ fn home() -> (MutexGuard<'static, ()>, tempfile::TempDir, Context) {
     std::fs::write(data.join(".plaintext"), "").unwrap();
     std::fs::write(data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", data);
+    std::env::set_var("CAREERBREW_HOME", careerbrew_vault::test_home::marked(data));
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("synthetic.key"));
     std::env::set_var("CAREERBREW_NOW", "2026-10-19T09:00:00");
     std::env::set_var("CAREERBREW_EVENTS", "off");
@@ -186,7 +186,10 @@ fn pm_rule_candidates_stay_in_the_encrypted_history() {
             .args(args)
             .env_clear()
             .env("HOME", &ctx.home)
-            .env("CAREERBREW_HOME", &ctx.root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&ctx.root),
+            )
             .env("CAREERBREW_KEY_FILE", &ctx.key_file)
             .env("CAREERBREW_NOW", now)
             .env("CAREERBREW_EVENTS", "off")
@@ -423,6 +426,14 @@ fn bad_task_dates_and_week_counts_answer_natively() {
         let (_, body) = reply.split_once("\r\n\r\n").unwrap();
         serde_json::from_str::<Value>(body).unwrap()
     };
+    ask("POST", "/api/tasks", "[]", "HTTP/1.0 400 ");
+    ask(
+        "POST",
+        "/api/tasks/t001/done",
+        r#"{"hours":-3}"#,
+        "HTTP/1.0 400 ",
+    );
+    ask("GET", "/api/today", "", "HTTP/1.0 200 ");
     let long_path = format!("/api/week?days={}", "z".repeat(220));
     let long_error = format!(
         "bad request: invalid literal for int() with base 10: '{}",

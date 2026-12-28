@@ -1,5 +1,5 @@
 name: CI
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && inputs.suites != '' && inputs.suites != 'all' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || '' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' || inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' || inputs.part == 'native-cli' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || '' }}"
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -31,10 +31,10 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
-        description: Test names for record-steps or short native-cli, oracle-drivers for the pinned fixture recorders, or story names for short e2e
+        description: Test names for record-steps or short native-cli (empty is quick, all runs every suite), oracle-drivers for the pinned fixture recorders, or story names for short e2e
         type: string
         default: ""
       rehearse:
@@ -127,9 +127,49 @@ jobs:
           retention-days: 7
 
   # Not on a draft (#2310): `ready_for_review` starts it with the whole gate.
+  classify:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+      web_only: ${{ steps.paths.outputs.web_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Classify the complete PR diff
+        id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --no-renames --name-only -z "$BASE" HEAD -- > "$RUNNER_TEMP/paths"
+          docs=false
+          web=false
+          if [ -s "$RUNNER_TEMP/paths" ]; then
+            docs=true
+            web=true
+          fi
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              README.md|CONTRIBUTING.md|INSTALL.md|RECURRING.md|docs/*.md) ;;
+              *) docs=false ;;
+            esac
+            case "$path" in
+              web/*) ;;
+              *) web=false ;;
+            esac
+          done < "$RUNNER_TEMP/paths"
+          printf 'docs_only=%s\nweb_only=%s\n' "$docs" "$web" >> "$GITHUB_OUTPUT"
+
   readiness:
+    needs: classify
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     uses: ./.github/workflows/public-readiness.yml
+    with:
+      docs_only: ${{ needs.classify.outputs.docs_only == 'true' }}
 
   # A draft's one quick job. It never satisfies the required check.
   quick:
@@ -180,18 +220,19 @@ jobs:
           echo "hit=$hit" >> "$GITHUB_OUTPUT"
 
   linux:
-    needs: [readiness, marker]
+    needs: [classify, marker]
     if: >-
       !cancelled() && !github.event.pull_request.draft && needs.marker.outputs.hit != 'true' &&
       (github.event_name != 'pull_request' ||
-        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false'))
+        (needs.classify.result == 'success' && needs.classify.outputs.docs_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
       fail-fast: false
       matrix:
         part:
           - name: checks
-            steps: docs python-retired handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs python-retired handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            skip_release: true
           - name: e2e-1
             select: e2e
             steps: e2e
@@ -214,6 +255,7 @@ jobs:
       rehearse: ${{ matrix.part.steps == 'e2e' || (inputs.rehearse == true && inputs.part == 'checks') }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
+      skip_release: ${{ matrix.part.skip_release == true }}
       # The stories without Python (#2246): every night, and by hand with the switch.
       no_python: ${{ github.event_name == 'schedule' || inputs.no_python == true }}
       gitleaks_asset: linux_x64
@@ -274,12 +316,12 @@ jobs:
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   linux-rust:
-    needs: [readiness, marker]
+    needs: [classify, marker]
     if: >-
       !cancelled() && !github.event.pull_request.draft && needs.marker.outputs.hit != 'true' &&
       (github.event_name != 'pull_request' ||
-        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false' &&
-          needs.readiness.outputs.web_only == 'false'))
+        (needs.classify.result == 'success' && needs.classify.outputs.docs_only == 'false' &&
+          needs.classify.outputs.web_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
       fail-fast: false
@@ -306,8 +348,8 @@ jobs:
             rust_group: cli-nextest
             shard: 2/2
             skip_release: true
+          # Use the job name for standalone dispatches. Full gates select every row.
           - name: native-cli-census
-            select: native-cli
             steps: rust-test
             rust_group: cli-census
             skip_release: true
@@ -318,14 +360,14 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
-      # A short native-cli run is one job: the first share replays and tests the named suites itself.
+      # A quick or short native-cli run is one job: the first share replays and tests its suites itself.
       selected: >-
         ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
-        (inputs.part != 'native-cli' || inputs.suites == '' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
+        (inputs.part != 'native-cli' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
       rust_group: ${{ matrix.part.rust_group }}
       shard: ${{ matrix.part.shard || '' }}
       # Only a one-part native-cli run can be short, so no run that reports local-gate skips a test.
-      suites: ${{ inputs.part == 'native-cli' && inputs.suites != 'all' && inputs.suites || '' }}
+      suites: ${{ inputs.part == 'native-cli' && inputs.suites != 'all' && (inputs.suites || 'quick') || '' }}
       rehearse: true
       steps: ${{ matrix.part.steps }}
       gitleaks_asset: linux_x64
@@ -369,8 +411,8 @@ jobs:
   # passed, so a draft and a one-part run must not carry that name at all.
   gate-linux:
     name: ${{ github.event.pull_request.draft && 'draft (no gate yet)' || (inputs.part && inputs.part != 'all' && 'one part (no gate)') || 'local-gate' }}
-    needs: [readiness, marker, linux, linux-rust]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && (!inputs.part || inputs.part == 'all') }}
+    needs: [classify, readiness, marker, linux, linux-rust]
+    if: ${{ always() && !github.event.pull_request.draft && (!inputs.part || inputs.part == 'all') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -379,8 +421,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           GATED: ${{ needs.marker.outputs.hit }}
           READY: ${{ needs.readiness.result }}
-          DOCS: ${{ needs.readiness.outputs.docs_only }}
-          WEB: ${{ needs.readiness.outputs.web_only }}
+          DOCS: ${{ needs.classify.outputs.docs_only }}
+          WEB: ${{ needs.classify.outputs.web_only }}
           RESULT: ${{ needs.linux.result }}
           RUST_RESULT: ${{ needs.linux-rust.result }}
         run: |

@@ -1,5 +1,6 @@
 //! The owned environment and the bounded run of one component phase.
 
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
@@ -52,6 +53,72 @@ pub(super) fn execute(mut command: Command) -> Result<(u32, Option<i32>, String,
     Ok((pid, status.code(), read(&mut stdout)?, read(&mut stderr)?))
 }
 
+/// The test-home mark (#1577) that `owned_environment` puts beside its data
+/// root. No recording holds it. A mark anywhere else, and anything but an
+/// empty regular file, stays in the written tree and is compared.
+pub(super) fn harness_mark(owned: &Path, path: &Path) -> bool {
+    path == owned.join(".data.careerbrew-test-owner")
+        && path
+            .symlink_metadata()
+            .is_ok_and(|found| found.is_file() && found.len() == 0)
+}
+
+/// The folder of the recheck marks (#41): the native program marks each command
+/// that was saved on this machine, and the recording predates the marks. The
+/// folder is left out only while it holds nothing but empty mark files.
+pub(super) fn recheck_marks(owned: &Path, path: &Path) -> bool {
+    let entries = |folder: &Path| {
+        let real = folder.symlink_metadata().is_ok_and(|found| found.is_dir());
+        real.then(|| {
+            fs::read_dir(folder)
+                .ok()?
+                .collect::<Result<Vec<_>, _>>()
+                .ok()
+        })
+        .flatten()
+        .filter(|found| !found.is_empty())
+    };
+    let mark = |entry: &fs::DirEntry| {
+        let name = entry.file_name();
+        let name = name.as_encoded_bytes();
+        name.len() == 64
+            && name.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            && entry
+                .path()
+                .symlink_metadata()
+                .is_ok_and(|found| found.is_file() && found.len() == 0)
+    };
+    path == owned.join("state/careerbrew")
+        && entries(path).is_some_and(|found| found.len() == 1 && found[0].file_name() == "rechecks")
+        && entries(&path.join("rechecks")).is_some_and(|found| found.iter().all(mark))
+}
+
+/// The save times of exercise drafts (#3037): the recording predates the file.
+/// It is left out only in the two teacher data roots, and only while it is
+/// sealed with that root's key and holds one time with a zone for each exercise.
+pub(super) fn draft_times(owned: &Path, path: &Path) -> bool {
+    let time = |value: &Value| {
+        let text = value.as_str().unwrap_or_default();
+        careerbrew_vault::clock::aware_at(text).is_some()
+    };
+    ["flow", "drafts"].iter().any(|home| {
+        let home = owned.join("data/rust21-workload").join(home);
+        let times = || {
+            let sealed = fs::read(path).ok()?;
+            let key = fs::read_to_string(home.join("keys/backup.key")).ok()?;
+            let plain = careerbrew_vault::open(Some(key.trim()), &sealed).ok()?;
+            let times: Value = serde_json::from_slice(&plain).ok()?;
+            sealed
+                .starts_with(careerbrew_vault::MAGIC)
+                .then(|| times.as_object().cloned())
+                .flatten()
+        };
+        path == home.join("data/teach/draft-times.json")
+            && path.symlink_metadata().is_ok_and(|found| found.is_file())
+            && times().is_some_and(|times| !times.is_empty() && times.values().all(time))
+    })
+}
+
 /// A fresh home with every folder the components read or write.
 pub(super) fn owned_environment(
     root: &Path,
@@ -80,6 +147,7 @@ pub(super) fn owned_environment(
             owned.join(suffix).to_string_lossy().into_owned(),
         );
     }
+    careerbrew_vault::test_home::marked(owned.join("data"));
     for folder in [
         "home", "data", "tmp", "config", "cache", "state", "keys", "commands", "backups",
     ] {
@@ -107,4 +175,114 @@ pub(super) fn owned_environment(
             .into_owned(),
     );
     Ok(environment)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{draft_times, harness_mark, recheck_marks};
+    use std::fs;
+
+    #[test]
+    fn only_the_empty_mark_of_the_owned_data_root_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        let mark = owned.join(".data.careerbrew-test-owner");
+        assert!(!harness_mark(owned, &mark), "a missing file");
+        for other in [
+            ".records.careerbrew-test-owner",
+            "data/.data.careerbrew-test-owner",
+            "data.careerbrew-test-owner",
+            "extra",
+        ] {
+            let path = owned.join(other);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "").unwrap();
+            assert!(!harness_mark(owned, &path), "{other}");
+        }
+        fs::write(&mark, "x").unwrap();
+        assert!(!harness_mark(owned, &mark), "a filled file");
+        fs::remove_file(&mark).unwrap();
+        std::os::unix::fs::symlink(owned.join("extra"), &mark).unwrap();
+        assert!(!harness_mark(owned, &mark), "a link");
+        fs::remove_file(&mark).unwrap();
+        fs::write(&mark, "").unwrap();
+        assert!(harness_mark(owned, &mark));
+    }
+
+    #[test]
+    fn only_a_folder_of_empty_recheck_marks_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        let state = owned.join("state/careerbrew");
+        let marks = state.join("rechecks");
+        assert!(!recheck_marks(owned, &state), "a missing folder");
+        fs::create_dir_all(&marks).unwrap();
+        assert!(!recheck_marks(owned, &state), "no mark");
+        let mark = marks.join("0a".repeat(32));
+        fs::write(&mark, "").unwrap();
+        assert!(recheck_marks(owned, &state));
+        assert!(!recheck_marks(owned, &marks), "another folder");
+        for (other, text) in [
+            (marks.join("extra"), ""),
+            (marks.join("3D".repeat(32)), ""),
+            (marks.join("1b".repeat(32)), "x"),
+            (state.join("extra"), ""),
+        ] {
+            fs::write(&other, text).unwrap();
+            assert!(!recheck_marks(owned, &state), "{}", other.display());
+            fs::remove_file(&other).unwrap();
+        }
+        let link = marks.join("2c".repeat(32));
+        std::os::unix::fs::symlink(&mark, &link).unwrap();
+        assert!(!recheck_marks(owned, &state), "a link");
+        fs::remove_file(&link).unwrap();
+        assert!(recheck_marks(owned, &state));
+    }
+
+    #[test]
+    fn only_a_file_of_draft_times_is_left_out() {
+        const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        const OTHER_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+        let seal = |key: &str, text: &str| careerbrew_vault::seal(key, text.as_bytes()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        let good = r#"{"py-1":"2026-09-01T10:00:00+00:00"}"#;
+        for home in ["flow", "drafts"] {
+            let home = owned.join("data/rust21-workload").join(home);
+            let file = home.join("data/teach/draft-times.json");
+            assert!(!draft_times(owned, &file), "a missing file");
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::create_dir_all(home.join("keys")).unwrap();
+            fs::write(&file, seal(KEY, good)).unwrap();
+            assert!(!draft_times(owned, &file), "no key");
+            fs::write(home.join("keys/backup.key"), KEY).unwrap();
+            for bad in [
+                "",
+                "{}",
+                "[]",
+                r#"{"py-1":"def f(): pass"}"#,
+                r#"{"py-1":"2026-09-01T10:00:00"}"#,
+                r#"{"py-1":"2026-09-01T10:00:00+00:00","py-2":{}}"#,
+            ] {
+                fs::write(&file, seal(KEY, bad)).unwrap();
+                assert!(!draft_times(owned, &file), "{bad}");
+            }
+            fs::write(&file, good).unwrap();
+            assert!(!draft_times(owned, &file), "a plain file");
+            fs::write(&file, seal(OTHER_KEY, good)).unwrap();
+            assert!(!draft_times(owned, &file), "another key");
+            fs::write(&file, seal(KEY, good)).unwrap();
+            assert!(draft_times(owned, &file));
+            let other = file.with_file_name("drafts.json");
+            fs::write(&other, seal(KEY, good)).unwrap();
+            assert!(!draft_times(owned, &other), "another file");
+            fs::remove_file(&file).unwrap();
+            std::os::unix::fs::symlink(&other, &file).unwrap();
+            assert!(!draft_times(owned, &file), "a link");
+        }
+        let other = owned.join("data/teach/draft-times.json");
+        fs::create_dir_all(other.parent().unwrap()).unwrap();
+        fs::write(&other, seal(KEY, good)).unwrap();
+        assert!(!draft_times(owned, &other), "another folder");
+    }
 }

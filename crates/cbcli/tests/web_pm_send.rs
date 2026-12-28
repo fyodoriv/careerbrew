@@ -28,7 +28,10 @@ fn with_settings<T>(
     static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _held = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut set = vec![
-        ("CAREERBREW_HOME", root.to_str().unwrap()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(root.to_str().unwrap()),
+        ),
         ("CAREERBREW_NOW", now),
         ("CAREERBREW_EVENTS", "on"),
         ("CAREERBREW_LLM", "off"),
@@ -368,6 +371,7 @@ fn a_friday_slack_send_uses_team_work_days_for_tomorrow() {
             (".plaintext", ""),
             ("settings.yaml", settings.as_str()),
             ("work/connectors.yaml", SLACK),
+            ("day/slack-preview.json", "{}"),
             (
                 "plugins.lock.json",
                 r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
@@ -389,6 +393,8 @@ fn a_friday_slack_send_uses_team_work_days_for_tomorrow() {
             deliver(ctx, &message, &mut |_, _, _| Ok(br#"{"ok":true}"#.to_vec()))
                 .expect("sent through the fake Slack transport");
         });
+        // A page send ends the preview a command saved.
+        assert!(!dir.path().join("day/slack-preview.json").exists());
         let projects = std::fs::read_to_string(dir.path().join("work/projects.yaml")).unwrap();
         let projects = careerbrew_vault::json_yaml::yaml_read(&projects).unwrap();
         let projects = careerbrew_setup::value::from_canon(&projects);

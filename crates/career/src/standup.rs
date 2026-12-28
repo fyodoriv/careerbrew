@@ -1076,11 +1076,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
             ));
         }
         let owner = hidden(field(&row["owner"])?, 120, terms);
-        let mine = flag(&row["mine"])?
-            || owner.eq_ignore_ascii_case("me")
-            || me
-                .iter()
-                .any(|name| name.to_lowercase() == owner.to_lowercase());
+        let mine = flag(&row["mine"])? || owner_is_me(&owner, me);
         report.shown += 1;
         report.yours += usize::from(mine);
         report.on_rows += done.len();
@@ -1281,6 +1277,14 @@ fn parse_check(value: &Value, terms: &[String]) -> Option<Value> {
     Some(
         json!({"verdict":verdict,"proofs":proofs,"reason":hidden(field(&value["reason"])?,300,terms)}),
     )
+}
+
+/// True when a row's owner means the user: `me`, or a `standup_me` name.
+pub fn owner_is_me(owner: &str, me: &[String]) -> bool {
+    owner.eq_ignore_ascii_case("me")
+        || me
+            .iter()
+            .any(|name| name.to_lowercase() == owner.to_lowercase())
 }
 
 /// Match notes against the same whitespace-folded names used when saving them.

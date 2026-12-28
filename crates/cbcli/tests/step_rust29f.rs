@@ -152,7 +152,8 @@ fn a_start_with_no_log_rebuilds_like_python() {
 #[test]
 fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
     strict(NOW);
-    let port = fake_web();
+    let peer = fake_web();
+    let port = peer.port;
     let set: &'static [&'static str] =
         Box::leak(vec!["config", "set", "serve_port", leak(port.to_string())].into_boxed_slice());
     let cli: &'static [&'static [&'static str]] =
@@ -177,6 +178,7 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
         false,
     );
     h.aliases.push((port.to_string(), "<port>"));
+    peer.track(h._dir.path(), &mut h.aliases);
     same(&h, &["start"], true, "usual");
     same(&h, &["start", "--no-web"], true, "usual no web");
     same(&h, &["--no-web"], true, "root no web");
@@ -330,7 +332,7 @@ fn a_start_with_no_built_web_app_does_the_rest() {
         "rust29f-state-unbuilt-web",
         &[PLAIN, ("day/web.json", "{")],
     ));
-    assert!(said.contains("delete day/web.json"), "{said}");
+    assert!(said.contains("day/web.json and try again"), "{said}");
     // A named server cannot leave the web step out.
     let mut broken = oracle::prepare_setup(&Setup {
         id: "rust29f-state-token",

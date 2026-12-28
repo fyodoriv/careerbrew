@@ -8,6 +8,7 @@ pub mod atomic;
 pub mod backup;
 pub mod bulk;
 pub mod canon;
+pub mod capture;
 pub mod checkout;
 pub mod cli;
 pub mod clock;
@@ -30,6 +31,7 @@ pub mod sync;
 pub mod synthetic;
 mod synthetic_bulk;
 pub mod synthetic_transfer;
+pub mod test_home;
 pub mod transfer;
 pub mod write_mark;
 

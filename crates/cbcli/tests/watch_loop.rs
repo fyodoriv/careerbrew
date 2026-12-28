@@ -4,6 +4,8 @@
 #[path = "common/collector.rs"]
 mod collector;
 mod common;
+#[path = "common/day_plan.rs"]
+mod day_plan;
 
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_workexec::watch::day_watcher_running;
@@ -83,7 +85,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
-            .env("CAREERBREW_HOME", self.data())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data()),
+            )
             .env("CAREERBREW_NATIVE_REPO", repo())
             .env("CAREERBREW_NATIVE_PYTHON", self.dir.path().join("python"))
             .env("CAREERBREW_NOTIFY", "off")
@@ -219,7 +224,13 @@ fn work_hours_and_waits_are_pythons() {
         let now = chrono::NaiveDateTime::parse_from_str(text("now"), "%Y-%m-%dT%H:%M:%S").unwrap();
         let weekends = row["weekends"].as_bool().unwrap();
         assert_eq!(
-            in_work_hours(now, text("start"), text("end"), weekends),
+            in_work_hours(
+                now,
+                text("start"),
+                text("end"),
+                weekends,
+                &Default::default()
+            ),
             row["work"].as_bool(),
             "{row}"
         );
@@ -322,7 +333,15 @@ fn twenty_turns_with_work_need_no_python() {
         let saved = || {
             for (file, content) in want["saved"].as_object().unwrap() {
                 let got = fs::read_to_string(home.data().join(file)).unwrap();
-                assert_eq!(got, content.as_str().unwrap(), "{name}: {file}");
+                // #816: the parser shipment earns delivery.
+                assert_eq!(
+                    got,
+                    content
+                        .as_str()
+                        .unwrap()
+                        .replace("closes promotion gap ;", "closes promotion gap delivery;"),
+                    "{name}: {file}"
+                );
             }
         };
         saved();
@@ -1234,7 +1253,10 @@ fn a_zero_add_watch_turn_reconciles_an_old_sent_edit_only_once() {
         ])
         .env_clear()
         .env("HOME", home.dir.path())
-        .env("CAREERBREW_HOME", home.data())
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data()),
+        )
         .env("CB_WATCH_EDIT_HOME", home.data())
         .output()
         .unwrap();
@@ -1525,6 +1547,49 @@ fn a_source_edit_reloads_the_paused_watcher_without_a_signal() {
     assert!(home.python_starts().is_empty());
 }
 
+/// The update that removes Python leaves `__pycache__` folders in
+/// `src/careerbrew`, and the old virtual environment stays. With no
+/// `day/watch.py` there is nothing to check, so the update is taken (#3058).
+#[test]
+fn an_update_without_the_python_watcher_reloads() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("src/careerbrew");
+    let cache = code.join("day/__pycache__");
+    fs::create_dir_all(&cache).unwrap();
+    // The stub of the environment fails every import.
+    fs::write(home.dir.path().join("python"), "#!/bin/sh\nexit 1\n").unwrap();
+    let watcher = start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
+    fs::write(cache.join("watch.cpython-313.pyc"), "old").unwrap();
+    // No `.py` file is left to change the code stamp: ask for the reload.
+    watcher.signal("-USR2");
+    until("the reload answers", || {
+        home.state()["reload_error"].is_string() || reloaded(&home)
+    });
+    let state = home.state();
+    assert_eq!(state["reload_error"], Value::Null, "{state}");
+    assert_eq!(state["reloads"], 1, "{state}");
+}
+
+/// Step 11 checks the native binary even if obsolete sources remain.
+#[test]
+fn a_partial_legacy_checkout_does_not_block_a_native_reload() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("src/careerbrew");
+    fs::create_dir_all(code.join("day")).unwrap();
+    fs::write(code.join("day/status.py"), "value = 1\n").unwrap();
+    fs::write(home.dir.path().join("python"), "#!/bin/sh\nexit 1\n").unwrap();
+    let watcher = start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
+    watcher.signal("-USR2");
+    until("the reload answers", || {
+        home.state()["reload_error"].is_string() || reloaded(&home)
+    });
+    let state = home.state();
+    assert!(state["reload_error"].is_null(), "{state}");
+    assert!(reloaded(&home), "{state}");
+}
+
 #[test]
 fn a_code_change_reloads_only_when_the_check_passes() {
     for passes in [true, false] {
@@ -1574,6 +1639,83 @@ fn a_code_change_reloads_only_when_the_check_passes() {
         });
         assert!(watcher.0.wait().unwrap().success());
     }
+}
+
+fn held() -> Home {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("work/evidence.jsonl", "");
+    home.write("work/sources.yaml", "sources: []\n");
+    home.write("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","origin":"plugin:demo","exec_allowed":true,"tree_sha256":"0"}}}"#);
+    home.write(
+        "plugins/demo/careerbrew-plugin.yaml",
+        "name: demo\nversion: '1'\nprovides:\n  evidence_sources: evidence.yaml\n",
+    );
+    home.write(
+        "plugins/demo/evidence.yaml",
+        "sources:\n- kind: command\n  run: /bin/sh collect.sh\n",
+    );
+    home.write(
+        "plugins/demo/collect.sh",
+        r#"echo turn >> "$HOME/trace"
+while [ -f "$HOME/hold" ]; do sleep 0.05; done
+"#,
+    );
+    fs::write(home.dir.path().join("hold"), "").unwrap();
+    home
+}
+
+fn collected(home: &Home) -> usize {
+    fs::read_to_string(home.dir.path().join("trace"))
+        .unwrap_or_default()
+        .lines()
+        .count()
+}
+
+#[test]
+fn a_reload_signal_during_a_turn_is_not_lost() {
+    let home = held();
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    cmd.env("CAREERBREW_CODE_DIR", &code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let watcher = Watcher(cmd.spawn().unwrap());
+    until("the native collector", || collected(&home) == 1);
+    watcher.signal("-USR2");
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    // Without the signal the next pass would be 600 s away.
+    until("the reload", || {
+        home.state()["reloads"] == 1 && reloaded(&home)
+    });
+    assert_eq!(home.state()["pid"], Value::from(watcher.0.id()));
+}
+
+/// `off` during a long turn leaves the old loop alive with its stop flag.
+/// An `on` in that time only wakes it, so it must stay (#3058).
+#[test]
+fn day_watch_off_then_on_during_a_turn_keeps_the_watcher() {
+    let home = held();
+    let mut watcher = start(&home, &[]);
+    until("the native collector", || collected(&home) == 1);
+    for action in ["off", "on"] {
+        let out = home.run(&["day", "watch", action]);
+        assert!(out.status.success(), "{action}: {out:?}");
+    }
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    until("the next turn or the end", || {
+        collected(&home) >= 2 || watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(
+        watcher.0.try_wait().unwrap().is_none(),
+        "no watcher is left"
+    );
+    // A later `off` still ends it.
+    assert!(home.run(&["day", "watch", "off"]).status.success());
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
 }
 
 #[test]
@@ -1636,6 +1778,54 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
         watcher.0.try_wait().unwrap().is_some()
     });
     assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn a_watcher_replaced_while_waiting_for_a_status_probe_can_reload() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let dir = home.dir.path();
+    let binary = dir.join("native");
+    fs::copy(BIN, &binary).unwrap();
+    // Count the replacement's child probe, then run the real command.
+    let update = dir.join("update");
+    fs::write(
+        &update,
+        "#!/bin/sh\nif [ \"$2\" = --probe ]; then echo probe >> \"$HOME/probes\"; fi\nexec \"$NATIVE\" \"$@\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&update, fs::Permissions::from_mode(0o700)).unwrap();
+
+    let lock = home.data().join("day/watch.lock");
+    let status = fs::File::create(&lock).unwrap();
+    status.lock_shared().unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch", "--interval=1"]);
+    cmd.env("NATIVE", BIN)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let pid = watcher.0.id();
+    let lock = lock.canonicalize().unwrap();
+    until("the watcher waits at the lock", || has_open(pid, &lock));
+    fs::rename(update, binary).unwrap();
+    drop(status);
+
+    until("the watcher starts", || home.state()["pid"] == pid);
+    watcher.signal("-USR2");
+    until("the reload attempt", || {
+        home.state()["reload_error"].is_string() || reloaded(&home)
+    });
+    let probes = fs::read_to_string(dir.join("probes")).unwrap_or_default();
+    let state = home.state();
+    assert_eq!(probes.lines().count(), 1, "{state}");
+    assert_eq!(state["reloads"], 1);
+    assert!(state["reload_error"].is_null());
+    assert_eq!(state["pid"], pid);
+    assert_eq!(state["state"], "paused");
+    watcher.signal("-TERM");
+    until("a clean stop", || {
+        watcher.0.try_wait().unwrap().is_some_and(|s| s.success())
+    });
 }
 
 #[test]
@@ -2844,7 +3034,9 @@ fn a_reload_signal_off_hours_runs_no_cycle() {
         ],
     );
     until("the loop settles", || {
-        home.state()["started_at"].is_string()
+        home.state()["started_at"]
+            .as_str()
+            .is_some_and(|stamp| !stamp.is_empty())
     });
     watcher.signal("-USR2");
     until("the reload", || reloaded(&home));

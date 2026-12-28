@@ -21,7 +21,7 @@ pub(super) struct News {
     pub json: J,
 }
 
-pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
+pub(super) fn read(source: &Io, today: i64, terms: &[String]) -> Option<Option<News>> {
     let folder = source.root.join("out/reports");
     if !folder.is_dir() {
         return Some(None);
@@ -30,9 +30,10 @@ pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
     for entry in std::fs::read_dir(folder).ok()? {
         let entry = entry.ok()?;
         let name = entry.file_name();
+        // A name that is not text is not a news page.
         let Some(stamp) = name
-            .to_str()?
-            .strip_prefix("job-trends-")
+            .to_str()
+            .and_then(|name| name.strip_prefix("job-trends-"))
             .and_then(|name| name.strip_suffix(".html"))
         else {
             continue;
@@ -45,29 +46,48 @@ pub(super) fn read(source: &Io, today: i64) -> Option<Option<News>> {
     let Some((day, page)) = newest else {
         return Some(None);
     };
-    let text = source.store().read_text(&page, Some(""), false).ok()??;
-    let end = text
-        .char_indices()
-        .nth(2_000_000)
-        .map_or(text.len(), |(i, _)| i);
-    let (title, sections) = sections(&text[..end])?;
+    // A page that cannot be read keeps its box, which names the file.
+    let parsed = source
+        .store()
+        .read_text(&page, Some(""), false)
+        .ok()
+        .flatten()
+        .and_then(|text| {
+            let end = text
+                .char_indices()
+                .nth(2_000_000)
+                .map_or(text.len(), |(i, _)| i);
+            sections(&text[..end], terms)
+        });
+    let unread = parsed.is_none();
+    let (title, sections) = parsed.unwrap_or_else(|| ("Job news".into(), Vec::new()));
     let age = today - day;
+    let mut json = vec![
+        ("date", J::Str(crate::search::civil(day))),
+        ("days_old", J::Int(age)),
+        ("title", J::Str(title)),
+        ("sections", J::List(sections)),
+        (
+            "file",
+            J::Str(format!("out/reports/{}", page.file_name()?.to_str()?)),
+        ),
+    ];
+    if unread {
+        json.push(("error", J::str("cannot be read")));
+    }
     Some(Some(News {
         age,
-        json: J::map(vec![
-            ("date", J::Str(crate::search::civil(day))),
-            ("days_old", J::Int(age)),
-            ("title", J::Str(title)),
-            ("sections", J::List(sections)),
-            (
-                "file",
-                J::Str(format!("out/reports/{}", page.file_name()?.to_str()?)),
-            ),
-        ]),
+        json: J::map(json),
     }))
 }
 
-fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
+/// A `<` that no tag, end tag, comment or declaration follows is text, as a
+/// person reads `Pay is < $150k`.
+fn opens_markup(html: &str) -> bool {
+    matches!(html.as_bytes(), [b'<', next, ..] if next.is_ascii_alphabetic() || b"/!?".contains(next))
+}
+
+fn sections(mut html: &str, terms: &[String]) -> Option<(String, Vec<J>)> {
     let mut title = String::new();
     let mut sections: Vec<(String, Vec<J>)> = Vec::new();
     let mut active = None;
@@ -88,7 +108,7 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
             html = &html[doctype.len()..];
             continue;
         }
-        if html.starts_with('<') {
+        if opens_markup(html) {
             let tag = TAG.captures(html)?;
             let name = tag.get(2)?.as_str().to_ascii_lowercase();
             let closing = tag.get(1)?.as_str() == "/";
@@ -105,10 +125,8 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
                     .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
                     .filter(|word| !word.is_empty())
                     .collect::<Vec<_>>()
-                    .join(" ")
-                    .chars()
-                    .take(240)
-                    .collect();
+                    .join(" ");
+                let value = careerbrew_policy::outputs::cut(&value, 240, terms);
                 buffer.clear();
                 if !value.is_empty() {
                     match name.as_str() {
@@ -146,7 +164,9 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
             }
             html = &html[end..];
         } else {
-            let end = html.find('<').unwrap_or(html.len());
+            // A first `<` here is text.
+            let skip = usize::from(html.starts_with('<'));
+            let end = html[skip..].find('<').map_or(html.len(), |at| at + skip);
             if active.is_some() {
                 unescape(&html[..end], &mut buffer)?;
             }

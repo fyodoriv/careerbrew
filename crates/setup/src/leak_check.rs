@@ -10,10 +10,9 @@
 //! `rust-28c_ready`) and `cargo xtask leak-check` share one engine.
 
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
-use std::io::Read;
-use std::os::unix::ffi::OsStrExt;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -173,6 +172,11 @@ const EXTRA_CASES: &[&[u32]] = &[
 /// The `re.IGNORECASE` class of a char: its simple lowercase, mapped to the
 /// smallest member of its `EXTRA_CASES` group.
 fn fold(c: char) -> char {
+    // Most scanned text is ASCII, and ASCII needs no table: an ASCII member
+    // of an `EXTRA_CASES` group is already the smallest one.
+    if c.is_ascii() {
+        return c.to_ascii_lowercase();
+    }
     let lo = c.to_lowercase().next().unwrap_or(c);
     EXTRA_CASES
         .iter()
@@ -226,38 +230,34 @@ fn is_sep(c: char) -> bool {
 
 /// One compiled `privacy.term_pattern`.
 struct Pattern {
-    atoms: Vec<char>,
+    /// The folded chars that each atom accepts. They are built once, because a
+    /// scan asks about every char of every file.
+    atoms: Vec<Vec<char>>,
     spaced: bool,
 }
 
 impl Pattern {
     fn new(term: &str) -> Self {
         let core = normalize(term);
-        if core.chars().count() >= 5 {
-            Pattern {
-                atoms: core.chars().filter(|c| !c.is_whitespace()).collect(),
-                spaced: true,
-            }
-        } else {
-            Pattern {
-                atoms: core.chars().collect(),
-                spaced: false,
-            }
-        }
+        let spaced = core.chars().count() >= 5;
+        let atoms = core
+            .chars()
+            .filter(|c| !spaced || !c.is_whitespace())
+            .map(|want| match leet(want).filter(|_| spaced) {
+                Some(class) => class.iter().map(|&c| fold(c)).collect(),
+                None => vec![fold(want)],
+            })
+            .collect();
+        Pattern { atoms, spaced }
     }
 
-    fn atom(&self, want: char, got: char) -> bool {
-        if self.spaced {
-            if let Some(class) = leet(want) {
-                return class.iter().any(|&c| fold(c) == fold(got));
-            }
-        }
-        fold(want) == fold(got)
+    fn atom(&self, i: usize, got: char) -> bool {
+        self.atoms[i].contains(&fold(got))
     }
 
     /// The end of a greedy match of atoms[i..] from text[p], with backtracking.
     fn from(&self, text: &[char], i: usize, p: usize) -> Option<usize> {
-        if p >= text.len() || !self.atom(self.atoms[i], text[p]) {
+        if p >= text.len() || !self.atom(i, text[p]) {
             return None;
         }
         let p = p + 1;
@@ -295,6 +295,142 @@ impl Pattern {
     }
 }
 
+const INSIDE_WORD: &str = "inside a longer word, likely a false match";
+
+/// Whether the match at `start..end` is the term itself, spelled plainly, inside
+/// an ordinary word: letters only, no capital after the first letter. Digits,
+/// camel case, separators, leetspeak, an escape such as `\n` before the word and
+/// hidden or full-width characters are all false, so they block.
+fn ordinary_word(raw_line: &str, text: &[char], start: usize, end: usize, term: &str) -> bool {
+    let got: String = text[start..end].iter().collect();
+    if !got.chars().all(char::is_alphabetic) || got.to_lowercase() != py_trim(term).to_lowercase() {
+        return false;
+    }
+    let mut first = start;
+    while first > 0 && py_isalnum(text[first - 1]) {
+        first -= 1;
+    }
+    let mut last = end;
+    while last < text.len() && py_isalnum(text[last]) {
+        last += 1;
+    }
+    let word = &text[first..last];
+    if !word[0].is_alphabetic()
+        || !word[1..].iter().all(|c| c.is_lowercase())
+        || (first > 0 && text[first - 1] == '\\')
+    {
+        return false;
+    }
+    // The file itself must hold the word as often as its normalized line does.
+    let word: String = word.iter().collect();
+    let line_start = text[..start]
+        .iter()
+        .rposition(|&c| c == '\n')
+        .map_or(0, |i| i + 1);
+    let line: String = text[line_start..]
+        .iter()
+        .take_while(|&&c| c != '\n')
+        .collect();
+    raw_line.matches(&word).count() >= line.matches(&word).count()
+}
+
+/// What the public remote already holds. A plain match inside a longer word in a
+/// tracked file that a push does not change is public, so it warns and does not
+/// block. Every doubt is `None` or `false`, and then the match blocks.
+struct Public {
+    /// path -> (mode, blob) at the merge base of `origin/main` and `HEAD`.
+    files: HashMap<Vec<u8>, (String, String)>,
+    /// Paths that the index or a commit outside `origin/main` changes.
+    changed: HashSet<Vec<u8>>,
+}
+
+/// Set by the pre-push check: the commits being pushed, besides `HEAD`.
+pub const PUSH_TIPS: &str = "CAREERBREW_PUSH_TIPS";
+
+impl Public {
+    fn find(repo: &Path) -> Option<Self> {
+        const MAIN: &str = "refs/remotes/origin/main";
+        let line = |args: &[&str]| {
+            let out = git(repo, args).ok()?;
+            Some(String::from_utf8(out).ok()?.trim_end().to_string())
+        };
+        // Below the root, `ls-files` and the diffs name paths differently.
+        if !line(&["rev-parse", "--show-prefix"])?.is_empty()
+            || line(&["rev-parse", "--is-shallow-repository"])? != "false"
+        {
+            return None;
+        }
+        let base = line(&["merge-base", MAIN, "HEAD"])?;
+        let mut tips = vec!["HEAD".to_string()];
+        if let Some(pushed) = std::env::var_os(PUSH_TIPS) {
+            for tip in pushed.to_str()?.split_whitespace() {
+                if !matches!(tip.len(), 40 | 64) || !tip.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return None;
+                }
+                tips.push(line(&[
+                    "rev-parse",
+                    "--verify",
+                    "-q",
+                    &format!("{tip}^{{commit}}"),
+                ])?);
+            }
+        }
+        let not_main = format!("^{MAIN}");
+        let mut log = vec![
+            "log",
+            "--format=",
+            "--name-only",
+            "-z",
+            "-c",
+            "--no-renames",
+            "--no-show-signature",
+            "--root",
+        ];
+        log.extend(tips.iter().map(String::as_str));
+        log.extend([not_main.as_str(), "--"]);
+        let mut changed = HashSet::new();
+        for args in [
+            &[
+                "diff",
+                "--cached",
+                "--name-only",
+                "-z",
+                "--no-renames",
+                "--ignore-submodules=none",
+                &base,
+                "--",
+            ][..],
+            &log,
+        ] {
+            for name in git(repo, args).ok()?.split(|&b| b == 0) {
+                changed.insert(name.to_vec());
+                changed.insert(name.strip_prefix(b"\n").unwrap_or(name).to_vec());
+            }
+        }
+        let mut files = HashMap::new();
+        for row in git(repo, &["ls-tree", "-r", "-z", "--full-tree", &base])
+            .ok()?
+            .split(|&b| b == 0)
+            .filter(|row| !row.is_empty())
+        {
+            let tab = row.iter().position(|&b| b == b'\t')?;
+            let mut meta = std::str::from_utf8(&row[..tab]).ok()?.split(' ');
+            let (mode, _, oid) = (meta.next()?, meta.next()?, meta.next()?);
+            files.insert(row[tab + 1..].to_vec(), (mode.into(), oid.into()));
+        }
+        Some(Public { files, changed })
+    }
+
+    /// The working file is byte for byte the public one, of the same kind.
+    fn holds(&self, repo: &Path, name: &[u8], link: bool, bytes: &[u8]) -> bool {
+        !self.changed.contains(name)
+            && self.files.get(name).is_some_and(|(mode, oid)| {
+                (mode == "120000") == link
+                    && git(repo, &["cat-file", "blob", oid]).is_ok_and(|blob| blob == bytes)
+            })
+    }
+}
+
 fn match_kind(got: &str, text: &[char], start: usize, end: usize, term: &str) -> String {
     let core = py_trim(term);
     if got.contains('\n') {
@@ -308,7 +444,7 @@ fn match_kind(got: &str, text: &[char], start: usize, end: usize, term: &str) ->
         return format!("letters spread across {words} words, likely a false match");
     }
     if (start > 0 && py_isalnum(text[start - 1])) || (end < text.len() && py_isalnum(text[end])) {
-        return "inside a longer word, likely a false match".into();
+        return INSIDE_WORD.into();
     }
     if got.to_lowercase() == core.to_lowercase() {
         "whole word".into()
@@ -330,6 +466,8 @@ pub struct Report {
     /// (path, term id) -> (line, how, matched text); the text is only a
     /// dedupe key like Python's span tuple, and is never printed.
     pub spans: HashMap<(OsString, String), Vec<Span>>,
+    /// (path, line, term id) of matches that warn and do not block: see [`Public`].
+    pub warnings: Vec<(OsString, usize, String)>,
 }
 
 impl Report {
@@ -345,7 +483,18 @@ impl Report {
             .collect()
     }
 
-    fn add_terms(&mut self, path: &OsStr, text: &str, terms: &[String], source: &str) {
+    /// `public` answers whether this text is already public (see [`Public`]);
+    /// it is asked only for a match that could then be a warning.
+    fn add_terms(
+        &mut self,
+        path: &OsStr,
+        text: &str,
+        terms: &[String],
+        source: &str,
+        public: &mut dyn FnMut() -> bool,
+    ) {
+        let raw: Vec<&str> = text.split('\n').collect();
+        let mut answer = None;
         let norm: Vec<char> = normalize(text).chars().collect();
         let mut hits = Vec::new();
         for t in terms {
@@ -354,6 +503,18 @@ impl Report {
                 let line = norm[..s].iter().filter(|&&c| c == '\n').count() + 1;
                 let got: String = norm[s..e].iter().collect();
                 let how = match_kind(&got, &norm, s, e, t);
+                if how == INSIDE_WORD
+                    && raw
+                        .get(line - 1)
+                        .is_some_and(|raw| ordinary_word(raw, &norm, s, e, t))
+                    && *answer.get_or_insert_with(&mut *public)
+                {
+                    let warning = (path.to_owned(), line, tid.clone());
+                    if !self.warnings.contains(&warning) {
+                        self.warnings.push(warning);
+                    }
+                    continue;
+                }
                 hits.push((line, tid.clone(), how, got));
             }
         }
@@ -414,6 +575,15 @@ impl Report {
                 _ => out.push((format!("LEAK  {path}: {why}"), None)),
             }
         }
+        for (path, line, tid) in &self.warnings {
+            let path = path.to_string_lossy();
+            out.push((
+                format!(
+                    "WARN  {path}:{line}: {tid} (working: inside a longer word, already public; not blocked)"
+                ),
+                None,
+            ));
+        }
         for path in &self.snapshots {
             out.push((
                 format!(
@@ -459,33 +629,13 @@ fn run_bounded(mut cmd: Command, limit: Duration) -> Result<Vec<u8>, Fail> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|_| FAIL)?;
-    let mut out = child.stdout.take().ok_or(FAIL)?;
-    let mut err = child.stderr.take().ok_or(FAIL)?;
-    let reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        out.read_to_end(&mut buf).map(|_| buf)
-    });
-    let drain = std::thread::spawn(move || std::io::copy(&mut err, &mut std::io::sink()));
-    let deadline = Instant::now() + limit;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(FAIL);
-            }
-        }
-    };
-    let stdout = reader.join().map_err(|_| FAIL)?.map_err(|_| FAIL)?;
-    let _ = drain.join();
-    if !status.success() {
+    let done = careerbrew_vault::capture::read_within(&mut child, Instant::now() + limit)
+        .map_err(|_| FAIL)?
+        .ok_or(FAIL)?;
+    if !done.status.success() {
         return Err(FAIL);
     }
-    Ok(stdout)
+    Ok(done.stdout)
 }
 
 type IndexState = (String, Option<(u64, u64, u64, i64, i64, i64, i64)>);
@@ -720,7 +870,8 @@ fn scan_into(
                 if terms.is_empty() {
                     break;
                 }
-                report.add_terms(rel, &String::from_utf8_lossy(content), terms, source);
+                let text = String::from_utf8_lossy(content);
+                report.add_terms(rel, &text, terms, source, &mut || false);
                 let lower = content.to_ascii_lowercase();
                 for term in terms.iter().filter(|t| utf16_hit(&lower, t)) {
                     let key = (rel.to_owned(), term_id(term));
@@ -739,7 +890,7 @@ fn scan_into(
             continue;
         }
         let text = String::from_utf8(data).map_err(|_| "staged blob is not UTF-8")?;
-        report.add_terms(rel, &text, terms, "staged");
+        report.add_terms(rel, &text, terms, "staged", &mut || false);
         scanned.insert(name);
     }
     if !staged_only {
@@ -750,6 +901,7 @@ fn scan_into(
         let mut names: Vec<&[u8]> = raw.split(|&b| b == 0).filter(|n| !n.is_empty()).collect();
         names.sort_by_key(|n| (display(n), n.to_vec()));
         let root = repo.canonicalize().map_err(|_| "repository path")?;
+        let public = Public::find(repo);
         for name in names {
             let rel = OsStr::from_bytes(name);
             if report.private_path(rel) {
@@ -767,24 +919,31 @@ fn scan_into(
                 Ok(m) => m,
                 Err(_) => continue,
             };
-            let text = if meta.file_type().is_symlink() {
+            let link = meta.file_type().is_symlink();
+            let bytes = if link {
                 std::fs::read_link(&path)
                     .map_err(|_| "cannot read a link")?
-                    .to_string_lossy()
-                    .into_owned()
+                    .into_os_string()
+                    .into_vec()
             } else if meta.is_file() {
-                match std::fs::read(&path) {
-                    Ok(bytes) => match String::from_utf8(bytes) {
-                        Ok(t) => universal_newlines(t),
-                        Err(_) => continue,
-                    },
-                    Err(_) => return Err("cannot read a tracked file"),
-                }
+                std::fs::read(&path).map_err(|_| "cannot read a tracked file")?
             } else {
                 continue;
             };
+            let text = if link {
+                String::from_utf8_lossy(&bytes).into_owned()
+            } else {
+                match std::str::from_utf8(&bytes) {
+                    Ok(text) => universal_newlines(text.to_string()),
+                    Err(_) => continue,
+                }
+            };
             scanned.insert(name.to_vec());
-            report.add_terms(rel, &text, terms, "working");
+            report.add_terms(rel, &text, terms, "working", &mut || {
+                public
+                    .as_ref()
+                    .is_some_and(|public| public.holds(repo, name, link, &bytes))
+            });
         }
     }
     if git(repo, STAGED_DIFF)? != staged_raw
@@ -1628,12 +1787,19 @@ mod tests {
             "zqxcanary zqxcanary zqxc4nary",
             &terms,
             "working",
+            &mut || false,
         );
         let spans = r.spans.values().next().unwrap();
         // Equal (line, how, text) spans collapse; a differing text stays.
         assert_eq!(spans.len(), 2);
         let mut r2 = Report::default();
-        r2.add_terms(OsStr::new("a"), "zq-xcanary zqx-canary", &terms, "working");
+        r2.add_terms(
+            OsStr::new("a"),
+            "zq-xcanary zqx-canary",
+            &terms,
+            "working",
+            &mut || false,
+        );
         assert_eq!(r2.spans.values().next().unwrap().len(), 2);
         assert_eq!(
             r2.lines().iter().filter(|l| l.starts_with("LEAK")).count(),
@@ -1692,6 +1858,33 @@ mod tests {
         let mut ok = Command::new("printf");
         ok.arg("hi");
         assert_eq!(run_bounded(ok, Duration::from_secs(5)).unwrap(), b"hi");
+    }
+
+    #[test]
+    fn the_ascii_fast_path_folds_every_char_as_the_table_does() {
+        for c in (0..=u32::from(char::MAX)).filter_map(char::from_u32) {
+            let lower = c.to_lowercase().next().unwrap_or(c);
+            let by_table = EXTRA_CASES
+                .iter()
+                .find(|group| group.contains(&u32::from(lower)))
+                .and_then(|group| char::from_u32(group[0]))
+                .unwrap_or(lower);
+            assert_eq!(fold(c), by_table, "U+{:04X}", u32::from(c));
+        }
+    }
+
+    #[test]
+    fn a_long_term_takes_leet_and_extra_cases_and_a_short_one_does_not() {
+        let found = |term: &str, text: &str| {
+            let text: Vec<char> = text.chars().collect();
+            !Pattern::new(term).find_all(&text).is_empty()
+        };
+        assert!(found("silos", "$1L0\u{17f}"));
+        assert!(found("silos", "S\u{131}-L O.5"));
+        assert!(!found("silos", "silo"));
+        assert!(found("silo", "S\u{131}LO"));
+        assert!(!found("silo", "s1lo"));
+        assert!(!found("silo", "si-lo"));
     }
 
     #[test]

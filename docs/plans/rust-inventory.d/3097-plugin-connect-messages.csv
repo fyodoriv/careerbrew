@@ -1,0 +1,1 @@
+crates/cbcli/tests/plugin_connect_messages.rs,keep-native,rust-00,What plugin new and connect --ref say in normal cases that once ended as unsupported (#3097)

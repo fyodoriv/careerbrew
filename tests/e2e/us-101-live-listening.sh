@@ -46,6 +46,8 @@ printf ' ' >> "$SCRATCH/inbox/chat.json"
 touch -d 2026-10-25T20:00:00Z "$SCRATCH/inbox/chat.json"
 out="$(cb work live cycle)" || fail "the second cycle must pass: $out"
 refute "$out" "reply draft saved" "an event is followed up once"
+# The waiting reviews: with no GitHub connector the command says what it could not read.
+expect "$(cb work review-ask waiting 2>&1 || true)" "could not read" "the waiting list shows a failed read"
 # 6. Wrap-up: stop ends the listening.
 expect "$(cb work live stop)" "live feed stopped after 2 cycle(s)" "stop at wrap-up"
 event_seen work.live.listen

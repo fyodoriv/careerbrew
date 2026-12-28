@@ -14,6 +14,7 @@ Native commands that use the generated argument parser accept both
 | Check the native build version or its checkout | `target/release/careerbrew-native --version` or `target/release/careerbrew-native where` |
 | Check which commands, routes and watcher need Python (#1237) | `cargo xtask python-need` (add `--write` to record a reduction) |
 | List every action (web app, agents; CLI where it helps) | `careerbrew actions [--json]` |
+| Plan and check your rows in a team status sheet (off until `work/status-sheet.yaml` exists) | `careerbrew status-sheet plan` · `careerbrew status-sheet check` (JSON on stdin) |
 | Show or change a setting | `careerbrew config` · `careerbrew config set <key> <value>` |
 | One-line setup (idempotent) | `scripts/setup.sh` |
 | Health check | `scripts/doctor.sh` |
@@ -35,7 +36,7 @@ Native commands that use the generated argument parser accept both
 | LLM-judged evals and owner labels | `EVALS_LLM=1 evals/run.sh` · `evals/run.sh show` · `evals/run.sh label <case> pass\|fail` · `evals/run.sh agreement` |
 | Native repo leak scan over a synthetic terms file (rust-27b slice 1; not yet behind `scripts/leak-check.sh`) | `cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>`; exit 0 clean, 1 finding, 2 usage; prints term ids only |
 | Native gate cache key (rust-27 slice 2; behind `scripts/input-key.sh`) | `cargo xtask input-key [--repo <dir>] [--] [pathspec...]`; prints the same 16 hex characters as the script; exit 1 outside a checkout or on a git error; the script runs it when `target/debug/careerbrew-xtask` is newer than every file it is built from and than the script itself (`CAREERBREW_NATIVE_TOOLS=0` forces the old code; `CAREERBREW_XTASK_BIN` must pass the same check; parity and selection: `xtask/tests/native_dispatch.rs`); a leading `--` pathspec always runs the old code |
-| Native docs drift check (rust-27b slice 3; behind `scripts/check-docs.sh`) | `cargo xtask check-docs [--repo <dir>]`; prints the same lines and exit code as the script (0 match, 1 drift, 2 usage); the script runs it when `target/debug/careerbrew-xtask` is newer than every file it is built from and than the script itself (`CAREERBREW_NATIVE_TOOLS=0` forces the old code; `CAREERBREW_XTASK_BIN` must pass the same check; parity and selection: `xtask/tests/native_dispatch.rs`) |
+| Native docs drift check, with the 10,000-byte limit of `AGENTS.md` (rust-27b slice 3; behind `scripts/check-docs.sh`) | `cargo xtask check-docs [--repo <dir>]`; prints the same lines and exit code as the script (0 match, 1 drift, 2 usage); the script runs it when `target/debug/careerbrew-xtask` is newer than every file it is built from and than the script itself (`CAREERBREW_NATIVE_TOOLS=0` forces the old code; `CAREERBREW_XTASK_BIN` must pass the same check; parity and selection: `xtask/tests/native_dispatch.rs`) |
 | Native browser-test receipt check (rust-27b slice 4; US-72 runs it from `tests/e2e/lib.sh`) | `cargo xtask browser-test-receipts <discovery.json> <execution.json>`; compares exact identities and passed-once results; optional `CAREERBREW_BROWSER_RECEIPT` writes a no-clobber mode-0600 receipt; controls: `xtask/tests/browser_test_receipts.rs`, `story_controls.rs` |
 | Native learnings table and check (rust-27b slice 5; the `learnings` gate step) | `cargo xtask learnings-table [--repo <dir>] [--check]`; the retired `scripts/learnings-table.py` output is pinned in `xtask/tests/fixtures/oracle/learnings_table.json`; controls: `xtask/tests/learnings_table.rs` |
 | Native gate checks (rust-27b; the `sources`, `stories` and `handbook` gate steps) | `cargo xtask check-sources`, `cargo xtask check-stories`, `cargo xtask handbook [--gaps \| manifest]`; the retired Python output is pinned in `xtask/tests/fixtures/oracle/`; controls: `xtask/tests/check_sources.rs`, `check_stories.rs`, `handbook.rs` |
@@ -119,3 +120,7 @@ to check which invocations still require the reference implementation.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 The affected-test selector itself is removed: it only listed Python tests, and tests run on hosted CI (#2463).
+
+## Task issue fields
+
+A task issue body holds the [tasks.md](https://github.com/tasksmd/tasks.md) field lines: `- **ID**: …`, `- **Details**: …`, `- **Hypothesis**: …`, `- **Measurement**: …`, `- **Success**: …`, `- **Pivot**: …`, `- **Anchor**: …`.

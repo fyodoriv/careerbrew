@@ -39,8 +39,7 @@ async function open(page: Page, view: "Today" | "Dashboard") {
 }
 
 // The day's heading can come from the page's cached day log (issue #142). On Today the PM card then shows an
-// "Updated hh:mm · refreshing…" note above the box; it goes when the fresh answer lands, and the Copy button
-// moves up. A click in that moment hits another element and copies nothing (issue #864), so wait for fresh blocks.
+// refresh note above the box. The space stays after refresh (#1032). Wait for fresh content before copying.
 async function show(page: Page, view: "Today" | "Dashboard") {
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: view, exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: longDay(TODAY) })).toBeVisible();
@@ -180,7 +179,9 @@ test("an edit with a time estimate shows a content check for the owner, and stil
   await expect.poll(() => held).toBe(1);
   await expect(page.locator('[data-block="pm-update"]')).toHaveAttribute("data-daylog-fresh", "true");
   await expect(box).toHaveValue(corrected);
-  await expect(page.locator("[data-pm-checks]")).toHaveCount(0);
+  // The estimate check goes with the line; the standup items the update still leaves out stay named (#44).
+  await expect(checks).toContainText("your standup lists this item: add a line for it");
+  await expect(checks).not.toContainText("no time estimates");
   expect(forwarded).toBe(1);
   expect(completed).toEqual([
     { day: TODAY, text: "billing: closed the ledger; next: backfill old invoices, ETA Friday.", status: 200 },

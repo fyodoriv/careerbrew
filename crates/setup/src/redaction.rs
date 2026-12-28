@@ -34,6 +34,9 @@ use careerbrew_vault::canon::Canon;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
+/// The terms file in the data root.
+pub const TERMS_FILE: &str = "sensitive-terms.txt";
+
 /// `privacy.TEMPLATE_PLACEHOLDERS`.
 const PLACEHOLDERS: &[&str] = &["Your Name", "Your Employer"];
 
@@ -231,11 +234,21 @@ pub fn terms_or_reason(root: &Path) -> Result<Vec<String>, String> {
     read_all(root, &plugins)
 }
 
+/// Standalone parsers also run without a data folder. Once a folder is
+/// configured, propagate every lookup and read error from that folder.
+pub fn terms_from_env() -> Result<Vec<String>, String> {
+    match std::env::var_os("CAREERBREW_HOME") {
+        None => Ok(Vec::new()),
+        Some(root) if root.is_empty() => Err("CAREERBREW_HOME is empty".into()),
+        Some(root) => terms_for_print(Path::new(&root)),
+    }
+}
+
 /// The terms for a text about to be printed or saved. Without a term source in
 /// `root` the list is empty and `CAREERBREW_HOME` does not matter. A source that
 /// cannot be read is an error, never an empty list.
 pub fn terms_for_print(root: &Path) -> Result<Vec<String>, String> {
-    let sources = ["sensitive-terms.txt", "profile.yaml", "plugins.lock.json"];
+    let sources = [TERMS_FILE, "profile.yaml", "plugins.lock.json"];
     if sources
         .iter()
         .all(|name| matches!(root.join(name).try_exists(), Ok(false)))
@@ -356,11 +369,11 @@ fn read_all(root: &Path, plugins: &[Installed]) -> Result<Vec<String>, String> {
     if let Some(reason) = gone_message(plugins) {
         return Err(reason);
     }
-    let list = root.join("sensitive-terms.txt");
+    let list = root.join(TERMS_FILE);
     let mut terms = read_terms(&list).ok_or_else(|| {
         unread(
             &list,
-            "sensitive-terms.txt",
+            TERMS_FILE,
             "`careerbrew data edit sensitive-terms.txt`",
         )
     })?;

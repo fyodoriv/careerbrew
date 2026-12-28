@@ -24,7 +24,10 @@ fn each_part_proposes_then_confirms_one_grade() {
     fs::create_dir(&root).unwrap();
     fs::write(root.join(".plaintext"), "").unwrap();
     env::set_var("HOME", &home);
-    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     env::set_var("CAREERBREW_KEY_FILE", home.join("synthetic.key"));
     env::set_var("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
     env::set_var("CAREERBREW_EVENTS", "off");

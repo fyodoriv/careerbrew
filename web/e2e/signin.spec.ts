@@ -15,6 +15,7 @@ import { NOW, OUT } from "../playwright.config";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const DIR = mkdtempSync(join(tmpdir(), "careerbrew-signin-"));
 const OPENED = join(DIR, "opened-url");
+writeFileSync(join(DIR, ".data.careerbrew-test-owner"), "");  // #1577: test-only switches need the mark
 const ENV: Record<string, string | undefined> = {
   ...process.env,
   CAREERBREW_HOME: join(DIR, "data"), CAREERBREW_KEY_FILE: join(DIR, "key"), CAREERBREW_PAIR_KEY_FILE: join(DIR, "pair"),

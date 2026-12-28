@@ -1,8 +1,8 @@
 //! Draft-only live follow-up: replies, links, reviews, projects and goal lines.
 
 use crate::{
-    chars, digest, emit, field, local_day, now, one_line, read_json, read_yaml, setting_bool,
-    stamp, text, truthy, write_json, FeedError, Result,
+    digest, emit, field, local_day, now, one_line, read_json, read_yaml, setting_bool, stamp, text,
+    truthy, write_json, FeedError, Result,
 };
 use careerbrew_feed::feed;
 use careerbrew_sessions::drafts;
@@ -58,28 +58,179 @@ pub fn review_sessions(root: &Path) -> Result<Value> {
 }
 
 pub fn open_review(root: &Path, row: &Value, text_: &str) -> Result<(String, bool)> {
+    let url = ask_url(row, text_);
+    let row_id = text(field(row, "id"));
+    let key = review_key(if url.is_empty() { &row_id } else { &url });
+    let new = keep_session(root, &key, &text(field(row, "id")), &url)?;
+    Ok((key, new))
+}
+
+/// The link of a review ask: the first one in its text, else the row's.
+fn ask_url(row: &Value, text_: &str) -> String {
     let url_pattern = Regex::new(r#"https?://[^\s<>"')]+"#).expect("review URL");
     let row_url = text(field(row, "url"));
     let found = url_pattern
         .find(text_)
         .or_else(|| url_pattern.find(&row_url));
-    let url = found
+    found
         .map(|found| {
             found
                 .as_str()
                 .trim_end_matches(['.', ',', ';', ':'])
                 .to_owned()
         })
-        .unwrap_or_default();
-    let row_id = text(field(row, "id"));
-    let key = review_key(if url.is_empty() { &row_id } else { &url });
+        .unwrap_or_default()
+}
+
+/// Records one session under `key`; false when it is already there.
+fn keep_session(root: &Path, key: &str, event: &str, url: &str) -> Result<bool> {
     let mut sessions = review_sessions(root)?;
-    if sessions.get(&key).is_some() {
-        return Ok((key, false));
+    if sessions.get(key).is_some() {
+        return Ok(false);
     }
-    sessions[&key] = json!({"event": text(field(row, "id")), "url": url, "status": "requested", "opened": stamp()});
+    sessions[key] = json!({"event": event, "url": url, "status": "requested", "opened": stamp()});
     write_json(root, "work/live/review-sessions.json", &sessions)?;
-    Ok((key, true))
+    Ok(true)
+}
+
+/// A review ask of this cycle, and the place of its record in the output.
+struct Ask {
+    at: usize,
+    row: Value,
+    row_text: String,
+    url: String,
+}
+
+impl Ask {
+    fn new(at: usize, row: &Value, original_text: &str) -> Self {
+        Self {
+            at,
+            row: row.clone(),
+            row_text: original_text.to_owned(),
+            url: ask_url(row, original_text),
+        }
+    }
+}
+
+/// `.../pull/2/files` is pull request 2; `.../pull/20` is not.
+fn points_at(link: &str, pr: &str) -> bool {
+    link.to_lowercase()
+        .strip_prefix(&pr.to_lowercase())
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+fn links_key() -> String {
+    format!("review-links:{}", local_day(&stamp()).unwrap_or_default())
+}
+
+/// The pull request links that chat asks of today brought to the queue.
+pub fn queued_links(root: &Path) -> Result<Vec<String>> {
+    Ok(review_sessions(root)?[links_key()]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|link| text(field(link, "url")))
+        .filter(|url| !url.is_empty())
+        .collect())
+}
+
+/// Keeps the link and its time, never the chat text.
+fn keep_links(root: &Path, links: &[String]) -> Result<()> {
+    let mut sessions = review_sessions(root)?;
+    let key = links_key();
+    let mut saved = sessions[&key].as_array().cloned().unwrap_or_default();
+    let before = saved.len();
+    for url in links {
+        if !saved.iter().any(|link| text(field(link, "url")) == *url) {
+            saved.push(json!({"url": url, "at": stamp()}));
+        }
+    }
+    if saved.len() > before {
+        sessions[&key] = Value::Array(saved);
+        write_json(root, "work/live/review-sessions.json", &sessions)?;
+    }
+    Ok(())
+}
+
+/// The prefix of the one session key of `live_review_queue`.
+pub const QUEUE_KEY: &str = "review-session:queue-";
+/// The record that holds what the list adds to a cycle. It is not an event.
+pub const QUEUE_RECORD: &str = "review-queue";
+
+/// Reads the list once and keeps one review session a day for everything that
+/// waits. Only an ask whose pull request waits gets review notes. An ask with
+/// no pull request link has its own session, as with the queue off.
+fn review_queue(root: &Path, asks: &[Ask], out: &mut Vec<Value>) -> Result<()> {
+    let links: Vec<String> = asks
+        .iter()
+        .filter(|ask| ask.url.contains("/pull/"))
+        .map(|ask| ask.url.clone())
+        .collect();
+    let sweep = crate::waiting::sweep(root, &links)?;
+    let mut kept = 0;
+    let mut chat = Vec::new();
+    for ask in asks {
+        let Some(rec) = out.get_mut(ask.at) else {
+            continue;
+        };
+        if !ask.url.contains("/pull/") {
+            review_followup(root, rec, &ask.row, &ask.row_text)?;
+            continue;
+        }
+        let row = sweep.rows.iter().find(|row| points_at(&ask.url, &row.url));
+        let left = sweep
+            .skipped
+            .iter()
+            .chain(&sweep.done)
+            .find(|(url, _)| points_at(&ask.url, url));
+        let waiting = chat.len();
+        let action = match (row, left) {
+            (Some(row), _) if row.state == crate::waiting::STALE => {
+                chat.push(row.url.clone());
+                "review left out: stale".to_owned()
+            }
+            (Some(row), _) if row.state != crate::waiting::UNREAD => {
+                kept += 1;
+                chat.push(row.url.clone());
+                save_notes(root, rec, &ask.row);
+                "review queued for the review session".to_owned()
+            }
+            (None, Some((_, reason))) => format!("review left out: {reason}"),
+            // The list reads it again.
+            _ => {
+                chat.push(ask.url.clone());
+                "review not checked".to_owned()
+            }
+        };
+        rec["actions"]
+            .as_array_mut()
+            .expect("actions")
+            .push(json!(action));
+        // An ask that the list leaves out gets no status reaction.
+        if chat.len() > waiting {
+            crate::reactions::record_ask(root, &ask.row, &ask.url)?;
+        }
+    }
+    keep_links(root, &chat)?;
+    let mut actions = Vec::new();
+    let day = crate::local_day(&stamp()).unwrap_or_default();
+    let key = format!("{QUEUE_KEY}{day}");
+    if (kept > 0 || sweep.to_draft() > 0) && keep_session(root, &key, QUEUE_RECORD, "")? {
+        actions.push(format!("review session opened: {key}"));
+    }
+    if !sweep.rows.is_empty() {
+        actions.push(format!(
+            "reviews waiting: {} (careerbrew work review-ask waiting)",
+            sweep.rows.len()
+        ));
+    }
+    for part in &sweep.unread {
+        actions.push(format!("reviews, could not read: {part}"));
+    }
+    if !actions.is_empty() {
+        out.push(json!({"id": QUEUE_RECORD, "source": "github", "class": "review", "verdict": "review", "actions": actions, "project": Value::Null}));
+    }
+    Ok(())
 }
 
 fn thread(
@@ -316,14 +467,14 @@ pub fn private_reason(url: &str) -> Result<String> {
     Ok(String::new())
 }
 
-fn summary_of(html: &str, reference: &str) -> String {
+fn summary_of(html: &str, reference: &str, terms: &[String]) -> String {
     let title = Regex::new(r"(?is)<title>(.*?)</title>")
         .expect("HTML title")
         .captures(html)
         .map(|found| found[1].to_owned())
         .unwrap_or_else(|| reference.to_owned());
     let head = one_line(&title);
-    let head = chars(&head, 120);
+    let head = careerbrew_policy::outputs::cut(&head, 120, terms);
     let stripped = Regex::new(r"<[^>]+>")
         .expect("HTML tags")
         .replace_all(html, "\n");
@@ -380,6 +531,11 @@ fn resolve_public(
 }
 
 pub fn read_url(url: &str) -> Result<String> {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(FeedError::value)?;
+    read_url_with_terms(url, &terms)
+}
+
+fn read_url_with_terms(url: &str, terms: &[String]) -> Result<String> {
     use careerbrew_sources::{allowed_hosts, transport::Transport};
     use std::time::Duration;
 
@@ -395,7 +551,7 @@ pub fn read_url(url: &str) -> Result<String> {
         .public_page(url, allowed.as_deref(), MAX_PAGE_BYTES, resolve_public)
         .map_err(page_read_error)?;
     let bytes = &bytes[..bytes.len().min(MAX_PAGE_BYTES)];
-    Ok(summary_of(&String::from_utf8_lossy(bytes), url))
+    Ok(summary_of(&String::from_utf8_lossy(bytes), url, terms))
 }
 
 fn page_read_error(error: careerbrew_sources::SourceError) -> FeedError {
@@ -475,8 +631,10 @@ pub(crate) fn research_with_reader(
     root: &Path,
     row: &Value,
     read_allowed: bool,
-    mut read_research: impl FnMut(&Path, &str, &str) -> Result<(String, Vec<String>)>,
+    mut read_research: impl FnMut(&Path, &str, &str, &[String]) -> Result<(String, Vec<String>)>,
 ) -> Result<Vec<Value>> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root)
+        .map_err(careerbrew_feed::FeedError::value)?;
     let refs = references(root)?;
     let mut out = Vec::new();
     for url in feed::needs_research(row) {
@@ -496,9 +654,9 @@ pub(crate) fn research_with_reader(
                 } else if kind == "url"
                     && careerbrew_memory::research::github_item(&reference).is_none()
                 {
-                    entry = json!({"url": url, "opened": true, "summary": chars(&read_url(&url)?, 200), "by": "cycle"});
+                    entry = json!({"url": url, "opened": true, "summary": careerbrew_policy::outputs::cut(&read_url_with_terms(&url,&terms)?, 200,&terms), "by": "cycle"});
                 } else {
-                    let got = read_research(root, &kind, &reference)?;
+                    let got = read_research(root, &kind, &reference, &terms)?;
                     let title = one_line(&got.0);
                     let title = if title.is_empty() {
                         reference.clone()
@@ -510,7 +668,7 @@ pub(crate) fn research_with_reader(
                     } else {
                         format!("{title}: {}", one_line(&got.1[0]))
                     };
-                    entry = json!({"url": url, "opened": true, "summary": chars(&summary, 200), "by": "cycle"});
+                    entry = json!({"url": url, "opened": true, "summary": careerbrew_policy::outputs::cut(&summary, 200,&terms), "by": "cycle"});
                 }
             }
             Ok(entry.clone())
@@ -523,14 +681,23 @@ pub(crate) fn research_with_reader(
             }
         };
         if !truthy(field(&entry, "opened")) {
-            entry["reason"] = json!(chars(&text(field(&entry, "reason")), 120));
+            entry["reason"] = json!(careerbrew_policy::outputs::cut(
+                &text(field(&entry, "reason")),
+                120,
+                &terms
+            ));
         }
         out.push(entry);
     }
     Ok(out)
 }
 
-fn read_research(root: &Path, kind: &str, reference: &str) -> Result<(String, Vec<String>)> {
+fn read_research(
+    root: &Path,
+    kind: &str,
+    reference: &str,
+    terms: &[String],
+) -> Result<(String, Vec<String>)> {
     if matches!(kind, "url" | "repo")
         && careerbrew_memory::research::github_item(reference).is_some()
     {
@@ -546,7 +713,7 @@ fn read_research(root: &Path, kind: &str, reference: &str) -> Result<(String, Ve
         }
     }
     if kind == "url" {
-        return Ok((read_url(reference)?, Vec::new()));
+        return Ok((read_url_with_terms(reference, terms)?, Vec::new()));
     }
     Err(crate::error(
         "ReadError",
@@ -637,7 +804,11 @@ pub fn attach(root: &Path, row: &Value) -> String {
     }
 }
 
-fn project_updates(root: &Path, touched: &BTreeMap<String, Vec<(String, Value)>>) -> Vec<String> {
+fn project_updates(
+    root: &Path,
+    terms: &[String],
+    touched: &BTreeMap<String, Vec<(String, Value)>>,
+) -> Vec<String> {
     let mut failed = Vec::new();
     for (name, items) in touched {
         let counts = CLASS_ORDER
@@ -670,7 +841,7 @@ fn project_updates(root: &Path, touched: &BTreeMap<String, Vec<(String, Value)>>
             root,
             name,
             "project",
-            &chars(&one_line(&text_), 200),
+            &careerbrew_policy::outputs::cut(&one_line(&text_), 200, terms),
         )
         .is_err()
         {
@@ -752,6 +923,8 @@ pub fn follow_up(
     followed: &BTreeSet<String>,
     read_allowed: bool,
 ) -> Result<(Vec<Value>, BTreeMap<String, String>)> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root)
+        .map_err(careerbrew_feed::FeedError::value)?;
     let every = feed::load(root)?;
     let by_id = every
         .iter()
@@ -761,12 +934,28 @@ pub fn follow_up(
     let entries = careerbrew_projects::project_priority::entries(root)?;
     let mut touched = BTreeMap::<String, Vec<(String, Value)>>::new();
     let mut out = Vec::new();
+    // With `live_review_queue` on, review asks wait until the list is read.
+    let queue = crate::setting_bool(root, "live_review_queue", false)?;
+    let mut asks = Vec::<Ask>::new();
+    let mut pointed = BTreeSet::new();
     for (event_id, verdict) in verdicts {
         let Some(row) = by_id.get(event_id) else {
             continue;
         };
         if followed.contains(event_id) {
             continue;
+        }
+        // A user-configured source alone is not a manual request.
+        if verdict == "answer"
+            && (row["source"] == "manual"
+                || row["tags"]
+                    .as_array()
+                    .is_some_and(|tags| tags.iter().any(|tag| tag == "operator-pointed")))
+        {
+            let key = feed::thread_key(row, &entries);
+            if !key.trim().is_empty() {
+                pointed.insert(key);
+            }
         }
         let mut rec = json!({"id": event_id, "source": field(row, "source").cloned().unwrap_or(Value::Null), "class": class(verdict), "verdict": verdict, "actions": [], "project": Value::Null});
         let result = (|| -> Result<()> {
@@ -814,17 +1003,26 @@ pub fn follow_up(
                     let mut updated_row = (*row).to_owned();
                     updated_row["research"] = updated["research"].clone();
                     if is_review(&updated_row, verdict, &original_text) {
-                        review_followup(root, &mut rec, &updated_row, &original_text)?;
+                        if queue {
+                            asks.push(Ask::new(out.len(), &updated_row, &original_text));
+                        } else {
+                            review_followup(root, &mut rec, &updated_row, &original_text)?;
+                        }
                     }
                     attach_followup(root, &mut rec, &updated_row, &mut touched)?;
                     return Ok(());
                 }
             }
             if is_review(row, verdict, &original_text) {
-                review_followup(root, &mut rec, row, &original_text)?;
+                if queue {
+                    asks.push(Ask::new(out.len(), row, &original_text));
+                } else {
+                    review_followup(root, &mut rec, row, &original_text)?;
+                }
             }
             attach_followup(root, &mut rec, row, &mut touched)?;
-            if rec["actions"].as_array().is_none_or(Vec::is_empty) {
+            let deferred = asks.last().is_some_and(|ask| ask.at == out.len());
+            if !deferred && rec["actions"].as_array().is_none_or(Vec::is_empty) {
                 rec["actions"]
                     .as_array_mut()
                     .expect("actions")
@@ -849,7 +1047,20 @@ pub fn follow_up(
         }
         out.push(rec);
     }
-    let failed = project_updates(root, &touched);
+    if queue {
+        if let Err(error) = review_queue(root, &asks, &mut out) {
+            emit(
+                root,
+                "work.live.error",
+                vec![
+                    ("source_kind", Canon::Str("listen".into())),
+                    ("error", Canon::Str(error.class.into())),
+                    ("story", Canon::Str("us-101".into())),
+                ],
+            )?;
+        }
+    }
+    let failed = project_updates(root, &terms, &touched);
     for name in failed {
         for rec in &mut out {
             if text(field(rec, "project")) == name {
@@ -878,12 +1089,30 @@ pub fn follow_up(
         })
         .collect::<BTreeMap<_, _>>();
     if !out.is_empty() {
+        let total = pointed.len();
+        if total > 0 {
+            for id in followed {
+                if let Some(row) = by_id.get(id) {
+                    if !truthy(field(row, "personal")) {
+                        pointed.remove(&feed::thread_key(row, &entries));
+                    }
+                }
+                if pointed.is_empty() {
+                    break;
+                }
+            }
+        }
         emit(
             root,
             "work.live.listen",
             vec![
                 ("status", Canon::Str("ok".into())),
                 ("events", Canon::Int(out.len().into())),
+                ("operator_pointed_asks", Canon::Int(total.into())),
+                (
+                    "already_tracked_asks",
+                    Canon::Int((total - pointed.len()).into()),
+                ),
                 (
                     "needs_you",
                     Canon::Int(
@@ -901,6 +1130,21 @@ pub fn follow_up(
 }
 
 fn review_followup(root: &Path, rec: &mut Value, row: &Value, original_text: &str) -> Result<()> {
+    save_notes(root, rec, row);
+    let (key, opened) = open_review(root, row, original_text)?;
+    crate::reactions::record_ask(root, row, &ask_url(row, original_text))?;
+    rec["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .push(json!(if opened {
+            format!("review session opened: {key}")
+        } else {
+            "review session kept: one is already open for this request".into()
+        }));
+    Ok(())
+}
+
+fn save_notes(root: &Path, rec: &mut Value, row: &Value) {
     let target = review_target(row);
     let found = row["research"].as_array().cloned().unwrap_or_default();
     match save_draft(root, &target, &review_notes(row, &found)) {
@@ -919,16 +1163,6 @@ fn review_followup(root: &Path, rec: &mut Value, row: &Value, original_text: &st
             .expect("actions")
             .push(json!(format!("review notes not saved: {}", error.class))),
     }
-    let (key, opened) = open_review(root, row, original_text)?;
-    rec["actions"]
-        .as_array_mut()
-        .expect("actions")
-        .push(json!(if opened {
-            format!("review session opened: {key}")
-        } else {
-            "review session kept: one is already open for this request".into()
-        }));
-    Ok(())
 }
 
 fn attach_followup(

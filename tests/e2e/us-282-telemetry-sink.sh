@@ -49,7 +49,7 @@ sink() {
   manifest "allowed_hosts: [${3:-127.0.0.1}]
   telemetry_sink: {kind: splunk-hec, url: '$1', token: '${4:-env:CB_TEST_HEC_TOKEN}', consent: ${2:-ask}}"
 }
-manifest 'telemetry_sink: {kind: file}' > "$plugin/careerbrew-plugin.yaml"
+manifest 'telemetry_sink: {kind: relay}' > "$plugin/careerbrew-plugin.yaml"
 if native_run plugin add "$plugin" > "$SCRATCH/out"; then fail "unsupported sink installed"; fi
 expect "$(cat "$SCRATCH/out")" "policy.telemetry_sink.kind" "add refuses an unsupported sink natively"
 [ ! -e "$CAREERBREW_HOME/plugins/.staging" ] || fail "add left staging files"
@@ -58,7 +58,7 @@ sink "$base/first" > "$plugin/careerbrew-plugin.yaml"
 expect "$(native_run plugin add "$plugin")" "added plugin example-hec" "plugin install"
 installed="$CAREERBREW_HOME/plugins/example-hec/careerbrew-plugin.yaml"
 previous="$(cksum "$installed" "$CAREERBREW_HOME/plugins.lock.json")"
-manifest 'telemetry_sink: {kind: file}' > "$plugin/careerbrew-plugin.yaml"
+manifest 'telemetry_sink: {kind: relay}' > "$plugin/careerbrew-plugin.yaml"
 if native_run plugin refresh > "$SCRATCH/out"; then fail "unsupported sink refreshed"; fi
 expect "$(cat "$SCRATCH/out")" "policy.telemetry_sink.kind" "refresh refuses an unsupported sink natively"
 [ ! -e "$CAREERBREW_HOME/plugins/.staging" ] || fail "refresh left staging files"
@@ -206,6 +206,7 @@ expect "$(run send)" "sent 1 event(s)" "a saved yes and backlog for the default 
 [ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"
 
 # A real add/use/remove cycle ends the old PostHog consent.
+: > "$SCRATCH/.lifecycle.careerbrew-test-owner"  # #1577: test-only switches need the mark
 export CAREERBREW_HOME="$SCRATCH/lifecycle"
 cb init >/dev/null
 log="$CAREERBREW_HOME/logs/events.jsonl"
@@ -255,6 +256,7 @@ week_step 2026-01-19
 # Follow-up cases (#1885), each in a fresh data root.
 fresh_home() {
   export CAREERBREW_HOME="$SCRATCH/$1"
+  : > "$SCRATCH/.$1.careerbrew-test-owner"
   cb init >/dev/null
   printf 'role: corporate\n' | data_write machine.yaml
   log="$CAREERBREW_HOME/logs/events.jsonl"
@@ -356,7 +358,7 @@ publish() {
   GIT_CONFIG_GLOBAL=/dev/null git -C "$repo" -c user.name=synthetic -c user.email=synthetic@example.com \
     -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --quiet -m fixture
 }
-manifest 'telemetry_sink: {kind: file}' | publish
+manifest 'telemetry_sink: {kind: relay}' | publish
 if native_run plugin add "file://$repo" > "$SCRATCH/out" 2>&1; then fail "a Git source installed an invalid sink"; fi
 expect "$(cat "$SCRATCH/out")" "policy.telemetry_sink.kind" "name the invalid field of a Git source"
 [ ! -e "$CAREERBREW_HOME/plugins/example-hec" ] || fail "an invalid Git source left a plugin folder"

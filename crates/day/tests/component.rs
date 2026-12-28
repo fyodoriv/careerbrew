@@ -12,7 +12,10 @@ static ENV_LOCK: Mutex<()> = Mutex::new(());
 fn setup(root: &Path) -> std::path::PathBuf {
     std::fs::create_dir_all(root.join("home")).unwrap();
     std::env::set_var("HOME", root.join("home"));
-    std::env::set_var("CAREERBREW_HOME", root.join("data"));
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(root.join("data")),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", root.join("keys/backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_ENCRYPT", "on");
@@ -428,6 +431,35 @@ mod watch {
         fn usage(&self) -> (i64, f64) {
             (12, 11.5)
         }
+    }
+
+    #[test]
+    fn a_source_saved_in_the_future_is_due_after_the_clock_moves_back() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let _guard = ENV_LOCK.lock().unwrap();
+        let root = &setup(temp.path());
+        let mut fake = Fake {
+            now: "2026-11-20T15:00:00".parse().unwrap(),
+            calls: vec![],
+            days: vec![],
+            finishes: vec![],
+        };
+        // One hour ahead for feed and mail, one minute ago for calendar.
+        write_json(
+            root,
+            CURSORS,
+            &json!({
+                "feed": {"at": "2026-11-20T16:00:00", "ok": true},
+                "mail": {"at": "2026-11-20T16:00:00", "ok": true},
+                "calendar": {"at": "2026-11-20T14:59:00", "ok": true},
+            }),
+        )?;
+        run_cycle(root, fake.now.date(), &mut fake)?;
+        for name in ["feed", "mail"] {
+            assert!(fake.calls.iter().any(|seen| seen == name), "{name}");
+        }
+        assert!(!fake.calls.iter().any(|seen| seen == "calendar"));
+        Ok(())
     }
 
     #[test]

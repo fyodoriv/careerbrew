@@ -12,7 +12,10 @@ fn isolated(root: &Path, program: &str) -> Command {
         .env("HOME", root.join("home"))
         .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
         .env("XDG_STATE_HOME", root.join("state"))
-        .env("CAREERBREW_HOME", root.join("synthetic"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(root.join("synthetic")),
+        )
         .env("CAREERBREW_NOW", FIRST)
         .env("TZ", "UTC")
         .current_dir(root);
@@ -210,21 +213,28 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     // Inside the build folder, so that a hard link to the program is possible.
     let tmp = tempfile::tempdir_in(Path::new(BIN).parent().unwrap()).unwrap();
     let root = tmp.path();
-    for folder in ["co/crates/cbcli", "co/target/release", "plugin", "path"] {
+    for folder in ["co/config", "co/target/release", "plugin", "path"] {
         fs::create_dir_all(root.join(folder)).unwrap();
     }
-    fs::write(root.join("co/crates/cbcli/Cargo.toml"), "").unwrap();
-    let program = root.join("co/target/release/checkup-runs");
-    fs::hard_link(BIN, &program).unwrap();
+    // The two files that make a folder a checkout.
+    for file in ["co/Cargo.toml", "co/config/native-routes.txt"] {
+        fs::write(root.join(file), "").unwrap();
+    }
+    let program = root.join("co/target/release/careerbrew-native");
+    fs::hard_link(env!("CARGO_BIN_EXE_careerbrew-native"), &program).unwrap();
     let real_git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
         .map(|folder| folder.join("git"))
         .find(|path| path.is_file())
         .unwrap();
     std::os::unix::fs::symlink(real_git, root.join("path/git")).unwrap();
+    // The fixed clock works in a marked test home only (#1577). With no data
+    // folder named, the program takes `private` of its own checkout.
+    careerbrew_vault::test_home::marked(root.join("co/private"));
     // The build folder is inside this checkout: git must not find it.
     let ceiling = root.canonicalize().unwrap();
     let call = |args: &[&str]| {
         Command::new(&program)
+            .arg("checkup-runs")
             .args(args)
             .env_clear()
             .env("HOME", root.join("home"))
@@ -312,4 +322,69 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     assert_eq!(unknown.status.code(), Some(2), "{unknown:?}");
     assert!(String::from_utf8_lossy(&unknown.stderr).starts_with("usage: checkup-runs"));
     assert_eq!(call(&["record", "acme", "ok"]).status.code(), Some(1));
+}
+
+// Intentional difference from Python: keep earlier rows and reject damaged history.
+fn native(root: &Path) -> Command {
+    let mut cmd = isolated(root, env!("CARGO_BIN_EXE_careerbrew-native"));
+    cmd.env("PATH", "").arg("checkup-runs");
+    cmd
+}
+
+#[test]
+fn concurrent_native_records_keep_both_results_and_the_legacy_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let dir = root.join("state/checkups");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("demo.json");
+    let legacy = json!({"finished_at":FIRST,"result":"green","commits":{}});
+    fs::write(&file, legacy.to_string()).unwrap();
+    let start = |result: &str| {
+        native(root)
+            .args(["record", "demo", result])
+            .spawn()
+            .unwrap()
+    };
+    let mut a = start("blocked");
+    let mut b = start("degraded");
+    assert!(a.wait().unwrap().success());
+    assert!(b.wait().unwrap().success());
+    let row: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    let earlier = row["previous"].as_array().unwrap();
+    assert_eq!(earlier.len(), 2);
+    assert_eq!(earlier[0], legacy);
+    let mut results = [
+        earlier[1]["result"].as_str().unwrap(),
+        row["result"].as_str().unwrap(),
+    ];
+    results.sort();
+    assert_eq!(results, ["blocked", "degraded"]);
+    let last = native(root).args(["last", "demo"]).output().unwrap();
+    assert!(last.status.success(), "{last:?}");
+    assert!(String::from_utf8_lossy(&last.stdout).contains(row["result"].as_str().unwrap()));
+}
+
+#[test]
+fn damaged_history_fails_closed_for_reads_and_writes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let dir = root.join("state/checkups");
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("demo.json");
+    for bad in [
+        "{",
+        "{}",
+        "null",
+        r#"{"finished_at":"2026-10-19T09:00+00:00","result":"green","commits":{},"previous":[{}]}"#,
+        r#"{"finished_at":"2026-10-19T09:00+00:00","result":"green","commits":{"demo":"?"}}"#,
+    ] {
+        fs::write(&file, bad).unwrap();
+        for args in [&["last", "demo"][..], &["record", "demo", "green"]] {
+            let out = native(root).args(args).output().unwrap();
+            assert_eq!(out.status.code(), Some(1), "{out:?}");
+            assert!(String::from_utf8_lossy(&out.stderr).contains("damaged checkup history"));
+            assert_eq!(fs::read_to_string(&file).unwrap(), bad);
+        }
+    }
 }

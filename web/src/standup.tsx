@@ -46,7 +46,7 @@ function Proofs({ proofs }: { proofs: StandupProof[] }) {
     <ul className="rows standup-proofs">
       {proofs.map((p, i) => (
         <li key={`${p.url}-${i}`} className="standup-proof">
-          <span className="muted small">Checked {p.when} in {p.source}:</span>{" "}
+          <span className="muted small">Checked {p.when} in {p.source_label ?? p.source}:</span>{" "}
           <a href={p.url} target="_blank" rel="noreferrer noopener">{p.quote}</a>
         </li>
       ))}

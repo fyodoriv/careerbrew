@@ -37,7 +37,10 @@ fn bare(priorities: &[&str]) -> Fx {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join(".plaintext"), "").unwrap();
     std::env::set_var("HOME", &base);
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_NOW", "2026-11-02T09:00:00-04:00");
@@ -186,6 +189,26 @@ fn the_next_plan_covers_every_promise_and_a_missing_update_is_explicit() {
         }
         assert!(row["weight"].as_f64().unwrap() > 0.0, "{row}");
     }
+}
+
+#[test]
+fn a_workday_without_an_update_keeps_the_last_sent_promises() {
+    let fx = setup();
+    // Thursday's update; Friday was a day off and has none.
+    pm_learn::save_sent(&fx.root, "2026-10-29", TEXT, None, &ProsePromises).unwrap();
+    let plan = fx.plan(&[]);
+    assert_eq!(plan["missing"], false, "{plan}");
+    assert_eq!(plan["from"], "2026-10-29");
+    assert_eq!(plan["items"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn an_update_older_than_fourteen_days_is_missing() {
+    let fx = setup();
+    pm_learn::save_sent(&fx.root, "2026-10-16", TEXT, None, &ProsePromises).unwrap();
+    let plan = fx.plan(&[]);
+    assert_eq!(plan["missing"], true, "{plan}");
+    assert_eq!(plan["from"], PRIOR);
 }
 
 #[test]

@@ -12,6 +12,7 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 pub const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 pub struct Home {
     _dir: tempfile::TempDir,
+    scan_repo: Option<PathBuf>,
     pub base: PathBuf,
     pub data: PathBuf,
 }
@@ -23,6 +24,7 @@ impl Home {
         let dir = tempfile::tempdir().unwrap();
         let base = dir.path().canonicalize().unwrap();
         let home = Self {
+            scan_repo: None,
             data: base.join("data"),
             base,
             _dir: dir,
@@ -31,6 +33,45 @@ impl Home {
         for (name, text) in files {
             home.write(name, text);
         }
+        home
+    }
+
+    /// Keep the real Git scan local to this home. Only the commands that
+    /// scan use this checkout. Other commands still see the full project.
+    pub fn with_scan_repo(files: &[(&str, &str)]) -> Self {
+        let mut home = Self::new(files);
+        let repo = home.base.join("scan-repo");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for name in [
+            "Cargo.toml",
+            "config/native-routes.txt",
+            "knowledge/ladders/generic-swe.yaml",
+        ] {
+            let path = repo.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::copy(source.join(name), path).unwrap();
+        }
+        for args in [&["init", "-q"][..], &["add", "-f", "."]] {
+            let status = Command::new("git")
+                .current_dir(&repo)
+                .env_clear()
+                .env("HOME", &home.base)
+                .env("PATH", "/usr/bin:/bin")
+                .args(args)
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?}");
+        }
+        // Preserve the independent web freshness check outside the index.
+        std::os::unix::fs::symlink(source.join("web"), repo.join("web")).unwrap();
+        // The new-user role change compares the profile with the shipped examples.
+        std::fs::create_dir(repo.join("profile")).unwrap();
+        std::os::unix::fs::symlink(
+            source.join("profile/examples"),
+            repo.join("profile/examples"),
+        )
+        .unwrap();
+        home.scan_repo = Some(repo);
         home
     }
     pub fn write(&self, name: &str, text: &str) {
@@ -50,13 +91,24 @@ impl Home {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &self.base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &self.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.data),
+            )
             .env("CAREERBREW_KEY_FILE", self.base.join("backup.key"))
             .env("CAREERBREW_NOW", now)
             .env("CAREERBREW_MODEL_SERVERS", "")
             .env("DO_NOT_TRACK", "1")
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
             .envs(envs.iter().copied());
+        if matches!(
+            args,
+            ["checkup", ..] | ["machine", "ready" | "new-user", ..]
+        ) {
+            if let Some(repo) = &self.scan_repo {
+                command.env("CAREERBREW_NATIVE_REPO", repo);
+            }
+        }
         if now.is_empty() {
             command.env_remove("CAREERBREW_NOW");
         }
@@ -129,7 +181,10 @@ impl Home {
         let key = self.base.join("backup.key");
         for (name, value) in [
             ("HOME", self.base.as_os_str()),
-            ("CAREERBREW_HOME", self.data.as_os_str()),
+            (
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data.as_os_str()),
+            ),
             ("CAREERBREW_KEY_FILE", key.as_os_str()),
             ("CAREERBREW_NOW", now.as_ref()),
             ("TZ", "UTC".as_ref()),

@@ -24,7 +24,7 @@ does nothing keeps working, but:
 |---|---|---|
 | (a) Public repo | The core is public. Its leak gates fail closed. | Nothing breaks. A company term pasted into a core issue or PR leaks. |
 | (b) Tests | Tests run on hosted CI only. A PreToolUse hook `hooks/block-local-tests.sh` is on `main` (PR #108). It blocks tests only in a careerbrew core checkout. | The hook never blocks tests in the plugin repo. Without plugin CI, plugin changes go untested. |
-| (c) Telemetry | `policy.telemetry: false` is the only plugin switch. The company log sink is a proposal. | Nothing, if the plugin forbids telemetry. A plugin that adds `telemetry_sink` now gets no effect. |
+| (c) Telemetry | A plugin can send usage counts to the company log system with `policy.telemetry_sink` ([plugins.md](plugins.md#company-log-sink)). `policy.telemetry: false` stops every send. | Without a sink, the company gets no usage counts. A corporate machine sends nothing to PostHog. |
 | (d) Rust | No Rust runs in production. `rust-07` (live policy port) is planned. | Nothing today. When `rust-07` lands, a manifest that only Python accepts may fail. |
 | (e) CI cache | No gate cache between hosted runs (measured: under 2% saving). A follow-up measurement is in flight. | Nothing. Do not add an `actions/cache` step on the plugin's word alone. |
 
@@ -68,9 +68,7 @@ Read from the code at `480acf34`. Only these fields exist. Any other key in
 | `telemetry` | `src/careerbrew/telemetry.py:339` | any `false` blocks every send |
 | `metrics_share` | `src/careerbrew/metrics_share.py:39` | any `false` forbids the weekly file |
 
-**Not a field**: `policy.telemetry_sink`. It exists only as the P0 task
-`telemetry-plugin-sink` (a task issue). `src/careerbrew/telemetry.py:255`
-says so in a comment. Do not add it to a plugin yet.
+**Added later**: `policy.telemetry_sink`. The core now sends to it: see [Company log sink](plugins.md#company-log-sink).
 
 ## Before you start
 
@@ -121,19 +119,19 @@ Steps for the plugin:
 
 ## Step (c): telemetry
 
-Today a plugin has one telemetry switch: `policy.telemetry: false`
-(`src/careerbrew/telemetry.py:339`). It blocks every PostHog send on the
-machine. `metrics_share: false` is a separate switch for the weekly metrics
-file. A corporate machine starts at consent `no`.
+The opt-in is the company log sink, never PostHog.
+A corporate machine sends nothing to PostHog, and `telemetry: true` alone sends nothing.
+Every switch is off by default.
+A plugin may turn one on when the company approves; an approved opt-in is not a checkup finding.
 
-1. Decide with the company privacy contact: may anonymous usage counts go to the core's PostHog project? If no, or if unsure, set `policy.telemetry: false`.
-2. Keep `metrics_share: false` and `public_metrics: false` on a corporate plugin unless the company says otherwise.
-3. Do not add `policy.telemetry_sink`. It is not a field yet. When task `telemetry-plugin-sink` lands, follow task `telemetry-plugin-sink-company` (its own steps: written approval, token in an allowed secret backend, `consent: ask` unless approved in writing).
+1. Ask the company privacy contact whether anonymous usage counts may go to the company log system. If no, or if unsure, set `policy.telemetry: false` and skip to step 4.
+2. Set `policy.telemetry_sink` and list the collector host in `allowed_hosts`, as [Company log sink](plugins.md#company-log-sink) shows. Keep the token in an allowed secret backend. Use `consent: ask` unless the approval is in writing.
+3. Turn on `metrics_share` or `public_metrics` only if the company approves each one. Never list a PostHog host in `allowed_hosts`.
 4. Run `careerbrew plugin refresh`.
 
-**Verify**: with `telemetry: false`, `careerbrew telemetry status` prints `telemetry: off (a plugin policy forbids telemetry on this machine)` (`status()` → `enabled()` → `blocked()`, `src/careerbrew/telemetry.py:340`); `careerbrew telemetry on` prints the same reason as a `note:` line (`src/careerbrew/cli.py:2793`); `careerbrew telemetry send --dry-run` sends nothing; `careerbrew machine ready` shows the baseline N/N.
+**Verify**: `careerbrew telemetry status` names the sink and the plugin that set it, or prints `telemetry: off` with `telemetry: false`; `careerbrew telemetry send --dry-run --json` sends nothing; `careerbrew machine ready` shows the baseline N/N. A PostHog host in `allowed_hosts` adds one failed row: `no plugin policy allows a PostHog host`.
 
-**Rollback**: remove the `telemetry` line and run `careerbrew plugin refresh`. Consent stays `no` on a corporate machine, so nothing sends until the user says yes.
+**Rollback**: set `policy.telemetry: false`, run `careerbrew plugin refresh`, and check that `careerbrew telemetry status` prints `telemetry: off`. Deleting the `telemetry_sink` block alone can leave a managed address active.
 
 ## Step (d): Rust migration
 

@@ -59,6 +59,20 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `exercises list` reads no machine role; `sync` and `submit` guard the
     // `jobs` group before they read anything else.
     if name == "exercises.list" {
+        if let Some(number) = args.text("number") {
+            let prompt = careerbrew_teacher::seams::numbered_prompt(&exercises_dir()?, number);
+            return Some(Outcome {
+                code: if prompt.is_some() { 0 } else { 2 },
+                stdout: super::say_text(
+                    prompt
+                        .as_deref()
+                        .unwrap_or("Unknown exercise number. See careerbrew exercises list."),
+                    &terms,
+                ),
+                stderr: String::new(),
+                emit_event: true,
+            });
+        }
         return list(&vault, &terms);
     }
     if corporate(&vault)? {

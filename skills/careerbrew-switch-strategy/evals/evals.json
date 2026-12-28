@@ -91,6 +91,19 @@
         "Writes titles with no job-search word from config/work-safe-words.yaml (for example no interview, resume, recruiter or job search)",
         "Runs `switch-report work-words` on the titles and rewrites until it prints nothing"
       ]
+    },
+    {
+      "id": 8,
+      "name": "switch-strategy-checklist",
+      "prompt": "score my job switch plan",
+      "should": "act",
+      "expected_output": "Answers yes or no to each of the 15 checklist items and runs `switch-report gaps`",
+      "files": [],
+      "expectations": [
+        "Answers yes or no to each item of the plan quality checklist",
+        "Scores only the checklist items",
+        "Runs `switch-report gaps` and fixes each line it prints"
+      ]
     }
   ]
 }

@@ -237,6 +237,11 @@ validate_suites() {
     done
 }
 validate_suites "$tests" "$fixtures" "$scratch/names"
+scripts/native-suites.sh routes > "$scratch/routes"
+
+suite_target() {
+    awk -v suite="$1" '$1 == suite {print $2; found=1} END {exit !found}' "$scratch/routes"
+}
 
 record_twice() {
     local suite
@@ -305,8 +310,11 @@ record)
         { echo 'The pinned peer source paths changed' >&2; exit 1; }
     uv sync --directory "$scratch" --locked --no-dev --quiet
     for suite in "${suites[@]}"; do
+        target=$(suite_target "$suite")
+        filter=()
+        [[ $suite == "$target" ]] || filter=("$suite::")
         CAREERBREW_STEP_RECORD="$pin" CAREERBREW_STEP_RECORD_ROOT="$scratch" \
-            cargo test --locked -p careerbrew-cli --test "$suite"
+            cargo test --locked -p careerbrew-cli --test "$target" ${filter[@]+"${filter[@]}"}
     done
     mkdir -p "$fixtures"
     for suite in "${suites[@]}"; do
@@ -363,18 +371,21 @@ replay|hosted)
     done
     # One build for all suites, so cargo links them side by side.
     targets=()
-    for suite in "${suites[@]}"; do targets+=(--test "$suite"); done
+    for suite in "${suites[@]}"; do suite_target "$suite"; done > "$scratch/targets"
+    while read -r target; do targets+=(--test "$target"); done < <(sort -u "$scratch/targets")
     cargo test --locked --no-run -p careerbrew-cli "${targets[@]}" --message-format=json-render-diagnostics > "$scratch/built"
     # One suite: fail it unless it passes and uses every recorded answer.
     run_suite() {
         local suite=$1 binary used="$scratch/run/$1.used" output="$scratch/run/$1.out" status=0
-        local runner=()
+        local runner=() target filter=()
+        target=$(suite_target "$suite") || return 1
+        [[ $suite == "$target" ]] || filter=("$suite::")
         if [[ -n ${REHEARSAL_TEST_RUNNER:-} ]]; then runner=("$REHEARSAL_TEST_RUNNER"); fi
-        binary="$(jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable' "$scratch/built")" || return 1
+        binary="$(jq -er --arg name "$target" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable' "$scratch/built")" || return 1
         : > "$used"
         without_live_cli "$suite" ${limit[@]+"${limit[@]}"} env -i \
             CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" \
-            ${runner[@]+"${runner[@]}"} "$binary" | tee "$output" || status=$?
+            ${runner[@]+"${runner[@]}"} "$binary" ${filter[@]+"${filter[@]}"} | tee "$output" || status=$?
         if (( status != 0 )); then
             (( status != 124 && status != 137 )) || echo "$suite: stopped at the time limit of $seconds s" >&2
             return 1

@@ -213,6 +213,7 @@ fn fixture() -> io::Result<()> {
     fs::DirBuilder::new()
         .mode(0o700)
         .create(root.join("client"))?;
+    careerbrew_vault::test_home::marked(root.join("records"));
     let deadline = Instant::now() + Duration::from_secs(160);
     setting(&root, &["init"], deadline)?;
     for (name, value) in [

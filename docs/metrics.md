@@ -29,7 +29,7 @@ Installs that answered yes send content-free counts (US-89, [`observability.md`]
 2. `scripts/metrics.sh proof <run-id>`: takes a report only from a run that succeeded, renders and checks copies, then replaces `docs/proof/metrics.json` and the README section together, or neither.
 3. Commit both files.
 
-`cargo xtask proof check` fails if the README differs from the report or a required field is missing. The multi-day gate pass rate is gone (issue #310): one hosted run holds no record of earlier days. Counts and rates only: never anything from `private/`. `scripts/metrics.sh proof` with no argument still collects on your own computer, and `PROOF_FIELD=1` adds your real-use totals there: that copy is yours, do not commit it.
+`cargo xtask proof check` fails if the README differs from the report or a required field is missing. The multi-day gate pass rate is gone (issue #310): one hosted run holds no record of earlier days. It counts no unit tests either. The README keeps the last local value of both, with its date, until the next refresh drops them. Counts and rates only: never anything from `private/`. `scripts/metrics.sh proof` with no argument still collects on your own computer, and `PROOF_FIELD=1` adds your real-use totals there: that copy is yours, do not commit it.
 
 Field telemetry: the owner's manual check on 2026-11-17 00:36Z found 29 events sent and 29 counted. To reproduce: run `careerbrew telemetry send`, then a PostHog HogQL `count()` grouped by `distinct_id` with `created_at` in the send window, through `/api/projects/<id>/query/` ([`telemetry-tiles.md`](telemetry-tiles.md)).
 

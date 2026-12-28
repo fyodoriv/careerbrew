@@ -42,6 +42,7 @@ pub(super) use start::{watch_on, watch_once};
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;
+pub(super) use checkup::pushable;
 #[path = "rust28a_refresh.rs"]
 mod refresh;
 
@@ -107,7 +108,20 @@ const DEFAULT_PORT: i64 = 8765;
 /// Runs one of `COMMANDS`; None refuses (exit 64).
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "open" | "notify.open" => open(name, args, ctx).or_else(|| refused(CANNOT_OPEN)),
+        "open" => open(name, args, ctx).or_else(|| refused(CANNOT_OPEN)),
+        "notify.open" => {
+            let clicked = take_click();
+            let opened = open(name, args, ctx).or_else(|| refused(CANNOT_OPEN));
+            if let Some(notifier) = clicked {
+                if opened.as_ref().is_some_and(|out| out.code != 0) {
+                    let target = args.text("id").unwrap_or_default();
+                    // The command already ends with the error.
+                    let _ =
+                        careerbrew_live::notify::report_open_failure(&ctx.root, &notifier, target);
+                }
+            }
+            opened
+        }
         "start" => start::start(args, ctx),
         "checkup" => checkup::run(args, ctx),
         "serve" => serve(args, ctx),
@@ -122,6 +136,14 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
         code,
         emit_event: true,
     })
+}
+
+/// The notifier whose click runs this command. It is read once and removed, so
+/// the web server this command starts does not inherit it.
+fn take_click() -> Option<String> {
+    let notifier = std::env::var(careerbrew_live::notify::CLICK_ENV).ok();
+    std::env::remove_var(careerbrew_live::notify::CLICK_ENV);
+    notifier.filter(|path| !path.is_empty())
 }
 
 /// `careerbrew open [--view V]`, `careerbrew open --report R` and
@@ -205,8 +227,21 @@ const NOTIFICATIONS: &str = "day/notifications.json or a notify setting cannot b
 const BROKEN_TOKEN: &str =
     "day/web-token.json cannot be read, so delete it and try again; open tabs must sign in again.";
 const CANNOT_OPEN: &str = "The web app cannot open because a saved setting, term list, notification or web state file cannot be read, so check `careerbrew config` and logs/web.log, and try again.";
-const NO_SERVER: &str = "No web server can start here, so run `scripts/native-program.sh`, build the web app with `cd web && npm ci && npm run build`, check CAREERBREW_WEB_BIN, and try again.";
-const SAVED_SERVER: &str = "The saved web server does not fit your settings or cannot be read, so delete day/web.json and try again; open tabs must sign in again.";
+const NO_SERVER: &str = "No web server can start here, so run `scripts/native-program.sh`, build the web app with `cd web && npm ci && npm run build`, and try again. If you renamed the web server, set CAREERBREW_WEB_BIN to its current path.";
+
+/// Names `day/web.json` with its data folder, private terms hidden. With no
+/// term list, the folder stays out.
+fn saved_server(root: &std::path::Path) -> String {
+    let terms =
+        crate::say_terms(root).or_else(|| careerbrew_setup::redaction::terms_or_reason(root).ok());
+    let file = match terms {
+        Some(terms) => {
+            careerbrew_policy::outputs::redact(&root.join("day/web.json").to_string_lossy(), &terms)
+        }
+        None => "day/web.json".to_owned(),
+    };
+    format!("The saved web server does not fit your settings or cannot be read, so delete {file} and try again; open tabs must sign in again.")
+}
 const UNREADABLE_PAGES: &str = "A saved run page or the serve_port setting cannot be read, so check out/reports and `careerbrew config`, and try again.";
 
 /// The terms `say` redacts, or why there is none. Python's order of two terms
@@ -255,15 +290,15 @@ fn token_broken(vault: &Context, root: &std::path::Path) -> bool {
 
 /// The fix for a web file that does not read, for a start that leaves the web
 /// step out.
-pub(super) fn broken_web_file(vault: &Context, root: &std::path::Path) -> Option<&'static str> {
+pub(super) fn broken_web_file(vault: &Context, root: &std::path::Path) -> Option<String> {
     if token_broken(vault, root) {
-        return Some(BROKEN_TOKEN);
+        return Some(BROKEN_TOKEN.to_owned());
     }
     vault
         .store()
         .read_json(&root.join("day/web.json"), Canon::Null, false)
         .is_err()
-        .then_some(SAVED_SERVER)
+        .then(|| saved_server(root))
 }
 
 /// No server can be reused or started: say what to fix.
@@ -282,14 +317,18 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
         false,
     );
     if read.is_err() {
-        return refused(SAVED_SERVER);
+        return refused(&saved_server(&ctx.root));
+    }
+    #[cfg(not(target_os = "linux"))]
+    if let Err(why) = system_lsof() {
+        return refused(why);
     }
     if background_serve_command(ctx, port).is_none() {
         return refused(&program_gone().unwrap_or_else(|| NO_SERVER.into()));
     }
     // A server could start, so the saved state stops it. Nothing is written
     // yet.
-    refused(SAVED_SERVER)
+    refused(&saved_server(&ctx.root))
 }
 
 /// `Path.as_uri` for an absolute POSIX path: every byte but the unreserved
@@ -442,6 +481,11 @@ fn running_url(
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let vault = Context::from_env().ok()?;
     let port = startup_port.or_else(|| serve_port(&vault))?;
+    #[cfg(not(target_os = "linux"))]
+    if let Err(why) = system_lsof() {
+        *failed = Some(why.to_owned());
+        return None;
+    }
     // Every refusal that can be known comes before the first write. A token
     // that must be settled first is written under the lock, then checked.
     let settle = token::stored_token(&vault).is_none();
@@ -513,6 +557,19 @@ fn running_url(
     let answers = stored
         .as_ref()
         .filter(|tok| sport != 0 && tracked_answers(sport, spid, tok));
+    if answers.is_none()
+        && i64::from(sport) == port
+        && sport != 0
+        && spid > 0
+        && answering_pids(sport).is_some_and(|pids| pids.contains(&spid))
+        && !runs_serve(spid)
+        && !runs_named_front(spid)
+    {
+        *failed = Some(format!(
+            "the web app cannot start on port {sport}: pid {spid} cannot be proven yours, so it keeps running. If you renamed the web server, set CAREERBREW_WEB_BIN to its current path. Otherwise choose a free serve_port."
+        ));
+        return None;
+    }
     // A server an older version started is replaced (#1499, #1952).
     let kind = field(&state, "kind");
     let other = answers.is_some() && other_server(kind, field(&state, "build"), sport, spid);
@@ -765,7 +822,7 @@ fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
     let started = started_at(pid)?;
     let ours =
         user_listeners(port, &[pid])?.contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
-    if !(ours && answering_pids(port)?.contains(&pid) && ping(port, tok, 10)) {
+    if !(ours && answering_pids(port)?.contains(&pid) && ping(port, pid, tok, 10)) {
         return None;
     }
     for signal in ["-TERM", "-KILL"] {
@@ -785,7 +842,7 @@ fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
 /// The tracked server's ping. A busy machine can make it slow: while its pid
 /// still listens, wait as long as Python does, so open tabs keep their server.
 pub(super) fn tracked_answers(port: u16, pid: i64, tok: &str) -> bool {
-    ping(port, tok, 2) || (pid != 0 && listening_pids(port).contains(&pid) && ping(port, tok, 10))
+    pid > 0 && (ping(port, pid, tok, 2) || ping(port, pid, tok, 10))
 }
 
 /// True when the server a start launches answers on a spare port. The trial
@@ -872,7 +929,7 @@ fn answers_in_time(child: &mut std::process::Child, port: u16, tok: &str) -> boo
         if matches!(child.try_wait(), Ok(Some(_))) {
             return false;
         }
-        if ping(port, tok, 1) {
+        if ping(port, i64::from(child.id()), tok, 1) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -1075,7 +1132,7 @@ fn runs_serve(pid: i64) -> bool {
 
 /// The answer every careerbrew server gives a ping with no token.
 fn answers_as_careerbrew(port: u16) -> bool {
-    exchange(port, "", 2)
+    exchange(port, None, 2)
         .is_some_and(|(code, body)| code == "401" && body.contains("missing or wrong token"))
 }
 
@@ -1167,8 +1224,12 @@ fn listening_pids(port: u16) -> Vec<i64> {
 }
 
 fn lsof_pids(select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
+    listener_pids("lsof", select, budget)
+}
+
+fn listener_pids(program: &str, select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
     budget.lookup(Instant::now, |limit| {
-        let mut command = Command::new("lsof");
+        let mut command = Command::new(program);
         command.args(["-nP", "-t"]).args(select).arg("-sTCP:LISTEN");
         let (status, out) = careerbrew_sources::transport::quiet_tool(command, limit)?;
         if status.code() == Some(1) && out.is_empty() {
@@ -1219,8 +1280,8 @@ fn serve_port(vault: &Context) -> Option<i64> {
 }
 
 /// `server._ping`: GET /api/ping with the token answers 200 and `{"ok": true}`.
-fn ping(port: u16, tok: &str, secs: u64) -> bool {
-    exchange(port, tok, secs).is_some_and(|(code, body)| {
+fn ping(port: u16, pid: i64, tok: &str, secs: u64) -> bool {
+    exchange(port, Some((pid, tok)), secs).is_some_and(|(code, body)| {
         code.starts_with('2')
             && body
                 .split_whitespace()
@@ -1229,15 +1290,120 @@ fn ping(port: u16, tok: &str, secs: u64) -> bool {
     })
 }
 
+/// Only system locations are trusted for sign-in, independent of PATH.
+pub fn listener_tool(available: impl Fn(&str) -> bool) -> Result<&'static str, &'static str> {
+    ["/usr/bin/lsof", "/usr/sbin/lsof"]
+        .into_iter()
+        .find(|path| available(path))
+        .ok_or("the web app needs lsof to verify the server. Install lsof in /usr/bin or /usr/sbin and try again.")
+}
+
+#[cfg(not(target_os = "linux"))]
+fn system_lsof() -> Result<&'static str, &'static str> {
+    use std::os::unix::fs::PermissionsExt;
+    listener_tool(|path| {
+        std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    })
+}
+
+/// Match the sole IPv4 loopback listener to an open socket of this user's
+/// process. Missing or unreadable procfs data cannot establish ownership.
+#[cfg(target_os = "linux")]
+pub fn proc_listener(port: u16, pid: i64) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    let process = PathBuf::from(format!("/proc/{pid}"));
+    if !process.metadata().is_ok_and(|meta| meta.uid() == uid) {
+        return false;
+    }
+    let Ok(tcp) = std::fs::read_to_string("/proc/net/tcp") else {
+        return false;
+    };
+    let address = format!("{:08X}:{port:04X}", u32::from_ne_bytes([127, 0, 0, 1]));
+    // Field 1 is the local address, 3 is the state (0A means LISTEN).
+    let mut listeners = tcp.lines().filter_map(|line| {
+        let mut fields = line.split_ascii_whitespace();
+        (fields.nth(1)? == address && fields.nth(1)? == "0A").then_some(fields)
+    });
+    let Some(mut fields) = listeners.next() else {
+        return false;
+    };
+    // Fields 7 and 9 are the socket uid and inode.
+    if listeners.next().is_some() || fields.nth(3).and_then(|s| s.parse().ok()) != Some(uid) {
+        return false;
+    }
+    let Some(inode) = fields
+        .nth(1)
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|&n| n != 0)
+    else {
+        return false;
+    };
+    let socket = PathBuf::from(format!("socket:[{inode}]"));
+    std::fs::read_dir(process.join("fd")).is_ok_and(|mut entries| {
+        entries.any(|entry| {
+            entry
+                .and_then(|fd| std::fs::read_link(fd.path()))
+                .is_ok_and(|link| link == socket)
+        })
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn lsof_listener(port: u16, pid: i64) -> bool {
+    let Ok(program) = system_lsof() else {
+        return false;
+    };
+    // SAFETY: getuid has no preconditions.
+    let user = unsafe { libc::getuid() }.to_string();
+    let owners = listener_pids(
+        program,
+        &[
+            "-a",
+            "-u",
+            &user,
+            "-p",
+            &pid.to_string(),
+            &format!("-i4TCP@127.0.0.1:{port}"),
+        ],
+        PROCESS_LOOKUP,
+    );
+    owners.is_some_and(|pids| pids == [pid])
+}
+
+fn verified_listener(port: u16, pid: i64) -> bool {
+    #[cfg(target_os = "linux")]
+    let owned = proc_listener(port, pid);
+    #[cfg(not(target_os = "linux"))]
+    let owned = lsof_listener(port, pid);
+    owned && (runs_serve(pid) || runs_named_front(pid))
+}
+
+/// Process checks have their own bounded wait. Start the I/O timer only
+/// after they succeed, so a slow lookup cannot exhaust the ping budget.
+pub fn ping_deadline(
+    secs: u64,
+    verify: impl FnOnce() -> bool,
+    now: impl FnOnce() -> Instant,
+) -> Option<Instant> {
+    verify().then(|| now() + Duration::from_secs(secs))
+}
+
 /// One `GET /api/ping`: the status code and the body.
-fn exchange(port: u16, tok: &str, secs: u64) -> Option<(String, String)> {
-    let end = Instant::now() + Duration::from_secs(secs);
+fn exchange(port: u16, credentials: Option<(i64, &str)>, secs: u64) -> Option<(String, String)> {
     let Ok(mut stream) = TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_secs(secs),
     ) else {
         return None;
     };
+    let end = ping_deadline(
+        secs,
+        || credentials.is_none_or(|(pid, _)| verified_listener(port, pid)),
+        Instant::now,
+    )?;
+    let tok = credentials.map_or("", |(_, token)| token);
     stream
         .set_write_timeout(Some(end.checked_duration_since(Instant::now())?))
         .ok()?;
@@ -1290,26 +1456,6 @@ pub(super) fn checkout_root() -> Option<PathBuf> {
         Ok(_) => None,
         Err(_) => Some(careerbrew_vault::checkout::program()),
     }
-}
-
-/// The checkout's Python: `CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python`
-/// in `CAREERBREW_NATIVE_REPO` (the console script sets it), else in the
-/// checkout the binary was built from.
-fn python() -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let path = match std::env::var("CAREERBREW_NATIVE_PYTHON") {
-        Ok(p) if p.starts_with('/') => PathBuf::from(p),
-        Ok(_) => return None,
-        Err(_) => checkout_root()?.join(".venv/bin/python"),
-    };
-    let meta = std::fs::metadata(&path).ok()?;
-    (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(path)
-}
-
-/// `python()` for other step modules: the interpreter Python's
-/// `sys.executable` names in a checkout install.
-pub(crate) fn checkout_python() -> Option<PathBuf> {
-    python()
 }
 
 fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

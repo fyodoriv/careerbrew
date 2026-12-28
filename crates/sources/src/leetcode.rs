@@ -106,7 +106,7 @@ pub fn read(username: &str) -> Result<Profile> {
         ) {
             net::Got::Body(bytes) => Ok(serde_json::from_slice(&bytes)?),
             net::Got::Status(status, _) => Err(SourceError::http(status)),
-            net::Got::Other => Err(SourceError::new("URLError", "LeetCode is unreachable")),
+            net::Got::Other(_) => Err(SourceError::new("URLError", "LeetCode is unreachable")),
         }
     })
 }

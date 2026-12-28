@@ -156,7 +156,10 @@ impl Fixture {
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("CAREERBREW_BIN_DIR", &bin)
-            .env("CAREERBREW_HOME", self.root.join("records"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.root.join("records")),
+            )
             .env("CAREERBREW_KEY_FILE", self.root.join("backup.key"))
             .env("CAREERBREW_NATIVE_REPO", &self.checkout)
             .env("CAREERBREW_NOW", now)

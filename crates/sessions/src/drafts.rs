@@ -1,6 +1,8 @@
 //! Newest-thread reply decisions and clear-save-read-back draft transactions.
 
 use crate::{digest, error, field, read_text, sessions, text, write_text, Result};
+use careerbrew_vault::store::Store;
+use chrono::{DateTime, FixedOffset};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::fs::{File, OpenOptions};
@@ -16,10 +18,37 @@ fn regex(pattern: &str) -> Regex {
 
 pub fn check_target(target: &str) -> Result<String> {
     let target = target.trim();
-    if !regex(r"^[A-Za-z0-9][A-Za-z0-9._:/#@-]{0,127}$").is_match(target) || target.contains("..") {
+    if target.len() > 128
+        || target.contains("..")
+        || (!regex(r"^[A-Za-z0-9][A-Za-z0-9._:/#@-]*$").is_match(target)
+            && slack_thread(target).is_none())
+    {
         return Err(error("DraftError", format!("draft target {:?}: use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -)", careerbrew_projects::chars(target, 40))));
     }
     Ok(target.to_owned())
+}
+
+/// Slack removes the decimal point from the timestamp in a permalink.
+/// A reply's thread_ts names its parent. Direct messages share a channel key.
+fn slack_thread(target: &str) -> Option<String> {
+    static LINK: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        regex(
+            r"^https://(?:[a-zA-Z0-9-]+\.)*slack\.com/archives/([A-Z0-9]+)/p([0-9]{10})([0-9]{6})(?:\?thread_ts=([0-9]{10}\.[0-9]{6})(?:&cid=([A-Z0-9]+))?)?$",
+        )
+    });
+    let parts = LINK.captures(target)?;
+    let channel = &parts[1];
+    if parts.get(5).is_some_and(|cid| cid.as_str() != channel) {
+        return None;
+    }
+    if channel.starts_with('D') {
+        return Some(format!("slack:{channel}"));
+    }
+    let root = parts.get(4).map_or_else(
+        || format!("{}.{}", &parts[2], &parts[3]),
+        |ts| ts.as_str().to_owned(),
+    );
+    Some(format!("slack:{channel}:{root}"))
 }
 
 pub fn uses_entry(target: &str) -> Result<String> {
@@ -194,7 +223,11 @@ pub fn replace_at(
             return Err(error("DraftMismatch", format!("the old draft is still there after clearing it; nothing was saved (fix: check the {location} before retrying)")));
         }
         backend.save(&target, text)?;
-        compare(text, backend.read(&target)?.as_deref())
+        let checked = compare(text, backend.read(&target)?.as_deref());
+        if checked["same"] == true && backend.root() == root.join("drafts") {
+            remember(&crate::context()?.store(), root, &target, crate::now())?;
+        }
+        checked
     };
     if result["same"] != true {
         return Err(error("DraftMismatch", format!("the saved draft differs from the text you wrote at line {} ({} vs {} characters); check the {location} before anyone sends it", result["line"], result["read_chars"], result["sent_chars"])));
@@ -202,6 +235,203 @@ pub fn replace_at(
     Ok(
         json!({"target": target, "kept": false, "same": true, "line": result["line"], "sent_chars": result["sent_chars"], "read_chars": result["read_chars"]}),
     )
+}
+
+/// Called under the target lock only after read-back. No copy of the reply.
+pub fn remember(
+    store: &Store<'_>,
+    root: &Path,
+    target: &str,
+    at: DateTime<FixedOffset>,
+) -> Result<()> {
+    let path = root
+        .join("drafts/waiting")
+        .join(format!("{}.json", target_digest(target)));
+    store.write_text(
+        &path,
+        &json!({"target":target,"saved":at.to_rfc3339()}).to_string(),
+    )?;
+    Ok(())
+}
+
+pub fn send_only(question: &str) -> bool {
+    regex(r"(?ix)^\s*(?:please\s+|(?:should|can|could|may|shall|would)\s+(?:i|we|you)\s+|(?:do\s+you\s+)?want\s+me\s+to\s+)?send\s+(?:(?:this|that|the|my|your)\s+)?(?:saved\s+)?draft(?:\s+now)?[?!.]*\s*$").is_match(question)
+}
+
+fn receipt_at(store: &Store<'_>, path: &Path) -> Option<(String, DateTime<FixedOffset>, String)> {
+    let raw = store.read_text(path, None, false).ok()??;
+    let receipt: Value = serde_json::from_str(&raw).ok()?;
+    let target = check_target(receipt["target"].as_str()?).ok()?;
+    if path.file_stem()?.to_str()? != target_digest(&target) {
+        return None;
+    }
+    let saved = careerbrew_vault::clock::aware_at(receipt["saved"].as_str()?)?;
+    Some((target, saved, raw))
+}
+
+/// Both owner surfaces use this projection. A positive match retires only
+/// the receipt. The saved text remains under the owner's control.
+pub fn waiting(
+    store: &Store<'_>,
+    root: &Path,
+    now: DateTime<FixedOffset>,
+    redact: impl Fn(&str) -> String,
+) -> Result<Vec<Value>> {
+    listed(store, root, now, redact, true)
+}
+
+/// `waiting` for a reader: a sent or deleted draft is left out, and its
+/// receipt stays for the next writer to retire.
+pub fn peek_waiting(
+    store: &Store<'_>,
+    root: &Path,
+    now: DateTime<FixedOffset>,
+    redact: impl Fn(&str) -> String,
+) -> Result<Vec<Value>> {
+    listed(store, root, now, redact, false)
+}
+
+fn listed(
+    store: &Store<'_>,
+    root: &Path,
+    now: DateTime<FixedOffset>,
+    redact: impl Fn(&str) -> String,
+    retire: bool,
+) -> Result<Vec<Value>> {
+    let backend = LocalBackend::new(root);
+    let files = match std::fs::read_dir(backend.root().join("waiting")) {
+        Ok(files) => files,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.into()),
+    };
+    let events = store
+        .read_jsonl(&root.join("work/feed/events.jsonl"), false)
+        .unwrap_or_default();
+    let feed: Vec<_> = events
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect();
+    let mut rows = Vec::new();
+    let mut unreadable = 0usize;
+    for file in files.flatten() {
+        let path = file.path();
+        if path.extension().is_none_or(|ext| ext != "json") {
+            continue;
+        }
+        match file.file_type() {
+            Ok(kind) if !kind.is_file() => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                unreadable += 1;
+                continue;
+            }
+            Ok(_) => {}
+        }
+        // A concurrent recheck may already have retired this receipt.
+        let Some((target, saved, raw)) = receipt_at(store, &path) else {
+            if path.try_exists().unwrap_or(true) {
+                unreadable += 1;
+            }
+            continue;
+        };
+        let lock = locked(&target, Duration::ZERO, backend.root());
+        let mut topic = String::from("Saved reply");
+        let mut link = target.clone();
+        let mut recipient = redact(&target);
+        if lock.is_ok() {
+            // A new save may have replaced this receipt before we got the lock.
+            match store.read_text(&path, None, false) {
+                Ok(Some(current)) if current == raw => {}
+                Ok(_) => continue,
+                Err(_) => {
+                    unreadable += 1;
+                    continue;
+                }
+            }
+            let draft = store.read_text(&backend.path(&target), None, false);
+            let deleted = matches!(&draft,Ok(body) if normalize(body.as_deref()).is_empty());
+            let mut sent = false;
+            let slack = slack_thread(&target);
+            let mut exact = false;
+            for event in &feed {
+                let direct = event["url"] == target || event["id"] == target;
+                let related = event["source"] == "slack"
+                    && slack.as_ref().is_some_and(|key| event["thread"] == *key);
+                if !direct && !related && event["thread"] != target {
+                    continue;
+                }
+                if event["actor"] != "me" && (direct || !exact) {
+                    exact = direct;
+                    if let Some(name) = event["from"].as_str().filter(|s| !s.trim().is_empty()) {
+                        recipient = careerbrew_projects::chars(&crate::one_line(&redact(name)), 60);
+                    }
+                    if let Some(title) = event["title"].as_str().filter(|s| !s.trim().is_empty()) {
+                        topic = careerbrew_projects::chars(&crate::one_line(&redact(title)), 80);
+                    }
+                    if !target.starts_with("https://") {
+                        if let Some(url) =
+                            event["url"].as_str().filter(|s| s.starts_with("https://"))
+                        {
+                            link = url.to_owned();
+                        }
+                    }
+                }
+                if event["actor"] == "me"
+                    && event["at"]
+                        .as_str()
+                        .and_then(careerbrew_vault::clock::aware_at)
+                        .is_some_and(|at| at > saved && at <= now)
+                {
+                    sent = true;
+                }
+            }
+            if deleted || sent {
+                if retire {
+                    let _ = std::fs::remove_file(path);
+                }
+                continue;
+            }
+        }
+        let minutes = (now - saved).num_minutes().max(0);
+        let age = match minutes {
+            0..=59 => format!("{minutes}m"),
+            60..=1439 => format!("{}h", minutes / 60),
+            _ => format!("{}d", minutes / 1440),
+        };
+        let url = if link.starts_with("https://") && redact(&link) == link {
+            link
+        } else {
+            String::new()
+        };
+        rows.push((
+            saved,
+            json!({
+                "target":redact(&target),
+                "recipient":recipient,
+                "topic":topic,
+                "age":age,
+                "url":url,
+                "status":"not checked"
+            }),
+        ));
+    }
+    rows.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1["target"].as_str().cmp(&b.1["target"].as_str()))
+    });
+    let mut waiting: Vec<_> = rows.into_iter().map(|(_, row)| row).collect();
+    if unreadable > 0 {
+        let noun = if unreadable == 1 {
+            "receipt"
+        } else {
+            "receipts"
+        };
+        waiting.push(json!({
+            "unreadable_receipts": unreadable,
+            "warning": format!("{unreadable} {noun} could not be read in drafts/waiting. Save each affected draft again with careerbrew draft replace, then delete only the damaged file if it still exists.")
+        }));
+    }
+    Ok(waiting)
 }
 
 pub fn replace(

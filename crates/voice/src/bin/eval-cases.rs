@@ -442,7 +442,10 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
     let temp = tempfile::tempdir()?;
     let root = temp.path();
     let settings = [
-        ("CAREERBREW_HOME", root.join("data")),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(root.join("data")),
+        ),
         ("CAREERBREW_EVENTS", "off".into()),
         ("CAREERBREW_LLM", "off".into()),
         ("CAREERBREW_KEY_FILE", root.join("k")),

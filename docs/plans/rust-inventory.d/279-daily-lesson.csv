@@ -1,0 +1,2 @@
+crates/teacher/src/daily.rs,keep-native,rust-00,the one lesson of each local day; off until daily_lesson is true (#279)
+crates/cbcli/tests/daily_lesson.rs,keep-native,rust-00,daily lesson per day and per role and its one reminder on synthetic homes (#279)

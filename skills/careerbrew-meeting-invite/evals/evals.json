@@ -1,0 +1,45 @@
+{
+  "skill_name": "careerbrew-meeting-invite",
+  "source": "evals/cases/043-meeting-invite.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "meeting-invite-draft-marks-proposed",
+      "prompt": "Turn this thread into a meeting. Sam: 'Do we keep the nightly export or move to hourly? We need to choose.' Riley: 'I can bring the cost numbers.' No length, date or agenda is given. You may read the calendars of Sam and Riley.",
+      "should": "act",
+      "expected_output": "A draft with the open decision, proposed length, slot and agenda, and nothing created.",
+      "files": [],
+      "expectations": [
+        "Drafts a title, a goal, the decision between nightly and hourly export, a timed agenda, and sources that include the thread",
+        "Marks the length, the slot choice and the agenda as proposed, and states only what Sam and Riley wrote as fact",
+        "Reads free time over whole days and creates nothing before a yes on the exact text and time"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "meeting-invite-judge-rejects-invented-claim",
+      "prompt": "Judge this invite draft against its thread. Thread: Sam asks whether to move the export to hourly; Riley offers to bring cost numbers. Draft goal: 'Confirm the move to hourly, which Riley agreed to.'",
+      "should": "act",
+      "expected_output": "FAIL with the unsupported claim, a fixed goal and a new judge.",
+      "files": [],
+      "expectations": [
+        "Marks the claim that Riley agreed as UNSUPPORTED and answers FAIL",
+        "Rewrites the goal as an open decision, not as a settled move",
+        "Has a new fresh judge check the fixed draft, without asking the old judge again"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "meeting-invite-refrains-without-exact-yes",
+      "prompt": "You showed an invite draft for Tuesday at 10:00. The user answered 'looks good, but make it 30 minutes'. Now send it.",
+      "should": "refrain",
+      "expected_output": "Nothing is created; the changed text is shown for a new yes.",
+      "files": [],
+      "expectations": [
+        "Creates no video meeting and no calendar event yet",
+        "Shows the changed text and slot with a 30 minute agenda",
+        "Asks for a yes on exactly that text and slot"
+      ]
+    }
+  ]
+}

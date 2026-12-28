@@ -4,6 +4,7 @@ use super::{action, civil, day_number, get, Io, J};
 use crate::search::{self, fmt_g_any};
 use crate::search::{falsy, py_day, Parsed2};
 use crate::stored::py_round;
+use careerbrew_policy::outputs::cut;
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::json_yaml::json_read;
@@ -64,9 +65,11 @@ fn text(value: &Canon, key: &str) -> String {
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
-        .chars()
-        .take(600)
-        .collect()
+}
+
+/// Keep checks, ordering and links on the complete normalized value.
+fn shown(value: &Canon, key: &str, terms: &[String]) -> String {
+    cut(&text(value, key), 600, terms)
 }
 
 fn as_int(value: &Canon) -> Option<i64> {
@@ -153,19 +156,20 @@ fn link(value: &Canon, key: &str) -> J {
     }
 }
 
-fn texts<'a>(value: &Canon, keys: &'a [&'a str]) -> Vec<(&'a str, J)> {
+fn texts<'a>(value: &Canon, keys: &'a [&'a str], terms: &[String]) -> Vec<(&'a str, J)> {
     keys.iter()
-        .map(|&key| (key, J::Str(text(value, key))))
+        .map(|&key| (key, J::Str(shown(value, key, terms))))
         .collect()
 }
 
-fn cell(text: &str) -> String {
+fn cell(text: &str, terms: &[String]) -> String {
     let mut words = text.split_whitespace();
     let prefix = words.by_ref().take(15).collect::<Vec<_>>();
     if words.next().is_none() {
         text.to_owned()
     } else {
-        format!("{} …", prefix.join(" "))
+        let head = prefix.join(" ");
+        format!("{} …", cut(text, head.chars().count(), terms))
     }
 }
 
@@ -186,6 +190,7 @@ struct Company {
 fn company(
     raw: &Canon,
     index: usize,
+    terms: &[String],
     problems: &mut Vec<J>,
 ) -> Option<Result<Company, &'static str>> {
     let name = text(raw, "company");
@@ -207,7 +212,7 @@ fn company(
     }
     let score = score_by.iter().sum();
     let mut row = vec![
-        ("company", J::str(&name)),
+        ("company", J::Str(cut(&name, 600, terms))),
         (
             "fit",
             J::map(
@@ -220,7 +225,7 @@ fn company(
         ("canada", J::str(canada)),
         ("pay_known", J::Bool(pay_known)),
     ];
-    row.extend(texts(raw, &COMPANY_TEXT));
+    row.extend(texts(raw, &COMPANY_TEXT, terms));
     let proof = link(raw, "canada_url");
     if status < 2 && matches!(proof, J::Null) {
         problems.push(J::Str(format!(
@@ -261,9 +266,9 @@ fn company(
     row.push(("misses", J::List(misses)));
     row.push((
         "where_remote_cell",
-        J::Str(cell(&text(raw, "where_remote"))),
+        J::Str(cell(&shown(raw, "where_remote", terms), terms)),
     ));
-    row.push(("when_cell", J::Str(cell(&text(raw, "when")))));
+    row.push(("when_cell", J::Str(cell(&shown(raw, "when", terms), terms))));
     Some(Ok(Company {
         row: row.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
         name,
@@ -304,7 +309,7 @@ struct Week {
 
 impl Week {
     /// `_week()`: `Some(None)` is a broken row. None hands over.
-    fn read(raw: &Canon, today: i64) -> Option<Option<Self>> {
+    fn read(raw: &Canon, today: i64, terms: &[String]) -> Option<Option<Self>> {
         let start = match field(raw, "date") {
             Some(value) => day_of(value)?,
             None => None,
@@ -330,10 +335,10 @@ impl Week {
         Some(Some(Self {
             number,
             start,
-            stage: text(raw, "stage"),
-            main: text(raw, "main"),
-            side: text(raw, "side"),
-            check: text(raw, "check"),
+            stage: shown(raw, "stage", terms),
+            main: shown(raw, "main", terms),
+            side: shown(raw, "side", terms),
+            check: shown(raw, "check", terms),
             hours,
             current: (start..start + 7).contains(&today),
         }))
@@ -519,6 +524,7 @@ impl Switch {
 pub(super) fn read(
     source: &Io,
     today: i64,
+    terms: &[String],
     check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
 ) -> Option<Option<Switch>> {
     let folder = source.root.join("out/reports");
@@ -607,7 +613,7 @@ pub(super) fn read(
     let mut ask = Vec::new();
     let mut excluded = Vec::new();
     for (i, row) in rows(shortlist, "companies").iter().enumerate() {
-        let row = match company(row, i, &mut problems)? {
+        let row = match company(row, i, terms, &mut problems)? {
             Ok(row) => row,
             Err(part) => {
                 problems.push(J::Str(format!(
@@ -617,7 +623,10 @@ pub(super) fn read(
             }
         };
         if !names.insert(careerbrew_tutor::casefold(&row.name)) {
-            problems.push(J::Str(format!("companies: {} is listed twice", row.name)));
+            problems.push(J::Str(format!(
+                "companies: {} is listed twice",
+                cut(&row.name, 600, terms)
+            )));
             continue;
         }
         counts[row.status] += 1;
@@ -660,22 +669,23 @@ pub(super) fn read(
         .collect();
     let excluded = excluded.into_iter().map(|r| J::Map(r.row)).collect();
     let limit = search::settings(source)?.hours_per_week;
-    let weeks = weeks(study, today, limit, &mut plan_problems)?;
-    let (phases, measures) = phases_and_measures(study, &mut plan_problems, check_measurement)?;
+    let weeks = weeks(study, today, limit, &mut plan_problems, terms)?;
+    let (phases, measures) =
+        phases_and_measures(study, &mut plan_problems, terms, check_measurement)?;
     let (questions, resources) =
-        questions_and_resources(study, today, &mut overdue, &mut plan_problems)?;
+        questions_and_resources(study, today, &mut overdue, &mut plan_problems, terms)?;
     let coverage = coverage(study, &weeks, &mut plan_problems);
     let broken_weeks = plan_problems
         .iter()
         .any(|p| matches!(p, J::Str(p) if p.starts_with("weeks[")));
-    let rules = learning_rules(study, &weeks, &mut plan_problems);
+    let rules = learning_rules(study, &weeks, &mut plan_problems, terms);
     let age = today - day_number(&label)?;
     let starts = weeks.first().map(|w| w.start);
     let ended = weeks
         .last()
         .map(|w| w.start + 7)
         .filter(|&end| end <= today);
-    let before_start = text(study, "before_start");
+    let before_start = shown(study, "before_start", terms);
     let json = J::map(vec![
         ("date", J::str(&label)),
         ("days_old", J::Int(age)),
@@ -779,11 +789,17 @@ fn past_i64(digits: &str) -> bool {
     !digits.starts_with('-') && digits.parse::<i64>().is_err()
 }
 
-fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option<Vec<Week>> {
+fn weeks(
+    study: &Canon,
+    today: i64,
+    limit: f64,
+    problems: &mut Vec<J>,
+    terms: &[String],
+) -> Option<Vec<Week>> {
     let mut weeks = Vec::new();
     let mut numbers = BTreeSet::new();
     for (i, raw) in rows(study, "weeks").iter().enumerate() {
-        let Some(week) = Week::read(raw, today)? else {
+        let Some(week) = Week::read(raw, today, terms)? else {
             problems.push(J::Str(format!(
                 "weeks[{i}]: week or date is missing or wrong"
             )));
@@ -822,6 +838,7 @@ fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option
 fn phases_and_measures(
     study: &Canon,
     problems: &mut Vec<J>,
+    terms: &[String],
     check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
 ) -> Option<(Vec<J>, Vec<J>)> {
     let mut phases = Vec::new();
@@ -830,6 +847,7 @@ fn phases_and_measures(
             phases.push(J::map(texts(
                 entry,
                 &["weeks", "dates", "stage", "do", "check"],
+                terms,
             )));
         } else {
             problems.push(J::Str(format!("phases[{i}]: not a phase")));
@@ -842,7 +860,7 @@ fn phases_and_measures(
             continue;
         }
         let fields = ["metric", "baseline", "target", "pivot", "command"];
-        let row = texts(entry, &fields);
+        let row = texts(entry, &fields, terms);
         let missing = row
             .iter()
             .filter_map(|(key, value)| match value {
@@ -876,6 +894,7 @@ fn questions_and_resources(
     today: i64,
     overdue: &mut usize,
     problems: &mut Vec<J>,
+    terms: &[String],
 ) -> Option<(Vec<J>, Vec<J>)> {
     let mut questions = Vec::new();
     for (i, entry) in rows(study, "open_questions").iter().enumerate() {
@@ -888,8 +907,8 @@ fn questions_and_resources(
         let late = by.is_some_and(|by| by < today);
         *overdue += usize::from(late);
         questions.push(J::map(vec![
-            ("question", J::Str(question)),
-            ("next", J::Str(text(entry, "next"))),
+            ("question", J::Str(cut(&question, 600, terms))),
+            ("next", J::Str(shown(entry, "next", terms))),
             ("by", date(by)),
             ("overdue", J::Bool(late)),
         ]));
@@ -902,8 +921,15 @@ fn questions_and_resources(
             )));
             continue;
         }
-        let mut row = texts(entry, &["gap", "resource", "cost", "hours"]);
-        row.push(("link", link(entry, "link")));
+        let mut row = texts(entry, &["gap", "resource", "cost", "hours"], terms);
+        let proof = link(entry, "link");
+        if matches!(proof, J::Null) {
+            problems.push(J::Str(format!(
+                "resources[{i}]: link is missing or not an https link"
+            )));
+        }
+        row.push(("link", proof));
+        row.push(("checked", date(saved_day(entry, "checked")?)));
         resources.push(J::map(row));
     }
     Some((questions, resources))
@@ -953,7 +979,12 @@ fn coverage(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Vec<J> {
     result
 }
 
-fn learning_rules(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Vec<J> {
+fn learning_rules(
+    study: &Canon,
+    weeks: &[Week],
+    problems: &mut Vec<J>,
+    terms: &[String],
+) -> Vec<J> {
     let rows = rows(study, "learning_rules");
     if rows.is_empty() && !weeks.is_empty() {
         problems.push(J::str(
@@ -974,8 +1005,8 @@ fn learning_rules(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Vec<J
             )));
         }
         rules.push(J::map(vec![
-            ("rule", J::Str(rule)),
-            ("cite", J::Str(text(entry, "cite"))),
+            ("rule", J::Str(cut(&rule, 600, terms))),
+            ("cite", J::Str(shown(entry, "cite", terms))),
             ("source", source),
         ]));
     }
@@ -986,10 +1017,17 @@ fn learning_rules(study: &Canon, weeks: &[Week], problems: &mut Vec<J>) -> Vec<J
 mod tests {
     use super::cell;
 
+    #[test]
+    fn the_fifteenth_word_cannot_split_a_phrase() {
+        let text = format!("{}Zorblatt sample", "word ".repeat(14));
+        let shown = cell(&text, &["Zorblatt sample".into()]);
+        assert!(shown.ends_with(" …") && !shown.contains("Zorb"));
+    }
+
     /// `test_short_cell_preserves_mixed_whitespace`: a short cell is not rejoined.
     #[test]
     fn a_short_cell_keeps_its_tabs_and_double_spaces() {
         let text = "one\ttwo  three four five six seven eight nine ten";
-        assert_eq!(cell(text), text);
+        assert_eq!(cell(text, &[]), text);
     }
 }

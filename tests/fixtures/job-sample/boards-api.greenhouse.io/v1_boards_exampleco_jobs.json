@@ -1,0 +1,52 @@
+{
+ "jobs": [
+  {
+   "title": "Senior AI Engineer",
+   "absolute_url": "https://boards.example.com/exampleco/1",
+   "location": {
+    "name": "San Francisco, CA; Remote within Canada"
+   },
+   "content": "&lt;div&gt;San Francisco: &lt;span&gt;$200,000&lt;/span&gt; &amp;mdash; &lt;span&gt;$250,000 USD&lt;/span&gt;&lt;/div&gt;&lt;div&gt;Canada: &lt;span&gt;CA$180,000 - CA$220,000&lt;/span&gt;&lt;/div&gt;"
+  },
+  {
+   "title": "Senior AI Platform Developer",
+   "absolute_url": "https://boards.example.com/exampleco/2",
+   "location": {
+    "name": "Toronto, Ontario, Canada"
+   },
+   "content": "&lt;p&gt;Pay range:&lt;/p&gt;&lt;div&gt;$150,000 - $170,000&lt;/div&gt;"
+  },
+  {
+   "title": "Senior LLM Engineer",
+   "absolute_url": "https://boards.example.com/exampleco/3",
+   "location": {
+    "name": "Toronto"
+   },
+   "content": "&lt;p&gt;Pay range:&lt;/p&gt;&lt;div&gt;$250K to $270K CAD&lt;/div&gt;"
+  },
+  {
+   "title": "Senior AI Engineer Manager",
+   "absolute_url": "https://boards.example.com/exampleco/4",
+   "location": {
+    "name": "Toronto"
+   },
+   "content": "&lt;p&gt;Pay range:&lt;/p&gt;&lt;div&gt;$900,000 - $950,000 CAD&lt;/div&gt;"
+  },
+  {
+   "title": "Principal AI Engineer",
+   "absolute_url": "https://boards.example.com/exampleco/5",
+   "location": {
+    "name": "Toronto"
+   },
+   "content": "&lt;p&gt;Pay range:&lt;/p&gt;&lt;div&gt;$900,000 - $950,000 CAD&lt;/div&gt;"
+  },
+  {
+   "title": "Senior Backend Engineer",
+   "absolute_url": "https://boards.example.com/exampleco/6",
+   "location": {
+    "name": "Toronto"
+   },
+   "content": "&lt;p&gt;Pay range:&lt;/p&gt;&lt;div&gt;$900,000 - $950,000 CAD&lt;/div&gt;"
+  }
+ ]
+}

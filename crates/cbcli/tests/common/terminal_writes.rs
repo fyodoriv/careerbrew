@@ -1,6 +1,6 @@
 //! Negative controls shared by terminal writers.
-use crate::common::{self, Setup, Side};
-use crate::{oracle, terminal};
+use super::common::{self, Setup, Side};
+use super::{oracle, terminal};
 
 pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
     for (file, contents) in [

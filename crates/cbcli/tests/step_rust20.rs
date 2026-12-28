@@ -37,6 +37,38 @@ fn role_error(setup: &Setup, args: &[&str], label: &str) {
 }
 
 #[test]
+fn reveal_one_card_after_recall() {
+    strict(NOW);
+    // Native extension (#776). Python only reveals answers interactively.
+    let h = oracle::prepare_setup(&Setup {
+        id: "recall",
+        cli: &[],
+        files: &[PLAIN, TERMS, ("tutor/decks/mine.yaml",
+            "cards:\n- id: recall1\n  topic: cs\n  question: First out?\n  answer: Oldest zebrafruit item\n  explanation: FIFO zebrafruit rule\n- id: numeric\n  topic: cs\n  question: Six times seven?\n  answer: 42\n")],
+    });
+    let run = |args: &[&str]| common::observe(&h, args, &common::Side::Native);
+    let next = run(&["cards", "next", "--json"]);
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&next.stdout).unwrap();
+    assert!(!rows.is_empty());
+    assert!(rows.iter().all(|row| row.get("answer").is_none()));
+    let json = run(&["cards", "next", "--answer", "recall1", "--json"]);
+    let revealed: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+    assert!(revealed["answer"].as_str().unwrap().starts_with("Oldest"));
+    assert!(revealed["explanation"].as_str().unwrap().contains("FIFO"));
+    assert!(!json.stdout.contains("zebrafruit"));
+    assert!(run(&["cards", "next", "--help"])
+        .stdout
+        .contains("--answer ID"));
+    let answer = run(&["cards", "next", "--answer", "recall1"]);
+    assert_eq!(answer.code, Some(0));
+    assert!(answer.stdout.contains("Oldest") && !answer.stdout.contains("zebrafruit"));
+    let number = run(&["cards", "next", "--answer", "numeric"]);
+    assert_eq!(number.code, Some(0));
+    assert_eq!(number.stdout, "42\n");
+    assert_eq!(run(&["cards", "next", "--answer", "missing"]).code, Some(1));
+}
+
+#[test]
 fn cards_next_matches_python() {
     strict(NOW);
     // Route key: "cards.next".
@@ -2366,3 +2398,88 @@ const LATE_REVIEW: &str = r#"{"at": "2026-11-19T23:30:00+00:00", "card": "m-1", 
 "#;
 const LATE_STATE: &str = r#"{"m-1": {"card_id": 1, "state": 2, "step": null, "stability": 9.0, "difficulty": 4.0, "due": "2026-12-20T20:00:00+00:00", "last_review": "2026-11-19T23:30:00+00:00"}}
 "#;
+
+const LINKED_QUESTION: &str = "What is a binary heap?";
+
+fn public_deck(home: &mut common::Home, name: &str, cards: &[(&str, &str)]) {
+    let dir = home.data.parent().unwrap().join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let rows: String = cards
+        .iter()
+        .map(|(id, question)| {
+            format!("- {{id: {id}, question: '{question}', answer: Words, topic: heaps}}\n")
+        })
+        .collect();
+    std::fs::write(dir.join("heaps.yaml"), format!("cards:\n{rows}")).unwrap();
+    common::with_env(home, "CAREERBREW_PUBLIC_CARDS", dir.to_str().unwrap());
+}
+
+fn link(home: &common::Home, id: &str, private_question: &str) {
+    let hash = careerbrew_tutor::public::qhash(private_question);
+    std::fs::create_dir_all(home.data.join("tutor")).unwrap();
+    std::fs::write(
+        home.data.join("tutor/public-links.json"),
+        format!("{{\"{id}\": [\"{hash}\"]}}"),
+    )
+    .unwrap();
+}
+
+fn said(home: &common::Home, args: &[&str]) -> String {
+    let out = common::observe_current(home, args, &common::Side::Native);
+    assert_eq!(out.code, Some(0), "{out:?}");
+    out.stdout
+}
+
+/// The public files hold no links (#3): a linked public card is the private
+/// card again, so it adds nothing to the counts.
+#[test]
+fn cards_stats_uses_the_private_links() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "stats-linked",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "tutor/decks/mine.yaml",
+                "cards:\n- {id: m-1, question: 'What does a heap give you?', answer: Words, topic: heaps}\n",
+            ),
+        ],
+    });
+    link(&home, "kb-000000000001", "What does a heap give you?");
+    let other = ("kb-000000000002", "What is a trie?");
+    public_deck(&mut home, "without", &[other]);
+    let without = said(&home, &["cards", "stats"]);
+    public_deck(
+        &mut home,
+        "with",
+        &[("kb-000000000001", LINKED_QUESTION), other],
+    );
+    let stats = said(&home, &["cards", "stats"]);
+    assert_eq!(stats, without);
+    // The study queue holds the same cards that the counts name.
+    let queue = said(&home, &["cards", "next", "--json", "--count", "10"]);
+    let queue: Vec<serde_json::Value> = serde_json::from_str(&queue).unwrap();
+    assert_eq!(queue.len(), 2, "{queue:?}");
+    assert!(stats.starts_with("cards 2  new 2  "), "{stats}");
+}
+
+/// A public card linked to a private one does not take its id's deck.
+#[test]
+fn import_notion_check_uses_the_private_links() {
+    strict(NOW);
+    let mut files = with(&[]);
+    files.push(PLAIN);
+    let mut home = prepare_setup(&Setup {
+        id: "notion-linked",
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    link(&home, "notion-f1", "What is a queue?");
+    let other = ("kb-000000000002", "What is a trie?");
+    public_deck(&mut home, "without", &[other]);
+    said(&home, &["import", "notion"]);
+    let without = said(&home, &["import", "notion", "--check"]);
+    public_deck(&mut home, "with", &[("notion-f1", LINKED_QUESTION), other]);
+    assert_eq!(said(&home, &["import", "notion", "--check"]), without);
+}

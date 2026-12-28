@@ -31,6 +31,8 @@ use std::path::{Path, PathBuf};
 
 const INSTALL_FAILED: &str =
     "could not finish installing the plugin; check the installed copy and settings before retrying";
+const READINESS_FAILED: &str =
+    "could not verify command readiness after sync; check agentbrew status, then run careerbrew plugin refresh";
 
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
@@ -616,11 +618,7 @@ impl Prepared {
     }
 
     /// Revoke the default destination's consent before the plugin becomes active.
-    fn end_posthog_consent(
-        &self,
-        ctx: &Ctx,
-        store: &careerbrew_vault::store::Store,
-    ) -> Option<Option<String>> {
+    fn end_posthog_consent(&self, ctx: &Ctx, store: &careerbrew_vault::store::Store) -> Option<()> {
         let saved = super::rust05::editable_settings(&ctx.root, store)?;
         if matches!(super::rust24::get(&saved, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
         {
@@ -634,20 +632,28 @@ impl Prepared {
                 .write_json_if_changed(&path, &Canon::Map(state))
                 .ok()?;
         }
-        settings_after(
-            ctx,
-            store,
-            &self.manifest,
-            self.base_defaults.as_ref(),
-            None,
-        )
+        Some(())
+    }
+
+    /// Merge the defaults into the settings as they are now, under the lock
+    /// that every setting is saved with, so no saved choice comes back (#3063).
+    fn save_defaults(&self, ctx: &Ctx, store: &careerbrew_vault::store::Store) -> Option<()> {
+        let path = ctx.root.join("settings.yaml");
+        careerbrew_vault::lock::with_lock(&path, || {
+            let base = self.base_defaults.as_ref();
+            match settings_after(ctx, store, &self.manifest, base, None)? {
+                Some(text) => store.write_text(&path, &text).ok(),
+                None => Some(()),
+            }
+        })
+        .ok()?
     }
 
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
         self.apply_checked(ctx).ok()
     }
 
-    fn apply_checked(&self, ctx: &Ctx) -> Result<(), &'static str> {
+    fn apply_checked(&self, ctx: &Ctx) -> Result<(), String> {
         plugins::migrate_legacy_commands(&self.name).map_err(|_| INSTALL_FAILED)?;
         if let Some(checkout) = &self.checkout {
             return self.apply_source(
@@ -737,7 +743,7 @@ impl Prepared {
         source: &str,
         local: Canon,
         release_fields: impl Iterator<Item = (Canon, Canon)>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), String> {
         let lock = self
             .save_source(ctx, source, local, release_fields)
             .ok_or(INSTALL_FAILED)?;
@@ -764,14 +770,15 @@ impl Prepared {
         let dest = plugins.join(&self.name);
         let company_sink = matches!(
             self.manifest["policy"]["telemetry_sink"]["kind"].as_str(),
-            Some("splunk-hec" | "off")
+            Some("splunk-hec" | "file" | "off")
         );
-        let (telemetry_lock, settings_text) = if company_sink {
+        let telemetry_lock = if company_sink {
             let lock =
                 careerbrew_vault::lock::acquire_exact(&ctx.root.join("telemetry.lock")).ok()?;
-            (Some(lock), self.end_posthog_consent(ctx, &store)?)
+            self.end_posthog_consent(ctx, &store)?;
+            Some(lock)
         } else {
-            (None, self.settings_text.clone())
+            None
         };
         if self.refresh_first_install.is_some() {
             // Like copytree, apply directory modes after copying children.
@@ -788,10 +795,8 @@ impl Prepared {
         std::fs::rename(staging, &dest).ok()?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
-        if let Some(text) = &settings_text {
-            store
-                .write_text(&ctx.root.join("settings.yaml"), text)
-                .ok()?;
+        if company_sink || self.settings_text.is_some() {
+            self.save_defaults(ctx, &store)?;
         }
         let tree_sha = careerbrew_setup::plugins::tree_hash(&dest).ok()?;
         let now = install_stamp();
@@ -846,83 +851,222 @@ fn write_command_sources(lock: &Canon) -> careerbrew_setup::Result<()> {
 }
 
 impl Deployment {
-    pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Result<(), &'static str> {
+    pub(super) fn write_fragment(&self, ctx: &Ctx, lock: &Canon) -> Result<(), String> {
         write_command_sources(lock).map_err(|_| INSTALL_FAILED)?;
         let folder = &ctx.root.join("agentbrew");
-        run_agentbrew(
-            &self.tool,
-            folder,
-            &["sync", "--only", "commands"],
-            std::process::Stdio::null(),
-        )?;
-        self.check_clients(folder).ok_or(INSTALL_FAILED)
+        run_agentbrew(&self.tool, folder, &["sync", "--only", "commands"])?;
+        self.check_clients(folder)
     }
 
-    fn check_clients(&self, folder: &Path) -> Option<()> {
+    fn check_clients(&self, folder: &Path) -> Result<(), String> {
+        let failed = || READINESS_FAILED.to_owned();
         if self.clients.is_empty() {
-            return Some(());
+            return Ok(());
         }
-        let text = std::fs::read_to_string(folder.join("Agentfile.yaml")).ok()?;
-        let Canon::Map(items) = careerbrew_vault::json_yaml::yaml_read(&text).ok()? else {
-            return None;
+        let text = std::fs::read_to_string(folder.join("Agentfile.yaml")).map_err(|_| failed())?;
+        let Ok(Canon::Map(items)) = careerbrew_vault::json_yaml::yaml_read(&text) else {
+            return Err(failed());
         };
         let Some(Canon::List(commands)) = super::rust24::get(&items, "commands") else {
-            return None;
+            return Err(failed());
         };
         if commands.is_empty() {
-            return Some(());
+            return Ok(());
         }
-        use std::io::{Read, Seek};
-        let mut output = tempfile::tempfile().ok()?;
-        run_agentbrew(
-            &self.tool,
-            folder,
-            &["commands", "list", "--json"],
-            output.try_clone().ok()?.into(),
-        )
-        .ok()?;
-        output.rewind().ok()?;
-        let report: Value =
-            careerbrew_setup::serde_json::from_reader(output.take(1_048_577)).ok()?;
+        use std::io::Read;
+        let output = run_agentbrew(&self.tool, folder, &["commands", "list", "--json"])
+            .map_err(|_| failed())?;
+        let report: Value = careerbrew_setup::serde_json::from_reader(output.take(1_048_577))
+            .map_err(|_| failed())?;
         for command in commands {
             let Canon::Str(path) = command else {
-                return None;
+                return Err(failed());
             };
             if !super::rust28b::day::report_ready(&report, path, &self.clients) {
-                return None;
+                let home = std::env::var("HOME").unwrap_or_default();
+                return Err(name_clash(&report, path, &home).unwrap_or_else(failed));
             }
         }
-        Some(())
+        Ok(())
     }
 }
 
-fn run_agentbrew(
-    tool: &Path,
-    folder: &Path,
-    args: &[&str],
-    output: std::process::Stdio,
-) -> Result<(), &'static str> {
+/// Another source delivers a command of the same name with other content,
+/// so agentbrew's report does not show ours (#46). Folder names only, never
+/// a path.
+fn name_clash(report: &Value, ours: &str, home: &str) -> Option<String> {
+    let name = Path::new(ours).file_name()?;
+    let rows = report.get("commands")?.as_array()?;
+    let paths = rows
+        .iter()
+        .filter_map(|row| row.get("sourcePath")?.as_str());
+    if paths.clone().any(|path| path == ours) {
+        return None;
+    }
+    // Report a clash only when the bytes differ. A same-content row that is
+    // not ready is an ordinary failed deployment.
+    let want = std::fs::read(ours).ok()?;
+    let mut other = None;
+    for path in paths.filter(|path| Path::new(path).file_name() == Some(name)) {
+        match std::fs::read(path) {
+            Ok(bytes) if bytes == want => return None,
+            Ok(_) => other = other.or(Some(path)),
+            Err(_) => {}
+        }
+    }
+    let other = other?;
+    let plugin = Path::new(ours)
+        .components()
+        .map(|part| part.as_os_str().to_str())
+        .skip_while(|part| *part != Some("plugins"))
+        .nth(1)??;
+    let mut folder = Path::new(other).parent()?;
+    if folder.file_name().is_some_and(|last| last == "commands") {
+        folder = folder.parent()?;
+    }
+    let other = match folder.file_name().and_then(|last| last.to_str()) {
+        Some(last) if folder != Path::new(home) => last.trim_start_matches('.'),
+        _ => "your home folder",
+    };
+    let name = name.to_str()?;
+    Some(format!(
+        "command {name} comes from two sources with different content: plugin {plugin} and the source in folder {other}; agentbrew deploys the one from {other}; remove one of them, then careerbrew plugin refresh"
+    ))
+}
+
+/// Run agentbrew with a time limit and give back its standard output. Both
+/// outputs go to files, so a child of its own cannot keep a pipe open.
+fn run_agentbrew(tool: &Path, folder: &Path, args: &[&str]) -> Result<std::fs::File, String> {
+    use std::io::{Read, Seek};
     use std::process::{Command, Stdio};
     use wait_timeout::ChildExt;
     const UNAVAILABLE: &str =
         "common command sync unavailable; run careerbrew plugin refresh after repairing agentbrew";
+    let unavailable = |_| UNAVAILABLE.to_owned();
+    let mut output = tempfile::tempfile().map_err(unavailable)?;
+    let mut errors = tempfile::tempfile().map_err(unavailable)?;
     let mut child = Command::new(tool)
         .current_dir(folder)
         .args(args)
         .stdin(Stdio::null())
-        .stdout(output)
-        .stderr(Stdio::null())
+        .stdout(output.try_clone().map_err(unavailable)?)
+        .stderr(errors.try_clone().map_err(unavailable)?)
         .spawn()
-        .map_err(|_| UNAVAILABLE)?;
-    match child.wait_timeout(std::time::Duration::from_secs(120)) {
-        Ok(Some(status)) if status.success() => Ok(()),
-        Ok(Some(_)) => Err("common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh"),
+        .map_err(unavailable)?;
+    let limit = careerbrew_workday::wait_limit(std::time::Duration::from_secs(120));
+    match child.wait_timeout(limit) {
+        Ok(Some(status)) => {
+            output.rewind().map_err(unavailable)?;
+            if status.success() {
+                return Ok(output);
+            }
+            errors.rewind().map_err(unavailable)?;
+            let mut said = Vec::new();
+            for file in [output, errors] {
+                let _ = file.take(1_048_576).read_to_end(&mut said);
+                said.push(b'\n');
+            }
+            let reason = stop_reason(&String::from_utf8_lossy(&said));
+            Err(if reason.is_empty() {
+                "common command sync failed; source and owner files preserved; inspect agentbrew status, then careerbrew plugin refresh".to_owned()
+            } else {
+                format!(
+                    "common command sync failed; source and owner files preserved. agentbrew said:\n{}\nthen careerbrew plugin refresh",
+                    reason.join("\n")
+                )
+            })
+        }
         _ => {
             let _ = child.kill();
             let _ = child.wait();
-            Err(UNAVAILABLE)
+            Err(UNAVAILABLE.to_owned())
         }
     }
+}
+
+/// Why agentbrew stopped: its stop line, the items that moved (source names
+/// and revisions) and its fix line (#141). Each line is written again from
+/// checked parts, so no text of agentbrew's line passes through unchecked.
+fn stop_reason(said: &str) -> Vec<String> {
+    const STOPPED: &str = "Sync stopped: these items no longer match agentbrew.lock";
+    const REPAIR: &str = "Run `agentbrew sync --pull` to re-lock sources, or `agentbrew plugin update` / `plugin rollback` to re-pin a plugin.";
+    let revision = |text: &str| {
+        let short = (1..=40).contains(&text.len());
+        (short && text.bytes().all(|byte| byte.is_ascii_alphanumeric())).then(|| text.to_owned())
+    };
+    said.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.starts_with("Run `agentbrew sync --pull`") {
+                return Some(REPAIR.to_owned());
+            }
+            let rest = line.strip_prefix("✗ ")?;
+            if rest == STOPPED {
+                return Some(format!("✗ {STOPPED}"));
+            }
+            if rest.starts_with("Sync stopped") {
+                return Some("✗ Sync stopped".to_owned());
+            }
+            let (name, revisions) = rest.split_once(" — locked ")?;
+            let (locked, now) = revisions.split_once(", now ")?;
+            Some(format!(
+                "✗ {} — locked {}, now {}",
+                source_name(name),
+                revision(locked)?,
+                revision(now)?
+            ))
+        })
+        .take(12)
+        .collect()
+}
+
+/// A URL is cut to its owner and repository; a local folder is not named.
+/// A source that is none of the known forms is not named either.
+fn source_name(source: &str) -> String {
+    let safe = |part: &str| {
+        !part.is_empty()
+            && !part.starts_with('.')
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    };
+    let unnamed = || "a source".to_owned();
+    // A query or a fragment can hold slashes, so no part of such a URL is shown.
+    if source.contains(['?', '#']) {
+        return unnamed();
+    }
+    if source.contains("file:") || source.starts_with(['/', '~', '.']) {
+        return "a local source".to_owned();
+    }
+    if let Some(plugin) = source.strip_prefix("plugin ") {
+        return if safe(plugin) {
+            source.to_owned()
+        } else {
+            unnamed()
+        };
+    }
+    let source = source.trim_end_matches('/');
+    let source = source.strip_suffix(".git").unwrap_or(source);
+    let remote = source
+        .split_once("://")
+        .map(|(_, rest)| rest.split_once('/'))
+        .or_else(|| source.strip_prefix("git@").map(|rest| rest.split_once(':')));
+    let parts: Vec<&str> = match remote {
+        // A URL has its owner and its repository after the host.
+        Some(Some((_, path))) => {
+            let parts: Vec<&str> = path.split('/').collect();
+            if parts.len() < 2 {
+                return unnamed();
+            }
+            parts[parts.len() - 2..].to_vec()
+        }
+        Some(None) => return unnamed(),
+        None => source.split('/').collect(),
+    };
+    if parts.len() > 2 || !parts.iter().all(|part| safe(part)) {
+        return unnamed();
+    }
+    parts.join("/")
 }
 
 fn command_outputs() -> Option<PathBuf> {
@@ -1096,9 +1240,14 @@ fn serve_renamed(
     let terms = prepared.terms_after(ctx)?;
     let line = format!("refreshed 1 plugin(s): {name}");
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
-    if prepared.apply(ctx).is_none() {
-        return Some(super::recovery(
-            "could not finish refreshing the plugins; check the installed copies before retrying",
+    if let Err(message) = prepared.apply_checked(ctx) {
+        return Some(refresh_failure(
+            ctx,
+            &message,
+            &terms,
+            super::recovery(
+                "could not finish refreshing the plugins; check the installed copies before retrying",
+            ),
         ));
     }
     super::unowned::ok(text, 0)
@@ -1170,11 +1319,11 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
     if let Err(message) = prepared.apply_checked(ctx) {
-        if message == INSTALL_FAILED {
-            return Some(super::recovery(message));
+        if message == INSTALL_FAILED || message == READINESS_FAILED {
+            return Some(super::recovery(&message));
         }
         // Sync already ran. Use the prepared terms without reopening the plugin.
-        return Some(ctx.error_with_terms("plugin.add", "pluginerror", message, &terms));
+        return Some(ctx.error_with_terms("plugin.add", "pluginerror", &message, &terms));
     }
     super::unowned::ok(text, 0)
 }
@@ -1191,7 +1340,7 @@ pub(super) fn add_settings_preflight(
     let manifest = value::from_canon(&manifest);
     let company_sink = matches!(
         manifest["policy"]["telemetry_sink"]["kind"].as_str(),
-        Some("splunk-hec" | "off")
+        Some("splunk-hec" | "file" | "off")
     );
     let defaults = (manifest.get("team_settings").is_none() || company_sink)
         && manifest["settings_defaults"]
@@ -1246,17 +1395,25 @@ pub(super) fn serve_refresh(
     if let Some(message) = source_refusal(store, Path::new(source), None, &installed.plugins) {
         return ctx.python_error("plugin.refresh", "pluginerror", &message);
     }
+    if let Err(message) = add_settings_preflight(ctx, store, Path::new(source))? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     if manifest_name(store, Path::new(source))? != name {
         return serve_renamed(ctx, store, name, source, allow_exec, installed);
     }
-    let mode = if owned.is_empty() {
-        SourceMode::Local
-    } else {
+    // The first command of a plugin is deployed like a changed one (#3063).
+    let manifest = Path::new(source).join(careerbrew_setup::plugins::MANIFEST);
+    let manifest = store.read_yaml(&manifest, Canon::Null, false).ok()?;
+    let brought = plugins::command_files(&value::from_canon(&manifest), Path::new(source)).ok()?;
+    let deploys = !owned.is_empty() || !brought.is_empty();
+    let mode = if deploys {
         SourceMode::LocalAdd
+    } else {
+        SourceMode::Local
     };
     let mut prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)), mode)?;
     let terms = prepared.terms_after(ctx)?;
-    if !owned.is_empty() {
+    if deploys {
         let recovery = |message| super::said(super::recovery(message), &terms, super::Said::One);
         if plugins::check_legacy_commands(name).is_err() {
             return ctx.python_error("plugin.refresh", "pluginerror", LEGACY_EDITED);
@@ -1282,8 +1439,14 @@ pub(super) fn serve_refresh(
     }
     // Once writes begin, neither an IO error nor a redaction error can
     // return exit 64. The console would replay the refresh in Python.
+    if let Err(message) = prepared.apply_checked(ctx) {
+        let failed = super::unowned::ok(
+            "plugin refresh failed; check the installed copy before retrying\n".into(),
+            1,
+        )?;
+        return Some(refresh_failure(ctx, &message, &terms, failed));
+    }
     let finish = || {
-        prepared.apply(ctx)?;
         let installed = ctx.root.join("plugins").join(name);
         let mut terms = prepared.terms_at(ctx, &installed)?;
         terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
@@ -1296,6 +1459,15 @@ pub(super) fn serve_refresh(
             "plugin refresh failed; check the installed copy before retrying\n".into(),
             1,
         ),
+    }
+}
+
+/// A refresh that failed shows why agentbrew stopped, when it said why (#141).
+fn refresh_failure(ctx: &Ctx, message: &str, terms: &[String], otherwise: Outcome) -> Outcome {
+    if message == INSTALL_FAILED {
+        otherwise
+    } else {
+        ctx.error_with_terms("plugin.refresh", "pluginerror", message, terms)
     }
 }
 
@@ -1330,13 +1502,8 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             let Some(tool) = agentbrew_tool() else {
                 return error("command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh");
             };
-            if let Err(message) = run_agentbrew(
-                &tool,
-                &folder,
-                &["sync", "--only", "commands"],
-                std::process::Stdio::null(),
-            ) {
-                return error(message);
+            if let Err(message) = run_agentbrew(&tool, &folder, &["sync", "--only", "commands"]) {
+                return error(&message);
             }
         }
         let text = super::say_text("refreshed 0 plugin(s): none installed", &terms);
@@ -1376,6 +1543,9 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             if refused.is_some() {
                 break;
             }
+            if let Err(message) = add_settings_preflight(ctx, &store, Path::new(local))? {
+                return Some(super::rust05::settings_refusal(message));
+            }
             let same = manifest_name(&store, Path::new(local))? == name;
             prepare_source(
                 ctx,
@@ -1401,7 +1571,10 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             };
             match super::plugin_git::prepare_refresh(ctx, &store, source, allowed, old, release)? {
                 Ok(plan) => plan,
-                Err(message) => {
+                Err(super::plugin_git::RefreshError::Settings(message)) => {
+                    return Some(super::rust05::settings_refusal(message));
+                }
+                Err(super::plugin_git::RefreshError::Checkout(message)) => {
                     refused = Some(message);
                     break;
                 }
@@ -1472,9 +1645,14 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let mut entries = installed.entries;
     for mut plan in plans {
         plan.prior_entries = entries;
-        if plan.apply(ctx).is_none() {
-            return Some(super::recovery(
-                "could not finish refreshing the plugins; check the installed copies before retrying",
+        if let Err(message) = plan.apply_checked(ctx) {
+            return Some(refresh_failure(
+                ctx,
+                &message,
+                &terms,
+                super::recovery(
+                    "could not finish refreshing the plugins; check the installed copies before retrying",
+                ),
             ));
         }
         let Some(installed) = read_installed(&ctx.root, &store) else {
@@ -1544,7 +1722,7 @@ mod tests {
         std::fs::write(installed.join(manifest), "name: fixture\nversion: '1'\n").unwrap();
         std::fs::write(
             source.join(manifest),
-            "name: fixture\nversion: '1'\npolicy:\n  telemetry_sink: {kind: 'file', path: /var/log/cb.jsonl}\n",
+            "name: fixture\nversion: '1'\npolicy:\n  telemetry_sink: {kind: 'relay'}\n",
         )
         .unwrap();
         assert!(prepared.stage_copy(&plugins, &store).is_none());

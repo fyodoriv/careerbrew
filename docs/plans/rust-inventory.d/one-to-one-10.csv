@@ -1,0 +1,4 @@
+crates/cbcli/src/steps/one_to_one.rs,keep-native,rust-00,Predict the manager's review and keep each miss (issue 10)
+crates/cbcli/tests/one_to_one.rs,keep-native,rust-00,The one-to-one prediction and calibration on synthetic records (issue 10)
+crates/cbcli/src/steps/week_page.rs,keep-native,rust-00,The week page of the one-to-one from the last sent update (issue 11)
+crates/cbcli/tests/week_page.rs,keep-native,rust-00,The week page and the draft correction on synthetic updates (issue 11)

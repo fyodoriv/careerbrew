@@ -79,8 +79,12 @@ pub(crate) fn trace_write(path: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// The records that can hold a web sign-in token: mode 0600 (#2063).
-const TOKEN_FILES: [&str; 2] = ["day/web-token.json", "day/web.json"];
+/// The key of the keyed proof names: sealed also when records are plain (#673).
+const PROOF_ID_KEY: &str = "work/proofs/id.key";
+
+/// The records that hold a secret, a web sign-in token or the proof id key:
+/// mode 0600 (#2063, #673).
+const TOKEN_FILES: [&str; 3] = ["day/web-token.json", "day/web.json", PROOF_ID_KEY];
 
 /// Narrows token files that another writer left readable by other accounts.
 /// A link is followed: the file behind it changes. A failure changes nothing.
@@ -316,21 +320,47 @@ impl<'a> Store<'a> {
     }
 
     pub fn write_text(&self, path: &Path, text: &str) -> Result<(), StoreError> {
-        self.replace_text(path, text, self.seal_replacement(path))
+        let seal = self.seal_replacement(path) || path.ends_with(PROOF_ID_KEY);
+        self.replace_text(path, text, seal)
+    }
+
+    /// [`Store::write_text`] that leaves the old file when `unchanged` says no.
+    pub fn write_text_checked(
+        &self,
+        path: &Path,
+        text: &str,
+        unchanged: impl FnOnce() -> bool,
+    ) -> Result<bool, StoreError> {
+        let seal = self.seal_replacement(path) || path.ends_with(PROOF_ID_KEY);
+        self.replace_text_if(path, text, seal, unchanged)
     }
 
     fn replace_text(&self, path: &Path, text: &str, seal: bool) -> Result<(), StoreError> {
+        self.replace_text_if(path, text, seal, || true).map(drop)
+    }
+
+    /// `unchanged` runs once the new file is staged, just before the rename.
+    fn replace_text_if(
+        &self,
+        path: &Path,
+        text: &str,
+        seal: bool,
+        unchanged: impl FnOnce() -> bool,
+    ) -> Result<bool, StoreError> {
         let key = if seal { Some(self.key(true)?) } else { None };
         let bytes = atomic::encode(key.as_deref(), seal, text)?;
         crate::write_mark::mark();
         std::fs::create_dir_all(&self.root)?;
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
-        if TOKEN_FILES.iter().any(|name| path.ends_with(name)) {
-            atomic::write_private_bytes(path, &bytes)?;
-        } else {
-            atomic::write_bytes(path, &bytes)?;
+        let token = TOKEN_FILES.iter().any(|name| path.ends_with(name));
+        let mode = if token { 0o600 } else { 0o666 };
+        let staged = atomic::stage_bytes(path, &bytes, mode, |_| Ok(()))?;
+        if !unchanged() {
+            return Ok(false);
         }
-        trace_write(path)
+        std::fs::rename(&staged.0, path)?;
+        trace_write(path)?;
+        Ok(true)
     }
 
     /// Stage a text record and its YAML inputs before replacing either file.

@@ -46,6 +46,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "day.watch.start",
     "day.watch.stop",
     "draft.fit",
+    "draft.judge",
     "draft.replace",
     "exercise.submit",
     "exercise.sync",
@@ -61,6 +62,8 @@ pub const EVENT_NAMES: &[&str] = &[
     "indie.scan",
     "jobs.application",
     "jobs.choose",
+    "jobs.levels",
+    "jobs.levels_sign_in",
     "jobs.profession",
     "jobs.scan.daily",
     "jobs.strategy",
@@ -147,8 +150,8 @@ pub const EVENT_NAMES: &[&str] = &[
     "work.priority",
     "work.project",
     "work.promise",
-    "work.proofs",
     "work.promo",
+    "work.proofs",
     "work.review_ask",
     "work.review_ask.check",
     "work.session",
@@ -310,6 +313,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "week",
     "work",
     "work.projects",
+    "workday",
 ];
 
 pub const WEB_ACTS: &[&str] = &[
@@ -361,6 +365,7 @@ pub const ACTIONS: &[&str] = &[
     "close",
     "control",
     "correct",
+    "crucial",
     "dismiss",
     "done",
     "draft",
@@ -369,6 +374,7 @@ pub const ACTIONS: &[&str] = &[
     "expire",
     "export",
     "extend",
+    "fill",
     "gate",
     "handoff",
     "impact",
@@ -527,6 +533,8 @@ pub const ERRORS: &[&str] = &[
     "valueerror",
     "vaulterror",
     "warning",
+    // Native only: a clicked Open that did not open the web app.
+    "weblaunch",
     "zerodivisionerror",
 ];
 

@@ -2,18 +2,20 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { CSSProperties, ReactNode } from "react";
-import { api, duration, hhmm, localDate, pct } from "./api";
+import { api, duration, hhmm, localDate, pct, type ProjectRow } from "./api";
 import type { FeedAsk, FocusBlock, PriorityRow, Horizon, Jobs, Meeting, Metric, Prep, Rating, ScheduleItem, Status, TierRow, WatchedProject } from "./api";
 import { About } from "./about";
 import { AgentActivity } from "./agents";
 import { explain, useAct } from "./act";
+import { peek, save } from "./cache";
 import { ActStatus } from "./act-status";
-import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
+import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { TaskLinks, TaskWhy } from "./links";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
 import { useHashState } from "./router";
-import { keepDates, withCode } from "./text";
+import { Unread } from "./search";
+import { cardKey, keepDates, withCode, withIds } from "./text";
 import { useData } from "./useData";
 import { FeedHealthNotice, SourceAge } from "./feedHealth";
 import { useFeedHealth } from "./useFeedHealth";
@@ -57,7 +59,7 @@ export function DataTable({ children }: { children: ReactNode }) {
 // "Loading <label>…", with the seconds once it takes 3 s or more. When it fails: an error with its fix and a
 // Retry button, and the rest of the page stays. With the last answer cached: that answer at once, marked
 // "Updated hh:mm", while the fresh one loads.
-export function State<T>({ q, label, compact, children }: { q: Loadable<T>; label: string; compact?: boolean; children: (d: T) => ReactNode }) {
+export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
     if (q.error && !q.loading) return <BlockError label={label} error={q.error} retry={q.reload} />;
     return <Loading label={label} compact={compact} />;
@@ -65,16 +67,22 @@ export function State<T>({ q, label, compact, children }: { q: Loadable<T>; labe
   return (
     <>
       {q.error && !q.loading && <BlockError label={label} error={q.error} retry={q.reload} />}
-      <CachedNote q={q} />
+      <CachedNote q={q} reserve={reserveNote} />
       {children(q.data)}
     </>
   );
 }
 
 // "Updated hh:mm" while a block shows its cached answer: refreshing, or not refreshed when that failed.
-export function CachedNote({ q }: { q: Pick<Loadable<unknown>, "cached" | "loading"> }) {
-  if (!q.cached) return null;
-  return <p className="muted small updated">Updated {clock(q.cached.at)} · {q.loading ? (q.cached.stale ? "new data, refreshing…" : "refreshing…") : "not refreshed"}</p>;
+export function CachedNote({ q, reserve }: { q: Pick<Loadable<unknown>, "cached" | "loading">; reserve?: boolean }) {
+  // Preserve line wrapping only for a block that opened from cache.
+  const [initial] = useState(q.cached);
+  const stamp = q.cached ?? (reserve ? initial : null);
+  if (!stamp) return null;
+  const status = q.cached && !q.loading ? "not refreshed" : stamp.stale ? "new data, refreshing…" : "refreshing…";
+  const message = `Updated ${clock(stamp.at)} · ${status}`;
+  if (!q.cached) return <p aria-hidden="true" className="muted small" data-note-space={message} />;
+  return <p className="muted small updated">{message}</p>;
 }
 
 function clock(ms: number): string {
@@ -115,8 +123,8 @@ export function Bar({ value, label }: { value: number; label: string }) {
   );
 }
 
-export function Badge({ status }: { status: Status | string }) {
-  return <span className={`badge badge-${String(status).toLowerCase().replace(/[^a-z]/g, "")}`}>{status}</span>;
+export function Badge({ status, label }: { status: Status | string; label?: string }) {
+  return <span className={`badge badge-${String(status).toLowerCase().replace(/[^a-z]/g, "")}`}>{label ?? status}</span>;
 }
 
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
@@ -133,7 +141,7 @@ export function Stat({ label, value, sub }: { label: string; value: ReactNode; s
 function Agenda({ meetings, schedule }: { meetings: Meeting[]; schedule: ScheduleItem[] }) {
   const blocks = [
     ...meetings.map((m) => ({ key: `m${m.start}${m.title}`, start: m.start, end: m.end, kind: "meeting", title: m.title, task: "", project: "", reason: "", carry: false, links: undefined, context: "" })),
-    ...schedule.map((s) => ({ key: `t${s.start}${s.task}`, start: s.start, end: s.end, kind: "task", title: s.title, task: s.task, project: s.project ?? "", reason: s.reason, carry: s.carry_over, links: s.links, context: s.task_why ?? "" })),
+    ...schedule.map((s) => ({ key: `t${s.start}${s.task}`, start: s.start, end: s.end, kind: "task", title: s.title, task: s.task, project: s.project ?? "", reason: s.reason_label ?? s.reason, carry: s.carry_over, links: s.links, context: s.task_why ?? "" })),
   ].sort((a, b) => a.start.localeCompare(b.start));
   if (!blocks.length) return <p className="muted small">Nothing planned.</p>;
   return (
@@ -219,7 +227,7 @@ function useFocusBlock(id: string) {
 export function DashboardView() {
   return (
     <>
-      <PmCopyBar />
+      <DashboardCopyBar />
       <FirstRun />
       <div className="stack" data-block="horizons">
         <p className="muted small">The most efficient thing to do at each horizon, with the numbers behind it.</p>
@@ -314,6 +322,12 @@ function TimeSavedCard() {
 // Issue #268: promises you made in your own messages, tracked as projects until done (`careerbrew work promise list`).
 // Overdue first, then by due day (the server's order), 5 at a time. Done and Not a promise close one: it leaves this
 // block and tomorrow's handoff. With no open promise the block is not shown.
+// Whole days since a sent ask, from its stored local date.
+const askedAgo = (madeAt: string) => {
+  const days = Math.max(0, Math.floor((Date.now() - new Date(`${madeAt.slice(0, 10)}T00:00:00`).getTime()) / 86_400_000));
+  return days === 0 ? "sent today" : days === 1 ? "sent 1 day ago" : `sent ${days} days ago`;
+};
+
 function Commitments() {
   const q = useData(api.promises, [], { live: true });
   const act = useAct();
@@ -334,11 +348,14 @@ function Commitments() {
                     {p.url ? <a href={p.url} target="_blank" rel="noreferrer noopener">{p.title}</a> : <strong>{p.title}</strong>}
                     {p.overdue && <span className="tag tag-no">overdue</span>}
                     <div className="muted small">
-                      {[p.to && `to ${p.to}`, p.due ? `due ${shortDay(p.due)}` : "no due day", `next: ${d.steps?.[p.next] ?? p.next}`].filter(Boolean).join(" · ")}
+                      {(p.ask
+                        ? [p.to && `asked ${p.to}`, askedAgo(p.made_at), "waiting for an answer"]
+                        : [p.to && `to ${p.to}`, p.due ? `due ${shortDay(p.due)}` : "no due day", `next: ${d.steps?.[p.next] ?? p.next}`]
+                      ).filter(Boolean).join(" · ")}
                     </div>
                     <div className="quick-add small">
-                      <button type="button" className="secondary" aria-label={`Done: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "done")}>Done</button>
-                      <button type="button" className="secondary" aria-label={`Not a promise: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "dropped")}>Not a promise</button>
+                      <button type="button" className="secondary" aria-label={`${p.ask ? "Answered" : "Done"}: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "done")}>{p.ask ? "Answered" : "Done"}</button>
+                      <button type="button" className="secondary" aria-label={`${p.ask ? "Drop" : "Not a promise"}: ${p.title}`} disabled={act.busy} onClick={() => close(p.name, "dropped")}>{p.ask ? "Drop" : "Not a promise"}</button>
                     </div>
                   </li>
                 ))}
@@ -367,7 +384,7 @@ function StaleSources() {
             {(rows) => (
               <ol className="list small">
                 {rows.map((s) => (
-                  <li key={`${s.project}-${s.kind}-${s.ref}`}><strong>{s.project}</strong> {s.kind} <code>{s.ref}</code> <span className="muted">{s.age_days === null ? "never checked" : `${s.age_days}d ago`} (limit {s.limit}d) · then <code>careerbrew work project check {s.project} {s.ref}</code></span></li>
+                  <li key={`${s.project}-${s.kind}-${s.ref}`}><strong>{s.project}</strong> {s.kind_label ?? s.kind} <code>{s.ref}</code> <span className="muted">{s.age_days === null ? "never checked" : `${s.age_days}d ago`} (limit {s.limit}d) · then <code>careerbrew work project check {s.project} {s.ref}</code></span></li>
                 ))}
               </ol>
             )}
@@ -484,7 +501,7 @@ function OpenAsks() {
                 <ul className="rows">
                   {rows.map((a) => (
                     <li key={a.id} data-ask={a.id}>
-                      <span className="tag">{a.source}</span>{" "}
+                      <span className="tag">{a.source_label ?? a.source}</span>{" "}
                       {a.url ? <a href={a.url} target="_blank" rel="noreferrer noopener">{a.title}</a> : <strong>{a.title}</strong>}
                       {a.overdue && <span className="tag tag-no">over {d.overdue_hours} work hours</span>}
                       <div className="quick-add small">
@@ -565,7 +582,7 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
   if (hideEmpty && !q.error && !q.data?.projects?.length && !removed && !act.busy) return null; // also while loading: no skeleton that may vanish
   return (
     <Section title="Active now" block="active-now" action={<a className="small" href="#/actions/work.priority.set">Rank a project</a>}>
-      <State q={q} label="your ranked projects">
+      <State q={q} label="your ranked projects" reserveNote>
         {(d) => d.projects?.length ? (
           <ol className="rows active-now">
             {d.projects.map((p, i) => (
@@ -602,7 +619,7 @@ export function TodayView() {
   const day = useDayLog();
   return (
     <div className="stack">
-      <PmCopyBar />
+      <PmCopyBar log={day.log} />
       <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
       <ActiveNow onChange={q.reload} hideEmpty />
       <PmUpdate log={day.log} />
@@ -612,13 +629,21 @@ export function TodayView() {
             <>
               <p className="next">{d.next.title ?? d.next.text}</p>
               {d.next.title && <p className="next-how">{d.next.plain ?? d.next.text}</p>}
-              {d.next.reason && <p className="muted small">Why: {keepDates(d.next.reason)}</p>}
+              {d.next.reason && <p className="muted small">Why: {keepDates(d.next.reason_label ?? d.next.reason)}</p>}
               <TaskWhy text={d.next.task_why} />
               <TaskLinks links={d.next.links} />
             </>
           )}
         </State>
       </Section>
+      {q.data?.lesson && (
+        <Section title="Today's lesson">
+          <p className="next-how">{q.data.lesson.title}</p>
+          <p className="muted small">
+            {q.data.lesson.why} <a href="#/practice">Practise now</a>
+          </p>
+        </Section>
+      )}
       <OpenAsks />
       <InboxBlock type="question" items={day.items} onDone={day.onDone} />
       <InboxBlock type="proposal" items={day.items} onDone={day.onDone} />
@@ -645,7 +670,7 @@ export function TodayView() {
               <Section title="Results of the day">
                 {d.results.length ? (
                   <Paged id="results" rows={[...d.results].sort((a, b) => b.at.localeCompare(a.at))} size={PAGE_SIZE.results} noun="results">
-                    {(rows) => <ul className="rows">{rows.map((r) => <li key={r.id}><span className="tag">{r.kind}</span> {r.title}<SourceAge row={r} health={health.data} /></li>)}</ul>}
+                    {(rows) => <ul className="rows">{rows.map((r) => <li key={r.id}><span className="tag">{r.kind_label ?? r.kind}</span> {r.title}<SourceAge row={r} health={health.data} /></li>)}</ul>}
                   </Paged>
                 ) : <Empty>Nothing logged yet today.</Empty>}
               </Section>
@@ -701,6 +726,7 @@ export function WeekView() {
           const tooBig = last?.too_big ?? [];
           return (
             <>
+              {d.calendar_errors?.map((e) => <p key={e} className="callout callout-error">Calendar: {e}</p>)}
               <div className="week" style={{ "--cols": Math.min(d.days.length, 7) } as CSSProperties}>
                 {d.days.map((day) => (
                   <article key={day.day} className={`day${day.workday ? "" : " day-off"}`} aria-label={`${day.weekday} ${day.day}`}>
@@ -747,6 +773,7 @@ export function JobsView() {
       {(d) => (
         <div className="stack">
           <ActStatus act={act} label="Saving your choice…" />
+          <Unread files={d.unread_reports} />
           <Section title="Season strategy" block="strategy" action={d.strategy.phase ? <div className="readiness"><span className="muted small">Readiness</span><Bar value={d.strategy.readiness ?? 0} label="Readiness" /></div> : undefined}>
             {d.strategy.phase ? (
               <>
@@ -793,13 +820,13 @@ export function JobsView() {
           {d.strategy.suggested && Object.values(d.strategy.suggested).some((rows) => rows.length > 0) && (
             <Section title="Suggestions: you choose" block="job-suggestions">
               <p className="muted small">careerbrew only suggests. A job enters your plan when you choose it and its tier.</p>
-              <Paged id="job-suggestions" rows={openSuggestions(d.strategy)} size={PAGE_SIZE["job-suggestions"]} noun="job suggestions" facet={(s) => s.tier}>
+              <Paged id="job-suggestions" rows={openSuggestions(d.strategy)} size={PAGE_SIZE["job-suggestions"]} noun="job suggestions" facet={(s) => s.tier} facetName={(v) => d.strategy.suggested_labels?.[v] ?? v}>
                 {(rows) => (
                   <DataTable>
                     <thead><tr><th>Suggested</th><th>Company</th><th>Role</th><th className="num">Score</th><th>Choose as</th></tr></thead>
                     <tbody>{rows.map(({ tier, row: r }) => (
-                      <tr key={r.posting_id}><td className="muted">{tier}</td><td>{r.company}</td><td>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}</td><td className="num">{score(r.want)}</td>
-                        <td><div className="buttons">{TIERS.map((t) => <button key={t} type="button" aria-label={`Choose ${r.company} as ${t}`} disabled={act.busy} onClick={() => pick(() => api.chooseJob(r.posting_id!, t))}>{t}</button>)}</div></td></tr>
+                      <tr key={r.posting_id}><td className="muted">{d.strategy.suggested_labels?.[tier] ?? tier}</td><td>{r.company}</td><td>{r.url ? <a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}</td><td className="num">{score(r.want)}</td>
+                        <td><div className="buttons">{TIERS.map((t) => <button key={t} type="button" aria-label={`Choose ${r.company} as ${t}`} disabled={act.busy} onClick={() => pick(() => api.chooseJob(r.posting_id!, t))}>{d.strategy.suggested_labels?.[t] ?? t}</button>)}</div></td></tr>
                     ))}</tbody>
                   </DataTable>
                 )}
@@ -852,7 +879,7 @@ export function InterviewsView({ company }: { company?: string }) {
                 <ol className="stepper">
                   {info.loop.map((s, index) => (
                     <li key={`${s.id}-${index}`}>
-                      <h3>{s.name ?? s.id} {s.typical_minutes && <span className="tag">{/^\d/.test(s.typical_minutes) ? `~${s.typical_minutes} min` : s.typical_minutes}</span>}</h3>
+                      <h3>{s.name ?? s.id_label ?? s.id} {s.typical_minutes && <span className="tag">{/^\d/.test(s.typical_minutes) ? `~${s.typical_minutes} min` : s.typical_minutes}</span>}</h3>
                       <p>{s.description}</p>
                       {s.company_notes && <p className="note"><em>At {info.company}:</em> {s.company_notes}</p>}
                       {((s.tips ?? []).length > 0 || (s.traps ?? []).length > 0) && (
@@ -879,7 +906,7 @@ export function InterviewsView({ company }: { company?: string }) {
               </Section>
               <div className="stack">
                 <Section title="AI tools in this loop">
-                  {info.ai_policy && <p>AI tools: <Badge status={info.ai_policy.allowed} /> {info.ai_policy.summary} <span className="muted small">(checked {keepDates(info.ai_policy.checked)})</span></p>}
+                  {info.ai_policy && <p>AI tools: <Badge status={info.ai_policy.allowed} label={info.ai_policy.allowed_label} /> {info.ai_policy.summary} <span className="muted small">(checked {keepDates(info.ai_policy.checked)})</span></p>}
                   {info.ai_shared && <><p>AI tools: no sourced rule for {info.company} yet. Ask the recruiter. What sourced companies share:</p><ul className="list small">{info.ai_shared.map((p) => <li key={p.text}>{p.text}</li>)}</ul></>}
                 </Section>
                 {info.values.length > 0 && (
@@ -925,9 +952,9 @@ export function InterviewsView({ company }: { company?: string }) {
             </Section>
             <Section title={`Shared patterns across ${d.patterns.companies} companies`} block="patterns">
               <p className="small muted">Typical order</p>
-              <ol className="flow">{d.patterns.typical_order.map((s) => <li key={s}>{s}</li>)}</ol>
-              <div className="shares">{Object.entries(d.patterns.step_share).map(([s, v]) => <div key={s} className="share"><span>{s}</span><Bar value={v} label={`${s} share`} /></div>)}</div>
-              <p className="chips"><span className="muted small">AI tools allowed</span>{Object.entries(d.patterns.ai_policy).map(([k, v]) => <span key={k}><Badge status={k} /> {v}</span>)}</p>
+              <ol className="flow">{d.patterns.typical_order.map((s) => <li key={s}>{d.patterns.step_share_labels?.[s] ?? s}</li>)}</ol>
+              <div className="shares">{Object.entries(d.patterns.step_share).map(([s, v]) => <div key={s} className="share"><span>{d.patterns.step_share_labels?.[s] ?? s}</span><Bar value={v} label={`${d.patterns.step_share_labels?.[s] ?? s} share`} /></div>)}</div>
+              <p className="chips"><span className="muted small">AI tools allowed</span>{Object.entries(d.patterns.ai_policy).map(([k, v]) => <span key={k}><Badge status={k} label={d.patterns.ai_policy_labels?.[k]} /> {v}</span>)}</p>
               <ul className="list small">{d.patterns.ai_shared_patterns.map((p) => <li key={p.text}>{p.text}</li>)}</ul>
             </Section>
           </div>
@@ -955,7 +982,7 @@ function PrepGates({ r }: { r: Prep }) {
               <span><span className="tag">{g.gate}</span> {g.text}</span>
               <span className="muted small">{g.done ? "done" : <strong>open</strong>}</span>
             </div>
-            {(g.note || g.fix) && <div className="muted small">{g.note}{g.note && g.fix && " · "}{g.fix && <code className="wrap-anywhere">{g.fix}</code>}</div>}
+            {(g.note || g.fix) && <div className="muted small">{g.note && withIds(g.note)}{g.note && g.fix && " · "}{g.fix && <code className="wrap-anywhere">{g.fix}</code>}</div>}
           </li>
         ))}
       </ul>
@@ -968,10 +995,10 @@ function WatchedCard({ p }: { p: WatchedProject }) {
   const row = (s: WatchedProject["sources"][number]) => (
     <li key={`${s.kind}-${s.ref}`}>
       <div className="row-head">
-        <span><span className="tag">{s.kind}</span> <span className="wrap-anywhere">{s.ref}</span></span>
+        <span><span className="tag">{s.kind_label ?? s.kind}</span> <span className="wrap-anywhere">{s.ref}</span></span>
         <span className="muted small">{s.reference ? "reference" : s.stale ? <strong>stale</strong> : "fresh"} · {s.checked_at ? keepDates(localDate(s.checked_at)) : "never read"}</span>
       </div>
-      {s.status && <div className="muted small">{s.status}</div>}
+      {s.status && <div className="muted small">{s.status_label ?? s.status}</div>}
     </li>
   );
   const u = p.latest_update;
@@ -982,7 +1009,7 @@ function WatchedCard({ p }: { p: WatchedProject }) {
         {p.sources.length} source{p.sources.length === 1 ? "" : "s"}{p.stale ? ` · ${p.stale} stale` : ""} · last checked {p.last_checked_at ? keepDates(localDate(p.last_checked_at)) : "never"}
       </p>
       {p.prep && <PrepGates r={p.prep} />}
-      <p className="small">{u ? <>Latest change ({u.kind}, {keepDates(localDate(u.at))}){u.text ? <>: {u.text}</> : ""}</> : <span className="muted">No change noted yet.</span>}</p>
+      <p className="small">{u ? <>Latest change ({u.kind_label ?? u.kind}, {keepDates(localDate(u.at))}){u.text ? <>: {u.text}</> : ""}</> : <span className="muted">No change noted yet.</span>}</p>
       {sources.length ? (
         <>
           <ul className="rows">{sources.slice(0, WATCHED_SOURCES).map(row)}</ul>
@@ -995,13 +1022,30 @@ function WatchedCard({ p }: { p: WatchedProject }) {
   );
 }
 
+/** Focus projects lead. A sub-project stays under its parent. */
+function focusFirst(rows: ProjectRow[]): ProjectRow[] {
+  const blocks: ProjectRow[][] = [];
+  for (const row of rows) {
+    if (row.depth === 0 || !blocks.length) blocks.push([row]);
+    else blocks[blocks.length - 1].push(row);
+  }
+  const later = (block: ProjectRow[]) => Number(!block.some((r) => r.focus === "focus"));
+  return blocks.sort((a, b) => later(a) - later(b)).flat().filter((r) => r.focus !== "background");
+}
+
+/** Background projects share one short line. */
+function BackgroundLine({ rows }: { rows: { name: string; focus?: string }[] }) {
+  const names = rows.filter((r) => r.focus === "background").map((r) => r.name);
+  return names.length ? <p className="muted small">Background ({names.length}): {names.join(", ")}</p> : null;
+}
+
 export function WorkView() {
   const q = useData(api.work);
   return (
     <State q={q} label="your work">
       {(d) => (
         <div className="grid">
-          <Section title={`Promotion case: ${d.promo.level ?? ""}`} block="promotion">
+          <Section title={`Promotion case: ${d.promo.level_label ?? d.promo.level ?? ""}`} block="promotion">
             {d.promo.error ? <p className="callout callout-error">{d.promo.error}</p> : (
               <>
                 <p className="big-number">{pct(d.promo.overall)} <span className="muted small">covered on <code>{d.promo.ladder}</code></span></p>
@@ -1024,9 +1068,10 @@ export function WorkView() {
           <Section title="Watch list" block="watched">
             {d.watched?.length ? (
               <>
-              <Paged id="watched" rows={d.watched} size={PAGE_SIZE.watched} noun="watched projects">
+              <Paged id="watched" rows={d.watched.filter((p) => p.focus !== "background")} size={PAGE_SIZE.watched} noun="watched projects">
                 {(rows) => <div className="watched">{rows.map((p) => <WatchedCard key={p.name} p={p} />)}</div>}
               </Paged>
+              <BackgroundLine rows={d.watched} />
               <p className="muted small">Note a change: <code>careerbrew work project update &lt;name&gt; &lt;company|project|team|other&gt; &quot;&lt;one line&gt;&quot;</code> · add a source: <code>careerbrew work project source &lt;name&gt; &lt;kind&gt; &lt;ref&gt;</code></p>
               </>
             ) : <Empty>No active projects: <code>careerbrew work project add &lt;name&gt;</code>. An agent's routine reads the same list: <code>careerbrew work project list --active --json</code>.</Empty>}
@@ -1035,23 +1080,26 @@ export function WorkView() {
           <AgentActivity />
           <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
             {d.projects?.length ? (
-              <Paged id="projects" rows={d.projects} size={PAGE_SIZE.projects} noun="projects">
+              <>
+              <Paged id="projects" rows={focusFirst(d.projects)} size={PAGE_SIZE.projects} noun="projects">
               {(rows) => <ol className="rows">{rows.map((p) => (
                 <li key={p.name} data-depth={p.depth} style={{ paddingLeft: `${Math.min(p.depth, 4) * 16}px` }}>
                   <div className="row-head">
-                    <span>{p.depth > 0 && <span className="muted" aria-hidden="true">↳ </span>}{p.rank != null && <><span className="tag tag-rank" aria-label={`rank ${p.rank}`}>#{p.rank}</span> </>}<strong>{p.name}</strong>{p.title && <> · {p.title}</>}{p.group && <> <span className="tag">{p.group}</span></>}{p.archived && <> <span className="tag">archived</span></>}</span>
+                    <span>{p.depth > 0 && <span className="muted" aria-hidden="true">↳ </span>}{p.rank != null && <><span className="tag tag-rank" aria-label={`rank ${p.rank}`}>#{p.rank}</span> </>}<strong>{p.name}</strong>{p.title && <> · {p.title}</>}{p.focus === "focus" && <> <span className="tag">focus</span></>}{p.group && <> <span className="tag">{p.group}</span></>}{p.archived && <> <span className="tag">archived</span></>}</span>
                     <span className="muted small">{p.sources} source{p.sources === 1 ? "" : "s"}{p.stale ? ` · ${p.stale} stale` : ""}</span>
                   </div>
                   {(p.parent || p.links.length > 0) && <div className="muted small">{p.parent && `part of ${p.parent}`}{p.parent && p.links.length > 0 && " · "}{p.links.length > 0 && `linked to ${p.links.join(", ")}`}</div>}
                 </li>
               ))}</ol>}
               </Paged>
+              <BackgroundLine rows={d.projects} />
+              </>
             ) : <Empty>No projects yet: <code>careerbrew work project add &lt;name&gt;</code>, or import a team's goal list with <code>careerbrew work project import &lt;file.csv | Google Sheets link&gt;</code>.</Empty>}
           </Section>
           <Section title="Recent evidence" block="evidence">
             {d.evidence.length ? (
               <Paged id="evidence" rows={d.evidence} size={PAGE_SIZE.evidence} noun="evidence">
-                {(rows) => <ul className="rows">{rows.map((e) => <li key={e.id}><div className="row-head"><span><span className="tag">{e.kind}</span> {e.title}</span><span className="muted small">{e.at ? keepDates(localDate(e.at)) : ""}</span></div></li>)}</ul>}
+                {(rows) => <ul className="rows">{rows.map((e) => <li key={e.id}><div className="row-head"><span><span className="tag">{e.kind_label ?? e.kind}</span> {e.title}</span><span className="muted small">{e.at ? keepDates(localDate(e.at)) : ""}</span></div></li>)}</ul>}
               </Paged>
             ) : <Empty>No evidence yet: <code>careerbrew work collect</code>.</Empty>}
           </Section>
@@ -1065,8 +1113,8 @@ function MetricRow({ m }: { m: Metric }) {
   const cmp = m.higher_is_better ? ["≥", "<"] : ["≤", ">"];
   return (
     <tr>
-      <td><Badge status={m.status} /></td>
-      <td><code>{m.metric}</code><div className="muted small">{withCode(m.question)}</div></td>
+      <td><Badge status={m.status} label={m.status_label} /></td>
+      <td><strong>{m.metric_label ?? m.metric}</strong><div className="muted small">{withCode(m.question)}</div></td>
       <td className="num">{m.value ?? "—"}</td>
       <td className="muted small nowrap">keep {cmp[0]} {m.success} · pivot {cmp[1]} {m.pivot}</td>
       <td className="small">{withCode(m.action)}</td>
@@ -1148,7 +1196,7 @@ export function SetupView() {
       {/* Issue #146: what you act on first: the watcher, connectors that need setup, settings; then the facts. */}
       <State q={ov} label="the day watcher">
         {(o) => (
-          <Section title="Day watcher" block="watcher" action={<span className={`badge badge-${o.watcher.state === "on" ? "keep" : o.watcher.state === "paused" ? "watch" : "nodata"}`}>{o.watcher.state}</span>}>
+          <Section title="Day watcher" block="watcher" action={<span className={`badge badge-${o.watcher.state === "on" ? "keep" : o.watcher.state === "paused" ? "watch" : "nodata"}`}>{o.watcher.state_label ?? o.watcher.state}</span>}>
             <p className="muted small">Running: {String(o.watcher.running)} · code reloads: {o.watcher.reloads}</p>
             <div className="buttons">
               {(WATCH_ACTIONS[o.watcher.state] ?? WATCH_ACTIONS.off).map((a) => <button key={a.action} type="button" disabled={act.busy} onClick={() => void toggle(a.action)}>{a.label}</button>)}
@@ -1164,7 +1212,7 @@ export function SetupView() {
               {d.connectors.length ? (
                 <ul className="rows">{d.connectors.map((c, i) => (
                   <li key={i}>
-                    <div className="row-head"><span>{c.kind} {c.ready ? <span className="tag">ready</span> : <span className="tag">needs setup</span>}</span><span className="muted small">{c.origin} · secret: {c.secret ?? "none"}</span></div>
+                    <div className="row-head"><span>{c.kind_label ?? c.kind} {c.ready ? <span className="tag">ready</span> : <span className="tag">needs setup</span>}</span><span className="muted small">{c.origin_label ?? c.origin} · secret: {c.secret ? <code>{c.secret}</code> : "none"}</span></div>
                     {!c.ready && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
                   </li>
                 ))}</ul>
@@ -1172,7 +1220,7 @@ export function SetupView() {
             </Section>
             <SettingsEditor />
             <Section title="This machine" block="machine">
-              <dl className="props"><dt>Role</dt><dd><strong>{d.role}</strong></dd><dt>Plugins</dt><dd>{d.plugins.length}</dd><dt>Connectors</dt><dd>{d.connectors.length}</dd></dl>
+              <dl className="props"><dt>Role</dt><dd><strong>{d.role_label ?? d.role}</strong></dd><dt>Plugins</dt><dd>{d.plugins.length}</dd><dt>Connectors</dt><dd>{d.connectors.length}</dd></dl>
             </Section>
             <Section title="Plugins" block="plugins">
               {d.plugins.length ? (
@@ -1202,21 +1250,31 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 export function PracticeView() {
   const [tick, setTick] = useState(0);
   const q = useData(api.cards, [tick]);
+  const study = useData(api.study, [tick]);
   const [shown, setShown] = useState(false);
   const [started, setStarted] = useState(() => Date.now());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const card = q.data?.queue[0];
+  // The queue shown when the last grade went in: nothing grades or opens until a newer one replaces it.
+  const latest = useRef(q.data);
+  useEffect(() => { latest.current = q.data; }, [q.data]);
+  const [graded, setGraded] = useState<typeof q.data>(null);
+  const held = busy || (graded !== null && graded === q.data);
 
   const grade = async (rating: Rating) => {
-    if (!card || busy) return; // one grade per card, even on a double key press
+    if (!card || held) return; // one grade per card, even on a double key press
     setBusy(true);
     setErr(null);
+    // A view opened again before the new queue is there shows the kept answer: without this card (issue #3101).
+    const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
+    if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
     try {
       const r = await api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
       setShown(false);
+      setGraded(latest.current);
       setStarted(Date.now());
       setTick((t) => t + 1);
     } catch (e) {
@@ -1228,20 +1286,23 @@ export function PracticeView() {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (!shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); setShown(true); return; }
-      const g = GRADES.find((x) => x.key === e.key);
+      const key = cardKey(e);
+      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); if (!held) setShown(true); return; }
+      const g = GRADES.find((x) => x.key === key);
       if (shown && g) void grade(g.rating);
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   });
 
+  // A failed cards read hides the study block, so its one Retry reads both again.
+  const cards = { ...q, reload: () => { q.reload(); if (study.error) study.reload(); } };
+
   return (
-    <State q={q} label="your cards">
+    <State q={cards} label="your cards">
       {(d) => (
         <div className="split split-main">
-          <Section title={card ? `${card.mode === "new" ? "New card" : "Review"} · ${card.topic}` : "All done for now"} className="study" block="card" action={card ? <span className="count">{d.queue.length} in queue</span> : undefined}>
+          <Section title={card ? `${card.mode === "new" ? "New card" : "Review"} · ${card.topic_label ?? card.topic}` : "All done for now"} className="study" block="card" action={card ? <span className="count">{d.queue.length} in queue</span> : undefined}>
             {card ? (
               <div className="flashcard">
                 <p className="question">{card.question}</p>
@@ -1250,12 +1311,12 @@ export function PracticeView() {
                     <pre className="answer">{card.answer}</pre>
                     {card.explanation && <details className="explain"><summary>Explanation: how it works, an example, common mistakes</summary><Markdown text={card.explanation} />{card.explanation_id && <ReportProblem key={card.explanation_id} id={card.explanation_id} />}</details>}
                     <p className="muted small">How well did you recall it?</p>
-                    <div className="grades">{GRADES.map((g) => <button key={g.rating} className={`grade grade-${g.rating}`} disabled={busy} onClick={() => void grade(g.rating)}><kbd>{g.key}</kbd> {g.label}</button>)}</div>
+                    <div className="grades">{GRADES.map((g) => <button key={g.rating} className={`grade grade-${g.rating}`} disabled={held} onClick={() => void grade(g.rating)}><kbd>{g.key}</kbd> {g.label}</button>)}</div>
                   </>
                 ) : (
                   <>
                     <p className="muted small">Answer from memory first, out loud or on paper.</p>
-                    <button className="primary reveal" aria-label="Show answer (Space)" onClick={() => setShown(true)}>Show answer <kbd>Space</kbd></button>
+                    <button className="primary reveal" aria-label="Show answer (Space)" disabled={held} onClick={() => setShown(true)}>Show answer <kbd>Space</kbd></button>
                   </>
                 )}
               </div>
@@ -1265,28 +1326,46 @@ export function PracticeView() {
             {err && <p className="error" role="alert">{withCode(err)}</p>}
           </Section>
           <Section title="Progress" block="progress">
+            <State q={study} label="your study numbers">
+              {(n) => n.reviews_total === 0 ? (
+                <Empty>{d.stats.total ? "No reviews yet. Answer the card to start your numbers." : <>No cards yet. Add one with <code>careerbrew cards add</code>.</>}</Empty>
+              ) : (
+                <div className="stats">
+                  <Stat label="Open question" value={n.open_question?.topic_label ?? n.open_question?.topic ?? "None"} sub={`${n.due_now} due now`} />
+                  <Stat label="Reviews this week" value={n.reviews_week} />
+                  <Stat label="Next topic" value={n.next_topic_label ?? n.next_topic ?? "None"} />
+                </div>
+              )}
+            </State>
+            <details><summary>All numbers</summary>
             <div className="stats">
-              <Stat label="Due now" value={d.stats.due_now} />
               <Stat label="New" value={d.stats.new} sub={`of ${d.stats.total} cards`} />
               <Stat label="Reviewed today" value={d.stats.reviewed_today} />
               <Stat label="Retention" value={d.stats.retention_30d === null ? "—" : pct(d.stats.retention_30d)} sub={d.stats.retention_30d === null ? "no data yet" : "last 30 days"} />
             </div>
             <p className="muted small">Streak {d.stats.streak_days} d, {d.stats.new_per_day} new a day, leeches {d.stats.suspended.length}</p>
+            {study.data && (
+              <>
+                <p className="muted small">{study.data.minutes_per_study_day === null ? "No study time recorded this week." : `${study.data.minutes_per_study_day} minutes per study day this week.`}</p>
+                <ul className="rows" aria-label="Reviews by week">{study.data.weeks.map((w) => (
+                  <li key={w.from}><div className="row-head"><span>Week from {friendlyDay(w.from)}</span><strong>{w.reviews}</strong></div></li>
+                ))}</ul>
+              </>
+            )}
             {/* Two lines per topic: the narrow column stacked a five-row table block per topic (blind judge, 2026-10-22). */}
             <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
               <li key={t}>
-                <div className="row-head"><span>{t}</span><span className="nowrap"><strong>{r.due}</strong> due · {r.retention === null ? "no retention yet" : `${pct(r.retention)} kept`}</span></div>
-                <div className="muted">{r.total} cards · {r.new} new</div>
+                <div className="row-head"><span>{d.stats.by_topic_labels?.[t] ?? t}</span><span className="nowrap"><strong>{r.due}</strong> due · {r.retention === null ? "no retention yet" : `${pct(r.retention)} kept`}</span></div>
+                <div className="muted">{`${r.total} cards · ${r.new} new`}</div>
               </li>
             ))}</ul>
-            <details><summary>How this works</summary>
-              <ul className="list small">
-                <li>Recall before you reveal: answering from memory strengthens it more than re-reading.</li>
-                <li>Spaced repetition (FSRS) schedules each card just before you would forget it.</li>
-                <li>Topics are mixed, so you practise choosing the right approach.</li>
-                <li>A daily cap on new cards keeps the review load steady.</li>
-                <li>A card you fail 8 times is suspended as a leech: rewrite it smaller.</li>
-              </ul>
+            <ul className="list small" aria-label="How this works">
+              <li>Recall before you reveal: answering from memory strengthens it more than re-reading.</li>
+              <li>Spaced repetition (FSRS) schedules each card just before you would forget it.</li>
+              <li>Topics are mixed, so you practise choosing the right approach.</li>
+              <li>A daily cap on new cards keeps the review load steady.</li>
+              <li>A card you fail 8 times is suspended as a leech: rewrite it smaller.</li>
+            </ul>
             </details>
           </Section>
         </div>
@@ -1338,7 +1417,7 @@ export function LibraryView({ pageId }: { pageId?: string }) {
                       <ul>{pages.map((p) => (
                         <li key={p.id}>
                           <a href={`#/library/${encodeURIComponent(p.id)}`} aria-current={p.id === pageId ? "page" : undefined}>{p.title}</a>
-                          {p.status ? <span className="tag">{p.status}</span> : null}
+                          {p.status ? <span className="tag">{p.status_label ?? p.status}</span> : null}
                           {p.truncated ? <span className="muted small"> (cut short in Notion)</span> : null}
                         </li>
                       ))}</ul>

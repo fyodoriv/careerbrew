@@ -202,12 +202,10 @@ fn in_range(h: f64) -> bool {
 
 /// `f"bad request: {exc}"[:300]`: a `ValueError` the handler turns into 400.
 pub(crate) fn bad_request(message: &str) -> Answer {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(|reason| (500, reason))?;
     Err((
         400,
-        format!("bad request: {message}")
-            .chars()
-            .take(300)
-            .collect(),
+        careerbrew_policy::outputs::cut(&format!("bad request: {message}"), 300, &terms),
     ))
 }
 
@@ -838,7 +836,33 @@ fn teach_draft(ctx: &Context, body: &Body) -> Option<Answer> {
         _ => return None,
     };
     set(&mut drafts, &id, text(&code));
-    store.write_json(&path, &Canon::Map(drafts)).ok()?;
+    // A review shows a draft only when it is newer than the last pass.
+    // Read both files before the first write.
+    let times_path = sub(&ctx.root, careerbrew_teacher::teacher::DRAFT_TIMES)?;
+    let mut times = match store.read_json(&times_path, Canon::Map(Vec::new()), true) {
+        Ok(Canon::Map(pairs)) if keys_unique(&pairs) => pairs,
+        Ok(_) => Vec::new(),
+        Err(_) => {
+            return Some(Err((
+                500,
+                "the code is not saved: teach/draft-times.json cannot be read (fix: repair or remove that file, then save again)".into(),
+            )));
+        }
+    };
+    set(&mut times, &id, text(&careerbrew_teacher::stamp(&ctx.root)));
+    // A failed write may have published its file: never hand over from here.
+    if store.write_json(&path, &Canon::Map(drafts)).is_err() {
+        return Some(Err((
+            500,
+            "the draft save did not finish: keep your code and save again".into(),
+        )));
+    }
+    if store.write_json(&times_path, &Canon::Map(times)).is_err() {
+        return Some(Err((
+            500,
+            "the code is saved and only its time is missing: a review may show the starter code, so save again".into(),
+        )));
+    }
     Some(Ok(json::obj(vec![("saved", J::Bool(true))])))
 }
 

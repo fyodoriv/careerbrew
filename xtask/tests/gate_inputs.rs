@@ -43,7 +43,7 @@ const MENTIONS: &[(&str, &str)] = &[
     // A synthetic board's source label; no file is read.
     ("web/e2e/indie-board.ts", "TASKS.md"),
     // The PR path filter selects the docs checks outside the gate cache.
-    (".github/workflows/public-readiness.yml", "RECURRING.md"),
+    (".github/workflows/ci.yml", "RECURRING.md"),
     // Step names in `CHECK_STEPS` lists, not the folder.
     (".github/workflows/public-readiness.yml", "docs/learnings"),
     (".github/workflows/ci.yml", "docs/learnings"),
@@ -124,6 +124,8 @@ const WALKS: &[&str] = &[
     "scripts/record-driver-fixtures.sh",
     // Walks only Playwright's output of a failed run.
     "scripts/visual-pictures.sh",
+    // Copies its own synthetic repo inside a container, never this one.
+    "scripts/day-sync-probe.sh",
     // Greps every tracked file for sensitive terms: a note never turns a clean
     // scan into a finding.
     "src/careerbrew/privacy.py",

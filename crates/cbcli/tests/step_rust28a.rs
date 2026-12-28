@@ -1413,42 +1413,20 @@ fn open_replaces_an_untracked_careerbrew_server() {
 /// in Python: the start asks again and waits longer.
 #[test]
 fn open_waits_for_a_slow_tracked_server() {
-    use std::io::{Read, Write};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = held.local_addr().unwrap().port();
-    let pings = std::sync::Arc::new(AtomicUsize::new(0));
-    let seen = pings.clone();
-    std::thread::spawn(move || {
-        for stream in held.incoming() {
-            let Ok(mut stream) = stream else {
-                continue;
-            };
-            let first = seen.fetch_add(1, Ordering::SeqCst) == 0;
-            std::thread::spawn(move || {
-                let _ = stream.read(&mut [0u8; 4096]);
-                if first {
-                    // No answer: wait until the client gives up.
-                    let _ = stream.read(&mut [0u8; 4096]);
-                    return;
-                }
-                let _ =
-                    stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
-            });
-        }
-    });
-    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
-    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
-    let mut h = rust_home("rust28a-slow", files);
-    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let port = free_port();
+    let h = upgrade_home("rust28a-slow", port);
     let browser = fake_browser(&h.home);
-    let state = format!(
-        "{{\"build\": \"{}\", \"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
-        this_build(),
-        std::process::id()
+    let mut cmd = Command::new(server::launcher(&h));
+    base(&mut cmd, &h);
+    cmd.args(["serve", "--port", &port.to_string()])
+        .env("STEP_SLOW_SERVER", "1");
+    let slow = Child(cmd.spawn().unwrap());
+    let state = save_server(
+        &h,
+        slow.0.id(),
+        port,
+        &format!(r#""build":"{}", "#, this_build()),
     );
-    std::fs::create_dir_all(h.data.join("day")).unwrap();
-    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
     let out = run(&h, &browser, &["open"], true);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     assert_eq!(out.links.len(), 1);
@@ -1458,7 +1436,55 @@ fn open_waits_for_a_slow_tracked_server() {
     );
     // Before the start: the unanswered ping and the longer one. Under the
     // lock: one more.
-    assert_eq!(pings.load(Ordering::SeqCst), 3);
+    assert_eq!(lines(&h.data.join("pings")).len(), 3);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn open_starts_and_reuses_the_server_without_lsof() {
+    use careerbrew_cli::steps::rust28a::proc_listener;
+    let port = free_port();
+    let mut h = start_home("rust28a-proc", port);
+    with_env(&mut h, "PATH", "/nonexistent");
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let open = || {
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(0), "{}", out.stdout);
+        assert_eq!(out.links.len(), 1);
+        tracked_pid(&h.data).parse::<i64>().unwrap()
+    };
+    let pid = open();
+    assert!(proc_listener(port, pid));
+    assert!(!proc_listener(port, i64::from(std::process::id())));
+    assert_eq!(open(), pid);
+}
+
+/// Intentional difference from Python (#3064). An unrelated listener never
+/// receives the stored request value, even when its pid matches the record.
+#[test]
+fn open_and_start_keep_the_token_from_an_unverified_listener() {
+    for args in [&["open"][..], &["start", "--no-watch", "--no-refresh"][..]] {
+        let port = free_port();
+        let mut h = upgrade_home("rust28a-unverified", port);
+        h.env.retain(|(key, _)| key != "CAREERBREW_NATIVE_REPO");
+        let browser = fake_browser(&h.home);
+        let mut cmd = Command::new(server::launcher(&h));
+        base(&mut cmd, &h);
+        cmd.args(["serve", "--port", &port.to_string()])
+            .env("STEP_RECORD_REQUEST", "1");
+        let mut other = Child(cmd.spawn().unwrap());
+        save_server(
+            &h,
+            other.0.id(),
+            port,
+            &format!(r#""build":"{}", "#, this_build()),
+        );
+        let out = run(&h, &browser, args, true);
+        assert!(!h.data.join("received-token").exists(), "{}", args[0]);
+        assert!(out.links.is_empty());
+        assert!(other.0.try_wait().unwrap().is_none());
+    }
 }
 
 /// A tracked server that never answers is stopped and replaced.
@@ -2100,12 +2126,30 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
     const INBOX: &str = r#"{"items":[{"id":"in-demo","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#;
     // A damaged web state: no start can read it.
     const DAMAGED: &str = "{";
-    for (id, args, legacy) in [
-        ("open-fail-detached", &["notify", "check"][..], true),
-        ("open-fail-wait", &["notify", "check", "--wait"][..], true),
-        ("open-ok-detached", &["notify", "check"][..], false),
-        ("open-ok-wait", &["notify", "check", "--wait"][..], false),
+    for (id, args, legacy, no_browser) in [
+        ("open-fail-detached", &["notify", "check"][..], true, false),
+        (
+            "open-fail-wait",
+            &["notify", "check", "--wait"][..],
+            true,
+            false,
+        ),
+        ("open-ok-detached", &["notify", "check"][..], false, false),
+        (
+            "open-ok-wait",
+            &["notify", "check", "--wait"][..],
+            false,
+            false,
+        ),
+        ("open-blind-detached", &["notify", "check"][..], false, true),
+        (
+            "open-blind-wait",
+            &["notify", "check", "--wait"][..],
+            false,
+            true,
+        ),
     ] {
+        let failed = legacy || no_browser;
         let port = free_port();
         let settings = Box::leak(format!("{SETTINGS}serve_port: {port}\n").into_boxed_str());
         let token = if legacy {
@@ -2129,15 +2173,18 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
                 "printf '%s\\n' \"$*\" >> \"$CAREERBREW_HOME/alerter.log\"\ncase \"$*\" in *-actions*) echo Open ;; esac",
             )],
         );
-        let browser = fake_browser(&h.home);
+        let mut browser = fake_browser(&h.home);
+        if no_browser {
+            browser.0 = no_browser_here(&mut h);
+        }
         let _server = RustServer(h.data.clone(), port);
         let got = run(&h, &browser, args, true);
         assert_eq!(got.code, Some(0), "{id}: {}", got.stdout);
 
         let log = h.data.join("alerter.log");
         let events_path = h.data.join("logs/events.jsonl");
-        let want_popups = if legacy { 2 } else { 1 };
-        let done = || lines(&log).len() >= want_popups && (legacy || !lines(&browser.1).is_empty());
+        let want_popups = if failed { 2 } else { 1 };
+        let done = || lines(&log).len() >= want_popups && (failed || !lines(&browser.1).is_empty());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while !done() && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -2160,28 +2207,31 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
         );
         assert_eq!(
             events.matches("\"weblaunch\"").count(),
-            usize::from(legacy),
+            usize::from(failed),
             "{id}: {events}"
         );
         let shown = lines(&log);
         assert_eq!(shown.len(), want_popups, "{id}: {shown:?}");
         let links = lines(&browser.1);
-        if legacy {
+        if failed {
             assert!(links.is_empty(), "{id}: {links:?}");
             assert!(shown[1].contains("The web app did not open"), "{shown:?}");
+            assert!(
+                shown[1].ends_with(&format!("-group careerbrew-open-error-{nid}")),
+                "{shown:?}"
+            );
             assert!(
                 shown[1].contains(&format!("careerbrew notify open {nid}")),
                 "{shown:?}"
             );
             assert!(!shown[1].contains("-actions"), "{shown:?}");
-            // The retry says how to repair this state.
-            let retry = run(&h, &browser, &["notify", "open", nid], true);
-            assert_eq!(retry.code, Some(2), "{id}: {}", retry.stdout);
-            assert!(
-                retry.stdout.contains("delete day/web.json"),
-                "{}",
-                retry.stdout
-            );
+            if legacy {
+                // The retry says how to repair this state.
+                let retry = run(&h, &browser, &["notify", "open", nid], true);
+                assert_eq!(retry.code, Some(2), "{id}: {}", retry.stdout);
+                let fix = format!("delete {} and", h.data.join("day/web.json").display());
+                assert!(retry.stdout.contains(&fix), "{}", retry.stdout);
+            }
         } else {
             assert_eq!(links.len(), 1, "{id}: {links:?}");
             assert!(
@@ -2189,6 +2239,158 @@ fn a_clicked_open_reports_a_failed_web_launch_once() {
                 "{id}: {links:?}"
             );
         }
+    }
+}
+
+/// A browser that does not start, also not through the system opener.
+fn no_browser_here(h: &mut Home) -> PathBuf {
+    fake_tools(h, &[("open", "exit 1"), ("xdg-open", "exit 1")]);
+    let bin = h.home.join("no-browser");
+    std::fs::write(&bin, "#!/bin/sh\nexit 1\n").unwrap();
+    let done = Command::new("/bin/chmod")
+        .arg("+x")
+        .arg(&bin)
+        .status()
+        .unwrap();
+    assert!(done.success());
+    bin
+}
+
+/// A terminal-notifier click runs `notify open <id>` with no terminal (#2002).
+/// When the web app does not open, one pop-up says so. The same command from a
+/// terminal keeps its text and exit code, and shows no pop-up.
+#[test]
+fn a_terminal_notifier_click_reports_a_failed_web_launch() {
+    const SETTINGS: &str = "timezone: Etc/UTC\nweb_server: native\nnotify_events: true\nnotify_backend: terminal-notifier\nnotify_quiet_hours: ''\nnotify_min_priority: 1\n";
+    const INBOX: &str = r#"{"items":[{"id":"in-demo","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#;
+    for (id, damaged, no_browser, code) in [
+        ("click-fail-state", true, false, 2),
+        ("click-fail-browser", false, true, 1),
+        ("click-ok", false, false, 0),
+    ] {
+        let port = free_port();
+        let settings = Box::leak(format!("{SETTINGS}serve_port: {port}\n").into_boxed_str());
+        let token = if damaged {
+            ("day/web.json", "{")
+        } else {
+            NATIVE_TOKEN
+        };
+        let mut h = rust_home(
+            id,
+            vec![
+                ("settings.yaml", &*settings),
+                PLAIN,
+                ("day/inbox.json", INBOX),
+                token,
+            ],
+        );
+        fake_tools(
+            &mut h,
+            &[(
+                "terminal-notifier",
+                "printf '%s\\n' \"$*\" >> \"$CAREERBREW_HOME/notifier.log\"",
+            )],
+        );
+        let mut browser = fake_browser(&h.home);
+        if no_browser {
+            browser.0 = no_browser_here(&mut h);
+        }
+        let _server = RustServer(h.data.clone(), port);
+        let checked = run(&h, &browser, &["notify", "check"], true);
+        assert_eq!(checked.code, Some(0), "{id}: {}", checked.stdout);
+        let log = h.data.join("notifier.log");
+        let first = lines(&log);
+        assert_eq!(first.len(), 1, "{id}: {first:?}");
+        let command = first[0].split_once(" -execute ").unwrap().1.to_owned();
+        let stored: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+        )
+        .unwrap();
+        let nid = stored["items"][0]["id"].as_str().unwrap().to_owned();
+
+        // The pop-up runs in its own process, so wait for it, then a little
+        // more: a second one would follow at once.
+        let settled = |want: usize| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while lines(&log).len() < want && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            lines(&log)
+        };
+        // A real click has /usr/bin on its PATH. The test PATH holds stubs
+        // only, so `env` is named in full.
+        let rest = command.strip_prefix("'env' ").expect("an env command");
+        let command = format!("/usr/bin/env {rest}");
+        let click = || {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", &command]);
+            base(&mut cmd, &h);
+            cmd.env("BROWSER", &browser.0).output().unwrap()
+        };
+        let clicked = click();
+        assert_eq!(clicked.status.code(), Some(code), "{id}: {clicked:?}");
+        // Damaged web state stops the click before the mark.
+        let after: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+        )
+        .unwrap();
+        let status = if damaged { "new" } else { "read" };
+        assert_eq!(after["items"][0]["status"], status, "{id}");
+        let shown = settled(if code == 0 { 1 } else { 2 });
+        if code == 0 {
+            assert_eq!(shown.len(), 1, "{id}: {shown:?}");
+        } else {
+            assert_eq!(shown.len(), 2, "{id}: {shown:?}");
+            let group = format!("-group careerbrew-open-error-{nid}");
+            assert!(shown[1].contains("The web app did not open"), "{shown:?}");
+            assert!(
+                shown[1].contains(&format!("careerbrew notify open {nid}")),
+                "{shown:?}"
+            );
+            assert!(shown[1].ends_with(&group), "{shown:?}");
+            assert!(!shown[1].contains("-execute"), "{shown:?}");
+            // A second click replaces the first explanation: the same group.
+            assert_eq!(click().status.code(), Some(code), "{id}");
+            let again = settled(3);
+            assert_eq!(again.len(), 3, "{id}: {again:?}");
+            assert_eq!(again[1], again[2], "{id}");
+
+            // A reminder's click has no ID, and nothing was saved for it.
+            let reminder = command
+                .strip_suffix(&format!(" '{nid}'"))
+                .expect("the ID is last");
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(["-c", reminder]);
+            base(&mut cmd, &h);
+            let reminded = cmd.env("BROWSER", &browser.0).output().unwrap();
+            assert_eq!(reminded.status.code(), Some(code), "{id}: {reminded:?}");
+            let shown = settled(4);
+            assert_eq!(shown.len(), 4, "{id}: {shown:?}");
+            assert!(
+                shown[3].ends_with(
+                    "-message To try again, run: careerbrew notify open -group careerbrew-open-error-list"
+                ),
+                "{shown:?}"
+            );
+        }
+
+        // From a terminal: the same text and exit code, and no pop-up.
+        let before = lines(&log).len();
+        let typed = run(&h, &browser, &["notify", "open", &nid], true);
+        assert_eq!(typed.code, Some(code), "{id}: {}", typed.stdout);
+        assert_eq!(
+            typed.stdout,
+            String::from_utf8_lossy(&clicked.stdout),
+            "{id}"
+        );
+        assert_eq!(settled(before).len(), before, "{id}");
+        let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        assert_eq!(
+            events.matches("\"weblaunch\"").count(),
+            if code == 0 { 0 } else { 3 },
+            "{id}: {events}"
+        );
     }
 }
 
@@ -2350,13 +2552,33 @@ fn open_replaces_an_old_server_with_the_named_front() {
         std::fs::write(&web, format!("{{\"pid\": {first}, \"port\": {port}}}")).unwrap();
         let (second, _) = replaced(&h);
         assert_ne!(second, first, "{name}");
-        // No front is named and no web app is built.
+        // A renamed server needs its configured path, with or without a build.
         h.env.retain(|(key, _)| key != "CAREERBREW_WEB_BIN");
+        if name == "my-front" {
+            let (code, said, _) = opened(&h, &browser);
+            assert_eq!(code, Some(2));
+            assert!(
+                said.contains("renamed") && said.contains("CAREERBREW_WEB_BIN"),
+                "{said}"
+            );
+            assert_eq!(tracked_pid(&h.data), second);
+        }
         let empty = h.home.join("unbuilt");
         std::fs::create_dir_all(&empty).unwrap();
         with_env(&mut h, "CAREERBREW_NATIVE_REPO", empty.to_str().unwrap());
         let (code, said, errors) = opened(&h, &browser);
-        assert_eq!(code, Some(0), "{name}: {said}{errors}");
+        // Only a recognized serve command can be reused once the setting is gone.
+        assert_eq!(
+            code == Some(0),
+            name == "web-component",
+            "{name}: {said}{errors}"
+        );
+        if name == "my-front" {
+            assert!(
+                said.contains("renamed") && said.contains("CAREERBREW_WEB_BIN"),
+                "{said}"
+            );
+        }
         assert_eq!(tracked_pid(&h.data), second, "{name}");
     }
 }
@@ -2531,9 +2753,9 @@ fn open_stops_only_the_process_that_holds_the_answering_address() {
         let state = format!("{{{kind}\"pid\": {}, \"port\": {port}}}", stale.0.id());
         std::fs::write(&web, &state).unwrap();
         let (code, said, errors) = opened(&h, &browser);
-        assert_eq!(code, Some(0), "{id}: {said}{errors}");
-        let link = format!("http://127.0.0.1:{port}/#/today&token=synthetic-rust-token-0123456789");
-        assert_eq!(lines(&browser.1), [link], "{id}");
+        // Intentional difference from Python (#3064): no link without proof.
+        assert_ne!(code, Some(0), "{id}: {said}{errors}");
+        assert!(lines(&browser.1).is_empty(), "{id}");
         assert!(answering.0.try_wait().unwrap().is_none(), "{id}");
         assert!(stale.0.try_wait().unwrap().is_none(), "{id}");
         assert_eq!(std::fs::read_to_string(&web).unwrap(), state, "{id}");
@@ -2569,7 +2791,7 @@ fn open_does_not_signal_a_server_that_left_during_the_trial() {
     let port = free_port();
     let mut old = Child(
         Command::new("/usr/bin/perl")
-            .args(["-e", LEAVER, &port.to_string()])
+            .args(["-e", LEAVER, &port.to_string(), "careerbrew", "serve"])
             .spawn()
             .unwrap(),
     );
@@ -2812,6 +3034,29 @@ exec lsof "$@"
 }
 
 #[test]
+fn listener_lookup_has_its_own_time_and_system_paths() {
+    use careerbrew_cli::steps::rust28a::{listener_tool, ping_deadline};
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+    let clock = Cell::new(Instant::now());
+    let end = ping_deadline(
+        2,
+        || {
+            clock.set(clock.get() + Duration::from_secs(8));
+            true
+        },
+        || clock.get(),
+    )
+    .unwrap();
+    assert_eq!(end.duration_since(clock.get()), Duration::from_secs(2));
+    assert!(ping_deadline(2, || false, || panic!("no ping without proof")).is_none());
+    for installed in ["/usr/bin/lsof", "/usr/sbin/lsof"] {
+        assert_eq!(listener_tool(|path| path == installed), Ok(installed));
+    }
+    assert!(listener_tool(|_| false).unwrap_err().contains("lsof"));
+}
+
+#[test]
 fn open_limits_the_retry_to_the_remaining_lookup_budget() {
     use careerbrew_cli::steps::rust28a::{PROCESS_LOOKUP, STOP_POLL};
     use std::cell::Cell;
@@ -2864,22 +3109,26 @@ fn open_retries_a_failed_lookup_while_replacing_its_server() {
 
 #[test]
 fn open_retries_a_timed_out_lookup_while_replacing_its_server() {
-    for stage in [
-        "signal",
-        "proof",
-        "owner",
-        "trial",
-        "term",
-        "after-term",
-        "kill",
-        "after-kill",
-    ] {
-        assert_eq!(
-            interrupted_lookup(stage, "exec sleep 60", false),
-            2,
-            "{stage}"
-        );
-    }
+    // Each lookup owns its home, port and server. Limit concurrent servers
+    // to four and pair each initial probe with a later stop probe.
+    std::thread::scope(|scope| {
+        for pair in [
+            ["signal", "term"],
+            ["proof", "after-term"],
+            ["owner", "kill"],
+            ["trial", "after-kill"],
+        ] {
+            scope.spawn(move || {
+                for stage in pair {
+                    assert_eq!(
+                        interrupted_lookup(stage, "exec sleep 60", false),
+                        2,
+                        "{stage}"
+                    );
+                }
+            });
+        }
+    });
 }
 
 #[test]
@@ -2979,6 +3228,20 @@ fn open_never_signals_a_saved_pid_that_is_another_program() {
     assert!(other.0.try_wait().unwrap().is_none(), "it was signalled");
     let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
     assert_eq!(saved, state);
+
+    // A different free port remains usable without touching the old holder.
+    let fresh = free_port();
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        format!("serve_port: {fresh}\n"),
+    )
+    .unwrap();
+    let _server = RustServer(h.data.clone(), fresh);
+    let moved = run(&h, &browser, &["open"], true);
+    assert_eq!(moved.code, Some(0), "{}", moved.stdout);
+    assert_eq!(moved.links.len(), 1);
+    assert!(moved.links[0].starts_with(&format!("http://127.0.0.1:{fresh}/")));
+    assert!(other.0.try_wait().unwrap().is_none());
 }
 
 /// Two builds started one after the other end with the newer one, and the

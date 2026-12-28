@@ -312,6 +312,10 @@ A failed start check during a local build restores the previous executable.
 
 For LinkedIn, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
 The default launcher checks package metadata before starting the server. An explicit `CAREERBREW_LINKEDIN_UPSTREAM` selects a custom command.
+
+Let each machine take one daily update before the Python files leave. Older launchers can still try to run the removed package.
+An old `.venv` is then only a note in `scripts/doctor.sh`: you can delete the folder.
+`careerbrew day watch on` replaces a watcher that the Python program started.
 The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
 A day counts as a day without Python only with no hand-over; see [`cli.start`](docs/observability.md).
 

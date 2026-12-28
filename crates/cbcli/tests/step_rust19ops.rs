@@ -564,7 +564,12 @@ const CHECK: [&str; 11] = [
 /// A saved report and a saved label have Python's bytes.
 #[test]
 fn profession_saves_like_python() {
-    let home = cached_home(&[]);
+    let mut home = cached_home(&[]);
+    // Intentional difference from Python (#1289). Check the new source line
+    // separately, then compare the remaining bytes with the recording.
+    let source = "You follow no boards. The example list (portals.example.yml) has 0 boards, so counts are a lower bound.";
+    home.aliases.push((format!("{source}\n"), ""));
+    home.aliases.push((source.into(), "Company job boards"));
     oracle::job_case(&home, &CHECK, true, "jobs.profession");
     let home = filled_home_with(&LOCKS);
     let args = [

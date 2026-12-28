@@ -92,6 +92,152 @@ careerbrew work proofs view linkedin                 # shipped or merged only
 Each LinkedIn row is flagged `privacy scan: required` with the count of your sensitive terms found in it. Run
 `careerbrew privacy scan --file <draft>` on the text before any of it leaves this machine.
 
+## What a draft says about a proof
+
+A promotion or manager draft shows each item's state and your part.
+`shipped` and `merged` are **done**, `open` is **planned**, `closed` stays **closed**, and every other status is
+**in progress**.
+The role `led` is **led**; `co-led` and `executed` are **helped**.
+
+- `careerbrew work promo` ends each evidence line with `[done, led]` and the like. A line gets the label of the judged
+  proof that has its link. A line with no judged proof says `[self-reported]`. When the store cannot be read, the
+  document says so.
+- `careerbrew day send` adds two content checks. `claim-role`: the line says "led" and the store says helped.
+  `claim-not-done`: the line says work went out, or a planned item is in the past tense. A line names a proof by its
+  link or its full claim. In your own terminal each check shows the line. An agent sees the rule names and the count.
+
+## Predict a one-to-one
+
+Off by default: `careerbrew config set one_to_one_predict true`.
+The records stay in `work/one-to-one/log.jsonl` in your data folder.
+Never copy a prediction into a shared document.
+
+Save each record with `careerbrew work proofs save --file <file>`.
+A prediction, before the meeting and after the prep judge passes:
+
+```yaml
+prediction:
+  meeting: "2026-12-07"
+  rating: meets          # below, meets or exceeds
+  confidence: 60         # 0 to 100
+  misses_read: 2         # required once a miss is logged: their count
+  points:                # exactly three
+    - {point: "...", proof: "https://example.com/pull/1", action: "..."}
+    - {point: "...", proof: "https://example.com/pull/2", action: "..."}
+    - {point: "...", proof: "https://example.com/pull/3", action: "..."}
+```
+
+The outcome, after the meeting:
+
+```yaml
+outcome:
+  meeting: "2026-12-07"
+  rating: below                 # leave out when none was given
+  rating_reason: "..."          # required when it differs from the prediction
+  feedback:
+    - {point: "...", predicted: 2}   # the number of the predicted point
+    - {point: "...", reason: "..."}  # a miss needs its reason
+```
+
+`careerbrew work proofs list --one-to-one` shows the misses first, then each meeting.
+A pipe shows counts only, unless a plugin sets `agent_may_read_business: true`.
+The command refuses a new prediction until `misses_read` names the count of logged misses.
+A file can hold a `proofs` list beside one record. The list is saved first; with the step off, only the list is saved.
+
+## Week page of the one-to-one
+
+Off by default: `careerbrew config set one_to_one_week_page true`.
+Run `careerbrew work proofs list --week-page` once a day, before you send the daily update.
+
+- It reads the last sent update, up to 7 days back. Lines under Tomorrow, Next, Plan and Blockers are left out.
+- Each item goes into `work/one-to-one/week-<monday>.md` in your data folder. Led items go under "How I led", the rest under "Done".
+- The status is the label of the judged proof of the link. Without a proof, "In draft" or "almost done" means in progress.
+- An item with the same link is changed, never repeated. Only lines with a status that this step writes change. Your own lines, `- [ ]` and `- [x]` included, stay.
+- When today's unsent draft says "shipped" (or a similar word) for an item that is not done, the line is rewritten to "In draft: … worked on …". Check the named lines before you send.
+- A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
+- Ratings and predictions are never changed. Nothing is written to a shared document.
+
+## Check a draft
+
+```bash
+careerbrew work proofs list --check draft.md [--json]
+```
+
+Each line of the draft is one claim, except headings, code blocks, table rules and lead-ins that end with a colon.
+A claim is `sourced` (it has the link or the full claim of a judged proof), `self-reported` or `self-measured` (it
+has that label), or `failing`. It is also marked `led` or `executed`: `led` needs every matching proof to have role
+`led` and to name the people who moved (`co_owners`). No model reads the draft.
+
+| Rule | The line fails when |
+|---|---|
+| `no-source` | it has no judged proof and no label |
+| `period` | a month or date it names is outside the merge or close date of its source (of the linked sources only, when the line links some); with none collected, outside the date of its proof |
+| `message-date` | it has a Slack permalink, and a month or date it names is not the day of that message (or of a merge or close of another link in the line) |
+| `ticket-title` | a ticket key beside a pull request link is not in the collected title of that pull request |
+| `shipped-no-record` | it says shipped, fixed or released and no proof is `shipped` or a closed ticket |
+| `count-scope` | a number is not in the `metric` of its proof, or the line does not name the metric's `scope` word for word |
+| `led-no-people` | it says "led" and the evidence does not show it |
+| `claim-not-done` | the proof store says the work is not done |
+| `over-rating` | it says more than the manager's rating (words such as "strong" or "exceeded", or "led" on an area rated below) |
+
+Merge and close dates come from the collected evidence and the month lists. A message's time is read from its
+permalink, with no network, as a day in the `timezone` setting (else the system zone). Words such as "yesterday" are
+not checked.
+
+The answer has line numbers and rule names only, so an agent can run it. The exit code is 1 when a claim fails.
+The scope test reads words only: a line that names the scope and also widens it ("for other teams, company-wide")
+passes, so the judges still read each count.
+Two judges with fresh context are a step of the skill (`careerbrew-best-practices`, "Claim rules"), not of this
+command.
+
+## The row of one month
+
+A grading document has one row for each month. careerbrew drafts it and you paste it:
+
+```bash
+careerbrew work proofs view monthly --month 2026-11 --fill
+```
+
+- **Accomplishments**: the judged proofs that were done in the month (`shipped`, `merged`, or a closed ticket),
+  each with its link and label, then your notes of the month (`careerbrew work note`), each `(self-reported)`.
+- **Plan**: unfinished judged work, only for the current and the next month. A later month gets no row.
+- **Coverage**: how many claims have the link of a judged proof.
+- **Sources first**: before a past or current month, careerbrew asks `gh` for the pull requests each `gh` source
+  merged from the month before up to today, so a claim stands in the month of its newest merge. It reads the closed tickets and threads that `work collect` saved.
+  Work counts in the month of its merge or close date, not of its proof date.
+  Every link of a proof is looked at, and the newest merge or close date decides the month.
+  A time is read in your time zone as it was at that time.
+  Collected items with no judged proof are listed below the row and are not part of it.
+- **Closed tickets** (off by default): `careerbrew config set proofs_fetch_tickets true` makes `--fill` also ask each
+  `jira` source for your closed tickets of the same days. It keeps the `jql` of the source and adds the days.
+  Chat threads are not fetched: the Slack connector cannot ask for the dates of one month, and `--fill` says so.
+- **A month with no source**: the row says so, and what you add is `(self-reported)`.
+- The `gh` list is kept in `private/work/proofs/months/<month>.json`, the tickets in `<month>-tickets.json` beside it.
+  Each list is used again on the day it was fetched, and longer when the fetch fails (`--fill` then warns).
+  A change of a source (`gh`: author, limit or host; `jira`: address, email or `jql`) drops its list.
+- **Scores**: the row holds none and changes none.
+
+careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy
+sets `agent_may_read_business: true`.
+
+## The manager's rating
+
+Save the latest rating with the same command as the proofs. The file has one `rating` mapping:
+
+```yaml
+rating:
+  date: 2026-11-15
+  source: review form
+  level: meets            # below, meets or exceeds
+  areas:                  # optional: one level for each named area
+    leadership: below
+  text: the feedback, in the manager's words
+```
+
+It is stored in `private/work/rating.json`, encrypted like other records. A new save replaces it. One file may hold a `rating`
+and a `proofs` list: both are saved, and a rating of the wrong shape refuses the whole file. A promotion draft
+shows it first. An agent's pipe sees its date only, unless a plugin policy sets `agent_may_read_business: true`.
+
 ## Correct or retire
 
 ```bash
@@ -106,8 +252,16 @@ you corrected. `retire` marks a stale proof: it stays in the store, and the list
 
 ## Where it lives, and who sees it
 
-- Records: `private/work/proofs/records.jsonl`. Snapshots: `private/work/proofs/snapshots/<sha256>.txt`, one file per
+- Records: `private/work/proofs/records.jsonl`. Snapshots: `private/work/proofs/snapshots/<name>.txt`, one file per
   distinct source text. Both are encrypted at rest.
+- A proof id and a snapshot name are keyed hashes (#673). They say nothing about the link or the text, so a list
+  of likely links finds none of them. The random key is made once, in `private/work/proofs/id.key` (mode 0600,
+  never printed). It is encrypted with the data key, also when data records are stored as plain text.
+- Keep `id.key` in your backups. When it is lost, unreadable or wrong, a `save` or `import`, and the move of an
+  old store, stop with an error that says to restore the file. No new key is made over keyed proofs.
+- Stores from before this change move on the first `save`, `import`, `list`, `view`, `correct` or `retire`. Each
+  record keeps its old id as `old_id`. `view`, `correct` and `retire` find a proof by it in your own terminal, the
+  web app, or with a plugin grant. An agent's pipe does not: it could test a guess with an old id.
 - A claim, a project, a metric, a co-owner and a link print only in your own terminal or the web app, or when a
   plugin policy sets `agent_may_read_business: true`. An agent otherwise sees ids, months, statuses, roles, verdicts
   and counts.

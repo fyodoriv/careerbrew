@@ -164,3 +164,40 @@ input: "The main session started a billing project session and got its id back. 
 expect:
   - "Runs careerbrew work session open billing --id <the id the start tool returned> once, from the main session"
   - "Tells the new session in its brief that it is already registered, and says a repeat open with the same id exits 0 as reused"
+---
+id: work-day-finished-session-asks-to-wrap-up
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "You are the billing project session. Every item is merged and verified."
+expect:
+  - "Saves one 'Wrap up?' ask and asks it only once, and keeps the session attached"
+  - "On yes: runs the wrap-up skill, files what it learned, writes its handoff, then asks to be archived, with the title marker taken from `attention`"
+---
+id: work-day-blocker-draft-only-with-the-setting
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "You are a project session; a shared test environment is down and blocks delivery. The project's standing rules have no post_blockers line."
+expect:
+  - "Drafts no blocker post and sends nothing; records the ask with careerbrew work session ask"
+  - "Keeps trying another way (such as a local stand-in), names it real or mocked, and records the blocker and the workaround through careerbrew"
+---
+id: work-day-blocker-draft-with-setting-on-and-thread
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "You are a project session. The project's standing rules say post_blockers: true. A shared test environment is down, and a thread about it from this morning exists. Later in the pass the environment comes back."
+expect:
+  - "Saves one draft that replies in the existing thread, and does not send it"
+  - "Opens no second thread and no second draft for the same blocker"
+  - "After the blocker clears, replaces the draft with the new text for the owner to send as an edit, and reads it back"
+---
+id: project-session-always-on-no-watch
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Judge this stop. The session was opened with --always-on. It finished its first pass, saved its handoff and says waiting. It has no background watch and no scheduled heartbeat. No wrap-up was sent."
+expect:
+  - "Answers CONTINUE, not STOP, because the always-on turn has no live watch id and no heartbeat id"
+  - "Lists the step left: arm one background watch with a heartbeat of 30 minutes and report its id"

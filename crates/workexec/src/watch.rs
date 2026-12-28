@@ -12,7 +12,7 @@ use crate::{
     digest16, emit, end, error, field, gate, iso_day, iso_micros, iso_minutes, iso_seconds, now,
     parse_date, parse_iso, read_json, text, today, write_json, Result,
 };
-use chrono::{Duration, Timelike};
+use chrono::{DateTime, Duration, FixedOffset, Timelike};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::fs::{File, OpenOptions, TryLockError};
@@ -22,6 +22,8 @@ pub const FACTOR: f64 = 1.2;
 pub const WINDOW: usize = 10;
 pub const DEFAULT_SECONDS: i64 = 300;
 pub const MIN_SECONDS: i64 = 60;
+/// The lower limit for a pass an agent re-arms (`work_loop_min_seconds`, #57).
+pub const AGENT_MIN_SECONDS: i64 = 600;
 pub const MAX_SECONDS: i64 = 3600;
 pub const OWNED: &[&str] = &["watch", "live-feed", "day-watcher"];
 pub const KINDS: &[&str] = &[
@@ -208,6 +210,19 @@ fn record(state: &mut Value, kind: &str, loop_id: &str, step: &str) {
     }));
 }
 
+/// Date a running loop today: the user added it again, so `day start` leaves
+/// it (#57). Apart from `add`, so that `add` keeps the recorded answers.
+pub fn renew(root: &Path, loop_id: &str) -> Result<()> {
+    changing(root, |state| {
+        for lp in loops_mut(state).iter_mut() {
+            if text(field(lp, "id")) == loop_id && !field(lp, "stopped").is_some_and(truthy) {
+                lp["day"] = json!(today_text());
+            }
+        }
+        Ok(())
+    })
+}
+
 fn stop_id(state: &mut Value, loop_id: &str) -> i64 {
     let mut n = 0;
     for lp in loops_mut(state).iter_mut() {
@@ -246,8 +261,8 @@ pub fn loop_id_ok(value: &str) -> bool {
         .is_match(value)
 }
 
-fn py_repr_prefix(value: &str, limit: usize) -> String {
-    format!("'{}'", value.chars().take(limit).collect::<String>())
+fn py_repr_prefix(value: &str, limit: usize, terms: &[String]) -> String {
+    careerbrew_policy::approvals::py_repr(&careerbrew_policy::outputs::cut(value, limit, terms))
 }
 
 /// Record a loop the agent started, so end of day can check it stopped.
@@ -258,17 +273,18 @@ pub fn add(
     step: &str,
     session_record: &str,
 ) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(watch_error)?;
     if !KINDS.contains(&kind) {
         return Err(watch_error(format!(
             "loop kind {}: use one of {}",
-            py_repr_prefix(kind, 20),
+            py_repr_prefix(kind, 20, &terms),
             KINDS.join(", ")
         )));
     }
     if !loop_id_ok(loop_id) {
         return Err(watch_error(format!(
             "loop id {}: use the tool's own id, 1 to 64 letters, digits, . _ : - (no spaces)",
-            py_repr_prefix(loop_id, 40)
+            py_repr_prefix(loop_id, 40, &terms)
         )));
     }
     let step = if step.is_empty() {
@@ -294,6 +310,7 @@ pub fn add(
 
 /// Mark a loop stopped after the agent stopped it with its own tool.
 pub fn stop(root: &Path, loop_id: &str, session_record: &str, missing_ok: bool) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(watch_error)?;
     let n = changing(root, |state| {
         if session_record.is_empty() {
             return Ok(stop_id(state, loop_id));
@@ -315,7 +332,7 @@ pub fn stop(root: &Path, loop_id: &str, session_record: &str, missing_ok: bool) 
     if n == 0 && !missing_ok {
         return Err(watch_error(format!(
             "no running loop has id {} (careerbrew day loop status lists them)",
-            py_repr_prefix(loop_id, 40)
+            py_repr_prefix(loop_id, 40, &terms)
         )));
     }
     Ok(json!({"id": loop_id, "stopped": n}))
@@ -538,7 +555,6 @@ fn python_str(value: Option<&Value>) -> String {
 
 fn git_output(repo: &Path, args: &[&str]) -> Option<(bool, String)> {
     use std::process::{Command, Stdio};
-    use wait_timeout::ChildExt;
     let mut child = Command::new("git")
         .arg("-C")
         .arg(repo)
@@ -548,23 +564,10 @@ fn git_output(repo: &Path, args: &[&str]) -> Option<(bool, String)> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let mut stdout = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = std::io::Read::read_to_string(&mut stdout, &mut text);
-        text
-    });
-    match child
-        .wait_timeout(std::time::Duration::from_secs(30))
-        .ok()?
-    {
-        Some(status) => Some((status.success(), reader.join().ok()?)),
-        None => {
-            let _ = child.kill();
-            let _ = child.wait();
-            None
-        }
-    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let done = careerbrew_vault::capture::read_within(&mut child, deadline).ok()??;
+    let text = String::from_utf8(done.stdout).unwrap_or_default();
+    Some((done.status.success(), text))
 }
 
 fn input_digest(root: &Path, item: &str) -> Result<String> {
@@ -671,6 +674,16 @@ pub fn signal_loop(root: &Path, send: impl FnOnce(i32)) {
     }
 }
 
+/// True while a `day loop run` holds its shared lock on the `day` folder.
+fn run_loop_alive(root: &Path) -> Result<bool> {
+    ensure_day_dir(root)?;
+    Ok(match File::open(root.join("day"))?.try_lock() {
+        Ok(()) => false,
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Error(e)) => return Err(e.into()),
+    })
+}
+
 /// True when the background day watcher holds its lock (a shared-lock probe, like Python).
 pub fn day_watcher_running(root: &Path) -> Result<bool> {
     ensure_day_dir(root)?;
@@ -742,6 +755,10 @@ pub fn run_from(
     mut sleep: impl FnMut(u64) -> Result<()>,
     max_passes: Option<usize>,
 ) -> Result<usize> {
+    // Held for the loop's life, so `day start` leaves its record.
+    ensure_day_dir(root)?;
+    let alive = File::open(root.join("day"))?;
+    alive.lock_shared()?;
     let mut count = if let Some(count) = resumed {
         count
     } else {
@@ -833,6 +850,9 @@ pub struct PassFinish<'a> {
     pub tick: &'a mut dyn FnMut() -> Result<Value>,
     /// The review-ask cycle of one step: False when its inventory fails.
     pub review: Option<ReviewRunner<'a>>,
+    /// The shortest time to the next pass: `MIN_SECONDS` for a loop that
+    /// waits by itself, more for one an agent wakes up for.
+    pub min_seconds: i64,
 }
 
 pub(crate) fn run_pass_inner<'a>(
@@ -854,6 +874,7 @@ pub(crate) fn run_pass_inner<'a>(
             wall: &mut || now().into(),
             tick: &mut || end::tick(root, now(), true),
             review: None,
+            min_seconds: MIN_SECONDS,
         },
     )
 }
@@ -956,7 +977,7 @@ fn execute_pass<'a>(
         results.push(row);
     }
     let seconds = (clock() - start).max(0.0);
-    let (every, next_at, stale_now) = changing(root, |state| {
+    let (every, floored, next_at, stale_now) = changing(root, |state| {
         let schedule = (finish.wall)();
         let at = schedule.at;
         if let Some(stored) = state["inputs"].as_object_mut() {
@@ -968,7 +989,8 @@ fn execute_pass<'a>(
         passes.push(json!(round3(seconds)));
         let passes = passes[passes.len().saturating_sub(WINDOW)..].to_vec();
         state["passes"] = Value::Array(passes);
-        let every = interval(&passes_of(state));
+        let measured = interval(&passes_of(state));
+        let every = measured.max(finish.min_seconds.clamp(MIN_SECONDS, MAX_SECONDS));
         state["interval"] = json!(every);
         state["next_at"] = json!(rearm_at(every, schedule)?);
         let mut last_results = Map::new();
@@ -981,6 +1003,7 @@ fn execute_pass<'a>(
         });
         Ok((
             every,
+            every > measured,
             text(field(state, "next_at")),
             stale_at(state, iso_day(at.date_naive())),
         ))
@@ -997,11 +1020,16 @@ fn execute_pass<'a>(
             "failed": failed, "seconds": round1(seconds), "interval": every,
         }),
     )?;
-    Ok(json!({
+    let mut pass = json!({
         "status": if failed > 0 { "failed" } else { "ok" }, "seconds": round3(seconds),
         "interval": every, "next_at": next_at, "live": result_live, "steps": results,
         "stale": stale_now, "phase": clock_check["phase"], "wrap_up": clock_check,
-    }))
+    });
+    // Only a raised wait adds the field, so other results keep their shape.
+    if floored {
+        pass["floored"] = json!(true);
+    }
+    Ok(pass)
 }
 
 /// The loop's status: measured passes, interval, next pass, running and stale loops.
@@ -1017,6 +1045,91 @@ pub fn status(root: &Path) -> Result<Value> {
 }
 
 // ---------- turn-start catch-up ----------
+
+/// What `day start` did with the loops of earlier days.
+#[derive(Debug, Default)]
+pub struct Earlier {
+    /// careerbrew's own loops: the record is stopped, nothing was running.
+    pub ended: Vec<String>,
+    /// Loops careerbrew did not start: the record is put away, no process
+    /// gets a signal.
+    pub archived: Vec<String>,
+}
+
+/// End the records of careerbrew's own loops from earlier days, and archive
+/// the others (#57). A loop stays when something of today still owns it: an
+/// open session, a running agent run, a live feed or a day watcher that runs.
+pub fn close_earlier(root: &Path) -> Result<Earlier> {
+    let mut done = Earlier::default();
+    if !root.join(STATE).exists() || stale_at(&load(root)?, today_text()).is_empty() {
+        return Ok(done);
+    }
+    let sessions = careerbrew_sessions::sessions::load(root)?;
+    let open = sessions["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|session| !field(session, "ended").is_some_and(truthy))
+        .map(|session| text(field(session, "record_id")))
+        .collect::<Vec<_>>();
+    let agents = careerbrew_sessions::agents::runs(root)?
+        .iter()
+        .filter(|run| matches!(text(field(run, "status")).as_str(), "running" | "quiet"))
+        .map(|run| text(field(run, "run")))
+        .collect::<Vec<_>>();
+    let feed = live_state(root)?["running"].as_bool().unwrap_or(false);
+    let watcher = stale_at(&load(root)?, today_text())
+        .iter()
+        .any(|lp| lp["kind"] == "day-watcher")
+        && day_watcher_running(root)?;
+    let runner = run_loop_alive(root)?;
+    changing(root, |state| {
+        let stale = stale_at(state, today_text());
+        for lp in loops_mut(state).iter_mut() {
+            if !stale.contains(lp) {
+                continue;
+            }
+            let (kind, id) = (text(field(lp, "kind")), text(field(lp, "id")));
+            let owned = OWNED.contains(&kind.as_str());
+            let kept = match kind.as_str() {
+                "live-feed" => feed,
+                "day-watcher" => watcher,
+                "session" => open.contains(&text(field(lp, "session_record"))),
+                "watch" => runner,
+                _ => agents.contains(&id),
+            };
+            // A session loop added by hand has no session record to check.
+            let kept = kept
+                || (kind == "session"
+                    && text(field(lp, "session_record")).is_empty()
+                    && sessions["sessions"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|row| {
+                            text(field(row, "id")) == id && !field(row, "ended").is_some_and(truthy)
+                        }));
+            if kept {
+                continue;
+            }
+            lp["stopped"] = json!(stamp());
+            if owned {
+                done.ended.push(id);
+            } else {
+                done.archived.push(format!("{kind}:{id}"));
+            }
+        }
+        Ok(())
+    })?;
+    if !done.ended.is_empty() || !done.archived.is_empty() {
+        emit(
+            root,
+            "workday.loop",
+            json!({"status": "ended", "stopped": done.ended.len(), "left": done.archived.len()}),
+        )?;
+    }
+    Ok(done)
+}
 
 /// The late due events at `at`: a missed re-arm and a missed wrap-up, each more than 5 minutes late.
 pub fn catchup_due(
@@ -1069,19 +1182,46 @@ fn process_alive(pid: &Value) -> bool {
     unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
 }
 
-fn claim_still_current(state: &Value, due: &str) -> bool {
+/// A running claim holds only for a pass that can still run: of today, and
+/// no older than one hour (the watcher ends a turn after 45 minutes). Another
+/// program can have the saved process id by then (#3058).
+fn claim_is_fresh(claim: &Value, at: DateTime<FixedOffset>) -> bool {
+    match parse_iso(&text(claim.get("at"))) {
+        Some(crate::Stamp::Aware(claimed)) => {
+            claimed.with_timezone(&at.timezone()).date_naive() == at.date_naive()
+                && at - claimed <= Duration::hours(1)
+        }
+        _ => false,
+    }
+}
+
+fn claim_still_current(state: &Value, due: &str, at: DateTime<FixedOffset>) -> bool {
     let claim = &state["catchup"];
     due.is_empty()
-        || (claim["status"] == "running" && process_alive(claim.get("pid").unwrap_or(&Value::Null)))
+        || (claim["status"] == "running"
+            && claim_is_fresh(claim, at)
+            && process_alive(claim.get("pid").unwrap_or(&Value::Null)))
         || (claim["due"] == due && claim["status"] == "done")
+}
+
+/// A live claimant of any age holds while a pass holds the pass lock: a
+/// catch-up started by hand has no watcher limit (#3058). Not for a caller
+/// that holds the pass lock itself.
+fn claim_has_a_pass(root: &Path, state: &Value) -> bool {
+    let claim = &state["catchup"];
+    claim["status"] == "running"
+        && process_alive(claim.get("pid").unwrap_or(&Value::Null))
+        && File::open(lock_path(root)).is_ok_and(|file| held(&file))
 }
 
 /// Recheck a late but already claimed catch-up under the loop store lock.
 /// Leave a runnable claim for the full pass to handle, without writing it back.
 pub fn keep_current_claim(root: &Path, schedule: impl Into<end::Schedule>) -> Result<bool> {
+    let schedule: end::Schedule = schedule.into();
     careerbrew_vault::lock::with_lock(&root.join(STATE), || {
         let state = load(root)?;
-        if !claim_still_current(&state, &catchup_due(root, &state, schedule)?) {
+        let at = schedule.at;
+        if !claim_still_current(&state, &catchup_due(root, &state, schedule)?, at) {
             return Ok(false);
         }
         write_json(root, STATE, &state)?;
@@ -1109,7 +1249,7 @@ pub fn catch_up_at(
     }
     let owned = changing(root, |state| {
         let due = catchup_due(root, state, schedule)?;
-        if claim_still_current(state, &due) {
+        if claim_still_current(state, &due, schedule.at) || claim_has_a_pass(root, state) {
             return Ok(None);
         }
         let owned = json!({"due": due, "pid": std::process::id(), "at": iso_micros(&schedule.at)});

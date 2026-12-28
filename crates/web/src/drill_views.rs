@@ -177,7 +177,7 @@ const BAD_INPUT: &[&str] = &[
 /// Run a call that may write or start the speech engine: it always answers,
 /// so the request is never forwarded after it. `confirmed` picks the confirm
 /// path, where Python answers a ValueError with its bare message.
-fn finish(run: impl FnOnce() -> Result<Value, Error>, confirmed: bool) -> Answer {
+fn finish(terms: &[String], run: impl FnOnce() -> Result<Value, Error>, confirmed: bool) -> Answer {
     let error = match catch_unwind(AssertUnwindSafe(run)) {
         Ok(Ok(value)) => {
             let order = if confirmed {
@@ -192,8 +192,9 @@ fn finish(run: impl FnOnce() -> Result<Value, Error>, confirmed: bool) -> Answer
     };
     let message = error.message;
     // `f"{prefix}: {exc}"[:300]` of `do_POST`.
-    let worded =
-        |prefix: &str| -> String { format!("{prefix}: {message}").chars().take(300).collect() };
+    let worded = |prefix: &str| -> String {
+        careerbrew_policy::outputs::cut(&format!("{prefix}: {message}"), 300, terms)
+    };
     let class = error.class.as_str();
     Err(match class {
         "VoiceError" => (400, message),
@@ -234,6 +235,10 @@ fn foreign_character(audio: &str) -> bool {
 
 fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
     let item = text(body, "item")?;
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(reason) => return Some(Err((500, reason))),
+    };
     let practice = practice(ctx)?;
     // Unreadable decks or rubrics are Python's to report, before any write.
     let known = practice.items().ok()?.contains_key(item);
@@ -256,6 +261,7 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         };
         let source = text(body, "source")?;
         return Some(finish(
+            &terms,
             || voice::confirm(&practice, item, &met, source, seconds),
             true,
         ));
@@ -282,6 +288,7 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         let file = folder.path().join(format!("answer{extension}"));
         std::fs::write(&file, bytes).ok()?;
         return Some(finish(
+            &terms,
             || voice::answer(&practice, item, None, Some(&file), None),
             false,
         ));
@@ -291,6 +298,7 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         Some(value) => value.as_str()?,
     };
     Some(finish(
+        &terms,
         || voice::answer(&practice, item, Some(typed), None, None),
         false,
     ))

@@ -7,10 +7,13 @@
 
 pub mod career_ops;
 pub mod center;
+pub mod claim_check;
+pub mod claims;
 pub mod clock;
 pub mod evidence;
 pub mod ladder_grade;
 pub mod linkedin;
+pub mod month_row;
 pub mod profession;
 pub mod profession_rules;
 pub mod promo;

@@ -324,15 +324,19 @@ fn switch_extras(home: &Home, plan: &Value) {
         "next": "Ask the recruiter", "by": "2027-03-22"});
     let resources = json!([
         {"gap": "System design", "resource": "A design primer", "cost": "free", "hours": "20",
-            "link": "https://learn.example.com/design"},
-        {"gap": "Behavioral", "resource": "Story bank", "link": "ftp://x"}]);
+            "link": "https://learn.example.com/design", "checked": "2027-03-01"},
+        {"gap": "Behavioral", "resource": "Story bank", "link": "http://learn.example.com/stories"}]);
     let extra = json!({"open_questions": [question], "resources": resources});
     let got = switch(home, &with(plan.clone(), extra));
     let shown = with(question, json!({"overdue": false}));
     assert_eq!(got["open_questions"], json!([shown]));
     let links = [json!("https://learn.example.com/design"), Value::Null];
     assert_eq!(values(&got["resources"], "link"), links);
-    assert_eq!(got["plan_problems"], json!([]));
+    let checked = [json!("2027-03-01"), Value::Null];
+    assert_eq!(values(&got["resources"], "checked"), checked);
+    // Python dropped such a link with no word (#768).
+    let dropped = "resources[1]: link is missing or not an https link";
+    assert_eq!(got["plan_problems"], json!([dropped]));
     let bad = json!({"metric": "Mocks passed", "baseline": "0", "target": "3",
         "pivot": "under 2", "command": "rm -rf ~"});
     let file = with(

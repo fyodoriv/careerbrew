@@ -137,6 +137,11 @@ fn commands() -> Cases {
         // The `watcher` row measures a whole cycle. This row asks for status,
         // also when a step test runs `day watch once`.
         ("day.watch", &["day", "watch", "status"]),
+        // The sign-in itself waits for a person in the browser (#414).
+        (
+            "jobs.levels-sign-in",
+            &["jobs", "levels-sign-in", "--revoke"],
+        ),
         (
             "day.question.add",
             &["day", "question", "add", "/synth-missing", "q"],

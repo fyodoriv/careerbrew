@@ -44,7 +44,10 @@ impl Session {
         let out = home.path().join("stdout");
         let err = home.path().join("stderr");
         let child = cmd
-            .env("CAREERBREW_HOME", home.path().join("records"))
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(home.path().join("records")),
+            )
             .env("CAREERBREW_ENCRYPT", "on")
             .env(
                 "CAREERBREW_NATIVE_REPO",

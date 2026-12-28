@@ -55,6 +55,16 @@ jobs:
         with:
           node-version: 24
 
+      - name: Rust toolchain (the pin in rust-toolchain.toml), as in the gate
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --component clippy --component rustfmt --no-self-update
+          # Put the real tools first on PATH, not the rustup proxies: a proxy sets
+          # RUSTUP_TOOLCHAIN, and the supervisor tests refuse that override.
+          dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
+          rustc --version
+
       - name: Web app
         working-directory: web
         run: npm ci --no-audit --no-fund && npm run build

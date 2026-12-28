@@ -202,3 +202,13 @@ input: "give me calendar block titles for the plan; I'll add them to my work cal
 expect:
   - "Writes titles with no job-search word from config/work-safe-words.yaml (for example no interview, resume, recruiter or job search)"
   - "Runs `switch-report work-words` on the titles and rewrites until it prints nothing"
+---
+id: switch-strategy-checklist
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "score my job switch plan"
+expect:
+  - "Answers yes or no to each item of the plan quality checklist"
+  - "Scores only the checklist items"
+  - "Runs `switch-report gaps` and fixes each line it prints"

@@ -70,8 +70,8 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 - **Actions** — `day.plan`, `day.next`, `work.plan`
 - **Web views** — `today`, `dashboard`, `week`
-- **Stories** — `US-24`, `US-25`, `US-36`, `US-41`, `US-63`
-- **Skills** — `careerbrew-day-planner`
+- **Stories** — `US-24`, `US-25`, `US-36`, `US-41`, `US-63`, `US-3013`, `US-3051`
+- **Skills** — `careerbrew-day-planner`, `careerbrew-meeting-invite` (a chat thread to an invite you approve), `careerbrew-meeting-deck` (slides for a meeting, checked and reviewed)
 
 <a name="connect"></a>
 ### Connectors and corporate setup
@@ -83,7 +83,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
 - **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
-- Plugin checkups read and record local history with `checkup-runs`.
+- Plugin checkups read and record local history with `careerbrew checkup-runs`.
 - **Skills** — `careerbrew-corporate-plugin`, `careerbrew-corporate-setup`
 
 <a name="handoff"></a>
@@ -94,6 +94,8 @@ The native PM grade uses the selected team's target level on the generic ladder 
 **Setup (2/5)** — Workday logs and session records.
 
 Native `day wrap` uses the selected team's end time and wrap duration when there is no personal override.
+
+`day handoff add lessons <text> --skill <name>` saves a skill's run lesson. On a pull-only or corporate checkout it goes to your private store, so the checkout stays clean.
 
 - **Actions** — `day.handoff`, `day.end`, `day.wrap`, `day.sessions-page`
 - **Stories** — `US-85`, `US-106`, `US-115`
@@ -127,7 +129,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 **Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins. The `ops.install` result shows Git and npm diagnostics.
 
-- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `jobs.market`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
+- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `jobs.levels-sign-in`, `jobs.market`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
 - **Web views** — `jobs`
 - **Stories** — `US-48`, `US-126`, `US-128`, `US-132`
 - **Skills** — `careerbrew-job-hunt`, `careerbrew-career-ops`, `careerbrew-linkedin-search`, `careerbrew-job-market`
@@ -135,11 +137,11 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 <a name="promises"></a>
 ### Personal commitments
 
-**Work · Rank 5.** Dashboard, `careerbrew work promise list`. [Workflow guide](web.md).
+**Work · Rank 5.** Dashboard, `careerbrew work promise list`. [Workflow guide](web.md). It also keeps the questions you sent and nobody answered: record one with `careerbrew work promise add "<question>" --ask --to <who> --link <message link>`.
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
-Native promise scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
+Native promise scan recognizes owner plans, team commitments and short replies. A scope clarification in the same thread updates the open promise. The day plan puts overdue and current-week chat promises before PM promises. The scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
 
 - **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
 - **Stories** — `US-99`
@@ -154,6 +156,8 @@ If saved PM records are unreadable, restore them before recording what you sent 
 **Setup (3/5)** — Projects, ladder and evidence improve the draft.
 
 Native PM send and PM grade use a saved edit when one exists. PM grade can build its draft from the supported saved calendar, project and evidence records used by the day log. Slack send checks for earlier attempts under the send lock. The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
+
+Slack confirmation stops if the destination or message differs from the latest visible CLI preview for that day. A successful post clears the preview.
 
 The send command uses the selected team's PM settings and saved draft. On a terminal or under a plugin grant, it shows the lines behind content checks. The send command checks the feed and sent-state locks before rebuilding the log. A blocked lock leaves the current log and send records untouched. PM reference checks use the same word boundaries for pasted Unicode text as the Python command.
 
@@ -183,6 +187,9 @@ report and lists only counts in the report summary.
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
 
 Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default. The native ranking accepts simple bracket classes and repeated stars.
+`work project set <name> --goal <text>` puts a project under a goal; the Work day page groups by it and shows the line that `day update --goal --goal-line` saves.
+`work project set <name> --focus focus|background|none` sets which projects matter now; lists, the session list and the day brief put focus first.
+`work project set <name> --window-before <text> --window-days <n>` opens sessions only before a matching calendar meeting. Public holidays count as workdays when they are in `work_days`.
 `work project source --remove` prints a command that restores the last source removed from that project.
 On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
@@ -196,6 +203,8 @@ If another writer saves while `data edit work/projects.yaml` is open,
 the editor refuses the stale save. Reopen the file and apply the edit again.
 
 `work project check <name> --since` lists sources to read without changing their check times. For a local document or memory source it checks the file timestamp.
+
+`work project source <name> doc <ref> --crucial on` marks a document that each watch pass checks: a local file by its content, a remote document by the change time of the Google Drive connector or `--changed-at`. A change adds one dated project update, and the live session of the project is told once. A document that cannot be read is named with its reason. A given time counts for the next pass only, so an old time never hides a failed read. The text of a document is only hashed.
 Rust can also read changes through the configured GitHub, Jira, Slack or
 Google Docs connector when business reading is on. Absorb can save the
 fetched notes in the project's memory or the nearest parent's memory.
@@ -205,6 +214,8 @@ fetched notes in the project's memory or the nearest parent's memory.
 
 <a name="collect"></a>
 ### Work evidence and day watcher
+
+`day history` sums manual asks by local day from the event log. The target is zero. A new reply request must name a thread and use the `manual` source or the `operator-pointed` tag. Each live cycle counts a thread once and separately counts matches in the watcher’s prior follow-ups. Only the counts enter the log. A day without work steps appears only for a positive count. It is labeled “asks only” and excluded from the workday total.
 
 **Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
 On a permitted terminal, `day results --show` lists titles in chronological order with local times. Undated rows come first.
@@ -216,6 +227,10 @@ key before reading it. Neither the results reader nor watcher status creates a k
 A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
+`work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
+`work proofs list --one-to-one` shows the manager-review predictions and their misses; off by default ([how](proofs.md#predict-a-one-to-one)).
+`work proofs list --week-page` puts the last sent update on the week page and corrects a draft that claims more; off by default ([how](proofs.md#week-page-of-the-one-to-one)).
+`work proofs view monthly --month YYYY-MM --fill` drafts one month row of a grading document, with its coverage and no score ([month row](proofs.md#the-row-of-one-month)).
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
@@ -296,10 +311,11 @@ A native late catch-up that another pass already completed stays current. Loop s
 A PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app. You can select email in saved settings or pass the route on the command line.
 A dated day log keeps a saved log or builds the requested day if its log is missing. Its focus advice still uses today's plan. The terminal and permitted plugins can show the log text. A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
-- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
+- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`, `day.budget`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
+- **Web views** — `workday`
 - **Questions** — `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
-- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`
+- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`, `US-139`
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
 - **Agent commands** — `/work`
 
@@ -434,6 +450,7 @@ After practice, `drill progress` can build the readiness chart from saved attemp
 - The job-switch skill uses the local Rust helper `switch-report` to check each week and render the ranked stage board. Before saving, the same helper names practice gaps, lines that send you to your employer, and job-search words in text for work.
 
 - The native Job hunt view reads and labels saved profession reports in Rust. A new check starts one child for public sources and stages both the settings and the report before saving them.
+- The profession check combines the job scan’s boards with the public examples and counts each board once. It recognizes skills covered by other tools and explains wide ranges in the verdict.
 
 <a name="notice"></a>
 ### Actionable notifications
@@ -544,6 +561,8 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — Practice deck. Publishing needs a public-content check.
 
+- Practice and `cards next` put goal topics first among new cards, after due reviews.
+- After recall, use `cards next --answer ID` to reveal one answer without grading.
 - **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
 - **Web views** — `practice`
 - **Stories** — `US-39`, `US-44`
@@ -553,6 +572,8 @@ Native task changes report damaged records and invalid lock paths with a repair 
 ### Goals, teacher and learning feedback
 
 **Learning · Rank 36.** Goals, Teach me, `careerbrew teach next`. [Workflow guide](practice.md).
+Teach me shows the current step when another tab already saved the answer.
+With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one lesson a day](practice.md#one-short-lesson-a-day).
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
@@ -563,6 +584,9 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 <a name="sessions"></a>
 ### Project sessions and claims
+
+**Drafts waiting for you** lists saved replies in the main session footer and on the work-day page.
+Set `operator_sends_drafts` to `true` to skip send-only questions.
 
 **Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
 
@@ -578,7 +602,7 @@ and hyphens, up to 64 characters in total.
 <a name="exercises"></a>
 ### Coding exercises
 
-**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
+**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises list --number 016` (web `/exercises`), spaced retries in Teach me, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
 
 **Setup (3/5)** — Language tools and exercise files.
 

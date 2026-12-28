@@ -33,11 +33,11 @@ test("Job hunt: ask about a profession, and the question, your side and the mean
   await b.getByLabel("Where you work").selectOption("hybrid");
   await b.getByText(/^Your side/).click();
   await b.getByLabel("Education").selectOption("bachelor");
-  await b.getByLabel("Lowest pay").fill("150000");
-  await b.getByLabel("Pay now").fill("160000");
-  await b.getByLabel("Currency", { exact: true }).fill("CAD");
+  await b.getByLabel("Lowest yearly base pay you accept").fill("150000");
+  await b.getByLabel("Your yearly base pay now").fill("160000");
+  await b.getByLabel("Currency of your pay", { exact: true }).fill("CAD");
   await b.getByText("What the job can mean (optional)").click();
-  await b.getByLabel("Meanings").fill("Product AI engineer=ai engineer, applied ai engineer\n\nResearch=research scientist");
+  await b.getByLabel("One meaning per line: name=job title, job title").fill("Product AI engineer=ai engineer, applied ai engineer\n\nResearch=research scientist");
   await go.click();
   await expect(b).toContainText("Software developer to AI engineer");
   expect(posts).toEqual([{
@@ -133,11 +133,23 @@ test("error case: a refused question names the fix and keeps what you typed", as
   await b.getByLabel("Your job now").fill("Software developer");
   await b.getByLabel("The job you want").fill("AI engineer");
   await b.getByText("What the job can mean (optional)").click();
-  await b.getByLabel("Meanings").fill(["a", "b", "c", "d", "e", "f"].join("\n"));  // six meanings: one too many
+  await b.getByLabel("One meaning per line: name=job title, job title").fill(["a", "b", "c", "d", "e", "f"].join("\n"));  // six meanings: one too many
   await b.getByText(/^Your side/).click();
-  await b.getByLabel("Lowest pay").fill("0");
+  await b.getByLabel("Lowest yearly base pay you accept").fill("0");
   await b.locator("form").evaluate((f: HTMLFormElement) => { f.noValidate = true; });
   await b.getByRole("button", { name: "Check this switch" }).click();
   await expect(b.getByRole("alert")).toContainText("pay_floor must be above 0");
   await expect(b.getByLabel("The job you want")).toHaveValue("AI engineer");
+});
+
+test("Job hunt: a long link in a sample row wraps on a narrow screen", async ({ page }) => {
+  const now = profession(false);
+  now.report!.samples[0].rows[0].claim = `https://jobs.example.com/${"a".repeat(200)}`;
+  await serve(page, () => now, [], () => {});
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/#/jobs&token=${TOKEN}`);
+  const b = block(page);
+  await b.getByText("Openings for product ai engineer: 0 of 2 rows marked").click();
+  await expect(b.getByText(/jobs\.example\.com\/aaaa/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

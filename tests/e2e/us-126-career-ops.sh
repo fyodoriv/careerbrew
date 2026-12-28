@@ -90,6 +90,10 @@ expect "$out" "careerbrew secret set levels-fyi" "error case: no sign-in asks fo
 out="$(CAREERBREW_HTTP_FIXTURES="$FIX/http" CB_LEVELS_TOKEN=e2e-synthetic-token cb jobs levels ExampleCo --token env:CB_LEVELS_TOKEN)"
 expect "$out" "E5 Staff Engineer: 410,000 USD a year" "a company's level pay is fetched and shown"
 expect "$(cb jobs levels)" "exampleco (united-states, software-engineer)" "saved bands show with no call"
+# A fake Keychain with no sign-in (issue #414): revoke has nothing to do, and the real Keychain stays untouched.
+printf '#!/usr/bin/env bash\nexit 44\n' >"$FAKE/security"; chmod +x "$FAKE/security"
+out="$(cb jobs levels-sign-in --revoke 2>&1)" || fail "revoke with no sign-in: $out"
+expect "$out" "not signed in" "revoke with no sign-in says so and calls nothing"
 
 # 9. Daily scan (issue #644): off by default; turned on, the watcher runs the scan once a day and status shows its counts.
 expect "$(cb ops status)" "daily scan: off" "the daily scan is off by default"

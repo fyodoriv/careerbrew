@@ -86,6 +86,13 @@ __pycache__/
 !/crates/setup/
 !/crates/setup/tests/plugin_lock.rs
 !/crates/sources/
+!/crates/workday/
+/crates/workday/*
+!/crates/workday/src/
+/crates/workday/src/*
+!/crates/workday/src/budget.rs
+!/crates/workday/src/gate.rs
+!/crates/workday/src/morning.rs
 !/crates/career/
 /crates/career/*
 !/crates/career/src/
@@ -95,6 +102,7 @@ __pycache__/
 !/crates/career/src/clock.rs
 !/crates/career/src/profession.rs
 !/crates/career/src/profession_rules.rs
+!/crates/career/src/profession_skills.tsv
 !/crates/career/src/stored.rs
 !/crates/career/src/strategy.rs
 !/crates/career/tests/
@@ -111,10 +119,16 @@ __pycache__/
 /crates/reports/src/*
 !/crates/reports/src/bin/
 /crates/reports/src/bin/*
+!/crates/reports/src/bin/job-sample.rs
 !/crates/reports/src/bin/switch-report.rs
+!/crates/reports/src/job_sample.rs
 !/crates/reports/src/plan_checks.rs
+!/crates/reports/src/plan_rules.rs
 !/crates/reports/src/sink.rs
 !/crates/reports/src/sink/
+!/crates/reports/src/deck.rs
+!/crates/reports/src/bin/deck-check.rs
+!/crates/reports/tests/
 !/crates/sessions/
 !/crates/memory/
 !/crates/learn/
@@ -122,6 +136,7 @@ __pycache__/
 /crates/tutor/*
 !/crates/tutor/src/
 /crates/tutor/src/*
+!/crates/tutor/src/links.rs
 !/crates/tutor/src/refresh.rs
 !/crates/tutor/src/refresh/
 /crates/tutor/src/refresh/*
@@ -132,6 +147,7 @@ __pycache__/
 !/crates/tutor/tests/
 /crates/tutor/tests/*
 !/crates/tutor/tests/ai_drill.rs
+!/crates/tutor/tests/public_links.rs
 !/crates/tutor/tests/card_refresh.rs
 !/crates/tutor/tests/study_order.rs
 !/crates/day/
@@ -141,6 +157,7 @@ __pycache__/
 !/crates/day/examples/story_pm.rs
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/standup_prep.rs
 !/crates/day/src/impact.rs
 !/crates/day/src/board.rs
 !/crates/day/src/inbox.rs
@@ -152,6 +169,9 @@ __pycache__/
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
+!/crates/day/src/pm_shape.rs
+!/crates/day/src/pm_checks.rs
+!/crates/day/src/pm_hints.rs
 !/crates/day/src/focus.rs
 !/crates/day/src/loader.rs
 !/crates/day/src/saved_inputs.rs
@@ -177,6 +197,7 @@ __pycache__/
 !/crates/day/tests/log_detail.rs
 !/crates/day/tests/meetings_feeds.rs
 !/crates/day/tests/pm_report.rs
+!/crates/day/tests/pm_hints.rs
 !/crates/day/tests/owner_rules.rs
 !/crates/day/tests/fixtures/
 /crates/day/tests/fixtures/*
@@ -210,11 +231,13 @@ __pycache__/
 !/crates/vault/Cargo.toml
 !/crates/vault/src/
 /crates/vault/src/*
+!/crates/vault/src/test_home.rs
 !/crates/vault/src/lib.rs
 !/crates/vault/src/keyfile.rs
 !/crates/vault/src/atomic.rs
 !/crates/vault/src/lock.rs
 !/crates/vault/src/canon.rs
+!/crates/vault/src/capture.rs
 !/crates/vault/src/json_yaml.rs
 !/crates/vault/src/damaged.rs
 !/crates/vault/src/store.rs
@@ -238,6 +261,7 @@ __pycache__/
 !/crates/vault/src/bin/
 !/crates/vault/tests/
 /crates/vault/tests/*
+!/crates/vault/tests/capture.rs
 !/crates/vault/tests/map_component.rs
 !/crates/vault/tests/quiet_panic.rs
 !/crates/vault/tests/saved_time.rs
@@ -302,6 +326,7 @@ __pycache__/
 !/crates/cbcli/src/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
+!/crates/cbcli/src/checkup_runs.rs
 !/crates/cbcli/src/interrupt.rs
 !/crates/cbcli/src/linkedin_mcp.rs
 !/crates/cbcli/src/main.rs
@@ -317,6 +342,7 @@ __pycache__/
 !/crates/cbcli/src/handover.rs
 !/crates/cbcli/src/events.rs
 !/crates/cbcli/src/routed.rs
+!/crates/cbcli/src/scan_cache.rs
 !/crates/cbcli/src/args.rs
 !/crates/cbcli/src/args/
 !/crates/cbcli/src/args/measurement.rs
@@ -325,7 +351,26 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/no_lost_rows.rs
+!/crates/cbcli/tests/test_switches.rs
+!/crates/cbcli/tests/skill_gaps.rs
+!/crates/cbcli/tests/groups/
+/crates/cbcli/tests/groups/*
+!/crates/cbcli/tests/groups/*.rs
+!/crates/cbcli/tests/odd_character.rs
+!/crates/cbcli/tests/opt_in.rs
+!/crates/cbcli/tests/claim_check.rs
+!/crates/cbcli/tests/one_bad_source.rs
+!/crates/cbcli/tests/one_to_one.rs
+!/crates/cbcli/tests/week_page.rs
+!/crates/cbcli/tests/month_row.rs
+!/crates/cbcli/tests/honest_claims.rs
 !/crates/cbcli/tests/day_damaged.rs
+!/crates/cbcli/tests/day_clock_change.rs
+!/crates/cbcli/tests/coach_page.rs
+!/crates/cbcli/tests/pm_sessions.rs
+!/crates/cbcli/tests/session_ids.rs
+!/crates/cbcli/tests/session_contract.rs
 !/crates/cbcli/tests/map_signal_rules.rs
 !/crates/cbcli/tests/map_c_send_cards.rs
 !/crates/cbcli/tests/map_pm_sent_learn.rs
@@ -335,6 +380,8 @@ __pycache__/
 !/crates/cbcli/tests/work_day_live.rs
 !/crates/cbcli/tests/plugin_init_live.rs
 !/crates/cbcli/tests/plugin_init_native.rs
+!/crates/cbcli/tests/plugin_connect_messages.rs
+!/crates/cbcli/tests/project_levels.rs
 !/crates/cbcli/tests/rust16_live.rs
 !/crates/cbcli/tests/rust16_native.rs
 !/crates/cbcli/tests/cli.rs
@@ -372,10 +419,12 @@ __pycache__/
 !/crates/cbcli/tests/rows_2088_work_lanes.rs
 !/crates/cbcli/tests/rows_teacher.rs
 !/crates/cbcli/tests/rows_watch_idle.rs
+!/crates/cbcli/tests/draft_judge_gate.rs
 !/crates/cbcli/tests/exercise_growth_rows.rs
 !/crates/cbcli/tests/learn_rows.rs
 !/crates/cbcli/tests/ops_rows.rs
 !/crates/cbcli/tests/day_rows.rs
+!/crates/cbcli/tests/day_settings_3082.rs
 !/crates/cbcli/tests/indie_rows.rs
 !/crates/cbcli/tests/rows_voice.rs
 !/crates/cbcli/tests/rows_time_saved.rs
@@ -479,9 +528,12 @@ __pycache__/
 !/crates/cbcli/tests/interview_focus.rs
 !/crates/cbcli/tests/sealing_boundary.rs
 !/crates/cbcli/tests/strategy_contracts.rs
+!/crates/cbcli/tests/study_view.rs
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
+!/crates/cbcli/tests/python_removal_ready.rs
 !/crates/cbcli/tests/watch_loop.rs
+!/crates/cbcli/tests/watch_standup.rs
 !/crates/cbcli/tests/offset_pin.rs
 !/crates/cbcli/tests/z_pin.rs
 !/crates/cbcli/tests/ladder_evidence.rs
@@ -489,9 +541,11 @@ __pycache__/
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/goal_identity.rs
 !/crates/cbcli/tests/day_active.rs
+!/crates/cbcli/tests/day_start_gate.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/tests/lesson_names.rs
+!/crates/cbcli/tests/lesson_save.rs
 !/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/step_partb_412.rs
 !/crates/cbcli/tests/step_partb_scan.rs
@@ -526,6 +580,7 @@ __pycache__/
 !/xtask/src/bin/story-pm-sent.rs
 !/xtask/src/bin/story-sink.rs
 !/xtask/src/bin/web-seed.rs
+!/xtask/src/crate_layers.rs
 !/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
@@ -579,6 +634,7 @@ __pycache__/
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
+!/xtask/tests/crate_layers.rs
 !/xtask/tests/project_identity.rs
 !/xtask/tests/direct_cuts.rs
 !/xtask/tests/web_answers.rs
@@ -714,6 +770,8 @@ __pycache__/
 !/xtask/src/replay/
 /xtask/src/replay/*
 !/xtask/src/replay/oracle.rs
+!/xtask/src/replay/promo_labels.rs
+!/xtask/src/replay/receipts.rs
 !/xtask/src/replay/run.rs
 !/xtask/src/replay/rust07.rs
 !/xtask/src/replay/rust08.rs
@@ -744,12 +802,21 @@ __pycache__/
 
 !/crates/live/
 /crates/live/*
+!/crates/live/src/
+/crates/live/src/*
+!/crates/live/src/waiting.rs
 !/crates/live/tests/
 /crates/live/tests/*
 !/crates/live/tests/presenter.rs
 !/crates/live/tests/private_terms.rs
 !/crates/live/tests/port_267.rs
 !/crates/live/tests/port_408.rs
+!/crates/live/tests/reactions.rs
+!/crates/live/tests/status_sheet.rs
+!/crates/live/src/
+/crates/live/src/*
+!/crates/live/src/reactions.rs
+!/crates/live/src/status_sheet.rs
 !/crates/cbcli/tests/map_406.rs
 !/crates/cbcli/tests/map_memory_sync.rs
 !/crates/cbcli/tests/one_reader.rs
@@ -814,6 +881,7 @@ __pycache__/
 !/crates/cbcli/tests/split_evidence_proofs.rs
 !/crates/cbcli/tests/task_lock_proofs.rs
 !/crates/cbcli/tests/teach_fix.rs
+!/crates/cbcli/tests/daily_lesson.rs
 !/crates/cbcli/tests/pinned_outputs.rs
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/map_c_sign_in.rs
@@ -841,6 +909,7 @@ __pycache__/
 !/crates/cbcli/tests/ready_program.rs
 !/crates/vault/src/checkout.rs
 !/docs/plans/rust-inventory.d/2251-ready-program.csv
+!/docs/plans/rust-inventory.d/cli-groups-2289.csv
 !/crates/cbcli/tests/map_proof_store.rs
 !/crates/cbcli/tests/web_sign_in.rs
 !/crates/cbcli/tests/web_actions.rs
@@ -849,3 +918,7 @@ __pycache__/
 
 !/crates/cbcli/tests/group_usage.rs
 !/crates/cbcli/tests/cli_orders.rs
+!/crates/cbcli/tests/session_ask_complete.rs
+!/crates/cbcli/tests/feed_questions_clock.rs
+!/crates/cbcli/tests/question_trust.rs
+!/crates/cbcli/tests/waiting_reviews.rs

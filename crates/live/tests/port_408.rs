@@ -39,7 +39,10 @@ fn home() -> Home {
     }
     fs::write(root.join(".plaintext"), "").unwrap();
     std::env::set_var("HOME", base.join("home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_NOTIFY", "off");
@@ -360,12 +363,13 @@ fn an_invalid_age_limit_saves_nothing_and_a_valid_one_applies() {
     assert_eq!(row(&h)["max_age_minutes"], 15);
     for limit in [1, 10080] {
         let h2 = &h;
-        careerbrew_live::set_setting_text(
+        let saved = careerbrew_live::set_setting_text(
             &h2.root,
             "live_source_max_age_minutes",
             &limit.to_string(),
         )
         .unwrap();
+        assert_eq!(saved, limit);
         assert_eq!(row(h2)["max_age_minutes"], limit);
         let mut own = tickets(h2);
         own["max_age_minutes"] = json!(15);
@@ -513,4 +517,41 @@ fn a_clock_reversal_keeps_the_latest_time_seen() {
         assert_eq!(got["health"], "unknown", "{name}");
     }
     assert_eq!(state(&h)["checked_at"], "2026-11-05T12:02:00+00:00");
+}
+
+#[test]
+fn listen_counts_only_new_manual_thread_asks_and_keeps_text_out() {
+    let h = source();
+    std::env::remove_var("CAREERBREW_EVENTS");
+    let ask = |id: &str, thread: &str, tags: Value| {
+        json!({
+            "id": id, "thread":thread, "tags":tags, "kind":"mention", "to_me":true,
+            "actor":"other", "title":"synthetic-hidden", "at":"2026-11-05T10:00:00Z"
+        })
+    };
+    let first = ask("initial", "hidden-thread", json!([]));
+    write(&h.inbox, &json!([first]).to_string(), NOW);
+    cycle(&h);
+    let marked = json!(["operator-pointed"]);
+    let next = json!([
+        ask("manual", "hidden-thread", marked.clone()),
+        ask("automatic", "another", json!([])),
+        ask("no-thread", "", marked)
+    ])
+    .to_string();
+    write(&h.inbox, &next, NOW);
+    cycle(&h);
+    write(&h.inbox, &next, NOW);
+    cycle(&h);
+    let log = fs::read_to_string(h.root.join("logs/events.jsonl")).unwrap();
+    assert!(!log.contains("hidden"));
+    let rows: Vec<Value> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["event"] == "work.live.listen")
+        .collect();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["operator_pointed_asks"], 0);
+    assert_eq!(rows[1]["operator_pointed_asks"], 1);
+    assert_eq!(rows[1]["already_tracked_asks"], 1);
 }

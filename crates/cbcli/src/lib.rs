@@ -5,6 +5,7 @@
 //! (`routed`), and each later step adds its handlers in `steps`. Unsupported inputs
 //! print the repair on stderr and exit 64 without starting another process.
 pub mod args;
+pub mod checkup_runs;
 pub mod events;
 mod handover;
 pub use careerbrew_reports::handovers;
@@ -283,6 +284,15 @@ impl Invocation {
     }
 
     pub fn run(self, env: &Env) -> Outcome {
+        let (mut outcome, warnings) =
+            careerbrew_vault::settings::with_repairs(|| self.execute(env));
+        if outcome.code != UNSUPPORTED {
+            outcome.stderr.push_str(&warnings);
+        }
+        outcome
+    }
+
+    fn execute(self, env: &Env) -> Outcome {
         careerbrew_day::meetings::forget_link();
         let outcome = match self.reply {
             Some(reply) => reply,
@@ -424,7 +434,10 @@ pub(crate) fn say_terms(root: &std::path::Path) -> Option<Vec<String>> {
 /// length overlap. Python's order between them is not fixed, so a caller
 /// that keeps such terms redacts with `redact_union`.
 pub(crate) fn all_terms(root: &std::path::Path) -> Option<(Vec<String>, bool)> {
-    if !REDACT_INPUTS.iter().any(|file| root.join(file).exists()) {
+    if REDACT_INPUTS
+        .iter()
+        .all(|file| matches!(root.join(file).try_exists(), Ok(false)))
+    {
         return Some((Vec::new(), false));
     }
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
@@ -574,7 +587,10 @@ fn keep_link(outcome: Outcome) -> Outcome {
     if outcome.code != UNSUPPORTED || !careerbrew_day::meetings::link_was_read() {
         return outcome;
     }
-    steps::rust16::fail(careerbrew_day::meetings::LINK_STOP, "US-59")
+    steps::rust16::fail(
+        careerbrew_day::meetings::link_stop(careerbrew_day::meetings::CalendarRead::Plan),
+        "US-59",
+    )
 }
 
 /// Python reads a plugin terms file that is gone as "no terms", so such a
@@ -629,6 +645,12 @@ pub fn check_measurement_argv(argv: &[String]) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::{say, say_lines};
+
+    #[test]
+    fn failed_term_lookup_is_not_an_empty_list() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        assert!(super::all_terms(file.path()).is_none());
+    }
 
     fn terms(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()

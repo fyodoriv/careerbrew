@@ -122,6 +122,10 @@ fn end_result(h: &Home, side: &Side) -> serde_json::Value {
     let page = page.replace(h._dir.path().to_str().unwrap(), "<root>");
     assert!(page.starts_with("<root>/"), "{text}");
     work["end"]["page"] = page.into();
+    // #1: Python files have no schema stamp.
+    let map = work.as_object_mut().unwrap();
+    map.remove("version");
+    map.remove("updated_at");
     got["work"] = work;
     got
 }

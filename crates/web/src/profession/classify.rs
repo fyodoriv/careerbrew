@@ -59,6 +59,24 @@ pattern!(
     r#"(?s:\bto (?:join|support|help|serve|collaborate|partner|work (?:with|closely))\b.*)"#,
     true
 );
+pattern!(
+    WELCOME,
+    r#"[^.;\n]{0,80}\b(?:applicants|candidates|residents|citizens)\b[^.;\n]{0,40}?\b(?:are|is)\s+(?:also\s+)?(?:welcome|eligible)\b"#,
+    true
+);
+pattern!(
+    NOT_WELCOME,
+    r#"\b(?:no|not|unless|only|except)\b|n['’]t\b"#,
+    true
+);
+// A welcome for some other job does not open this one.
+pattern!(
+    ELSEWHERE,
+    r#"\b(?:other|another|different|future|upcoming|later)\s+(?:[\w-]+\s+){0,2}?(?:roles?|positions?|teams?|openings?|jobs?|opportunit(?:y|ies)|postings?|vacanc(?:y|ies))\b"#,
+    true
+);
+// Where a title turns from the job to its team.
+pattern!(TEAM_BREAK, r#"[,|(:]|\s[-–—]\s"#, false);
 pattern!(SENTENCE_END, r#"(?<!\bU\.S)\.\s|[;\n]"#, false);
 pattern!(ANY_DEGREE, r#"\bdegree (?:in|or equivalent)\b"#, true);
 pattern!(
@@ -119,6 +137,31 @@ pattern!(
     r#"(?<!excluding )\b(?:equity|sign(?:ing|[- ]on) bonus|stipend|refresh|target variable)\b[^.;]{0,40}$"#,
     true
 );
+// A salary label that stands right before the range, so the amounts are
+// salary even after the word "equity" (#1276) ...
+pattern!(
+    SALARY_NAMED,
+    r#"\b(?:salary|base(?: pay| salary)?|pay (?:range|band|scale))(?: range)?(?: for this (?:role|position))?(?: is| of)?(?: from| between)?\s*(?:\([^)]{0,30}\))?\s*[:=]?\s*(?:CAD|USD)?\s*$"#,
+    true
+);
+// ... unless the label only says what the equity is measured against.
+pattern!(
+    ON_TOP,
+    r#"\b(?:to|of|on|than|above|beyond|besides|over) (?:(?:a|an|the|your|our) )?(?:\w+ )?(?:salary|base|pay)\b[^.;]{0,30}$"#,
+    true
+);
+pattern!(
+    ONE_TIME,
+    r#"\b(?:sign(?:ing|[- ]on) bonus|stipend|refresh|target variable)\b[^.;]{0,40}$"#,
+    true
+);
+// A sentence that ties the job to a place (#1276). Read only when the
+// location names two countries or more.
+pattern!(
+    TIE,
+    r#"\b(?:this|the) (?:(?:remote|hybrid|full[- ]time) )?(?:role|position|job|opportunity) (?:is|will be) (?:(?:fully remote|remote|hybrid|primarily|currently),? (?:(?:and|but) )?)?(?:based|located|situated) (?:out of|in|within) (?:\bU\.S\.(?:A\.)?|[^.;\n]){2,80}|\bthis is an? [^.;\n]{2,30}?-based (?:role|position|job)\b"#,
+    true
+);
 pattern!(
     COUNTED,
     r#"\s?(?:[\w-]+\s){0,2}(?:customers?|clients?|users?|employees|people|members|companies|businesses|merchants)\b"#,
@@ -136,12 +179,12 @@ pattern!(
 );
 pattern!(
     DEGREE_3,
-    r#"(?:(?<!scrum[ -])\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|(?<!scrum[ -])\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|(?-i:\bB[SA](?:\s?[/,]\s?(?:or )?|\s+or\s+)MS\b)|(?-i:\bMS\b)(?=\s*(?:[/,]?\s*(?:or )?(?:ph\.?\s?d|doctora|B[SA]\b)|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    r#"(?:(?<!scrum[ -])\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|(?<!scrum[ -])\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|(?<![ap]\.)(?<!\bDr\. )(?<!\bMr\. )(?<!\bMs\. )(?<!\bProf\. )\bM\.\s?[SA]\b\.?|(?-i:\bB[SA](?:\s?[/,]\s?(?:or )?|\s+or\s+)MS\b)|(?-i:\bMS\b)(?=\s*(?:[/,]?\s*(?:or )?(?:ph\.?\s?d|doctora|B[SA]\b)|or\b|in\b|degree|(?:is )?required\b))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
     true
 );
 pattern!(
     DEGREE_2,
-    r#"(?:\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    r#"(?:\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree|(?:is )?required\b))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
     true
 );
 pattern!(
@@ -274,7 +317,30 @@ fn region_matches(text: &str, country: &Country) -> bool {
     }
 }
 
-fn eligible(text: &str, country: &Country) -> String {
+// Whether the words before a range say the amounts are no salary.
+fn not_salary(before: &str) -> bool {
+    has(&NOT_PAY, before)
+        && (has(&ONE_TIME, before) || has(&ON_TOP, before) || !has(&SALARY_NAMED, before))
+}
+
+// The sentence that ties the job to other places than `country`, unless one
+// such sentence names it.
+fn tied_elsewhere(text: &str, country: &Country) -> Option<String> {
+    let mut outside = None;
+    for m in TIE.find_iter(text).filter_map(Result::ok) {
+        let said = m.as_str();
+        let named = rules::countries_in(said);
+        if named.contains(country.code) || region_matches(said, country) || has(&ANYWHERE, said) {
+            return None;
+        }
+        if outside.is_none() && !named.is_empty() {
+            outside = Some(collapse(said, 300));
+        }
+    }
+    outside
+}
+
+fn eligible(text: &str, country: &Country, two_places: bool) -> String {
     let weak = WHO_ELSE.find_iter(text).filter_map(Result::ok).filter(|m| {
         let preceding = &text[back(text, m.start(), 120)..m.start()];
         let preceding = SENTENCE_END
@@ -305,6 +371,22 @@ fn eligible(text: &str, country: &Country) -> String {
             outside = Some(collapse(&said, 300));
         }
     }
+    if two_places && outside.is_none() {
+        outside = tied_elsewhere(text, country);
+    }
+    let welcomed = || {
+        WELCOME.find_iter(text).filter_map(Result::ok).any(|m| {
+            // The match stops at "welcome": the rest of the sentence may limit it.
+            let rest = SENTENCE_END.split(&text[m.end()..]).find_map(Result::ok);
+            !has(&NOT_WELCOME, m.as_str())
+                && !has(&ELSEWHERE, m.as_str())
+                && !has(&ELSEWHERE, rest.unwrap_or(""))
+                && rules::countries_in(m.as_str()).contains(country.code)
+        })
+    };
+    if outside.is_some() && welcomed() {
+        return String::new();
+    }
     outside.unwrap_or_default()
 }
 
@@ -320,7 +402,8 @@ fn place_ok(row: &Value, country: &Country, place: &str, kind: &str) -> (bool, S
     if wanted != "any" && kind != wanted {
         return (false, kind.into());
     }
-    let said = eligible(field(row, "text"), country);
+    let two_places = rules::countries_in(location).len() >= 2;
+    let said = eligible(field(row, "text"), country, two_places);
     if said.is_empty() {
         (true, String::new())
     } else {
@@ -586,7 +669,7 @@ fn text_pay(text: &str) -> Vec<Value> {
         };
         low *= scale;
         high *= scale;
-        if low < 10_000. || low > high || high > 3_000_000. || has(&NOT_PAY, before) {
+        if low < 10_000. || low > high || high > 3_000_000. || not_salary(before) {
             continue;
         }
         let mut currency = currency(m, &near);
@@ -728,10 +811,13 @@ fn hn_post(row: &Value, phrases: &Regex) -> Option<Value> {
     if company.is_empty() || has(&SEEKER, text) {
         return None;
     }
-    let hit = phrases
-        .find_iter(text)
-        .filter_map(Result::ok)
-        .find(|hit| !has(&AUDIENCE, &text[back(text, hit.start(), 60)..hit.start()]))?;
+    let hit = phrases.find_iter(text).filter_map(Result::ok).find(|hit| {
+        !has(&AUDIENCE, &text[back(text, hit.start(), 60)..hit.start()])
+            && !URL
+                .find_iter(text)
+                .filter_map(Result::ok)
+                .any(|link| link.range().contains(&hit.start()))
+    })?;
     let start = text[..hit.start()].rfind('\n').map_or(0, |i| i + 1);
     let end = text[hit.end()..]
         .find('\n')
@@ -759,13 +845,12 @@ pub(super) fn rows(
         "internship",
         "co-op",
         "recruiter",
-        "sales",
         "account executive",
-        "customer success",
-        "marketing",
         "trainer",
         "annotator",
     ];
+    // These also name the team an engineer works for.
+    const TEAMS: &[&str] = &["sales", "customer success", "marketing"];
     let phrases: Vec<_> = meanings.iter().flat_map(|m| m.titles.iter()).collect();
     let asked = careerbrew_tutor::casefold(
         &phrases
@@ -787,13 +872,15 @@ pub(super) fn rows(
         }
     };
     let requested = phrases_re(phrases.iter().map(|p| p.as_str()).collect());
-    let other = phrases_re(
-        OTHER_ROLES
+    let not_asked = |words: &[&'static str]| {
+        words
             .iter()
             .copied()
             .filter(|p| !asked.contains(p))
-            .collect(),
-    );
+            .collect::<Vec<_>>()
+    };
+    let other = phrases_re(not_asked(OTHER_ROLES));
+    let team = phrases_re(not_asked(TEAMS));
     let every: Vec<_> = meanings
         .iter()
         .flat_map(|m| {
@@ -818,7 +905,16 @@ pub(super) fn rows(
     let mut result = IndexMap::new();
     for posting in reply["postings"].as_array()?.iter().chain(&hn) {
         let title = posting["title"].as_str()?;
-        if !has(&requested, title) || has(&other, title) {
+        let Some(job) = requested.find(title).ok().flatten() else {
+            continue;
+        };
+        // "Data Scientist, Marketing" is the job; "Marketing Data Scientist"
+        // and "AI Engineer Sales Lead" are not.
+        let own = match TEAM_BREAK.find(&title[job.end()..]).ok().flatten() {
+            Some(cut) => &title[..job.end() + cut.start()],
+            None => title,
+        };
+        if has(&other, title) || has(&team, own) {
             continue;
         }
         let slug = every
@@ -1077,6 +1173,66 @@ mod tests {
     }
 
     #[test]
+    fn a_salary_label_shows_the_range_after_the_word_equity() {
+        for text in [
+            "We offer equity and the salary range is $150,000 - $190,000 CAD",
+            "In addition to equity, the base salary is $150,000 - $190,000 CAD",
+            "Benefits: equity, salary range: $150,000 - $190,000 CAD",
+            "Equity for all. Equity and base pay of CAD 150,000 to 190,000",
+            "Equity plus base salary: $150,000 - $190,000 CAD",
+        ] {
+            assert_eq!(text_pay(text).len(), 1, "{text}");
+        }
+        // The amounts are still the equity's, or one payment's.
+        for text in [
+            "Competitive salary and equity: $16,000 - $24,000",
+            "Equity on top of your salary: $16,000 - $24,000",
+            "Equity in addition to the base salary: $16,000 - $24,000",
+            "Equity (on top of salary): $16,000 - $24,000",
+            "Equity based on salary: $16,000 - $24,000",
+            "Equity worth a share of base pay: $16,000 - $24,000",
+            "Equity compensation: $16,000 - $24,000",
+            "Sign-on bonus and salary: $16,000 - $24,000",
+            "Equity refresh for your salary band: $16,000 - $24,000",
+        ] {
+            assert!(text_pay(text).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn with_two_countries_in_the_label_the_text_can_tie_the_job_to_one() {
+        let canada = rules::country("CA").unwrap();
+        let us = rules::country("US").unwrap();
+        let label = "Remote - US; Toronto, Canada";
+        for text in [
+            "This role is based in San Francisco, CA.",
+            "The position is located in the United States.",
+            "This is a US-based role.",
+        ] {
+            let job = row(label, "remote", text);
+            let got = place_ok(&job, canada, "remote", "remote");
+            assert!(!got.0 && got.1.starts_with(ASK_FIRST), "{text}: {got:?}");
+            assert!(place_ok(&job, us, "remote", "remote").0, "{text}");
+            // One country in the label: the sentence about the office stays unread.
+            let one = row("Remote - Canada", "remote", text);
+            assert!(place_ok(&one, canada, "remote", "remote").0, "{text}");
+        }
+        for text in [
+            "",
+            "This role is based in Toronto, Canada or New York, NY.",
+            "This role is based in New York, but candidates in Canada are welcome to apply.",
+            "This role is based in a hybrid team.",
+            "This role is not based in the US.",
+            "This is a remote-based role.",
+            "Our company is based in the United States.",
+            "The role is based in the US. The position is based in Canada for Canadians.",
+        ] {
+            let job = row(label, "remote", text);
+            assert!(place_ok(&job, canada, "remote", "remote").0, "{text}");
+        }
+    }
+
+    #[test]
     fn long_nonpay_lines_have_bounded_parse_cost() {
         use std::time::{Duration, Instant};
 
@@ -1178,5 +1334,101 @@ mod tests {
         let posting = json!({"title":"LLM evals engineer","company":"Synthetic",
             "url":"https://example.com/1","location":"Remote - Canada","source":"synthetic"});
         assert_eq!(open(json!({"hn":[], "postings":[posting]})).len(), 1);
+    }
+
+    // #1223: the tests below name inputs the Python rules misread. The native
+    // answer differs from the Python one on purpose.
+
+    fn titles_kept(titles: &[&str]) -> Vec<String> {
+        let meanings = [Meaning {
+            name: "Work".into(),
+            titles: ["data scientist", "machine learning engineer", "ai engineer"]
+                .map(String::from)
+                .to_vec(),
+            soc: String::new(),
+            slug: "work".into(),
+        }];
+        let postings: Vec<_> = titles
+            .iter()
+            .enumerate()
+            .map(|(i, title)| {
+                json!({"title":title,"company":"Sample","url":format!("https://example.com/{i}"),
+                    "location":"Canada","workplace":"remote","text":""})
+            })
+            .collect();
+        let canada = rules::country("CA").unwrap();
+        let reply = json!({"postings":postings,"hn":[]});
+        rows(&reply, &meanings, &BTreeMap::new(), canada, "any")
+            .unwrap()
+            .iter()
+            .map(|row| field(row, "title").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_team_named_after_a_separator_is_not_another_job() {
+        let kept = [
+            "Data Scientist, Marketing",
+            "Machine Learning Engineer, Sales Platform",
+            "AI Engineer (Customer Success)",
+            "AI Engineer - Marketing",
+        ];
+        let dropped = [
+            "AI Engineer Sales Lead",
+            "Marketing Data Scientist",
+            "Data Scientist, Intern",
+            "AI Engineer - Recruiter",
+            "Sales, AI Engineer",
+        ];
+        assert_eq!(titles_kept(&kept), kept);
+        assert_eq!(titles_kept(&dropped), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_job_title_inside_a_link_is_not_an_opening() {
+        let phrases = compile(r"(?<!\w)ai[\s/-]+engineer(?!\w)", true);
+        let post =
+            |text: &str| json!({"company":"Sample","url":"https://news.example.com/1","text":text});
+        let link = post("Sample | Remote\nRead https://example.com/blog/ai-engineer today");
+        assert_eq!(hn_post(&link, &phrases), None);
+        let both = post("Sample | Remote\nhttps://example.com/ai-engineer\nAI Engineer | Canada");
+        assert_eq!(hn_post(&both, &phrases).unwrap()["title"], "AI Engineer");
+    }
+
+    #[test]
+    fn a_bare_required_degree_is_read_and_a_time_or_a_name_is_not() {
+        for (text, level) in [
+            ("BS required", 2),
+            ("BA is required", 2),
+            ("MS required", 3),
+            ("Join us at 6 p.m. a few days a week", 0),
+            ("Ask for Dr. M. A. Jones", 0),
+            ("M.S. in Computer Science", 3),
+            ("B.A. or equivalent experience required", 0),
+        ] {
+            assert_eq!(education(text)["level"], level, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_later_sentence_that_welcomes_your_country_opens_the_job() {
+        let canada = rules::country("CA").unwrap();
+        for welcome in [
+            "US residents only. Canadian applicants are welcome.",
+            "US residents only. Candidates in Canada are also eligible.",
+            "US residents only. Canadian applicants are also welcome.",
+            "US residents only. Canadian candidates are welcome to apply.",
+        ] {
+            assert_eq!(eligible(welcome, canada, false), "", "{welcome}");
+        }
+        for closed in [
+            "US residents only.",
+            "US residents only. No Canadian applicants are eligible.",
+            "US residents only. Canadian applicants are not eligible.",
+            "US residents only. German applicants are welcome.",
+            "US residents only. Canadian applicants are welcome to apply for other roles.",
+        ] {
+            assert_ne!(eligible(closed, canada, false), "", "{closed}");
+        }
     }
 }

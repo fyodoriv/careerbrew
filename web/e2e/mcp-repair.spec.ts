@@ -25,7 +25,7 @@ test("Actions: GitHub repair honors confirmation and preserves configuration", a
     await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
     await page.goto(`${fixture.base}/#/actions/day.start&token=${REPAIR_TOKEN}`);
     await page.reload();
-    const form = page.getByRole("form", { name: "Run day.start" });
+    const form = page.getByRole("form", { name: "Run Day start" });
     await expect(form).toBeVisible();
     await expect(form.getByRole("checkbox", { name: "fix", exact: true })).toBeVisible();
     await expect(form.getByRole("checkbox", { name: "yes", exact: true })).toHaveCount(0);

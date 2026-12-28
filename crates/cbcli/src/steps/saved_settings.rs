@@ -35,6 +35,9 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "day.question.check-text" | "day.question.recheck" | "day.question.stamp" => &["timezone"],
         "day.end" => &[STEPS, WRAP, PLAN, REPORT, "agent_keep_days work_checkouts"],
         "day.loop" if args.text("action") == Some("end") => &["agent_keep_days"],
+        "day.loop" if matches!(args.text("action"), Some("pass" | "run" | "catch-up")) => {
+            &[STEPS, WRAP, "work_days"]
+        }
         "day.start" if args.flag("fix") || args.flag("force") && !args.flag("update_only") => &[],
         "day.start" if args.flag("update_only") => &["work_checkouts work_steps"],
         "day.start" if ctx.root.join("work/sessions.json").exists() => &[STEPS, WRAP, AGENTS, "work_checkouts work_signin_probe"],
@@ -59,6 +62,7 @@ fn inputs(ctx: &Ctx, name: &str, args: &Parsed) -> &'static [&'static str] {
         "work.agent.show" => &[AGENTS],
         "work.session.list" if args.flag("json") => &[AGENTS, "work_session_cap"],
         "work.session.list" => &[AGENTS],
+        "work.session.ask" => &["operator_sends_drafts"],
         "work.claim.take" if args.text("resource").is_some_and(|r| super::rust10::work::resource(r, &[]).is_err()) => &[],
         "work.claim.take" | "draft.replace" if args.text("session").is_some_and(|s| !s.is_empty()) => &["agent_keep_days work_claim_minutes"],
         "work.claim.list" | "work.agent.event" => &["agent_keep_days"],
@@ -215,7 +219,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
     let Ok(original) = String::from_utf8(bytes) else {
         return Ok(None);
     };
-    let Ok(Canon::Map(pairs)) = careerbrew_vault::json_yaml::yaml_read(&original) else {
+    let Ok(Canon::Map(mut pairs)) = careerbrew_vault::json_yaml::yaml_read(&original) else {
         return Ok(None);
     };
     let reads = |key: &str| {
@@ -223,6 +227,17 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
             .iter()
             .any(|group| group.split_ascii_whitespace().any(|k| k == key))
     };
+    // Normalize before deciding whether to validate notification inputs.
+    // Generic flag conversion below would otherwise turn quoted false on.
+    let mut changed = false;
+    for (field, value) in &mut pairs {
+        let Canon::Str(key) = field else { continue };
+        if let Some(name) = careerbrew_vault::settings::opt_in_key(key).filter(|k| reads(k)) {
+            let enabled = careerbrew_vault::settings::saved_opt_in(name, Some(value));
+            changed |= !matches!(value, Canon::Bool(_));
+            *value = Canon::Bool(enabled);
+        }
+    }
     let updating = name == "day.start" && args.flag("update_only");
     let web = name != "start"
         || (!args.flag("no_web")
@@ -238,7 +253,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
     let needs_probe =
         name == "day.start" && !updating && enabled("work_signin_probe") && browser_step(&steps);
     let skip_timeout = reads("work_step_timeout")
-        && name != "day.run"
+        && !matches!(name, "day.run" | "day.loop")
         && pairs.iter().any(|(k, v)| {
             matches!(k, Canon::Str(s) if s == "work_step_timeout") && !matches!(v, Canon::Int(_))
         })
@@ -247,7 +262,6 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
     let direct_tools = enabled("feed_tool_sources");
     let enabled_notifications = enabled("notify_events");
     let ranks = reads("project_priority") && (name != "notify.check" || enabled_notifications);
-    let mut changed = false;
     let mut values = Vec::with_capacity(pairs.len());
     for (index, (field, value)) in pairs.into_iter().enumerate() {
         let Canon::Str(key) = &field else {
@@ -259,7 +273,14 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
         }
         // Source discovery tolerates invalid work_steps and retries next time.
         // It must see the original declaration but no scheduling restrictions.
-        if updating && key != "work_checkouts" {
+        let updates = [
+            "work_checkouts",
+            "day_branch_return",
+            "day_recommended_items",
+            "day_install_recommended",
+            "work_gate_seconds",
+        ];
+        if updating && !updates.contains(&key.as_str()) {
             if key == "work_steps" {
                 values.push((field, value));
             } else {
@@ -365,6 +386,7 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                 return Err(super::rust14::cli_error(ctx, command, "pluginerror", "invalid saved team (fix: select a team again)"));
             }
             ("selected_team", _, _) => None,
+            (_, Some(Flag), v) if careerbrew_vault::settings::opt_in_key(key).is_some() => Some(v.clone()),
             (_, Some(Flag), v) if used => Some(Canon::Bool(truthy(v))),
             (_, Some(Flag), Canon::Int(n)) => Some(Canon::Bool(n != &0.into())),
             (_, Some(Number { low, high, example }), v) if used => {
@@ -379,6 +401,9 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
                 None
             }
             ("work_steps", _, v) if used && !matches!(v, Canon::Null | Canon::List(_)) && !matches!(v,Canon::Str(s) if s.is_empty()) => {
+                if name == "day.loop" {
+                    return Err(invalid("a list of step names", "'/step-a,/step-b'"));
+                }
                 let story = match name {
                     "day.history" => "US-105",
                     "day.check" => "US-100",

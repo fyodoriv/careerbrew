@@ -29,6 +29,9 @@ const FIELDS: &[&str] = &[
     "about",
     "operator_turn",
 ];
+/// `workday::gate` reads these. They stay out of `FIELDS`: the recorded
+/// refusal text lists that one.
+const GATE_FIELDS: &[&str] = &["teams", "oncall"];
 
 pub fn normalize(name: &str) -> Result<String> {
     let name = name.trim();
@@ -197,7 +200,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     let where_ = format!("work step {step} from {origin}");
     let mut unknown = fields
         .keys()
-        .filter(|key| !FIELDS.contains(&key.as_str()))
+        .filter(|key| !FIELDS.contains(&key.as_str()) && !GATE_FIELDS.contains(&key.as_str()))
         .cloned()
         .collect::<Vec<_>>();
     unknown.sort();
@@ -276,6 +279,18 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     {
         return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
     }
+    let teams = strings(fields.get("teams"), "teams", &where_)?;
+    if fields.contains_key("teams") && teams.is_empty() {
+        return Err(step_error(format!(
+            "{where_}: `teams` names at least one team"
+        )));
+    }
+    if fields
+        .get("oncall")
+        .is_some_and(|value| !value.is_boolean())
+    {
+        return Err(step_error(format!("{where_}: `oncall` is true or false")));
+    }
     let scope = strings(fields.get("scope"), "scope", &where_)?;
     let after = strings(fields.get("after"), "after", &where_)?
         .iter()
@@ -314,6 +329,13 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     for (key, command) in commands {
         out[key] = json!(command);
     }
+    // Only a step that names them carries them, until `gate::apply`.
+    if !teams.is_empty() {
+        out["teams"] = json!(teams);
+    }
+    if fields.get("oncall") == Some(&Value::Bool(true)) {
+        out["oncall"] = json!(true);
+    }
     Ok(out)
 }
 
@@ -334,7 +356,8 @@ pub fn validate(raw: &Value, origin: &str) -> Result<Vec<Value>> {
     raw.iter().map(|value| entry(value, origin)).collect()
 }
 
-pub fn first_sentence(value: &str) -> String {
+pub fn first_sentence(value: &str, terms: &[String]) -> String {
+    let value = strip(value);
     let value = value
         .trim()
         .trim_matches(|ch| matches!(ch, '"' | '\''))
@@ -350,7 +373,7 @@ pub fn first_sentence(value: &str) -> String {
             }
         }
     }
-    value[..end].chars().take(160).collect()
+    careerbrew_policy::outputs::cut(&value[..end], 160, terms)
 }
 
 fn resolution(
@@ -407,7 +430,8 @@ fn resolution_from_head(path: &Path, head: &str) -> Result<Value> {
         Some(PathBuf::from(shown)),
         user_only,
         if raw_description.is_some() {
-            first_sentence(&description)
+            let terms = careerbrew_setup::redaction::terms_from_env().map_err(step_error)?;
+            first_sentence(&description, &terms)
         } else {
             String::new()
         },

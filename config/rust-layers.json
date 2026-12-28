@@ -1,0 +1,36 @@
+{
+  "layers": [
+    {
+      "name": "leaf",
+      "crates": ["careerbrew-hash-experiment", "careerbrew-policy", "careerbrew-purevec"]
+    },
+    {
+      "name": "base",
+      "crates": ["careerbrew-exercises", "careerbrew-setup", "careerbrew-vault"]
+    },
+    {
+      "name": "domain",
+      "crates": [
+        "careerbrew-career",
+        "careerbrew-day",
+        "careerbrew-depvec",
+        "careerbrew-feed",
+        "careerbrew-learn",
+        "careerbrew-live",
+        "careerbrew-memory",
+        "careerbrew-projects",
+        "careerbrew-reports",
+        "careerbrew-sessions",
+        "careerbrew-sources",
+        "careerbrew-teacher",
+        "careerbrew-tutor",
+        "careerbrew-voice",
+        "careerbrew-workday",
+        "careerbrew-workexec"
+      ]
+    },
+    { "name": "web", "crates": ["careerbrew-web"] },
+    { "name": "app", "crates": ["careerbrew-cli", "careerbrew-xtask"] }
+  ],
+  "shared": ["crates/cbcli/registry/", "crates/cbcli/src/pyyaml.rs"]
+}

@@ -526,7 +526,10 @@ impl Step<'_> {
             .current_dir(&checkout)
             .env_clear()
             .env("HOME", home.join("home"))
-            .env("CAREERBREW_HOME", home.join("data"));
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(home.join("data")),
+            );
         if !self.flag("bare") {
             command
                 .env("TZ", "UTC")
@@ -629,6 +632,8 @@ impl Step<'_> {
 
 #[path = "support/component_replay.rs"]
 mod component_replay;
+#[path = "../src/replay/promo_labels.rs"]
+mod promo_labels;
 
 const PIN: &str = "f4a32505a46f3b1a1fc359944996f9b5dc238c23";
 const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
@@ -701,6 +706,16 @@ fn component_record(spec: &Value, args: &[&str], text: &str, writes: Option<&Wri
         output["writes"] = digest(&serde_json::to_string(files).unwrap()).into();
     }
     output
+}
+
+/// The recorded wording of the one public card file of `rust20`. Since #3 the
+/// file holds no link to a private card and names the version `explainer`. Any
+/// other change stays and fails the comparison.
+fn card_with_private_link(answer: &str) -> String {
+    answer.replace(
+        r"\n  explainer: ",
+        r"\n  match:\n  - e921e37129ab\n  prompt: ",
+    )
 }
 
 fn check_component(mut expected: Value, mut actual: Value, spec: &Value, step: &str) {
@@ -960,9 +975,23 @@ fn parity(step: &str) {
         if step == "rust11" {
             answer = component_replay::memory(&answer, started, chrono::Utc::now());
         }
+        if step == "rust20" {
+            answer = card_with_private_link(&answer);
+        }
+        if step == "rust18" {
+            // The document is a JSON string here, so its line ends are escaped.
+            answer = promo_labels::recorded_wording(&answer, r"\n");
+        }
         answers.push(answer);
         if entry.flag("trees") {
-            trees.push(written(&home));
+            let mut tree = written(&home);
+            // Only rust18 writes this document (#5).
+            for (name, text) in &mut tree.0 {
+                if name.ends_with("/out/promo-generic-swe-senior.md") {
+                    *text = promo_labels::recorded_wording(text, "\n");
+                }
+            }
+            trees.push(tree);
         }
         reports.push(report);
     }
@@ -1167,11 +1196,13 @@ fn an_error_is_found_the_way_python_finds_it() {
 }
 
 /// Issue #349: only the synthetic driver reads a plant; shipped crate code never does.
+/// `test_home.rs` names each switch to remove it from an unmarked run (#1577).
 #[test]
 fn only_the_synthetic_drivers_read_the_plants() {
     let mut paths = Vec::new();
     files(&root().join("crates"), &mut paths);
     paths.retain(|path| path.extension().is_some_and(|kind| kind == "rs"));
+    paths.retain(|path| !path.ends_with("crates/vault/src/test_home.rs"));
     for (plant, driver) in [
         (
             "CAREERBREW_RUST21_PLANT_UTC",

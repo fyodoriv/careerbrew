@@ -1,7 +1,7 @@
 //! Promise detection, stable identities, lifecycle and closure.
 
-use crate::{field, now, projects, text, today, ProjectError, Result};
-use careerbrew_policy::outputs::cut;
+use crate::{asks, field, now, projects, text, today, truthy, ProjectError, Result};
+use careerbrew_policy::outputs::{cut, redact_union};
 use careerbrew_vault::canon::Canon;
 use chrono::{Datelike, Duration, NaiveDate};
 use regex::Regex;
@@ -98,27 +98,59 @@ pub fn detect(value: &str, said: NaiveDate) -> Option<Value> {
 
 /// `detect`, with a saved term on a cut hidden whole.
 pub fn detect_hidden(value: &str, said: NaiveDate, terms: &[String]) -> Option<Value> {
-    let plain = plain(value);
-    let lead = Regex::new(r#"(?i)(?:^|[\s,;:(\"'“])(I(?:'|’)ll|I\s+will|I(?:'|’)m\s+going\s+to|I\s+am\s+going\s+to|let\s+me|I\s+can)\s+([^.!?\n]+)"#).expect("promise lead regex");
+    let plain = redact_union(&plain(value), terms);
+    let lead = Regex::new(concat!(
+        r"(?i)(?:^|[\s.!?;,:()])",
+        r"((?:I|we)(?:['’]ll| will)|I(?:['’]m| am) (?:going|planning) to|",
+        r"we(?:['’]re| are) going to|I plan to|I['’]d like to|let me|I can|will do|on it)",
+        r"\b([^.!?\n]*)"
+    ))
+    .expect("promise lead regex");
+    let conditional =
+        Regex::new(r"(?i)\b(?:if|unless|provided that|assuming|only when)\b").unwrap();
+    let inquiry = Regex::new(r"(?i)\b(?:check|see|verify|confirm|find out) $").unwrap();
+    let reported = Regex::new(r"(?i)\b(?:said|says|wrote|asked|quoted)[,: ]*$").unwrap();
+    let acknowledgment =
+        Regex::new(r"(?i)(?:^|[,;:]|(?:^|\s)(?:ok(?:ay)?|sure|yes|thanks))\s*$").unwrap();
     let not = Regex::new(r"(?i)^(?:not|never|no\b|probably\s+not|be\s+(?:out|off|away|back|ooo|on\s+(?:leave|vacation|holiday|pto))|know|have\s+to\s+check\s+with\s+you|let\s+you\s+decide)\b").expect("promise refusal regex");
     for found in lead.captures_iter(&plain) {
-        let what = found[2]
-            .trim_matches(|c: char| matches!(c, ' ' | ',' | ';' | ':' | '-' | '—'))
-            .to_owned();
+        let short = matches!(found[1].to_lowercase().as_str(), "will do" | "on it");
+        let what = if short {
+            &plain[found.get(1)?.start()..found.get(0)?.end()]
+        } else {
+            &found[2]
+        }
+        .trim_matches(|c: char| matches!(c, ' ' | ',' | ';' | ':' | '-' | '—'))
+        .to_owned();
         let lead_text = found[1]
             .to_lowercase()
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
         let end = found.get(0).map(|matched| matched.end()).unwrap_or(0);
-        if plain[end..].starts_with('?')
-            || not.is_match(&what)
+        let prefix = plain[..found.get(1)?.start()]
+            .rsplit(['.', '!', '?'])
+            .next()?;
+        let qualified = conditional.find_iter(&what).any(|word| {
+            !word.as_str().eq_ignore_ascii_case("if") || !inquiry.is_match(&what[..word.start()])
+        });
+        if (!short && !found[2].starts_with(' '))
+            || (short && !acknowledgment.is_match(prefix))
+            || plain[end..].starts_with('?')
+            || conditional.is_match(prefix)
+            || qualified
+            || reported.is_match(prefix)
+            || prefix.trim_start().starts_with('>')
+            || prefix.matches('"').count() % 2 == 1
+            || prefix.matches('“').count() > prefix.matches('”').count()
+            || prefix.matches('‘').count() > prefix.matches('’').count()
+            || not.is_match(found[2].trim())
             || what.split_whitespace().count() < 2
         {
             continue;
         }
         let due = due_from(&what, said);
-        if lead_text == "i can" && due.is_empty() {
+        if (lead_text == "i can" || lead_text.ends_with("like to")) && due.is_empty() {
             continue;
         }
         let title = cut(&what, 120, terms);
@@ -155,6 +187,66 @@ fn candidate(row: &Value) -> bool {
 
 fn thread_key(row: &Value) -> String {
     text(field(row, "thread"))
+}
+
+/// A scope fragment can follow a promise in a later ingest batch. Never
+/// infer a thread from a shared channel or attach an unrelated conversation.
+pub fn clarification(
+    rows: &[Value],
+    row: &Value,
+    original: &str,
+    tracked: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let key = row["thread"].as_str()?;
+    if key.is_empty()
+        || (row["kind"] == "dm" && key.matches(':').count() == 1)
+        || !candidate(row)
+        || original.contains('?')
+    {
+        return None;
+    }
+    static DETAIL: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"(?i)^(?:steps?|phase|specifically|including|to clarify|i mean)[: ,]+\S")
+            .unwrap()
+    });
+    static FINISHED: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:done|complete|completed|finished|shipped|closed)\b").unwrap()
+    });
+    if !DETAIL.is_match(original.trim()) || FINISHED.is_match(original) {
+        return None;
+    }
+    let at = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
+    let (_, previous) = rows
+        .iter()
+        .filter(|other| {
+            candidate(other)
+                && other["thread"] == key
+                && other["source"] == row["source"]
+                && other["channel"] == row["channel"]
+        })
+        .filter_map(|other| {
+            Some((
+                careerbrew_vault::clock::aware_at(other["at"].as_str()?)?,
+                name_for(other["id"].as_str()?),
+            ))
+        })
+        .filter(|(time, name)| *time < at && tracked(name))
+        .max_by_key(|(time, _)| *time)?;
+    Some(previous)
+}
+
+pub fn clarified_title(project: &Value, original: &str, terms: &[String]) -> Option<String> {
+    if project["kind"] != "promise"
+        || crate::truthy(project.get("archived_at"))
+        || crate::truthy(project["promise"].get("closed"))
+    {
+        return None;
+    }
+    let title = project["title"].as_str()?;
+    let detail = plain(original);
+    let full = redact_union(&format!("{title} — {detail}"), terms);
+    let updated = cut(&full, 120, terms);
+    (updated != title && !title.contains(&redact_union(&detail, terms))).then_some(updated)
 }
 
 fn to_whom(row: &Value, rows: &[Value], terms: &[String]) -> String {
@@ -280,6 +372,7 @@ pub fn track_with(
         return Ok(tracked);
     }
     let every = projects::load_for_write(root)?;
+    let mut details = Vec::new();
     for (row, original) in pairs {
         if !candidate(row) || original.is_empty() {
             continue;
@@ -297,6 +390,7 @@ pub fn track_with(
         }
         let said = said_date(&text(field(row, "at")), zone);
         let Some(found) = detect_hidden(original, said, terms) else {
+            details.push((row, original));
             continue;
         };
         let url = text(field(row, "url"));
@@ -330,6 +424,21 @@ pub fn track_with(
                 }
             }
             Err(error) => return Err(error),
+        }
+    }
+    // The provider can send the newest reply first.
+    for (row, original) in details {
+        if let Some(prior) = clarification(rows, row, original, |id| {
+            every.get(id).is_some() || tracked.made.iter().any(|name| name == id)
+        }) {
+            projects::with_lock(root, || {
+                let mut latest = projects::load_for_write(root)?;
+                if let Some(title) = clarified_title(&latest[&prior], original, terms) {
+                    latest[&prior]["title"] = json!(title);
+                    projects::save(root, &latest)?;
+                }
+                Ok(())
+            })?;
         }
     }
     Ok(tracked)
@@ -430,6 +539,9 @@ pub fn view(name: &str, project: &Value, business: bool) -> Value {
         row["title"] = json!(text(field(project, "title")));
         row["to"] = json!(text(field(&promise, "to")));
     }
+    if truthy(promise.get("ask")) {
+        row["ask"] = json!(true);
+    }
     row
 }
 
@@ -489,9 +601,62 @@ pub fn step(root: &Path, name: &str, which: &str, value: &str) -> Result<Value> 
     projects::promise_step(root, name, which, value)
 }
 
+pub struct DueChat {
+    pub name: String,
+    pub date: String,
+    pub parent: String,
+}
+
+pub fn due_chat(root: &Path, day: NaiveDate) -> Result<Vec<DueChat>> {
+    let end = day
+        .checked_add_signed(Duration::days(
+            6 - i64::from(day.weekday().num_days_from_monday()),
+        ))
+        .unwrap_or(day);
+    let every = projects::load(root)?;
+    let mut due = Vec::new();
+    for (name, project) in every.as_object().into_iter().flatten() {
+        let promise = &project["promise"];
+        let Some(event) = promise["event"].as_str() else {
+            continue;
+        };
+        let chat = event.starts_with("slack:")
+            || project["sources"]
+                .as_array()
+                .is_some_and(|sources| sources.iter().any(|source| source["kind"] == "chat"));
+        if !chat
+            || event.is_empty()
+            || project["kind"] != "promise"
+            || promise["source"] == "pm-update"
+            || crate::truthy(project.get("archived_at"))
+            || crate::truthy(promise.get("closed"))
+            || name_for(event) != *name
+        {
+            continue;
+        }
+        let Some(date) = promise["due"]
+            .as_str()
+            .and_then(|s| s.parse::<NaiveDate>().ok())
+        else {
+            continue;
+        };
+        if date <= end {
+            due.push(DueChat {
+                name: name.clone(),
+                date: date.to_string(),
+                parent: text(project.get("parent")),
+            });
+        }
+    }
+    due.sort_by(|a, b| (&a.date, &a.name).cmp(&(&b.date, &b.name)));
+    Ok(due)
+}
+
+/// Each open promise, then the open asks as `waiting` items.
 pub fn handoff_items(root: &Path, business: bool) -> Result<Vec<Value>> {
-    Ok(open_list(root, true, false)?
+    let mut items = open_list(root, true, false)?
         .into_iter()
+        .filter(|row| !truthy(row.get("ask")))
         .map(|row| {
             let mut item =
                 json!({"id": text(field(&row, "name")), "section": "promises", "live": true});
@@ -510,5 +675,11 @@ pub fn handoff_items(root: &Path, business: bool) -> Result<Vec<Value>> {
             }
             item
         })
-        .collect())
+        .collect::<Vec<_>>();
+    items.extend(asks::handoff_items(
+        &projects::load(root)?,
+        business,
+        today(),
+    ));
+    Ok(items)
 }

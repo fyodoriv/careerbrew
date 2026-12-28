@@ -4,7 +4,6 @@ use crate::{append_jsonl, error, field, project, read_json, stamp, text, write_j
 use regex::Regex;
 use serde_json::{json, Value};
 use std::ffi::OsStr;
-use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -24,11 +23,11 @@ fn git(repo: &Path, args: &[&str], check: bool) -> Result<String> {
         .output()?;
     if check && !out.status.success() {
         let shown = args.iter().take(2).copied().collect::<Vec<_>>().join(" ");
-        let message = String::from_utf8_lossy(&out.stderr)
-            .trim()
-            .chars()
-            .take(200)
-            .collect::<String>();
+        let terms = careerbrew_setup::redaction::terms_from_env()
+            .map_err(|message| error("ValueError", message))?;
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let message =
+            careerbrew_policy::outputs::cut(careerbrew_policy::text::strip(&stderr), 200, &terms);
         return Err(error(
             "RuntimeError",
             format!(
@@ -252,36 +251,24 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
         ),
     );
     let mut child = process.spawn()?;
-    let mut stdout = child.stdout.take().expect("piped stdout");
-    let mut stderr = child.stderr.take().expect("piped stderr");
-    let out = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stdout.read_to_end(&mut bytes).map(|_| bytes)
-    });
-    let err = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stderr.read_to_end(&mut bytes).map(|_| bytes)
-    });
-    let timed_out = child.wait_timeout(TEST_TIMEOUT)?.is_none();
-    if timed_out {
-        child.kill()?;
-    }
-    let status = child.wait()?;
-    let stdout = out
-        .join()
-        .map_err(|_| error("RuntimeError", "replay output reader failed"))??;
-    let stderr = err
-        .join()
-        .map_err(|_| error("RuntimeError", "replay error reader failed"))??;
-    if timed_out {
+    let deadline = std::time::Instant::now() + TEST_TIMEOUT;
+    let Some(done) = careerbrew_vault::capture::read_within(&mut child, deadline)? else {
         return Ok((
             false,
             format!("timed out after {} s", TEST_TIMEOUT.as_secs()),
         ));
-    }
+    };
+    let (status, stdout, stderr) = (done.status, done.stdout, done.stderr);
     let combined =
         String::from_utf8_lossy(&stdout).into_owned() + &String::from_utf8_lossy(&stderr);
-    let last = combined.trim().lines().last().unwrap_or("").to_owned();
+    let terms = careerbrew_setup::redaction::terms_from_env()
+        .map_err(|message| error("ValueError", message))?;
+    let hidden = careerbrew_policy::outputs::redact_union(&combined, &terms);
+    let last = careerbrew_policy::text::strip(&hidden)
+        .lines()
+        .last()
+        .unwrap_or("")
+        .to_owned();
     Ok((status.success(), last))
 }
 
@@ -419,7 +406,7 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
             false,
             format!(
                 "the tests fail on the PR itself: {}",
-                last.chars().take(80).collect::<String>()
+                careerbrew_policy::outputs::cut(&last, 80, &[])
             ),
         ))
     }

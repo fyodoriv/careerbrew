@@ -131,10 +131,9 @@ pub fn build(repo: &Path, role: &str, since: Option<&str>, public_metrics: bool)
                     }),
             );
         for (url, marked) in links_in {
-            if public_link(url, marked, &public_repos, &terms) {
-                links.push(url.to_owned());
-            } else {
-                held_links += 1;
+            match public_link(url, marked, &public_repos, &terms) {
+                Some(link) => links.push(link),
+                None => held_links += 1,
             }
         }
         let mut tickets = ticket()
@@ -377,25 +376,30 @@ fn metric(item: &Value, terms: &[String]) -> Result<String> {
     )
 }
 
-fn public_link(url: &str, marked: bool, repos: &BTreeSet<String>, terms: &[String]) -> bool {
-    let Ok(parsed) = careerbrew_sources::http::parse_url(url) else {
-        return false;
-    };
+/// The part of a link that the page may show, or `None` to hold it back.
+/// A query or a fragment can carry a token, so both are cut off (#793).
+/// `parse_url` refuses login details, and the leak check reads the whole link.
+fn public_link(
+    url: &str,
+    marked: bool,
+    repos: &BTreeSet<String>,
+    terms: &[String],
+) -> Option<String> {
+    let parsed = careerbrew_sources::http::parse_url(url).ok()?;
     if parsed.scheme != "https" || !matches!(parsed.host.as_str(), "github.com" | "gitlab.com") {
-        return false;
+        return None;
     }
     let mut path = parsed
         .path
-        .split(['?', '#'])
+        .split('?')
         .next()
         .unwrap_or("")
         .split('/')
         .filter(|part| !part.is_empty());
-    let (Some(owner), Some(repo)) = (path.next(), path.next()) else {
-        return false;
-    };
-    (marked || repos.contains(&py::lower(&format!("{owner}/{repo}"))))
-        && canary::find_leaks(url, terms).is_empty()
+    let (owner, repo) = (path.next()?, path.next()?);
+    ((marked || repos.contains(&py::lower(&format!("{owner}/{repo}"))))
+        && canary::find_leaks(url, terms).is_empty())
+    .then(|| url.split(['?', '#']).next().unwrap_or(url).to_owned())
 }
 
 #[cfg(test)]

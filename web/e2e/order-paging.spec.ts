@@ -369,8 +369,8 @@ for (const v of PAGED_VIEWS) {
       // The suggestions filter by tier, with counts; a tier starts at page 1 and stays in the hash.
       const block = page.locator('main [data-block="job-suggestions"]');
       const filter = block.getByRole("group", { name: "Filter job suggestions" });
-      await expect(filter.getByRole("button")).toHaveText(["All (13)", "practice (5)", "target (5)", "dream (3)"]);
-      await filter.getByRole("button", { name: "dream (3)" }).click();
+      await expect(filter.getByRole("button")).toHaveText(["All (13)", "Practice (5)", "Target (5)", "Dream (3)"]);
+      await filter.getByRole("button", { name: "Dream (3)" }).click();
       await expect(block.getByText(/Synthetic suggestion \d+/)).toHaveText(["Synthetic suggestion 1", "Synthetic suggestion 2", "Synthetic suggestion 3"]);
       await expect(block.getByRole("group", { name: "Pages of job suggestions" })).toHaveCount(0);
       expect(new URLSearchParams(hash(page).split("?")[1]).get("job-suggestions-filter")).toBe("dream");

@@ -28,7 +28,7 @@
 
 use crate::json::{self, J};
 use crate::views::Answer;
-use careerbrew_career::career_ops::report_files_utf8;
+use careerbrew_career::career_ops::{report_files_listed, report_files_utf8};
 use careerbrew_career::search::J as Center;
 use careerbrew_career::strategy::{self, Choice, TIERS};
 use careerbrew_policy::text::{is_alnum, is_space};
@@ -71,13 +71,14 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 }
 
 /// `GET /api/jobs/search`; None forwards.
-pub fn search(ctx: &Context, dist: &Path) -> Option<J> {
+pub fn search(ctx: &Context, dist: &Path, terms: &[String]) -> Option<J> {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
         let knowledge = repo(dist)?.join("knowledge");
         center_j(&careerbrew_career::center::build(
             ctx,
             Some(&knowledge),
             &public_cards(&knowledge),
+            terms,
             check_measurement,
         )?)
     }))
@@ -788,7 +789,7 @@ impl Know<'_> {
         Some(out)
     }
 
-    /// `interview.patterns(0.4)`.
+    /// `interview::patterns` over the companies of this view.
     fn patterns(&self, cs: &[(String, Pairs)]) -> Option<Patterns> {
         let n = cs.len().max(1);
         let mut freq: Vec<(String, i64)> = Vec::new();
@@ -840,7 +841,7 @@ impl Know<'_> {
         };
         let mut typical: Vec<(String, f64)> = ranked
             .iter()
-            .filter(|(_, count)| *count as f64 / n as f64 >= 0.4)
+            .filter(|(_, count)| careerbrew_teacher::interview::used_by_most(*count as usize, n))
             .map(|(step, _)| (step.clone(), median(step)))
             .collect();
         typical.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -1123,10 +1124,13 @@ impl Know<'_> {
             self.ctx,
             &self.knowledge,
         )?)?;
-        Some(json::obj(vec![
-            ("strategy", plan),
-            ("board", self.board()?),
-        ]))
+        let mut view = vec![("strategy", plan), ("board", self.board()?)];
+        let (_, unread) = report_files_listed(&self.ctx.root)?;
+        if !unread.is_empty() {
+            let unread = unread.into_iter().map(J::Str).collect();
+            view.push(("unread_reports", J::List(unread)));
+        }
+        Some(json::obj(view))
     }
 
     /// `notion_import.jobs_board()`, each row cut to the board's fields.

@@ -123,6 +123,37 @@ fn work_rows(sources: &Sources) -> Result<Vec<Value>> {
 
 type Done = (Map<String, Value>, Map<String, Value>);
 
+#[test]
+fn hidden_title_keeps_the_raw_ticket_reference() {
+    let day = NaiveDate::from_ymd_opt(2026, 10, 20).unwrap();
+    let row = json!({"kind":"pr","id":"p1","title":format!("{} PROJ-12345","q".repeat(152))});
+    let (titles, details) = done(&Sources {
+        day,
+        tomorrow: day.succ_opt().unwrap(),
+        rows: &[row],
+        personal: &BTreeSet::new(),
+        links: &BTreeMap::new(),
+        events: &[],
+        originals: &BTreeMap::new(),
+        ranked: &[],
+        held: &[],
+        planned: &[],
+        tasks: &[],
+        linked: &BTreeSet::new(),
+        of: &Map::new(),
+        housekeeping: &[],
+        questions: &[],
+        advice: &[],
+        zone: chrono_tz::UTC,
+        terms: &["PROJ-12345".into()],
+    })
+    .unwrap();
+    let detail = &details["Shipped"][0];
+    assert_eq!(detail["related"], json!(["PROJ-12"]));
+    assert_eq!(titles["Shipped"][0], detail["title"]);
+    assert!(!detail["title"].as_str().unwrap().contains("PROJ"));
+}
+
 /// The `done` titles and their detail rows, one change one line.
 fn done(sources: &Sources) -> Result<Done> {
     let mut rows = work_rows(sources)?;
@@ -147,8 +178,10 @@ fn done(sources: &Sources) -> Result<Done> {
         if title.is_empty() || !seen.insert(normalize(&title)) {
             continue;
         }
+        let raw = careerbrew_policy::outputs::cut(&title, 160, &[]);
+        let mut detail = log_detail::done_detail(row, &raw, sources.links, sources.ranked);
         let title = careerbrew_policy::outputs::cut(&title, 160, sources.terms);
-        let mut detail = log_detail::done_detail(row, &title, sources.links, sources.ranked);
+        detail["title"] = json!(title);
         let id = field(row, "ref")
             .filter(|value| truthy(Some(value)))
             .or_else(|| field(row, "id"));

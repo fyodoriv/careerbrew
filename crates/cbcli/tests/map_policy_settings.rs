@@ -412,8 +412,50 @@ fn a_task_without_an_estimate_still_plans_and_placeholders_are_not_terms() {
     assert!(out.contains("0 finding(s)"), "{out}");
 }
 
+/// Like common::synthetic_index, keep Git state in the test home. Scan both
+/// the plugin's real fixture terms and a file containing the common word.
+fn ready(home: &Home) -> (i32, String) {
+    let folder = home.base.join("scan");
+    let git = folder.join(".git");
+    let root = repo().canonicalize().unwrap();
+    let envs = [
+        ("GIT_DIR", git.to_str().unwrap()),
+        ("GIT_WORK_TREE", root.to_str().unwrap()),
+    ];
+    if !git.exists() {
+        let common_word = "tests/fixtures/plugin-2088-interview/company-orbit.yaml";
+        assert!(text(&root.join(common_word)).contains("Test"));
+        let command = || {
+            let mut cmd = std::process::Command::new("git");
+            cmd.env_clear()
+                .env("HOME", &home.base)
+                .env("PATH", "/usr/bin:/bin");
+            cmd
+        };
+        assert!(command()
+            .args(["init", "--quiet", "--template="])
+            .arg(&folder)
+            .status()
+            .unwrap()
+            .success());
+        assert!(command()
+            .current_dir(&root)
+            .envs(envs)
+            .args([
+                "add",
+                "--",
+                "tests/fixtures/plugin-acme/sensitive-terms.txt",
+                common_word
+            ])
+            .status()
+            .unwrap()
+            .success());
+    }
+    said(home, &envs, &["machine", "ready"])
+}
+
 fn readiness(home: &Home, check: &str) -> String {
-    let (_, out) = said(home, &[], &["machine", "ready"]);
+    let (_, out) = ready(home);
     let row = out.lines().find(|line| line.contains(check));
     row.unwrap_or_else(|| panic!("no {check}: {out}"))
         .to_owned()
@@ -437,7 +479,7 @@ fn readiness_needs_a_plugin_and_finds_its_terms_in_the_repo() {
         assert!(row.starts_with("ok"), "{empty:?}: {row}");
     }
     home.write("profile.yaml", &profile);
-    let (_, out) = said(&home, &[], &["machine", "ready"]);
+    let (_, out) = ready(&home);
     for row in out.lines().filter(|line| line.starts_with("FAIL")) {
         assert!(
             row.split_once("  -> ")
@@ -451,6 +493,10 @@ fn readiness_needs_a_plugin_and_finds_its_terms_in_the_repo() {
     home.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
     assert!(readiness(&home, "a company plugin is installed").starts_with("ok"));
     let row = readiness(&home, "repo has no company terms");
+    assert!(
+        row.contains("2 files scanned") && row.contains("sensitive-terms.txt"),
+        "{row}"
+    );
     assert!(
         row.starts_with("FAIL") && row.split_once("  -> ").unwrap().1.contains("plugin"),
         "{row}"
@@ -475,8 +521,9 @@ fn a_complete_corporate_setup_passes_and_a_common_word_is_no_term() {
     let settings = format!("{}ladder: acme-eng\ntarget_level: e5\n", QUIET.1);
     home.write("settings.yaml", &settings);
     let row = readiness(&home, "repo has no company terms");
+    assert!(row.contains("2 files scanned"), "{row}");
     assert!(row.starts_with("ok"), "{row}");
-    let (code, out) = said(&home, &[], &["machine", "ready"]);
+    let (code, out) = ready(&home);
     assert!(code == 0 && !out.contains("FAIL"), "{code}: {out}");
 }
 
@@ -748,7 +795,7 @@ fn a_work_word_runs_its_track_alone_and_other_words_keep_the_plan() {
         assert_eq!(got["argument"], json!(argument));
         assert_eq!(got["refused"], json!(""));
     }
-    for argument in ["", "   ", "foo bar", "review", "end of day"] {
+    for argument in ["", "   ", "review", "end of day"] {
         let got = mode(&home, argument);
         check(&got, &["job-switch", "indie"], false, argument);
         assert_eq!(got["refused"], json!(""));
@@ -810,6 +857,51 @@ fn a_corporate_machine_refuses_personal_words_and_never_follows_the_job_search()
         check(&got, &["work-day"], true, word);
         assert!(got["refused"].as_str().unwrap().contains("personal-only"));
     }
+}
+
+#[test]
+fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
+    let home = Home::new(&[QUIET]);
+    for id in ["corporate-setup", "work-day", "job-switch"] {
+        let forms = [id.to_owned(), format!("{id}."), format!("--force {id} now")];
+        for word in &forms {
+            let got = mode(&home, word);
+            assert_eq!(names(&got["tracks"], "id"), [id], "{word}");
+            assert_eq!(got["refused"], json!(""), "{word}");
+        }
+    }
+    // Words that go to the tracks, and `--force`, keep the machine's tracks.
+    for word in ["end of day", "Review.", "teach", "lesson", "--force"] {
+        let got = mode(&home, word);
+        assert_eq!(names(&got["tracks"], "id"), ["indie"], "{word}");
+        assert_eq!(got["refused"], json!(""), "{word}");
+    }
+    let every = "corporate-setup, work-day, job-switch, indie, learn, plan";
+    for (word, named) in [
+        ("indei", "indei"),
+        ("End the day", "end"),
+        ("--force ?", "?"),
+    ] {
+        let got = mode(&home, word);
+        assert_eq!(got["tracks"], json!([]), "{word}");
+        assert_eq!(
+            got["refused"],
+            json!(format!("I do not know `{named}`; tracks: {every}")),
+            "{word}"
+        );
+        assert_eq!(got["argument"], json!(""), "{word}");
+    }
+
+    home.write(CORPORATE.0, CORPORATE.1);
+    let got = mode(&home, "indei");
+    assert_eq!(got["tracks"], json!([]));
+    assert_eq!(
+        got["refused"],
+        json!("I do not know `indei`; tracks: corporate-setup, work-day, learn")
+    );
+    let got = mode(&home, "job-switch");
+    check(&got, &["corporate-setup", "work-day"], true, "job-switch");
+    assert!(got["refused"].as_str().unwrap().contains("personal-only"));
 }
 
 #[test]
@@ -1373,6 +1465,63 @@ fn the_web_saves_no_job_hunt_goal_on_a_work_machine() {
             }
         }
     }
+}
+
+/// #3079: a Goals page opened before a goal was added elsewhere sends the old
+/// list. The save is refused and the file keeps the added goal.
+#[test]
+fn the_web_refuses_a_save_built_on_an_old_goal_list() {
+    std::env::set_var("CAREERBREW_TEST_OWNER", "1");
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    let first = json!({"id": "a", "kind": "learn", "title": "Made-up one"});
+    let added = json!({"id": "b", "kind": "learn", "title": "Made-up two"});
+    let lt = json!({"id": "x", "text": "Made-up aim", "by": null});
+    let lt_added = json!({"id": "y", "text": "Made-up second aim", "by": null});
+    let goals = "queue:\n- {id: a, kind: learn, title: Made-up one}\n- {id: b, kind: learn, title: Made-up two}\n\
+                 long_term:\n- {id: x, text: Made-up aim, by: null}\n- {id: y, text: Made-up second aim, by: null}\n";
+    let home = Home::new(&[
+        QUIET,
+        ("machine.yaml", "role: personal\nlabel: synthetic\n"),
+        ("goals.yaml", goals),
+    ]);
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+    let post = |body: serde_json::Value| {
+        let body = body.to_string();
+        let request = Request {
+            method: "POST".into(),
+            target: "/api/goals".into(),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:4173".into()),
+                ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+                ("Content-Length".into(), body.len().to_string()),
+            ],
+            http09: false,
+        };
+        let Outcome::Answer(response) = home.front(NOW).handle(&request, body.as_bytes()) else {
+            panic!("handed over");
+        };
+        (response.status, String::from_utf8(response.body).unwrap())
+    };
+    let before = std::fs::read(home.data.join("goals.yaml")).unwrap();
+    for body in [
+        json!({"queue": [], "seen": {"queue": [first]}}),
+        json!({"long_term": [], "seen": {"long_term": [lt]}}),
+    ] {
+        let (status, answer) = post(body);
+        assert_eq!(status, 409, "{answer}");
+        assert!(answer.contains("nothing was saved"), "{answer}");
+        assert_eq!(std::fs::read(home.data.join("goals.yaml")).unwrap(), before);
+    }
+    // The list the page sees now is saved, labels or none.
+    let mut shown = first.clone();
+    shown["kind_label"] = json!("Learning");
+    let (status, answer) = post(json!({"queue": [added], "seen": {"queue": [shown, added]}}));
+    assert_eq!(status, 200, "{answer}");
+    // The removal reached the file: the old two-goal list is refused, the new one is not.
+    let (status, answer) = post(json!({"queue": [], "seen": {"queue": [first, added]}}));
+    assert_eq!(status, 409, "{answer}");
+    let (status, answer) = post(json!({"long_term": [lt], "seen": {"long_term": [lt, lt_added]}}));
+    assert_eq!(status, 200, "{answer}");
 }
 
 #[test]

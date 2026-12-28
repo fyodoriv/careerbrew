@@ -11,7 +11,10 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
         .unwrap();
     let home = tempfile::tempdir().unwrap();
     std::fs::write(home.path().join(".plaintext"), "").unwrap();
-    std::env::set_var("CAREERBREW_HOME", home.path());
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.path()),
+    );
     std::env::set_var(
         "CAREERBREW_EXERCISES",
         repo.join("tests/fixtures/exercises"),

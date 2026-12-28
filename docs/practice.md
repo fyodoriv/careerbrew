@@ -9,7 +9,28 @@ careerbrew has two ways to practise:
 
 Both use spaced repetition. Cards come from your own decks (`careerbrew cards add`) and from imports (the Notion import fills the `notion` deck).
 
+## Revisit a coding exercise
+
+Run `careerbrew exercises list --number 016`, or open `/exercises` on your signed-in local web server and enter 016.
+Both show the prompt and starter without a saved answer or solution.
+Use the exercise ID with `careerbrew exercises submit` to check your attempt.
+
+Teach me brings a solved exercise back after four weeks.
+Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
+If a try fails, you can keep working on the same exercise with a new hint.
+When the editor reloads, Teach me restores unfinished work and hides drafts that match a previous passing answer.
+Another comment or blank line does not make a passed answer new.
+In a review, a draft shows only when you saved it after your last pass.
+A pass or skip ends that day's review.
+Each success extends the gap with the card scheduler.
+Showing the solution still starts a three-day retry.
+
 ## How a session works
+
+Practice and `careerbrew cards next` keep due reviews first.
+For new cards, the teacher checks the current goal's topics against card topics and tags.
+Matching cards come first, then the rest fill any open slots.
+Without goal topics, the usual rotation stays the same.
 
 1. Open **Practice** (or run `careerbrew cards review`).
 2. Read the question and answer it from memory, out loud or on paper.
@@ -18,6 +39,10 @@ Both use spaced repetition. Cards come from your own decks (`careerbrew cards ad
 5. The next card appears. Due reviews come first, then new cards.
 
 When two reviews overlap, the second waits for the first to save its schedule and log entry. The web app, CLI and Python share a lock on the folder that holds `card-state.json`. Each project deck has its own folder.
+
+The **Progress** card shows three numbers: the topic of the open question, the reviews of the last 7 days and the next topic.
+**All numbers** opens the rest, with the reviews of the last 4 weeks and the minutes per study day.
+The page reads them from `/api/study`, which only reads your stored cards and reviews.
 
 ## The practices behind it
 
@@ -48,12 +73,33 @@ check that the model file exists and `whisper-cli` is on PATH. A custom
 
 A lesson asks you to explain the pattern in your own words before **I understand it**. careerbrew keeps that text: it is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the time, and the teacher's reply says "Your explanation is saved." Nothing grades it yet; it stays for you, or a later judge check, to read back. **Not yet** saves no text.
 
+### One short lesson a day
+
+`careerbrew config set daily_lesson true` turns it on. It is off by default.
+`careerbrew teach next --daily` shows the lesson of your local day, and Today shows the same one.
+It takes the first of: a mistake of the last week, a due review card, the next lesson for your goal, a new card.
+The pick stays for the whole day. A missed day is not kept, so lessons never pile up.
+The day watcher reminds you once, when notifications are on, and waits for the end of quiet hours.
+A work machine gets general engineering topics only: AI patterns and published cards, no job-hunt goal.
+A card counts as published only when it is in the public cards and passes the publish check, whatever its deck is called.
+`teach/daily.json` keeps the pick of the day.
+
 ### Finishing a step from an agent chat
 
 `careerbrew teach next --json` gives the current step and its `id`.
 `careerbrew teach complete <id> ... --seconds N` finishes it, so a whole session can happen in a chat.
-The time counts only back to the last saved step, the start of today, and 2 hours.
-A skipped step earns no time, and a skipped lesson comes back tomorrow.
+Teach me and the command save one step at a time per data folder.
+You can finish an open lesson or exercise even if another tab skips an approval or repeated mistake.
+If a review falls due while you answer a card or drill, you can still finish that item once while it remains eligible.
+Only finishing or skipping that same lesson or exercise makes its id expire.
+You can still open Teach me while another tab saves.
+If saving stays busy for 5 seconds, wait a moment and try again.
+If another tab finished the step, Teach me shows the refusal and loads the current step automatically.
+In the command, ask for the next step.
+Time counts back at most 2 hours, to the last step with a valid timestamp, or to the first valid local time today, whichever is most recent.
+The command records that exact credit. Time spent processing the answer adds no credit.
+A skipped step earns no time, even if an older log recorded seconds for it.
+A skipped lesson comes back tomorrow.
 On a corporate machine, only the cards of the AI areas show.
 The progress and the hours are the same as in Teach me on the web.
 
@@ -66,8 +112,10 @@ The progress and the hours are the same as in Teach me on the web.
 
 `-` reads standard input, for one file.
 `--seconds` is the time you spent.
-An id that is no longer current is refused and nothing is written.
-A card that falls due while you work does not refuse your step.
+A second submission of a used id saves nothing and earns no extra time.
+If a card falls due while you work, you can still submit the step offered when you started, including a card check or a résumé task.
+For this, pass `--seconds`: the command finds your start time from it.
+An exercise marked for retry still waits three days, even when you supply its id.
 Agents pass your own answer and never answer for you.
 Only you approve an agent's request.
 
@@ -131,7 +179,7 @@ Self-test methods (retrieval, spacing) rank highest in Dunlosky et al. 2013. `ca
 
 ## The public study deck
 
-Every card can have a full explanation: the idea in plain words, how it works, an example, common mistakes, and what to say in the interview. Explanations live in `knowledge/cards/`, are public, and are shared by everyone who uses careerbrew; your own cards stay private and simply show the matching explanation. Questions that are personal (they name an employer or your own work) get an explanation too, but it is saved only in `private/` (encrypted) and never published. In the web app, open **Explanation** after you reveal the answer, or read a whole topic in **Library → Interview knowledge**.
+Every card can have a full explanation: the idea in plain words, how it works, an example, common mistakes, and what to say in the interview. Explanations live in `knowledge/cards/`, are public, and are shared by everyone who uses careerbrew; your own cards stay private and simply show the matching explanation. The link between your card and the public one is saved only in `private/`; the public files hold nothing from your cards. An older checkout held that link in the card files; careerbrew reads it once from the git history, so a card you learned does not return as new. A shallow clone has no such history, so there a linked public card can show as new. Questions that are personal (they name an employer or your own work) get an explanation too, but it is saved only in `private/` (encrypted) and never published. In the web app, open **Explanation** after you reveal the answer, or read a whole topic in **Library → Interview knowledge**.
 
 The deck keeps improving: the `card-explainer` skill writes cards with `prompts/card-explainer.md`, `careerbrew cards publish` checks each card against the bar and for personal data, and `careerbrew cards explain-queue` brings cards back when the prompt improves, a card fails the bar, or learners keep grading it "again", or you report a problem with it ("Report a problem with this explanation" under every explanation in Practice and Library; reports stay in `private/`).
 
@@ -216,8 +264,13 @@ The native exercise reference runner covers only the classic curriculum, so `car
 `careerbrew exercises check` validates reference solutions and their scaling.
 Practice runs `python3` from your `PATH`.
 If it cannot find `python3`, the command tells you how to install Python 3.
+Python 3.9, the system Python of macOS, is enough: the runner leaves annotations such as `dict | None` unevaluated.
+A run that prints more than 4 MB ends at once with "too much output".
 The runner program is `crates/exercises/src/harness.txt`; Python reads the same file.
-The growth estimate uses the median of five CPU timings at each input size.
+The growth estimate uses the lowest of five CPU timings at each input size: a busy machine only adds time.
+The runner times each size once, then each size again, so a slow spell reaches all sizes and not one.
+A scaling row still shows the median as `ms`, and all timings as `runs`.
+A count of executed lines cannot replace the timings: it does not see the work inside `max()`, `list.remove()` or `in`.
 A failed scaling run now names the observed failure: wall timeout, signal exit,
 nonzero exit, malformed result, scale execution error, or numeric growth rejection.
 The diagnostic includes the test/scale stage, observed exit code or signal, and
@@ -267,7 +320,7 @@ unresearched target as a shared default loop.
 
 We expect one review per confirmed voice grade, at least a day before a good
 drill repeats, and the same readiness in progress and history. The JSON rubric
-must support grading with spaced IDs. Run `cargo test --locked -p careerbrew-cli --test port_drill_focus`
+must support grading with spaced IDs. Run `scripts/native-suites.sh run port_drill_focus`
 in CI. Revisit the scheduler or topic selection on any failure.
 See the staff loop above and issues #771, #772, #774 and #775.
 

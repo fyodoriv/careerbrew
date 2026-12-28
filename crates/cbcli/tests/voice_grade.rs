@@ -148,7 +148,10 @@ fn only_confirmed_grades_reach_the_attempt_log() {
         let root = folder.join(name);
         fs::create_dir(&root).unwrap();
         fs::write(root.join(".plaintext"), "").unwrap();
-        env::set_var("CAREERBREW_HOME", &root);
+        env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&root),
+        );
         root
     };
     let root = fresh("practice");

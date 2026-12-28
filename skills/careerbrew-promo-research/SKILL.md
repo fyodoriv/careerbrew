@@ -16,6 +16,8 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 5. `careerbrew ladder import <file>`. Fix every validation error it prints.
 6. Run `careerbrew work gaps --ladder <id> --level <level>`. Ask the user to sanity-check the top 3 gaps against what their manager says.
 
+Follow "Claim rules" in `careerbrew-best-practices` for every claim in a review, promotion or manager draft.
+
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
 

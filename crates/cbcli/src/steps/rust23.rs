@@ -132,6 +132,16 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     store
         .read_json(&day.join("cursors.json"), Canon::Null, false)
         .ok()?;
+    // The saved standup date is the one in the standup zone.
+    let standup_today = careerbrew_day::standup::cfg(&ctx.root).and_then(|cfg| {
+        let tz = careerbrew_career::when::zone(&cfg.tz).ok()?;
+        let now = super::rust18::py_now(ctx)?;
+        Some(
+            careerbrew_career::when::into(&now, tz)
+                .date_naive()
+                .to_string(),
+        )
+    });
     super::rust16::pin_clock(&ctx.root)?;
     let today = careerbrew_workday::today().to_string();
     let summary = match super::rust17::summary("day.watch", ctx, &today)? {
@@ -164,7 +174,31 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "last cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB"
     )));
     out.push_str(&say(&format!("today: {summary}")));
+    if let Some(line) = standup_line(&state, standup_today.as_ref().unwrap_or(&today)) {
+        out.push_str(&say(&line));
+    }
     Some(super::rust16::out(out, 0))
+}
+
+/// Today's standup page, when the watcher handled one (#100). Only the
+/// watcher's own reasons are repeated from disk.
+fn standup_line(state: &serde_json::Value, today: &str) -> Option<String> {
+    let text = |name: &str| state.get(name).and_then(serde_json::Value::as_str);
+    if text("standup_day")? != today {
+        return None;
+    }
+    let shown = match text("standup_page")? {
+        "built" => "built (out/standup.html)".to_owned(),
+        "failed" => "not built yet; run careerbrew work standup".to_owned(),
+        "missed" => {
+            let reason = text("standup_reason").filter(|r| {
+                r.starts_with("the standup ended at ") || r.starts_with("the page build failed ")
+            })?;
+            format!("missed ({reason})")
+        }
+        _ => return None,
+    };
+    Some(format!("standup page: {shown}"))
 }
 
 /// `day watch off|pause|resume|reload` (#2345).

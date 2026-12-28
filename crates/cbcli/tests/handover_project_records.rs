@@ -12,7 +12,7 @@ fn native(root: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
     cmd.env_clear()
         .env("HOME", root.parent().unwrap())
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_NOW", "2026-11-20T09:00:00")
         .env("CAREERBREW_EVENTS", "off");
     cmd

@@ -5,7 +5,7 @@ use crate::{
     write_json_if_changed, write_jsonl, ComponentProvider, FeedError, Result,
 };
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, Datelike, NaiveDateTime, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, NaiveTime, TimeDelta, Utc};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,7 +87,8 @@ fn valid_source(source: &str) -> bool {
 pub fn source_name(value: &str) -> Result<String> {
     let source = careerbrew_policy::text::lower(careerbrew_policy::text::strip(value));
     if !valid_source(&source) {
-        let shown = source.chars().take(40).collect::<String>();
+        let terms = careerbrew_setup::redaction::terms_from_env().map_err(FeedError::value)?;
+        let shown = careerbrew_policy::outputs::cut(&source, 40, &terms);
         return Err(FeedError::feed(format!(
             "source {} must be a short lowercase name such as slack or jira",
             careerbrew_policy::approvals::py_repr(&shown)
@@ -185,6 +186,10 @@ pub fn keep_cut(settings: &Value) -> Option<String> {
 }
 
 pub fn utc(value: &Value) -> Result<String> {
+    utc_with_terms(value, None)
+}
+
+pub(crate) fn utc_with_terms(value: &Value, terms: Option<&[String]>) -> Result<String> {
     let raw = text(Some(value)).trim().replace("Z", "+00:00");
     // A naive time is local.
     let parsed = careerbrew_vault::clock::parse(&raw)
@@ -195,19 +200,33 @@ pub fn utc(value: &Value) -> Result<String> {
                 .map(|value| value.fixed_offset()),
         })
         .map(|value| value.with_timezone(&Utc));
-    parsed
-        .map(|value| value.format("%Y-%m-%dT%H:%M:%SZ").to_string())
-        .ok_or_else(|| {
-            FeedError::feed(format!(
-                "at {} is not an ISO time such as 2026-10-21T14:03:00Z",
-                careerbrew_policy::approvals::py_repr(
-                    &text(Some(value)).chars().take(40).collect::<String>()
-                )
-            ))
-        })
+    if let Some(value) = parsed {
+        return Ok(value.format("%Y-%m-%dT%H:%M:%SZ").to_string());
+    }
+    let loaded;
+    let terms = match terms {
+        Some(terms) => terms,
+        None => {
+            loaded = careerbrew_setup::redaction::terms_from_env().map_err(FeedError::value)?;
+            &loaded
+        }
+    };
+    Err(FeedError::feed(format!(
+        "at {} is not an ISO time such as 2026-10-21T14:03:00Z",
+        careerbrew_policy::approvals::py_repr(&careerbrew_policy::outputs::cut(
+            &text(Some(value)),
+            40,
+            terms
+        ))
+    )))
 }
 
 pub fn clean(item: &Value, where_: &str) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(FeedError::value)?;
+    clean_with_terms(item, where_, &terms)
+}
+
+pub fn clean_with_terms(item: &Value, where_: &str, terms: &[String]) -> Result<Value> {
     let Some(object) = item.as_object() else {
         return Err(FeedError::feed(format!(
             "{where_}: an event is a JSON object with id, at, title (and source, kind, actor)"
@@ -224,7 +243,7 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
             missing.join(", ")
         )));
     }
-    let source = said(object.get("source")).trim().to_lowercase();
+    let source = careerbrew_policy::text::strip(&said(object.get("source"))).to_lowercase();
     let source = if source.is_empty() {
         "plugin".to_owned()
     } else {
@@ -232,8 +251,10 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
     };
     if !valid_source(&source) {
         return Err(FeedError::feed(format!(
-            "{where_}: source {:?} must be a short lowercase name such as slack or pagerduty",
-            source.chars().take(40).collect::<String>()
+            "{where_}: source {} must be a short lowercase name such as slack or pagerduty",
+            careerbrew_policy::approvals::py_repr(&careerbrew_policy::outputs::cut(
+                &source, 40, terms
+            ))
         )));
     }
     let actor = said(object.get("actor"));
@@ -270,13 +291,13 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
-    let at = utc(object.get("at").unwrap_or(&Value::Null))?;
+    let at = utc_with_terms(object.get("at").unwrap_or(&Value::Null), Some(terms))?;
     Ok(json!({
         "id": short(object.get("id").unwrap_or(&Value::Null), 200),
         "source": source,
         "kind": short(object.get("kind").filter(|value| truthy(Some(value))).unwrap_or(&json!("event")), 40).to_lowercase(),
         "at": at,
-        "title": short(object.get("title").unwrap_or(&Value::Null), 200),
+        "title": careerbrew_policy::outputs::cut(&careerbrew_policy::text::split(&said(object.get("title"))).join(" "), 200, terms),
         "actor": actor,
         "actor_id": short(object.get("actor_id").unwrap_or(&Value::Null), 120),
         "to_me": truthy(object.get("to_me")),
@@ -284,7 +305,7 @@ pub fn clean(item: &Value, where_: &str) -> Result<Value> {
         "thread": short(object.get("thread").unwrap_or(&Value::Null), 200),
         "tags": tags,
         "personal": truthy(object.get("personal")),
-        "text": said(object.get("text")).chars().take(20000).collect::<String>(),
+        "text": careerbrew_policy::outputs::cut(&said(object.get("text")),20000,terms),
         "original": object.get("original").cloned().unwrap_or_else(|| json!({})),
         "channel": short(object.get("channel").unwrap_or(&Value::Null), 120),
         "from": short(object.get("from").unwrap_or(&Value::Null), 120),
@@ -851,52 +872,115 @@ fn keep_old(row: &mut Value, old: Option<&Value>) {
     }
 }
 
+/// The caller holds the feed lock. The top level remains the unnamed batch
+/// so old records and callers need no migration. Named batches live until
+/// completion or 24 hours after the last store or failure for that ID.
+fn edit_batch<T>(root: &Path, edit: impl FnOnce(&mut Value) -> Result<T>) -> Result<T> {
+    const FILE: &str = "work/feed/feed-cycle.json";
+    let damaged = || {
+        FeedError::feed(format!(
+        "Invalid feed cycle record. Run `careerbrew data edit {FILE}`. Restore the record and its cycles as JSON objects. Each named batch needs an updated timestamp with a time zone."
+    ))
+    };
+    let id = match std::env::var("CAREERBREW_FEED_CYCLE_ID") {
+        Ok(id) => id,
+        Err(std::env::VarError::NotPresent) => String::new(),
+        Err(_) => return Err(FeedError::feed("feed cycle ID must be UTF-8")),
+    };
+    let mut record = read_json(root, FILE, json!({}))?;
+    let fields = record.as_object_mut().ok_or_else(damaged)?;
+    let saved = match fields.remove("cycles") {
+        None => Map::new(),
+        Some(Value::Object(map)) => map,
+        _ => return Err(damaged()),
+    };
+    let had_record = !fields.is_empty() || !saved.is_empty();
+    let cutoff = now_utc() - TimeDelta::days(1);
+    let mut named = Map::new();
+    for (key, batch) in saved {
+        // Only a valid timestamp can establish that a batch expired.
+        let updated = batch["updated"]
+            .as_str()
+            .and_then(careerbrew_vault::clock::aware_at)
+            .ok_or_else(damaged)?;
+        if updated > cutoff {
+            named.insert(key, batch);
+        }
+    }
+    let result = if id.is_empty() {
+        let result = edit(&mut record)?;
+        if record.is_null() && !had_record {
+            return Ok(result);
+        }
+        if record.is_null() {
+            record = json!({"stored":[]});
+        }
+        result
+    } else {
+        let mut batch = named.remove(&id).unwrap_or_else(|| json!({}));
+        batch.as_object_mut().ok_or_else(damaged)?.remove("updated");
+        let result = edit(&mut batch)?;
+        if !batch.is_null() {
+            batch["updated"] = json!(crate::now_utc_iso());
+            named.insert(id, batch);
+        }
+        result
+    };
+    if !named.is_empty() {
+        record["cycles"] = Value::Object(named);
+    }
+    if had_record || !record.as_object().is_some_and(Map::is_empty) {
+        write_json_if_changed(root, FILE, &record)?;
+    }
+    Ok(result)
+}
+
 fn note_stored(
     root: &Path,
     sources: &BTreeSet<String>,
     ids: &[String],
     components: &dyn ComponentProvider,
 ) -> Result<()> {
-    let mut batch = read_json(root, "work/feed/feed-cycle.json", json!({}))?;
     let declaration = components.declaration(root)?;
-    if text(field(&batch, "identity")) != declaration.identity {
-        batch = json!({});
-    }
-    let mut have = field(&batch, "stored")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|value| text(Some(value)))
-        .collect::<BTreeSet<_>>();
-    have.extend(sources.iter().cloned());
-    let mut acquired = field(&batch, "acquired")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    for source in sources {
-        acquired.insert(source.clone(), json!(crate::now_utc_iso()));
-    }
-    let mut known_ids = field(&batch, "ids")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|value| text(Some(value)))
-        .collect::<BTreeSet<_>>();
-    known_ids.extend(ids.iter().cloned());
-    let failed = field(&batch, "failed_sources")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|value| text(Some(value)))
-        .filter(|source| !sources.contains(source))
-        .collect::<BTreeSet<_>>();
-    batch["identity"] = json!(declaration.identity);
-    batch["stored"] = json!(have.into_iter().collect::<Vec<_>>());
-    batch["acquired"] = Value::Object(acquired);
-    batch["ids"] = json!(known_ids.into_iter().collect::<Vec<_>>());
-    batch["failed_sources"] = json!(failed.into_iter().collect::<Vec<_>>());
-    write_json_if_changed(root, "work/feed/feed-cycle.json", &batch)?;
-    Ok(())
+    edit_batch(root, |batch| {
+        if text(field(batch, "identity")) != declaration.identity {
+            *batch = json!({});
+        }
+        let mut have = field(batch, "stored")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|value| text(Some(value)))
+            .collect::<BTreeSet<_>>();
+        have.extend(sources.iter().cloned());
+        let mut acquired = field(batch, "acquired")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        for source in sources {
+            acquired.insert(source.clone(), json!(crate::now_utc_iso()));
+        }
+        let mut known_ids = field(batch, "ids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|value| text(Some(value)))
+            .collect::<BTreeSet<_>>();
+        known_ids.extend(ids.iter().cloned());
+        let failed = field(batch, "failed_sources")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|value| text(Some(value)))
+            .filter(|source| !sources.contains(source))
+            .collect::<BTreeSet<_>>();
+        batch["identity"] = json!(declaration.identity);
+        batch["stored"] = json!(have.into_iter().collect::<Vec<_>>());
+        batch["acquired"] = Value::Object(acquired);
+        batch["ids"] = json!(known_ids.into_iter().collect::<Vec<_>>());
+        batch["failed_sources"] = json!(failed.into_iter().collect::<Vec<_>>());
+        Ok(())
+    })
 }
 
 fn save(
@@ -973,12 +1057,34 @@ pub fn ingest(
     sources: &[String],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(FeedError::value)?;
+    ingest_with_terms(
+        root,
+        items,
+        origin,
+        source_kind,
+        sources,
+        components,
+        &terms,
+    )
+}
+
+/// Reuse the terms already loaded for a transcript or live cycle.
+pub fn ingest_with_terms(
+    root: &Path,
+    items: &[Value],
+    origin: &str,
+    source_kind: &str,
+    sources: &[String],
+    components: &dyn ComponentProvider,
+    terms: &[String],
+) -> Result<Value> {
     let rule_list = rules(root)?;
     let team_rows = roster(root)?;
     let cleaned = items
         .iter()
         .enumerate()
-        .map(|(index, item)| clean(item, &format!("event {}", index + 1)))
+        .map(|(index, item)| clean_with_terms(item, &format!("event {}", index + 1), terms))
         .collect::<Result<Vec<_>>>()?;
     let mut stored_now = cleaned
         .iter()
@@ -1256,7 +1362,7 @@ fn message(object: &Value, source: &str) -> Value {
     );
     item.insert(
         "url".into(),
-        first_field(object, &["url", "webLink", "link"]),
+        first_field(object, &["url", "webLink", "link", "permalink"]),
     );
     item.insert(
         "thread".into(),
@@ -1333,7 +1439,9 @@ pub fn raw_events(data: &Value, source: &str) -> Result<Option<(Vec<Value>, usiz
                     _ => message(object, &source),
                 }
             };
-            let valid = !text(field(&event, "id")).is_empty() && clean(&event, "event").is_ok();
+            // Validation discards the cleaned copy. Ingest cuts the original with terms.
+            let valid = !text(field(&event, "id")).is_empty()
+                && clean_with_terms(&event, "event", &[]).is_ok();
             if valid {
                 out.push(event);
             } else {
@@ -1350,17 +1458,17 @@ pub fn note_failure(root: &Path, source: &str) -> Result<()> {
         return Ok(());
     }
     careerbrew_vault::lock::with_exact_lock(&feed_dir(root).join(".lock"), || -> Result<()> {
-        let mut batch = read_json(root, "work/feed/feed-cycle.json", json!({}))?;
-        let mut failed = field(&batch, "failed_sources")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|value| text(Some(value)))
-            .collect::<BTreeSet<_>>();
-        failed.insert(source.to_owned());
-        batch["failed_sources"] = json!(failed.into_iter().collect::<Vec<_>>());
-        write_json_if_changed(root, "work/feed/feed-cycle.json", &batch)?;
-        Ok(())
+        edit_batch(root, |batch| {
+            let mut failed = field(batch, "failed_sources")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|value| text(Some(value)))
+                .collect::<BTreeSet<_>>();
+            failed.insert(source.to_owned());
+            batch["failed_sources"] = json!(failed.into_iter().collect::<Vec<_>>());
+            Ok(())
+        })
     })?
 }
 
@@ -1371,7 +1479,20 @@ pub fn add_lines(
     source: &str,
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
-    match add_lines_inner(root, input, plugin, source, components) {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(FeedError::value)?;
+    add_lines_with_terms(root, input, plugin, source, components, &terms)
+}
+
+/// Reuse the terms that the CLI read before validating the input lines.
+pub fn add_lines_with_terms(
+    root: &Path,
+    input: &str,
+    plugin: &str,
+    source: &str,
+    components: &dyn ComponentProvider,
+    terms: &[String],
+) -> Result<Value> {
+    match add_lines_inner(root, input, plugin, source, components, terms) {
         Err(error) => {
             note_failure(root, source)?;
             Err(error)
@@ -1386,6 +1507,7 @@ fn add_lines_inner(
     plugin: &str,
     source: &str,
     components: &dyn ComponentProvider,
+    terms: &[String],
 ) -> Result<Value> {
     let origin = if plugin.is_empty() {
         "user".to_owned()
@@ -1412,13 +1534,14 @@ fn add_lines_inner(
                 }
             }
         }
-        let mut result = ingest(
+        let mut result = ingest_with_terms(
             root,
             &events,
             &origin,
             if plugin.is_empty() { "user" } else { "plugin" },
             &[source],
             components,
+            terms,
         )?;
         result["skipped"] = json!(skipped);
         return Ok(result);
@@ -1434,7 +1557,7 @@ fn add_lines_inner(
                 index + 1
             ))
         })?;
-        let cleaned = clean(&item, &format!("line {}", index + 1))?;
+        let cleaned = clean_with_terms(&item, &format!("line {}", index + 1), terms)?;
         if !plugin.is_empty() && !text(field(&cleaned, "id")).starts_with(&format!("{plugin}:")) {
             item["id"] = json!(format!("{plugin}:{}", text(field(&cleaned, "id"))));
         }
@@ -1450,13 +1573,14 @@ fn add_lines_inner(
             "no events in the input (fix: one JSON object per line with id, at, and title)",
         ));
     }
-    let mut result = ingest(
+    let mut result = ingest_with_terms(
         root,
         &items,
         &origin,
         if plugin.is_empty() { "user" } else { "plugin" },
         &[],
         components,
+        terms,
     )?;
     result["skipped"] = json!(0);
     Ok(result)
@@ -1969,11 +2093,20 @@ pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {
         .iter()
         .filter(|row| work_minutes(row, at, &settings) > hours * 60)
         .count();
-    Ok(json!({
+    let mut summary = json!({
         "events": rows.len(), "personal": rows.len() - work.len(), "triage": triage,
         "sources": sources, "open_asks": asks.len(), "open_asks_overdue": overdue,
         "overdue_hours": hours, "evidence": work.iter().filter(|row| truthy(field(row, "evidence"))).count(),
-    }))
+    });
+    let wrong = HOURS
+        .into_iter()
+        .filter(|hour| work_hour(&settings, *hour).1)
+        .map(|(key, default)| json!([key, default]))
+        .collect::<Vec<_>>();
+    if !wrong.is_empty() {
+        summary["wrong_hours"] = Value::Array(wrong);
+    }
+    Ok(summary)
 }
 
 pub fn work_minutes(row: &Value, at: DateTime<chrono::FixedOffset>, settings: &Value) -> i64 {
@@ -1987,14 +2120,7 @@ pub fn work_minutes(row: &Value, at: DateTime<chrono::FixedOffset>, settings: &V
         .unwrap_or_else(|_| crate::local_zone());
     let lo = lo.with_timezone(&zone);
     let hi = at.with_timezone(&zone);
-    let start = text(field(settings, "work_start"));
-    let end = text(field(settings, "work_end"));
-    let start = if start.is_empty() {
-        "09:00".into()
-    } else {
-        start
-    };
-    let end = if end.is_empty() { "17:30".into() } else { end };
+    let [start, end] = HOURS.map(|hour| work_hour(settings, hour).0);
     let days = field(settings, "work_days")
         .and_then(Value::as_array)
         .cloned()
@@ -2006,34 +2132,33 @@ pub fn work_minutes(row: &Value, at: DateTime<chrono::FixedOffset>, settings: &V
     let mut seconds = 0i64;
     let mut day = lo.date_naive();
     while day <= hi.date_naive() {
+        // A day with an hour that the zone skips counts nothing.
+        let at = |time: NaiveTime| {
+            careerbrew_memory::memory_sync::local_naive(zone, day.and_time(time))
+                .map(|at| at.with_timezone(&zone))
+        };
         if days.contains(&(day.weekday().number_from_monday() as i64 - 1)) {
-            let Some(start) = NaiveDateTime::parse_from_str(
-                &format!("{}T{start}", day.format("%Y-%m-%d")),
-                "%Y-%m-%dT%H:%M",
-            )
-            .ok() else {
-                continue;
-            };
-            let Some(end) = NaiveDateTime::parse_from_str(
-                &format!("{}T{end}", day.format("%Y-%m-%d")),
-                "%Y-%m-%dT%H:%M",
-            )
-            .ok() else {
-                continue;
-            };
-            let Some(a) = careerbrew_memory::memory_sync::local_naive(zone, start) else {
-                continue;
-            };
-            let Some(b) = careerbrew_memory::memory_sync::local_naive(zone, end) else {
-                continue;
-            };
-            let a = lo.max(a.with_timezone(&zone));
-            let b = hi.min(b.with_timezone(&zone));
-            seconds += (b - a).num_seconds().max(0);
+            if let (Some(a), Some(b)) = (at(start), at(end)) {
+                seconds += (hi.min(b) - lo.max(a)).num_seconds().max(0);
+            }
         }
         day += TimeDelta::days(1);
     }
     seconds / 60
+}
+
+/// The work hour settings, with the hour used when one is not `HH:MM`.
+const HOURS: [(&str, &str); 2] = [("work_start", "09:00"), ("work_end", "17:30")];
+
+/// The hour a setting gives, and the default it replaces when the saved
+/// value is not `HH:MM`. No value has the default too, which is no fault.
+fn work_hour(settings: &Value, (key, default): (&str, &str)) -> (NaiveTime, bool) {
+    let parse = |value: &str| NaiveTime::parse_from_str(value, "%H:%M").ok();
+    let value = text(field(settings, key));
+    match parse(&value) {
+        Some(hour) => (hour, false),
+        None => (parse(default).unwrap_or(NaiveTime::MIN), !value.is_empty()),
+    }
 }
 
 pub struct CycleLock {
@@ -2088,16 +2213,9 @@ pub fn mark_cycle(
         return Err(FeedError::feed("no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)"));
     }
     let _lock = CycleLock::new(root)?;
-    let batch = careerbrew_vault::lock::with_exact_lock(
-        &feed_dir(root).join(".lock"),
-        || -> Result<Value> {
-            let batch = read_json(root, "work/feed/feed-cycle.json", json!({}))?;
-            if !batch.as_object().is_some_and(Map::is_empty) {
-                write_json_if_changed(root, "work/feed/feed-cycle.json", &json!({"stored": []}))?;
-            }
-            Ok(batch)
-        },
-    )??;
+    let batch = careerbrew_vault::lock::with_exact_lock(&feed_dir(root).join(".lock"), || {
+        edit_batch(root, |batch| Ok(batch.take()))
+    })??;
     components.complete(root, &required, &batch)?;
     let gaps = components
         .required_gaps(root)?
@@ -2159,4 +2277,92 @@ pub fn cycle_json(result: &Value) -> Result<String> {
         compact(field(result, "stored").unwrap_or(&json!([])))?,
         compact(field(result, "not_stored").unwrap_or(&json!([])))?,
     ))
+}
+
+#[cfg(test)]
+mod cycle_tests {
+    use super::*;
+
+    struct Provider;
+    impl ComponentProvider for Provider {
+        fn declaration(&self, _: &Path) -> Result<crate::Declaration> {
+            Ok(crate::Declaration::default())
+        }
+        fn complete(&self, _: &Path, required: &[String], batch: &Value) -> Result<()> {
+            let id = if required[0] == "mail" {
+                "old"
+            } else {
+                required[0].as_str()
+            };
+            assert_eq!(batch["ids"], json!([id]));
+            assert!(batch.get("cycles").is_none());
+            Ok(())
+        }
+        fn required_gaps(&self, _: &Path) -> Result<Vec<String>> {
+            Ok(vec![])
+        }
+        fn track_fresh(&self, _: &[(Value, String)]) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn overlapping_cycles_preserve_the_legacy_batch() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(feed_dir(root)).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(cycle_path(root), r#"{"stored":["mail"],"ids":["old"]}"#).unwrap();
+        for (id, action) in [
+            ("a", "add"),
+            ("b", "add"),
+            ("b", "failure"),
+            ("a", "finish"),
+            ("", "finish"),
+            ("b", "finish"),
+        ] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "feed::cycle_tests::cycle_child",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env_clear()
+                .env("HOME", root)
+                .env("CAREERBREW_HOME", root)
+                .env("CAREERBREW_FEED_CYCLE_ID", id)
+                .env("ACTION", action)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+                "{id} {action}: {out:?}"
+            );
+        }
+        let left: Value =
+            serde_json::from_slice(&std::fs::read(cycle_path(root)).unwrap()).unwrap();
+        assert_eq!(left, json!({"stored":[]}));
+    }
+
+    #[test]
+    #[ignore = "the parent supplies an isolated synthetic home"]
+    fn cycle_child() {
+        let root = crate::root().unwrap();
+        let id = std::env::var("CAREERBREW_FEED_CYCLE_ID").unwrap();
+        let source = if id.is_empty() { "mail" } else { &id }.to_owned();
+        let action = std::env::var("ACTION").unwrap();
+        if action == "failure" {
+            note_failure(&root, &source).unwrap();
+        } else if action == "add" {
+            note_stored(&root, &BTreeSet::from([source]), &[id], &Provider).unwrap();
+        } else {
+            let result = mark_cycle(&root, Some(std::slice::from_ref(&source)), &Provider).unwrap();
+            assert_eq!(result["stored"], json!([source]));
+            assert_eq!(
+                result["not_stored"],
+                if id == "b" { json!(["b"]) } else { json!([]) }
+            );
+        }
+    }
 }

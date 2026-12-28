@@ -14,6 +14,15 @@ native=target/release/careerbrew-native
 downloaded=0
 if [ -x "$native" ] && [ -f "$native.release" ]; then downloaded=1; fi
 
+# An old Python environment blocks nothing once the program answers, unless Python mode was chosen (#3062).
+old_env() { # <what> <fix>
+  if [ ! -x "$native" ] || grep -qsx 'mode=python' "$(command -v careerbrew 2>/dev/null)"; then
+    fail "$1" "$2"
+  else
+    echo "note  $1: the program does not use it, so the .venv folder can go"
+  fi
+}
+
 need git "install git"
 if command -v gh >/dev/null 2>&1; then ok "gh installed"; else echo "note  optional GitHub Sponsors measure needs GitHub CLI (gh)"; fi
 # The pinned career-ops release's Node range, as `ops status` checks it (crates/cbcli/src/steps/rust19ops.rs).
@@ -94,6 +103,15 @@ else fail "careerbrew command missing (commands and skills need it)" "scripts/in
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
 if [ -f .venv/bin/careerbrew ]; then
   echo "note  The old Python launcher is unused. Run scripts/install-launcher.sh and leave the old environment."
+fi
+if [ -x .venv/bin/python ]; then
+  hw="$(if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then echo arm64; else uname -m; fi)"
+  # Inspect a legacy executable without running code from a moved environment.
+  arch="$(file -Lb .venv/bin/python 2>/dev/null)"
+  case "$hw:$arch" in
+    arm64:*arm64*|aarch64:*aarch64*|x86_64:*x86-64*|x86_64:*x86_64*) ok "venv architecture $hw matches hardware" ;;
+    *) old_env "venv is ${arch##* } on $hw hardware" "use scripts/native-program.sh and scripts/install-launcher.sh --native" ;;
+  esac
 fi
 # The personal facts come from the built program, never from uv.
 cb() { CAREERBREW_NATIVE_REPO="$PWD" "$native" "$@"; }

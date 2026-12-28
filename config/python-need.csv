@@ -42,6 +42,7 @@ day.check,init,native,handled
 day.dismiss,init,native,handled
 day.dismiss-all,init,native,handled
 day.end,init,native,handled
+day.budget,init,native,handled
 day.handoff,init,native,handled
 day.history,init,native,handled
 day.inbox,init,native,handled
@@ -108,6 +109,7 @@ jobs.choose,init,native,handled
 jobs.hours,init,native,handled
 jobs.interview-gaps,init,native,handled
 jobs.levels,init,native,handled
+jobs.levels-sign-in,init,native,handled
 jobs.log,init,native,handled
 jobs.market,init,native,handled
 jobs.metric,init,native,handled
@@ -293,6 +295,7 @@ GET /api/changes,init,native,native-route
 GET /api/tab-key,init,native,native-route
 GET /api/ping,init,native,native-route
 GET /api/handovers,init,native,native-route
+GET /api/workday,init,native,native-route
 GET /api/checks,init,native,ported
 GET /api/overview,init,native,ported
 GET /api/today,init,native,ported
@@ -325,6 +328,7 @@ GET /api/config,init,native,ported
 GET /api/actions,init,native,ported
 GET /api/setup,init,native,ported
 GET /api/cards,init,native,ported
+GET /api/study,init,native,ported
 GET /api/library,init,native,ported
 GET /api/library/*,init,native,ported
 GET /api/teach,init,native,ported
@@ -402,6 +406,7 @@ day.check,plugin,native,handled
 day.dismiss,plugin,native,handled
 day.dismiss-all,plugin,native,handled
 day.end,plugin,native,handled
+day.budget,plugin,native,handled
 day.handoff,plugin,native,handled
 day.history,plugin,native,handled
 day.inbox,plugin,native,handled
@@ -468,6 +473,7 @@ jobs.choose,plugin,native,handled
 jobs.hours,plugin,native,handled
 jobs.interview-gaps,plugin,native,handled
 jobs.levels,plugin,native,handled
+jobs.levels-sign-in,plugin,native,handled
 jobs.log,plugin,native,handled
 jobs.market,plugin,native,handled
 jobs.metric,plugin,native,handled
@@ -653,6 +659,7 @@ GET /api/changes,plugin,native,native-route
 GET /api/tab-key,plugin,native,native-route
 GET /api/ping,plugin,native,native-route
 GET /api/handovers,plugin,native,native-route
+GET /api/workday,plugin,native,native-route
 GET /api/checks,plugin,native,ported
 GET /api/overview,plugin,native,ported
 GET /api/today,plugin,native,ported
@@ -685,6 +692,7 @@ GET /api/config,plugin,native,ported
 GET /api/actions,plugin,native,ported
 GET /api/setup,plugin,native,ported
 GET /api/cards,plugin,native,ported
+GET /api/study,plugin,native,ported
 GET /api/library,plugin,native,ported
 GET /api/library/*,plugin,native,ported
 GET /api/teach,plugin,native,ported
@@ -762,6 +770,7 @@ day.check,tty,native,handled
 day.dismiss,tty,native,handled
 day.dismiss-all,tty,native,handled
 day.end,tty,native,handled
+day.budget,tty,native,handled
 day.handoff,tty,native,handled
 day.history,tty,native,handled
 day.inbox,tty,native,handled
@@ -828,6 +837,7 @@ jobs.choose,tty,native,handled
 jobs.hours,tty,native,handled
 jobs.interview-gaps,tty,native,handled
 jobs.levels,tty,native,handled
+jobs.levels-sign-in,tty,native,handled
 jobs.log,tty,native,handled
 jobs.market,tty,native,handled
 jobs.metric,tty,native,handled
@@ -1013,6 +1023,7 @@ GET /api/changes,tty,native,native-route
 GET /api/tab-key,tty,native,native-route
 GET /api/ping,tty,native,native-route
 GET /api/handovers,tty,native,native-route
+GET /api/workday,tty,native,native-route
 GET /api/checks,tty,native,ported
 GET /api/overview,tty,native,ported
 GET /api/today,tty,native,ported
@@ -1045,6 +1056,7 @@ GET /api/config,tty,native,ported
 GET /api/actions,tty,native,ported
 GET /api/setup,tty,native,ported
 GET /api/cards,tty,native,ported
+GET /api/study,tty,native,ported
 GET /api/library,tty,native,ported
 GET /api/library/*,tty,native,ported
 GET /api/teach,tty,native,ported
@@ -1122,6 +1134,7 @@ day.check,used,native,handled
 day.dismiss,used,native,handled
 day.dismiss-all,used,native,handled
 day.end,used,native,handled
+day.budget,used,native,handled
 day.handoff,used,native,handled
 day.history,used,native,handled
 day.inbox,used,native,handled
@@ -1188,6 +1201,7 @@ jobs.choose,used,native,handled
 jobs.hours,used,native,handled
 jobs.interview-gaps,used,native,handled
 jobs.levels,used,native,handled
+jobs.levels-sign-in,used,native,handled
 jobs.log,used,native,handled
 jobs.market,used,native,handled
 jobs.metric,used,native,handled
@@ -1373,6 +1387,7 @@ GET /api/changes,used,native,native-route
 GET /api/tab-key,used,native,native-route
 GET /api/ping,used,native,native-route
 GET /api/handovers,used,native,native-route
+GET /api/workday,used,native,native-route
 GET /api/checks,used,native,ported
 GET /api/overview,used,native,ported
 GET /api/today,used,native,ported
@@ -1405,6 +1420,7 @@ GET /api/config,used,native,ported
 GET /api/actions,used,native,ported
 GET /api/setup,used,native,ported
 GET /api/cards,used,native,ported
+GET /api/study,used,native,ported
 GET /api/library,used,native,ported
 GET /api/library/*,used,native,ported
 GET /api/teach,used,native,ported
@@ -1482,6 +1498,7 @@ day.check,seeded,native,handled
 day.dismiss,seeded,native,handled
 day.dismiss-all,seeded,native,handled
 day.end,seeded,native,handled
+day.budget,seeded,native,handled
 day.handoff,seeded,native,handled
 day.history,seeded,native,handled
 day.inbox,seeded,native,handled
@@ -1548,6 +1565,7 @@ jobs.choose,seeded,native,handled
 jobs.hours,seeded,native,handled
 jobs.interview-gaps,seeded,native,handled
 jobs.levels,seeded,native,handled
+jobs.levels-sign-in,seeded,native,handled
 jobs.log,seeded,native,handled
 jobs.market,seeded,native,handled
 jobs.metric,seeded,native,handled
@@ -1733,6 +1751,7 @@ GET /api/changes,seeded,native,native-route
 GET /api/tab-key,seeded,native,native-route
 GET /api/ping,seeded,native,native-route
 GET /api/handovers,seeded,native,native-route
+GET /api/workday,seeded,native,native-route
 GET /api/checks,seeded,native,ported
 GET /api/overview,seeded,native,ported
 GET /api/today,seeded,native,ported
@@ -1765,6 +1784,7 @@ GET /api/config,seeded,native,ported
 GET /api/actions,seeded,native,ported
 GET /api/setup,seeded,native,ported
 GET /api/cards,seeded,native,ported
+GET /api/study,seeded,native,ported
 GET /api/library,seeded,native,ported
 GET /api/library/*,seeded,native,ported
 GET /api/teach,seeded,native,ported

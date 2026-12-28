@@ -4,6 +4,7 @@
 
 use careerbrew_vault::canon::Canon;
 use regex::Regex;
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
@@ -194,9 +195,62 @@ pub fn places_differ(title: &str) -> bool {
     !found.eq(words.find_iter(&seen).map(|m| m.as_str()))
 }
 
+/// "New South Wales" is Australia, not Wales, and "Bavaria, DE" is Germany,
+/// not Delaware.
+pub fn plain_regions(text: &str) -> Cow<'_, str> {
+    static REGIONS: OnceLock<[Regex; 2]> = OnceLock::new();
+    let [wales, land] = REGIONS.get_or_init(|| {
+        [
+            r"(?i)\bnew south wales\b",
+            r"(?i)\b(?:bavaria|bayern|baden-württemberg|hesse|hessen|lower saxony|niedersachsen|saxony|sachsen|north rhine-westphalia|nordrhein-westfalen)\s*,\s*(?-i:DE)\b",
+        ]
+        .map(|pattern| Regex::new(pattern).expect("a fixed pattern"))
+    });
+    match wales.replace_all(text, "Australia") {
+        Cow::Borrowed(text) => land.replace_all(text, "Germany"),
+        Cow::Owned(text) => Cow::Owned(land.replace_all(&text, "Germany").into_owned()),
+    }
+}
+
+/// Whether your skills name this one, as whole words: "django" is not Go.
+/// Both are casefolded. A digit or a plural "s" may follow, as in "python3".
+pub fn names_skill(skills: &str, name: &str) -> bool {
+    names_directly(skills, name)
+        || include_str!("profession_skills.tsv")
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .any(|(tool, skill)| name == skill && names_directly(skills, tool))
+}
+
+fn names_directly(skills: &str, name: &str) -> bool {
+    let joined = |c: char| c.is_alphanumeric() || c == '_';
+    !name.is_empty()
+        && skills.match_indices(name).any(|(at, _)| {
+            let after = &skills[at + name.len()..];
+            let after = after.strip_prefix('s').unwrap_or(after);
+            !skills[..at].chars().next_back().is_some_and(joined)
+                && !after
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_alphabetic() || matches!(c, '_' | '+' | '#'))
+        })
+}
+
+/// What helps after too many wrong rows. Other job titles change which openings
+/// are read, not how their pay or degree is read.
+pub fn after_wrong_rows(stopped: &[String]) -> &'static str {
+    if stopped.iter().any(|rule| rule.starts_with("openings:")) {
+        "Change the job titles of this meaning and check again."
+    } else {
+        "Other job titles do not fix this: the program read these rows wrong. Report one of the wrong lines as a problem."
+    }
+}
+
 /// Every country a location names, sorted.
 pub fn countries_in(text: &str) -> BTreeSet<&'static str> {
     let p = patterns();
+    let text = plain_regions(text);
+    let text = text.as_ref();
     let mut out = BTreeSet::new();
     for segment in p.segments.split(text) {
         let mut place: Vec<&str> = Vec::new();
@@ -463,6 +517,25 @@ pub fn range_text(low: f64, high: f64) -> String {
     format!("{} to {}", percent(low), percent(high))
 }
 
+/// Estimates have already been rounded to thousandths.
+pub fn wide(low: f64, high: f64) -> bool {
+    (high * 1000.0).round() - (low * 1000.0).round() > 500.0
+}
+
+/// Compare the relative spreads of the three factors in the offer estimate.
+pub fn wide_verdict(name: &str, rate: (f64, f64), jobs: (f64, f64), switch: (f64, f64)) -> String {
+    let reason = if rate.0 == 0.0
+        || (rate.1 * jobs.0 >= jobs.1 * rate.0 && rate.1 * switch.0 >= switch.1 * rate.0)
+    {
+        "your past applications give too little evidence about your offer rate"
+    } else if jobs.1 * switch.0 >= switch.1 * jobs.0 {
+        "it is unclear how many openings fit you"
+    } else {
+        "we do not know how switching fields will affect your offer rate"
+    };
+    format!("We cannot estimate your chance of an offer as {name} yet because {reason}.")
+}
+
 /// `stop_line`: applications with no interview before a change of course.
 pub fn stop_line(screen_low: f64, screen_high: f64) -> Option<i64> {
     let p = (screen_low + screen_high) / 2.0;
@@ -492,4 +565,72 @@ pub fn unmodelled(said: &str, modelled: impl Fn(&str) -> bool) -> bool {
     conditions
         .iter()
         .any(|(key, words)| words.is_match(said) && !modelled(key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // #1223: Python matched inside words and places. The native answer differs
+    // on purpose.
+
+    #[test]
+    fn tools_cover_their_underlying_skills_in_one_direction() {
+        for (tool, skill) in [
+            ("typescript", "javascript"),
+            ("react", "javascript"),
+            ("next.js", "react"),
+            ("next.js", "javascript"),
+            ("postgresql", "sql"),
+            ("mysql", "sql"),
+            ("react native", "javascript"),
+            ("typescript5", "javascript"),
+            ("postgresql16", "sql"),
+            ("mysql8", "sql"),
+        ] {
+            assert!(names_skill(tool, skill), "{tool} covers {skill}");
+            assert!(!names_skill(skill, tool));
+        }
+        assert!(!names_skill("reactive", "javascript"));
+        assert!(!names_skill("preact", "javascript"));
+    }
+
+    #[test]
+    fn only_more_than_fifty_points_is_too_wide() {
+        assert!(!wide(0.18, 0.68));
+        assert!(wide(0.18, 0.681));
+    }
+
+    #[test]
+    fn a_skill_is_a_whole_word_of_your_skills() {
+        let skills = "django | c++ | python3 | rest apis | node.js";
+        for (name, known) in [
+            ("go", false),
+            ("django", true),
+            ("c++", true),
+            ("python", true),
+            ("rest api", true),
+            ("node.js", true),
+            ("api", true),
+            ("ode.js", false),
+        ] {
+            assert_eq!(names_skill(skills, name), known, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_region_name_does_not_add_a_second_country() {
+        for (place, countries) in [
+            ("Sydney, New South Wales", vec!["AU"]),
+            ("New South Wales", vec!["AU"]),
+            ("Cardiff, Wales", vec!["GB"]),
+            ("Munich, Bavaria, DE", vec!["DE"]),
+            ("Frankfurt, Hesse, DE", vec!["DE"]),
+            ("Wilmington, DE", vec!["US"]),
+            ("Berlin, DE", vec!["DE"]),
+        ] {
+            let read: Vec<_> = countries_in(place).into_iter().collect();
+            assert_eq!(read, countries, "{place}");
+        }
+    }
 }

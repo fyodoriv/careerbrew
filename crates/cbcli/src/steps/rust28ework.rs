@@ -56,13 +56,12 @@ mod import29;
 #[path = "rust28m_linkedin.rs"]
 mod linkedin_native;
 
-use super::rust24::{get, load_projects, plain_map, said, vault_context, zone_safe, Pairs};
+use super::rust24::{get, load_projects, plain_map, said, vault_context, Pairs};
 use super::Ctx;
 use crate::args::Parsed;
 use crate::{events, Outcome};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
-use careerbrew_vault::store::Store;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -904,51 +903,6 @@ fn graph_problems(every: &[(String, Canon)]) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
-/// `calendar.now().astimezone(UTC).isoformat(timespec="seconds")`: the
-/// `created_at` of a new record is UTC (`projects.py` schema docstring).
-fn now_iso(ctx: &Ctx, store: &Store) -> Option<String> {
-    use chrono::TimeZone;
-    let settings = match store
-        .read_yaml(
-            &ctx.root.join("settings.yaml"),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?
-    {
-        value @ Canon::Map(_) => plain_map(&value)?.clone(),
-        Canon::Null => Vec::new(),
-        _ => return None,
-    };
-    if !zone_safe(&settings) {
-        return None;
-    }
-    let zone = careerbrew_tutor::local_zone(&ctx.root);
-    let at = match careerbrew_vault::clock::read() {
-        Ok(pinned) if !pinned.is_empty() => {
-            let aware = chrono::DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M:%S%:z")
-                .or_else(|_| chrono::DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M%:z"));
-            match aware {
-                Ok(at) => at,
-                Err(_) => {
-                    let naive = chrono::NaiveDateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M:%S")
-                        .or_else(|_| {
-                            chrono::NaiveDateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M")
-                        })
-                        .ok()?;
-                    zone.from_local_datetime(&naive).single()?.fixed_offset()
-                }
-            }
-        }
-        _ => chrono::Utc::now().with_timezone(&zone).fixed_offset(),
-    };
-    Some(
-        at.with_timezone(&chrono::Utc)
-            .format("%Y-%m-%dT%H:%M:%S+00:00")
-            .to_string(),
-    )
-}
-
 /// True when `json.dumps(value, sort_keys=True)` writes it: no date or
 /// time, and every nested map has distinct string keys.
 fn json_safe(value: &Canon) -> bool {
@@ -1107,7 +1061,7 @@ fn import_rows(input: ReadRows, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    let stamp = now_iso(ctx, &store)?;
+    let stamp = super::rust28absorb::utc_now(ctx, &store)?;
     // Python draws one fresh incarnation id per imported row.
     let ids: Vec<String> = parsed
         .iter()

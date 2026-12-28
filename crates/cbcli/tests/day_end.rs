@@ -68,7 +68,7 @@ fn native(root: &Path, base: &Path, case: &Value) -> Command {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", base)
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
         .env("CAREERBREW_NOW", str_of(&case["now"]))
         .env("CAREERBREW_ENCRYPT", "off")
@@ -152,7 +152,15 @@ fn written(root: &Path, base: &Path, day: &str) -> Value {
         let value = std::fs::read_to_string(root.join(&name))
             .ok()
             .map(|text| serde_json::from_str::<Value>(&masked(&text, base)).unwrap());
-        out.insert(name, value.unwrap_or(Value::Null));
+        let mut value = value.unwrap_or(Value::Null);
+        // #1: Python files have no schema stamp.
+        if name.starts_with("day/work-") {
+            if let Some(map) = value.as_object_mut() {
+                map.remove("version");
+                map.remove("updated_at");
+            }
+        }
+        out.insert(name, value);
     }
     let log = format!("day/log-{day}.md");
     let text = std::fs::read_to_string(root.join(&log)).ok();
@@ -853,7 +861,10 @@ fn an_end_by_clock_looks_a_secret_tool_link_up_once() {
             .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .env_clear()
             .env("HOME", &base)
-            .env("CAREERBREW_HOME", &root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&root),
+            )
             .env("CAREERBREW_NOW", now)
             .env("CAREERBREW_ENCRYPT", "off")
             .env("CAREERBREW_NOTIFY", "off")

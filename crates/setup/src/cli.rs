@@ -154,6 +154,7 @@ pub fn cmd_plugin_list() -> Result<String> {
     if installed.is_empty() {
         out.push_str("no plugins installed\n");
     }
+    let python = plugins::python_form(&installed);
     for plugin in installed {
         let provides = value::get(&plugin.manifest, "provides")
             .and_then(Value::as_object)
@@ -174,6 +175,9 @@ pub fn cmd_plugin_list() -> Result<String> {
                 "False"
             },
         ));
+    }
+    for (file, replacement) in python {
+        out.push_str(&format!("python form: {file} -> use `{replacement}`\n"));
     }
     out.push_str(&format!(
         "effective policy: {}\n",

@@ -484,6 +484,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
+    // Both startup paths need a next workday. Check before prepare_save
+    // can fall back to tomorrow or the refresh can start collecting.
+    let no_workdays = match super::field(&saved_settings, "work_days") {
+        Some(Canon::List(days)) => days.is_empty(),
+        None if ctx.team_defaults_present() => matches!(
+            ctx.team_layers()?.get("work_days"),
+            Some((Canon::List(days), _)) if days.is_empty()
+        ),
+        _ => false,
+    };
+    if no_workdays {
+        return None;
+    }
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
     let skip_collection = args.flag("no_refresh") && !want_watch;
@@ -500,6 +513,14 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .or_else(|| want_web.then(|| watch_damage::web(&store, &root)).flatten())
         {
             return Some(watch_damage::stop(problem));
+        }
+    }
+    // Keep the specific text-list repairs ahead of the planner's diagnostics.
+    if args.flag("no_refresh") {
+        use crate::steps::rust28c;
+        let day = rust28c::wall_day(rust28c::wall_now(ctx)?);
+        if let Some(message) = rust28c::start_damage(&store, &root, &day) {
+            return Some(rust28c::damaged_stop(message));
         }
     }
     let port = match super::field(&saved_settings, "serve_port") {
@@ -738,6 +759,13 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(link) => link,
         Err(ended) => return ended,
     };
+    // The line counts the steps and blockers, which the watcher can move.
+    if run.blockers.iter().any(|item| item.id == "watch") {
+        let Some(line) = stdout_line(&run, &stamp.page_path) else {
+            return crash(ctx, "report");
+        };
+        stdout = line;
+    }
     if let Some(plan) = &cycle {
         let stats = match plan.run(ctx, &store, &extra) {
             Ok(stats) => stats,
@@ -955,10 +983,23 @@ fn begin(
     let _ = std::fs::create_dir_all(root);
     let _ = std::fs::set_permissions(root, std::os::unix::fs::PermissionsExt::from_mode(0o700));
     if let Some(running) = ready.watch_plan {
-        let Some(state) = watch_start(store, root, running) else {
-            return Err(crash(ctx, "watch"));
-        };
-        run.done[watch_at].evidence = format!("state {state}");
+        match retire_python_watcher(store, root, running) {
+            Ok(running) => {
+                let Some(state) = watch_start(store, root, running) else {
+                    return Err(crash(ctx, "watch"));
+                };
+                run.done[watch_at].evidence = format!("state {state}");
+            }
+            // The watcher is not on: the step is a blocker, not a done step.
+            Err(pid) => {
+                let mut item = run.done.remove(watch_at);
+                item.label = "Day watcher not on yet".into();
+                item.evidence.clear();
+                item.why = stuck_watcher(pid);
+                item.command = "careerbrew day watch on".into();
+                run.blockers.push(item);
+            }
+        }
     }
     let mut link = String::new();
     if ready.no_web_pages {
@@ -1605,6 +1646,58 @@ fn wake_watcher(root: &Path) {
         // SAFETY: kill only sends a signal; `pid` is positive, so no group.
         let _ = unsafe { kill(pid, SIGUSR1) };
     });
+}
+
+/// True for the command line of the Python day watcher.
+fn is_python_watcher(command: &str) -> bool {
+    let command = command.to_ascii_lowercase();
+    command.contains("python")
+        && (command.contains(" -m careerbrew.day.watch")
+            || command.contains("careerbrew day watch run"))
+}
+
+/// A Python watcher stops working when the Python files leave (#3062), so a
+/// start replaces it. Ok: whether a watcher still runs. Err: the pid of a
+/// Python watcher that did not stop.
+fn retire_python_watcher(store: &Store<'_>, root: &Path, running: bool) -> Result<bool, i64> {
+    const SIGTERM: i32 = 15;
+    if !running {
+        return Ok(false);
+    }
+    let mut holder = None;
+    careerbrew_workexec::watch::signal_loop(root, |pid| holder = Some(i64::from(pid)));
+    // A watcher from before the loop lock names itself only in the state.
+    let holder = holder.or_else(|| match get_pair(&read_state(store, root)?, "pid") {
+        Some(Canon::Int(pid)) => pid.to_string().parse().ok(),
+        _ => None,
+    });
+    let Some((pid, raw)) = holder.and_then(|pid| Some((pid, i32::try_from(pid).ok()?))) else {
+        return Ok(true);
+    };
+    let command = super::process_field(pid, "command=", || {
+        let text = std::fs::read_to_string(format!("/proc/{pid}/cmdline")).ok()?;
+        Some(text.replace('\0', " "))
+    });
+    if raw <= 1 || !command.is_some_and(|command| is_python_watcher(&command)) {
+        return Ok(true);
+    }
+    // SAFETY: kill only sends a signal; `raw` is positive, so no group.
+    let _ = unsafe { kill(raw, SIGTERM) };
+    // It looks for the signal between turns, about once a second.
+    for _ in 0..WATCH_WAIT_TRIES * 2 {
+        let mut loop_held = false;
+        careerbrew_workexec::watch::signal_loop(root, |_| loop_held = true);
+        if !loop_held && watch_running(root) == Some(false) {
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(pid)
+}
+
+/// The one line for a Python watcher that did not stop.
+fn stuck_watcher(pid: i64) -> String {
+    format!("the old Python watcher (pid {pid}) is still stopping; run `careerbrew day watch on` again in a minute")
 }
 
 /// `state` as `cmd_start` shows it: `st.get("state", "on")`.

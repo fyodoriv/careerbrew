@@ -8,6 +8,20 @@ pub(super) use careerbrew_workexec::gate::run_verify as probe;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
+/// A blank sign-in setting disables the probe. Keep nonblank commands
+/// intact so the usual command validation still sees control characters.
+pub(crate) fn signin_probe(settings: &Value) -> Option<&str> {
+    match settings.get("work_signin_probe") {
+        None | Some(Value::Null) => Some(""),
+        Some(Value::String(text)) if text.trim().is_empty() => Some(""),
+        Some(Value::String(text)) => {
+            probe_ok(text)?;
+            Some(text)
+        }
+        Some(_) => None,
+    }
+}
+
 /// A probe command this module runs as Python does: no control character
 /// but a tab, splitting into at least one word. None refuses
 /// (Python's `shlex` and `subprocess.run([])` differ from this reader there).
@@ -321,10 +335,9 @@ pub(super) fn urlsplit(url: &str) -> Option<Result<Split, ()>> {
 /// text where TOML 1.1 (the `toml` crate) and 1.0 (`tomllib`) differ, or a
 /// value JSON does not hold (a date or time, a float that is not finite).
 pub(super) fn toml_loads(text: &str) -> Option<Result<Value, ()>> {
-    if !text.is_ascii()
-        || text
-            .chars()
-            .any(|c| (c < ' ' && c != '\t' && c != '\n') || c == '\u{7f}')
+    if text
+        .chars()
+        .any(|c| (c < ' ' && c != '\t' && c != '\n') || c == '\u{7f}')
         || text.contains("\\e")
         || text.contains("\\x")
     {

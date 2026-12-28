@@ -14,7 +14,7 @@
 //! hours and days, the PM title, `pm_send_via` and `pm_email`, and the
 //! settings these commands never read), `metrics.jsonl` (the estimate
 //! ratios `calibration` reads), every day's plan, log and shown draft
-//! (yesterday's plan carries its tasks over), empty lock files, and the
+//! (the latest workday plan carries its tasks over), empty lock files, and the
 //! fields `work task` and `work done` write (`source`, `why`, `added_at`,
 //! an empty `links` list, `done_at`, `actual_h`).
 //!
@@ -73,7 +73,7 @@ use careerbrew_day::meetings;
 use careerbrew_day::planner as plan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::io::Write;
 use std::path::Path;
 
@@ -86,7 +86,7 @@ pub(super) mod daylog;
 mod daylog_web;
 #[path = "rust28c_inputs.rs"]
 mod inputs;
-pub(super) use inputs::{goals_queue_reads, stray_mark, DayCommand};
+pub(super) use inputs::{goals_queue_reads, start_damage, stray_mark, DayCommand};
 
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
@@ -199,6 +199,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let owner = focus_or_grade && ctx.business_visibility()?;
     let grading = name == "day.pm-grade";
     let send_owner = sender && ctx.business_visibility()?;
+    if sender && args.flag("sources") {
+        return send_sources(args, ctx, send_owner);
+    }
     let hidden = !owner && !send_owner && planner_hidden(ctx)?;
     let served = hidden
         || ((owner || send_owner)
@@ -222,26 +225,15 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let mut day_plan = DayPlan::new(wall);
     let today = day_plan.day.to_string();
-    // Only a local calendar can rule out a free window before a request.
-    // Otherwise prepare every saved block that a subscription could select.
-    let saved_focus =
-        name == "work.focus" && ctx.root.join(format!("day/plan-{today}.json")).exists();
+    let after_hours = name == "work.focus" && after_work_hours(ctx) == Some(true);
+    let saved_focus = name == "work.focus"
+        && !after_hours
+        && ctx.root.join(format!("day/plan-{today}.json")).exists();
     if saved_focus {
         day_plan.calendar_snapshot = careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan);
     }
     let (page, story) = match name {
-        "work.focus"
-            if after_work_hours(ctx) == Some(true)
-                && (!saved_focus
-                    || day_plan.calendar_snapshot.as_ref().is_some_and(|calendar| {
-                        !matches!(
-                            plan::Planner::calendar_moment(calendar, day_plan.day.0, day_plan.now, 0),
-                            plan::Moment::Free(minutes) if minutes > 0
-                        )
-                    })) =>
-        {
-            (inputs::Page::FocusAfterHours, "US-88")
-        }
+        "work.focus" if after_hours => (inputs::Page::FocusAfterHours, "US-88"),
         "work.focus" => (inputs::Page::Focus, "US-88"),
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
@@ -264,6 +256,10 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         planner_settings(ctx, &store, true)?
     };
+    if name == "work.focus" && !cfg.inputs.days.contains(&true) {
+        let line = "No workdays are set. Add at least one day to work_days in Settings, then run careerbrew work focus again.\n";
+        return super::said(super::rust16::out(line.into(), 1), &terms, super::Said::One);
+    }
     if sender {
         // Python rates the gaps for the saved ladder and level.
         cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
@@ -279,9 +275,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
     if name == "day.send" {
-        let previous_workday = (1..=7)
-            .map(|offset| day.plus(-offset))
-            .find(|prior| cfg.inputs.workday(prior.0))?;
+        let previous_workday = Day(cfg.inputs.previous_workdays(day.0).next()?);
         let day = day.to_string();
         let prior = previous_workday.to_string();
         let locks = [
@@ -446,10 +440,21 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
     }
-    // The short draft below prints no impact record and grades only the
-    // built-in ladder at `senior`; the saved day's does both.
-    if impact || (sender && other_target) {
+    // The short draft below takes only plain titles (`plain_tasks`), prints no
+    // impact record and grades only the built-in ladder at `senior`; the saved
+    // day's draft does all of these. Only it follows the standup board.
+    let odd_tasks =
+        (sender || grading) && home.files.tasks && plain_tasks(&ctx.root) == Some(false);
+    if impact
+        || (sender
+            && (odd_tasks
+                || other_target
+                || careerbrew_day::pm_hints::draft_follows_standup(&ctx.root)))
+    {
         return send_saved_day(args, ctx, cfg, &terms, started);
+    }
+    if odd_tasks {
+        return grade_saved_day(args, ctx, owner, cfg, &terms);
     }
     let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();
     if pending_calendar {
@@ -548,7 +553,13 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .text("text")
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body);
-            let checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            let mut checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            add_claim_checks(&mut checks, &store, &ctx.root, text);
+            checks.extend(careerbrew_day::pm_hints::for_day(
+                &ctx.root,
+                &day.to_string(),
+                text,
+            ));
             let refs = careerbrew_day::pm_checks::unlinked_lines(text, &[]);
             let why = if !yes && via == "slack" {
                 let mut notes = std::collections::BTreeMap::new();
@@ -569,7 +580,14 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Vec::new()
             };
             let subject = format!("{} {day}", cfg.title);
-            let send = build_send(&store_ctx, args, via, &cfg.slack, &subject, text, &refs)?;
+            let send = build_send(
+                &store_ctx,
+                args,
+                via,
+                send_owner,
+                slack_message(&today, &cfg.slack, &subject, text),
+                &refs,
+            )?;
             if save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged).is_none() {
                 return log_failed();
             }
@@ -577,6 +595,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ctx,
                 &store_ctx,
                 SendPreview {
+                    day: &today,
                     owner: send_owner,
                     via,
                     email: &cfg.email,
@@ -596,33 +615,119 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
 }
 
-type LiveSend = Option<Result<careerbrew_web::pm_send::Live, String>>;
+struct PreparedSend {
+    live: careerbrew_web::pm_send::Live,
+    preview: Option<String>,
+}
+
+type LiveSend = Option<Result<PreparedSend, String>>;
+
+// The day log also refreshes pm-shown for learning. Only an explicit
+// Slack preview may replace the message the owner is confirming.
+const SLACK_PREVIEW: &str = "day/slack-preview.json";
+
+fn channel_label(channel: &str) -> &str {
+    if channel.is_empty() {
+        "(pm_slack not set)"
+    } else {
+        channel
+    }
+}
+
+fn slack_message(day: &str, slack: &str, subject: &str, text: &str) -> Value {
+    serde_json::json!({"day": day, "to": slack.trim(), "text": format!("*{subject}*\n{text}")})
+}
+
+fn confirmed_message(
+    store: &careerbrew_vault::transfer::Context,
+    current: Value,
+    owner: bool,
+) -> Result<(Value, Option<String>), String> {
+    use careerbrew_vault::atomic::StoreError;
+    let retry = if owner {
+        "nothing was sent. Run careerbrew day send to preview again"
+    } else {
+        "nothing was sent. Run careerbrew day send in the owner's terminal to preview again"
+    };
+    let unreadable = || format!("cannot read the Slack preview. {retry}");
+    let raw = match store
+        .store()
+        .read_text_nofollow(&store.root.join(SLACK_PREVIEW), false)
+    {
+        Ok(raw) => raw,
+        Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((current, None))
+        }
+        Err(_) => return Err(unreadable()),
+    };
+    let shown: Value = serde_json::from_str(&raw).map_err(|_| unreadable())?;
+    let day = shown["day"].as_str().ok_or_else(unreadable)?;
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| unreadable())?;
+    if shown["day"] != current["day"] {
+        return Ok((current, Some(raw)));
+    }
+    let before = shown["to"].as_str().ok_or_else(unreadable)?;
+    let now = current["to"].as_str().ok_or_else(unreadable)?;
+    if shown != current {
+        let mut message = if before == now {
+            "the Slack update changed".to_owned()
+        } else {
+            "the Slack destination changed".to_owned()
+        };
+        if owner {
+            message.push_str(&format!(
+                " (preview: {}, current: {})",
+                channel_label(before),
+                channel_label(now)
+            ));
+        }
+        return Err(format!("{message}. {retry}"));
+    }
+    // The web decision checks this saved target against settings again.
+    Ok((shown, Some(raw)))
+}
+
+// A newer preview may have replaced this one while Slack was replying.
+fn consume_preview(store: &careerbrew_vault::transfer::Context, preview: &str) -> bool {
+    let path = store.root.join(SLACK_PREVIEW);
+    let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&path) else {
+        return false;
+    };
+    match store.store().read_text_nofollow(&path, false) {
+        Ok(saved) if saved == preview => std::fs::remove_file(path).is_ok(),
+        Ok(_) => true,
+        Err(_) => !path.exists(),
+    }
+}
 
 fn build_send(
     store: &careerbrew_vault::transfer::Context,
     args: &Parsed,
     via: &str,
-    slack: &str,
-    subject: &str,
-    text: &str,
+    owner: bool,
+    message: Value,
     unlinked: &[String],
 ) -> Option<LiveSend> {
     if via != "slack" || !args.flag("yes") || !unlinked.is_empty() {
         args.accept(&["again"]); // Nothing is sent.
         return Some(None);
     }
-    let body = serde_json::json!({
-        "text": format!("*{subject}*\n{text}"),
-        "to": slack.trim(),
-        "again": args.flag("again"),
-    });
-    Some(Some(careerbrew_web::pm_send::prepare_cli(
-        store,
-        body.as_object()?,
-    )?))
+    let again = args.flag("again");
+    let (mut body, preview) = match confirmed_message(store, message, owner) {
+        Ok(body) => body,
+        Err(reason) => return Some(Some(Err(reason))),
+    };
+    let body = body.as_object_mut()?;
+    body.remove("day");
+    body.insert("again".into(), Value::Bool(again));
+    Some(Some(
+        careerbrew_web::pm_send::prepare_cli(store, body)?
+            .map(|live| PreparedSend { live, preview }),
+    ))
 }
 
 struct SendPreview<'a> {
+    day: &'a str,
     owner: bool,
     via: &'a str,
     email: &'a str,
@@ -643,6 +748,7 @@ fn render_send(
     started: std::time::Instant,
 ) -> Outcome {
     let SendPreview {
+        day,
         owner,
         via,
         email,
@@ -687,7 +793,19 @@ fn render_send(
     } else if let Some(send) = send {
         let result = send
             .map_err(careerbrew_web::pm_send::Failure::Send)
-            .and_then(|ready| careerbrew_web::pm_send::send_live(store, &ready));
+            .and_then(|ready| {
+                let sent = careerbrew_web::pm_send::send_live(store, &ready.live)?;
+                let shown = ready.preview.as_deref().and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+                if let Some(shown) = shown.as_ref().and_then(|shown| shown["day"].as_str()) {
+                    if shown != day {
+                        lines.push(format!("this is the update of {day}; your preview was of {shown}"));
+                    }
+                }
+                if ready.preview.as_deref().is_some_and(|raw| !consume_preview(store, raw)) {
+                    lines.push("Slack accepted the update but the preview could not be cleared. Do not resend.".to_owned());
+                }
+                Ok(sent)
+            });
         match result {
             Ok(sent) => {
                 let warning = if sent.saved {
@@ -708,12 +826,22 @@ fn render_send(
             }
         }
     } else {
+        // A restricted run shows neither field. It cannot replace a visible preview.
         if owner {
-            let to = if slack.is_empty() {
-                "(pm_slack not set)"
-            } else {
-                slack
-            };
+            let message = slack_message(day, slack, subject, text);
+            let path = store.root.join(SLACK_PREVIEW);
+            if !careerbrew_vault::lock::acquire_parent(&path).is_ok_and(|_lock| {
+                store
+                    .store()
+                    .write_text(&path, &message.to_string())
+                    .is_ok()
+            }) {
+                return super::rust16::fail(
+                    "could not save the Slack preview. Run careerbrew day send again",
+                    "US-59",
+                );
+            }
+            let to = channel_label(slack.trim());
             lines.push(format!("would post to {to}:\n{subject}\n\n{text}"));
         }
         if !why.is_empty() {
@@ -845,10 +973,18 @@ fn send_saved_day(
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body)
                 .to_owned();
-            let checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
+            let mut checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
+            checks.extend(careerbrew_day::pm_hints::for_day(&ctx.root, &day, &text));
             let ranked = log.ranked.clone();
             let refs = pm_checks::unlinked_lines(&text, &ranked);
-            let send = build_send(&store, args, via, &slack, &subject, &text, &refs)?;
+            let send = build_send(
+                &store,
+                args,
+                via,
+                owner,
+                slack_message(&day, &slack, &subject, &text),
+                &refs,
+            )?;
             Some((draft, subject, text, checks, ranked, send))
         },
     );
@@ -877,6 +1013,8 @@ fn send_saved_day(
     }
     saved_grade_event(ctx, &draft.answer["ladder"]);
     let refs = pm_checks::unlinked_lines(&text, &ranked);
+    let mut checks = checks;
+    add_claim_checks(&mut checks, &store.store(), &ctx.root, &text);
     let why = draft.answer["why"]
         .as_array()
         .map_or(&[][..], Vec::as_slice);
@@ -884,6 +1022,7 @@ fn send_saved_day(
         ctx,
         &store,
         SendPreview {
+            day: &day,
             owner,
             via,
             email: &email,
@@ -898,6 +1037,28 @@ fn send_saved_day(
         terms,
         started,
     ))
+}
+
+/// The claim hints of each send path (#5): a draft against the proof store.
+fn add_claim_checks(
+    checks: &mut Vec<careerbrew_day::pm_checks::Check>,
+    store: &careerbrew_vault::store::Store,
+    root: &std::path::Path,
+    text: &str,
+) {
+    let hints = match careerbrew_career::claims::load(store, root) {
+        Some(proofs) => careerbrew_career::claims::hints(&proofs, text),
+        None => vec![(
+            "claim-unchecked",
+            "the proof store could not be read: no claim was checked",
+            "work/proofs/records.jsonl".to_owned(),
+        )],
+    };
+    checks.extend(
+        hints
+            .into_iter()
+            .map(|(rule, fix, line)| careerbrew_day::pm_checks::Check { rule, line, fix }),
+    );
 }
 
 /// The same grade renderer applies to a task-only or a populated day log.
@@ -1206,6 +1367,84 @@ fn send_failed(
     super::said(out, terms, super::Said::One)
 }
 
+/// `day send --sources`: what the writer of the update reads first (#103).
+/// Prints only; nothing is saved or sent, with or without `--yes`.
+fn send_sources(args: &Parsed, ctx: &Ctx, owner: bool) -> Option<Outcome> {
+    use careerbrew_day::pm_shape;
+    use careerbrew_sessions::sessions;
+    args.accept(&["again", "via", "yes", "json"]);
+    let terms = ctx.say_terms()?;
+    let today = DayPlan::new(report_wall(&ctx.root)?).day.to_string();
+    let day = chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").ok()?;
+    let (Ok(state), Ok(sent)) = (
+        sessions::load(&ctx.root),
+        pm_shape::recent_sent(&ctx.root, day),
+    ) else {
+        let out = super::rust16::fail("could not read the sessions and sent updates", "US-59");
+        return super::said(out, &terms, super::Said::One);
+    };
+    let field = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
+    let rows: Vec<&Value> = state["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| {
+            ["day", "ended", "handoff_at"]
+                .iter()
+                .any(|key| field(row, key).starts_with(&today))
+        })
+        .collect();
+    let without = rows
+        .iter()
+        .filter(|row| field(row, "handoff").is_empty())
+        .count();
+    let draft = args.text("text").unwrap_or_default();
+    let last = sent.first().map(|(_, text)| text.as_str());
+    let answer = if owner {
+        let listed: Vec<Value> = rows
+            .iter()
+            .map(|row| {
+                let id = field(row, "id");
+                let handoff = field(row, "handoff");
+                json!({
+                    "id": id,
+                    "project": field(row, "project"),
+                    "state": sessions::session_state(row, day),
+                    "handoff": handoff,
+                    "link": field(row, "handoff_link"),
+                    "rebuild": if handoff.is_empty() { sessions::rebuild_line(&id) } else { String::new() },
+                })
+            })
+            .collect();
+        let hints: Vec<Value> = if draft.is_empty() {
+            Vec::new()
+        } else {
+            pm_shape::checks(draft, last)
+                .iter()
+                .map(|check| json!({"rule": check.rule, "line": check.line, "fix": check.fix}))
+                .collect()
+        };
+        json!({
+            "day": today,
+            "sessions": listed,
+            "sent": sent.iter().map(|(day, text)| json!({"day": day, "text": text})).collect::<Vec<_>>(),
+            "checks": hints,
+            "rules": pm_shape::RULES,
+        })
+    } else {
+        json!({
+            "day": today,
+            "sessions": rows.len(),
+            "without_handoff": without,
+            "sent": sent.len(),
+            "rules": pm_shape::RULES,
+            "hidden": "session and update text is business data; the person runs this command in a terminal",
+        })
+    };
+    // Redact the complete text.
+    Some(done(super::say_text(&answer.to_string(), &terms), 0, false))
+}
+
 fn done(stdout: String, code: i32, emit_event: bool) -> Outcome {
     Outcome {
         stdout,
@@ -1292,15 +1531,20 @@ pub(super) fn report_wall(root: &Path) -> Option<i64> {
 }
 
 fn local_now(root: &Path) -> Option<i64> {
-    use chrono::Offset;
     let pin = careerbrew_vault::clock::read().ok();
     let zone = careerbrew_tutor::local_zone(root);
     careerbrew_day::loader::local_now(pin.as_deref(), zone).or_else(|| {
         // Python picks the day from the pin, but compares instants against
         // local meetings and work hours. Keep both on the same day.
         let at = careerbrew_vault::clock::aware_at(pin.as_deref()?)?;
+        // `pin_clock` gives a time that the clock skips the offset before the
+        // change. Python keeps its wall time.
+        let wall = careerbrew_memory::memory_sync::local_naive(zone, at.naive_local())?;
+        if wall.offset() == at.offset() {
+            return Some(at.naive_local().and_utc().timestamp_micros());
+        }
         let local = at.with_timezone(&zone);
-        (at.date_naive() == local.date_naive() && at.offset() != &local.offset().fix())
+        (at.date_naive() == local.date_naive())
             .then(|| local.naive_local().and_utc().timestamp_micros())
     })
 }
@@ -1324,11 +1568,12 @@ fn planner_with_sources(
     store: &Store,
     day_plan: &DayPlan,
     home: &Home,
-    inputs: plan::Inputs,
+    mut inputs: plan::Inputs,
     plain: bool,
 ) -> Option<(plan::Planner, Option<Canon>)> {
-    if home.files.tasks && plain {
-        plain_tasks(&ctx.root)?;
+    inputs.skips = Some(careerbrew_tutor::local_zone(&ctx.root));
+    if home.files.tasks && plain && !plain_tasks(&ctx.root)? {
+        return None;
     }
     let repo = super::rust21::repo();
     let at = careerbrew_teacher::now_local(&ctx.root);
@@ -1464,8 +1709,15 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if matches!(command, DayCommand::Plan | DayCommand::End) {
+        if let Some(problem) = inputs::check_damage(&store, &ctx.root, day).or_else(|| {
+            inputs::saved_block_damage(&store, &ctx.root, day, command == DayCommand::Plan)
+        }) {
+            return Some(Some(damaged_stop(problem)));
+        }
+    }
     if command != DayCommand::NextAfterHours {
-        if let Some(stop) = damaged_day(&store, &ctx.root, command) {
+        if let Some(stop) = damaged_day(&store, &ctx.root, command, Some(day)) {
             return Some(Some(stop));
         }
     }
@@ -1492,7 +1744,12 @@ pub(super) fn damaged_stop(message: String) -> Outcome {
     }
 }
 
-pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Option<Outcome> {
+pub(super) fn damaged_day(
+    store: &Store,
+    root: &Path,
+    command: DayCommand,
+    day: Option<&str>,
+) -> Option<Outcome> {
     use careerbrew_day::saved_inputs::{self, Reader};
     let log = matches!(command, DayCommand::Log | DayCommand::End);
     if let Some(problem) =
@@ -1502,6 +1759,13 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     }
     if !log {
         return None;
+    }
+    if let (DayCommand::Log, Some(day)) = (command, day) {
+        if let Some(problem) = inputs::check_damage(store, root, day)
+            .or_else(|| inputs::saved_block_damage(store, root, day, false))
+        {
+            return Some(damaged_stop(problem));
+        }
     }
     damaged_loop(store, root)
 }
@@ -1905,7 +2169,6 @@ fn home(
             files: Files {
                 tasks: false,
                 metrics: false,
-                yesterday: false,
             },
             questions: Some(Vec::new()),
             study_ends: Vec::new(),
@@ -1920,9 +2183,7 @@ fn home(
     let mut kept = false;
     let mut tasks = false;
     let mut metrics = false;
-    let mut yesterday = false;
     let mut inbox = false;
-    let prior = day.plus(-1).to_string();
     for rel in files {
         // `walk` let in only the links a replan may write.
         let size = std::fs::metadata(root.join(&rel)).ok()?.len();
@@ -1960,9 +2221,6 @@ fn home(
             continue;
         }
         if day_file(&rel).is_some() {
-            if rel == format!("day/plan-{prior}.json") {
-                yesterday = true;
-            }
             continue;
         }
         if super::rust15::day_input(&rel) && !extra(&rel) {
@@ -1977,11 +2235,7 @@ fn home(
     };
     let home = Home {
         plan: Plan::Missing,
-        files: Files {
-            tasks,
-            metrics,
-            yesterday,
-        },
+        files: Files { tasks, metrics },
         questions,
         study_ends: Vec::new(),
         schedule_rows: Vec::new(),
@@ -2009,7 +2263,7 @@ fn missing_plan_reason(
     }
     let day = today.day.0;
     let mut window = if pending {
-        ((day + 1) * plan::DAY_US - today.now).div_euclid(60_000_000)
+        (plan::at(day, 0, planner.inputs.end_min) - today.now).div_euclid(60_000_000)
     } else {
         match planner.moment(day, today.now) {
             plan::Moment::Free(minutes) => minutes,
@@ -2177,7 +2431,7 @@ pub(super) fn calendar_note_events<'a>(ctx: &Ctx, notes: impl IntoIterator<Item 
         let failed = if note == meetings::RECONNECT {
             Some(("graph", "ReconnectNeeded"))
         } else {
-            note.split_once(": ")
+            meetings::damage::event_fields(note)
         };
         if let Some((kind, error)) = failed {
             if error == "ReconnectNeeded" && meetings::sign_in_expired() {
@@ -2591,10 +2845,16 @@ pub(super) fn next_step(
     let plan_path = ctx.root.join("day/plan.json");
     // Refusal must leave a fresh home without a day folder. Lock an existing
     // folder before reading its plan, or create it when the plan is ready.
-    let lock = match std::fs::symlink_metadata(ctx.root.join("day")) {
+    let mut lock = match std::fs::symlink_metadata(ctx.root.join("day")) {
         Ok(meta) if meta.is_dir() => Some(careerbrew_vault::lock::acquire_parent(&plan_path).ok()?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         _ => return None,
+    };
+    let settings = if snapshot.is_none() && mode != meetings::CalendarRead::Check && lock.is_some()
+    {
+        meetings::SubscriptionSettings::capture(&store, &ctx.root)?
+    } else {
+        None
     };
     let cfg =
         careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
@@ -2607,34 +2867,58 @@ pub(super) fn next_step(
     today.calendar_read = mode;
     today.python_due = true;
     let result_file = format!("day/{}.jsonl", today.day);
-    let home = home(
-        &ctx.root,
-        today.day,
-        true,
-        true,
-        &|rel| {
-            rel == ".plaintext"
-                || rel == PROJECTS
-                || rel == GOALS
-                || rel == meetings::FILE
-                || rel == result_file
-                || matches!(
-                    rel,
-                    "work/sources.yaml"
+    let read_home = || {
+        home(
+            &ctx.root,
+            today.day,
+            true,
+            true,
+            &|rel| {
+                rel == ".plaintext"
+                    || rel == PROJECTS
+                    || rel == GOALS
+                    || rel == meetings::FILE
+                    || rel == result_file
+                    || matches!(
+                        rel,
+                        "work/sources.yaml"
                         | "work/connectors.yaml"
                         // Written when an Outlook sign-in expires.
                         | "work/outlook-auth.json"
                         | "work/feed/events.jsonl"
                         | "work/feed/originals.jsonl"
-                )
-                || planner_records(rel)
-                || output_terms_file(rel)
-                || also(rel)
-        },
-        SavedPlan::Read,
-        false,
-        false,
-    )?;
+                    )
+                    || planner_records(rel)
+                    || output_terms_file(rel)
+                    || also(rel)
+            },
+            SavedPlan::Read,
+            false,
+            false,
+        )
+    };
+    let mut home = read_home()?;
+    if let Some(settings) = settings {
+        drop(lock.take());
+        let calendar = careerbrew_day::loader::subscription_calendar(
+            &ctx.root,
+            &store,
+            &today,
+            home.files,
+            &cfg.inputs,
+        )?;
+        if !std::fs::symlink_metadata(ctx.root.join("day"))
+            .ok()?
+            .is_dir()
+        {
+            return None;
+        }
+        lock = Some(careerbrew_vault::lock::acquire_parent(&plan_path).ok()?);
+        settings.unchanged(&store, &ctx.root)?;
+        // A writer may have saved today's plan while the GET was in flight.
+        home = read_home()?;
+        today.calendar_snapshot = Some(calendar);
+    }
     let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     let warnings = daylog::stale_warnings(
@@ -2650,6 +2934,10 @@ pub(super) fn next_step(
         }
     };
     let window = match planner.moment(today.day.0, today.now) {
+        plan::Moment::Away => {
+            noted();
+            return Some((report(format!("next: {}\n", plan::AWAY)), None));
+        }
         plan::Moment::Meeting => {
             noted();
             let line = "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n";
@@ -2761,15 +3049,18 @@ pub(super) fn next_step(
         let task = &planner.tasks[ranked.task];
         let id = task.id.as_str();
         let fallback = matches!(next, plan::NextTask::Fallback(_));
-        let reason = if fallback {
-            planner.fallback_reason(ranked)
-        } else if matches!(next, plan::NextTask::Urgent(_)) {
+        let reason = if fallback || matches!(next, plan::NextTask::Urgent(_)) {
             planner.reason(ranked)
         } else {
             match &home.plan {
                 Plan::Kept(ids, reasons) => {
                     let position = ids.iter().position(|task| task == id)?;
-                    reasons.get(position)?.clone()?
+                    let saved = reasons.get(position)?.as_ref()?;
+                    if saved.contains("closes promotion gap ;") {
+                        planner.reason(ranked)
+                    } else {
+                        saved.clone()
+                    }
                 }
                 Plan::Missing | Plan::Unusable => {
                     let (record, _) = parts.kept.as_ref()?;
@@ -3127,8 +3418,9 @@ pub(super) fn folder_as_record(dir: &Path) -> bool {
         )
 }
 
-/// Every regular file under `dir`, relative to `root`; None on a symlink
-/// or an unreadable folder. With `linked_folders`, `work` and `day` may
+/// Every regular file in the folders with day input (`day_folder`), relative
+/// to `root`; None on a link in the place of an input or an unreadable folder.
+/// A linked `settings.yaml` is followed. With `linked_folders`, `work` and `day` may
 /// link to a folder that does not hold the data root.
 fn walk(
     root: &Path,
@@ -3151,9 +3443,10 @@ fn walk(
         let mut meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
-            // `changes` and `prep` hold no day input, so a bare start reads a
-            // linked one as Python does: a replan writes through it.
-            let folder = matches!(rel, "changes" | "prep") && path.is_dir();
+            if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel) {
+                continue;
+            }
+            let settings = rel == "settings.yaml" && path.is_file();
             let kept = linked_folders
                 && matches!(rel, "work" | "day")
                 && path.is_dir()
@@ -3161,7 +3454,7 @@ fn walk(
                     .canonicalize()
                     .ok()?
                     .starts_with(path.canonicalize().ok()?);
-            if folder || kept || (replan && super::rust16::linked_output(rel)) {
+            if settings || kept || (replan && super::rust16::linked_output(rel)) {
                 // Python reads a link to a file not there yet as no file.
                 if super::rust25::links_to_new_file(&path) {
                     continue;
@@ -3174,7 +3467,7 @@ fn walk(
             if super::rust15::day_input(rel) && folder_as_record(&path) {
                 return None;
             }
-            if !skip_plugins || path != root.join("plugins") {
+            if super::rust15::day_folder(rel) && (!skip_plugins || rel != "plugins") {
                 walk(root, &path, out, skip_plugins, replan, linked_folders)?;
             }
         } else if meta.is_file() {
@@ -3317,10 +3610,11 @@ fn day_log(
         .map(|n| day.plus(n))
         .find(workday)
         .unwrap_or(day.plus(1));
-    let prior = (1..=7)
-        .map(|n| day.plus(-n))
-        .find(workday)
-        .unwrap_or(day.plus(-1));
+    let prior = Day(planner
+        .inputs
+        .previous_workdays(day.0)
+        .next()
+        .unwrap_or(day.0 - 1));
     let week = planner.week(day.0, day_plan.now, tomorrow.0 - day.0 + 1);
     let days = &week[..];
     let held: Vec<usize> = days[..days.len() - 1].iter().flatten().copied().collect();
@@ -3543,16 +3837,18 @@ fn holds_impact(store: &Store, root: &Path) -> bool {
     })
 }
 
-/// Refuses (None) a task list this port could draft differently: a task
-/// with a field the planner does not read (links, a source, an impact
-/// record), or an open task whose title is not plain words.
-fn plain_tasks(root: &Path) -> Option<()> {
+/// Whether the short draft can name every task: none has a field the planner
+/// does not read (links, a source, an impact record), and each open title is
+/// plain words. None: the task list cannot be read.
+fn plain_tasks(root: &Path) -> Option<bool> {
     for t in careerbrew_projects::priorities::load(root).ok()? {
         let obj = t.as_object()?;
         let open = obj.get("status").is_none_or(|s| s.as_str() == Some("open"));
-        plain_task(obj, open)?;
+        if plain_task(obj, open).is_none() {
+            return Some(false);
+        }
     }
-    Some(())
+    Some(true)
 }
 
 /// One task of `plain_tasks`; `open` when its title reaches the draft.
@@ -3633,7 +3929,7 @@ fn save_log(
         ctx,
         store,
         day_plan,
-        parts,
+        Some(parts),
         log,
         &meetings::Calendar::default(),
         &mut "",
@@ -3659,28 +3955,32 @@ fn save_core(
     ctx: &Ctx,
     store: &Store,
     day_plan: &DayPlan,
-    parts: &focus::Build,
+    parts: Option<&focus::Build>,
     log: &DayLog,
     calendar: &meetings::Calendar,
     why: &mut &'static str,
 ) -> Option<()> {
-    let mut focus_failed = "";
-    let focused = focus_writes(
-        ctx,
-        store,
-        day_plan,
-        calendar,
-        parts,
-        false,
-        true,
-        &mut focus_failed,
-    );
-    // As Python: a focus plan that cannot be saved drops the advice, not
-    // the log. Another session's plan still stops the save.
-    let text = match focused {
-        Some(()) => &log.text,
-        None if !focus_failed.is_empty() => &log.unadvised,
-        None => return None,
+    let text = if let Some(parts) = parts {
+        let mut focus_failed = "";
+        let focused = focus_writes(
+            ctx,
+            store,
+            day_plan,
+            calendar,
+            parts,
+            false,
+            true,
+            &mut focus_failed,
+        );
+        // As Python: a focus plan that cannot be saved drops the advice, not
+        // the log. Another session's plan still stops the save.
+        match focused {
+            Some(()) => &log.text,
+            None if !focus_failed.is_empty() => &log.unadvised,
+            None => return None,
+        }
+    } else {
+        &log.unadvised
     };
     store
         .write_text_if_changed(&ctx.root.join(format!("day/log-{}.md", day_plan.day)), text)
@@ -3701,7 +4001,7 @@ fn save_core(
 pub(crate) struct SavedLog {
     calendar: meetings::Calendar,
     day_plan: DayPlan,
-    parts: focus::Build,
+    parts: Option<focus::Build>,
     log: DayLog,
 }
 
@@ -3735,7 +4035,7 @@ impl SavedLog {
             ctx,
             &store_ctx.store(),
             &self.day_plan,
-            &self.parts,
+            self.parts.as_ref(),
             &self.log,
             &self.calendar,
             why,
@@ -3791,10 +4091,12 @@ pub(crate) fn prepare_save(
         home.questions.as_deref()?,
         &terms,
     );
+    // A watcher may collect on a day off without saving a work plan.
+    let plan_today = !watched || planner.inputs.workday(day_plan.day.0);
     Some(SavedLog {
         calendar: planner.inputs.calendar,
         day_plan,
-        parts,
+        parts: plan_today.then_some(parts),
         log,
     })
 }

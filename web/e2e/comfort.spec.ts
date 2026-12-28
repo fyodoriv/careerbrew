@@ -1,7 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test } from "./comfort-fixtures";
+import { inLanes, LANES } from "./lanes";
+import { company, switchData } from "./switch-data";
+import type { Payload } from "./switch-data";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import { VIEWS } from "../src/router";
@@ -9,7 +12,7 @@ import { VIEWS } from "../src/router";
 // The comfort budget (goal 2026-10-22, the ui-ux-rankings comfort patterns): every view, on a phone and a desktop,
 // in light and dark, with reduced motion, after it has loaded:
 //   0 serious or critical axe problems, 0 text under 14 px, 0 text that spills out of its box, 0 sideways scroll,
-//   and on a phone 0 touch targets under 44 px.
+//   and 0 click or touch targets under 44 px (desktop too, issue #284).
 // It only reads, so it can run anywhere in the suite. Each run writes what it found and a screenshot per view to
 // test-results/comfort/<mode>/ (the before/after pairs of a design change come from there).
 
@@ -26,13 +29,17 @@ const PAGES: { name: string; hash: string; ready: Marker }[] = [
   { name: "action-form", hash: "#/actions/work.task", ready: async (page) => { await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible(); } },
   { name: "repair-form", hash: "#/actions/day.start", ready: async (page) => {
     await page.getByLabel("Filter actions").fill("day.start");
-    await page.getByRole("button", { name: "day.start", exact: true }).click();
-    await expect(page.getByRole("form", { name: "Run day.start" })).toBeVisible();
+    await page.getByRole("button", { name: "Day start", exact: true }).click();
+    await expect(page.getByRole("form", { name: "Run Day start" })).toBeVisible();
   } },
 ];
 
 const MIN_TEXT = 14;
 const MIN_TARGET = 44;
+// A desktop window lower than this cannot show every sidebar link at MIN_TARGET, so there the sidebar rows are compact
+// (styles.css, the same height in its media query).
+const TALL = 1100;
+const MIN_SIDE_LINK = 32;
 
 const MODES = [
   { name: "phone-light", width: 375, height: 812, scheme: "light" as const, touch: true },
@@ -42,7 +49,14 @@ const MODES = [
 ];
 
 async function settle(page: Page, p: (typeof PAGES)[number]) {
-  await page.evaluate((h) => { window.location.hash = h; }, p.hash);
+  const stays = await page.evaluate((h) => {
+    const same = window.location.hash.split("/")[1] === h.split("/")[1];
+    window.location.hash = h;
+    return same;
+  }, p.hash);
+  // A view that is already open keeps its state (the Actions view keeps its picked action), and which lane gets a
+  // page differs from run to run: load it fresh, so every walk sees the same page.
+  if (stays) await page.reload();
   await p.ready(page);
   await expect(page.locator(".skeleton")).toHaveCount(0);
   await expect(page.getByText("refreshing…")).toHaveCount(0);
@@ -74,7 +88,8 @@ async function smallText(page: Page): Promise<string[]> {
 
 // Controls whose tap area is under MIN_TARGET in either direction. A checkbox or radio counts its label's box.
 async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate((min) => {
+  return page.evaluate(({ min, tall, side }) => {
+    const low = window.innerWidth > 760 && window.innerHeight < tall;
     const out = new Set<string>();
     const sel = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [tabindex='0']";
     for (const el of document.querySelectorAll<HTMLElement>(sel)) {
@@ -84,11 +99,12 @@ async function smallTargets(page: Page): Promise<string[]> {
       // a link inside a sentence needs the height, not the width (WCAG 2.5.8 exempts targets in a sentence)
       const inSentence = el.matches("p a, dd a, .callout a") && [...el.parentElement!.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
       if ((r.width >= min || inSentence) && r.height >= min) continue;
+      if (low && el.matches(".side a") && r.width >= min && r.height >= side) continue;
       const name = (el.getAttribute("aria-label") || el.textContent || (el as HTMLInputElement).placeholder || el.tagName).trim().slice(0, 30);
       out.add(`${el.tagName.toLowerCase()} "${name}" ${Math.round(r.width)}x${Math.round(r.height)}`);
     }
     return [...out];
-  }, MIN_TARGET);
+  }, { min: MIN_TARGET, tall: TALL, side: MIN_SIDE_LINK });
 }
 
 // Text wider than its own box: it spills over its neighbours without scrolling, so the sideways check misses it
@@ -144,31 +160,41 @@ async function sideways(page: Page): Promise<boolean> {
 
 for (const mode of MODES) {
   test(`all pages meet the comfort budget (${mode.name})`, async ({ screen }) => {
-    const page = await screen({ viewport: { width: mode.width, height: mode.height }, colorScheme: mode.scheme, reducedMotion: "reduce", hasTouch: mode.touch });
     test.setTimeout(240_000);
     const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => m.type() === "error" && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
-    await page.goto(`/#token=${TOKEN}`);
+    const open = async () => {
+      const page = await screen({ viewport: { width: mode.width, height: mode.height }, colorScheme: mode.scheme, reducedMotion: "reduce", hasTouch: mode.touch });
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => m.type() === "error" && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
+      await page.goto(`/#token=${TOKEN}`);
+      return page;
+    };
+    // The checks only read, so a few browser pages walk the views at once (lanes.ts).
+    const pages = await Promise.all(Array.from({ length: LANES }, open));
     const dir = `${OUT}/comfort/${mode.name}`;
     mkdirSync(dir, { recursive: true });
     const found: Record<string, { axe: string[]; text: string[]; targets: string[]; spills: string[]; dates?: string[]; sideways: boolean }> = {};
-    for (const p of PAGES) {
-      await settle(page, p);
+    let page = pages[0]; // the page that walked the last view: the menu is measured there
+    const checked = await inLanes(PAGES, LANES, async (p, lane) => {
+      const own = pages[lane];
+      if (p === PAGES[PAGES.length - 1]) page = own;
+      await settle(own, p);
       // every folded part open, so its content is checked too
-      await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
-      const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-      found[p.name] = {
+      await own.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+      const axe = await new AxeBuilder({ page: own }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      const result = {
         axe: axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")
           .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`),
-        text: await smallText(page),
-        targets: mode.touch ? await smallTargets(page) : [],
-        spills: await spills(page),
-        dates: await isoDates(page),
-        sideways: await sideways(page),
+        text: await smallText(own),
+        targets: await smallTargets(own),
+        spills: await spills(own),
+        dates: await isoDates(own),
+        sideways: await sideways(own),
       };
-      await page.screenshot({ path: `${dir}/${p.name}.png`, fullPage: true });
-    }
+      await own.screenshot({ path: `${dir}/${p.name}.png`, fullPage: true });
+      return result;
+    });
+    PAGES.forEach((p, i) => { found[p.name] = checked[i]; });
     // On a phone the views sit behind Menu: open it once and measure its links too.
     if (mode.touch) {
       await page.getByRole("button", { name: "Menu" }).click();
@@ -178,6 +204,9 @@ for (const mode of MODES) {
       await page.getByRole("button", { name: "Menu" }).click();
     }
     writeFileSync(`${dir}/found.json`, JSON.stringify(found, null, 2));
+    // The number of today, in the log: each small control once per page, and each different control once.
+    const low = Object.values(found).flatMap((f) => f.targets);
+    console.log(`comfort ${mode.name}: ${low.length} targets under ${MIN_TARGET}px, ${new Set(low).size} different`);
     const problems = Object.entries(found).flatMap(([name, f]) => [
       ...f.axe.map((x) => `${name}: axe ${x}`),
       ...f.text.map((x) => `${name}: text under ${MIN_TEXT}px: ${x}`),
@@ -190,6 +219,66 @@ for (const mode of MODES) {
     expect(errors).toEqual([]);
   });
 }
+
+// The pairs of click areas that cover each other.
+const covering = (links: Locator) => links.evaluateAll((els) => {
+  const boxes = els.map((e) => ({ name: e.textContent!.trim(), r: e.getBoundingClientRect() })).filter((b) => b.r.width);
+  return boxes.flatMap((a, i) => boxes.slice(i + 1)
+    .filter((b) => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 0.5 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 0.5)
+    .map((b) => `"${a.name}" covers "${b.name}"`));
+});
+
+// A size check cannot see a link that another link covers, so these stacked links are measured against each other.
+test("neighbour links in the job switch, the guide list and a source list do not cover each other", async ({ screen }) => {
+  for (const mode of MODES.filter((m) => m.scheme === "light")) {
+    const page = await screen({ viewport: { width: mode.width, height: mode.height }, hasTouch: mode.touch });
+    await page.route("**/api/jobs/search", async (route) => {
+      const res = await route.fetch();
+      const d = (await res.json()) as Payload;
+      const data = switchData(d.today);
+      data.ask.push(company("Fabrikam", 0, 8, "ask", { canada_note: "Names Remote, no country" }));
+      d.switch = data;
+      await route.fulfill({ response: res, json: d });
+    });
+    await page.route("**/api/teach", async (route) => {
+      const res = await route.fetch();
+      const d = (await res.json()) as { step: object };
+      const guides = ["First guide", "Second guide"].map((title, i) => ({ title, url: `https://learn.example.com/${i}` }));
+      d.step = { ...d.step, kind: "lesson", lesson: "A synthetic lesson.", prompt: "Explain it", guides, example: undefined };
+      await route.fulfill({ response: res, json: d });
+    });
+    await page.goto(`/#/search&token=${TOKEN}`);
+    const rows = page.locator("main .switch :is(td, li) a");
+    await expect(rows.filter({ hasText: "Job post" }).first()).toBeVisible();
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    expect(await covering(rows), `job switch links (${mode.name})`).toEqual([]);
+    await page.evaluate(() => { window.location.hash = "#/teach"; });
+    const guides = page.locator("main .guides a");
+    await expect(guides).toHaveCount(2);
+    expect(await covering(guides), `guide links (${mode.name})`).toEqual([]);
+    await page.evaluate(() => { window.location.hash = "#/interviews/Datadog"; });
+    const sources = page.getByRole("region", { name: "Sources" });
+    await sources.locator("summary").click();
+    await expect(sources.getByRole("link").nth(1)).toBeVisible();
+    expect(await covering(sources.getByRole("link")), `source links (${mode.name})`).toEqual([]);
+  }
+});
+
+test("a desktop sidebar shows every link without a scroll", async ({ screen }) => {
+  for (const [height, min] of [[800, MIN_SIDE_LINK], [TALL, MIN_TARGET]] as const) {
+    const page = await screen({ viewport: { width: 1280, height }, hasTouch: false });
+    await page.goto(`/#token=${TOKEN}`);
+    const nav = page.getByRole("navigation", { name: "Views" });
+    await expect(nav.getByRole("link")).toHaveCount(VIEWS.length);
+    await page.evaluate(() => document.fonts.ready);
+    const wrong = await page.locator(".side a").evaluateAll((els, limit) => els.flatMap((el) => {
+      const r = el.getBoundingClientRect();
+      const fits = r.top >= 0 && r.bottom <= window.innerHeight && r.height >= limit;
+      return fits ? [] : [`"${el.textContent!.trim()}" top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} height ${Math.round(r.height)}`];
+    }), min);
+    expect(wrong, `sidebar links at 1280x${height}`).toEqual([]);
+  }
+});
 
 // The phone shell: one Menu button opens the grouped views, a view closes it again.
 test("on a phone, Menu opens the views, and opening one closes the menu", async ({ screen }) => {

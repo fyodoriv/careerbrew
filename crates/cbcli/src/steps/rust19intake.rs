@@ -1,4 +1,5 @@
 //! US-129. Plan the proof merge and its snapshots before writing either store.
+use super::proof_ids::plain_id;
 use super::rust16::{out, pin_clock};
 use super::rust24::{emit_json, quoted};
 use super::Ctx;
@@ -46,6 +47,38 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !stdin {
             if let Some(message) = bad_input(name, &path_arg)? {
                 return Some(unsupported(message));
+            }
+        }
+        // A rating or a one-to-one record that stands beside a proof list,
+        // saved after the list.
+        let mut beside = None;
+        let mut meeting = None;
+        if name == "work.proofs.save" {
+            let text = if stdin {
+                Some(input.clone())
+            } else {
+                std::fs::read_to_string(&path_arg).ok()
+            };
+            if let Some((kind, value, listed)) = text.as_deref().and_then(one_to_one_part) {
+                if !listed {
+                    let said = super::one_to_one::save(ctx, &store, kind, &value);
+                    return super::said(said, &terms, super::Said::One);
+                }
+                // With the step off, the list is saved as before (#10).
+                if super::one_to_one::on(&ctx.root, super::one_to_one::PREDICT) {
+                    meeting = Some((kind, value));
+                }
+            }
+            if let Some((rating, listed)) = text.as_deref().and_then(rating_part) {
+                if !listed {
+                    let json = args.flag("json");
+                    return Some(super::claim_draft::save_rating(ctx, &store, &rating, json));
+                }
+                // A rating of the wrong shape refuses the whole file.
+                if let Err(shape) = careerbrew_career::claim_check::Rating::parse(&rating) {
+                    return Some(unsupported(shape));
+                }
+                beside = Some(rating);
             }
         }
         let mut skipped = 0usize;
@@ -97,7 +130,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
         }
         let snapshots = plan_snapshots(ctx, &mut records)?;
-        store_records(
+        let mut saved = store_records(
             ctx,
             &store,
             (action, verb),
@@ -105,16 +138,43 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             (records, skipped),
             snapshots,
             &now,
-        )
+        )?;
+        if let Some(rating) = beside.filter(|_| saved.code == 0) {
+            let rated = super::claim_draft::save_rating(ctx, &store, &rating, false);
+            if rated.code != 0 {
+                // The shape was read before the save, so only the write fails.
+                let why = "the proofs are saved, the rating is not: save the file again";
+                return Some(super::claim_draft::fail(why, "US-129"));
+            }
+            // With `--json` the answer stays the one object of the proofs.
+            if !args.flag("json") {
+                saved.stdout.push_str(&rated.stdout);
+            }
+        }
+        if let Some((kind, value)) = meeting.filter(|_| saved.code == 0) {
+            let kept = super::one_to_one::save(ctx, &store, kind, &value);
+            saved.code = kept.code;
+            if !args.flag("json") {
+                saved.stdout.push_str(&kept.stdout);
+            } else if kept.code != 0 {
+                // The answer stays the one object of the proofs.
+                saved.stderr = super::say_text(kept.stdout.trim_end(), &terms);
+            }
+        }
+        Some(saved)
     };
     let result = plan_and_write().or_else(|| {
         (stdin && !kept).then(|| unsupported("could not save the proofs from standard input"))
     })?;
-    if args.flag("json") && result.code == 0 {
+    if args.flag("json") && (result.code == 0 || !result.stderr.is_empty()) {
         Some(result)
     } else {
         super::said(result, &terms, super::Said::One)
     }
+}
+
+fn refused(why: &str) -> Outcome {
+    out(format!("error: {why} (breaks US-129)\n"), 2)
 }
 
 fn store_records(
@@ -143,10 +203,37 @@ fn store_records(
                 return None;
             }
         }
-        let counts = fold_records(&mut rows, records, now)?;
+        // #673: keyed names, for the saved proofs first and then these.
+        let mut records = records;
+        let old_names = super::proof_ids::needs_move(&ctx.root, &rows);
+        let key = match super::proof_ids::open(store, &ctx.root, &rows) {
+            Ok(key) => key,
+            Err(why) => return Some(refused(why)),
+        };
+        for record in &mut records {
+            for source in record["sources"].as_array_mut()? {
+                let name = source["snapshot"].as_str().map(|name| key.snapshot(name));
+                if let Some(name) = name {
+                    source["snapshot"] = json!(name);
+                }
+            }
+        }
+        let moved = old_names && super::proof_ids::migrate(&mut rows, &key);
+        let counts = fold_records(&mut rows, records, &key, now)?;
         let new_snapshots = snapshots
             .into_iter()
-            .filter(|(path, _)| super::rust24::absent(path))
+            .map(|(path, text)| {
+                let name = key.snapshot(path.file_stem()?.to_str()?);
+                let keyed = path.with_file_name(format!("{name}.txt"));
+                Some((path, keyed, text))
+            })
+            .collect::<Option<Vec<_>>>()?
+            .into_iter()
+            // A file with the old plain name is moved below, not new (#673).
+            .filter(|(plain, keyed, _)| {
+                super::rust24::absent(plain) && super::rust24::absent(keyed)
+            })
+            .map(|(_, keyed, text)| (keyed, text))
             .collect::<Vec<_>>();
         let snapshot_count = new_snapshots.len();
         let Intake {
@@ -172,12 +259,21 @@ fn store_records(
             }
             text
         };
+        if old_names {
+            if let Err(why) = super::proof_ids::move_snapshots(store, &ctx.root, &key) {
+                return Some(refused(why));
+            }
+        } else if added + merged != 0 && key.keep(store, &ctx.root).is_err() {
+            return Some(io_failure());
+        }
         for (path, text) in new_snapshots {
-            if store.write_text(&path, &text).is_err() {
+            if !super::record_state::usable(&ctx.root, &path)
+                || store.write_text(&path, &text).is_err()
+            {
                 return Some(io_failure());
             }
         }
-        if added + merged != 0 {
+        if moved || added + merged != 0 {
             let rows = rows.iter().map(to_canon).collect::<Vec<_>>();
             if store.write_jsonl(&path, &rows).is_err() {
                 return Some(io_failure());
@@ -264,6 +360,24 @@ fn proof_items(text: &str) -> Option<Result<Vec<Value>, &'static str>> {
         return None;
     }
     Some(items.ok_or(NO_PROOF_LIST))
+}
+
+/// The `rating:` mapping of a file that holds the manager's rating (#9).
+fn rating_part(text: &str) -> Option<(Value, bool)> {
+    let data = plain(&proof_yaml(text)?.ok()?)?;
+    Some((data.get("rating")?.clone(), listed(&data)))
+}
+
+fn listed(data: &Value) -> bool {
+    LIST_KEYS.iter().any(|key| data[*key].is_array())
+}
+
+/// The one-to-one record a mapping holds (issue #10).
+fn one_to_one_part(text: &str) -> Option<(&'static str, Value, bool)> {
+    let data = plain(&proof_yaml(text)?.ok()?)?;
+    ["prediction", "outcome"]
+        .into_iter()
+        .find_map(|kind| Some((kind, data.get(kind)?.clone(), listed(&data))))
 }
 
 const NOT_YAML: &str = "the file is not JSON or YAML";
@@ -1049,7 +1163,7 @@ fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
     } else {
         format!("claim:{}", normalized_claim(claim)?)
     };
-    let id = proof_id(&key);
+    let id = plain_id(&key);
     let judged = if verdict == "unjudged" {
         String::new()
     } else if let Some(value) = item
@@ -1335,10 +1449,6 @@ fn normalized_claim(claim: &str) -> Option<String> {
     )
 }
 
-fn proof_id(key: &str) -> String {
-    format!("p{}", &careerbrew_sessions::digest(key)[..10])
-}
-
 fn urls(row: &Value) -> Option<BTreeSet<String>> {
     row["sources"]
         .as_array()?
@@ -1377,9 +1487,11 @@ fn target(rows: &[Value], new: &Value) -> Option<(String, Option<usize>)> {
     let new_urls = urls(new)?;
     let claim = normalized_claim(new["claim"].as_str()?)?;
     let mut key = new["key"].as_str()?.to_owned();
+    // A row with no `key` field still has its plain id.
     let by_key = |key: &str| {
-        let id = proof_id(key);
-        rows.iter().position(|row| row["id"] == id)
+        let id = plain_id(key);
+        rows.iter()
+            .position(|row| row["key"] == key || row["id"] == id)
     };
     let mut current = Vec::new();
     let mut corrected = Vec::new();
@@ -1548,7 +1660,12 @@ fn merge_record(row: &mut Value, new: &Value, now: &str) -> Option<bool> {
     Some(true)
 }
 
-fn fold_records(rows: &mut Vec<Value>, incoming: Vec<Value>, now: &str) -> Option<Intake> {
+fn fold_records(
+    rows: &mut Vec<Value>,
+    incoming: Vec<Value>,
+    ids: &super::proof_ids::Key,
+    now: &str,
+) -> Option<Intake> {
     let mut known = HashSet::new();
     for row in rows.iter() {
         if !known.insert(row["id"].as_str()?) {
@@ -1573,7 +1690,7 @@ fn fold_records(rows: &mut Vec<Value>, incoming: Vec<Value>, now: &str) -> Optio
             }
             index
         } else {
-            let id = proof_id(&key);
+            let id = ids.id(&key);
             new["key"] = json!(key);
             new["id"] = json!(id);
             rows.push(new);
@@ -1590,6 +1707,7 @@ fn fold_records(rows: &mut Vec<Value>, incoming: Vec<Value>, now: &str) -> Optio
 
 #[cfg(test)]
 mod tests {
+    use super::super::proof_ids::Key;
     use super::*;
 
     const FIRST: &str = "2026-11-20T08:00:00+00:00";
@@ -1618,7 +1736,8 @@ mod tests {
         saved["retired"] = json!({"at":FIRST,"reason":"Synthetic retirement"});
         let mut rows = vec![saved];
         let item = judged("Original claim", LATER);
-        let counts = fold_records(&mut rows, vec![item.clone(), item], LATER).unwrap();
+        let counts =
+            fold_records(&mut rows, vec![item.clone(), item], &Key::test(), LATER).unwrap();
         assert_eq!(
             (
                 counts.added,
@@ -1639,7 +1758,8 @@ mod tests {
     fn two_judged_claims_about_the_same_source_keep_two_ids() {
         let first = judged("Original claim", FIRST);
         let mut rows = vec![first.clone()];
-        let counts = fold_records(&mut rows, vec![judged("Separate claim", LATER)], LATER).unwrap();
+        let item = judged("Separate claim", LATER);
+        let counts = fold_records(&mut rows, vec![item], &Key::test(), LATER).unwrap();
         assert_eq!((counts.added, counts.merged), (1, 0));
         assert_eq!(rows[0], first);
         assert_ne!(rows[0]["id"], rows[1]["id"]);

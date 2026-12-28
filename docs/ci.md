@@ -7,12 +7,15 @@ they are green. Nobody waits for a full gate on their own machine.
 
 PRs use Linux only. The required check is called `local-gate` for compatibility
 with branch protection. GitHub Actions runs it. It requires public readiness
-and the selected Linux parts. A failed readiness check stops both matrices.
+and the selected Linux parts. On a ready PR, `classify` reads the changed
+paths first. Public readiness and both selected matrices can then run in
+parallel. The summary fails if readiness fails, is cancelled or is skipped,
+even when all selected parts pass.
 
 For a PR that only changes Markdown under `docs/` or the root README,
 CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
-documentation, source, story, leak, secret, task and merge checks. Only then
-can the matrix be skipped. The filter reads the entire NUL-separated diff
+documentation, source, story, leak, secret, task and merge checks. Both
+matrices skip these PRs. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
 A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
 and `e2e-2`. It skips `native`, the four `native-cli` jobs, and `xtask`. A mixed or
@@ -27,7 +30,9 @@ for all its repos, a macOS minute counts 10 times, and on 2026-12-13 about 300
 runs queued for hours behind them.
 [`macos-nightly.yml`](../.github/workflows/macos-nightly.yml) runs the full
 five-part macOS matrix at 07:23 UTC and
-on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
+on demand. Its summary, `nightly (macos-15)`, is never a required check. It says
+why it failed ([`scripts/nightly-verdict.sh`](../scripts/nightly-verdict.sh)):
+`A part failed: <names>.`, or `No free Mac: <names> never started.` For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
 `xtask/tests/gate_parts.rs` fails when a workflow with a `pull_request`,
@@ -67,11 +72,11 @@ can follow.
 | Event | Jobs | Reports `local-gate` |
 |---|---|---|
 | Push to a **draft** pull request | `draft quick` only (`docs`, `leaks`, `format`, `lint`, `handover-ledger`, `unit-test-map`, `rust-fmt`, `rust-inventory`, then [the suites its text names](#run-suites-in-the-draft-job), then clippy for the changed crates) | No |
-| Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
+| Pull request marked ready, or a push to a ready one | `classify`, then `readiness` alongside the selected parts | Yes |
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its four jobs, `broken-inputs` its six); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` is a [quick run](#quick-runs) unless `suites` says `all` or [names suites](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -93,6 +98,7 @@ A draft skips `readiness` (#2310), so each push to a draft takes one job slot, n
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
 The pre-push hook still scans each push for private text and secrets before it leaves the machine.
 `public-readiness.yml` still runs on every push to `main` and by hand.
+The job times the locked `release-tree` build and the readiness checks separately.
 
 The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
 which `cargo fmt` cannot see. Fix a failure with
@@ -143,13 +149,45 @@ commands read their input, for example saved settings or the command line:
 gh workflow run ci.yml --ref <branch> -f part=native-cli
 ```
 
+If you change a settings reader, also run the settings census on its own:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=native-cli-census
+```
+
+Full gates still run all four CLI jobs on ready pull requests, pushes to
+`main`, nightly runs and manual runs with `part=all`. Neither one-part
+command reports `local-gate`.
+
 The draft job does not replay the recorded answers of other suites. One such
 change passed its draft checks and its reviews, and then changed 28 recorded
 answers in the full gate of a train.
 
+### Quick runs
+
+A `part=native-cli` run that somebody starts by hand is quick when `suites` is empty or `quick`.
+It is one job, `native-cli-1`, and the run name says `quick native-cli`.
+`-f suites=all` starts the replay job and both shares, and the run name says `all native-cli`.
+A pull request, a push to `main`, the nightly run and `part=all` are never quick.
+
+- [`config/slow-suites.tsv`](../config/slow-suites.tsv) names the slow suites, their seconds and their owner file patterns, 15 rows at most.
+- A quick run skips a slow suite when none of its owner files, its test file or its recorded answers changed since `origin/main`.
+- The job summary names every skipped suite.
+- A missing or damaged list, or an unknown base, runs every suite.
+- A quick run also tests the library and the programs of `careerbrew-cli`. It runs no doc tests.
+- `scripts/native-suites.sh quick [base]` prints the suites a quick run tests.
+
+Judge it after 40 quick runs and 20 train gates (issue #3047).
+
+- **Success**: the median `native-cli` run falls from 50 to 22 runner minutes or less, and at most 1 of 20 train gates is red only because of a skipped suite.
+- **Pivot**: go back to full runs when the median stays above 30 after 10 runs, or when 2 of 20 train gates are red only because of a skipped suite.
+
 ### Run only some suites
 
-A whole `native-cli` part runs four jobs in parallel. They cover the replay without Python, the settings census and two shares of the remaining tests. `suites` names test programs
+A manual `native-cli` run with `suites=all` starts three jobs in parallel.
+An empty value is a quick run, which starts one job.
+They cover the replay without Python and two shares of the remaining tests.
+`suites` names file suites
 of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by
 spaces:
 
@@ -161,11 +199,11 @@ gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28a
   Its nextest `Summary [` line is in that job's log.
 - The replay without Python runs the named suites that have recorded answers.
   It still fails on a recorded answer that no test of such a suite read.
-- The gate part runs only the named programs. It skips doc tests and library
+- The gate part runs only the named modules or standalone suites. It skips doc tests and library
   tests. The YAML emitter comparison runs only with `pyyaml_emitter`.
 - A wrong name fails before setup and lists the near names.
-- An empty value or `all` runs the whole part. Every part but `native-cli` and
-  [`e2e`](#run-only-some-stories) ignores `suites`.
+- `all` runs the whole part, and an empty value is a [quick run](#quick-runs). Every part but
+  `native-cli` and [`e2e`](#run-only-some-stories) ignores `suites`.
 - A short run reports no `local-gate`. The whole gate still runs for a ready
   pull request and for each train.
 
@@ -174,7 +212,7 @@ the branch changes since `origin/main`: a test file, its recorded answers, or
 a step module (`src/steps/<name>.rs` gives `step_<name>*`, when no other file
 of the crate names the module). A `.rs` change under `crates/*/src` or
 `xtask/src` also adds `repository_contracts` and `step_one_reader`, which read
-the source tree. No suite reads `.gitignore`. It prints `all`
+the source tree. No suite reads `.gitignore`. It prints `quick`
 for any other code, and `none` when it finds no suite; start no run then. It guesses from file names, so a suite it leaves out can still fail in
 the whole gate.
 
@@ -280,6 +318,13 @@ Each had a wall-clock limit that a paused run exceeds. The rules now are:
 
 ### Isolated native test fixtures (#303)
 
+For source refresh and run page tests (#3056), `Home::with_scan_repo` gives checkup and machine commands a temporary Git index with three tracked files.
+The readiness report must confirm that all three files passed the scan.
+Keep the shipped profile examples available for the new-user role change.
+The full checkout still gets its own leak check in CI.
+The ready program tests use fast gzip on Linux and skip Git delta searches on the first local push.
+They still install the packaged binary and check its checksum.
+
 For day-start replay, check that a push to a synthetic upstream leaves the source checkout at its original commit (#2926).
 Run the binary inside the temporary checkout. Built-in step files resolve from its location even when the launcher names another checkout.
 For random IDs, check a numeric machine ID and a numeric task suffix alongside an eight-digit date.
@@ -321,6 +366,7 @@ interpreter.
 
 | Check | Runner | Commands |
 |---|---|---|
+| `classify` | `ubuntu-24.04` | selects the checks for a ready PR from the full diff |
 | `local-gate` | `ubuntu-24.04` | checks the selected Linux jobs and PR readiness |
 | `nightly (macos-15)` | `ubuntu-24.04` | in `macos-nightly.yml` only: aggregates the five macOS parts; never required |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
@@ -421,7 +467,8 @@ The native gate runs external format, lint, type, unit, Rust and story
 checks again even when an old pass matches the Git key. In a mixed project
 it runs the JavaScript type check before probing Pyright. Child tools do
 not inherit `CHECK_STEPS` or `RUST_TEST_GROUP`. The combined
-`xtask-new-user` group stops before the new-user tests if xtask fails.
+`xtask-new-user` group runs the new-user tests also when xtask fails, and fails
+if either group failed, so one Mac night lists every failure (#2004).
 
 - **Hypothesis**: A passing cache entry cannot hide a new failure in an external checker. A JavaScript type check cannot mask a Python type error under the same step name.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test synthetic_fixtures` runs the native and shell gates in temporary repositories. Seed old keys, change an external tool or runtime, stage an unassigned file and check ordering, exit status, failure diagnostics and cache file times.
@@ -519,10 +566,14 @@ A changed argument must fail the planted stale-record test. See the
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `native`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
+Linux `checks`, `native`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
 `SETUP_SKIP_RELEASE=1`. Setup still fetches the locked Rust dependencies, and
 each part builds its test binaries. Normal setup and all other gate parts
-build the release CLI.
+build the release CLI; the e2e parts run every story with it.
+
+In `checks` only two steps run the program: `leaks` and `public-cards`.
+They go through `scripts/native.sh`, which builds a debug program on the first of them (#3056).
+The release build took 240 of the 291 setup seconds there (run 52312655799).
 
 The workspace libraries run the policy controls directly in Rust. Day log,
 PM report and claim-audit tests compare Rust output with checked-in answers.
@@ -545,11 +596,39 @@ Both checkup suites use one synthetic architecture probe. They compare the
 check name and outcome and replace only the matching CPU names in its detail.
 A missing probe or a failed check still changes the result.
 
+In replay, `step_calendar_notes` reads recorded answers in order and overlaps
+four slow requests to its loopback server. Each request has its own home.
+`step_rust28a` runs eight lookup timeouts in four pairs with separate homes
+and ports. Both tests wait for all workers and keep the real timeout limits.
+Time both suites with `-f part=native-cli -f suites="step_calendar_notes step_rust28a"`
+and compare the two replay summaries before setup.
+
 `native-cli` was one job of 40 minutes, the longest of the gate (issue #2061).
 Its two halves do not need each other, so they run at the same time.
-`NATIVE_SHARD=i/n` makes the `cli-nextest` group run one share with nextest's
-[`--partition hash:i/n`](https://nexte.st/docs/ci-features/partitioning/).
-nextest puts each test in one share by its name.
+`NATIVE_SHARD=1/2` and `2/2` select Cargo targets before the build.
+The first share also runs library, binary and doc tests.
+The initial split uses test counts and durations from main run 52227497491.
+To add a suite, keep its file in `crates/cbcli/tests` and add these lines in alphabetical order to one file in `tests/groups` of that crate:
+
+```rust
+#[path = "../example.rs"]
+mod example;
+```
+
+Use a `replay_*` group for replay-only suites and a `cli_1_*` or `cli_2_*` group for other suites.
+Keep helpers relative to the suite with `super::`.
+Group entry points allow `clippy::duplicate_mod` because each suite needs its own recorder state and its own copies of the helper tests.
+Use `pub mod` for a suite that exports public seed helpers so those exports remain visible.
+Suites that relaunch themselves by exact test name, use a binary-specific timeout or have an external caller can keep a standalone `[[test]]` entry under the appropriate hosted part heading in `crates/cbcli/Cargo.toml`.
+The broken-input and settings jobs continue to select their individual targets.
+`scripts/native-suites.sh routes` lists file names, Cargo targets and parts.
+It rejects missing or duplicate files. Each share also checks the replay-only list against its assignments.
+`scripts/native-suites.sh run ai_track` tests one suite by its file name, whatever group holds it, and `run ai_track::<case>` tests the matching cases only.
+A story in `tests/e2e` uses this form, so a suite can move to another group. `every_story_names_a_real_suite` refuses a story that names a missing target.
+The same by hand: use the target and module prefix together, for example `cargo test --locked -p careerbrew-cli --test replay_01 ai_track::`.
+Plain `cargo test --test <group>` without a module filter is unsupported.
+Suites can change the process clock and home directory. Use `cargo nextest run -p careerbrew-cli --test replay_01` for the whole group.
+The recorder keeps the original file name and strips the outer module from case keys.
 The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four jobs add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
 A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.
@@ -627,13 +706,15 @@ The settings probe count includes one unknown setting and four work files per co
 - **Pivot**: If at least 2 cases fail only in parallel, keep them serial and split the others.
 - **Anchor**: Issue #2894 and [nextest partitioning](https://nexte.st/docs/ci-features/partitioning/) (2026).
 
-macOS has no nextest and runs
-`careerbrew-xtask`. For the other packages,
+Both the local gate and macOS nightly run each CLI test in its own nextest process.
+The hosted jobs verify the pinned Linux or universal macOS archive before installation.
+For a local installation use `cargo install --locked cargo-nextest --version 0.9.154`.
+macOS runs `careerbrew-xtask` with Cargo. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
 skips those names. Each group builds the binaries its integration tests
 call and runs with `--no-fail-fast`, so it lists every failed test file. The CLI
 part uses its own binary from Cargo's test build.
-Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
+Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the workspace, nextest for the CLI and Cargo for CLI doctests.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
   and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
@@ -673,6 +754,17 @@ The damaged-file suite `broken_inputs` is the exception: it has no green time ye
 If the limit stops a healthy test, raise it for that test only.
 After 3 such changes, use a job limit of 45 minutes in place of this.
 Cargo does not read this file, so the doctests and the macOS runs have no test limit.
+
+Five integration cases exercise real process deadlines with shorter waits (#2966).
+The test executable runs the native dispatcher in an isolated child and passes a Rust function that checks the original budget before shortening it.
+The review cycle uses the step's one-minute budget. Question verification and command sync each use 120 seconds.
+The installed CLI has no argument or environment variable for this test policy.
+
+The six saved inputs in `broken_inputs` each have a separate Linux test and home so nextest can run them in parallel (#2966).
+Each still checks all its recorded damage cases.
+The policy readiness tests use a temporary Git index with two tracked fixtures.
+One contains the plugin terms and one contains the common word the scan must accept.
+The tests check that the scanner read both files.
 
 ### macOS native timing (#450)
 
@@ -748,6 +840,41 @@ corporate rehearsal (US-40) then bundles a `main` that has no parents and
 cannot be cloned.
 
 The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
+
+## Crate layers and affected crates
+
+The `crate-layers` step of the `checks` part runs `cargo xtask crate-layers` (issue #1166).
+
+- [config/rust-layers.json](../config/rust-layers.json) gives every crate one layer, lowest first: `leaf`, `base`, `domain`, `web`, `app`.
+- The step fails when a crate uses a crate of a higher layer, and prints that edge. Dev and build dependencies count.
+- A new crate needs a layer, or the step fails.
+- It lists every edge between crates.
+- It prints the widest crate: the one whose change rebuilds the most others.
+- It prints `affected crates:` for the diff against main. A change reaches its crate and every crate that uses it.
+  A file that no crate owns reaches all of them: `Cargo.lock`, the root `Cargo.toml`, `.cargo/`, the toolchain file, workflows and docs.
+  A path in the `shared` list of the layers file also reaches all of them.
+
+The affected line is a report only: **CI still tests every crate.**
+The pivot of issue 1166 says to split the widest crates first when one or two crates are in nearly every pull request.
+On 2026-12-28, 18 of the last 20 merged pull requests reached `careerbrew-cli`.
+All 20 also changed a file that no crate owns, so selection would have skipped nothing.
+
+## Main push to result
+
+Measured on 2026-12-28 over the last 10 `main` runs that ran the gate (issue #331):
+
+| Fact | Value |
+|---|---|
+| Push to result, minutes | 26, 42, 23, 42, 26, 24, 77, 28, 75, 127 |
+| Runs that overlapped another `main` gate run | 0 of 10 |
+| Longest part of one run, minutes | 21 to 41 |
+| Longest wait for a runner, minutes | 0 to 65 |
+| macOS jobs | 0 |
+
+- The macOS limit that the issue names no longer applies: a push runs no macOS job ([runner allocation](#runner-allocation-linux-only-issue-880-2026-12-15)).
+- No run missed 20 minutes because of a second `main` run, so cancelling older `main` runs would save nothing here.
+- The longest part alone is above 20 minutes. Waits come from the account limit of 20 jobs that all repositories share.
+- Keep the rule: merge one pull request at a time into `main`. The workflow stays as it is.
 
 ## Work with the hosted checks
 
@@ -953,6 +1080,10 @@ That job has read access only. The `upload` job then adds `careerbrew-<target>.t
 A failed build leaves a release without files; installs then take the newest of the last three releases that has them.
 The workflow runs only when it is dispatched, so no pull request job uses macOS.
 A newer release cancels an unfinished older build (macOS slot rule); start it again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.
+
+### Move the version by hand
+
+Run `scripts/release.sh <x.y.z>` on a branch and merge it when the `crates/vault/Cargo.toml` version (and the version tiles in [`telemetry-tiles.md`](telemetry-tiles.md)) should move.
 
 ## Record step answers on Linux
 

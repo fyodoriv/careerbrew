@@ -4,6 +4,7 @@ mod catalog_successor;
 mod check_docs;
 mod check_steps;
 mod check_unit_test_map;
+mod crate_layers;
 mod gen_policy_tables;
 mod gen_registry;
 mod handover_ledger;
@@ -124,6 +125,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "gen-policy-tables") {
         return gen_policy_tables::command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "crate-layers") {
+        return crate_layers::command(&args[1..]);
     }
     if args == ["python-growth"] {
         return python_growth::command();
@@ -254,22 +258,31 @@ fn check_docs_command(rest: &[std::ffi::OsString]) -> ExitCode {
     }
 }
 
-/// `catalog-successor [--repo <dir>] (<name> | --rebase)`: freeze the action
+/// `catalog-successor [--repo <dir>] (<name> | --rebase [--base <ref>])`: freeze the action
 /// catalog under a new name, or rebuild a branch's frozen pair during a
-/// merge from main; exit 0, 1 on a refusal, 2 on usage.
+/// merge from main or from `--base`; exit 0, 1 on a refusal, 2 on usage.
 fn catalog_successor_command(rest: &[std::ffi::OsString]) -> ExitCode {
-    const USAGE: &str = "usage: cargo xtask catalog-successor [--repo <dir>] (<name> | --rebase)";
+    const USAGE: &str =
+        "usage: cargo xtask catalog-successor [--repo <dir>] (<name> | --rebase [--base <ref>])";
     let mut repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
         .to_path_buf();
     let mut name: Option<&str> = None;
     let mut rebase = false;
+    let mut base: Option<&str> = None;
     let mut args = rest.iter();
     while let Some(arg) = args.next() {
         match (arg.to_str(), args.len()) {
             (Some("--repo"), 1..) => repo = args.next().unwrap().into(),
             (Some("--rebase"), _) if !rebase => rebase = true,
+            (Some("--base"), 1..) if base.is_none() => {
+                base = args.next().and_then(|word| word.to_str());
+                if base.is_none_or(|word| word.starts_with('-')) {
+                    eprintln!("{USAGE}");
+                    return ExitCode::from(2);
+                }
+            }
             (Some(word), _) if name.is_none() && !word.starts_with('-') => name = Some(word),
             _ => {
                 eprintln!("{USAGE}");
@@ -277,11 +290,11 @@ fn catalog_successor_command(rest: &[std::ffi::OsString]) -> ExitCode {
             }
         }
     }
-    if name.is_some() == rebase {
+    if name.is_some() == rebase || (base.is_some() && !rebase) {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     }
-    match catalog_successor::run(&repo, name, rebase) {
+    match catalog_successor::run(&repo, name, rebase, base) {
         Ok(line) => {
             print!("{line}");
             ExitCode::SUCCESS

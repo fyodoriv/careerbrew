@@ -279,9 +279,15 @@ pub(super) fn typed_line(text: &str) -> bool {
     printable(text) || (one_line(text) && super::unowned::utf8_stdout())
 }
 
+/// A name to look up, in any language. A tab or a line end copied with it
+/// does not refuse.
+pub(super) fn name_line(name: &str) -> bool {
+    typed_line(&name.replace(['\t', '\r', '\n'], " "))
+}
+
 fn printable_name(args: &Parsed) -> Option<&str> {
     args.text("name")
-        .filter(|name| !name.is_empty() && printable(name))
+        .filter(|name| !name.is_empty() && name_line(name))
 }
 
 /// The name for a command that answers an invalid one with an error.
@@ -598,6 +604,8 @@ pub(super) fn unknown_text(every: &[(String, Canon)], name: &str) -> Option<Opti
     } else {
         names.join(", ")
     };
+    // The answer is one line: a tab or a line end in the name is one space.
+    let name = name.replace("\r\n", " ").replace(['\t', '\r', '\n'], " ");
     Some(Some(format!(
         "unknown project {name} (fix: `careerbrew work project add {name}`; have: {have})"
     )))
@@ -631,14 +639,11 @@ fn writer_error(
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
         return None;
     }
-    let first = decide(&load_projects(&store, &ctx.root)?)?;
+    decide(&load_projects(&store, &ctx.root)?)?;
     let again = under_lock(ctx, || {
         load_projects(&store, &ctx.root).and_then(|every| decide(&every))
     })??;
-    if again != first {
-        return None;
-    }
-    project_error(ctx, &first)
+    project_error(ctx, &again)
 }
 
 /// A `@_writes` writer that raises `ProjectError` before `_load()`.
@@ -719,8 +724,10 @@ fn public_watch_row(row: &Canon) -> Option<Canon> {
         shown.push(Canon::Map(saved));
     }
     put(&mut out, "sources", Canon::List(shown));
-    if let Some(prep) = get(fields, "prep") {
-        put(&mut out, "prep", prep.clone());
+    for key in ["prep", "focus"] {
+        if let Some(value) = get(fields, key) {
+            put(&mut out, key, value.clone());
+        }
     }
     Some(Canon::Map(out))
 }
@@ -958,7 +965,7 @@ fn project_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         match get(plain_map(&target)?, "memory") {
             None => {}
             Some(value) if !truthy(value) => {}
-            Some(Canon::Str(path)) if printable(path) => {
+            Some(Canon::Str(path)) if typed_line(path) => {
                 out.push_str(&format!("; its memory file stays: {path}"))
             }
             _ => return None,
@@ -1083,10 +1090,16 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     said(format!("{name}: {kind} update noted at {stamp} (latest change in the Work view and `work project list --json`)\n"), 0)
 }
 
+#[path = "rust24_crucial.rs"]
+pub(super) mod crucial;
+
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
 
 fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
+    if args.text("crucial").is_some() || args.text("changed_at").is_some() {
+        return crucial::mark(args, ctx, name);
+    }
     if let Some(reference) = args.text("remove") {
         if args.text("ref").is_some() {
             return project_error(ctx, "give only the saved ref after --remove");
@@ -2032,9 +2045,18 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         let Canon::Str(kind) = get(row, "kind")? else {
             return None;
         };
-        // A link may hold letters outside ASCII. A key, a name or a path
-        // with them is Python's.
-        if !printable(kind) || (!reference.contains("://") && !printable(reference)) {
+        // A link or a path may hold letters outside ASCII. A saved link may
+        // hold a tab too, and no other control character.
+        let checked = if reference.contains("://") {
+            let checked = reference.replace('\t', "");
+            if !one_line(&checked) {
+                return project_error(ctx, &format!("a saved link of {name} holds a line break or another control character (fix: careerbrew data edit work/projects.yaml)"));
+            }
+            checked
+        } else {
+            reference.clone()
+        };
+        if !printable(kind) || !typed_line(&checked) {
             return None;
         }
         let host = if reference.contains("://") {
@@ -2174,11 +2196,12 @@ fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return project_error(ctx, &format!("--since stamps nothing, so it takes no --status (fix: read what changed, then `careerbrew work project check {name} <ref> --status ...`)"));
     }
-    if !printable(status) || status.len() > 200 {
-        return None;
+    // Counted in characters, so any language gets the same room.
+    if !status_line(status) || status.chars().count() > 200 {
+        return writer_early_error(ctx, "status is one line of at most 200 characters");
     }
     let wanted = args.text("ref");
-    if wanted.is_some_and(|r| !printable(r)) {
+    if wanted.is_some_and(|r| !typed_line(r)) {
         return None;
     }
     super::rust16::pin_clock(&ctx.root)?;
@@ -2310,7 +2333,8 @@ fn denied(ctx: &Ctx) -> Option<Outcome> {
 
 /// Runs a writer the way `@_writes` does: decide before any write (a
 /// refusal leaves the folder alone), then take the lock, decide again from
-/// the records read under it, and save only when both agree.
+/// the records read under it, and act on that decision: it holds what
+/// another writer saved in between.
 fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<Outcome> {
     project_write_after(ctx, plan, |_| Some(()))
 }
@@ -2346,9 +2370,6 @@ fn project_write_event(
     competing_writer::before_lock(&file);
     let done = under_lock(ctx, || -> Option<Change> {
         let again = plan(&store)?;
-        if again != first {
-            return None;
-        }
         if let Change::Save { yaml, .. } = &again {
             if make(&store).is_none() {
                 return Some(Change::Error(
@@ -3007,7 +3028,7 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
     let folder = path.ends_with('/') || Path::new(path).is_dir();
     // `Path` writes `./notes` as `notes`.
     let path = match path.strip_prefix("./") {
-        Some(rest) if folder && !rest.is_empty() => rest,
+        Some(rest) if !rest.is_empty() => rest,
         _ => path,
     };
     let typed = match path.strip_suffix('/') {
@@ -3080,6 +3101,9 @@ fn start_log(store: &Store, name: &str, memory: &Memory) -> Option<()> {
 fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let path = args.text("path")?;
+    if !printable(name) {
+        return writer_error(ctx, |every| unknown_text(every, name)?);
+    }
     let expanded = if path == "~" || path.starts_with("~/") {
         let home = std::env::var("HOME").ok()?;
         format!("{}{}", home.trim_end_matches('/'), &path[1..])
@@ -3210,6 +3234,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let parent = args.text("parent");
     let kind = args.text("kind");
     let event_on = args.text("event_on");
+    let focus = args.text("focus");
+    let window_before = args.text("window_before").map(str::trim);
+    let window_days = args.text("window_days");
+    // A meeting title is private text.
+    let show_title = window_before.is_some() && ctx.business_visibility()?;
     let link = args.list("link");
     let unlink = args.list("unlink");
     if ![parent, kind, event_on]
@@ -3232,7 +3261,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let title = args.text("title");
     let group = args.text("group");
-    if [title, group]
+    let goal = args.text("goal");
+    if [title, group, goal]
         .iter()
         .flatten()
         .any(|text| !typed_line(text))
@@ -3245,7 +3275,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(Change::Error(message));
         }
         let record = record_mut(&mut every, name)?;
-        for (value, key, limit) in [(title, "title", 200), (group, "group", 60)] {
+        for (value, key, limit) in [
+            (title, "title", 200),
+            (group, "group", 60),
+            (goal, "goal", 200),
+        ] {
             let Some(value) = value else { continue };
             let stored = if value == "none" {
                 String::new()
@@ -3314,6 +3348,44 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 }
             };
             put_opt(record, "kind", stored);
+        }
+        if let Some(value) = focus {
+            let stored = match value {
+                "none" => "",
+                "focus" | "background" => value,
+                _ => {
+                    return Some(Change::Error(format!(
+                        "unknown project level {}; use focus or background (or none to clear it)",
+                        value.escape_debug()
+                    )))
+                }
+            };
+            put_opt(record, "focus", stored);
+        }
+        let days = match window_days.map(|text| text.parse::<i64>()) {
+            None => None,
+            Some(Ok(days)) if (0..=20).contains(&days) => Some(days),
+            Some(_) => {
+                return Some(Change::Error(
+                    "--window-days takes a number of workdays from 0 to 20".into(),
+                ))
+            }
+        };
+        if let Some(title) = window_before {
+            if title == "none" {
+                pop(record, "window_before");
+                pop(record, "window_days");
+            } else {
+                put_opt(record, "window_before", title);
+            }
+        }
+        if let Some(days) = days {
+            if get(record, "window_before").is_none() {
+                return Some(Change::Error(
+                    "--window-days needs a meeting: add --window-before <title text>".into(),
+                ));
+            }
+            put(record, "window_days", Canon::Int(days.into()));
         }
         match &event_on {
             Some(Ok(value)) => put_opt(record, "event_on", value),
@@ -3385,13 +3457,32 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             links
         };
+        let mut more = String::new();
+        if focus.is_some() {
+            more.push_str(&format!(", level {}", shown("focus")?));
+        }
+        if window_before.is_some() || window_days.is_some() {
+            match get(record, "window_before") {
+                Some(Canon::Str(title)) if show_title && typed_line(title) => {
+                    more.push_str(&format!(", window before \"{title}\""));
+                }
+                Some(_) => more.push_str(", meeting window set"),
+                None => more.push_str(", no meeting window"),
+            }
+        }
         let errors = graph_messages(&every)?;
         if !errors.is_empty() {
             return Some(Change::Error(errors.join("; ")));
         }
         Some(Change::Save {
             yaml: save_yaml(&every)?,
-            out: format!("{name}: parent {parent}, links {links}, group {group}\n"),
+            out: format!(
+                "{name}: parent {parent}, links {links}, group {group}{more}{}\n",
+                quiet
+                    .filter(|_| generation.is_some())
+                    .map(|day| format!(", quiet until {day}"))
+                    .unwrap_or_default()
+            ),
             event: Some(vec![("action", quoted("set")), ("status", quoted("ok"))]),
         })
     })
@@ -3501,7 +3592,7 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
         Document::Explain { short, deep } => {
             careerbrew_learn::explain::check(&text, short, deep, &ctx.say_terms()?)
         }
-        Document::Prd(_) => careerbrew_learn::prd::check(&text),
+        Document::Prd(_) => careerbrew_learn::prd::check_with_terms(&text, &ctx.say_terms()?),
     };
     if !problems.iter().all(|p| typed_line(p)) {
         return None;
@@ -3536,7 +3627,7 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
     let mut rows = Vec::new();
     for source in sources {
         let (_, locator) = super::rust28absorb::kind_ref(source)?;
-        if !printable(locator) {
+        if !typed_line(locator) {
             return None;
         }
         let fields = plain_map(source)?;
@@ -3572,7 +3663,21 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
     )
 }
 
+/// True when `old` is an outline of any depth with nothing filled in. A
+/// number in the plan slot is the person's text.
+fn untouched(old: &str, name: &str, doc: Document, locators: &[String]) -> bool {
+    match doc {
+        Document::Explain { .. } => [(false, false), (true, false), (false, true)]
+            .iter()
+            .any(|&(short, deep)| old == scaffold_text(name, short, deep, locators)),
+        Document::Prd(_) => old == careerbrew_learn::prd::outline(name, None, locators.to_vec()),
+    }
+}
+
 fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
+    if !printable(name) {
+        return writer_error(ctx, |every| unknown_text(every, name)?);
+    }
     if !valid_name(name) {
         return None;
     }
@@ -3641,9 +3746,22 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             };
             (scaffold_text(name, short, deep, &locators), depth)
         }
-        Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locators), ""),
+        Document::Prd(slot) => (
+            careerbrew_learn::prd::outline(name, slot, locators.clone()),
+            "",
+        ),
     };
     make_dirs(&ctx.root, &["out"])?;
+    let shown = super::pathlib_str(&out.to_string_lossy());
+    let check = format!("careerbrew work project {command} {name} --check {shown}{depth}");
+    // The person fills this file in: only an untouched outline is replaced.
+    if !absent(&out) {
+        let old = store.read_text(&out, None, false).ok().flatten();
+        if !old.is_some_and(|old| old == text || untouched(&old, name, doc, &locators)) {
+            let kept = format!("kept {shown}: it holds your text; for a new outline, move it away and run this again. Check it: {check}\n");
+            return said(kept, 0);
+        }
+    }
     if store.write_text(&out, &text).is_err() {
         return cli_error(
             ctx,
@@ -3652,14 +3770,13 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             "could not confirm the outline write; check the output file before retrying",
         );
     }
-    let shown = super::pathlib_str(&out.to_string_lossy());
     emit_json(
         ctx,
         &format!("work.{command}"),
         &[("problems", "-1".into()), ("status", quoted("ok"))],
     );
     said(
-        format!("wrote {shown}: fill it from the sources, then: careerbrew work project {command} {name} --check {shown}{depth}\n"),
+        format!("wrote {shown}: fill it from the sources, then: {check}\n"),
         0,
     )
 }
@@ -4316,7 +4433,7 @@ fn plain_rows(rows: &[Pairs]) -> Option<()> {
 }
 
 /// The key order of a card `publish` writes.
-const CARD_KEYS: [&str; 10] = [
+const CARD_KEYS: [&str; 11] = [
     "id",
     "question",
     "answer",
@@ -4325,6 +4442,7 @@ const CARD_KEYS: [&str; 10] = [
     "explanation",
     "match",
     "prompt",
+    "explainer",
     // The card-refresh date.
     "refreshed",
     "sources",
@@ -4790,8 +4908,18 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => None,
         None => Some(typed.to_owned()),
     };
-    let index = expanded.and_then(|path| index_refusal(name, typed, &path));
-    let memory = memory_target(&ctx.root, name, typed);
+    let index = expanded
+        .as_deref()
+        .and_then(|path| index_refusal(name, typed, path));
+    // As `work project memory`: read the expanded path, keep a file as typed.
+    let memory = expanded
+        .and_then(|path| memory_target(&ctx.root, name, &path))
+        .map(|mut memory| {
+            if memory.log.is_none() {
+                memory.value = typed.to_owned();
+            }
+            memory
+        });
     super::rust16::pin_clock(&ctx.root)?;
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
@@ -4801,16 +4929,17 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = careerbrew_projects::projects::new_record()["incarnation_id"]
         .as_str()?
         .to_owned();
-    project_write_after(
+    let overlapped = std::cell::Cell::new(false);
+    let mut done = project_write_after(
         ctx,
         |store| {
             let mut every = load_projects(store, &ctx.root)?;
             let overlap = overlaps_inactive(&every, name, parent)?;
+            overlapped.set(overlap);
             let parent = if parent == "none" { "" } else { parent.trim() };
             let fields = match add_record(
                 &every, name, stale, title, group, parent, links, kind, event_on,
             )? {
-                Err(_) if overlap => return None,
                 Err(message) => return Some(Change::Error(message)),
                 Ok(fields) => fields,
             };
@@ -4873,7 +5002,12 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             })
         },
         |store| start_log(store, name, memory.as_ref()?),
-    )
+    )?;
+    // A refusal for an overlapping name says why, as a saved project does.
+    if done.code != 0 && overlapped.get() {
+        done.stdout.insert_str(0, OVERLAP_WARNING);
+    }
+    Some(done)
 }
 
 /// Whether `add_project` can read the project records: ask before the first
@@ -5038,6 +5172,22 @@ fn shown_text(pairs: &Pairs, key: &str) -> Option<String> {
     }
 }
 
+/// A source status, as Python takes it: anything but a line break.
+fn status_line(text: &str) -> bool {
+    !text.contains('\n')
+}
+
+/// A status can hold copied text: each control character is printed as text,
+/// so an escape sequence cannot clear or change the terminal.
+fn visible(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            c if c.is_control() => format!("\\x{:02x}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
 /// Stored text only the owner's terminal prints: any language, one line.
 fn one_line(text: &str) -> bool {
     !text
@@ -5085,7 +5235,7 @@ fn show_rows(
         else {
             return None;
         };
-        if !printable(kind) || !printable(reference) {
+        if !printable(kind) || !typed_line(reference) {
             return None;
         }
         let seconds = match get(s, "checked_at") {
@@ -5108,7 +5258,10 @@ fn show_rows(
             reference_reason.is_empty() && seconds.is_none_or(|seconds| seconds > limit * 86_400);
         let stale_reason = shown_text(s, "stale_reason")?;
         let status = if show {
-            owner_text(s, "status")?
+            match get(s, "status") {
+                Some(Canon::Str(text)) if status_line(text) => text.clone(),
+                _ => owner_text(s, "status")?,
+            }
         } else {
             String::new()
         };
@@ -5308,6 +5461,11 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             out.push_str(&format!("  title: {title}\n"));
         }
     }
+    if let Some(Canon::Str(day)) = get(record, "quiet_until") {
+        if !day.is_empty() && printable(day) {
+            out.push_str(&format!("  quiet until {day}\n"));
+        }
+    }
     for (key, value) in [("group", &group), ("parent", &parent)] {
         if !value.is_empty() {
             out.push_str(&format!("  {key}: {value}\n"));
@@ -5345,7 +5503,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             age_text(row.age)
         ));
         if !row.status.is_empty() {
-            out.push_str(&format!("  {}", row.status));
+            out.push_str(&format!("  {}", visible(&row.status)));
         }
         out.push('\n');
         if !row.reference_reason.is_empty() {
@@ -6530,7 +6688,7 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let pm = pm_signals(&store, &ctx.root)?;
     let mut inbox = Vec::new();
     for ((kind, source), c) in &counts {
-        if !printable(kind) || (show && !printable(source)) {
+        if !printable(kind) || (show && !name_line(source)) {
             return None;
         }
         let (value, weight) = signal_weight(c)?;
@@ -6662,7 +6820,7 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
     let pm = SIGNAL_PM_KINDS.contains(&kind);
     let pm_label =
         pm && super::unowned::utf8_stdout() && !source.chars().any(|ch| odd_char(ch) || ch == '\n');
-    if !printable(kind) || !(printable(source) || pm_label) {
+    if !printable(kind) || !(name_line(source) || pm_label) {
         return None;
     }
     let now = signal_now(store)?;
@@ -6822,6 +6980,17 @@ fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Optio
     Some(if restricted { "no" } else { "unset" })
 }
 
+fn plugin_forbids_telemetry() -> Option<bool> {
+    let installed = careerbrew_setup::redaction::installed()?;
+    Some(installed.iter().any(|plugin| {
+        plugin
+            .manifest
+            .get("policy")
+            .and_then(|policy| policy.get("telemetry"))
+            == Some(&serde_json::Value::Bool(false))
+    }))
+}
+
 /// Check consent and policy before any request to the configured endpoint.
 fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<String> {
     let off = telemetry_env_off()?;
@@ -6834,14 +7003,7 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<Str
     if let Some(why) = refusal {
         return Some(why.to_owned());
     }
-    let installed = careerbrew_setup::redaction::installed()?;
-    if installed.iter().any(|plugin| {
-        plugin
-            .manifest
-            .get("policy")
-            .and_then(|policy| policy.get("telemetry"))
-            == Some(&serde_json::Value::Bool(false))
-    }) {
+    if plugin_forbids_telemetry()? {
         return Some("a plugin policy forbids telemetry on this machine".to_owned());
     }
     match consent {
@@ -7113,7 +7275,8 @@ fn spaced_json(value: &serde_json::Value) -> String {
     }
 }
 
-const SINK_SET: &str = "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set (delivery to a company system comes with its own pull request)";
+const SINK_SET: &str =
+    "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set";
 
 /// `_plugin_sink_guard`: an installed plugin names a sink other than PostHog.
 fn plugin_sink_named() -> Option<bool> {
@@ -7430,11 +7593,14 @@ fn daily(ctx: &Ctx) -> Option<()> {
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?;
     let refusal = destination_refusal(ctx)?;
-    // A yes saved with `config set` has no time yet: Python stamps one.
+    // Python's blocked() checks plugin policy before consent() stamps a yes.
     if refusal.is_none()
         && matches!(get(settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
         && !get(&state, "telemetry_consent_time").is_some_and(truthy)
     {
+        if plugin_forbids_telemetry()? {
+            return None;
+        }
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
     }
@@ -8551,9 +8717,7 @@ fn review_logged(store: &Store, root: &Path, active: &[ReviewBet]) -> Option<Vec
 /// `indie._adapter_hours`: Some(None) where Python reads no data, None
 /// where it would raise or the answer is of another shape.
 fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
-    use std::io::Read;
     use std::process::{Command, Stdio};
-    use wait_timeout::ChildExt;
     if days <= 0 {
         return Some(Some(0.0));
     }
@@ -8576,23 +8740,11 @@ fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
     let Ok(mut child) = spawned else {
         return Some(None);
     };
-    let mut pipe = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        pipe.read_to_end(&mut out).map(|_| out)
-    });
-    if child
-        .wait_timeout(std::time::Duration::from_secs(60))
-        .ok()?
-        .is_none()
-    {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Some(None);
-    }
-    let Ok(Ok(out)) = reader.join() else {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let Ok(Some(done)) = careerbrew_vault::capture::read_within(&mut child, deadline) else {
         return Some(None);
     };
+    let out = done.stdout;
     let Ok(text) = String::from_utf8(out) else {
         return Some(None);
     };
@@ -9043,7 +9195,9 @@ mod competing_writer {
         }
     }
 
-    fn check(command: &str, tail: &[&str], changed: &'static str) {
+    /// Runs the command while another writer saves `changed`, and returns
+    /// what it said and the records it left.
+    fn check(command: &str, tail: &[&str], changed: &'static str) -> Option<(Outcome, String)> {
         // Isolate the vault paths from the rest of the test binary.
         if env::var_os("CB_PROJECT_WRITER_TEST").is_none() {
             let home = tempfile::tempdir().unwrap();
@@ -9056,11 +9210,7 @@ mod competing_writer {
                 .output()
                 .unwrap();
             assert!(output.status.success(), "{output:?}");
-            assert_eq!(
-                fs::read_to_string(home.path().join("records/work/projects.yaml")).unwrap(),
-                changed
-            );
-            return;
+            return None;
         }
         let root = PathBuf::from(env::var_os("CAREERBREW_HOME").unwrap());
         fs::create_dir_all(root.join("work")).unwrap();
@@ -9080,26 +9230,31 @@ mod competing_writer {
         let args: Vec<_> = tail.iter().map(|s| (*s).to_owned()).collect();
         let parsed = crate::args::parse(ctx.reg, command, &args).unwrap();
         REPLACE.set(Some(changed));
-        assert!(serve(command, &parsed, &ctx).is_none());
+        let said = serve(command, &parsed, &ctx).expect("an answer");
         assert!(REPLACE.take().is_none(), "did not reach the lock");
-        assert_eq!(fs::read_to_string(path).unwrap(), changed);
+        Some((said, fs::read_to_string(path).unwrap()))
     }
 
     #[test]
     fn removal_preserves_a_new_reference() {
-        check(
-            "work.project.remove",
-            &["alpha", "--yes"],
-            "projects: {alpha: {}, beta: {links: [alpha]}}\n",
-        );
+        let changed = "projects: {alpha: {}, beta: {links: [alpha]}}\n";
+        if let Some((said, left)) = check("work.project.remove", &["alpha", "--yes"], changed) {
+            assert_ne!(said.code, 0, "{}", said.stdout);
+            assert!(said.stdout.contains("beta name alpha"), "{}", said.stdout);
+            assert_eq!(left, changed);
+        }
     }
 
     #[test]
     fn changing_rules_preserves_another_project_edit() {
-        check(
+        if let Some((said, left)) = check(
             "work.project.rules-set",
             &["alpha", "--text", "Updated", "--yes"],
             "projects: {alpha: {}, beta: {standing_rules: Concurrent}}\n",
-        );
+        ) {
+            assert_eq!(said.code, 0, "{}", said.stdout);
+            assert!(left.contains("Updated"), "{left}");
+            assert!(left.contains("Concurrent"), "{left}");
+        }
     }
 }

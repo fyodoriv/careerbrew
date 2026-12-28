@@ -2,7 +2,8 @@
 //! None leaves inputs that Rust cannot yet match to the Python handler.
 
 use crate::career_ops::{
-    application_text, company_key, report_files, report_text, tracker_stages, ReportFile,
+    application_text, company_key, plain_spaces, report_files, report_files_listed, report_text,
+    tracker_stages, ReportFile,
 };
 use crate::clock::{py_now, zone_name};
 use crate::py::repr;
@@ -41,6 +42,7 @@ pub fn build(
     ctx: &Context,
     knowledge: Option<&Path>,
     public_cards: &Path,
+    terms: &[String],
     check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
 ) -> Option<J> {
     let source = Io {
@@ -55,12 +57,12 @@ pub fn build(
         return None;
     }
     let (report_dir, report_stamp) = report_times(root)?;
-    let files = report_files(root)?;
+    let (files, unread) = report_files_listed(root)?;
     let chosen = source.read_json(&source.jobs("chosen.json")?)?;
     let picks = or_map(Some(&chosen))?;
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
-    let switch = switch::read(&source, today, check_measurement)?;
+    let switch = switch::read(&source, today, terms, check_measurement)?;
     let mut extras = search::practice(&source, public_cards)?;
     extras.plan = switch.as_ref().and_then(|plan| plan.target(today));
     let data = search::compute_with_applications(&source, metrics, &extras)?;
@@ -76,10 +78,10 @@ pub fn build(
     let (companies, chosen) = companies(&plan, &latest)?;
     let picked = picks.len() as i64;
     let target = target(&source, today, switch.as_ref())?;
-    let openings = openings(root, today, report_stamp, files, &picks, &apps)?;
+    let openings = openings(root, today, report_stamp, (files, unread), &picks, &apps)?;
     let pipeline = pipeline(&source, &data, &latest, today)?;
     let hours = hours(&source, &data)?;
-    let news = news::read(&source, today)?;
+    let news = news::read(&source, today, terms)?;
     let next = next_actions(
         &source,
         today,
@@ -121,7 +123,7 @@ fn report_times(root: &Path) -> Option<(Option<SystemTime>, Option<SystemTime>)>
     let mut newest = None;
     for entry in std::fs::read_dir(&dir).ok()? {
         let entry = entry.ok()?;
-        if entry.file_name().to_str()?.ends_with(".md") {
+        if entry.file_name().to_string_lossy().ends_with(".md") {
             newest = newest.max(Some(entry.metadata().ok()?.modified().ok()?));
         }
     }
@@ -190,6 +192,14 @@ fn plain(text: &str) -> bool {
     application_text(text) && !text.contains('\n')
 }
 
+/// A goal date as text. A date without quotes in YAML is that date.
+fn date_text(value: Option<&Canon>) -> Option<String> {
+    match value {
+        Some(Canon::Date(s) | Canon::DateTime(s)) => Some(s.chars().take(10).collect()),
+        other => text(other),
+    }
+}
+
 /// `_day(value)`: `date.fromisoformat(str(value)[:10])`, or no day.
 fn day(value: Option<&Canon>) -> Option<Option<i64>> {
     let text = match value {
@@ -216,6 +226,8 @@ struct Target {
     started: bool,
     /// `goals.yaml` is not read, so the page must not ask to add to it.
     goals_marked: bool,
+    /// `goals.yaml` cannot be read at all.
+    goals_unread: bool,
     milestones: Vec<Milestone>,
     json: J,
 }
@@ -266,7 +278,7 @@ fn target_settings(source: &Io) -> Option<([f64; 5], Vec<J>)> {
             }
         };
     }
-    if second_mark(source, &source.root.join("goals.yaml"))? {
+    if second_mark(source, &source.root.join("goals.yaml")) == Some(true) {
         problems.push(J::Str(mark_problem("goals.yaml")));
     }
     Some((values, problems))
@@ -315,8 +327,7 @@ fn target_goal(source: &Io, today: i64) -> Option<Option<(J, Option<i64>)>> {
         if !unique(goal) {
             return None;
         }
-        // `goals.load` compares each date with today: a YAML date crashes it.
-        let date = text(get(goal, "date"))?;
+        let date = date_text(get(goal, "date"))?;
         if !matches!(get(goal, "kind"), Some(Canon::Str(kind)) if kind == "job-search") {
             continue;
         }
@@ -333,7 +344,8 @@ fn target_goal(source: &Io, today: i64) -> Option<Option<(J, Option<i64>)>> {
         None => J::Null,
         Some(value) => json(value)?,
     };
-    Some(Some((title, day(get(goal, "date"))?)))
+    let date = Canon::Str(date_text(get(goal, "date"))?);
+    Some(Some((title, day(Some(&date))?)))
 }
 
 /// A day that `date` can hold; Python raises `OverflowError` past it.
@@ -405,11 +417,13 @@ fn week_plan(source: &Io) -> Option<Vec<Vec<(Canon, Canon)>>> {
 }
 
 fn target(source: &Io, today: i64, switch: Option<&switch::Switch>) -> Option<Target> {
-    let (weeks, problems) = target_settings(source)?;
-    let (role, start) = match target_goal(source, today)? {
-        Some((title, start)) => (title, start),
-        None => (J::Null, None),
-    };
+    let (weeks, mut problems) = target_settings(source)?;
+    let goal = target_goal(source, today);
+    let goals_unread = goal.is_none();
+    if goals_unread {
+        problems.push(J::str("goals.yaml cannot be read"));
+    }
+    let (role, start) = goal.flatten().unwrap_or((J::Null, None));
     let milestones = match start {
         Some(start) => timeline(start, &weeks, today)?,
         None => Vec::new(),
@@ -464,10 +478,11 @@ fn target(source: &Io, today: i64, switch: Option<&switch::Switch>) -> Option<Ta
         ("plan_end", iso(plan_end)),
         ("plan_late_days", J::Int(late.max(0))),
     ]);
-    let goals_marked = second_mark(source, &source.root.join("goals.yaml"))?;
+    let goals_marked = second_mark(source, &source.root.join("goals.yaml")) == Some(true);
     Some(Target {
         started: start.is_some(),
         goals_marked,
+        goals_unread,
         milestones,
         json,
     })
@@ -724,7 +739,7 @@ fn openings(
     root: &Path,
     today: i64,
     report_stamp: Option<SystemTime>,
-    files: Vec<ReportFile>,
+    (files, mut unread): (Vec<ReportFile>, Vec<String>),
     picks: &Pairs,
     apps: &[Vec<(Canon, Canon)>],
 ) -> Option<Openings> {
@@ -736,15 +751,15 @@ fn openings(
             newest = newest.max(Some(file.metadata().ok()?.modified().ok()?));
         }
     }
-    let waiting = if inbox.is_file() {
-        let text = std::fs::read_to_string(inbox).ok()?;
-        if !report_text(&text) {
-            return None;
+    let mut waiting = 0;
+    if inbox.is_file() {
+        let text = std::fs::read_to_string(inbox).ok();
+        let text = text.map(|text| plain_spaces(&text.replace("\r\n", "\n")));
+        match text.filter(|text| report_text(text)) {
+            Some(text) => waiting = text.lines().filter(|line| pending(line)).count() as i64,
+            None => unread.push("career-ops/data/pipeline.md".into()),
         }
-        text.lines().filter(|line| pending(line)).count() as i64
-    } else {
-        0
-    };
+    }
     let local_day = |time| {
         let zone = when::zone(&zone_name(root)?).ok()?;
         let utc = chrono::DateTime::<chrono::Utc>::from(time).fixed_offset();
@@ -806,7 +821,7 @@ fn openings(
             ]))
         })
         .collect::<Option<Vec<_>>>()?;
-    let json = J::map(vec![
+    let mut json = vec![
         ("scanned", scanned.map_or(J::Null, |d| J::Str(civil(d)))),
         ("days_old", scanned.map_or(J::Null, |d| J::Int(today - d))),
         (
@@ -827,11 +842,14 @@ fn openings(
             }),
         ),
         ("rows", J::List(rows)),
-    ]);
+    ];
+    if !unread.is_empty() {
+        json.push(("unread", J::List(unread.into_iter().map(J::Str).collect())));
+    }
     Some(Openings {
         last_scan,
         pending: waiting,
-        json,
+        json: J::map(json),
     })
 }
 
@@ -1237,6 +1255,14 @@ fn next_actions(
             "target",
             "Delete the second byte-order mark in goals.yaml",
             "the job-search goal is not read until then",
+            J::str("careerbrew data edit goals.yaml"),
+            J::Null,
+        )));
+    } else if !target.started && target.goals_unread {
+        out.push(J::Map(action(
+            "target",
+            "Fix goals.yaml",
+            "the job-search goal cannot be read until then",
             J::str("careerbrew data edit goals.yaml"),
             J::Null,
         )));

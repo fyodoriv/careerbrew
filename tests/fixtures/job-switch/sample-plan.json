@@ -111,6 +111,120 @@
    "post_date": "2026-12-18",
    "checked": "2026-12-21",
    "canada_url": "https://jobs.example.com/wingtip"
+  },
+  {
+   "company": "Adatum",
+   "fit": {
+    "pay": 1,
+    "ai": 1,
+    "dev": 1,
+    "world": 1,
+    "remote": 2
+   },
+   "pay_known": true,
+   "canada": "yes",
+   "role": "Staff Engineer",
+   "stage": "Warm-up",
+   "when": "Warm-up · Mon Jan 25",
+   "rounds": "Recruiter screen, coding, system design",
+   "post_date": "2026-12-15",
+   "checked": "2026-12-21",
+   "canada_url": "https://jobs.example.com/adatum"
+  },
+  {
+   "company": "Proseware",
+   "fit": {
+    "pay": 1,
+    "ai": 1,
+    "dev": 1,
+    "world": 1,
+    "remote": 2
+   },
+   "pay_known": true,
+   "canada": "yes",
+   "role": "Staff Engineer",
+   "stage": "Warm-up",
+   "when": "Warm-up · Mon Jan 25",
+   "rounds": "Recruiter screen, coding, system design",
+   "post_date": "2026-12-15",
+   "checked": "2026-12-21",
+   "canada_url": "https://jobs.example.com/proseware"
+  },
+  {
+   "company": "Lucerne",
+   "fit": {
+    "pay": 1,
+    "ai": 1,
+    "dev": 1,
+    "world": 1,
+    "remote": 2
+   },
+   "pay_known": true,
+   "canada": "yes",
+   "role": "Staff Engineer",
+   "stage": "Warm-up",
+   "when": "Warm-up · Mon Jan 25",
+   "rounds": "Recruiter screen, coding, system design",
+   "post_date": "2026-12-15",
+   "checked": "2026-12-21",
+   "canada_url": "https://jobs.example.com/lucerne"
+  },
+  {
+   "company": "Fourth Coffee",
+   "fit": {
+    "pay": 1,
+    "ai": 1,
+    "dev": 1,
+    "world": 1,
+    "remote": 2
+   },
+   "pay_known": true,
+   "canada": "yes",
+   "role": "Staff Engineer",
+   "stage": "Warm-up",
+   "when": "Warm-up · Mon Jan 25",
+   "rounds": "Recruiter screen, coding, system design",
+   "post_date": "2026-12-15",
+   "checked": "2026-12-21",
+   "canada_url": "https://jobs.example.com/fourth-coffee"
+  },
+  {
+   "company": "Woodgrove",
+   "fit": {
+    "pay": 1,
+    "ai": 1,
+    "dev": 1,
+    "world": 1,
+    "remote": 2
+   },
+   "pay_known": true,
+   "canada": "yes",
+   "role": "Staff Engineer",
+   "stage": "Warm-up",
+   "when": "Warm-up · Mon Jan 25",
+   "rounds": "Recruiter screen, coding, system design",
+   "post_date": "2026-12-15",
+   "checked": "2026-12-21",
+   "canada_url": "https://jobs.example.com/woodgrove"
+  },
+  {
+   "company": "Coho",
+   "fit": {
+    "pay": 1,
+    "ai": 1,
+    "dev": 1,
+    "world": 1,
+    "remote": 2
+   },
+   "pay_known": true,
+   "canada": "yes",
+   "role": "Staff Engineer",
+   "stage": "",
+   "when": "Spare: joins a wave when a post closes",
+   "rounds": "Recruiter screen, coding, system design",
+   "post_date": "2026-12-15",
+   "checked": "2026-12-21",
+   "canada_url": "https://jobs.example.com/coho"
   }
  ],
  "weeks": [
@@ -120,7 +234,7 @@
    "stage": "Warm-up",
    "main": "Coding: arrays and hash maps, 4 timed exercises (2 h)",
    "side": "System design: worked example of a rate limiter, then redo it from memory (2 h); resume rewrite (1 h)",
-   "check": "Rate limiter redone without notes; resume draft done",
+   "check": "Rate limiter redone without notes; resume draft done; book a practice partner outside work for the scored mocks",
    "hours": 5
   },
   {
@@ -138,7 +252,7 @@
    "stage": "Warm-up",
    "main": "System design: mock interview on a notification service (3 h)",
    "side": "Coding: binary search, 3 timed exercises (2 h)",
-   "check": "A study partner scores the mock 3 of 5 or better on requirements, design, trade-offs and clarity; decide Litware by Mon Jan 18",
+   "check": "Your practice partner scores the mock 3 of 5 or better on requirements, design, trade-offs and clarity, below 3: redo it in week 4; decide Litware by Mon Jan 18",
    "hours": 5
   },
   {
@@ -146,8 +260,8 @@
    "date": "2027-01-25",
    "stage": "Warm-up",
    "main": "Coding: dynamic programming, 3 timed exercises (2 h)",
-   "side": "Deep dive: draw your sync tool's architecture (2 h); apply to Fabrikam, Tailspin and Wingtip (1 h)",
-   "check": "All three posts still open on Jan 25 (fallback: the next Yes company on the shortlist); deep dive page written",
+   "side": "Deep dive: draw your sync tool's architecture (1 h); apply to the 8 warm-up companies (2 h)",
+   "check": "All eight posts still open on Jan 25 (fallback: Coho); deep dive page written",
    "hours": 5
   },
   {
@@ -155,8 +269,8 @@
    "date": "2027-02-01",
    "stage": "Warm-up",
    "main": "Coding: mock interview, 45 minutes of timed live coding on trees (2 h)",
-   "side": "System design: design a feed (2 h); warm-up screens (1 h)",
-   "check": "A study partner scores the mock 3 of 5 or better on correctness, tests, talking aloud and time",
+   "side": "System design: design a feed (2 h); warm-up screens (1 h; system design shrinks to 2 h)",
+   "check": "Your practice partner scores the mock 3 of 5 or better on correctness, tests, talking aloud and time, below 3: one more timed exercise a day in week 6",
    "hours": 5
   },
   {
@@ -164,7 +278,7 @@
    "date": "2027-02-08",
    "stage": "Warm-up",
    "main": "System design: rehearse an AI design round, a retrieval assistant with evals (3 h)",
-   "side": "Coding: graphs, 3 timed exercises (1 h); warm-up screens (1 h)",
+   "side": "Coding: graphs, 3 timed exercises (1 h); warm-up screens (1 h; coding shrinks to 1 h)",
    "check": "The design names its retrieval, eval set, cost and failure cases",
    "hours": 5
   },
@@ -173,8 +287,8 @@
    "date": "2027-02-15",
    "stage": "Warm-up",
    "main": "Behavioral: mock interview on conflict, influence and failure (2 h)",
-   "side": "Coding: heaps and binary search, 3 timed exercises (2 h); warm-up screens (1 h)",
-   "check": "A friend outside work scores the mock 3 of 5 or better on situation, action, result and length. Go / no-go: drill score 0.70; 0 screens from 3 warm-ups (applied-to-screen) means rewrite the resume from their answers before Mon Feb 22",
+   "side": "Coding: heaps and binary search, 3 timed exercises (2 h); warm-up screens (1 h; coding shrinks to 2 h)",
+   "check": "A friend outside work scores the mock 3 of 5 or better on situation, action, result and length, below 3: redo the weakest story in week 8. Go / no-go: Pass: at least 1 screen from 8 warm-ups and drill score 0.70. Fail: rewrite the resume from their answers before Mon Feb 22",
    "hours": 5
   },
   {
@@ -183,7 +297,7 @@
    "stage": "Top pick",
    "main": "System design: mock interview on a chat service (2 h)",
    "side": "Coding: dynamic programming, 2 timed exercises (2 h); apply to Northwind (1 h)",
-   "check": "Northwind post still open on Feb 22 (fallback: Contoso); a study partner scores the mock 4 of 5 on the same design rubric",
+   "check": "Northwind post still open on Feb 22 (fallback: Contoso); your practice partner scores the mock 4 of 5 on the same design rubric, below 4: redo the design in week 9",
    "hours": 5
   },
   {
@@ -192,7 +306,7 @@
    "stage": "Top pick",
    "main": "Coding: trees and graphs, 3 timed exercises (2 h)",
    "side": "System design: design a search index (2 h); apply to Contoso, and Litware if the answer was yes (1 h)",
-   "check": "Contoso post still open on Mar 1 (fallback: the next Yes company on the shortlist)",
+   "check": "Contoso post still open on Mar 1 (fallback: Coho)",
    "hours": 5
   },
   {
@@ -200,26 +314,26 @@
    "date": "2027-03-08",
    "stage": "Top pick",
    "main": "Behavioral: mock interview on scope and influence (2 h)",
-   "side": "Coding: intervals, 3 timed exercises (2 h); screens (1 h)",
-   "check": "A friend outside work scores the mock 4 of 5 on situation, action, result and length",
+   "side": "Coding: intervals, 3 timed exercises (2 h); screens (1 h; behavioral shrinks to 2 h)",
+   "check": "A friend outside work scores the mock 4 of 5 on situation, action, result and length, below 4: retell the two weakest stories in week 11",
    "hours": 5
   },
   {
    "week": 11,
    "date": "2027-03-15",
    "stage": "Top pick",
-   "main": "System design: design a metrics pipeline (3 h)",
-   "side": "Deep dive: answer 10 follow-up questions (1 h); screens (1 h)",
-   "check": "10 answers written",
+   "main": "System design: mock AI design interview, a retrieval assistant with evals (3 h)",
+   "side": "Deep dive: answer 10 follow-up questions (1 h); screens (1 h; deep dive shrinks to 1 h)",
+   "check": "Your practice partner scores the AI design 4 of 5 on retrieval, evals, cost and failure cases, below 4: redo it before the onsite; 10 answers written",
    "hours": 5
   },
   {
    "week": 12,
    "date": "2027-03-22",
    "stage": "Top pick",
-   "main": "Coding: binary search and dynamic programming, 4 timed exercises (2 h)",
-   "side": "System design: redo the weakest design (2 h); screens (1 h)",
-   "check": "A study partner scores the weakest design 4 of 5 on the design rubric",
+   "main": "Coding: mock interview, 45 minutes of timed live coding on binary search and dynamic programming (2 h)",
+   "side": "System design: redo the weakest design (2 h); screens (1 h; system design shrinks to 2 h)",
+   "check": "Your practice partner scores the coding mock and the weakest design 4 of 5, below 4: one timed exercise a day until the onsite",
    "hours": 5
   }
  ],
@@ -228,8 +342,8 @@
    "weeks": "1-7",
    "dates": "Mon Jan 4 to Sun Feb 21",
    "stage": "Warm-up",
-   "do": "Practice every round type; apply to the 3 warm-up companies on Mon Jan 25",
-   "check": "Go / no-go on Mon Feb 15: at least 1 screen from 3 warm-ups before any top pick is sent"
+   "do": "Practice every round type; apply to the 8 warm-up companies on Mon Jan 25",
+   "check": "Go / no-go on Mon Feb 15: Pass: at least 1 screen from 8 warm-ups and drill score 0.70. Fail: rewrite the resume before any top pick is sent"
   },
   {
    "weeks": "8-12",
@@ -257,8 +371,15 @@
   {
    "metric": "Applied to screen",
    "baseline": "2 of 10 on 2026-06-30",
-   "target": "1 of 3 warm-ups by week 7, Feb 15 (+67%)",
-   "pivot": "0 screens from 3 warm-ups by week 7: rewrite the resume before Mon Feb 22",
+   "target": "2 of 8 warm-ups by week 7, Feb 15 (+25%)",
+   "pivot": "0 screens from 8 warm-ups by week 7: rewrite the resume before Mon Feb 22",
+   "command": "careerbrew jobs metric applied-to-screen"
+  },
+  {
+   "metric": "Top-pick screens",
+   "baseline": "0 on 2026-12-21",
+   "target": "1 screen by week 11, Mar 15 (from 0)",
+   "pivot": "0 top-pick screens by week 11: send the next shortlist wave",
    "command": "careerbrew jobs metric applied-to-screen"
   }
  ],

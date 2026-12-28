@@ -44,6 +44,11 @@ fn served(home: &Home, args: &[&str]) {
     oracle::assert_same(home, args, true, "native answer");
 }
 
+/// A wrong id beside the one live session of `SESSION`.
+fn unknown(home: &Home, args: &[&str]) {
+    oracle::same_naming_live(home, args, "native answer", "sess-1");
+}
+
 const CONCEPTS: &str = "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}]}\n";
 
 #[test]
@@ -101,7 +106,7 @@ fn an_unknown_session_and_a_valid_one() {
     strict(NOW);
     homes(&[], SESSION, |home| {
         served(home, &["work", "session", "pr-state", "nope", "ready"]);
-        served(home, &["work", "session", "handoff", "nope", "Next."]);
+        unknown(home, &["work", "session", "handoff", "nope", "Next."]);
         served(home, &["work", "session", "pr-state", "sess-1", "ready"]);
         served(
             home,
@@ -247,6 +252,13 @@ fn opened(home: &Home) -> Value {
         else {
             continue;
         };
+        // Intentional difference (#1): the saved work day says its schema
+        // version and when it was written.
+        let text = if name.starts_with("day/work-2") {
+            common::before_schema(&text)
+        } else {
+            text
+        };
         out.insert(name, serde_json::from_str(&text).unwrap());
     }
     Value::Object(out)
@@ -315,14 +327,19 @@ fn a_naive_time_follows_the_zone() {
         .collect();
     let home = home_of(&plain);
     same_records(&home, "toronto-ask", &[("TZ", "America/Toronto")]);
-    // The clocks of Toronto change on this day: Python decides.
-    common::restore(&home);
+    // The clocks of Toronto change on this day. Python decided it before
+    // #3059; now the time takes the offset after the change.
+    let sessions = SESSION[1].1.replace("2026-11-20", "2026-11-01");
+    let early = home_of(&[SESSION[0], ("work/sessions.json", sessions.leak()), PLAIN]);
     let change = [
         ("TZ", "America/Toronto"),
         ("CAREERBREW_NOW", "2026-11-01T10:00:00"),
     ];
-    let got = run_with(&home, ASK, &Side::Native, &change);
-    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    let got = run_with(&early, ASK, &Side::Native, &change);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let asked = &opened(&early)["day/work-2026-11-01.json"]["questions"][0];
+    assert_eq!(asked["text"], "Ship it now?");
+    assert_eq!(asked["createdAt"], "2026-11-01T10:00:00-05:00");
     // The `timezone` setting differs from the machine's zone.
     let set: Vec<_> = plain
         .iter()
@@ -493,10 +510,6 @@ fn a_time_python_cannot_hold_is_left_to_it() {
     let files: Vec<_> = SESSION.iter().copied().chain([PLAIN, ASKED]).collect();
     let home = home_of(&files);
     let before = bytes(&home);
-    let gap = [
-        ("TZ", "America/New_York"),
-        ("CAREERBREW_NOW", "2027-03-14T02:30:00"),
-    ];
     for pin in [
         "2026-12-31T23:59:60Z",
         "0000-01-01T00:00:00Z",
@@ -510,13 +523,37 @@ fn a_time_python_cannot_hold_is_left_to_it() {
             });
         }
     }
-    // New York has no 02:30 on this day.
-    for args in [HANDOFF, STAMP] {
-        left_to_python(&home, args, |cmd| {
-            cmd.envs(gap);
-        });
-    }
     assert_eq!(bytes(&home), before);
+}
+
+/// New York has no 02:30 on this day. Python answered there before #3059; now
+/// the time takes the offset before the change, as Python's `fold=0` does.
+#[test]
+fn a_time_the_clock_skips_takes_the_offset_before_it() {
+    strict(NOW);
+    let gap = [
+        ("TZ", "America/New_York"),
+        ("CAREERBREW_NOW", "2027-03-14T02:30:00"),
+    ];
+    let files: Vec<_> = SESSION.iter().copied().chain([PLAIN]).collect();
+    let home = home_of(&files);
+    let got = run_with(&home, HANDOFF, &Side::Native, &gap);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let saved = opened(&home);
+    assert_eq!(
+        saved["work/sessions.json"]["sessions"][0]["handoff_at"],
+        "2027-03-14T02:30:00.000000-05:00"
+    );
+    assert_eq!(
+        saved["day/handoff-2027-03-14.json"]["items"][0]["text"],
+        "alpha: Next is review."
+    );
+
+    let home = home_of(&[PLAIN, ("day/work-2027-03-14.json", ASKED.1)]);
+    let got = run_with(&home, STAMP, &Side::Native, &gap);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    let asked = &opened(&home)["day/work-2027-03-14.json"]["questions"][0];
+    assert_eq!(asked["checkedAt"], "2027-03-14T02:30:00-05:00");
 }
 
 #[test]

@@ -11,11 +11,15 @@ import { ProjectsView } from "./projects";
 import { useSession } from "./session";
 import { SignInPage } from "./signin";
 import { StandupView } from "./standup";
+import { WorkDayView } from "./workday";
 import { GoalsView, TeachView } from "./teach";
 import { ProfessionSwitchBlock } from "./profession";
 import { DashboardView, InterviewsView, JobsView, LibraryView, Loading, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
 captureToken();
+// Lifecycle: browser-page scope. A link with a token can also open in a tab that already shows the app, which only
+// changes the hash. This listener comes before the router's, so the token leaves the address before the route is read.
+window.addEventListener("hashchange", () => { captureToken(); });
 
 export default function App() {
   const route = useRoute();
@@ -44,6 +48,7 @@ export default function App() {
     teach: <TeachView />,
     goals: <GoalsView />,
     today: <TodayView />,
+    workday: <WorkDayView />,
     standup: <StandupView />,
     notifications: <NotificationsView focus={route.param} />,
     week: <WeekView />,

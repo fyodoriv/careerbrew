@@ -200,7 +200,14 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
         Plan::Raised(_, message) => {
             // A ValueError is a bad request: `f"bad request: {exc}"[:300]`.
             let text = format!("bad request: {message}");
-            return Some(Err((400, text.chars().take(300).collect())));
+            let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                Ok(terms) => terms,
+                Err(reason) => return Some(Err((500, reason))),
+            };
+            return Some(Err((
+                400,
+                careerbrew_policy::outputs::cut(&text, 300, &terms),
+            )));
         }
         Plan::Write(_) => {}
     }
@@ -1024,22 +1031,6 @@ fn notify_backend(want: &str) -> Option<(String, String)> {
     ))
 }
 
-/// `notify.in_quiet(now, spec)` for an `HH:MM-HH:MM` spec; None for another shape.
-fn in_quiet(clock: &str, spec: &str) -> Option<bool> {
-    if spec.is_empty() {
-        return Some(false);
-    }
-    let (start, end) = spec.split_once('-')?;
-    if end.contains('-') {
-        return None;
-    }
-    Some(if start < end {
-        start <= clock && clock < end
-    } else {
-        clock >= start || clock < end
-    })
-}
-
 /// The last value of a map field, as Python's dict keeps the last duplicate.
 fn mget<'a>(pairs: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
     pairs
@@ -1370,10 +1361,10 @@ pub(crate) fn notifications_in(
         sent_today += i64::from(crate::token::local_date_of(ctx, at) == today);
     }
     let values = effective_values(ctx)?;
-    let enabled = match value_of(&values, "notify_events")? {
-        Value::Bool(b) => *b,
-        _ => return None,
-    };
+    let enabled = careerbrew_vault::settings::opt_in(
+        "notify_events",
+        value_of(&values, "notify_events")?.as_bool(),
+    );
     let quiet_hours = match value_of(&values, "notify_quiet_hours")? {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
@@ -1384,7 +1375,7 @@ pub(crate) fn notifications_in(
     };
     let (kind, note) = notify_backend(backend)?;
     let clock = crate::token::local_now(ctx).format("%H:%M").to_string();
-    let quiet_now = in_quiet(&clock, &quiet_hours)?;
+    let quiet_now = careerbrew_live::notify::quiet_at(&clock, &quiet_hours)?;
     let status = J::Obj(vec![
         ("enabled".into(), J::Bool(enabled)),
         (
@@ -1503,15 +1494,6 @@ mod tests {
         assert_eq!(value("work_start"), Some(&json!("07:30")));
         assert_eq!(value("work_end"), Some(&json!("16:00")));
         assert_eq!(value("selected_team"), None);
-    }
-
-    #[test]
-    fn quiet_hours_follow_python() {
-        assert_eq!(in_quiet("20:00", "19:00-08:00"), Some(true));
-        assert_eq!(in_quiet("10:00", "19:00-08:00"), Some(false));
-        assert_eq!(in_quiet("10:00", "09:00-17:00"), Some(true));
-        assert_eq!(in_quiet("10:00", ""), Some(false));
-        assert_eq!(in_quiet("10:00", "a-b-c"), None);
     }
 
     #[test]

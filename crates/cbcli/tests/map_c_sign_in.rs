@@ -201,7 +201,10 @@ esac
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["mail", "scan"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("1 message(s) from 1 account(s)"), "{out}{err}");
+    assert!(
+        out.contains("1 message(s) from 1 of 1 account(s)"),
+        "{out}{err}"
+    );
     assert_eq!(
         fs::read_to_string(home.base.join("lookups")).unwrap(),
         "device\n"
@@ -241,7 +244,10 @@ fn legacy_mail_refreshes_the_short_lived_device_token_once() {
     ];
     let (code, out, err) = home.run_with(NOW, &env, &["mail", "scan"]);
     assert_eq!(code, 0, "{out}{err}");
-    assert!(out.contains("1 message(s) from 1 account(s)"), "{out}{err}");
+    assert!(
+        out.contains("1 message(s) from 1 of 1 account(s)"),
+        "{out}{err}"
+    );
     assert_eq!(
         fs::read_to_string(home.base.join("lookups")).unwrap(),
         "device\n"
@@ -250,8 +256,46 @@ fn legacy_mail_refreshes_the_short_lived_device_token_once() {
     assert_reads(opened, 1);
 }
 
+static CALENDAR_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[test]
+fn outlook_counts_the_busy_event_once_with_or_without_a_calendar_file() {
+    let _guard = CALENDAR_ENV.lock().unwrap_or_else(|e| e.into_inner());
+    let home = Home::new(&[(
+        "work/connectors.yaml",
+        "connectors:\n- {kind: outlook, token: 'env:CB_SYNTH_MEETINGS'}\n",
+    )]);
+    let _state = home.front(NOW);
+    std::env::set_var("CB_SYNTH_MEETINGS", "synthetic");
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", recorded());
+    let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let mut plan = DayPlan::new(
+        careerbrew_vault::clock::aware_at(NOW)
+            .unwrap()
+            .timestamp_micros(),
+    );
+    plan.days = 1;
+    plan.remote_calendars = true;
+    plan.refresh_outlook = true;
+    for explicit in [false, true] {
+        if explicit {
+            home.write(
+                "day/calendars.yaml",
+                "calendars:\n- {kind: graph, token: 'env:CB_SYNTH_MEETINGS'}\n",
+            );
+        }
+        let read = careerbrew_day::loader::calendar(&ctx.root, &ctx.store(), &plan).unwrap();
+        assert!(read.errors_on(plan.day.0).is_empty());
+        // Intentional difference from the raw Graph reader: planning excludes free time.
+        let meetings = read.day(plan.day.0);
+        assert_eq!(meetings.len(), 1);
+        assert_eq!(meetings[0].title, "Design review");
+    }
+}
+
 #[test]
 fn an_expired_sign_in_shows_one_reconnect_step_on_the_setup_page() {
+    let _guard = CALENDAR_ENV.lock().unwrap_or_else(|e| e.into_inner());
     const STEP: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal.";
     let home = Home::new(&[(
         "work/connectors.yaml",

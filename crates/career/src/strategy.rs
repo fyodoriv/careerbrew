@@ -1,8 +1,9 @@
 //! Season planning (`jobs/strategy.py`), shared by the CLI and the web
 //! server. Build and render both outputs before touching either file.
 use crate::career_ops::{
-    company_key, digits_id, plugin_tutor_knowledge, report_files_utf8, report_id, report_text,
-    tracker_stages, tracker_stages_utf8, ReportFile,
+    company_key, digits_id, plain_spaces, plugin_tutor_knowledge, report_files_utf8,
+    report_files_utf8_listed, report_id, report_text, tracker_stages, tracker_stages_utf8,
+    ReportFile,
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
@@ -74,6 +75,7 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
     if checks.try_exists().ok()? {
         let mut verdicts = BTreeMap::new();
         for line in std::fs::read_to_string(checks).ok()?.lines() {
+            let line = &plain_spaces(line);
             if !report_text(line) {
                 return None;
             }
@@ -798,7 +800,17 @@ fn posting_id(value: &str) -> Option<String> {
 /// and `tier` is one of `TIERS`. None: Python must answer.
 pub fn choose(root: &Path, vault: &Context, posting: &str, tier: &str) -> Option<Choice> {
     let rid = posting_id(posting)?;
-    let files = report_files_utf8(root)?;
+    let (files, unread) = report_files_utf8_listed(root)?;
+    // This answer is written down: a file that cannot be read may be a
+    // second report with this number.
+    let same_number = |path: &&String| {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        let number = name.split_once('-').map(|(digits, _)| digits);
+        number.and_then(|n| digits_id(n).flatten()).as_deref() == Some(rid.as_str())
+    };
+    if let Some(path) = unread.iter().find(same_number) {
+        return Some(Choice::Refused(format!("{path} cannot be read and has report number {rid}, so it cannot name one job; repair or remove that file, then choose again")));
+    }
     let matching: Vec<_> = files.iter().filter(|file| file.id == rid).collect();
     let Some(report) = matching.first() else {
         // Python prints `str(KeyError(message))` without its outer quotes.

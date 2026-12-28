@@ -396,6 +396,8 @@ struct Row {
     /// Business text: printed only where business data shows.
     title: String,
     to: String,
+    /// A sent ask; printed only when true.
+    ask: bool,
 }
 
 /// A stored string field: absent gives `default`; anything but a string is
@@ -510,6 +512,7 @@ fn row_of(name: &str, project: &Canon, today: &str, show: bool) -> Option<Option
         Some(v) if !truthy(Some(v))? => ("{}".to_owned(), "research"),
         Some(_) => return None,
     };
+    let ask = truthy(pget("ask"))?;
     let closed = if archived {
         string_of(pget("closed"))?
     } else {
@@ -526,6 +529,7 @@ fn row_of(name: &str, project: &Canon, today: &str, show: bool) -> Option<Option
         steps,
         next,
         closed,
+        ask,
         title: if show {
             string_of(get("title"))?
         } else {
@@ -643,6 +647,9 @@ fn promise_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 s.push_str(", \"to\": ");
                 crate::render::py_string(&r.to, s);
             }
+            if r.ask {
+                s.push_str(", \"ask\": true");
+            }
             s.push('}');
         }
         stdout.push_str("], \"steps\": ");
@@ -666,7 +673,9 @@ fn promise_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         } else {
             format!(" due {}{}", r.due, if r.overdue { " OVERDUE" } else { "" })
         };
-        let state = if r.closed.is_empty() {
+        let state = if r.closed.is_empty() && r.ask {
+            " waiting for an answer".to_owned()
+        } else if r.closed.is_empty() {
             format!(" next: {}", r.next)
         } else {
             format!(" [{}]", r.closed)
@@ -993,6 +1002,9 @@ fn outcomes_of(
         let get = |key: &str| lookup(row, key).ok().flatten();
         let promise = map_or_empty(get("promise"))?;
         let pget = |key: &str| lookup(promise, key).ok().flatten();
+        if truthy(pget("ask"))? {
+            continue;
+        }
         let observed = map_or_empty(pget("pm_observation"))?;
         let decision = map_or_empty(pget("pm_decision"))?;
         let dget = |key: &str| lookup(decision, key).ok().flatten();
@@ -1292,6 +1304,9 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx, created: &std::cell::Cell<bool>) -> Optio
         let Ok(made_day) = stamp_day(stored_text(pget("made_at"))?, root)? else {
             continue;
         };
+        if truthy(pget("ask"))? {
+            continue;
+        }
         if !(start <= made_day && made_day <= today) || truthy(pget("pm_removed"))? {
             continue;
         }

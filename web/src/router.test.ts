@@ -47,7 +47,7 @@ describe("navGroups (issue #65)", () => {
 
   it("hides a group when every view in it is blocked", () => {
     expect(VIEWS.filter((v) => isBlocked(v, "corporate")).map((v) => v.id)).toEqual(["search", "jobs", "interviews", "practice", "library", "indie"]);
-    expect(names("corporate")).toEqual(["Plan: dashboard,teach,today,standup,notifications,goals,week,work", "System: review,reports,actions,setup"]);
+    expect(names("corporate")).toEqual(["Plan: dashboard,teach,today,workday,standup,notifications,goals,week,work", "System: review,reports,actions,setup"]);
   });
 
   it("keeps a group with at least one allowed view, without its blocked ones", () => {
@@ -69,7 +69,7 @@ describe("navGroups (issue #65)", () => {
 describe("sidebar groups (issue #66)", () => {
   it("puts Work in Plan and Review in System, so no group mixes your career with careerbrew itself", () => {
     expect(navGroups(VIEWS, "personal").map((g) => `${g.group}: ${g.views.map((v) => v.id).join(",")}`)).toEqual([
-      "Plan: dashboard,teach,today,standup,notifications,goals,week,indie,work",
+      "Plan: dashboard,teach,today,workday,standup,notifications,goals,week,indie,work",
       "Job search: search,jobs,interviews,practice,library",
       "System: review,reports,actions,setup",
     ]);
