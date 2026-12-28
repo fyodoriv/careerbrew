@@ -431,6 +431,9 @@ fn lookup(key: &str, start: &str) -> Value {
     }
     if let Some(stdout) = case.pointer_mut("/python/stdout") {
         named_gaps(stdout);
+        if let Value::String(text) = stdout {
+            *text = common::mail_summary(text);
+        }
     }
     if matches!(
         suite(),

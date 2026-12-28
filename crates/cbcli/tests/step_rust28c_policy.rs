@@ -721,7 +721,7 @@ fn plugin_outlook_mail_on_a_corporate_machine_matches_python() {
     with_env(&mut h, "SYNTHETIC_MAIL", "synthetic-token-value");
     let (want, _) = compare_live(&h, &["mail", "scan"], true, "plugin-only Outlook mailbox");
     assert_eq!(want.code, Some(0));
-    assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
+    assert!(want.stdout.contains("1 message(s) from 1 of 1 account(s)"));
     assert!(want.stdout.contains("interview=1"));
     assert!(!want.stdout.contains("Synthetic interview invitation"));
     assert!(!h.data.join("jobs/inbox.jsonl").exists());
@@ -758,7 +758,7 @@ fn configured_graph_mail_read_matches_python() {
     with_env(&mut h, "SYNTHETIC_MAIL", "synthetic-token-value");
     let (want, _) = compare_live(&h, &["mail", "scan"], true, "configured Graph mailbox");
     assert_eq!(want.code, Some(0));
-    assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
+    assert!(want.stdout.contains("1 message(s) from 1 of 1 account(s)"));
     assert!(!want.stdout.contains("Synthetic greeting"));
 }
 
@@ -873,7 +873,7 @@ fn configured_imap_and_graph_read_only_mail_matches_python() {
     let (want, _) = compare_live(&home, &["mail", "scan"], true, "mixed IMAP and Graph mail");
     assert_eq!(want.code, Some(0), "{want:?}");
     assert!(
-        want.stdout.contains("2 message(s) from 2 account(s)"),
+        want.stdout.contains("2 message(s) from 2 of 2 account(s)"),
         "{want:?}"
     );
     assert!(!want.stdout.contains("partial scan"), "{want:?}");
@@ -1359,6 +1359,6 @@ fn configured_jmap_mail_read_matches_python() {
     with_env(&mut h, "SYNTHETIC_MAIL", "synthetic-token-value");
     let (want, _) = compare_live(&h, &["mail", "scan"], true, "configured JMAP mailbox");
     assert_eq!(want.code, Some(0));
-    assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
+    assert!(want.stdout.contains("1 message(s) from 1 of 1 account(s)"));
     assert!(!want.stdout.contains("Synthetic greeting"));
 }

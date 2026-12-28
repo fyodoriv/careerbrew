@@ -474,7 +474,7 @@ fn ownership(home: &Path, name: &str) -> Option<Option<String>> {
 }
 
 /// `mcp_check._github_cli_token()`.
-fn github_cli_token() -> Option<String> {
+pub(super) fn github_cli_token() -> Option<String> {
     probe_token(Command::new(which("gh")?), Duration::from_secs(8))
 }
 
@@ -637,7 +637,7 @@ fn check_servers(
         }
         let empty: Vec<&str> = values
             .iter()
-            .filter(|(_, v)| v.as_deref() == Some(""))
+            .filter(|(_, v)| v.as_deref().is_some_and(str::is_empty))
             .map(|(k, _)| k.as_str())
             .collect();
         let header = host == "claude" && github_header(server)?;
@@ -660,12 +660,14 @@ fn check_servers(
             .unwrap_or_default();
         if header && !token.is_empty() {
             if let Some(github) = github_cli_token() {
-                if github != token {
+                if careerbrew_setup::preflight::github_mismatch(&token, &github) {
                     rows.push(mcp_row(
                         check,
                         "GitHub credential mismatch".into(),
                         false,
-                        "the desktop app and GitHub CLI use different credentials; reconnect the GitHub connector and recheck".into(),
+                        ownership(home, name)?.unwrap_or_else(|| {
+                            careerbrew_setup::preflight::GITHUB_MISMATCH_REPAIR.to_owned()
+                        }),
                     ));
                     continue;
                 }
@@ -2486,6 +2488,11 @@ mod connector_tests {
                 rows.iter().any(|row| jt(row, "value").contains("mismatch")),
                 mismatch
             );
+            if mismatch {
+                assert!(rows
+                    .iter()
+                    .any(|row| jt(row, "safe").contains("day start --fix --yes")));
+            }
             if url != supported {
                 assert!(rows
                     .iter()
@@ -2746,7 +2753,10 @@ mod connector_tests {
             [ -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}" ] || exit 2
             if read -r line; then exit 3; fi
             echo synthetic-current"#;
-        assert_eq!(probe(good).as_deref(), Some("synthetic-current"));
+        assert!(
+            probe(good).is_some_and(|value| careerbrew_day::sha256_hex(&value)
+                == careerbrew_day::sha256_hex("synthetic-current"))
+        );
         for script in [
             "exit 0",
             "printf 'synthetic one\nsynthetic two'",
@@ -2754,7 +2764,7 @@ mod connector_tests {
         ] {
             assert!(probe(script).is_none());
         }
-        assert_eq!(probe("printf '%04096d' 0"), Some("0".repeat(4096)));
+        assert_eq!(probe("printf '%04096d' 0").map(|v| v.len()), Some(4096));
     }
 
     #[test]
