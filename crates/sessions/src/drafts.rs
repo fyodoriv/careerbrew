@@ -268,8 +268,10 @@ pub fn waiting(
         if path.file_stem().and_then(|s| s.to_str()) != Some(target_digest(&target).as_str()) {
             continue;
         }
-        let saved = DateTime::parse_from_rfc3339(&text(receipt.get("saved")))
-            .map_err(|_| error("DraftError", "invalid draft time"))?;
+        let saved = receipt["saved"]
+            .as_str()
+            .and_then(careerbrew_vault::clock::aware_at)
+            .ok_or_else(|| error("DraftError", "invalid draft time"))?;
         let lock = locked(&target, Duration::ZERO, backend.root());
         let mut topic = String::from("Saved reply");
         let mut link = target.clone();
@@ -301,7 +303,7 @@ pub fn waiting(
                 if event["actor"] == "me"
                     && event["at"]
                         .as_str()
-                        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                        .and_then(careerbrew_vault::clock::aware_at)
                         .is_some_and(|at| at > saved && at <= now)
                 {
                     sent = true;

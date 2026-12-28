@@ -603,7 +603,9 @@ Suites that relaunch themselves by exact test name, use a binary-specific timeou
 The broken-input and settings jobs continue to select their individual targets.
 `scripts/native-suites.sh routes` lists file names, Cargo targets and parts.
 It rejects missing or duplicate files. Each share also checks the replay-only list against its assignments.
-For a grouped suite, use the target and module prefix together, for example `cargo test --locked -p careerbrew-cli --test replay_01 ai_track::`.
+`scripts/native-suites.sh run ai_track` tests one suite by its file name, whatever group holds it, and `run ai_track::<case>` tests the matching cases only.
+A story in `tests/e2e` uses this form, so a suite can move to another group. `every_story_names_a_real_suite` refuses a story that names a missing target.
+The same by hand: use the target and module prefix together, for example `cargo test --locked -p careerbrew-cli --test replay_01 ai_track::`.
 Plain `cargo test --test <group>` without a module filter is unsupported.
 Suites can change the process clock and home directory. Use `cargo nextest run -p careerbrew-cli --test replay_01` for the whole group.
 The recorder keeps the original file name and strips the outer module from case keys.

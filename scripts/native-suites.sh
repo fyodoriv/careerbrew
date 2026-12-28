@@ -6,6 +6,7 @@
 #   replay SUITE...  print the named suites that replay recorded answers
 #   recorded [DIR]   print every suite with recorded answers: the replay job runs them
 #   replay-only [DIR]  the recorded suites with no live comparison: the CLI shares skip these
+#   run SUITE[::CASE]...  test the named suites; CASE is part of a test name in that suite
 #   pr-line          print the suites the `Suites:` line of PR_BODY names, or nothing
 #   changed [BASE]   print the suites this branch changes since BASE (origin/main), `all` or `none`
 # Run from the repository root; `changed` also works from a subfolder.
@@ -14,7 +15,7 @@ export LC_ALL=C
 tests=crates/cbcli/tests
 steps=crates/cbcli/src/steps
 
-usage() { echo "usage: $0 check SUITE... | replay SUITE... | recorded [DIR] | replay-only [DIR] | pr-line | changed [BASE]" >&2; exit 2; }
+usage() { echo "usage: $0 check SUITE... | run SUITE[::CASE]... | replay SUITE... | recorded [DIR] | replay-only [DIR] | pr-line | changed [BASE]" >&2; exit 2; }
 
 all_suites() {
     local file
@@ -104,6 +105,26 @@ replay_only() {
     local dir=${1:-$tests} name
     for name in $(recorded "$dir"); do
         has_live_comparison "$dir/$name.rs" || echo "$name"
+    done
+}
+
+# One `cargo test` per suite: libtest gives a grouped suite its own process, as
+# docs/ci.md asks. A name that selects no test fails.
+run_suites() {
+    local rows item suite target filter out
+    rows=$(routes) || return 1
+    for item in "$@"; do
+        suite=${item%%::*}
+        read_names "$suite"
+        filter=${item#"$suite"}
+        filter=${filter#::}
+        target=$(awk -v s="$suite" '$1 == s { print $2 }' <<< "$rows")
+        [[ $target == "$suite" ]] || filter="$suite::$filter"
+        out=$(cargo test --locked -p careerbrew-cli --test "$target" -- ${filter:+"$filter"} 2>&1) ||
+            { echo "$out"; echo "Suite '$item' failed" >&2; return 1; }
+        echo "$out"
+        grep -Eq '^test result: ok\. [1-9]' <<< "$out" ||
+            { echo "No test matches '$item'" >&2; return 1; }
     done
 }
 
@@ -227,6 +248,7 @@ case "$mode" in
     routes) routes ;;
     share) [[ ${1:-} =~ ^[12]$ ]] || usage; share "$1" ;;
     check) read_names "$@" ;;
+    run) (( $# > 0 )) || usage; run_suites "$@" ;;
     replay)
         read_names "$@"
         replayed=()
