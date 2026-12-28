@@ -31,6 +31,8 @@ use std::path::{Path, PathBuf};
 
 const INSTALL_FAILED: &str =
     "could not finish installing the plugin; check the installed copy and settings before retrying";
+const READINESS_FAILED: &str =
+    "could not verify command readiness after sync; check agentbrew status, then run careerbrew plugin refresh";
 
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
@@ -855,7 +857,7 @@ impl Deployment {
             &["sync", "--only", "commands"],
             std::process::Stdio::null(),
         )?;
-        self.check_clients(folder).ok_or(INSTALL_FAILED)
+        self.check_clients(folder).ok_or(READINESS_FAILED)
     }
 
     fn check_clients(&self, folder: &Path) -> Option<()> {
@@ -1170,7 +1172,7 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     );
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
     if let Err(message) = prepared.apply_checked(ctx) {
-        if message == INSTALL_FAILED {
+        if matches!(message, INSTALL_FAILED | READINESS_FAILED) {
             return Some(super::recovery(message));
         }
         // Sync already ran. Use the prepared terms without reopening the plugin.
@@ -1245,6 +1247,9 @@ pub(super) fn serve_refresh(
     };
     if let Some(message) = source_refusal(store, Path::new(source), None, &installed.plugins) {
         return ctx.python_error("plugin.refresh", "pluginerror", &message);
+    }
+    if let Err(message) = add_settings_preflight(ctx, store, Path::new(source))? {
+        return Some(super::rust05::settings_refusal(message));
     }
     if manifest_name(store, Path::new(source))? != name {
         return serve_renamed(ctx, store, name, source, allow_exec, installed);
@@ -1376,6 +1381,9 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             if refused.is_some() {
                 break;
             }
+            if let Err(message) = add_settings_preflight(ctx, &store, Path::new(local))? {
+                return Some(super::rust05::settings_refusal(message));
+            }
             let same = manifest_name(&store, Path::new(local))? == name;
             prepare_source(
                 ctx,
@@ -1401,7 +1409,10 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             };
             match super::plugin_git::prepare_refresh(ctx, &store, source, allowed, old, release)? {
                 Ok(plan) => plan,
-                Err(message) => {
+                Err(super::plugin_git::RefreshError::Settings(message)) => {
+                    return Some(super::rust05::settings_refusal(message));
+                }
+                Err(super::plugin_git::RefreshError::Checkout(message)) => {
                     refused = Some(message);
                     break;
                 }

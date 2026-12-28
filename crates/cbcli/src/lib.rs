@@ -5,6 +5,7 @@
 //! (`routed`), and each later step adds its handlers in `steps`. Anything else exits 64 (`UNSUPPORTED`), and the console
 //! script runs it in Python and logs `cli.native_unsupported`.
 pub mod args;
+pub mod checkup_runs;
 pub mod events;
 mod handover;
 pub use careerbrew_reports::handovers;

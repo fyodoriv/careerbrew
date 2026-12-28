@@ -415,12 +415,23 @@ pub(crate) fn parse_command(
             }
             // Advance to the first unconsumed token in either spelling.
             i += 1;
+            // Label letters may start with `-`, an unmarked row. argparse took
+            // that for an option.
+            let row_marks = |word: &str| {
+                name == "jobs.profession"
+                    && flag == "--labels"
+                    && word != "--"
+                    && !word.is_empty()
+                    && word.bytes().all(|byte| matches!(byte, b'r' | b'w' | b'-'))
+            };
             let word = match attached {
                 Some(word) => word,
                 None => {
                     let next = rest.get(i).map(String::as_str);
                     // The end of the line or another long option.
-                    if next.is_none_or(|word| word.starts_with("--") && word != "--") {
+                    if next.is_none_or(|word| {
+                        word.starts_with("--") && word != "--" && !row_marks(word)
+                    }) {
                         if spec.many
                             || reg.exclusive.get(name).is_some()
                             || !reads_all(&positionals, &words)
@@ -448,7 +459,12 @@ pub(crate) fn parse_command(
                         | ("work.review-ask", "--check")
                         | ("work.proofs.save", "--file")
                 );
-            if word.starts_with('-') && !signed_limit && !standup_stream && !stdin_word {
+            if word.starts_with('-')
+                && !signed_limit
+                && !standup_stream
+                && !stdin_word
+                && !row_marks(word)
+            {
                 return None;
             }
             let accepts_prd_exponent = name == "work.project.prd"

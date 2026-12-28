@@ -3028,7 +3028,9 @@ fn a_reload_signal_off_hours_runs_no_cycle() {
         ],
     );
     until("the loop settles", || {
-        home.state()["started_at"].is_string()
+        home.state()["started_at"]
+            .as_str()
+            .is_some_and(|stamp| !stamp.is_empty())
     });
     watcher.signal("-USR2");
     until("the reload", || reloaded(&home));

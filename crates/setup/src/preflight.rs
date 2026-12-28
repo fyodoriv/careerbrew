@@ -518,12 +518,63 @@ fn strip_escapes(text: &str) -> String {
     out
 }
 
+/// Keep complete lines within a byte budget. Callers that buffer only a tail
+/// retain one extra byte to distinguish a line boundary from a split line.
+pub fn complete_tail(output: &[u8], limit: usize) -> &[u8] {
+    let start = output.len().saturating_sub(limit);
+    let tail = &output[start..];
+    if start == 0 || matches!(output[start - 1], b'\n' | b'\r') {
+        return tail;
+    }
+    match tail.iter().position(|&byte| matches!(byte, b'\n' | b'\r')) {
+        Some(end) => &tail[end + 1..],
+        None => &[],
+    }
+}
+
 /// `self_update.failure_detail`: the exit code plus the last 3 non-empty output
 /// lines, scrubbed of escapes and control characters, cut to 200 characters,
 /// with the home folder shown as `~`.
-pub fn failure_detail(code: &str, output: &[u8]) -> String {
-    let start = output.len().saturating_sub(TAIL_BYTES as usize);
-    let text = String::from_utf8_lossy(&output[start..]);
+pub fn failure_detail(code: &str, output: &[u8], terms: &[String]) -> String {
+    failure_output(code, output).render(terms)
+}
+
+/// Keep the last three scrubbed lines whole until all repairs have finished.
+/// Only the status is visible before the caller supplies the final terms.
+#[derive(Default)]
+pub struct RepairDetail {
+    pub status: String,
+    lines: Vec<String>,
+}
+
+impl RepairDetail {
+    pub fn render(self, terms: &[String]) -> String {
+        self.render_with_paths(terms, str::to_owned)
+    }
+
+    /// Replace checkout paths while a term or the line limit can still fall inside one.
+    pub fn render_with_paths(self, terms: &[String], label: impl Fn(&str) -> String) -> String {
+        let mut detail = self.status;
+        for line in self.lines {
+            let line = careerbrew_policy::outputs::redact_union(&label(&line), terms);
+            detail.push('\n');
+            detail.push_str(&careerbrew_policy::outputs::cut(&line, LINE_CHARS, &[]));
+        }
+        detail
+    }
+}
+
+impl From<&str> for RepairDetail {
+    fn from(status: &str) -> Self {
+        Self {
+            status: status.to_owned(),
+            lines: Vec::new(),
+        }
+    }
+}
+
+pub fn failure_output(code: &str, output: &[u8]) -> RepairDetail {
+    let text = String::from_utf8_lossy(complete_tail(output, TAIL_BYTES as usize));
     let home = std::env::var("HOME").unwrap_or_default();
     let mut lines: Vec<String> = Vec::new();
     for raw in strip_escapes(&text).split(['\r', '\n']) {
@@ -537,23 +588,27 @@ pub fn failure_detail(code: &str, output: &[u8]) -> String {
             line = line.replace(&home, "~");
         }
         if !line.is_empty() {
-            lines.push(line.chars().take(LINE_CHARS).collect());
+            lines.push(line);
         }
     }
     let keep = lines.len().saturating_sub(TAIL_LINES);
-    let mut detail = format!("exit code {code}");
-    for line in &lines[keep..] {
-        detail.push('\n');
-        detail.push_str(line);
+    RepairDetail {
+        status: format!("exit code {code}"),
+        lines: lines.split_off(keep),
     }
-    detail
 }
 
 /// Run one self-update repair with no input and a bounded process lifetime.
 /// Returns `(ok, detail)`. The detail is empty when it passed. Output goes to an
 /// unnamed temporary file, and only a scrubbed tail of a failed run is kept,
 /// because it may contain private paths.
-pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
+pub fn repair_detail(argv: &[String], cwd: &Path, terms: &[String]) -> (bool, String) {
+    let (ok, detail) = repair_output(argv, cwd);
+    (ok, detail.render(terms))
+}
+
+/// Use when a repair can install terms that apply to its own output.
+pub fn repair_output(argv: &[String], cwd: &Path) -> (bool, RepairDetail) {
     if argv.is_empty() {
         return (false, "could not start".into());
     }
@@ -608,13 +663,13 @@ pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
     let deadline = Instant::now() + Duration::from_secs(limit);
     loop {
         match child.try_wait() {
-            Ok(Some(status)) if status.success() => return (true, String::new()),
+            Ok(Some(status)) if status.success() => return (true, RepairDetail::default()),
             Ok(Some(status)) => {
                 use std::io::{Read, Seek, SeekFrom};
                 let size = output.metadata().map_or(0, |m| m.len());
                 let mut tail = Vec::new();
                 if output
-                    .seek(SeekFrom::Start(size.saturating_sub(TAIL_BYTES)))
+                    .seek(SeekFrom::Start(size.saturating_sub(TAIL_BYTES + 1)))
                     .is_ok()
                 {
                     let _ = output.read_to_end(&mut tail);
@@ -623,7 +678,7 @@ pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
                 let code = status
                     .code()
                     .map_or_else(|| format!("-{}", signal_of(&status)), |c| c.to_string());
-                return (false, failure_detail(&code, &tail));
+                return (false, failure_output(&code, &tail));
             }
             Ok(None) if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(10));
@@ -631,7 +686,13 @@ pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return (false, format!("timed out after {limit} seconds"));
+                return (
+                    false,
+                    RepairDetail {
+                        status: format!("timed out after {limit} seconds"),
+                        ..Default::default()
+                    },
+                );
             }
             Err(_) => {
                 let _ = child.kill();
@@ -649,7 +710,7 @@ fn signal_of(status: &std::process::ExitStatus) -> i32 {
 
 /// `self_update.repair`: whether the repair passed.
 pub fn repair(argv: &[String], cwd: &Path) -> bool {
-    repair_detail(argv, cwd).0
+    repair_output(argv, cwd).0
 }
 
 fn command_report_ready(report: &Value, source: &Path, required: &BTreeSet<String>) -> bool {

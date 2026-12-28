@@ -149,6 +149,9 @@ expect "$out" "14 passed" "Copy update: six existing cases, the fresh-blocks wai
 # has its own server, data and Playwright result directory.
 copy_out="$CAREERBREW_E2E_OUT"
 browser_story
+# The seed of both servers below, built before Playwright starts its 180 s clock (#2025).
+CAREERBREW_PM_CUT_SEED_BIN="$(built_tool careerbrew-day pm-cut-seed)"
+export CAREERBREW_PM_CUT_SEED_BIN
 pm_cut_world="$(cd "$SCRATCH" && pwd -P)/pm-cut-browser"
 (umask 077; mkdir "$pm_cut_world"; printf 'US-59 isolated PM cut fixture\n' > "$pm_cut_world/.owner")
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_NOW CAREERBREW_PM_CUT_WORLD="$pm_cut_world" CAREERBREW_E2E_OUT="$copy_out/pm-cut" npx --no-install playwright test \

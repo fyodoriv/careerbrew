@@ -886,11 +886,18 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         .cloned()
         .unwrap_or(J::Null);
     if args.flag("json") {
+        let comparison = data.get("comparisons")?.get(name)?;
         let out = J::map(vec![
             ("metric", J::str(name)),
             ("value", J::Float(value)),
-            ("unit", J::str(unit)),
-            ("comparison", data.get("comparisons")?.get(name)?.clone()),
+            (
+                "unit",
+                comparison
+                    .get("unit")
+                    .cloned()
+                    .unwrap_or_else(|| J::str(unit)),
+            ),
+            ("comparison", comparison.clone()),
             ("baseline", data.get("baseline")?.clone()),
             ("change_pct", change),
             ("started", data.get("started")?.clone()),
@@ -1014,21 +1021,37 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         Some(J::Str(from)) if from == "plan" => " from the saved plan",
         _ => "",
     };
-    let mut done = vec![
-        item(
+    let cost = at(data, &["comparisons", "hours-per-offer"])?;
+    let count = data.get("offers")?.num();
+    let hours = |key: &str| fmt_g(cost.get(key)?.num());
+    let (label, evidence) = if count == 0.0 {
+        (
+            format!("Hours so far: {} (baseline {} for the whole search, target {}{source}, pivot over {})",
+                shown("hours-total")?, hours("baseline")?, hours("target")?, hours("pivot")?),
+            format!("hours logged {} ({hours_vs}); {offers} offer(s)", shown("hours-total")?),
+        )
+    } else {
+        let basis = if cost.get("unit").is_some() {
+            ""
+        } else {
+            " for the whole earlier search"
+        };
+        (
             format!(
-                "Hours so far: {} (baseline {} per offer, target {}{source}, pivot over {})",
-                shown("hours-total")?,
-                base("hours")?,
-                base("target_hours")?,
-                base("pivot_hours")?
+                "Hours per offer: {} (baseline {}{basis}, target {}{source}, pivot over {})",
+                shown("hours-per-offer")?,
+                hours("baseline")?,
+                hours("target")?,
+                hours("pivot")?
             ),
-            "hours",
             format!(
                 "hours per offer {} ({hours_vs}); {offers} offer(s)",
                 shown("hours-per-offer")?
             ),
-        ),
+        )
+    };
+    let mut done = vec![
+        item(label, "hours", evidence),
         item(
             format!(
                 "Weeks so far: {} (baseline {}, target {}{source}, pivot over {})",
@@ -1190,8 +1213,10 @@ fn week(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> 
         let J::Map(values) = data.get("values")? else {
             return None;
         };
+        let has_offer = data.get("offers")?.num() > 0.0;
         let steps = values
             .iter()
+            .filter(|(name, _)| has_offer || name != "hours-per-offer")
             .map(|(name, _)| comparison_text(name, &data))
             .collect::<Option<Vec<_>>>()?;
         let page = (run_page::open(ctx)?, week_page(&data)?, steps);

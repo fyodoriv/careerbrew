@@ -207,7 +207,7 @@ proofs:
 
 - It keeps numbers, role titles and public product names. When any plugin's policy sets `public_metrics: false`, it keeps no number: each row's `metric` is empty, the suggested About has no "Recent results", and no digit or number word stays in a row's text, the role or the suggestion. A number after a preposition goes with the rest of its clause ("revenue to 1.2 million dollars" becomes "revenue"), and a later clause that holds a number is dropped whole.
 - It drops internal project names (your sensitive terms and every plugin's `sensitive_terms`), ticket keys, internal URLs and private repo names.
-- A link stays only when it is an https link on `github.com` or `gitlab.com` and its `owner/repo` is in `public_repos` in your `profile.yaml`, or the plugin marks it `public: true`. A leak check runs on it either way.
+- A link stays only when it is an https link on `github.com` or `gitlab.com` and its `owner/repo` is in `public_repos` in your `profile.yaml`, or the plugin marks it `public: true`. A leak check runs on it either way. The page shows the link without its query and fragment, and a link with login details (`user:password@`) is held back.
 - Each dropped item shows on the page as "held back: internal", with no text. A row that is not a mapping with a `title` is skipped and counted as a blocker. A file that is not valid YAML is skipped and counted the same way.
 - Common YAML shapes are read as you meant them: an unquoted `at: 2026-10-01` (a date) and a quoted one sort together, `impact: 40` counts as text, an empty `tags:` means no tags, and a tag that is not text is dropped. A link that is not a valid URL is held back. A row whose `at` or `impact` is a list or a mapping is skipped and counted.
 - The proof pack shows valid dates and timestamps as calendar days. A missing or invalid date leaves the Day cell blank. The final leak check includes the displayed days.
@@ -286,11 +286,11 @@ A plugin step that writes chat reply drafts uses careerbrew's draft rules instea
 
 ## Run history of a plugin checkup
 
-A plugin command reads and records its last checkup with the program that `scripts/setup.sh` builds:
+A plugin command reads and records its last checkup with the installed native launcher:
 
 ```sh
-"$(careerbrew where)/target/release/checkup-runs" last <name> [repo ...]
-"$(careerbrew where)/target/release/checkup-runs" record <name> <green|degraded|blocked> [repo ...]
+careerbrew checkup-runs last <name> [repo ...]
+careerbrew checkup-runs record <name> <green|degraded|blocked> [repo ...]
 ```
 
 When migrating a plugin, change both calls together. Keep the same name,
@@ -299,23 +299,23 @@ result. Run the lookup before the checks. Record the final result once, even
 when a check fails. This example runs from the plugin checkout.
 
 ```sh
-history_bin="$(careerbrew where)/target/release/checkup-runs"
-"$history_bin" last demo .
+careerbrew checkup-runs last demo .
 # Run the checks and set result to green, degraded or blocked.
-"$history_bin" record demo "$result" .
+careerbrew checkup-runs record demo "$result" .
 ```
 
 It works from any folder and needs neither Python nor cargo to run.
 Both commands resolve repository arguments from the caller’s folder and collapse `..` before invoking Git. For example, `scratch/../nested` selects `nested` even if `scratch` does not exist.
 A repo left out means the folder the command runs in.
-Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.
+The installed command includes history support. No separate build is needed.
+If either call reports damaged history, stop and restore the named checkup’s JSON file from backup. Both calls leave damaged files unchanged.
 
 ## When Python goes
 
 A plugin may run its own command with a named interpreter.
-It may not import `careerbrew`: the Python package goes away (issue #1986).
+It may not import `careerbrew`: the Python form goes away with the Python package, planned for 25 January 2027 and no later than 8 February 2027 (#1986).
 Call the `careerbrew` command instead.
-Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `"$(careerbrew where)/target/release/checkup-runs"`.
+Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `careerbrew checkup-runs`.
 
 ## Problems a plugin command finds
 

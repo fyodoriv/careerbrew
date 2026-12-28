@@ -177,6 +177,11 @@ impl Home {
         for (name, value) in self.environment() {
             std::env::set_var(name, value);
         }
+        Self::request(method, body)
+    }
+
+    // Concurrent requests share the environment installed by the initial check.
+    fn request(method: &str, body: &str) -> (u16, Value) {
         let state = State::new(
             Context::from_env().unwrap(),
             4173,
@@ -561,6 +566,86 @@ fn verdicts_and_labels() {
     let text = text_of(&verdict(&report)["text"]);
     assert!(text.contains("the education you have now"), "{text}");
     assert!(text.contains("your floor"), "{text}");
+}
+
+fn concurrent_marks() {
+    use std::time::{Duration, Instant};
+
+    let home = Home::new();
+    let report = home.check();
+    let id = text_of(&report["id"]);
+    let pay = &report["samples"]["pay"];
+    let web = |index: usize, letter: &str| {
+        let row = text_of(&pay[index]["id"]);
+        json!({"action":"label", "rule":"pay", "marks":{(row):letter}})
+    };
+    let command = |letters: &str| {
+        home.cli(&[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            MEANING,
+            "--labels",
+            letters,
+        ])
+    };
+    let hold = || fs::File::open(home.path("data/jobs/profession")).unwrap();
+
+    // Intentional difference from Python. Both writers must refuse a busy
+    // report without changing it, even if no other writer completes a save.
+    let guard = hold();
+    guard.lock().unwrap();
+    let start = Instant::now();
+    assert!(home.refused(&web(0, "w")).contains("try again"));
+    assert!(start.elapsed() < Duration::from_secs(5));
+    let start = Instant::now();
+    let (code, output) = command("rr");
+    assert_ne!(code, 0);
+    assert!(output.contains("try again"), "{output}");
+    assert!(start.elapsed() < Duration::from_secs(5));
+    assert_eq!(home.saved(id), report);
+    drop(guard);
+
+    // Queue both writers behind the same lock. Alternate the expected
+    // labels so an old value cannot satisfy the next round.
+    let race = |body: Value, other: &dyn Fn()| {
+        let guard = hold();
+        guard.lock().unwrap();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| Home::request("POST", &body.to_string()));
+            let release = scope.spawn(move || {
+                std::thread::sleep(Duration::from_millis(25));
+                drop(guard);
+            });
+            other();
+            release.join().unwrap();
+            assert_eq!(first.join().unwrap().0, 200);
+        });
+    };
+    for round in 0..100 {
+        let (letter, letters, expected) = if round % 2 == 0 {
+            ("r", "rr", "right")
+        } else {
+            ("w", "ww", "wrong")
+        };
+        race(web(0, letter), &|| {
+            let (code, output) = command(letters);
+            assert_eq!(code, 0, "{output}");
+        });
+        let saved = home.saved(id);
+        let samples = &saved["samples"];
+        assert_eq!(samples["pay"][0]["label"], expected, "round {round}");
+        for index in 0..2 {
+            assert_eq!(samples[MEANING][index]["label"], expected, "round {round}");
+        }
+    }
+    race(web(0, "r"), &|| {
+        assert_eq!(Home::request("POST", &web(1, "w").to_string()).0, 200);
+    });
+    let saved = home.saved(id);
+    assert_eq!(saved["samples"]["pay"][0]["label"], "right");
+    assert_eq!(saved["samples"]["pay"][1]["label"], "wrong");
 }
 
 fn pay_and_currency() {
@@ -1369,6 +1454,7 @@ fn the_profession_report_from_the_public_reads_to_the_verdict() {
     nothing_private_is_sent();
     companies_and_the_job_bank();
     verdicts_and_labels();
+    concurrent_marks();
     pay_and_currency();
     education_and_estimates();
     ask_first_jobs();
@@ -1494,5 +1580,93 @@ fn public_wire(home: &mut Home, private: &[&str], mine: Value) {
             !all.contains(&word.to_lowercase()),
             "private field reached a public request"
         );
+    }
+}
+
+// #1223: small misreads. The native answer differs from the Python one on
+// purpose: see docs/rust-migration.md.
+
+#[test]
+fn a_label_string_may_start_with_an_unmarked_row() {
+    let home = Home::new();
+    // Three rows or more: a bare `--` stays the end-of-options marker.
+    home.postings(many(9, job));
+    let report = home.check();
+    let rows = report["samples"][MEANING].as_array().unwrap().len();
+    assert!(rows > 2, "{rows} rows");
+    // Python's argparse read `-r...` as an option and refused it.
+    for first in ["-", "--"] {
+        let letters = format!("{first}{}", "r".repeat(rows - first.len()));
+        let (code, said) = home.cli(&[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            MEANING,
+            "--labels",
+            &letters,
+        ]);
+        assert_eq!(code, 0, "{letters}: {said}");
+    }
+}
+
+#[test]
+fn a_cleared_label_does_not_return_from_an_older_report() {
+    let mut home = Home::new();
+    let report = home.check();
+    let id = report["samples"][MEANING][0]["id"].clone();
+    let mark = |home: &Home, report: &Value, letter: &str| {
+        let marks: serde_json::Map<_, _> = [(id.as_str().unwrap().to_owned(), json!(letter))]
+            .into_iter()
+            .collect();
+        home.post(&json!({"action": "label", "id": report["id"], "rule": MEANING, "marks": marks}));
+    };
+    let label_of = |report: &Value| {
+        let rows = report["samples"][MEANING].as_array().unwrap();
+        rows.iter().find(|row| row["id"] == id).unwrap()["label"].clone()
+    };
+    mark(&home, &report, "r");
+    home.now = "2026-12-22T10:00".to_owned();
+    let second = home.check();
+    assert_eq!(label_of(&second), "right");
+    mark(&home, &second, "-");
+    home.now = "2026-12-23T10:00".to_owned();
+    // Python copied the label of the first day back.
+    assert_eq!(label_of(&home.check()), "");
+}
+
+#[test]
+fn a_reply_where_most_boards_failed_is_not_kept_for_a_day() {
+    let home = Home::new();
+    let failed = |name: &str| json!({"name": name, "provider": "ashby", "read": 0, "error": "503"});
+    home.reply(
+        json!([
+            {"name": "Quiet Board", "provider": "ashby", "read": 0, "error": ""},
+            failed("Broken One"),
+            failed("Broken Two"),
+        ]),
+        vec![],
+    );
+    assert!(home.post(&cached_question())["report"]["id"].is_string());
+    home.postings(usual());
+    // The outage is over. Python answered from the empty reply until the next day.
+    let page = home.post(&cached_question());
+    let report = home.saved(page["report"]["id"].as_str().unwrap());
+    assert!(!report["rows"].as_array().unwrap().is_empty(), "{report}");
+}
+
+#[test]
+fn wrong_pay_rows_do_not_advise_other_job_titles() {
+    let home = Home::new();
+    home.postings(many(10, |n, company| paid(n, company, 150_000)));
+    home.inputs("pay_floor: 100000\ncurrency: CAD\n");
+    let report = home.check();
+    let labeled = home.label(&report, "pay", &[0, 1, 2, 3, 4, 5]);
+    // The answer after a mark, and the answer of a new check.
+    for report in [labeled, home.check()] {
+        let text = text_of(&verdict(&report)["text"]).to_owned();
+        assert!(text.contains("wrong for pay."), "{text}");
+        assert!(text.contains("Other job titles do not fix this"), "{text}");
+        assert!(!text.contains("Change the job titles"), "{text}");
     }
 }

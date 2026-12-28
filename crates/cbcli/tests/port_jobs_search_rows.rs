@@ -612,6 +612,22 @@ fn hour_rows_outside_the_bounds_or_with_no_clock_are_not_counted() {
         json!({"at": "2026-12-01T12:00:00Z", "seconds": 600}),
     ];
     home.write("tutor/card-reviews.jsonl", &jsonl(&reviews));
+    use careerbrew_career::search;
+    let _state = home.front(&at(START));
+    let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+    let io = search::Io {
+        ctx: &ctx,
+        root: home.data.clone(),
+    };
+    let logged = search::log_rows(&io).unwrap();
+    let day = search::day_number(START).unwrap();
+    assert_eq!(
+        logged
+            .iter()
+            .map(|row| (row.day, row.hours))
+            .collect::<Vec<_>>(),
+        [(Some(day), 0.05), (Some(day), 16.0)]
+    );
     let got = jobs(&home, START, &["week"]);
     assert_eq!(got["sources"]["log"].as_f64(), Some(16.05));
     assert_eq!(got["sources"]["cards"].as_f64(), Some(0.0));

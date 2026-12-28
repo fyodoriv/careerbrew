@@ -107,13 +107,14 @@ impl View {
         ctx: &Context,
         dist: &Path,
         target: &str,
+        search_terms: &[String],
     ) -> Option<BuildResult> {
         let data = match self {
             Self::Asks => work_rest::feed_asks(ctx, target),
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
-            Self::Search => jobs_views::search(ctx, dist),
+            Self::Search => jobs_views::search(ctx, dist, search_terms),
             Self::Week => {
                 let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
                     Ok(terms) => terms,
@@ -249,13 +250,18 @@ impl ResponseCache {
         dist: &Path,
         target: &str,
     ) -> Option<CachedResult> {
+        self.respond_with_version(ctx, view, dist, target, version::cache_version)
+    }
+
+    fn respond_with_version(
+        &self,
+        ctx: &Context,
+        view: View,
+        dist: &Path,
+        target: &str,
+        read_version: impl FnOnce(&Path) -> String,
+    ) -> Option<CachedResult> {
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
-        if ttl.is_zero() {
-            return Some(
-                crate::server::once(|| view.build(self, ctx, dist, target))?
-                    .map(|body| (body, false)),
-            );
-        }
         let lock = match view {
             View::Asks => &self.asks_rebuild,
             View::Projects => &self.projects_rebuild,
@@ -271,9 +277,25 @@ impl ResponseCache {
             View::Jobs => &self.jobs_rebuild,
             View::Actions => &self.actions_rebuild,
         };
-        let _rebuild = lock.lock().expect("response cache rebuild");
-        let version = version::cache_version(&ctx.root);
-        self.response(ctx, view, (dist, target), version, ttl)
+        // Never associate terms read before a wait with a newer version.
+        let rebuild = (!ttl.is_zero()).then(|| lock.lock().expect("response cache rebuild"));
+        let version = rebuild.as_ref().map(|_| read_version(&ctx.root));
+        // Even a hit must stop when the terms become unreadable.
+        let search_terms = if matches!(view, View::Search) {
+            match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                Ok(terms) => terms,
+                Err(reason) => return Some(Err((500, reason))),
+            }
+        } else {
+            Vec::new()
+        };
+        match version {
+            Some(version) => self.response(ctx, view, (dist, target), version, ttl, &search_terms),
+            None => Some(
+                crate::server::once(|| view.build(self, ctx, dist, target, &search_terms))?
+                    .map(|body| (body, false)),
+            ),
+        }
     }
 
     pub(crate) fn warm_if_changed(&self, ctx: &Context, last: &mut Option<String>) {
@@ -291,6 +313,7 @@ impl ResponseCache {
                 (Path::new(""), View::ASKS),
                 version.clone(),
                 ttl,
+                &[],
             );
         }
         if let Ok(mut warmed) = self.warmed.lock() {
@@ -366,10 +389,11 @@ impl ResponseCache {
         (dist, target): (&Path, &str),
         version: String,
         ttl: Duration,
+        search_terms: &[String],
     ) -> Option<CachedResult> {
         let clock = view.clock(ctx);
         self.cached((target, clock, version, ttl), || {
-            crate::server::once(|| view.build(self, ctx, dist, target))
+            crate::server::once(|| view.build(self, ctx, dist, target, search_terms))
         })
     }
 
@@ -474,6 +498,54 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
     use std::sync::Barrier;
+
+    #[test]
+    fn cached_search_reads_terms_after_the_locked_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "response_cache::tests::search_order_child",
+                "--ignored",
+            ])
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", dir.path())
+            .env("CAREERBREW_NOW", "2026-10-20T09:00:00+00:00")
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "the parent supplies an isolated synthetic home"]
+    fn search_order_child() {
+        let ctx = Context::from_env().unwrap();
+        let cache = ResponseCache::default();
+        let key = (
+            View::SEARCH,
+            View::Search.clock(&ctx),
+            "new".to_owned(),
+            POLL * 60,
+        );
+        cache
+            .cached(key, || Some(Ok(b"stale".to_vec())))
+            .unwrap()
+            .unwrap();
+        // Simulate a change while waiting for the lock, without a timer.
+        let answer =
+            cache.respond_with_version(&ctx, View::Search, Path::new(""), View::SEARCH, |root| {
+                assert!(cache.search_rebuild.try_lock().is_err());
+                std::fs::create_dir(root.join(careerbrew_setup::redaction::TERMS_FILE)).unwrap();
+                "new".into()
+            });
+        assert!(
+            matches!(answer, Some(Err((500, ref why))) if why.contains("fix:")),
+            "{answer:?}"
+        );
+    }
 
     /// A read that started before a write answers with what it read, and no
     /// later read gets that body.

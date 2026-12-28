@@ -405,6 +405,9 @@ pub struct Ranked {
     pub task: usize,
     score: f64,
     promo_bonus: f64,
+    ladder_dims: Vec<String>,
+    growth_area: Option<String>,
+    growth_bonus: f64,
     project: Option<ProjectRank>,
 }
 
@@ -1004,10 +1007,14 @@ impl Planner {
             } else {
                 tags
             };
+            let growth_area = inputs
+                .growth
+                .as_ref()
+                .and_then(|push| push.area(&t.title, &t.competencies));
             let grown = inputs
                 .growth
                 .as_ref()
-                .filter(|push| push.area(&t.title, &t.competencies).is_some())
+                .filter(|_| growth_area.is_some())
                 .map_or(0.0, |push| push.bonus);
             let ladder = |dims: &[String]| {
                 let best = dims
@@ -1054,6 +1061,9 @@ impl Planner {
             ranked.push(Ranked {
                 task: i,
                 score: careerbrew_projects::python_round(s, 2),
+                ladder_dims: dims,
+                growth_area,
+                growth_bonus: grown,
                 promo_bonus: careerbrew_projects::python_round(bonus, 2),
                 project,
             });
@@ -1065,6 +1075,14 @@ impl Planner {
             .collect::<Vec<_>>();
         let scores = careerbrew_projects::growth::capped(&seen);
         for (r, score) in ranked.iter_mut().zip(scores) {
+            // A due task can cap the growth lift after ranking.
+            if score != r.score {
+                let size = tasks[r.task].est.max(0.25);
+                r.growth_bonus = careerbrew_projects::python_round(
+                    r.growth_bonus + (score - r.score) * size.sqrt(),
+                    2,
+                );
+            }
             r.score = score;
         }
         ranked.sort_by(|a, b| {
@@ -1635,39 +1653,23 @@ impl Planner {
     pub fn why(&self, ri: usize, day: i64) -> String {
         let r = &self.ranked[ri];
         let t = &self.tasks[r.task];
-        let g = careerbrew_projects::python_g;
-        let days = t.due.as_deref().and_then(|due| saved_due_days(due, day));
-        let soon = days.filter(|&d| d <= 2);
-        let urgency = match soon {
-            Some(d) => format!("urgency {} + 3 because it is {}", g(t.urgency), due_text(d)),
-            None => format!("urgency {}", g(t.urgency)),
-        };
-        let mut bonus = if r.promo_bonus == 0.0 {
-            String::new()
-        } else {
-            format!(
-                " + promotion bonus {} for {}",
-                g(r.promo_bonus),
-                t.competencies.join(", ")
-            )
-        };
-        if let Some(project) = &r.project {
-            bonus.push_str(&format!(
-                " + project bonus {} for {} (priority {} of {})",
-                g(project.bonus),
-                project.name,
-                project.rank,
-                self.inputs.project_priority.len()
-            ));
+        let project = r.project.as_ref();
+        careerbrew_projects::focus::Rank {
+            score: r.score,
+            impact: t.impact_n,
+            urgency: t.urgency,
+            due: t.due.as_deref().and_then(|due| saved_due_days(due, day)),
+            size: t.est.max(0.25),
+            promotion: r.promo_bonus,
+            dimensions: &r.ladder_dims,
+            project: project.map_or("", |p| p.name.as_str()),
+            project_bonus: project.map_or(0.0, |p| p.bonus),
+            project_rank: project.map_or(0, |p| p.rank),
+            projects: self.inputs.project_priority.len(),
+            growth: r.growth_bonus,
+            area: r.growth_area.as_deref().unwrap_or_default(),
         }
-        format!(
-            "score {} = (impact {} + {urgency}{bonus}) / sqrt({}h); rank {} of {} open tasks by value per hour",
-            careerbrew_career::py::float_repr(r.score),
-            g(t.impact_n),
-            g(t.est.max(0.25)),
-            ri + 1,
-            self.ranked.len()
-        )
+        .explain(ri + 1, self.ranked.len())
     }
 
     pub fn plan_week(&self, day: i64, now: i64, days: i64) -> Week {
@@ -1810,12 +1812,24 @@ mod week_tests {
                     task,
                     score: 0.0,
                     promo_bonus: 0.0,
+                    ladder_dims: Vec::new(),
+                    growth_area: None,
+                    growth_bonus: 0.0,
                     project: None,
                 })
                 .collect(),
             gp: BTreeMap::new(),
             inputs,
         }
+    }
+
+    #[test]
+    fn a_negative_growth_adjustment_is_a_limit() {
+        let mut plan = planner(&[1.0], Inputs::default());
+        plan.ranked[0].growth_bonus = -0.5;
+        plan.ranked[0].score = 5.5;
+        let why = plan.why(0, day(23));
+        assert!(why.contains("growth limit -0.5"), "{why}");
     }
 
     fn placed(week: &Week) -> Vec<&str> {

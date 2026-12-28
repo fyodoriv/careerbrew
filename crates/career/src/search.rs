@@ -1004,6 +1004,42 @@ fn plan_target(io: &Io, today: i64) -> Option<Option<Plan>> {
     }))
 }
 
+/// The plan stages that send applications or follow them.
+const APPLICATION_STAGES: [&str; 6] = [
+    "warm-up",
+    "applications",
+    "top pick",
+    "stretch",
+    "interview loops",
+    "negotiation",
+];
+
+/// The day of the saved plan's first application week (issue 1103).
+/// `Ok(None)`: no plan names one. `Err`: why the fixed weeks stay. It never
+/// refuses: a page that can show a damaged plan must not stop at this line.
+fn application_day(io: &Io) -> Result<Option<i64>, &'static str> {
+    const UNREAD: &str = "the newest job-switch file cannot be read";
+    let (named, data) = switch_page(io).ok_or(UNREAD)?;
+    let Some(data) = data else {
+        return if named { Err(UNREAD) } else { Ok(None) };
+    };
+    let mut first: Option<i64> = None;
+    for row in plan_weeks(&data) {
+        let Some(stage) = row.get("stage").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let stage = stage.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !APPLICATION_STAGES.contains(&stage.to_lowercase().as_str()) {
+            continue;
+        }
+        let day = plan_day(row.get("date"))
+            .flatten()
+            .ok_or("an application week has no readable date")?;
+        first = Some(first.map_or(day, |first| first.min(day)));
+    }
+    Ok(first)
+}
+
 /// A folder with a saved job-switch plan: Command center's view of it
 /// (`center.switch`) stays Python.
 pub fn switch_blank(root: &Path) -> Option<()> {
@@ -1181,10 +1217,19 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
     let whole = &week_hours[..week_hours.len().saturating_sub(1)];
     let over: Vec<bool> = whole.iter().map(|h| *h > s.cap_hours_week).collect();
     let hours = total.num();
+    // Issue 1103: the funnel windows count from the first application week,
+    // with the starter plan's gaps (applications from week 3, lines at 6 and 10).
+    let (applying, damaged) = match application_day(io) {
+        Ok(day) => (day, String::new()),
+        Err(why) => (None, format!(" (fixed weeks: {why})")),
+    };
+    let applying = applying.map(|day| (day - since).div_euclid(7).max(0) + 1);
+    let screens_from = applying.map_or(6, |week| week + 3);
+    let onsite_from = applying.map_or(10, |week| week + 7);
     let rules = [
         ("over-cap", 1, format!("two weeks in a row over {} h: cut scope, do not add hours", fmt_g(s.cap_hours_week)?), over.windows(2).any(|w| w[0] && w[1])),
-        ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals".into(), n_weeks >= 6 && f[0] >= 10 && f[1] * 5 < f[0]),
-        ("no-onsite", 10, "by week 10, no onsite: change the target list or the loop prep".into(), n_weeks >= 10 && f[2] == 0),
+        ("few-screens", screens_from, format!("by week {screens_from}, 10+ applications but under 1 screen per 5: change positioning or ask for referrals{damaged}"), n_weeks >= screens_from && f[0] >= 10 && f[1] * 5 < f[0]),
+        ("no-onsite", onsite_from, format!("by week {onsite_from}, no onsite: change the target list or the loop prep{damaged}"), n_weeks >= onsite_from && f[2] == 0),
         ("past-target", begun.map_or(target_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: the {named} target is missed", fmt_g(target_weeks)?), !has_offer && past(begun, target_weeks)),
         ("past-pivot", plan_pivot.map_or(pivot_weeks as i64 + 1, |w| w.1), format!("past week {} with no offer: {week_why}, pivot the approach", fmt_g(pivot_weeks)?), !has_offer && past(plan_pivot, pivot_weeks)),
         ("past-target-hours", 1, format!("over {} h with no offer: the {named} hours target is missed", fmt_g_any(target_hours)?), !has_offer && hours > target_hours),
@@ -1215,10 +1260,30 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
             ("line", J::str(line)),
         ])
     };
-    let cost = comparison(J::Float(bh), target_hours, pivot_hours, "past-pivot-hours");
+    // Saved plans and the no-offer warnings use whole-search hours. Only
+    // normalize the comparison, and never infer a divisor from old logs.
+    let saved_offers = if has_offer {
+        s.baseline_funnel.map_or(0, |counts| counts[3])
+    } else {
+        0
+    };
+    let divisor = saved_offers.max(1) as f64;
+    let per_offer = bh / divisor;
+    let mut offer_cost = vec![
+        ("baseline", J::Float(per_offer)),
+        ("target", J::Float(target_hours / divisor)),
+        ("pivot", J::Float(pivot_hours / divisor)),
+        ("line", J::str("past-pivot-hours")),
+    ];
+    if saved_offers > 0 {
+        offer_cost.push(("unit", J::str("hours per offer")));
+    }
     let mut comparisons = vec![
-        ("hours-total", cost.clone()),
-        ("hours-per-offer", cost),
+        (
+            "hours-total",
+            comparison(J::Float(bh), target_hours, pivot_hours, "past-pivot-hours"),
+        ),
+        ("hours-per-offer", J::map(offer_cost)),
         (
             "weeks-to-offer",
             comparison(J::Float(bw), target_weeks, pivot_weeks, "past-pivot"),
@@ -1302,7 +1367,7 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
     };
     let change = |v: f64| {
         if has_offer {
-            J::Float(pct(v, bh))
+            J::Float(pct(v, per_offer))
         } else {
             J::Null
         }
