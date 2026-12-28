@@ -185,13 +185,12 @@ fn replay(name: &str, now: &str, case: &Value) {
     }
 }
 
-/// What stays in Python is forwarded before any write or event.
-fn forwards(now: &str, case: &Value) {
+/// Only a valid check reaches the missing reader and logs a refusal.
+fn missing_reader_and_invalid_requests(now: &str, case: &Value) {
     let home = home(now, case);
     let state = server(&home);
     let before = snapshot(&home);
     for body in [
-        r#"{"action": "check", "from": "analyst", "to": "AI engineer"}"#,
         r#"{"action": "label", "rule": 4, "marks": {"a": "r"}}"#,
         r#"{"action": "label", "rule": "pay", "marks": ["r"]}"#,
         r#"{"action": "label", "rule": "pay", "marks": {"a": 1}}"#,
@@ -203,6 +202,22 @@ fn forwards(now: &str, case: &Value) {
         );
     }
     assert_eq!(snapshot(&home), before);
+
+    let check = r#"{"action": "check", "from": "analyst", "to": "AI engineer"}"#;
+    let Outcome::Answer(reply) = send(&state, "POST", check) else {
+        panic!("a missing reader should give the install command");
+    };
+    assert_eq!(reply.status, 400);
+    let body: Value = serde_json::from_slice(&reply.body).unwrap();
+    assert_eq!(
+        body["error"],
+        "career-ops is not installed; run `careerbrew ops install`"
+    );
+    assert_eq!(snapshot(&home).0, before.0);
+    assert_eq!(
+        events(&home, before.1.len()),
+        vec![json!({"event": "web.act", "route": "jobs.profession", "status": "refused"})]
+    );
 }
 
 /// Every file below `dir` but the logs, with its bytes.
@@ -442,7 +457,7 @@ fn profession_routes_answer_as_python_does() {
     ] {
         replay(name, now, &homes[name]);
     }
-    forwards(now, &homes["filled"]);
+    missing_reader_and_invalid_requests(now, &homes["filled"]);
     hands_over(now, &homes["filled"]);
     serves_with_an_unrelated_report_and_no_tracker(now, &homes["filled"]);
 }

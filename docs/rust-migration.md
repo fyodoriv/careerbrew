@@ -16483,10 +16483,11 @@ The inbox and `goals add-long-term` read such a file natively since #2921 (below
 Older task files store one URL in `link`.
 Priority must count that URL in memory and leave the saved task alone.
 A profession check without career-ops must give the install command before the user retries.
+It logs one refused web action and leaves existing reports unchanged.
 Both answers should match the previous web server.
 
 - **Hypothesis**: Reading the old link and detecting a missing posting reader will restore both web responses.
-- **Measurement**: Hosted `native-cli` runs `step_map_c4_web` and `native` runs `profession_public`.
+- **Measurement**: Hosted `native-cli` runs `step_map_c4_web` and `native` runs `profession` and `profession_public`.
 - **Success**: 2 priority reads count 1 matching task with 0 file changes. A missing reader returns HTTP 400 with the install command and both retries return 200.
 - **Pivot**: If 1 count, file comparison or response differs, isolate that input before extending the reader.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://dl.acm.org/doi/10.5555/1110647.1110656).
