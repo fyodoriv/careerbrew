@@ -1,5 +1,7 @@
 # Rust migration plan
 
+The Rust draft checker (#3132) uses cached ticket close dates and source titles when no evidence log entry exists. Log values take priority. A cited link with no known close date keeps the proof window.
+
 Intentional difference from Python (#3132). Proof merges compare calendar dates at midnight UTC and keep the original date text. Times with offsets still compare by instant.
 
 Intentional difference from Python (#3132). A later explicit judgment advances the saved time even when the verdict and round stay the same. Replaying an unchanged proof with an automatic time still writes nothing.

@@ -6,6 +6,7 @@
 use crate::claims::{self, Proof};
 use careerbrew_vault::store::Store;
 use chrono::Datelike;
+use chrono_tz::Tz;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -111,22 +112,65 @@ pub fn with_rating(store: &Store, root: &Path, draft: String) -> String {
     }
 }
 
-/// The titles of the collected evidence, by link.
-pub fn titles(store: &Store, root: &Path) -> Option<BTreeMap<String, String>> {
+/// Evidence for this draft check, indexed by normalized source link.
+#[derive(Default)]
+pub struct Collected {
+    titles: BTreeMap<String, String>,
+    closed: BTreeMap<String, String>,
+}
+
+impl Collected {
+    fn source(&mut self, row: &Value, stamp: Option<&str>, zone: Tz) {
+        let Some(url) = row["url"].as_str().map(claims::address) else {
+            return;
+        };
+        if let Some(title) = row["title"].as_str() {
+            self.titles.insert(url.to_owned(), title.to_owned());
+        }
+        if let Some((time, offset)) = stamp.and_then(|t| crate::when::parse(t).ok()) {
+            let day = match offset {
+                Some(offset) => crate::when::fixed(time, offset)
+                    .with_timezone(&zone)
+                    .date_naive(),
+                None => time.date(),
+            };
+            self.closed.insert(url.to_owned(), day.to_string());
+        }
+    }
+}
+
+/// Read optional monthly sources first so the evidence log has priority.
+pub fn collected(store: &Store, root: &Path, zone: Tz) -> Option<Collected> {
     let rows = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
         .ok()?;
-    Some(
-        rows.iter()
-            .map(careerbrew_setup::value::from_canon)
-            .filter_map(|row| {
-                Some((
-                    claims::address(row["url"].as_str()?).to_owned(),
-                    row["title"].as_str()?.to_owned(),
-                ))
-            })
-            .collect(),
-    )
+    let mut out = Collected::default();
+    let months = std::fs::read_dir(root.join("work/proofs/months"));
+    for file in months.into_iter().flatten().flatten() {
+        if !file.file_type().is_ok_and(|kind| kind.is_file())
+            || file.path().extension().is_none_or(|ext| ext != "json")
+        {
+            continue;
+        }
+        let saved = store
+            .read_text(&file.path(), None, false)
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        for row in saved.iter().flat_map(|s| s["sources"].as_array()).flatten() {
+            let stamp = row["closedAt"].as_str().or_else(|| row["at"].as_str());
+            out.source(row, stamp, zone);
+        }
+    }
+    for row in rows.iter().map(careerbrew_setup::value::from_canon) {
+        let stamp = match row["kind"].as_str() {
+            Some("jira") => row["at"].as_str(),
+            Some("github") => row["merged_at"].as_str(),
+            _ => None,
+        };
+        out.source(&row, stamp, zone);
+    }
+    Some(out)
 }
 
 /// What the check says about one claim line.
@@ -188,15 +232,39 @@ fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("a fixed pattern")
 }
 
+/// Prefer close dates for cited sources, falling back to the proof window.
+fn spans<'a>(
+    proofs: &[&'a Proof],
+    links: &[&str],
+    collected: &'a Collected,
+) -> Vec<(&'a str, &'a str)> {
+    let mut out = Vec::new();
+    for proof in proofs {
+        let cited = proof.urls.iter().any(|u| links.contains(&u.as_str()));
+        let before = out.len();
+        for url in &proof.urls {
+            if cited && !links.contains(&url.as_str()) {
+                continue;
+            }
+            if let Some(day) = collected.closed.get(url) {
+                out.push((day.as_str(), day.as_str()));
+            }
+        }
+        if out.len() == before {
+            out.push((proof.start.as_str(), proof.end.as_str()));
+        }
+    }
+    out
+}
+
 /// Whether some proof's days overlap `from..=to` (ISO text sorts by date).
-fn overlaps(proofs: &[&Proof], from: &str, to: &str) -> bool {
-    proofs
-        .iter()
-        .any(|p| !p.start.is_empty() && p.start.as_str() <= to && p.end.as_str() >= from)
+fn overlaps(days: &[(&str, &str)], from: &str, to: &str) -> bool {
+    days.iter()
+        .any(|&(start, end)| !start.is_empty() && start <= to && end >= from)
 }
 
 /// Whether each month and date the line names agrees with its proofs.
-fn period_holds(proofs: &[&Proof], prose: &str) -> bool {
+fn period_holds(days: &[(&str, &str)], prose: &str) -> bool {
     let iso = pattern(r"\b(\d{4}-\d{2})(-\d{2})?\b");
     for found in iso.captures_iter(prose) {
         let text = &found[0];
@@ -205,7 +273,7 @@ fn period_holds(proofs: &[&Proof], prose: &str) -> bool {
         } else {
             (format!("{text}-01"), format!("{text}-31"))
         };
-        if !overlaps(proofs, &from, &to) {
+        if !overlaps(days, &from, &to) {
             return false;
         }
     }
@@ -216,9 +284,9 @@ fn period_holds(proofs: &[&Proof], prose: &str) -> bool {
     let holds = named.captures_iter(prose).all(|found| {
         let month = MONTHS.iter().position(|m| *m == &found[1]).unwrap_or(0) as u32 + 1;
         let year = found.get(2).and_then(|y| y.as_str().parse::<i32>().ok());
-        proofs.iter().any(|p| {
+        days.iter().any(|&(start, end)| {
             let day = |text: &str| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").ok();
-            let (Some(start), Some(end)) = (day(&p.start), day(&p.end)) else {
+            let (Some(start), Some(end)) = (day(start), day(end)) else {
                 return false;
             };
             let count = |d: chrono::NaiveDate| d.year() * 12 + d.month0() as i32;
@@ -263,7 +331,7 @@ fn over_rating(rating: &Rating, words: &[&str], prose: &str) -> bool {
 /// and lead-ins that end with a colon.
 pub fn check(
     proofs: &[Proof],
-    titles: &BTreeMap<String, String>,
+    collected: &Collected,
     rating: Option<&Rating>,
     draft: &str,
 ) -> Vec<Claim> {
@@ -308,7 +376,7 @@ pub fn check(
             rules.push("no-source");
         }
         if !found.is_empty() {
-            if !period_holds(&found, &prose) {
+            if !period_holds(&spans(&found, &links, collected), &prose) {
                 rules.push("period");
             }
             // A count is backed only where the line also names its scope.
@@ -330,7 +398,8 @@ pub fn check(
         if !pulls.is_empty()
             && keys.iter().any(|k| {
                 !pulls.iter().any(|u| {
-                    titles
+                    collected
+                        .titles
                         .get(**u)
                         .is_some_and(|t| key.find_iter(t).any(|m| m.as_str() == *k))
                 })
