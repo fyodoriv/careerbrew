@@ -1168,6 +1168,7 @@ pub fn cycle_with_publish(
         let mut acquired = None;
         let mut validation_at = None;
         let attempt = (|| -> Result<()> {
+            let mut notes = Vec::new();
             let mut items = if text(field(source, "adapter")) == "file" {
                 let binding = state["seen"]
                     .get(&name)
@@ -1183,7 +1184,6 @@ pub fn cycle_with_publish(
                 acquired = stamp;
                 items
             } else {
-                let mut notes = Vec::new();
                 let items = read_connector(root, source, &mut notes)?;
                 if !notes.is_empty() {
                     let hidden = |note: &String| careerbrew_policy::redact(note, &terms);
@@ -1224,6 +1224,11 @@ pub fn cycle_with_publish(
                     let cleaned = feed::clean_with_terms(item, "event", &terms)?;
                     stored_ids.push(text(field(&cleaned, "id")));
                     cursor = cursor.max(text(field(&cleaned, "at")));
+                }
+                // A later page failed: the rows stay saved, the source counts
+                // as failed, and the cursor stays before the unread rows.
+                if let Some(short) = notes.iter().find(|n| n.contains(" is not complete: ")) {
+                    return Err(live_error(short.clone()));
                 }
                 row["cursor"] = json!(cursor);
             }

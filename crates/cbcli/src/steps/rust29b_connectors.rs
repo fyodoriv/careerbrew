@@ -474,13 +474,13 @@ impl Conn {
     /// Every row of one list. `page` gives the rows of one answer and the
     /// query part that asks for the next one, so the token stays on the host.
     /// A later page that fails keeps the rows before it, with a note.
-    fn listed(
+    fn listed<T>(
         &mut self,
         list: &str,
         first: &str,
         auth: &[(&str, String)],
-        mut page: impl FnMut(&Map<String, Value>) -> R<(Vec<Value>, Option<String>)>,
-    ) -> R<Vec<Value>> {
+        mut page: impl FnMut(&Map<String, Value>) -> R<(Vec<T>, Option<String>)>,
+    ) -> R<Vec<T>> {
         let data = self.http_json(first, auth)?;
         let (mut rows, mut next) = page(obj(&data)?)?;
         for _ in 1..LIST_MAX_PAGES {
@@ -684,7 +684,15 @@ impl Conn {
                 .find_map(|(key, count)| messages.get(*key)?.get(*count)?.as_u64());
             number += 1;
             let next = (pages >= Some(number)).then(|| format!("page={number}"));
-            Ok((list_of(messages, "matches")?.to_vec(), next))
+            let rows = list_of(messages, "matches")?;
+            // A later page is checked before its rows join the earlier ones.
+            if number > 2 {
+                for row in rows {
+                    let ts = obj(row)?.get("ts");
+                    from_timestamp(ts.ok_or_else(|| Fail::Reason(key_error("ts")))?)?;
+                }
+            }
+            Ok((rows.to_vec(), next))
         })?;
         // `feed.personal_check` reads the rules before the first message.
         if let Some(judge) = &self.judge {
@@ -755,14 +763,11 @@ impl Conn {
         let auth = [("Authorization", format!("Bearer {token}"))];
         let files = self.listed("gdocs: the list of documents", &search, &auth, |data| {
             let next = token_after(data, "nextPageToken", "pageToken");
-            Ok((list_of(data, "files")?.to_vec(), next))
+            let rows = list_of(data, "files")?.iter().map(document);
+            Ok((rows.collect::<R<Vec<_>>>()?, next))
         })?;
         let mut out = Vec::new();
-        for file in &files {
-            let file = obj(file)?;
-            let Value::String(name) = need(file, "name")? else {
-                return Err(Fail::Refuse);
-            };
+        for (id, name, at, url) in files {
             let low = name.to_lowercase();
             let mut tags: &[&str] = if ["design", "rfc", "proposal", "adr", "architecture"]
                 .iter()
@@ -787,7 +792,7 @@ impl Conn {
             out.push(Canon::Map(item(
                 "gdocs",
                 &id,
-                name,
+                &name,
                 at,
                 url,
                 tags,
@@ -807,22 +812,11 @@ impl Conn {
         let auth = [("Authorization", format!("Bearer {token}"))];
         let meetings = self.listed("zoom: the list of meetings", &search, &auth, |data| {
             let next = token_after(data, "next_page_token", "next_page_token");
-            Ok((list_of(data, "meetings")?.to_vec(), next))
+            let rows = list_of(data, "meetings")?.iter().map(meeting_row);
+            Ok((rows.collect::<R<Vec<_>>>()?, next))
         })?;
         let mut out = Vec::new();
-        for meeting in &meetings {
-            let meeting = obj(meeting)?;
-            let id = fmt(need(meeting, "uuid")?)?;
-            let topic = match meeting.get("topic") {
-                None => "Meeting".to_owned(),
-                Some(Value::String(topic)) => topic.clone(),
-                Some(_) => return Err(Fail::Refuse),
-            };
-            let at = scalar(
-                meeting
-                    .get("start_time")
-                    .unwrap_or(&Value::String(String::new())),
-            )?;
+        for (id, topic, at) in meetings {
             out.push(Canon::Map(item(
                 "zoom",
                 &id,
@@ -1663,6 +1657,33 @@ fn item(
         ),
         pair("origin", Canon::Str("user".to_owned())),
     ]
+}
+
+/// One Drive document, checked before it joins the list: id, name, time, link.
+fn document(file: &Value) -> R<(String, String, Canon, Canon)> {
+    let file = obj(file)?;
+    let Value::String(name) = need(file, "name")? else {
+        return Err(Fail::Refuse);
+    };
+    let id = fmt(need(file, "id")?)?;
+    let empty = Value::String(String::new());
+    let at = scalar(file.get("createdTime").unwrap_or(&empty))?;
+    let url = scalar(file.get("webViewLink").unwrap_or(&empty))?;
+    Ok((id, name.clone(), at, url))
+}
+
+/// One Zoom meeting, checked the same way: id, topic, time.
+fn meeting_row(meeting: &Value) -> R<(String, String, Canon)> {
+    let meeting = obj(meeting)?;
+    let id = fmt(need(meeting, "uuid")?)?;
+    let topic = match meeting.get("topic") {
+        None => "Meeting".to_owned(),
+        Some(Value::String(topic)) => topic.clone(),
+        Some(_) => return Err(Fail::Refuse),
+    };
+    let empty = Value::String(String::new());
+    let at = scalar(meeting.get("start_time").unwrap_or(&empty))?;
+    Ok((id, topic, at))
 }
 
 /// `connectors._meeting_tags`.

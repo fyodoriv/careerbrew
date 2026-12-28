@@ -654,3 +654,94 @@ fn research_covers_every_link_of_the_original() {
     let pending = home.ok(NOW, &["work", "feed", "links", "--pending"]);
     assert!(pending.contains("no kept event with links"), "{pending}");
 }
+
+#[test]
+fn a_live_source_with_a_failed_later_page_is_not_stored() {
+    let (api, _) = serve(|line, own| {
+        if line.contains("/me ") {
+            ok(r#"{"mail":"synth@example.test"}"#)
+        } else if line.contains("calendarView") {
+            ok(r#"{"value":[]}"#)
+        } else if line.contains("skip") {
+            unavailable()
+        } else {
+            outlook_page("mail", &format!("{own}/me/messages?$skip=1"))
+        }
+    });
+    for (required, want) in [(true, 1), (false, 0)] {
+        let home = Home::new(&[
+            SETTINGS,
+            PLAIN,
+            ("work/live/state.json", r#"{"running": true}"#),
+        ]);
+        feed(&home, "outlook", &api);
+        home.write(
+            "work/live-sources.yaml",
+            &format!("sources:\n- {{name: chat, kind: chat, required: {required}, adapter: connector, connector: outlook}}\n"),
+        );
+
+        let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "live", "cycle"]);
+
+        assert_eq!(code, want, "{required}: {out}{err}");
+        let failed = format!("error: outlook: the list of mail {CUT_BY_503}");
+        assert!(out.contains(&failed), "{out}{err}");
+        assert_eq!(out.contains("not_stored  chat:"), required, "{out}");
+        let saved = std::fs::read_to_string(home.data.join("work/live/cycles.jsonl")).unwrap();
+        // The first page is saved, and the cursor stays before the unread one.
+        assert!(
+            saved.contains(r#""new": 1"#) || saved.contains(r#""new":1"#),
+            "{saved}"
+        );
+        assert!(!saved.contains(r#""cursor""#), "{saved}");
+    }
+}
+
+#[test]
+fn the_feed_keeps_the_page_action_read_before_a_failed_log_page() {
+    let (api, _) = serve(|line, _| {
+        if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else if !line.contains("/log_entries") {
+            ok(r#"{"incidents":[],"more":false}"#)
+        } else if line.contains("offset=1") {
+            unavailable()
+        } else {
+            ok(&format!(
+                r#"{{"log_entries":[{{"id":"L1","type":"acknowledge_log_entry","created_at":"{PAGED_AT}","agent":{{"id":"U1"}},"incident":{{"id":"P1","summary":"synthetic page"}}}}],"more":true}}"#
+            ))
+        }
+    });
+
+    let out = pulled("pagerduty", &api);
+
+    assert!(out.contains("1 new, 0 updated, 0 error(s)"), "{out}");
+    let note = format!("note: pagerduty: the list of incident actions {CUT_BY_503}");
+    assert!(out.contains(&note), "{out}");
+}
+
+#[test]
+fn a_bad_row_on_a_later_page_keeps_the_earlier_rows() {
+    let more = r#""nextPageToken":"p2","#;
+    let out = collected(&[
+        (SLACK, thanks(0, 1)),
+        (
+            &format!("{SLACK}@page=2"),
+            r#"{"ok":true,"messages":{"matches":[{}]}}"#.to_owned(),
+        ),
+        (DRIVE, documents(0, 1, more)),
+        (
+            &format!("{DRIVE}@pageToken=p2"),
+            r#"{"files":[{"name":"synthetic note"}]}"#.to_owned(),
+        ),
+        (ZOOM, meetings(0, 1, "")),
+    ]);
+
+    assert!(out.contains("evidence: 3 new"), "{out}");
+    for list in [
+        "slack: the list of messages",
+        "gdocs: the list of documents",
+    ] {
+        let note = format!("note: {list} is not complete:");
+        assert!(out.contains(&note), "{out}");
+    }
+}
