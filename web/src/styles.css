@@ -411,7 +411,7 @@ main a:not(.button):not(.brand) { display: inline-block; min-width: 44px; min-he
 main p a:not(.button), main dd a:not(.button), main .callout a:not(.button) { min-width: 0; }
 main .tree a:not(.button), main .report-list a:not(.button) { display: flex; align-items: center; min-height: 44px; padding: var(--space-2); margin: 0; }
 /* a link that starts a list row gets a row of its own: the areas of stacked links would cover each other */
-main .list li > a:first-child:not(.button), main .task-links a:not(.button) { margin: 0; vertical-align: baseline; }
+main .list li > a:first-child:not(.button), main .task-links a:not(.button) { margin: 0; vertical-align: baseline; baseline-source: first; }
 /* the job switch and guide links have 44 px rows of their own, so they reach into no neighbour row */
 main .switch :is(td, li) a:not(.button), main .guides a:not(.button) { display: inline-flex; margin: 0; padding: 0; vertical-align: baseline; }
 .explain { margin-top: 0; }
