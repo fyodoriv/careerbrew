@@ -16494,4 +16494,4 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 
 Rust intentionally differs from the recorded Python answers. It recognizes owner plans, dated wishes, team commitments and short acknowledgments. It skips quoted and conditional examples. An explicit scope reply such as “step A + B” can extend the previous owner promise in the same thread. Redaction precedes truncation.
 
-The US-99 Rust CLI story checks the morning handoff and the optional `chat_promises` block. Overdue and current-week commitments come before PM items. Next week starts on Monday. Each live session counts once.
+The US-99 Rust CLI story checks the morning handoff and the optional `chat_promises` block. The plan lists commitments due today through Sunday, then up to three overdue entries, before PM items. The `more_overdue` count covers the rest. The handoff retains the full list. A completion report cannot extend a promise. A check such as “check if the deploy finished” counts as a task. Next week starts on Monday. Each live session counts once.

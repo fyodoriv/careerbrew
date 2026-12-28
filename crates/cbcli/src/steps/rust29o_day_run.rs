@@ -1272,7 +1272,13 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     plan_locks_ready(root, &plan)?;
     crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
     *started = true;
-    let due = careerbrew_projects::promises::due_chat(root, day).ok()?;
+    let mut due = careerbrew_projects::promises::due_chat(root, day).ok()?;
+    // Keep the full morning handoff, but reserve the first slots for current work.
+    let today = day.to_string();
+    let overdue = due.partition_point(|item| item.date < today);
+    due.rotate_left(overdue);
+    let more_overdue = overdue.saturating_sub(3);
+    due.truncate(due.len() - more_overdue);
     let mut chat = Vec::new();
     let view = careerbrew_day::promises::view::view_with_live(root, day, &is_workday, || {
         let live = careerbrew_sessions::sessions::load(root)?;
@@ -1466,6 +1472,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     if !chat.is_empty() {
         fields.push(("chat_promises", obj(vec![
             ("items", O::L(chat)),
+            ("more_overdue", O::I(more_overdue as i64)),
             ("rule", st("Recheck due chat promises first. Reuse each live session or open its session_project. Count each project once against work_session_cap before PM promises and ranked projects.")),
         ])));
     }

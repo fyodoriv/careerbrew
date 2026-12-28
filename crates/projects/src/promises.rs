@@ -100,7 +100,7 @@ pub fn detect(value: &str, said: NaiveDate) -> Option<Value> {
 pub fn detect_hidden(value: &str, said: NaiveDate, terms: &[String]) -> Option<Value> {
     let plain = redact_union(&plain(value), terms);
     let lead = Regex::new(concat!(
-        r"(?i)(?:^|[.!;]\s*|,\s*)(?:(?:ok(?:ay)?|sure|yes|thanks)\s*,?\s+)?",
+        r"(?i)(?:^|[\s.!?;,:()])",
         r"((?:I|we)(?:['’]ll| will)|I(?:['’]m| am) (?:going|planning) to|",
         r"we(?:['’]re| are) going to|I plan to|I['’]d like to|let me|I can|will do|on it)",
         r"\b([^.!?\n]*)"
@@ -108,6 +108,10 @@ pub fn detect_hidden(value: &str, said: NaiveDate, terms: &[String]) -> Option<V
     .expect("promise lead regex");
     let conditional =
         Regex::new(r"(?i)\b(?:if|unless|provided that|assuming|only when)\b").unwrap();
+    let inquiry = Regex::new(r"(?i)\b(?:check|see|verify|confirm|find out) $").unwrap();
+    let reported = Regex::new(r"(?i)\b(?:said|says|wrote|asked|quoted)[,: ]*$").unwrap();
+    let acknowledgment =
+        Regex::new(r"(?i)(?:^|[,;:]|(?:^|\s)(?:ok(?:ay)?|sure|yes|thanks))\s*$").unwrap();
     let not = Regex::new(r"(?i)^(?:not|never|no\b|probably\s+not|be\s+(?:out|off|away|back|ooo|on\s+(?:leave|vacation|holiday|pto))|know|have\s+to\s+check\s+with\s+you|let\s+you\s+decide)\b").expect("promise refusal regex");
     for found in lead.captures_iter(&plain) {
         let short = matches!(found[1].to_lowercase().as_str(), "will do" | "on it");
@@ -127,10 +131,19 @@ pub fn detect_hidden(value: &str, said: NaiveDate, terms: &[String]) -> Option<V
         let prefix = plain[..found.get(1)?.start()]
             .rsplit(['.', '!', '?'])
             .next()?;
-        if plain[end..].starts_with('?')
+        let qualified = conditional.find_iter(&what).any(|word| {
+            !word.as_str().eq_ignore_ascii_case("if") || !inquiry.is_match(&what[..word.start()])
+        });
+        if (!short && !found[2].starts_with(' '))
+            || (short && !acknowledgment.is_match(prefix))
+            || plain[end..].starts_with('?')
             || conditional.is_match(prefix)
-            || conditional.is_match(&what)
-            || prefix.contains(['>', '"', '“', '‘'])
+            || qualified
+            || reported.is_match(prefix)
+            || prefix.trim_start().starts_with('>')
+            || prefix.matches('"').count() % 2 == 1
+            || prefix.matches('“').count() > prefix.matches('”').count()
+            || prefix.matches('‘').count() > prefix.matches('’').count()
             || not.is_match(found[2].trim())
             || what.split_whitespace().count() < 2
         {
@@ -196,7 +209,10 @@ pub fn clarification(
         Regex::new(r"(?i)^(?:steps?|phase|specifically|including|to clarify|i mean)[: ,]+\S")
             .unwrap()
     });
-    if !DETAIL.is_match(original.trim()) {
+    static FINISHED: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r"(?i)\b(?:done|complete|completed|finished|shipped|closed)\b").unwrap()
+    });
+    if !DETAIL.is_match(original.trim()) || FINISHED.is_match(original) {
         return None;
     }
     let at = careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
