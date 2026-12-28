@@ -213,10 +213,13 @@ fn the_built_program_works_from_any_folder_without_python_or_cargo() {
     // Inside the build folder, so that a hard link to the program is possible.
     let tmp = tempfile::tempdir_in(Path::new(BIN).parent().unwrap()).unwrap();
     let root = tmp.path();
-    for folder in ["co/crates/cbcli", "co/target/release", "plugin", "path"] {
+    for folder in ["co/config", "co/target/release", "plugin", "path"] {
         fs::create_dir_all(root.join(folder)).unwrap();
     }
-    fs::write(root.join("co/crates/cbcli/Cargo.toml"), "").unwrap();
+    // The two files that make a folder a checkout.
+    for file in ["co/Cargo.toml", "co/config/native-routes.txt"] {
+        fs::write(root.join(file), "").unwrap();
+    }
     let program = root.join("co/target/release/careerbrew-native");
     fs::hard_link(env!("CARGO_BIN_EXE_careerbrew-native"), &program).unwrap();
     let real_git = std::env::split_paths(&std::env::var_os("PATH").unwrap())

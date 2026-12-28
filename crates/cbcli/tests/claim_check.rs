@@ -19,7 +19,10 @@ fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
-        .env("CAREERBREW_HOME", home.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.join("data")),
+        )
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_LLM", "off")
         .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")

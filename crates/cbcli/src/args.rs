@@ -87,7 +87,11 @@ impl Parsed {
 fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
     !matches!(
         (command, option),
-        ("cards.next", "--answer") | ("exercises.list", "--number") | ("day.start", "--gate")
+        ("cards.next", "--answer")
+            | ("exercises.list", "--number")
+            | ("day.start", "--gate")
+            | ("teach.next", "--daily")
+            | ("work.proofs.list", "--check")
     ) && option.starts_with(prefix)
 }
 
@@ -120,24 +124,13 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
             default: arg.get("default").unwrap_or(&Json::Null),
         });
     }
-    // Native-only options. Keep the frozen Python action registry intact.
-    if row.get("name").and_then(Json::as_str) == Some("teach.next") {
-        out.push(Spec {
-            name: "daily",
-            flag: Some("--daily"),
-            kind: "flag",
-            choices: None,
-            required: false,
-            many: false,
-            default: &Json::Null,
-        });
-    }
     // Native-only option. Keep the frozen Python action registry intact.
     let extra = match row.get("name").and_then(Json::as_str) {
         Some("cards.next") => Some(("answer", "--answer", "text")),
         Some("exercises.list") => Some(("number", "--number", "text")),
         Some("day.start") => Some(("gate", "--gate", "flag")),
         Some("work.proofs.list") => Some(("check", "--check", "text")),
+        Some("teach.next") => Some(("daily", "--daily", "flag")),
         _ => None,
     };
     if let Some((name, flag, kind)) = extra {
