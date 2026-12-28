@@ -1498,10 +1498,10 @@ fn wave10_comparison_detects_a_planted_difference() {
 #[test]
 fn a_mail_scan_says_how_many_accounts_it_read() {
     strict(NOW);
-    let accounts = "accounts:\n- {name: one, kind: graph, token: 'env:SYNTHETIC_ONE'}\n- {name: two, kind: graph, token: 'env:SYNTHETIC_TWO'}\n";
+    const ACCOUNTS: &str = "accounts:\n- {name: one, kind: graph, token: 'env:SYNTHETIC_ONE'}\n- {name: two, kind: graph, token: 'env:SYNTHETIC_TWO'}\n";
     let mut home = hunt_home(
         "mail-read-none",
-        &[(".plaintext", ""), ("mail.yaml", accounts)],
+        &[(".plaintext", ""), ("mail.yaml", ACCOUNTS)],
     );
     let fixtures = tempfile::tempdir().unwrap();
     let graph = fixtures.path().join("graph.microsoft.com");
