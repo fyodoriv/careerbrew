@@ -634,6 +634,14 @@ export function TodayView() {
           )}
         </State>
       </Section>
+      {q.data?.lesson && (
+        <Section title="Today's lesson">
+          <p className="next-how">{q.data.lesson.title}</p>
+          <p className="muted small">
+            {q.data.lesson.why} <a href="#/practice">Practise now</a>
+          </p>
+        </Section>
+      )}
       <OpenAsks />
       <InboxBlock type="question" items={day.items} onDone={day.onDone} />
       <InboxBlock type="proposal" items={day.items} onDone={day.onDone} />

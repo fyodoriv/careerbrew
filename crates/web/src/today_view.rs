@@ -349,7 +349,20 @@ fn next_step(
 }
 
 /// The body of `GET /api/today`, or None to forward.
+fn daily_lesson(ctx: &Context, dist: &Path) -> Option<J> {
+    let repo = crate::tutor_views::repo(dist)?;
+    let public = crate::tutor_views::public_dir(dist)?;
+    let lesson = crate::teach_view::daily_lesson(ctx, repo, public)??;
+    let part = |key: &str| Some(json::s(lesson.get(key)?.as_str()?));
+    Some(json::obj(vec![
+        ("kind", part("kind")?),
+        ("title", part("title")?),
+        ("why", part("why")?),
+    ]))
+}
+
 pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) -> Option<J> {
+    let dist = request.dist;
     let at = focus_views::clock(ctx)?;
     let loaded = load(ctx, request, &at, 1)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
@@ -434,13 +447,18 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
             ("meetings", count(planner.inputs.calendar.day(day).len())),
         ],
     );
-    Some(json::obj(vec![
+    let mut out = vec![
         ("plan", plan),
         ("next", json::obj(next)),
         ("results", J::List(shown)),
         ("summary", summary),
         ("feed_health", health),
-    ]))
+    ];
+    // Only a set `daily_lesson` adds the key, so the recorded answers stay.
+    if let Some(lesson) = daily_lesson(ctx, dist) {
+        out.push(("lesson", lesson));
+    }
+    Some(json::obj(out))
 }
 
 #[cfg(test)]

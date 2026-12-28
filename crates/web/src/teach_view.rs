@@ -446,6 +446,16 @@ pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Curren
     Some(Current { step, id, json })
 }
 
+/// Today's lesson for the CLI, the watcher and the Today page (#279). None
+/// inside when the setting is off or nothing is due.
+pub fn daily_lesson(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Option<Value>> {
+    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    careerbrew_teacher::daily::lesson(&ctx, &|text| {
+        !careerbrew_reports::plan_checks::work_words(text).is_empty()
+    })
+    .ok()
+}
+
 /// Use the same study goal as Teach me, including a work growth goal.
 pub fn practice_topics(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Vec<String>> {
     let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));

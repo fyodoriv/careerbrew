@@ -573,6 +573,39 @@ fn applied_hit(
         .then(|| "names a company from your applications".to_owned())
 }
 
+/// Why a card may not be public: the publish step's check.
+fn gate(
+    card: &Value,
+    terms: &[String],
+    samples: &BTreeSet<String>,
+    applied: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut bad = lint(card);
+    let hits = careerbrew_policy::find_leaks(&shown_text(card), terms);
+    if !hits.is_empty() {
+        bad.push(format!("personal data ({})", hits.join(", ")));
+    }
+    let mut named = company_hits(card, samples);
+    named.extend(applied_hit(card, samples, applied));
+    if !named.is_empty() {
+        bad.push(format!(
+            "{} (fix: ask it as \"Why this company?\" with `rewrite: kb-182800cfcc4c`, or skip it as personal)",
+            named.join("; ")
+        ));
+    }
+    bad
+}
+
+/// The public cards that still pass the publish check for this user.
+pub fn verified(root: &Path, public_dir: &Path, repo_root: &Path) -> Result<Vec<Value>> {
+    let terms = personal_terms(root)?;
+    let samples = sample_companies(&repo_root.join("knowledge/companies"))?;
+    let applied = applied_companies(root).unwrap_or_default();
+    let mut cards = load(public_dir)?;
+    cards.retain(|card| gate(card, &terms, &samples, &applied).is_empty());
+    Ok(cards)
+}
+
 pub fn publish(
     root: &Path,
     public_dir: &Path,
@@ -679,19 +712,7 @@ pub fn publish(
             }
             continue;
         }
-        let mut bad = lint(&card);
-        let hits = personal_hits(root, &card)?;
-        if !hits.is_empty() {
-            bad.push(format!("personal data ({})", hits.join(", ")));
-        }
-        let mut named = company_hits(&card, &samples);
-        named.extend(applied_hit(&card, &samples, &applied));
-        if !named.is_empty() {
-            bad.push(format!(
-                "{} (fix: ask it as \"Why this company?\" with `rewrite: kb-182800cfcc4c`, or skip it as personal)",
-                named.join("; ")
-            ));
-        }
+        let bad = gate(&card, &personal_terms(root)?, &samples, &applied);
         if bad.is_empty() {
             upsert(&mut new, text(field(&card, "id")), card);
         } else {

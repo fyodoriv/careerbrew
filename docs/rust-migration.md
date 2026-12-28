@@ -17116,6 +17116,13 @@ New in Rust. These answers differ from Python on purpose:
 - The card files changed, so two tests no longer compare the recorded Python digests of them.
   `committed_deck_fields` and `every_committed_card_passes_the_public_check` check the new files.
 
+**The daily lesson (issue #279).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `teach next` takes `--daily`. The recorded registry and help page do not have it.
+- The `daily_lesson` setting is new and off. The settings listing, the `/api/config` view and the known-key list of the unknown-key error include it, so they are one row longer than the recorded answers.
+  The comparing tests remove that row (intended difference).
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

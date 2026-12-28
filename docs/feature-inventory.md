@@ -563,6 +563,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Learning · Rank 36.** Goals, Teach me, `careerbrew teach next`. [Workflow guide](practice.md).
 Teach me shows the current step when another tab already saved the answer.
+With `daily_lesson` on, Today and `careerbrew teach next --daily` show [one lesson a day](practice.md#one-short-lesson-a-day).
 
 **Setup (2/5)** — An owner-set goal and learning context.
 

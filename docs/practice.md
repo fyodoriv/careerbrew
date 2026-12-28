@@ -71,6 +71,17 @@ check that the model file exists and `whisper-cli` is on PATH. A custom
 
 A lesson asks you to explain the pattern in your own words before **I understand it**. careerbrew keeps that text: it is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the time, and the teacher's reply says "Your explanation is saved." Nothing grades it yet; it stays for you, or a later judge check, to read back. **Not yet** saves no text.
 
+### One short lesson a day
+
+`careerbrew config set daily_lesson true` turns it on. It is off by default.
+`careerbrew teach next --daily` shows the lesson of your local day, and Today shows the same one.
+It takes the first of: a mistake of the last week, a due review card, the next lesson for your goal, a new card.
+The pick stays for the whole day. A missed day is not kept, so lessons never pile up.
+The day watcher reminds you once, when notifications are on, and waits for the end of quiet hours.
+A work machine gets general engineering topics only: AI patterns and published cards, no job-hunt goal.
+A card counts as published only when it is in the public cards and passes the publish check, whatever its deck is called.
+`teach/daily.json` keeps the pick of the day.
+
 ### Finishing a step from an agent chat
 
 `careerbrew teach next --json` gives the current step and its `id`.

@@ -65,6 +65,18 @@ describe("views", () => {
     expect(screen.getByText("Team standup")).toBeVisible();
   });
 
+  it("Today shows the daily lesson only when the server sends one", async () => {
+    mockApi(TODAY);
+    const off = render(<TodayView />);
+    expect(await screen.findByText("Add a task.")).toBeVisible();
+    expect(screen.queryByText("Today's lesson")).toBeNull();
+    off.unmount();
+    mockApi({ ...TODAY, lesson: { kind: "card", title: "What is a token?", why: "This card is due for review." } });
+    render(<TodayView />);
+    expect(await screen.findByText("What is a token?")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Practise now" })).toHaveAttribute("href", "#/practice");
+  });
+
   it("Library points at the published Notion skill", async () => {
     mockApi({ pages: [] });
     render(<LibraryView />);
