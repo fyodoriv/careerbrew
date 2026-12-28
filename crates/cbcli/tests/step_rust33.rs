@@ -6,8 +6,11 @@ mod common;
 use common::{observe_current, prepare_setup, strict, with_env, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::fs;
+use std::time::{Duration, UNIX_EPOCH};
 
-const NOW: &str = "2026-10-25T16:00:00";
+const NOW: &str = "2026-10-25T16:00:00+00:00";
+// One second before `NOW`: a later inbox file is from the future and not healthy.
+const PULLED: u64 = 1_792_943_999;
 const SHOP: &str = "https://github.com/example-shop/api/pull";
 const SETTINGS: &str = "timezone: Etc/UTC\nreview_teams: [example-shop/web]\n\
     review_scope: ['web/**']\nlive_review_queue: true\n";
@@ -174,7 +177,11 @@ fn the_live_cycle_keeps_one_session_and_leaves_drafts_out() {
     };
     native(&home, &["work", "live", "start", "--sources", &sources]);
     let messages = json!({"ok": true, "messages": [ask(1), ask(2)]});
-    fs::write(home.data.join("inbox/chat.json"), messages.to_string()).unwrap();
+    let inbox = home.data.join("inbox/chat.json");
+    fs::write(&inbox, messages.to_string()).unwrap();
+    let file = fs::File::options().write(true).open(&inbox).unwrap();
+    file.set_modified(UNIX_EPOCH + Duration::from_secs(PULLED))
+        .unwrap();
     let out = native(&home, &["work", "live", "cycle"]).stdout;
     assert!(
         out.contains("1 review session for every review that waits"),
