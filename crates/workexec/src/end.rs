@@ -335,6 +335,7 @@ pub fn afternoon(root: &Path, schedule: impl Into<Schedule>) -> Result<Option<Va
         return Ok(None);
     }
     with_day_lock(root, day, || {
+        careerbrew_workday::status::header(root, day)?;
         let data = day_data(root, day)?;
         if truthy(field(&data, "end")) {
             return Ok(None);
@@ -364,7 +365,7 @@ pub fn afternoon(root: &Path, schedule: impl Into<Schedule>) -> Result<Option<Va
         if hold {
             document["wrap_control"] = json!({"at": "", "hold": true, "changed_at": since});
         }
-        write_json(root, &day_relative(day), &document)?;
+        careerbrew_workday::status::save_document(root, day, &mut document)?;
         Ok(Some(
             json!({"ask": true, "since": since, "held": held || hold}),
         ))
