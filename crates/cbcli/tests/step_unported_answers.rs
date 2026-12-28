@@ -108,7 +108,7 @@ fn an_unknown_session_and_a_valid_one() {
         unknown(home, &["work", "session", "pr-state", "nope", "ready"]);
         unknown(home, &["work", "session", "handoff", "nope", "Next."]);
         served(home, &["work", "session", "pr-state", "sess-1", "ready"]);
-        served(
+        unknown(
             home,
             &["work", "claim", "take", "browser:sso", "--session", "nope"],
         );
