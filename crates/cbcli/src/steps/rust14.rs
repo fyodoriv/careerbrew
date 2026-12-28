@@ -2309,7 +2309,7 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         args.flag("all"),
     )
     .ok()?;
-    let stdout = if args.flag("json") {
+    let mut stdout: String = if args.flag("json") {
         let cap = int_setting(&settings, "work_session_cap", 3)?;
         if show {
             owner_session_json(cap, &rows)?
@@ -2327,6 +2327,39 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .map(|say| super::say_text(say, terms))
             .collect()
     };
+    if show && root.join("drafts/waiting").exists() {
+        let vault = careerbrew_sessions::context().ok()?;
+        let drafts = careerbrew_workday::work_session::waiting_drafts(&vault, now, terms).ok()?;
+        if !drafts.is_empty() {
+            if args.flag("json") {
+                let prefix = stdout.strip_suffix("}\n")?;
+                stdout = format!(
+                    "{prefix}, \"waiting_drafts\": {}}}\n",
+                    serde_json::to_string(&drafts).ok()?
+                );
+            } else {
+                stdout.push_str("Drafts waiting for you\n");
+                for row in drafts {
+                    if let Some(warning) = row["warning"].as_str() {
+                        stdout.push_str(&format!("- {warning}\n"));
+                        continue;
+                    }
+                    let s = |key: &str| row[key].as_str().unwrap_or_default();
+                    stdout.push_str(&format!(
+                        "- {} · {} · {} · {}",
+                        s("recipient"),
+                        s("topic"),
+                        s("age"),
+                        s("status")
+                    ));
+                    if !s("url").is_empty() && s("url") != s("recipient") {
+                        stdout.push_str(&format!(" · {}", s("url")));
+                    }
+                    stdout.push('\n');
+                }
+            }
+        }
+    }
     Some(Outcome {
         stdout,
         stderr: String::new(),

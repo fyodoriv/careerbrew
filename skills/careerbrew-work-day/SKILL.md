@@ -82,6 +82,16 @@ Agent-provider gate: before you read work data with your own tools, follow rule 
 
 ## Reply drafts
 
+In the main session, read `waiting_drafts` from `careerbrew work session list --json` on each status pass.
+When present, end the update with one **Drafts waiting for you** list.
+Show the recipient, topic, age, link and check status once per target.
+If a row contains `warning`, show its recovery instructions once alongside the healthy drafts.
+Never delete a receipt on the owner's behalf.
+Use the thread link as the draft target when possible.
+With `operator_sends_drafts: true`, skip individual send prompts.
+Keep questions about content or replacing an existing draft. Never send from this list.
+If business data is hidden, direct the owner to the work-day page.
+
 A step that drafts a chat reply follows the content and save rules (issue #269):
 
 1. Read the thread to its newest message first. Write it to a temp JSON file (`{"messages": [{"ts", "text", "mine"}]}`) and run `careerbrew draft fit --thread <file> --draft <your draft file> --seen <ts of the newest message you read> --json`. It prints no thread text.

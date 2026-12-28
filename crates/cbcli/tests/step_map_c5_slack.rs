@@ -5,6 +5,8 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+mod port_home;
+
 const PARENT: &str = "slack:C0ENG:1792591200.000100";
 const REPLY: &str = "slack:C0ENG:1792591260.000300";
 const MINE: &str = "slack:C0ENG:1792591320.000400";
@@ -84,6 +86,53 @@ fn ids(rows: &[Value]) -> Vec<&str> {
 
 fn row<'a>(rows: &'a [Value], id: &str) -> &'a Value {
     rows.iter().find(|row| row["id"] == id).unwrap()
+}
+
+#[test]
+fn waiting_draft_matches_slack_links_to_the_pulled_thread() {
+    let rows = Home::new().pull("team-feed", "");
+    let mine = row(&rows, MINE);
+    let feed = "work/feed/events.jsonl";
+    let saved = "2026-10-21T14:01:30+00:00";
+    let now = "2026-10-21T14:03:00+00:00";
+    for (id, name) in [(PARENT, "sam"), (REPLY, "ana")] {
+        let home = port_home::Home::new(&[("reply.txt", "Unpublished opening line")]);
+        let source = row(&rows, id);
+        let link = source["url"].as_str().unwrap();
+        let file = home.data.join("reply.txt");
+        home.ok(
+            saved,
+            &["draft", "replace", link, "--file", file.to_str().unwrap()],
+        );
+        home.write(
+            feed,
+            &[
+                row(&rows, PARENT).to_string(),
+                row(&rows, REPLY).to_string(),
+            ]
+            .join("\n"),
+        );
+        let list = || {
+            let (code, out) = home.tty(now, &[], &["work", "session", "list", "--json"]);
+            assert_eq!(code, 0, "{out}");
+            serde_json::from_str::<Value>(&out).unwrap()
+        };
+        let item = &list()["waiting_drafts"][0];
+        assert_eq!(item["recipient"], name);
+        assert_eq!(item["topic"], source["title"]);
+        assert_eq!(item["url"], link);
+        home.ok(now, &["day", "render"]);
+        let html = home.read("out/reports/latest.html");
+        assert!(!html.contains("Unpublished"));
+        assert!(html.contains(name));
+        // The parent has aged out. Only a later message in this same thread counts.
+        let mut elsewhere = mine.clone();
+        elsewhere["thread"] = serde_json::json!("slack:C0ENG:1792591200.000101");
+        home.write(feed, &elsewhere.to_string());
+        assert_eq!(list()["waiting_drafts"][0]["url"], link);
+        home.write(feed, &mine.to_string());
+        assert!(list().get("waiting_drafts").is_none());
+    }
 }
 
 #[test]

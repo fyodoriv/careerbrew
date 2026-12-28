@@ -173,7 +173,13 @@ fn section(title: &str, kind: &str, items: &[Item], empty: &str) -> String {
 }
 
 /// `report.render`.
-fn render(run: &Run, at: &DateTime<FixedOffset>, id: &str, version: &str) -> String {
+fn render(
+    run: &Run,
+    at: &DateTime<FixedOffset>,
+    id: &str,
+    version: &str,
+    drafts: &[Value],
+) -> String {
     let verdict = if run.blockers.is_empty() {
         "OK: nothing blocks"
     } else {
@@ -213,6 +219,28 @@ fn render(run: &Run, at: &DateTime<FixedOffset>, id: &str, version: &str) -> Str
     ));
     if !kpis.is_empty() {
         out.push_str(&format!("<ul class=\"kpis\">{kpis}</ul>"));
+    }
+    if !drafts.is_empty() {
+        out.push_str("<section aria-labelledby=\"h-drafts\" style=\"overflow-wrap:anywhere\"><h2 id=\"h-drafts\">Drafts waiting for you</h2><ul class=\"items\">");
+        for row in drafts {
+            if let Some(warning) = row["warning"].as_str() {
+                out.push_str(&format!("<li>{}</li>", esc(warning)));
+                continue;
+            }
+            let show = |key: &str| esc(row[key].as_str().unwrap_or_default());
+            let mut who = show("recipient");
+            let url = show("url");
+            if url.starts_with("https://") {
+                who = format!("<a href=\"{url}\" target=\"_blank\" rel=\"noreferrer\">{who}</a>");
+            }
+            out.push_str(&format!(
+                "<li>{who}<div>{}</div><div class=\"small muted\">{} ago · {}</div></li>",
+                show("topic"),
+                show("age"),
+                show("status")
+            ));
+        }
+        out.push_str("</ul></section>");
     }
     out.push_str(&section(
         "Blockers",
@@ -423,6 +451,17 @@ pub fn write(
     version: &str,
     redact: &dyn Fn(&str) -> String,
 ) -> Option<Written> {
+    write_with_drafts(root, run, now, version, redact, &[])
+}
+
+pub fn write_with_drafts(
+    root: &Path,
+    run: &Run,
+    now: DateTime<FixedOffset>,
+    version: &str,
+    redact: &dyn Fn(&str) -> String,
+    drafts: &[Value],
+) -> Option<Written> {
     let folder = root.join("out").join("reports");
     std::fs::create_dir_all(&folder).ok()?;
     let old = kept(&folder)?;
@@ -437,7 +476,7 @@ pub fn write(
         || folder.join(format!("{base}.html")).exists();
     let id = if taken { format!("{base}-{seq}") } else { base };
     let page = folder.join(format!("{id}.html"));
-    let html = render(run, &now, &id, version);
+    let html = render(run, &now, &id, version, drafts);
     let data = dumps(&summary(run, &at, &id, page.to_str()?, seq, redact))?;
     std::fs::write(&page, &html).ok()?;
     std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;

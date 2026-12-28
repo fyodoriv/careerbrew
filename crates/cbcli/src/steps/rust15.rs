@@ -1011,6 +1011,9 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             "this project is quiet until its saved date; clear --quiet-until to resume it".into(),
         );
     }
+    if let Err(error) = careerbrew_workday::work_session::check_send_question(root, raw) {
+        return session_error(root, error.message);
+    }
     // `questions.record`: its `ValueError` reaches `cli.main`, which prints
     // it plainly (no story suffix) with one `cli.error` row.
     let (text, opts, pick) = match ask_record(raw, options, pick) {
@@ -3869,9 +3872,16 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
         return Some(day_write_recovery());
     }
     let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
-    let Some(written) =
-        careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)
-    else {
+    let vault = careerbrew_sessions::context().ok()?;
+    let drafts = careerbrew_workday::work_session::waiting_drafts(&vault, now, &terms).ok()?;
+    let Some(written) = careerbrew_day::page::write_with_drafts(
+        root,
+        &run,
+        now,
+        crate::events::version(),
+        &redact,
+        &drafts,
+    ) else {
         return Some(workday_fail("could not write the work-day report", "US-94"));
     };
     super::unowned::emit_fields(
