@@ -16988,3 +16988,8 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Project levels: an intentional difference from Python (#20)
+
+`work project set` takes `--focus focus|background|none`. The recorded Python command has no level, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
+A home where no project has a level gets the same output as before.

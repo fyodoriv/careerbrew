@@ -161,6 +161,19 @@ fn before_223(page: &str) -> String {
     .fold(page.to_owned(), |page, (new, old)| page.replace(new, old))
 }
 
+/// Intentional difference (#20): `work project set` takes a project level that
+/// the recorded Python page does not know.
+fn before_20(page: &str) -> String {
+    if !page.starts_with("usage: careerbrew work project set ") {
+        return page.to_owned();
+    }
+    page.replace("\n                                   [--focus FOCUS]", "")
+        .replace(
+            "  --focus FOCUS         focus or background: which projects matter now (none\n                        clears)\n",
+            "",
+        )
+}
+
 #[test]
 fn native_help_matches_every_pinned_parser_page() {
     use careerbrew_cli::{events::Caps, registry::Registry, run, Env};
@@ -195,7 +208,7 @@ fn native_help_matches_every_pinned_parser_page() {
                 .unwrap(),
             );
         } else {
-            expected.push_str(&before_223(page));
+            expected.push_str(&before_20(&before_223(page)));
         }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
         for flag in ["--he", "--hel", "--help", "-h"] {
@@ -238,7 +251,10 @@ fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
         assert!(actual.stderr.is_empty());
         assert_eq!(text(&actual.stdout), page);
     }
-    let expected: String = pages.iter().map(|(_, page)| before_223(page)).collect();
+    let expected: String = pages
+        .iter()
+        .map(|(_, page)| before_20(&before_223(page)))
+        .collect();
     assert_eq!(out, expected);
     for (key, value) in [
         ("COLUMNS", "120"),

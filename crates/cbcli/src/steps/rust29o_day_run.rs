@@ -1492,6 +1492,9 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             ("rule", st("Recheck due chat promises first. Reuse each live session or open its session_project. Count each project once against work_session_cap before PM promises and ranked projects.")),
         ])));
     }
+    if let Some(brief) = super::project_levels::brief(root) {
+        fields.push(("projects", from_value(&brief)?));
+    }
     fields.extend([
         ("pm_promises", pm_promises),
         ("sessions", st(format!("{SHARED_CONTRACT}{CONTRACT}"))),

@@ -719,8 +719,10 @@ fn public_watch_row(row: &Canon) -> Option<Canon> {
         shown.push(Canon::Map(saved));
     }
     put(&mut out, "sources", Canon::List(shown));
-    if let Some(prep) = get(fields, "prep") {
-        put(&mut out, "prep", prep.clone());
+    for key in ["prep", "focus"] {
+        if let Some(value) = get(fields, key) {
+            put(&mut out, key, value.clone());
+        }
     }
     Some(Canon::Map(out))
 }
@@ -3210,6 +3212,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let parent = args.text("parent");
     let kind = args.text("kind");
     let event_on = args.text("event_on");
+    let focus = args.text("focus");
     let link = args.list("link");
     let unlink = args.list("unlink");
     if ![parent, kind, event_on]
@@ -3315,6 +3318,19 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
             put_opt(record, "kind", stored);
         }
+        if let Some(value) = focus {
+            let stored = match value {
+                "none" => "",
+                "focus" | "background" => value,
+                _ => {
+                    return Some(Change::Error(format!(
+                        "unknown project level {}; use focus or background (or none to clear it)",
+                        value.escape_debug()
+                    )))
+                }
+            };
+            put_opt(record, "focus", stored);
+        }
         match &event_on {
             Some(Ok(value)) => put_opt(record, "event_on", value),
             Some(Err(message)) => return Some(Change::Error(message.clone())),
@@ -3385,13 +3401,17 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             links
         };
+        let mut more = String::new();
+        if focus.is_some() {
+            more.push_str(&format!(", level {}", shown("focus")?));
+        }
         let errors = graph_messages(&every)?;
         if !errors.is_empty() {
             return Some(Change::Error(errors.join("; ")));
         }
         Some(Change::Save {
             yaml: save_yaml(&every)?,
-            out: format!("{name}: parent {parent}, links {links}, group {group}\n"),
+            out: format!("{name}: parent {parent}, links {links}, group {group}{more}\n"),
             event: Some(vec![("action", quoted("set")), ("status", quoted("ok"))]),
         })
     })

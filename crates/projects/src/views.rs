@@ -6,6 +6,7 @@
 //! shape this port does not read as Python does: the caller then asks Python.
 //! Nothing here writes a file or an event.
 
+use crate::levels::Level;
 use crate::{project_priority, projects, python_round};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, FixedOffset, NaiveDate};
@@ -604,7 +605,7 @@ impl<'a> Projects<'a> {
                         .filter(|source| reading.stale(source, p.limit))
                         .count()
                 };
-                Some(row(vec![
+                let mut items = vec![
                     ("name", s(p.name)),
                     ("title", field("title")),
                     ("group", field("group")),
@@ -619,7 +620,11 @@ impl<'a> Projects<'a> {
                     ("stale", int(stale)),
                     ("archived", Canon::Bool(p.archived)),
                     ("rank", place(i).map_or(Canon::Null, int)),
-                ]))
+                ];
+                if level(p.pairs) != Level::Unset {
+                    items.push(("focus", field("focus")));
+                }
+                Some(row(items))
             })
             .collect()
     }
@@ -635,7 +640,7 @@ impl<'a> Projects<'a> {
             .iter()
             .filter(|p| (include_archived || !p.archived) && !p.promise)
             .collect();
-        shown.sort_by_key(|p| p.name);
+        shown.sort_by_key(|p| (level(p.pairs), p.name));
         shown
             .into_iter()
             .map(|p| {
@@ -704,6 +709,9 @@ impl<'a> Projects<'a> {
                 if let Some(prep) = &p.prep {
                     items.push(("prep", prep.clone()));
                 }
+                if level(p.pairs) != Level::Unset {
+                    items.push(("focus", field("focus")));
+                }
                 Some(row(items))
             })
             .collect()
@@ -712,6 +720,7 @@ impl<'a> Projects<'a> {
     /// The populated CLI list, ordered by staleness, oldest check and name.
     pub fn list_text(&self, reading: &Reading, scope: &str, business: bool) -> Option<String> {
         let mut rows = Vec::new();
+        let mut background = Vec::new();
         for p in &self.every {
             let status = projects::status_fields(&careerbrew_setup::value::from_canon(
                 &Canon::Map(p.pairs.to_vec()),
@@ -776,10 +785,21 @@ impl<'a> Projects<'a> {
                 }
             }
             line.push('\n');
-            rows.push((std::cmp::Reverse(stale), oldest.unwrap_or(""), p.name, line));
+            let level = level(p.pairs);
+            if level == Level::Background {
+                background.push(p.name);
+                continue;
+            }
+            rows.push((
+                level,
+                std::cmp::Reverse(stale),
+                oldest.unwrap_or(""),
+                p.name,
+                line,
+            ));
         }
-        rows.sort_unstable_by(|a, b| (&a.0, a.1, a.2).cmp(&(&b.0, b.1, b.2)));
-        if rows.is_empty() {
+        rows.sort_unstable_by(|a, b| (a.0, &a.1, a.2, a.3).cmp(&(b.0, &b.1, b.2, b.3)));
+        if rows.is_empty() && background.is_empty() {
             let text = match scope {
                 "inactive" => "no inactive projects\n",
                 "active" if self.every.iter().any(|p| p.archived) => {
@@ -789,8 +809,21 @@ impl<'a> Projects<'a> {
             };
             return Some(text.into());
         }
-        Some(rows.into_iter().map(|row| row.3).collect())
+        let mut text: String = rows.into_iter().map(|row| row.4).collect();
+        if !background.is_empty() {
+            background.sort_unstable();
+            text.push_str(&format!(
+                "background ({}): {}\n",
+                background.len(),
+                background.join(", ")
+            ));
+        }
+        Some(text)
     }
+}
+
+fn level(pairs: &Pairs) -> Level {
+    Level::saved(self::text(pairs, "focus"))
 }
 
 fn text_or_blank<'a>(pairs: &'a Pairs, key: &str) -> &'a str {

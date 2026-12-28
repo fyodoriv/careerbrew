@@ -2299,7 +2299,7 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let questions = careerbrew_workday::questions::open_records(root, now.date_naive()).ok()?;
     let runs = careerbrew_sessions::agents::runs_at(root, now).ok()?;
-    let rows = careerbrew_workday::work_session::listing_rows(
+    let mut rows = careerbrew_workday::work_session::listing_rows(
         &inputs,
         &held,
         &runs,
@@ -2309,6 +2309,7 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         args.flag("all"),
     )
     .ok()?;
+    super::project_levels::sort_sessions(root, &mut rows);
     let stdout = if args.flag("json") {
         let cap = int_setting(&settings, "work_session_cap", 3)?;
         if show {
@@ -2322,10 +2323,9 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(value) if !rows.is_empty() => careerbrew_day::py_str_ordered(value)?,
             _ => "3".to_owned(),
         };
-        careerbrew_workday::work_session::listing_says(&rows, &cap, show)
-            .iter()
-            .map(|say| super::say_text(say, terms))
-            .collect()
+        let mut says = careerbrew_workday::work_session::listing_says(&rows, &cap, show);
+        super::project_levels::fold_sessions(root, &rows, show, &mut says);
+        says.iter().map(|say| super::say_text(say, terms)).collect()
     };
     Some(Outcome {
         stdout,
