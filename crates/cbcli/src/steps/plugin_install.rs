@@ -34,6 +34,32 @@ const INSTALL_FAILED: &str =
 const READINESS_FAILED: &str =
     "could not verify command readiness after sync; check agentbrew status, then run careerbrew plugin refresh";
 
+/// Swap sibling directories in one operation. The staging guard then
+/// owns the old install. If the filesystem refuses, both paths stay put.
+fn exchange_install(staging: &Path, dest: &Path) -> std::io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let from = CString::new(staging.as_os_str().as_bytes())?;
+    let to = CString::new(dest.as_os_str().as_bytes())?;
+    // SAFETY: both NUL-terminated paths live through the system call.
+    #[cfg(target_os = "macos")]
+    let status = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_SWAP) };
+    #[cfg(target_os = "linux")]
+    let status = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    if status != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
 }
@@ -790,9 +816,10 @@ impl Prepared {
                     std::fs::set_permissions(staging.join(relative), mode).ok()?;
                 }
             }
-            std::fs::remove_dir_all(&dest).ok()?;
+            exchange_install(staging, &dest).ok()?;
+        } else {
+            std::fs::rename(staging, &dest).ok()?;
         }
-        std::fs::rename(staging, &dest).ok()?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
         if company_sink || self.settings_text.is_some() {
