@@ -388,21 +388,40 @@ pub fn practice_ctx(
     Some(teacher_ctx(vault, repo, public, runner))
 }
 
+// An empty override and an unset override have different native meanings.
+fn empty_exercise_override() -> bool {
+    std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty())
+}
+
 /// `repo` is the checkout Python reads (`knowledge/`), `public` its card decks.
 pub fn read(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
-    // Python reads an empty override as unset.
-    if std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty()) {
+    if empty_exercise_override() {
         return None;
     }
     let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    let (mut step, id) = next_with_id(&ctx)?;
+    set_step_id(&mut step, id, false);
     let view = json!({
-        "step": teacher::next_step(&ctx).ok()?,
+        "step": step,
         "summary": teacher::summary(&ctx).ok()?,
         "rules_version": teacher::rules_version(&ctx).ok()?,
     });
-    let kind = view["step"]["kind"].as_str()?.to_owned();
-    let stored = Stored::load(&ctx, vault, &kind);
+    let stored = Stored::load(&ctx, vault, view["step"]["kind"].as_str()?);
     Some(Ok(out(&view, "", &stored)?))
+}
+
+/// Read the log before choosing the step. If a finish appends a row while
+/// we choose, refresh both once. Never attach a later id to an older step.
+fn next_with_id(ctx: &careerbrew_teacher::Ctx) -> Option<(Value, String)> {
+    let mut rows = teacher::log(ctx).ok()?;
+    let mut step = teacher::next_step(ctx).ok()?;
+    let latest = teacher::log(ctx).ok()?;
+    if latest.len() != rows.len() {
+        rows = latest;
+        step = teacher::next_step(ctx).ok()?;
+    }
+    let id = teacher::occurrence(&rows, &step);
+    Some((step, id))
 }
 
 /// The current step, its stable id and its JSON in Python's key order.
@@ -414,12 +433,11 @@ pub struct Current {
 
 /// `teach next` for the CLI: the next step, read only.
 pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Current> {
-    if std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty()) {
+    if empty_exercise_override() {
         return None;
     }
     let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
-    let step = teacher::next_step(&ctx).ok()?;
-    let id = teacher::step_id(&ctx, &step).ok()?;
+    let (step, id) = next_with_id(&ctx)?;
     let stored = Stored::load(&ctx, vault, step["kind"].as_str()?);
     let mut json = out(&step, "step", &stored)?;
     if let J::Obj(fields) = &mut json {
@@ -436,16 +454,65 @@ pub(crate) fn goal_focus(vault: &Context, repo: PathBuf, goal: &Canon) -> Option
     careerbrew_teacher::goals::focus(&ctx, Some(&goal)).ok()
 }
 
-/// `teacher._started`: when the learner started a step claimed to take
-/// `seconds`, and the seconds to credit.
-pub fn started(
+/// Keep first occurrences compatible with the original web response. A
+/// repeated item needs its occurrence number so an old tab cannot save it.
+fn set_step_id(step: &mut Value, id: String, command: bool) {
+    if command || id != teacher::first_id(step) {
+        step["id"] = json!(id);
+    }
+}
+
+/// A web view supplies a timer or an occurrence id. Older bare forms
+/// may submit only the current step.
+fn named_step(
+    ctx: &careerbrew_teacher::Ctx,
+    sid: &str,
+    rows: &[Value],
+    opened: Option<chrono::DateTime<chrono::FixedOffset>>,
+) -> Option<Result<Value, String>> {
+    if opened.is_some() {
+        if let Some(step) = teacher::opened_item(ctx, sid, rows).ok()? {
+            return Some(Ok(step));
+        }
+    }
+    let current = teacher::next_step(ctx).ok()?;
+    let id = teacher::occurrence(rows, &current);
+    if id == sid {
+        return Some(Ok(current));
+    }
+    // Only scheduled items depend on what was due at the start.
+    // Keep the current log so a second submission cannot reuse an id.
+    if let Some(began) = opened {
+        if !matches!(
+            sid.split(':').next()?,
+            "lesson" | "exercise" | "approve" | "mistake"
+        ) {
+            let then = careerbrew_tutor::as_of(began, || teacher::next_step(ctx)).ok()?;
+            if teacher::occurrence(rows, &then) == sid {
+                return Some(Ok(then));
+            }
+        }
+    }
+    Some(Err(format!(
+        "{sid} is not the current step; it is {id}. Run `careerbrew teach next --json`."
+    )))
+}
+
+/// Refuse invalid flags before the command opens a file or waits on stdin.
+pub fn preflight(
     vault: &Context,
-    repo: PathBuf,
-    public: PathBuf,
+    repo: &Path,
+    public: &Path,
+    sid: &str,
     seconds: i64,
-) -> Option<(chrono::DateTime<chrono::FixedOffset>, i64)> {
-    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
-    careerbrew_teacher::study::started(&ctx, seconds).ok()
+) -> Option<Result<Value, String>> {
+    if empty_exercise_override() {
+        return None;
+    }
+    let ctx = teacher_ctx(vault, repo.into(), public.into(), Box::new(ReadOnly));
+    let rows = teacher::log(&ctx).ok()?;
+    let (began, _) = careerbrew_teacher::study::started(&ctx, &rows, seconds);
+    named_step(&ctx, sid, &rows, Some(began))
 }
 
 /// A field that is missing or text.
@@ -540,16 +607,25 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
     })
 }
 
-/// Complete a CLI step using the seconds already capped under the command lock.
 pub fn complete(
     vault: &Context,
     repo: PathBuf,
     public: PathBuf,
-    body: &Value,
-    credit: i64,
+    sid: &str,
+    seconds: i64,
+    given: &teacher::Given,
+    skip: bool,
 ) -> Option<Answer> {
-    complete_with_practice(vault, repo, public, body, None, Some(credit))
+    let input = Input::Command(given, skip);
+    checked(vault, repo, public, sid, seconds, input, None)
 }
+
+enum Input<'a> {
+    Command(&'a teacher::Given, bool),
+    Web(&'a Value, &'a Value),
+}
+
+const STALE: &str = "This is no longer the current step. Refresh Teach me and try again.";
 
 pub(crate) fn complete_with_practice(
     vault: &Context,
@@ -557,38 +633,135 @@ pub(crate) fn complete_with_practice(
     public: PathBuf,
     body: &Value,
     practice: Option<PracticeRunnerFactory>,
-    credit: Option<i64>,
 ) -> Option<Answer> {
     let (step, result) = (&body["step"], &body["result"]);
     if !step.is_object() || !result.is_object() {
         return None;
     }
-    // `datetime.fromisoformat(step["started"])`, with an offset.
     let started = &step["started"];
     if !started.is_null() && !python_reads_time(started.as_str()?) {
         return None;
     }
-    let since = Instant::now();
-    // Every file the next step reads must be one Rust reads.
-    read(vault, repo.clone(), public.clone())?.ok()?;
-    let runner: Box<dyn Runner> = match practice {
-        Some(make_runner) => make_runner(),
-        None => match practice_runner(&repo) {
-            Some(runner) => Box::new(runner),
-            None if step["kind"] == "exercise" => {
-                return Some(Err((400, format!("bad request: {NO_PRACTICE_PYTHON}"))));
-            }
-            // No other step starts it.
-            None => Box::new(PythonPractice {
-                interpreter: "python3".into(),
-            }),
-        },
-    };
-    let ctx = teacher_ctx(vault, repo, public, runner);
-    if !ready(&ctx, step, result)? {
+    let first = teacher::first_id(step);
+    let sid = step["id"].as_str().unwrap_or(&first);
+    let seconds = teacher::started_seconds(step).min(86_400);
+    checked(
+        vault,
+        repo,
+        public,
+        sid,
+        seconds,
+        Input::Web(step, result),
+        practice,
+    )
+}
+
+fn checked(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+    sid: &str,
+    seconds: i64,
+    input: Input<'_>,
+    practice: Option<PracticeRunnerFactory>,
+) -> Option<Answer> {
+    if empty_exercise_override() {
         return None;
     }
-    let done = match teacher::complete_with_credit(&ctx, step, result, credit) {
+    let ctx = teacher_ctx(vault, repo.clone(), public.clone(), Box::new(ReadOnly));
+    with_step_lock(vault, || {
+        let rows = teacher::log(&ctx).ok()?;
+        let opened = match input {
+            Input::Command(..) => true,
+            Input::Web(sent, _) => sent["started"].is_string() || sent["id"].is_string(),
+        };
+        let (began, paid) = careerbrew_teacher::study::started(&ctx, &rows, seconds);
+        let step = match named_step(&ctx, sid, &rows, opened.then_some(began))? {
+            Ok(found) => found,
+            Err(message) => {
+                return Some(Err((
+                    400,
+                    match input {
+                        Input::Command(..) => message,
+                        Input::Web(..) => STALE.into(),
+                    },
+                )))
+            }
+        };
+        let result = match input {
+            Input::Command(given, skip) => match teacher::result_for(&step, given, skip) {
+                Ok(result) => result,
+                Err(error) => return Some(Err((400, error.message))),
+            },
+            Input::Web(sent, result) => {
+                if teacher::first_id(sent) != teacher::first_id(&step) {
+                    return Some(Err((400, STALE.into())));
+                }
+                result.clone()
+            }
+        };
+        let runner: Box<dyn Runner> = match practice {
+            Some(make_runner) => make_runner(),
+            None => match practice_runner(&repo) {
+                Some(runner) => Box::new(runner),
+                None if step["kind"] == "exercise" => {
+                    return Some(Err((400, format!("bad request: {NO_PRACTICE_PYTHON}"))));
+                }
+                None => Box::new(ReadOnly),
+            },
+        };
+        let writable = teacher_ctx(vault, repo.clone(), public.clone(), runner);
+        save(
+            vault,
+            &writable,
+            &step,
+            &result,
+            paid,
+            matches!(input, Input::Command(..)),
+        )
+    })
+}
+
+/// Only writers need the per-folder lock.
+fn with_step_lock(vault: &Context, operation: impl Fn() -> Option<Answer>) -> Option<Answer> {
+    let since = Instant::now();
+    let path = vault.root.join(".teach-complete.lock");
+    loop {
+        match careerbrew_vault::lock::try_with_exact_lock(&path, &operation) {
+            Ok(Some(answer)) => return answer,
+            Ok(None) if since.elapsed() < std::time::Duration::from_secs(5) => {
+                std::thread::sleep(std::time::Duration::from_millis(25))
+            }
+            Ok(None) => {
+                return Some(Err((
+                    409,
+                    "Another step is saving. Wait a moment and try again.".into(),
+                )))
+            }
+            Err(_) => {
+                return Some(Err((
+                    500,
+                    "Cannot lock the study log. Check the data folder permissions and try again."
+                        .into(),
+                )))
+            }
+        }
+    }
+}
+
+fn save(
+    vault: &Context,
+    ctx: &careerbrew_teacher::Ctx,
+    step: &Value,
+    result: &Value,
+    paid: i64,
+    command: bool,
+) -> Option<Answer> {
+    let since = Instant::now();
+    if !ready(ctx, step, result)? {
+        return None;
+    }
+    let mut done = match teacher::complete_with_credit(ctx, step, result, Some(paid)) {
         Ok(done) => done,
         // The runner fails before the first write.
         Err(error) if error.class == "RuntimeError" => return None,
@@ -597,8 +770,14 @@ pub(crate) fn complete_with_practice(
             return Some(Err(failed(&ctx.root, error.class, &message, since)));
         }
     };
+    let rows = match teacher::log(ctx) {
+        Ok(rows) => rows,
+        Err(error) => return Some(Err(failed(&ctx.root, error.class, &error.message, since))),
+    };
+    let id = teacher::occurrence(&rows, &done["next"]);
+    set_step_id(&mut done["next"], id, command);
     let kind = done["next"]["kind"].as_str().unwrap_or_default().to_owned();
-    let stored = Stored::load(&ctx, vault, &kind);
+    let stored = Stored::load(ctx, vault, &kind);
     Some(
         out(&done, "complete", &stored)
             .ok_or_else(|| failed(&ctx.root, "OSError", "the answer cannot be written", since)),

@@ -705,9 +705,9 @@ const LONG_SPENT: &[(&str, &str)] = &[
     ("teach/steps.jsonl", SPENT),
 ];
 
-/// A step is recognised as far back as the last saved step: a card that fell due
-/// during three hours of work, or a lesson that came back at midnight, does not
-/// refuse it. A claim after today's time is spent is still refused.
+/// A card falling due or a lesson returning at midnight leaves the open
+/// lesson valid. Unlike Python, spending the budget on a different item
+/// limits credit but does not discard the open answer (#1454).
 #[test]
 fn teach_complete_recognises_a_long_step() {
     strict(NOW);
@@ -734,7 +734,7 @@ fn teach_complete_recognises_a_long_step() {
             LONG_SPENT,
             "lesson:graphs",
             "86400",
-            2,
+            0,
         ),
     ];
     for (id, now, files, step, seconds, code) in cases {

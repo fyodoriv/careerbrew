@@ -1146,31 +1146,12 @@ fn teach_complete(
     }
     let repo = repo()?;
     let public = public_cards(&repo)?;
-    // The step `sid` names, now or when the learner started, and the seconds to credit.
-    let named_step = || -> Option<Result<(careerbrew_web::teach_view::Current, i64), String>> {
-        let (began, paid) =
-            careerbrew_web::teach_view::started(vault, repo.clone(), public.clone(), seconds)?;
-        let current = full_teacher(vault)?;
-        if sid == current.id {
-            return Some(Ok((current, paid)));
-        }
-        // A card can fall due while the learner works. The step that was current when they started still counts.
-        let then = careerbrew_tutor::as_of(began, || full_teacher(vault))?;
-        Some(if then.id == sid {
-            Ok((then, paid))
-        } else {
-            Err(format!(
-                "{sid} is not the current step; it is {}. Run `careerbrew teach next --json`.",
-                current.id
-            ))
-        })
-    };
-    let (current, _) = match named_step()? {
-        Ok(found) => found,
+    let current = match careerbrew_web::teach_view::preflight(vault, &repo, &public, sid, seconds)?
+    {
+        Ok(step) => step,
         Err(message) => return refused(&message),
     };
-    if current.step["kind"] == "exercise"
-        && careerbrew_web::teach_view::practice_runner(&repo).is_none()
+    if current["kind"] == "exercise" && careerbrew_web::teach_view::practice_runner(&repo).is_none()
     {
         return refused(careerbrew_exercises::runner::NO_PRACTICE_PYTHON);
     }
@@ -1181,7 +1162,7 @@ fn teach_complete(
         explain: files[2].map(str::to_owned),
         ..given.clone()
     };
-    if let Err(error) = teacher::result_for(&current.step, &named, skip) {
+    if let Err(error) = teacher::result_for(&current, &named, skip) {
         return refused(&error.message);
     }
     let mut values: [Option<String>; 3] = [None, None, None];
@@ -1200,20 +1181,9 @@ fn teach_complete(
     given.code = code;
     given.answer = answer;
     given.explain = explain;
-    // One finish at a time per home, on the file Python locks. The input is
-    // read by now, so a waiting reader holds no lock. Check the step again.
-    let _lock =
-        careerbrew_vault::lock::acquire_exact(&vault.root.join(".teach-complete.lock")).ok()?;
-    let (current, seconds) = match named_step()? {
-        Ok(found) => found,
-        Err(message) => return refused(&message),
-    };
-    let result = match teacher::result_for(&current.step, &given, skip) {
-        Ok(result) => result,
-        Err(error) => return refused(&error.message),
-    };
-    let body = serde_json::json!({"step": current.step, "result": result});
-    let done = careerbrew_web::teach_view::complete(vault, repo, public, &body, seconds);
+    // Read input before taking the lock. The shared operation checks the id again.
+    let done =
+        careerbrew_web::teach_view::complete(vault, repo, public, sid, seconds, &given, skip);
     let mut done = match done {
         Some(Ok(done)) => done,
         Some(Err((_, message))) => return refused(&message),
@@ -1221,15 +1191,6 @@ fn teach_complete(
         None if piped > 0 => return refused("this step could not run here; pass a file, not -"),
         None => return None,
     };
-    // The step is saved: a hand-over here would record it a second time.
-    let Some(next) = full_teacher(vault) else {
-        return refused(
-            "the step is saved, but the next step cannot be read; run `careerbrew teach next`",
-        );
-    };
-    if let Some(J::Obj(fields)) = field_of(&mut done, "next") {
-        fields.push(("id".into(), J::Str(next.id.clone())));
-    }
     if args.flag("json") {
         let mut out = String::new();
         indented(&mut out, &done, 0);
@@ -1245,8 +1206,15 @@ fn teach_complete(
             out.push_str(&say_text(&format!("solution:\n{solution}"), terms));
         }
     }
-    let title = next.step["title"].as_str().unwrap_or_default();
-    out.push_str(&say_text(&format!("next: {title}\nid: {}", next.id), terms));
+    // Use the answer saved under the lock, even if another client has advanced.
+    if let Some(next) = field_of(&mut done, "next") {
+        if let Some(J::Str(title)) = field_of(next, "title") {
+            out.push_str(&say_text(&format!("next: {title}"), terms));
+        }
+        if let Some(J::Str(id)) = field_of(next, "id") {
+            out.push_str(&say_text(&format!("id: {id}"), terms));
+        }
+    }
     ok(out, 0)
 }
 
