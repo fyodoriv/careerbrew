@@ -401,7 +401,7 @@ fn a_subscribed_link_is_like_python() {
     std::thread::scope(subscription_cases);
 }
 
-fn subscription_cases(scope: &std::thread::Scope<'_, '_>) {
+fn subscription_cases<'scope>(scope: &'scope std::thread::Scope<'scope, '_>) {
     strict(NOW);
     let base = serve();
     for name in [
