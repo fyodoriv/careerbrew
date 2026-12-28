@@ -16922,6 +16922,7 @@ The two other points of #1770 need no change.
 After GitHub has answered, a later source that stops the run ends it with exit 2.
 It no longer hands over to Python, which asked GitHub again.
 A GitHub answer that the port cannot read itself still hands over.
+A project note with an unread edit also still hands over.
 `step_collect_1770.rs` holds that case and the lock case.
 The error text for a folder at `latest.html` has no Python answer to match.
 
