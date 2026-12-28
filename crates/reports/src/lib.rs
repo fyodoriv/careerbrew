@@ -12,6 +12,7 @@
 pub mod allowlists;
 pub mod charts;
 pub mod checklist;
+pub mod deck;
 pub mod field;
 pub mod funnel;
 pub mod handovers;

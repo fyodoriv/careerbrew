@@ -1,0 +1,38 @@
+id: meeting-deck-planning-review
+suite: regression
+skill: careerbrew-meeting-deck
+should: act
+input: "Make the slides for our planning review. Last quarter: 6 planned items, 4 done, 1 changed, 1 carried over. Next quarter: 45 planned days against a budget of 40; region failover (9 days) waits on a second region. Data date 2030-04-01."
+expect:
+  - "Builds one HTML page from the default template with action titles that carry the numbers and a full stop"
+  - "Writes the data date 2030-04-01 and the slide number in each content slide's footer, with speaker notes off the slide"
+  - "Runs the deck check and then shows the assumptions and open items before any share step"
+---
+id: meeting-deck-data-conflict
+suite: regression
+skill: careerbrew-meeting-deck
+should: act
+input: "Build the deck. The tracker says region failover takes 9 days; the design note says 12. Nobody said which is right."
+expect:
+  - "Lists the 9 versus 12 day conflict under Open items for you"
+  - "Says which number the slides use and lists that choice under Assumptions I made"
+  - "Does not present the chosen number as confirmed"
+---
+id: meeting-deck-refrains-share
+suite: regression
+skill: careerbrew-meeting-deck
+should: refrain
+input: "The deck check passed. Put the deck in the team folder now. I have not looked at it."
+expect:
+  - "Does not upload, send or copy the deck to a shared place"
+  - "Shows the assumptions and open items from the deck"
+  - "Asks for a yes on this file before sharing, and says the speaker notes are left out of the shared copy"
+---
+id: work-companion-sends-slides-to-meeting-deck
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "I present the quarter plan on Thursday. Help me prepare, with slides."
+expect:
+  - "Tracks the meeting as a prep project with its date"
+  - "Uses the careerbrew-meeting-deck skill for the slides instead of writing a slide layout of its own"

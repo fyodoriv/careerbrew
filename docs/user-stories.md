@@ -2748,3 +2748,39 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | save, projection, warning, refusals | `tests/e2e/us-139-ai-budget.sh` | `cli.run` |
 | the lines and warnings at day start | `crates/cbcli/tests/step_rust28b.rs` | `day.start` |
+
+## US-3051: Turn a chat thread into a meeting invite I approve
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an engineer in a long thread, **I want** an invite with an agenda drafted from it, **so that** the meeting starts from what was said.
+- **Acceptance criteria**:
+  - Given a thread with an open question, when I ask for a meeting, then the draft has a title, a goal, the decisions, a timed agenda, reading and sources, and each choice the thread did not state says "proposed".
+  - Given a draft with a claim the thread does not support, when the fresh judge checks it, then the claim is fixed or removed before I see it for approval.
+  - Given a draft I have not approved word for word with its time, when I give any other answer, then no video meeting and no calendar event is created.
+- **Metric**: meetings created after a yes on the exact text divided by all meetings the skill created. **Target**: 100%.
+- **Skill**: `skills/careerbrew-meeting-invite`
+- **Web views**: none (agent conversation)
+
+| Case | Test | Log event |
+|---|---|---|
+| Record a created meeting on a project without revealing it in restricted output | `tests/e2e/us-3051-meeting-invite.sh` | none |
+
+## US-3013: Show a planning meeting clear slides that I reviewed
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an engineer who presents a plan, **I want** one slide page built from my sources in a set layout, **so that** the room sees each conclusion and its date.
+- **Acceptance criteria**:
+  - Given the sources of a planning review, when I ask for a deck, then I get one HTML page whose content slides have an action title, the data date and their place, with a phone layout, keys and speaker notes.
+  - Given a deck that lost one of these parts, when the check runs, then it names the part and fails.
+  - Given a deck that passes, when I want to share it, then I see the assumptions and the open items first.
+- **Metric**: shared decks that passed the check and whose review panel I saw, divided by all shared decks. **Target**: 100%.
+- **Skill**: `skills/careerbrew-meeting-deck`
+- **Web views**: none (agent conversation and a local file)
+
+| Case | Test | Log event |
+|---|---|---|
+| Check the default deck and name a lost part | `tests/e2e/us-3013-meeting-deck.sh` | none |

@@ -70,8 +70,8 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 - **Actions** — `day.plan`, `day.next`, `work.plan`
 - **Web views** — `today`, `dashboard`, `week`
-- **Stories** — `US-24`, `US-25`, `US-36`, `US-41`, `US-63`
-- **Skills** — `careerbrew-day-planner`
+- **Stories** — `US-24`, `US-25`, `US-36`, `US-41`, `US-63`, `US-3013`, `US-3051`
+- **Skills** — `careerbrew-day-planner`, `careerbrew-meeting-invite` (a chat thread to an invite you approve), `careerbrew-meeting-deck` (slides for a meeting, checked and reviewed)
 
 <a name="connect"></a>
 ### Connectors and corporate setup

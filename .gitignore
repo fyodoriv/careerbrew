@@ -123,6 +123,9 @@ __pycache__/
 !/crates/reports/src/plan_checks.rs
 !/crates/reports/src/sink.rs
 !/crates/reports/src/sink/
+!/crates/reports/src/deck.rs
+!/crates/reports/src/bin/deck-check.rs
+!/crates/reports/tests/
 !/crates/sessions/
 !/crates/memory/
 !/crates/learn/
