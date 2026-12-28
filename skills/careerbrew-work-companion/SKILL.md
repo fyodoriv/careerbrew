@@ -70,3 +70,13 @@ and session-record rules. Keep career records local under the plugin privacy pol
 ## Iterate
 
 Append one dated line to `skills/careerbrew-work-companion/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.
+
+## Team status sheet (off until configured)
+
+When `work/status-sheet.yaml` exists (keys `id`, `tab`, `owner`, `pr_column`, `status_column`; optional `owner_column`, `item_column`, `cutline`), update the user's own rows after each meaningful session result: a PR opened, merged, ready, green or red, a review asked or given, a blocker found or cleared, an item done.
+
+1. Read the whole tab fresh with your sheet connector.
+2. Draft, per item, the open, green, non-draft PRs as `repo#n name: url` and a 1 to 3 sentence plain-English status. Have a fresh reality-check reviewer compare the text with the evidence, and fix it before any write.
+3. Run `careerbrew status-sheet plan` with `{"rows": <the grid>, "items": [{"item", "prs", "status"}]}` on stdin. Write only the cells in `writes`. Tell the user each `skipped` item and its reason.
+4. Read the tab again and run `careerbrew status-sheet check` with the new grid and the same items. Exit 1 lists the cells that differ.
+
