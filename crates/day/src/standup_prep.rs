@@ -103,7 +103,8 @@ mod tests {
 
     #[test]
     fn a_pass_before_the_window_says_when_it_opens() {
-        let at = |text: &str| chrono::DateTime::parse_from_rfc3339(text).unwrap();
+        let at =
+            |text: &str| chrono::DateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%:z").unwrap();
         let standup = Standup {
             day: "2026-12-03".into(),
             start: at("2026-12-03T10:00:00+00:00"),
