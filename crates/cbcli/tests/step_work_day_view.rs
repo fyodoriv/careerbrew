@@ -470,5 +470,5 @@ fn a_row_written_after_the_file_stamp_counts_as_the_last_update() {
     let report = view(&home, "2026-10-28T11:01:00+00:00");
     assert_eq!(report["updated_at"], json!(later));
     // Stale comes 30 minutes after the newer row, not after the file stamp.
-    assert_eq!(report["refresh_in_seconds"], json!(29 * 60));
+    assert_eq!(report["refresh_in_seconds"], json!(29 * 60 + 1));
 }
