@@ -210,7 +210,9 @@ fn saved(home: &Home, flow: &Flow, seen: &mut map_ids::Ids) -> BTreeMap<String, 
             }
         };
         let page = inside && name.starts_with("out/");
-        let skipped = name.starts_with("logs/")
+        // Intentional difference (#101): only Rust saves the source counts.
+        let skipped = name == common::SOURCE_COUNTS_FILE
+            || name.starts_with("logs/")
             || name.starts_with("plugins/")
             || name.ends_with(".lock")
             || (name.contains("/.git/") && !name.ends_with(".git/HEAD"))
@@ -427,9 +429,13 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
             }
         }
         let got = cmd.output().unwrap();
-        let out = String::from_utf8_lossy(&got.stdout).into_owned();
+        let mut out = String::from_utf8_lossy(&got.stdout).into_owned();
         let err = String::from_utf8_lossy(&got.stderr).into_owned();
         if matches!(side, Side::Native) {
+            // Intentional difference (#101): only Rust counts each source.
+            if args == ["work", "collect"] {
+                out = common::without_source_counts(&out);
+            }
             assert_ne!(got.status.code(), Some(64), "{} handed over", flow.name);
             for text in &flow.deny {
                 assert!(
