@@ -495,7 +495,10 @@ fn saving_a_job_search_plan_keeps_the_day_actions_available() {
     let send = json!({"values": {}, "confirm": true});
     let (code, output) = ran(&server, "day.send", send);
     assert_eq!(code, 2, "{output}");
-    assert!(output.contains("careerbrew config set pm_slack"), "{output}");
+    assert!(
+        output.contains("careerbrew config set pm_slack"),
+        "{output}"
+    );
     assert_eq!(std::fs::read(path).unwrap(), saved);
 }
 
