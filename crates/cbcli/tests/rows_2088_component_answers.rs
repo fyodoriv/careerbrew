@@ -1119,6 +1119,11 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
 fn without_the_draft_judge(answer: &mut Value) {
     let rows = answer["body"]["actions"].as_array_mut().unwrap();
     for row in rows {
+        // Intentional difference #1205: `--skill` saves a run lesson.
+        if row["name"] == "day.handoff" {
+            let args = row["args"].as_array_mut().unwrap();
+            args.retain(|arg| arg["name"] != "skill");
+        }
         if !row["name"].as_str().unwrap().starts_with("draft.") {
             continue;
         }

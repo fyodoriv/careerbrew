@@ -3669,6 +3669,22 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let action = args.text("action")?;
     let section = args.text("section").unwrap_or("");
+    // `--skill` saves a run lesson (#1205).
+    let skill = args.text("skill").unwrap_or("");
+    if !skill.is_empty() {
+        let (outcome, how) = match action {
+            "add" => {
+                let text = args.text("text").unwrap_or("");
+                let link = args.text("link").unwrap_or("");
+                super::lesson::add(ctx, section, text, link, skill)?
+            }
+            _ => (
+                fail("--skill goes with: day handoff add lessons <text>", "US-85"),
+                Said::One,
+            ),
+        };
+        return super::said(outcome, terms, how);
+    }
     match action {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),

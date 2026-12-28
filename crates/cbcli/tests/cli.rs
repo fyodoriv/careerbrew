@@ -129,7 +129,16 @@ mod oracle;
 
 /// Intentional difference (#223): `draft` has a scored judge and a `--yes` that
 /// the recorded Python pages do not know.
+/// #1205: nor do they know `day handoff --skill`.
 fn before_223(page: &str) -> String {
+    if page.starts_with("usage: careerbrew day handoff ") {
+        return page
+            .replace("\n                              [--skill SKILL]", "")
+            .replace(
+                "  --skill SKILL    add lessons: the skill the lesson is for, like work-day\n",
+                "",
+            );
+    }
     if !page.starts_with("usage: careerbrew draft ") {
         return page.to_owned();
     }

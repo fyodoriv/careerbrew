@@ -16988,3 +16988,11 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+**Saving a run lesson (issue #1205).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `day handoff add lessons <text> --skill <name>` saves a dated lesson.
+- A personal checkout that can push gets it in `skills/careerbrew-<name>/LESSONS.md`; a pull-only or corporate checkout gets it in `lessons/<name>.md` in the private store.
+- The recorded registry, help page and `/api/actions` row lack `--skill`.
+  The `step_registry`, `cli` and `rows_2088_component_answers` suites remove it before they compare.
