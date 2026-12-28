@@ -911,24 +911,42 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
         .flatten()
         .filter_map(Value::as_str)
         .collect();
-    let changed = match args[..] {
-        ["career", "gain", "add" | "judge", ..] => "career/gains.jsonl",
-        ["work", "feed", "mark", ..] => "work/evidence.jsonl",
-        ["machine", "new-user", ..] | ["plugin", "new", ..] => "settings.yaml",
-        ["data", "edit", file] => file,
+    let sibling = |file: &str| {
+        let lock = careerbrew_vault::lock::lock_path(std::path::Path::new(file));
+        lock.to_str().unwrap().to_owned()
+    };
+    let locks = match args[..] {
+        ["career", "gain", "add" | "judge", ..] => vec![sibling("career/gains.jsonl")],
+        ["work", "feed", "mark", ..] => vec![sibling("work/evidence.jsonl")],
+        ["machine", "new-user", ..] | ["plugin", "new", ..] => {
+            vec![sibling("settings.yaml")]
+        }
+        ["data", "edit", file] => vec![sibling(file)],
+        // #3142: a sync import saves the settings under their lock.
+        ["sync", "import", ..] => vec![sibling("settings.yaml")],
+        // #3142: the import saves the work notes, job log and profile under
+        // the locks their other writers take.
+        ["import", "notion", ref rest @ ..] if !rest.contains(&"--check") => {
+            vec![
+                sibling("work/evidence.jsonl"),
+                sibling("jobs/applications.jsonl"),
+                ".profile-set.lock".to_owned(),
+            ]
+        }
         _ => return native,
     };
-    let lock = careerbrew_vault::lock::lock_path(std::path::Path::new(changed));
-    let empty = common::file_line(lock.to_str().unwrap(), b"");
-    let has = |files: &Value| {
-        let files = files["files"].as_array();
-        files.is_some_and(|files| files.iter().any(|row| *row == empty))
-    };
-    if has(&native) && !has(recorded) {
-        native["files"]
-            .as_array_mut()
-            .unwrap()
-            .retain(|row| *row != empty);
+    for lock in locks {
+        let empty = common::file_line(&lock, b"");
+        let has = |files: &Value| {
+            let files = files["files"].as_array();
+            files.is_some_and(|files| files.iter().any(|row| *row == empty))
+        };
+        if has(&native) && !has(recorded) {
+            native["files"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|row| *row != empty);
+        }
     }
     native
 }

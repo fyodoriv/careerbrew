@@ -4827,11 +4827,9 @@ impl Prepared {
         let at = &self.at;
         // The watcher previews these records before it takes the lock.
         // Keep any marks saved by a check that did not advance the snapshot.
-        let mut marks = if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
-            prep_marks(&store, &stale).ok_or(Stop::Save)?
-        } else {
-            Canon::Map(Vec::new())
-        };
+        if self.found.iter().any(|pivot| !pivot.names.is_empty()) {
+            prep_marks(&store, &stale).ok_or(Stop::Save)?;
+        }
         let mut rows = Vec::new();
         let marks_first = self.found.iter().any(|pivot| rebuilds(pivot.kind));
         let save_snapshot = || store.write_text(&snapshot_path, snapshot);
@@ -4856,6 +4854,11 @@ impl Prepared {
                 save(ctx, vault)?;
             }
             for name in names {
+                // A `prep check` can confirm a mark while this command asks
+                // the model, so each mark is added to the file of now (#3142).
+                let _lock =
+                    careerbrew_vault::lock::acquire_parent(&stale).map_err(|_| Stop::Save)?;
+                let mut marks = prep_marks(&store, &stale).ok_or(Stop::Save)?;
                 let mark = to_canon(
                     &json!({"company":name, "reason":format!("{kind} {change}"), "at":&at[..10]}),
                 );

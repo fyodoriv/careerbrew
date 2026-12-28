@@ -232,6 +232,19 @@ fn trusted(root: &Path, recheck: &str) -> bool {
     state_dir().is_some_and(|state| mark(&state, root, recheck).is_file())
 }
 
+/// A command recheck that runs only after a yes on this machine (#3189): the
+/// update before this one saved no marks, and synced data has none.
+pub fn waits_for_yes(
+    root: &Path,
+    recheck: &str,
+    source: &str,
+    provider: &dyn RecheckProvider,
+) -> bool {
+    kind(recheck) == "command"
+        && !trusted(root, recheck)
+        && (!source.starts_with("plugin:") || provider.may_run(root, source).unwrap_or(false))
+}
+
 /// What the rechecks of a day start or a day end did.
 #[derive(Default)]
 pub struct Swept {
@@ -914,7 +927,7 @@ fn check_within(
             if !trusted(root, &recheck) {
                 return Ok((
                     "unknown".into(),
-                    "this recheck was not saved on this machine: check it by hand".into(),
+                    "no yes for this command on this machine (saved before the update, or on another machine): run careerbrew day question recheck at a terminal".into(),
                 ));
             }
             let (ok, why) = run_within(&recheck, cut.unwrap_or(full))?;

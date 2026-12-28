@@ -34,6 +34,7 @@ use super::unowned::emit_fields;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+pub(super) use careerbrew_setup::scan::checkout_root;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::{server, token};
@@ -1484,14 +1485,6 @@ fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
         _ => return None,
     }
     Some(argv)
-}
-
-pub(super) fn checkout_root() -> Option<PathBuf> {
-    match std::env::var("CAREERBREW_NATIVE_REPO") {
-        Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
-        Ok(_) => None,
-        Err(_) => Some(careerbrew_vault::checkout::program()),
-    }
 }
 
 /// The checkout's Python: `CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python`
