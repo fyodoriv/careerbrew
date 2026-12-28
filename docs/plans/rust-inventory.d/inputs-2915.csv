@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_inputs_2915.rs,keep-native,rust-00,Recorded Python answers for five inputs that still reached Python (#2915)
+crates/cbcli/tests/common/oracle/step_inputs_2915.json,keep-native,rust-00,Pinned Python answers for those five inputs (#2915)

@@ -462,7 +462,7 @@ struct Opinion {
 
 /// One judge's answer. An answer that does not parse is a `no` with no
 /// citation.
-fn parse(reply: &str) -> Option<Opinion> {
+fn parse(reply: &str, terms: &[String]) -> Option<Opinion> {
     let think = regex::Regex::new(r"(?s)<think>.*?</think>").ok()?;
     let line = regex::Regex::new(r"(?i)^\s*(VERDICT|CITE|REASON)\s*:\s*(.*)$").ok()?;
     let mut got = BTreeMap::new();
@@ -478,7 +478,7 @@ fn parse(reply: &str) -> Option<Opinion> {
     Some(Opinion {
         verdict: VERDICTS.into_iter().find(|v| *v == said).unwrap_or("no"),
         cite: value("CITE").trim_matches([' ', '`']).to_owned(),
-        reason: value("REASON").chars().take(300).collect(),
+        reason: careerbrew_policy::outputs::cut(value("REASON"), 300, terms),
     })
 }
 
@@ -572,7 +572,7 @@ enum Stop {
     Damaged(&'static str),
 }
 
-fn judge_one(ctx: &Ctx, ident: &str) -> Result<Round, Stop> {
+fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     let mut ledger = Ledger::read(ctx).ok_or(Stop::Damaged(BAD_GAINS))?;
     let damaged = || Stop::Damaged(BAD_GAINS);
     let (at, mut gain) = ledger
@@ -645,7 +645,7 @@ fn judge_one(ctx: &Ctx, ident: &str) -> Result<Round, Stop> {
                 );
                 return Ok(base("no-model", false, before, Some(check)));
             }
-            let opinion = parse(reply).ok_or(Stop::Damaged(BAD_ROUTES))?;
+            let opinion = parse(reply, terms).ok_or(Stop::Damaged(BAD_ROUTES))?;
             judges.push(Canon::Map(
                 [
                     ("lens", text(name)),
@@ -823,7 +823,7 @@ pub(super) fn judge(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
     }
     let mut results = Vec::new();
     for id in &ids {
-        match judge_one(ctx, id) {
+        match judge_one(ctx, id, terms) {
             Ok(result) => results.push(result),
             Err(Stop::Gain(why)) => return said(gain_error(&why)),
             Err(Stop::Damaged(why)) => return stopped(why),

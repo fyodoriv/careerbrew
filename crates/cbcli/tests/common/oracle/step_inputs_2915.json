@@ -1,0 +1,513 @@
+{
+  "cases": {
+    "a_source_ref_outside_ascii_matches_python#0": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "doc",
+        "notes/résumé.md"
+      ],
+      "label": "notes/résumé.md",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 362 27975ed9cfb3185e"
+        ],
+        "stdout": "source added to demo: doc notes/résumé.md\n"
+      },
+      "served": true,
+      "start": "448dc6cce4c04bbd944df1419dcbfa805a1ad16df820cebcd7047f7f8736ffeb"
+    },
+    "a_source_ref_outside_ascii_matches_python#1": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "doc",
+        "<root>/live/data/notes/résumé.md"
+      ],
+      "label": "the absolute file",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 379 9e4cc28a2d7fe40b"
+        ],
+        "stdout": "source added to demo: doc <root>/live/data/notes/résumé.md\n"
+      },
+      "served": true,
+      "start": "45d7da12cf17e7cfcf0802ce082e19d01f26803b2c7eaf59cbd467baa9f97ca4"
+    },
+    "a_source_ref_outside_ascii_matches_python#10": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "tracker",
+        "PROJ-١"
+      ],
+      "label": "PROJ-١",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 356 b25a36a78c832f6a"
+        ],
+        "stdout": "source added to demo: tracker PROJ-١\n"
+      },
+      "served": true,
+      "start": "c69dce668373c655d984920658969f6d48771f709523fbbe1f1b27dc65ef5c4f"
+    },
+    "a_source_ref_outside_ascii_matches_python#2": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "doc",
+        "été-notes"
+      ],
+      "label": "été-notes",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 277 345cbfbfdca1f9e8"
+        ],
+        "stdout": "error: doc été-notes is already a source of demo\n"
+      },
+      "served": true,
+      "start": "1189b844642e1ab1559bf9a38ccb389f3030c17fac6a99da0a265bd09d100538"
+    },
+    "a_source_ref_outside_ascii_matches_python#3": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "doc",
+        "https://docs.example.com/dépôt"
+      ],
+      "label": "https://docs.example.com/dépôt",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 277 345cbfbfdca1f9e8"
+        ],
+        "stdout": "error: source link has kind url, not doc; use work project source <name> url <ref>\n"
+      },
+      "served": true,
+      "start": "3a078ba9e379aaa2c84dc9795c0746d6026f7c891e32499f9bb4d73a9e2390d3"
+    },
+    "a_source_ref_outside_ascii_matches_python#4": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "doc",
+        "Zorblatt-é"
+      ],
+      "label": "Zorblatt-é",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 356 c0df3e2b9114259b"
+        ],
+        "stdout": "source added to demo: doc [REDACTED]-é\n"
+      },
+      "served": true,
+      "start": "de6b0d1d8744dbc18e435c3d3129ad4d871369efe12c6434a900cb27346f63f1"
+    },
+    "a_source_ref_outside_ascii_matches_python#5": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "repo",
+        "équipe/dépôt"
+      ],
+      "label": "équipe/dépôt",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 361 26b2f06b11fdd7bc"
+        ],
+        "stdout": "source added to demo: repo équipe/dépôt\n"
+      },
+      "served": true,
+      "start": "11105fc3a2c8086fb11ee8e5a68480f683c0a9bc147f2b72cff653d636f98a47"
+    },
+    "a_source_ref_outside_ascii_matches_python#6": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "repo",
+        "https://github.com/équipe/dépôt"
+      ],
+      "label": "https://github.com/équipe/dépôt",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 361 26b2f06b11fdd7bc"
+        ],
+        "stdout": "source added to demo: repo https://github.com/équipe/dépôt\n"
+      },
+      "served": true,
+      "start": "3f6d86c81fde70a9432cd04ad43e696b7d4dfc6bad159c831ad8ab231958f57a"
+    },
+    "a_source_ref_outside_ascii_matches_python#7": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "repo",
+        "https://github.com/équipe/dépôt/issues/1"
+      ],
+      "label": "https://github.com/équipe/dépôt/issues/1",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 277 345cbfbfdca1f9e8"
+        ],
+        "stdout": "error: source link has kind url, not repo; use work project source <name> url <ref>\n"
+      },
+      "served": true,
+      "start": "e8311a1bfb62e2ca0267fca5fa6547c2a0ba84b59da862a06dbd463ba84c9aae"
+    },
+    "a_source_ref_outside_ascii_matches_python#8": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "chat",
+        "#équipe"
+      ],
+      "label": "#équipe",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 356 0e79bdfd3714ec27"
+        ],
+        "stdout": "source added to demo: chat #équipe\n"
+      },
+      "served": true,
+      "start": "a570f40d1a70ee53be0f9a4156068b17f742dff3581b23932840a47020671475"
+    },
+    "a_source_ref_outside_ascii_matches_python#9": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "demo",
+        "url",
+        "https://example.com/é a"
+      ],
+      "label": "https://example.com/é a",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/résumé.md 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 9 fd6a3febc8ee5529",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 369 8ab3eb75574e5be5"
+        ],
+        "stdout": "source added to demo: url https://example.com/é a\n"
+      },
+      "served": true,
+      "start": "60df131fba75bf5a36472d5ebcd99fbe145eca3bc710fbfe401720b983be033e"
+    },
+    "a_status_outside_ascii_gets_pythons_error#0": {
+      "answer": [
+        2,
+        "",
+        "careerbrew work agent event: error: argument --status: invalid choice: 'terminé' (choose from running, done, failed)"
+      ],
+      "start": "a21cf3e2a2f9d995ee3811e028c5ac04e3f436eb6e0c39abc0c2769f47765be3"
+    },
+    "a_status_outside_ascii_gets_pythons_error#1": {
+      "answer": [
+        2,
+        "",
+        "careerbrew work agent event: error: argument --status: invalid choice: 'done\\xa0' (choose from running, done, failed)"
+      ],
+      "start": "193b7b6be02fccc889fc291e29139b4ec05769d01a4eb1e7a35895d657c6b17b"
+    },
+    "a_status_outside_ascii_gets_pythons_error#2": {
+      "answer": [
+        2,
+        "",
+        "careerbrew work agent event: error: argument --status: invalid choice: 'fait\\u2028' (choose from running, done, failed)"
+      ],
+      "start": "2700e4422c31dc2036a29a1af77153f6019b153712666365764a52a2097f45c3"
+    },
+    "a_status_outside_ascii_gets_pythons_error#3": {
+      "answer": [
+        2,
+        "",
+        "careerbrew work agent event: error: argument --status: invalid choice: \"it's\" (choose from running, done, failed)"
+      ],
+      "start": "64846be800a8c6ef2e47f22ba00f43c03e88ff0f6a508a6873ddb0d3a4572453"
+    },
+    "a_status_outside_ascii_gets_pythons_error#4": {
+      "answer": [
+        2,
+        "",
+        "careerbrew work agent event: error: argument --status: invalid choice: 'a\\\\b' (choose from running, done, failed)"
+      ],
+      "start": "a52f65bfaf0e02bd4afbae11329b4008437f7697605c3dbe9b72b78616d8efee"
+    },
+    "a_status_outside_ascii_gets_pythons_error#5": {
+      "answer": [
+        2,
+        "",
+        "careerbrew work agent event: error: argument --status: invalid choice: '😀' (choose from running, done, failed)"
+      ],
+      "start": "ca5b0e20da39ec78bc224a0b769847012c12b198b89e1e8f7a750d47dbcd31c3"
+    },
+    "goals_remove_keeps_a_yaml_date#0": {
+      "args": [
+        "goals",
+        "remove",
+        "Grow at work"
+      ],
+      "label": "Grow at work",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 1;status\": \"upcoming\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"goals.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 723 756926a5269b3b89",
+          "goals.yaml 402 a614353a7b796dc3"
+        ],
+        "stdout": "goal removed: Grow at work. Upcoming goal: Promotion case. Today is re-planned.\n"
+      },
+      "served": true,
+      "start": "2e10b7dad44b871889b65d7b6c44fa0e171a5ac9442709a985cebbe2e7bc3b0f"
+    },
+    "goals_remove_keeps_a_yaml_date#1": {
+      "args": [
+        "goals",
+        "remove",
+        "Promotion case"
+      ],
+      "label": "Promotion case",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"goals.update\";items\": 1;status\": \"upcoming\";v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"goals.remove\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 1006 e847a2cfc62170e5",
+          "goals.yaml 299 9d4e4903bb051fe3"
+        ],
+        "stdout": "goal removed: Promotion case. Upcoming goal: Grow at work. Today is re-planned.\n"
+      },
+      "served": true,
+      "start": "798c3bc8655de7d5493dfe65384950712fff98b66032e9ba69abebd181c95886"
+    },
+    "goals_remove_keeps_a_yaml_date#2": {
+      "args": [
+        "goals",
+        "remove",
+        "nothing"
+      ],
+      "label": "nothing",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.remove\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 249 470f5dc838512f12"
+        ],
+        "stdout": "no saved goal has that name. Your goals: Grow at work; Promotion case\n"
+      },
+      "served": true,
+      "start": "1bc2260528d77b4918e0e3dff83742fefa94fc53a690584aa34c201299638664"
+    },
+    "the_goals_page_reads_and_saves_a_yaml_date#0": {
+      "answer": [
+        200,
+        "{\"long_term\": [{\"id\": \"lead\", \"text\": \"Lead a team\", \"by\": \"2027-06-01\"}, {\"id\": \"talk\", \"text\": \"Give a talk\", \"by\": \"2027-06-01 10:30:00.500000+00:00\"}], \"queue\": [{\"id\": \"g\", \"kind\": \"job-search\", \"title\": \"Grow at work\", \"topics\": []}, {\"id\": \"p\", \"kind\": \"promotion\", \"title\": \"Promotion case\", \"topics\": []}], \"upcoming\": {\"id\": \"g\", \"kind\": \"job-search\", \"title\": \"Grow at work\", \"topics\": []}, \"history\": [], \"focus\": {\"patterns\": [\"arrays and hashing\", \"two pointers\", \"sliding window\", \"stack\", \"binary search\", \"linked list\", \"trees\", \"tries\", \"heap\", \"backtracking\", \"graphs\", \"advanced graphs\", \"1-d dynamic programming\", \"2-d dynamic programming\", \"greedy\", \"intervals\", \"math and geometry\", \"bit manipulation\"], \"card_topics\": [], \"activities\": [\"applications\", \"exercise\", \"cards\"], \"why\": \"the jobs you chose\"}, \"days_left\": null, \"kinds\": [\"interview\", \"learn\", \"job-search\", \"promotion\", \"custom\", \"grow\"]}",
+        [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 249 470f5dc838512f12",
+          "machine.yaml 15 792977e1bf551cc3"
+        ],
+        [
+          "cached\": false;event\": \"web.api\";route\": \"goals\";status\": \"ok\";",
+          "event\": \"web.view\";route\": \"goals\";story\": \"us-89\";"
+        ]
+      ],
+      "start": "16c744ef2306c8b03e64d10839d6b5ec0707a4e5c1e243a8c21dab0f3d6e9b05"
+    },
+    "the_goals_page_reads_and_saves_a_yaml_date#1": {
+      "answer": [
+        200,
+        "{\"long_term\": [{\"id\": \"lead\", \"text\": \"Lead a team\", \"by\": \"2027-06-01\"}, {\"id\": \"talk\", \"text\": \"Give a talk\", \"by\": \"2027-06-01 10:30:00.500000+00:00\"}], \"queue\": [{\"id\": \"p\", \"kind\": \"promotion\", \"title\": \"Promotion case\", \"date\": null, \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"p\", \"kind\": \"promotion\", \"title\": \"Promotion case\", \"date\": null, \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"g\", \"kind\": \"job-search\", \"title\": \"Grow at work\", \"topics\": [], \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:promotion\", \"title\": \"Promotion: close one gap\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:00+00:00\", \"carry_over\": false, \"reason\": \"your promotion case\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards\", \"start\": \"2026-11-20T10:05+00:00\", \"end\": \"2026-11-20T10:50+00:00\", \"carry_over\": false, \"reason\": \"your promotion case\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+        [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 723 756926a5269b3b89",
+          "goals.yaml 402 a614353a7b796dc3",
+          "machine.yaml 15 792977e1bf551cc3"
+        ],
+        [
+          "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;",
+          "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+        ]
+      ],
+      "start": "41a38b10f3b6ec99962150b1adde126425d19dcf83afc97136aa00794253868c"
+    },
+    "the_goals_page_reads_and_saves_a_yaml_date#2": {
+      "answer": [
+        200,
+        "{\"long_term\": [{\"id\": \"lead\", \"text\": \"Lead a team\", \"by\": \"2027-06-01\"}, {\"id\": \"talk\", \"text\": \"Give a talk\", \"by\": \"2027-06-01 10:30:00.500000+00:00\"}], \"queue\": [{\"id\": \"evals\", \"kind\": \"learn\", \"title\": \"Evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"p\", \"kind\": \"promotion\", \"title\": \"Promotion case\", \"date\": null, \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"evals\", \"kind\": \"learn\", \"title\": \"Evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"g\", \"kind\": \"job-search\", \"title\": \"Grow at work\", \"topics\": [], \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T09:45+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards\", \"start\": \"2026-11-20T09:50+00:00\", \"end\": \"2026-11-20T10:20+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T10:25+00:00\", \"end\": \"2026-11-20T10:40+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+        [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 1004 cffc9208556e67e8",
+          "goals.yaml 553 5eb845e9e5e59fad",
+          "machine.yaml 15 792977e1bf551cc3"
+        ],
+        [
+          "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;",
+          "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+        ]
+      ],
+      "start": "565307a913a3ddb69c2ea9b6319100d781961730e6c77841c2662955237fbd78"
+    },
+    "the_goals_page_reads_and_saves_a_yaml_date#3": {
+      "answer": [
+        200,
+        "{\"long_term\": [{\"id\": \"lead\", \"text\": \"Lead a team\", \"by\": \"2027-06-01\"}, {\"id\": \"talk\", \"text\": \"Give a talk\", \"by\": \"2027-06-01 10:30:00.500000+00:00\"}], \"queue\": [{\"id\": \"p\", \"kind\": \"promotion\", \"title\": \"Promotion case\", \"date\": null, \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"p\", \"kind\": \"promotion\", \"title\": \"Promotion case\", \"date\": null, \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"g\", \"kind\": \"job-search\", \"title\": \"Grow at work\", \"topics\": [], \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:promotion\", \"title\": \"Promotion: close one gap\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:00+00:00\", \"carry_over\": false, \"reason\": \"your promotion case\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards\", \"start\": \"2026-11-20T10:05+00:00\", \"end\": \"2026-11-20T10:50+00:00\", \"carry_over\": false, \"reason\": \"your promotion case\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+        [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 723 756926a5269b3b89",
+          "goals.yaml 402 a614353a7b796dc3",
+          "machine.yaml 15 792977e1bf551cc3"
+        ],
+        [
+          "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;",
+          "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+        ]
+      ],
+      "start": "4d522a47b4f065fdc73db41c4100dfe13f3c5d1df370265cf76fc337c833bdb0"
+    },
+    "the_goals_page_reads_and_saves_a_yaml_date#4": {
+      "answer": [
+        200,
+        "{\"long_term\": [{\"id\": \"mentor\", \"text\": \"Mentor\", \"by\": null}], \"queue\": [{\"id\": \"g\", \"kind\": \"job-search\", \"title\": \"Grow at work\", \"topics\": []}, {\"id\": \"p\", \"kind\": \"promotion\", \"title\": \"Promotion case\", \"topics\": []}], \"upcoming\": {\"id\": \"g\", \"kind\": \"job-search\", \"title\": \"Grow at work\", \"topics\": []}, \"history\": []}",
+        [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 194 da55320ad0051244",
+          "machine.yaml 15 792977e1bf551cc3"
+        ],
+        [
+          "event\": \"goals.update\";items\": 1;status\": \"long_term\";",
+          "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+        ]
+      ],
+      "start": "d3a9288f4816b5aaefbb4088dafe434e2170174cd5c481263ebbfe073371a788"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -3,6 +3,7 @@
 //! shape this reader does not read as Python does.
 
 use super::{ctext, head, item_id, join_words, map, Pairs, Stop, R, TEXT_MAX};
+use careerbrew_policy::outputs::cut;
 use careerbrew_vault::canon::Canon;
 use regex::Regex;
 use serde_json::Value;
@@ -13,8 +14,8 @@ pub type Item = (String, Pairs);
 
 const DAMAGED: Stop = Stop::Refuse("a saved row of a shape this reader cannot read");
 
-fn full(text: &str) -> String {
-    head(&join_words(text), TEXT_MAX)
+fn full(text: &str, terms: &[String]) -> String {
+    cut(&join_words(text), TEXT_MAX, terms)
 }
 
 fn item(
@@ -96,7 +97,7 @@ fn long_words(text: &str) -> BTreeSet<String> {
 }
 
 /// `task-done` for one open task, from the first result that matches it.
-pub fn task_done(tid: &str, title: &str, rows: &[Done]) -> R<Option<Item>> {
+pub fn task_done(tid: &str, title: &str, rows: &[Done], terms: &[String]) -> R<Option<Item>> {
     let wanted = long_words(title);
     let found = rows
         .iter()
@@ -106,7 +107,7 @@ pub fn task_done(tid: &str, title: &str, rows: &[Done]) -> R<Option<Item>> {
             r.title.contains(tid) || (!wanted.is_empty() && both * 5 >= wanted.len() * 3)
         });
     let Some(row) = found else { return Ok(None) };
-    let (row, title) = (full(&row.title), full(title));
+    let (row, title) = (full(&row.title, terms), full(title, terms));
     item(
         ("task-done", tid),
         "proposal",
@@ -142,6 +143,7 @@ pub fn result_questions(
     recorded: impl Fn(&str, &str) -> Option<bool>,
     refs: &BTreeSet<String>,
     projects: bool,
+    terms: &[String],
 ) -> R<Vec<Item>> {
     let tickets = Regex::new(r"\b[A-Z][A-Z0-9]+-\d+\b").map_err(|_| DAMAGED)?;
     let mut out = Vec::new();
@@ -154,11 +156,11 @@ pub fn result_questions(
                 "question",
                 format!(
                     "What was the impact of: {}? (a number if you have one)",
-                    full(&row.title)
+                    full(&row.title, terms)
                 ),
                 None,
                 map(vec![
-                    ("title", ctext(head(&row.title, 200))),
+                    ("title", ctext(cut(&row.title, 200, terms))),
                     ("source", ctext(&row.kind)),
                 ]),
             )?);
@@ -205,10 +207,10 @@ pub fn reviewed_asks(asks: &[Value]) -> R<Vec<Item>> {
 }
 
 /// `_source_item`: a source a refresh found for project `name`.
-pub fn source_item(name: &str, found: &Value) -> R<Item> {
+pub fn source_item(name: &str, found: &Value, terms: &[String]) -> R<Item> {
     let kind = found["kind"].as_str().ok_or(DAMAGED)?;
     let reference = found["ref"].as_str().ok_or(DAMAGED)?;
-    let (title, parent) = (full(word(found, "title")?), word(found, "parent")?);
+    let (title, parent) = (full(word(found, "title")?, terms), word(found, "parent")?);
     let via = word(found, "via")?;
     let why = if !parent.is_empty() {
         format!("{reference} is a child of {parent}, which project {name} already follows; adding it makes its work count for {name}")

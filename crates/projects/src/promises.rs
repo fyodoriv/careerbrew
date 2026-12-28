@@ -1,6 +1,7 @@
 //! Promise detection, stable identities, lifecycle and closure.
 
-use crate::{chars, field, now, projects, text, today, ProjectError, Result};
+use crate::{field, now, projects, text, today, ProjectError, Result};
+use careerbrew_policy::outputs::cut;
 use careerbrew_vault::canon::Canon;
 use chrono::{Datelike, Duration, NaiveDate};
 use regex::Regex;
@@ -92,6 +93,11 @@ pub fn due_from(value: &str, said: NaiveDate) -> String {
 }
 
 pub fn detect(value: &str, said: NaiveDate) -> Option<Value> {
+    detect_hidden(value, said, &[])
+}
+
+/// `detect`, with a saved term on a cut hidden whole.
+pub fn detect_hidden(value: &str, said: NaiveDate, terms: &[String]) -> Option<Value> {
     let plain = plain(value);
     let lead = Regex::new(r#"(?i)(?:^|[\s,;:(\"'“])(I(?:'|’)ll|I\s+will|I(?:'|’)m\s+going\s+to|I\s+am\s+going\s+to|let\s+me|I\s+can)\s+([^.!?\n]+)"#).expect("promise lead regex");
     let not = Regex::new(r"(?i)^(?:not|never|no\b|probably\s+not|be\s+(?:out|off|away|back|ooo|on\s+(?:leave|vacation|holiday|pto))|know|have\s+to\s+check\s+with\s+you|let\s+you\s+decide)\b").expect("promise refusal regex");
@@ -115,7 +121,7 @@ pub fn detect(value: &str, said: NaiveDate) -> Option<Value> {
         if lead_text == "i can" && due.is_empty() {
             continue;
         }
-        let title = chars(&what, 120);
+        let title = cut(&what, 120, terms);
         let mut initial = title
             .chars()
             .next()
@@ -151,7 +157,7 @@ fn thread_key(row: &Value) -> String {
     text(field(row, "thread"))
 }
 
-fn to_whom(row: &Value, rows: &[Value]) -> String {
+fn to_whom(row: &Value, rows: &[Value], terms: &[String]) -> String {
     let key = thread_key(row);
     if !key.is_empty() {
         let mut before = rows
@@ -166,14 +172,14 @@ fn to_whom(row: &Value, rows: &[Value]) -> String {
             .collect::<Vec<_>>();
         before.sort_by_key(|other| (text(field(other, "at")), text(field(other, "id"))));
         if let Some(other) = before.last() {
-            return chars(&text(field(other, "from")), 80);
+            return cut(&text(field(other, "from")), 80, terms);
         }
     }
     let channel = text(field(row, "channel"));
     if channel.is_empty() {
         String::new()
     } else {
-        chars(&format!("#{channel}"), 80)
+        cut(&format!("#{channel}"), 80, terms)
     }
 }
 
@@ -213,7 +219,7 @@ pub fn track_in_zone(
     let add = |name: &str, title: &str, parent: &str, link: &str, kind: &str, promise| {
         projects::add_promise(root, name, title, parent, link, kind, promise)
     };
-    Ok(track_with(root, rows, pairs, zone, add)?.made)
+    Ok(track_with(root, rows, pairs, zone, &[], add)?.made)
 }
 
 /// The new promise projects, and how many could not be saved.
@@ -262,6 +268,7 @@ pub fn track_with(
     rows: &[Value],
     pairs: &[(Value, String)],
     zone: Option<&impl chrono::TimeZone>,
+    terms: &[String],
     mut add: impl FnMut(&str, &str, &str, &str, &str, Value) -> Result<()>,
 ) -> Result<Tracked> {
     let mut tracked = Tracked::default();
@@ -288,7 +295,8 @@ pub fn track_with(
                 "work/projects.yaml does not hold a list of projects",
             ));
         }
-        let Some(found) = detect(original, said_date(&text(field(row, "at")), zone)) else {
+        let said = said_date(&text(field(row, "at")), zone);
+        let Some(found) = detect_hidden(original, said, terms) else {
             continue;
         };
         let url = text(field(row, "url"));
@@ -298,7 +306,7 @@ pub fn track_with(
             ""
         };
         let promise = json!({
-            "event": text(field(row, "id")), "to": to_whom(row, rows), "due": text(field(&found, "due")),
+            "event": text(field(row, "id")), "to": to_whom(row, rows, terms), "due": text(field(&found, "due")),
             "made_at": text(field(row, "at")), "steps": {}
         });
         let saved = add(

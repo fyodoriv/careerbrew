@@ -1408,6 +1408,8 @@ pub(super) mod populated {
                     &rows,
                     fresh,
                     Some(&careerbrew_memory::memory_sync::local_zone(self.0)),
+                    &careerbrew_setup::redaction::terms_for_print(self.0)
+                        .map_err(|why| careerbrew_projects::ProjectError::new("ValueError", why))?,
                     add,
                 )?)
             });

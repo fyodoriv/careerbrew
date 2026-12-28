@@ -919,7 +919,10 @@ fn goals_view(ctx: &Context, dist: &Path) -> Option<J> {
         None => J::Null,
     };
     Some(json::obj(vec![
-        ("long_term", cj(&long_term)?),
+        (
+            "long_term",
+            cj(&crate::goals_act::long_term_shown(&long_term))?,
+        ),
         (
             "queue",
             J::List(queue.iter().map(cj).collect::<Option<_>>()?),

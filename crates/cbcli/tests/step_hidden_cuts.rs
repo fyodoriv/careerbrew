@@ -1,0 +1,376 @@
+//! #2909: a saved term is hidden before a text is cut, so no part of it shows.
+//! Each case puts a made-up term across one cut and runs the command. Python
+//! has no answer to compare: it cuts first. No Python runs.
+mod port_home;
+
+use port_home::{Home, Ran};
+use serde_json::{json, Value};
+use std::io::Write;
+use std::path::Path;
+use std::process::Stdio;
+
+const NOW: &str = "2026-10-20T09:00:00";
+const TERM: (&str, &str) = ("sensitive-terms.txt", "Zorblatt\n");
+const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+
+/// A text whose plain cut at `limit` keeps the first four letters of the term.
+fn across(limit: usize) -> String {
+    format!("{} Zorblatt", "q".repeat(limit - 5))
+}
+
+/// `across` with a fixed start, for a text that must hold some words.
+fn across_after(start: &str, limit: usize) -> String {
+    format!("{start}{} Zorblatt", "q".repeat(limit - 5 - start.len()))
+}
+
+fn home(files: &[(&str, &str)]) -> Home {
+    let mut all = vec![TERM, SETTINGS];
+    all.extend_from_slice(files);
+    Home::new(&all)
+}
+
+/// Every file under `dir`, with its text.
+fn texts(dir: &Path, found: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            texts(&path, found);
+        } else {
+            let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            found.push((path.to_string_lossy().into_owned(), text));
+        }
+    }
+}
+
+/// No part of the term in the output, nor in any file but the `seeded` ones.
+fn no_part(home: &Home, ran: &Ran, seeded: &[&str]) {
+    let (_, out, err) = ran;
+    assert!(!out.to_lowercase().contains("zorb"), "stdout: {out}");
+    assert!(!err.to_lowercase().contains("zorb"), "stderr: {err}");
+    let mut found = Vec::new();
+    texts(&home.data, &mut found);
+    for (path, text) in found {
+        if path.ends_with("sensitive-terms.txt") || seeded.iter().any(|end| path.ends_with(end)) {
+            continue;
+        }
+        assert!(!text.to_lowercase().contains("zorb"), "{path}: {text}");
+    }
+}
+
+/// The command reached the cut: its text is in the output or in `file`.
+fn reached(home: &Home, ran: &Ran, file: &str) {
+    let said = if file.is_empty() {
+        format!("{}{}", ran.1, ran.2)
+    } else {
+        std::fs::read_to_string(home.data.join(file))
+            .unwrap_or_else(|error| panic!("{file}: {error}: {ran:?}"))
+    };
+    assert!(said.contains("qqqqqqqq"), "{file}: {said} {ran:?}");
+}
+
+fn run(home: &Home, args: &[&str]) -> Ran {
+    home.run_with(NOW, &[("CAREERBREW_NATIVE_STDOUT_TTY", "1")], args)
+}
+
+/// Run, then check the cut was reached and left no part of the term.
+fn hidden_in(home: &Home, args: &[&str], file: &str, seeded: &[&str]) {
+    let ran = run(home, args);
+    reached(home, &ran, file);
+    no_part(home, &ran, seeded);
+}
+
+#[test]
+fn a_refused_claim_or_agent_name_shows_no_part_of_a_term() {
+    let home = home(&[]);
+    let resource = across(40);
+    let take = ["work", "claim", "take", &resource, "--session", "sess-1"];
+    hidden_in(&home, &take, "", &[]);
+    let release = ["work", "claim", "release", &resource, "--session", "sess-1"];
+    hidden_in(&home, &release, "", &[]);
+    let agent = across(60);
+    hidden_in(
+        &home,
+        &["work", "agent", "event", &agent, "Synthetic"],
+        "",
+        &[],
+    );
+}
+
+#[test]
+fn an_echoed_loop_id_or_step_shows_no_part_of_a_term() {
+    let home = home(&[]);
+    let text = across(40);
+    let add = ["day", "loop", "add", "--kind", "cron", "--id", &text];
+    hidden_in(&home, &add, "", &[]);
+    let step = [
+        "day", "loop", "add", "--kind", "cron", "--id", "c9", "--step", &text,
+    ];
+    hidden_in(&home, &step, "", &[]);
+    hidden_in(&home, &["day", "loop", "stop", "--id", &text], "", &[]);
+}
+
+#[test]
+fn saved_feedback_holds_no_part_of_a_term() {
+    let home = home(&[]);
+    let (text, step) = (across(2000), across(30));
+    let args = ["teach", "feedback", &text, "--step", &step];
+    hidden_in(&home, &args, "teach/feedback.jsonl", &[]);
+}
+
+#[test]
+fn an_unknown_sessions_page_key_shows_no_part_of_a_term() {
+    let home = home(&[]);
+    let input = json!({"sessions": [], across(40): 1}).to_string();
+    let mut command = home.command(NOW, &[], &["day", "sessions-page"]);
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let ran = (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    );
+    reached(&home, &ran, "");
+    no_part(&home, &ran, &[]);
+}
+
+#[test]
+fn inbox_items_from_a_task_hold_no_part_of_a_term() {
+    let (title, why) = (across(500), across(500));
+    let tasks = format!(
+        "tasks:\n- id: t001\n  title: {title}\n  status: proposed\n  source: agent\n  why: {why}\n"
+    );
+    let home = home(&[("work/tasks.yaml", &tasks)]);
+    hidden_in(
+        &home,
+        &["day", "inbox"],
+        "day/inbox.json",
+        &["work/tasks.yaml"],
+    );
+}
+
+#[test]
+fn an_old_task_link_holds_no_part_of_a_term() {
+    let link = across_after("https://example.com/", 300);
+    let tasks = format!(
+        "tasks:\n- id: t001\n  title: Synthetic old task\n  status: open\n  source: user\n  link: {link}\n"
+    );
+    let home = home(&[("work/tasks.yaml", &tasks)]);
+    let args = [
+        "work",
+        "task",
+        "Synthetic new task",
+        "--source",
+        "agent",
+        "--why",
+        "Synthetic reason",
+    ];
+    let ran = run(&home, &args);
+    let saved = home.read("work/tasks.yaml");
+    // The whole file: YAML folds a long link over two lines.
+    assert!(
+        saved.contains("https://example.com/qqqqqqqq"),
+        "{saved} {ran:?}"
+    );
+    assert!(!saved.to_lowercase().contains("zorb"), "{saved}");
+}
+
+#[test]
+fn a_new_agent_task_item_holds_no_part_of_a_term() {
+    let home = home(&[]);
+    let (title, why) = (across(500), across(300));
+    let args = ["work", "task", &title, "--source", "agent", "--why", &why];
+    let ran = run(&home, &args);
+    reached(&home, &ran, "day/inbox.json");
+    let saved = home.read("day/inbox.json");
+    assert!(!saved.to_lowercase().contains("zorb"), "{saved}");
+}
+
+#[test]
+fn a_scanned_promise_holds_no_part_of_a_term() {
+    let channel = across(79);
+    let said = format!("I will {}.", across(120));
+    let event = json!({"id": "e1", "source": "slack", "kind": "message",
+        "at": "2026-10-19T09:00:00+00:00", "actor": "me", "channel": channel,
+        "thread": "e1", "title": "You wrote"});
+    let original = json!({"id": "e1", "text": said});
+    let home = home(&[
+        ("work/feed/events.jsonl", &format!("{event}\n")),
+        ("work/feed/originals.jsonl", &format!("{original}\n")),
+    ]);
+    hidden_in(
+        &home,
+        &["work", "promise", "scan"],
+        "work/projects.yaml",
+        &["work/feed/events.jsonl", "work/feed/originals.jsonl"],
+    );
+}
+
+#[test]
+fn an_absorbed_file_holds_no_part_of_a_term() {
+    let home = home(&[]);
+    home.ok(
+        NOW,
+        &[
+            "work",
+            "project",
+            "add",
+            "billing",
+            "--memory",
+            "work/notes.md",
+        ],
+    );
+    let file = home.base.join("notes.md");
+    std::fs::write(&file, format!("{}\n", across_after("decided ", 200))).unwrap();
+    let args = [
+        "work",
+        "project",
+        "absorb",
+        "billing",
+        file.to_str().unwrap(),
+    ];
+    hidden_in(&home, &args, "work/notes.md", &[]);
+}
+
+#[test]
+fn an_absorbed_pull_request_title_holds_no_part_of_a_term() {
+    for limit in [80, 120] {
+        let home = home(&[(
+            "work/connectors.yaml",
+            "connectors: [{kind: github, token: 'env:CB_SYNTH_ITEM'}]\n",
+        )]);
+        let replies = home.base.join("replies");
+        std::fs::create_dir_all(replies.join("api.github.com")).unwrap();
+        let reply = json!({"number": 41, "title": across(limit), "state": "closed",
+            "merged_at": "2026-10-19T08:00:00Z", "updated_at": "2026-10-19T08:00:00Z"});
+        std::fs::write(
+            replies.join("api.github.com/repos_acme_billing_pulls_41.json"),
+            reply.to_string(),
+        )
+        .unwrap();
+        home.ok(
+            NOW,
+            &[
+                "work",
+                "project",
+                "add",
+                "billing",
+                "--memory",
+                "work/notes.md",
+            ],
+        );
+        let envs = [
+            ("CAREERBREW_NATIVE_STDOUT_TTY", "1"),
+            ("CAREERBREW_HTTP_FIXTURES", replies.to_str().unwrap()),
+            ("CB_SYNTH_ITEM", "synthetic"),
+        ];
+        let url = "https://github.com/acme/billing/pull/41";
+        let ran = home.run_with(NOW, &envs, &["work", "project", "absorb", "billing", url]);
+        reached(&home, &ran, "work/notes.md");
+        // A note line shorter than its cut keeps the whole term, as saved
+        // data does. Only a part of it shows a cut before the hiding.
+        let notes = home.read("work/notes.md");
+        for text in [notes, ran.1.clone(), ran.2.clone()] {
+            let rest = text.to_lowercase().replace("zorblatt", "");
+            assert!(!rest.contains("zorb"), "{text}");
+        }
+    }
+}
+
+fn standup_rows(home: &Home, row: &Value) -> String {
+    let file = home.base.join("rows.json");
+    std::fs::write(&file, json!({"rows": [row]}).to_string()).unwrap();
+    file.to_str().unwrap().to_owned()
+}
+
+/// The saved project, aliases, repos and keys of a row (#2910).
+#[test]
+fn saved_row_names_hold_no_part_of_a_term() {
+    let home = home(&[]);
+    let name = across(120);
+    let row = json!({"title": "Synthetic row", "status": "In progress", "project": name,
+        "aliases": [name], "repos": [name]});
+    let rows = standup_rows(&home, &row);
+    let args = ["work", "standup", "--rows", &rows];
+    hidden_in(&home, &args, "work/standup.json", &[]);
+}
+
+/// A key that is not a ticket key is echoed cut at 40.
+#[test]
+fn a_refused_row_key_shows_no_part_of_a_term() {
+    let home = home(&[]);
+    let row = json!({"title": "Synthetic row", "status": "In progress", "keys": [across(40)]});
+    let rows = standup_rows(&home, &row);
+    hidden_in(&home, &["work", "standup", "--rows", &rows], "", &[]);
+}
+
+/// A row an older version saved with the plain cut still takes its note.
+#[test]
+fn a_row_with_an_old_cut_title_is_still_known() {
+    let name = across(200);
+    let old: String = name.chars().take(200).collect();
+    let saved = json!({"saved_at": "2026-10-20T08:00:00+00:00",
+        "rows": [{"title": old, "status": "In progress"}], "groups": []});
+    let home = home(&[("work/standup.json", &saved.to_string())]);
+    let talk = home.base.join("talk.json");
+    std::fs::write(&talk, json!({ &name: ["Synthetic point"] }).to_string()).unwrap();
+    let (code, out, err) = run(
+        &home,
+        &["work", "standup", "--talk", talk.to_str().unwrap()],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+}
+
+/// The refusal for an unknown session names the target after hiding (#2910).
+#[test]
+fn an_unknown_handoff_session_shows_no_part_of_a_term() {
+    let home = home(&[]);
+    let target = across(64);
+    let args = ["work", "session", "handoff", &target, "Synthetic handoff"];
+    hidden_in(&home, &args, "", &[]);
+}
+
+/// A list of terms that cannot be read stops the command before any text.
+#[test]
+fn unreadable_terms_stop_the_command_and_print_no_value() {
+    let home = Home::new(&[SETTINGS]);
+    std::fs::create_dir_all(home.data.join("sensitive-terms.txt")).unwrap();
+    let text = across(40);
+    let ran = run(
+        &home,
+        &["day", "loop", "add", "--kind", "cron", "--id", &text],
+    );
+    assert_ne!(ran.0, 0, "{ran:?}");
+    let said = format!("{}{}", ran.1, ran.2).to_lowercase();
+    assert!(
+        !said.contains("zorb") && !said.contains("qqqqqqqq"),
+        "{said}"
+    );
+}
+
+/// The standup rows and the PM draft never fall back to an empty list. The
+/// data folder is not `CAREERBREW_HOME` here, so its terms cannot be read.
+#[test]
+fn the_library_readers_stop_when_the_terms_cannot_be_read() {
+    let home = home(&[(
+        "work/standup.json",
+        r#"{"rows":[{"title":"Synthetic row","status":"In progress"}]}"#,
+    )]);
+    assert_eq!(careerbrew_day::standup::load_rows(&home.data), None);
+    let workday = |_: chrono::NaiveDate| true;
+    let built = careerbrew_day::pm_report::build(&home.data, &json!({}), &[], &workday);
+    let error = built.expect_err("the draft was built without the terms");
+    assert!(
+        format!("{error:?}").contains("CAREERBREW_HOME"),
+        "{error:?}"
+    );
+}
