@@ -10,6 +10,8 @@ mod rows_session_parity;
 mod seal_sync_notes;
 #[path = "../secret_terminal.rs"]
 mod secret_terminal;
+#[path = "../step_asks.rs"]
+mod step_asks;
 #[path = "../step_checkup_rows.rs"]
 mod step_checkup_rows;
 #[path = "../step_hangs.rs"]

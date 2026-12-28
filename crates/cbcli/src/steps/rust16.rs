@@ -2596,6 +2596,8 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         originals.insert(row.get("id")?.as_str()?.to_owned(), row);
     }
     let rows = feed_rows(&store, &root.join("work/feed/events.jsonl"))?;
+    // A failed close leaves the ask open; the scan still runs.
+    let _ = careerbrew_projects::asks::close_answered(root, &rows);
     let mut kept = 0usize;
     let mut pairs = Vec::new();
     for row in &rows {
@@ -2843,6 +2845,34 @@ fn py_words(text: &str) -> String {
         .join(" ")
 }
 
+/// The send time a permalink names, in this home's zone. A time ahead of
+/// the clock is not believed.
+fn sent_stamp(root: &Path, seconds: i64) -> Option<String> {
+    let at = chrono::DateTime::from_timestamp(seconds, 0)?;
+    (at <= careerbrew_projects::now()).then(|| {
+        at.with_timezone(&careerbrew_tutor::local_zone(root))
+            .format("%Y-%m-%dT%H:%M:%S%:z")
+            .to_string()
+    })
+}
+
+/// A sent ask is a promise record that also names what it waits for.
+fn mark_ask(record: &mut Canon, thread: &str) {
+    let Canon::Map(pairs) = record else {
+        return;
+    };
+    for (key, value) in pairs {
+        if *key == ckey("promise") {
+            if let Canon::Map(promise) = value {
+                promise.push((ckey("ask"), Canon::Bool(true)));
+                if !thread.is_empty() {
+                    promise.push((ckey("thread"), ckey(thread)));
+                }
+            }
+        }
+    }
+}
+
 /// `promises.add` once its checks pass: picks the name, then
 /// `projects.add_promise` under the project-file lock. The file is read
 /// again under the lock, so a writer that saved in between is kept, and
@@ -2861,7 +2891,12 @@ fn promise_add_record(
     let to = args.text("to").unwrap_or("");
     // `made_at` (local, with its offset) and `created_at` (UTC) read the
     // same pinned instant.
-    let made_at = local_stamp();
+    let ask = careerbrew_projects::asks::is_ask(title);
+    let place = ask.then(|| careerbrew_projects::asks::place(link));
+    let made_at = place
+        .as_ref()
+        .and_then(|place| sent_stamp(ctx.root.as_path(), place.sent?))
+        .unwrap_or_else(local_stamp);
     let store = context.store();
     read_projects(&store, path, true)?;
     let _lock = projects_lock(path)?;
@@ -2907,7 +2942,11 @@ fn promise_add_record(
     // Python stores the cut recipient in the promise payload as given.
     let to = careerbrew_policy::outputs::cut(&py_words(to), 80, &terms);
     let source = (!link.is_empty()).then_some(("url", link));
-    let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let mut record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let thread = place.map(|place| place.thread).unwrap_or_default();
+    if ask {
+        mark_ask(&mut record, &thread);
+    }
     let mut every = projects;
     every.push((ckey(&name), record));
     let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
@@ -2915,10 +2954,15 @@ fn promise_add_record(
         return Some(fail("could not save the promise", "US-99"));
     }
     promise_event(ctx, "add");
-    Some(out(
-        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
-        0,
-    ))
+    let closing = format!("close it with: careerbrew work promise done {name}");
+    let message = match (ask, thread.is_empty()) {
+        (false, _) => format!("promise {name} tracked; {closing}\n"),
+        (true, true) => format!("ask {name} tracked; {closing}\n"),
+        (true, false) => {
+            format!("ask {name} tracked; a reply in its thread closes it, or {closing}\n")
+        }
+    };
+    Some(out(message, 0))
 }
 
 /// Both promise entry points keep the ledger's field order.
@@ -3495,6 +3539,7 @@ struct LivePromise {
     made_at: String,
     url: String,
     archived: bool,
+    ask: bool,
 }
 
 /// A stored text field: absent is "", anything but text refuses.
@@ -3611,6 +3656,7 @@ fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
             made_at: text_or_empty(pget(promise, "made_at").ok()?)?,
             url,
             archived,
+            ask: ptruthy(pget(promise, "ask").ok()?)?,
         });
     }
     Some(rows)
@@ -3632,7 +3678,7 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
             !(item_text(i, "section") == "promises" && !link.is_empty() && tracked.contains(&link))
         })
         .collect();
-    let mut open: Vec<&LivePromise> = promises.iter().filter(|p| !p.archived).collect();
+    let mut open: Vec<&LivePromise> = promises.iter().filter(|p| !p.archived && !p.ask).collect();
     open.sort_by(|a, b| {
         let key = |p: &LivePromise| {
             (
@@ -3659,6 +3705,24 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
         out.push(Canon::Map(pairs));
     }
     out
+}
+
+/// The open asks as `waiting` items, after every other item.
+fn with_live_asks(mut items: Vec<Canon>, root: &Path, show: bool) -> Option<Vec<Canon>> {
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    for item in careerbrew_projects::asks::handoff_items(&every, show, careerbrew_projects::today())
+    {
+        let mut pairs = Vec::new();
+        for key in ["id", "section", "text", "live", "link"] {
+            match &item[key] {
+                Value::String(text) => pairs.push((ckey(key), ckey(text))),
+                Value::Bool(flag) => pairs.push((ckey(key), Canon::Bool(*flag))),
+                _ => {}
+            }
+        }
+        items.push(Canon::Map(pairs));
+    }
+    Some(items)
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -3899,7 +3963,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         handoff_latest_before(&store, root, &today)?
     };
     let promises = live_promises(root, show)?;
-    let items = with_live_promises(items, &promises);
+    let items = with_live_asks(with_live_promises(items, &promises), root, show)?;
     let day = day.or_else(|| (!items.is_empty()).then(|| today.clone()));
     checked_days(root)?;
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())

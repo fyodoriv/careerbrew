@@ -1728,6 +1728,32 @@ pub(crate) mod work {
         Some(business)
     }
 
+    /// The open ask a new draft to this target would repeat. The person and
+    /// the topic show only where work records may show.
+    fn open_ask(ctx: &Ctx, target: &str) -> Option<String> {
+        use careerbrew_projects::{asks, field, text};
+        let every = careerbrew_projects::projects::load(ctx.root.as_path()).ok()?;
+        let (name, project) = asks::in_thread(&every, target)?;
+        let made_at = text(field(&project["promise"], "made_at"));
+        let today = careerbrew_projects::today();
+        let shown = match (show_work_records(ctx, false), ctx.say_terms()) {
+            (Some(true), Some(terms)) => careerbrew_policy::outputs::cut(
+                &asks::brief_text(
+                    &text(field(project, "title")),
+                    &text(field(&project["promise"], "to")),
+                    &made_at,
+                    today,
+                ),
+                200,
+                &terms,
+            ),
+            _ => asks::age(&made_at, today),
+        };
+        Some(format!(
+            "open ask in this thread: {name}, {shown}; reply there instead of asking again"
+        ))
+    }
+
     fn output_line(value: &str) -> bool {
         !value
             .chars()
@@ -2213,14 +2239,16 @@ pub(crate) mod work {
             "draft.replace",
             &[("chars", sent.to_string()), ("status", quote("ok"))],
         );
+        let open_ask = open_ask(ctx, &target);
         if args.flag("json") {
             return served(
-                format!("{{\"same\": true, \"sent_chars\": {sent}, \"uses\": {}, \"storage\": \"local\", \"chat_tool_saved\": false}}\n", quote(&uses)),
+                format!("{{\"same\": true, \"sent_chars\": {sent}, \"uses\": {}, \"storage\": \"local\", \"chat_tool_saved\": false{}}}\n", quote(&uses), open_ask.map_or_else(String::new, |line| format!(", \"open_ask\": {}", quote(&line)))),
                 0,
             );
         }
+        let first = open_ask.map_or_else(String::new, |line| format!("{line}\n"));
         served(
-            format!("draft saved and read back: {sent} characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: {uses}`\n"),
+            format!("{first}draft saved and read back: {sent} characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: {uses}`\n"),
             0,
         )
     }

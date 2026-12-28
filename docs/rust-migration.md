@@ -16988,3 +16988,12 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Sent asks are kept: an intentional difference from Python (#119)
+
+A `work promise add` line that ends with `?` is a sent ask, not a promise.
+The record carries `ask` and, for a Slack message link, `thread` and the send time.
+The handoff lists open asks under "Waiting on others", `draft replace` names the open ask of the thread, and a reply in the thread closes it.
+The stats and outcomes of promises leave asks out.
+No recorded Python answer holds such a line, so the answers stay as they are.
+`crates/cbcli/tests/step_asks.rs` holds the native answers.

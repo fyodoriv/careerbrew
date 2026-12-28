@@ -438,6 +438,28 @@ describe("views", () => {
     cleanup();
   });
 
+  it("Dashboard shows a sent ask with its age and closes it as answered (issue #119)", async () => {
+    const row = { name: "promise-0000000b", title: "Can you review the plan?", to: "Kim", due: "", overdue: false, made_at: "2026-10-17T12:00:00Z", url: "https://example.com/t/2", parent: "", next: "research", steps: {}, closed: "", ask: true };
+    const posts: string[] = [];
+    let open = [row];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (init?.method === "POST") {
+        posts.push(u);
+        open = [];
+      }
+      const body = u.includes("/api/promises") ? { steps: {}, promises: open } : u.includes("/api/daylog") ? EMPTY_LOG : { id: "", at: "2026-10-19T10:00" };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }));
+    const { container } = render(<DashboardView />);
+    const block = await within(container).findByRole("region", { name: "Commitments (1)" });
+    expect(within(block).getByText(/asked Kim · sent \d+ days ago · waiting for an answer/)).toBeInTheDocument();
+    fireEvent.click(within(block).getByRole("button", { name: "Answered: Can you review the plan?" }));
+    await waitFor(() => expect(within(container).queryByRole("region", { name: /^Commitments/ })).toBeNull());
+    expect(posts).toEqual(["/api/promises/promise-0000000b/done"]);
+    cleanup();
+  });
+
   it("Dashboard lists stale project sources first", async () => {
     mockBlocks({ stale: { stale: [{ project: "billing", kind: "tracker", ref: "PROJ-1", age_days: 8, limit: 7 }] } });
     render(<DashboardView />);
