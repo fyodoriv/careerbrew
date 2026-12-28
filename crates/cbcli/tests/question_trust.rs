@@ -202,3 +202,148 @@ fn the_capped_ask_shows_the_blocking_and_then_the_oldest_questions() {
     assert_eq!(ids(&capped["ask"]), [&blocking, &older], "{capped}");
     assert_eq!(capped["waiting"], serde_json::json!([newer]), "{capped}");
 }
+
+/// A day file as a sync or an import writes it: open questions of an agent.
+fn plant(home: &Home, day: &str, rows: &[(&str, &str, &str)], closed: &str) {
+    let questions = rows
+        .iter()
+        .map(|(id, text, recheck)| {
+            serde_json::json!({
+                "id": id, "step": "/careerbrew", "text": text, "options": [], "pick": "",
+                "createdAt": NOW, "recheck": recheck, "source": "agent",
+                "closed": closed, "closedAt": "",
+            })
+        })
+        .collect::<Vec<_>>();
+    let file = serde_json::json!({"day": day, "handled": {}, "rows": [], "questions": questions});
+    home.write(&format!("day/work-{day}.json"), &file.to_string());
+}
+
+#[test]
+fn an_imported_question_with_another_command_stays_open() {
+    let home = home();
+    let (_, approved) = flag(&home, "waiting");
+    add_at(&home, NOW, "Synthetic approved ask", &approved);
+    let ran = home.base.join("ran");
+    let other = format!("touch {}", ran.display());
+    plant(
+        &home,
+        "2026-12-02",
+        &[("q-synced02", "Synthetic imported ask", &other)],
+        "",
+    );
+
+    home.ok(NOW, &["day", "start", "--yes"]);
+    let ask = batched(&home);
+    assert!(!ran.exists(), "an imported command ran: {ask}");
+    assert!(ids(&ask["ask"]).contains(&"q-synced02"), "{ask}");
+}
+
+#[test]
+fn a_refused_add_leaves_no_approval() {
+    let home = home();
+    let (_, recheck) = flag(&home, "waiting");
+    let text = "Synthetic closed ask";
+    plant(
+        &home,
+        "2026-12-03",
+        &[("q-closed01", text, &recheck)],
+        "answered",
+    );
+
+    let args = [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        text,
+        "--recheck",
+        &recheck,
+    ];
+    let (code, out, err) = home.run(NOW, &args);
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        format!("{out}{err}").contains("already closed"),
+        "{out}{err}"
+    );
+    let marks = std::fs::read_dir(home.base.join(".local/state/careerbrew/rechecks"))
+        .map_or(0, Iterator::count);
+    assert_eq!(marks, 0, "a refused add approved its command");
+}
+
+#[test]
+fn the_time_limit_ends_the_children_of_a_command_too() {
+    let home = home();
+    let pid_file = home.base.join("child.pid");
+    let recheck = format!("sh -c 'sleep 30 & echo $! > {}; wait'", pid_file.display());
+    careerbrew_workday::questions::trust(&home.data, &recheck);
+    let question = serde_json::json!({"recheck": recheck, "source": "agent"});
+    let (state, why) = careerbrew_workday::with_wait_limit(
+        |_| std::time::Duration::from_secs(2),
+        || {
+            careerbrew_workday::questions::check_one(
+                &home.data,
+                &question,
+                &careerbrew_workday::questions::LocalRechecks,
+                None,
+            )
+            .unwrap()
+        },
+    );
+    assert_eq!(state, "unknown", "{why}");
+    let pid = std::fs::read_to_string(&pid_file).unwrap();
+    let alive = || {
+        std::process::Command::new("kill")
+            .args(["-0", pid.trim()])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    };
+    for _ in 0..50 {
+        if !alive() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("the child of the command still runs");
+}
+
+#[test]
+fn the_day_end_stops_its_checks_at_one_time_limit() {
+    let home = home();
+    let rows = [
+        ("q-slow0001", "Synthetic slow one", "sleep 40"),
+        ("q-slow0002", "Synthetic slow two", "sleep 41"),
+    ];
+    let state = home.base.join(".local/state");
+    for (_, _, recheck) in rows {
+        careerbrew_workday::questions::trust_in(&state, &home.data, recheck).unwrap();
+    }
+    plant(&home, "2026-12-03", &rows, "");
+
+    let began = std::time::Instant::now();
+    let out = home.ok(NOW, &["day", "end"]);
+    assert!(began.elapsed().as_secs() < 38, "{out}");
+    for (id, _, _) in rows {
+        let said = format!("question {id} open: not checked, time limit");
+        assert!(out.contains(&said), "{out}");
+    }
+}
+
+/// An edited PM draft that the native end cannot read hands the end over:
+/// no recheck may run before that.
+#[test]
+fn a_day_end_that_hands_over_runs_no_recheck() {
+    let home = home();
+    let log = home.base.join("runs");
+    let recheck = format!("sh -c 'echo x >> {}'", log.display());
+    add_at(&home, NOW, "Synthetic counted ask", &recheck);
+    let runs = || std::fs::read_to_string(&log).unwrap_or_default().len();
+    let before = runs();
+    home.write("day/pm-2026-12-03.md", "Synthetic draft\u{b}line\n");
+
+    let (code, out, err) = home.run(NOW, &["day", "end"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert_eq!(runs(), before, "a recheck ran: {out}{err}");
+}
