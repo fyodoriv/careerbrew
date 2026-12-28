@@ -223,6 +223,7 @@ const UNREAD: &[&str] = &[
     "standup_prep_minutes",
     "agent_quiet_minutes",
     "work_session_cap",
+    "work_loop_min_seconds",
     "operator_sends_drafts",
     "work_session_reopen",
     "work_weekly_maintenance",
@@ -1049,9 +1050,8 @@ pub fn plan_time(root: &Path, wall: i64) -> Option<String> {
     let zone = careerbrew_tutor::local_zone(root);
 
     let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
-    let secs = zone
-        .from_local_datetime(&naive)
-        .single()?
+    // Python's `fold=0`, on the days when the clock changes too.
+    let secs = careerbrew_memory::memory_sync::local_naive(zone, naive)?
         .offset()
         .fix()
         .local_minus_utc();

@@ -422,9 +422,11 @@ fn never_reads(args: &[&str], row: usize) -> bool {
     }
 }
 
-// Previously handed over and therefore absent from the recorded cases.
-fn serves_setting(args: &[&str], row: usize) -> bool {
-    matches!(row, 3..=5) || row == 6 && args[1] == "question"
+/// Previously handed over and therefore absent from the recorded cases.
+/// Row 6 is a #3082 intentional difference: a zone that is not the machine's
+/// is now served beside a ladder too.
+fn serves_setting(row: usize) -> bool {
+    matches!(row, 3..=6)
 }
 
 fn check_setting(h: &Home, args: &[&str], row: usize) {
@@ -463,8 +465,9 @@ fn check_setting(h: &Home, args: &[&str], row: usize) {
 }
 
 /// On the day of a clock change these read dates or one instant, not the
-/// work hours: they follow Python there too.
-fn served_on_a_clock_change(args: &[&str]) -> bool {
+/// work hours: their Python answers are recorded. The others are native
+/// there since #3059, and `day_clock_change.rs` checks them.
+fn recorded_on_a_clock_change(args: &[&str]) -> bool {
     matches!(args[1], "inbox" | "pm-grade" | "send")
         || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
 }
@@ -516,7 +519,7 @@ fn assert_served_list() {
                 note_pair(
                     &mut h,
                     args,
-                    never_reads(args, n) || serves_setting(args, n),
+                    never_reads(args, n) || serves_setting(n),
                     &label,
                     &mut wrong,
                 );
@@ -529,8 +532,8 @@ fn assert_served_list() {
         std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
         apply(&h, &Change::Write(SETTINGS, PARIS));
         common::native_checkout(&mut h);
-        let served = served_on_a_clock_change(args);
-        note_pair(&mut h, args, served, "clock change", &mut wrong);
+        // Until #3059 only the recorded commands were served here.
+        note_pair(&mut h, args, true, "clock change", &mut wrong);
     }
     std::env::remove_var("CAREERBREW_TEST_ZONE");
     strict(NOW);
@@ -587,7 +590,7 @@ fn unsupported_homes_are_left_alone() {
                         assert_sealed_texts(&h, args, &format!("row-{n}-{c}"));
                     }
                 }
-            } else if serves_setting(args, n) {
+            } else if serves_setting(n) {
                 common::native_checkout(&mut h);
                 check_setting(&h, args, n);
             } else if damaged_pm_input(args, changes).is_none() {
@@ -610,8 +613,8 @@ fn unsupported_homes_are_left_alone() {
         }
     }
 
-    // A zone with a clock change: served on a plain day, refused on the day
-    // the offset changes.
+    // A zone with a clock change: a plain day and the day the offset changes
+    // are both served.
     strict("2026-10-24T09:00:00");
     for (n, (args, _)) in commands().enumerate() {
         let mut h = home(false);
@@ -635,11 +638,10 @@ fn unsupported_homes_are_left_alone() {
             let mut h = home(false);
             std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
             apply(&h, &Change::Write(SETTINGS, PARIS));
-            if served_on_a_clock_change(args) {
+            // `assert_served_list` checks that the others are served.
+            if recorded_on_a_clock_change(args) {
                 common::native_checkout(&mut h);
                 oracle::assert_same(&h, args, true, now);
-            } else {
-                assert_untouched(&h, args, now);
             }
         }
     }

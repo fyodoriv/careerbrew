@@ -9,39 +9,39 @@ test("US-53: an action's generated form", async ({ page }) => {
   const [box, card] = await Promise.all([filter.boundingBox(), region(page, /^Actions \(\d+\)$/).boundingBox()]);
   expect(box!.width).toBeGreaterThan(card!.width - 40);
   await filter.fill("config.set");
-  await page.getByRole("button", { name: "config.set", exact: true }).click();
+  await page.getByRole("button", { name: "Config set", exact: true }).click();
   await shot(page.locator("main .split"), "config-set-form");
 });
 
 test("US-53: a terminal-only action says why", async ({ page }) => {
   await open(page, "actions");
   await page.getByLabel("Filter actions").fill("secret.set");
-  await page.getByRole("button", { name: "secret.set", exact: true }).click();
+  await page.getByRole("button", { name: "Secret set", exact: true }).click();
   await expect(page.getByText(/Terminal only/)).toBeVisible();
-  await shot(region(page, "secret.set"), "terminal-only");
+  await shot(region(page, "Secret set"), "terminal-only");
 });
 
 test("US-53: profile update form", async ({ page }) => {
   await open(page, "actions");
   await page.getByLabel("Filter actions").fill("data.set");
-  await page.getByRole("button", { name: "data.set", exact: true }).click();
+  await page.getByRole("button", { name: "Data set", exact: true }).click();
   await shot(page.locator("main .split"), "profile-set-form");
 });
 
 test("US-53: project quiet form", async ({ page }) => {
   await open(page, "actions");
   await page.getByLabel("Filter actions").fill("work.project.set");
-  await page.getByRole("button", { name: "work.project.set", exact: true }).click();
+  await page.getByRole("button", { name: "Work project set", exact: true }).click();
   await shot(page.locator("main .split"), "project-quiet-form");
 });
 
 test("US-53: a list field with one input per item", async ({ page }) => {
   await open(page, "actions/day.question.add");
-  const form = page.getByRole("form", { name: "Run day.question.add" });
+  const form = page.getByRole("form", { name: "Run Day question add" });
   await form.getByRole("button", { name: "Add option" }).click();
   await form.getByLabel("option 1", { exact: true }).fill("Ship today");
   await form.getByLabel("option 2", { exact: true }).fill("Wait, then review");
-  await shot(region(page, "day.question.add"), "question-options-form");
+  await shot(region(page, "Day question add"), "question-options-form");
 });
 
 test("US-53: the PM update with Send to Slack", async ({ page }) => {

@@ -62,6 +62,8 @@ pub const EVENT_NAMES: &[&str] = &[
     "indie.scan",
     "jobs.application",
     "jobs.choose",
+    "jobs.levels",
+    "jobs.levels_sign_in",
     "jobs.profession",
     "jobs.scan.daily",
     "jobs.strategy",
@@ -311,6 +313,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "week",
     "work",
     "work.projects",
+    "workday",
 ];
 
 pub const WEB_ACTS: &[&str] = &[

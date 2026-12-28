@@ -968,6 +968,24 @@ fn only_the_owner_changes_a_stored_command_or_line() {
 }
 
 #[test]
+fn a_wrong_count_is_named_and_nothing_is_saved() {
+    let indie = Indie::new("indie-wrong-count");
+    indie.scan();
+    indie.activate("alpha");
+    let before = std::fs::read_to_string(indie.home.data.join("indie/bets.yaml")).unwrap();
+    for flag in ["--users", "--mrr"] {
+        let arg = format!("{flag}=-1");
+        let args = ["indie", "bet", "alpha", "--kind", "sponsors", &arg];
+        let want = format!("argument {flag}: use 0 or a larger number");
+        let said = indie.refused(&args, &want);
+        assert!(!said.contains("damaged"), "{said}");
+    }
+    let after = std::fs::read_to_string(indie.home.data.join("indie/bets.yaml")).unwrap();
+    assert_eq!(after, before);
+    assert!(!indie.home.data.join("indie/facts.jsonl").exists());
+}
+
+#[test]
 fn a_first_or_unchanged_command_and_line_need_no_yes() {
     let indie = Indie::new("indie-first");
     indie.scan();
@@ -1566,10 +1584,19 @@ fn data_edit_keeps_a_bet_saved_meanwhile_and_names_a_changed_command() {
 fn a_decision_is_refused_when_the_bet_changes_under_the_baseline() {
     for (id, change, want) in [
         ("indie-decide-gone", None, "no bet alpha"),
-        ("indie-decide-cleared", Some(""), "lacks measure"),
+        (
+            "indie-decide-cleared",
+            Some(&["--measure", ""][..]),
+            "lacks measure",
+        ),
         (
             "indie-decide-replaced",
-            Some("echo 9"),
+            Some(&["--measure", "echo 9"][..]),
+            "changed while its baseline ran",
+        ),
+        (
+            "indie-decide-direction",
+            Some(&["--lower-is-better"][..]),
             "changed while its baseline ran",
         ),
     ] {
@@ -1585,7 +1612,7 @@ fn a_decision_is_refused_when_the_bet_changes_under_the_baseline() {
         indie.fill("alpha", "product", &measure);
         let saved = match change {
             None => "bets: {}\n".to_owned(),
-            Some(command) => indie.after(&["indie", "bet", "alpha", "--measure", command, "--yes"]),
+            Some(edit) => indie.after(&[&["indie", "bet", "alpha"], edit, &["--yes"]].concat()),
         };
         std::fs::write(&next, &saved).unwrap();
         indie.refused(&["indie", "decide", "alpha", "activate", "--yes"], want);

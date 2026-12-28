@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 291,
+  "rows": 292,
   "list_options": {
    "jobs.profession": {
     "meaning": "append",
@@ -59,6 +59,7 @@
  },
  "notes": {
   "terminal_only": {
+   "jobs.levels-sign-in": "the sign-in opens your browser and waits for it on this computer",
    "peer.export": "redirect scanned lesson lines to a local transfer file",
    "peer.import": "it reads an owner-reviewed file from the personal machine",
    "start": "it starts the web app you are already using; run `careerbrew` in a terminal",
@@ -146,7 +147,7 @@
    "peer.experiment": "agents: one open trial per side; a kept or declined lesson reaches LESSONS.md by pull request, with the numbers",
    "work.task": "agents: pass --why, and one --link (a full https:// URL, or LABEL=URL) per file, ticket, or channel the task needs; the task waits in the owner's inbox until accepted",
    "day.send": "agents: show the draft first; add --yes only after the user says send",
-   "day.update": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails",
+   "day.update": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails; a step left out on purpose takes --skip with the reason",
    "day.question.add": "agents (/work): a step never asks the user mid-run; save each ask here with --option, --pick, and --recheck (a command that exits 0 while it is still open, or a link you check), then go on",
    "day.question.recheck": "agents (/work): run it after the last step, then ask every item it lists in one batched ask with its age; check each `agent` item's link and close a done one",
    "day.start": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight",
@@ -795,6 +796,37 @@
    ],
    "ui": true,
    "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "jobs.levels-sign-in",
+   "command": "careerbrew jobs levels-sign-in",
+   "help": "sign in to levels.fyi once, so pay bands need no token typed by hand; --revoke signs out",
+   "args": [
+    {
+     "name": "revoke",
+     "flag": "--revoke",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "sign out and remove the kept tokens",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": false,
+   "terminal_only": "the sign-in opens your browser and waits for it on this computer",
    "confirm": null,
    "agent_note": null
   },
@@ -8257,6 +8289,16 @@
      "many": false,
      "help": "send this text instead of the generated update",
      "default": null
+    },
+    {
+     "name": "sources",
+     "flag": "--sources",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "print what to write the update from; sends nothing",
+     "default": null
     }
    ],
    "ui": true,
@@ -8855,12 +8897,22 @@
      "many": false,
      "help": "with --status failed: what broke (a blocked row passes --needs-you instead)",
      "default": null
+    },
+    {
+     "name": "skip",
+     "flag": "--skip",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "skip this step today and say why; pass no --status and no --summary",
+     "default": null
     }
    ],
    "ui": true,
    "terminal_only": null,
    "confirm": null,
-   "agent_note": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails"
+   "agent_note": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails; a step left out on purpose takes --skip with the reason"
   },
   {
    "name": "day.check",
@@ -10974,11 +11026,12 @@
   "config unset": "usage: careerbrew config unset [-h] key\n\npositional arguments:\n  key\n\noptions:\n  -h, --help  show this help message and exit\n",
   "signals": "usage: careerbrew signals [-h] [--json] [{reset}] [kind] [source]\n\npositional arguments:\n  {reset}     reset: forget one signal's decisions so far\n  kind        with reset: the kind, as `careerbrew signals` names it (plugin,\n              impact, competency...)\n  source      with reset: the source, as `careerbrew signals` names it\n              (plugin:acme, github, project:billing...)\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "checkup": "usage: careerbrew checkup [-h] [--offline]\n\noptions:\n  -h, --help  show this help message and exit\n  --offline   skip the network evidence collect\n",
-  "jobs": "usage: careerbrew jobs [-h]\n                       {choose,unchoose,interview-gaps,levels,market,strategy,log,search-start,hours,profession,metric,week,plan}\n                       ...\n\npositional arguments:\n  {choose,unchoose,interview-gaps,levels,market,strategy,log,search-start,hours,profession,metric,week,plan}\n    choose              choose a job you want by its career-ops report number,\n                        and its tier (careerbrew never chooses for you)\n    unchoose            remove a job from your chosen jobs\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    levels              levels.fyi pay bands by company level, for career-\n                        ops's offer modes; with companies, fetch them first\n                        (your own sign-in)\n    market              pay, postings, hiring and work-permit facts by role,\n                        level and city; no tax or savings (cashcast does that)\n    strategy            build the season plan from your career-ops reports\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    profession          is a switch from one profession to another realistic?\n                        public postings and pay against your private data,\n                        with a hand-checked sample behind each count\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13 weeks\n                        by default) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "jobs": "usage: careerbrew jobs [-h]\n                       {choose,unchoose,interview-gaps,levels,levels-sign-in,market,strategy,log,search-start,hours,profession,metric,week,plan}\n                       ...\n\npositional arguments:\n  {choose,unchoose,interview-gaps,levels,levels-sign-in,market,strategy,log,search-start,hours,profession,metric,week,plan}\n    choose              choose a job you want by its career-ops report number,\n                        and its tier (careerbrew never chooses for you)\n    unchoose            remove a job from your chosen jobs\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    levels              levels.fyi pay bands by company level, for career-\n                        ops's offer modes; with companies, fetch them first\n                        (your own sign-in)\n    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n    market              pay, postings, hiring and work-permit facts by role,\n                        level and city; no tax or savings (cashcast does that)\n    strategy            build the season plan from your career-ops reports\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    profession          is a switch from one profession to another realistic?\n                        public postings and pay against your private data,\n                        with a hand-checked sample behind each count\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13 weeks\n                        by default) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs choose": "usage: careerbrew jobs choose [-h] posting {dream,target,practice}\n\npositional arguments:\n  posting               the career-ops report number\n  {dream,target,practice}\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs unchoose": "usage: careerbrew jobs unchoose [-h] posting\n\npositional arguments:\n  posting     the career-ops report number\n\noptions:\n  -h, --help  show this help message and exit\n",
   "jobs interview-gaps": "usage: careerbrew jobs interview-gaps [-h] [--top TOP]\n\noptions:\n  -h, --help  show this help message and exit\n  --top TOP\n",
   "jobs levels": "usage: careerbrew jobs levels [-h] [--location LOCATION] [--family FAMILY]\n                              [--token TOKEN] [--no-cache] [--json]\n                              [company ...]\n\npositional arguments:\n  company              company names to fetch; none shows the saved bands\n\noptions:\n  -h, --help           show this help message and exit\n  --location LOCATION  a levels.fyi location slug\n  --family FAMILY      a levels.fyi job family slug\n  --token TOKEN        secret reference to your own levels.fyi sign-in token\n  --no-cache           ask levels.fyi again even within the 7-day cache\n  --json\n",
+  "jobs levels-sign-in": "usage: careerbrew jobs levels-sign-in [-h] [--revoke] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --revoke    sign out and remove the kept tokens\n  --json\n",
   "jobs market": "usage: careerbrew jobs market [-h] [--role ROLE] [--level LEVEL] [--city CITY]\n                              [--json] [--show]\n\noptions:\n  -h, --help     show this help message and exit\n  --role ROLE    for example ai-engineer\n  --level LEVEL  for example staff\n  --city CITY    for example toronto\n  --json         the contract cashcast reads\n  --show         also print your own rows (offers); an agent never passes this\n                 itself\n",
   "jobs strategy": "usage: careerbrew jobs strategy [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "jobs log": "usage: careerbrew jobs log [-h] [--date DATE]\n                           company {practice,target,dream}\n                           {applied,screen,onsite,offer,rejected,withdrawn}\n\npositional arguments:\n  company\n  {practice,target,dream}\n  {applied,screen,onsite,offer,rejected,withdrawn}\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the day the stage happened, YYYY-MM-DD (default today;\n                        never a future day)\n",
@@ -11219,7 +11272,7 @@
   "day accept-all": "usage: careerbrew day accept-all [-h] [--yes] [--count COUNT] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really accept them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n",
   "day dismiss-all": "usage: careerbrew day dismiss-all [-h] [--yes] [--count COUNT] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really dismiss them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n",
   "day reopen": "usage: careerbrew day reopen [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "day send": "usage: careerbrew day send [-h] [--yes] [--again] [--via {slack,email}]\n                           [--text TEXT]\n\noptions:\n  -h, --help           show this help message and exit\n  --yes                really post it (Slack)\n  --again              post an update that was already sent today, or may have\n                       been\n  --via {slack,email}  override pm_send_via once\n  --text TEXT          send this text instead of the generated update\n",
+  "day send": "usage: careerbrew day send [-h] [--yes] [--again] [--via {slack,email}]\n                           [--text TEXT] [--sources]\n\noptions:\n  -h, --help           show this help message and exit\n  --yes                really post it (Slack)\n  --again              post an update that was already sent today, or may have\n                       been\n  --via {slack,email}  override pm_send_via once\n  --text TEXT          send this text instead of the generated update\n  --sources            print what to write the update from; sends nothing\n",
   "day pm-sent": "usage: careerbrew day pm-sent [-h] [--day DAY] file\n\npositional arguments:\n  file        a text file with the update as you sent it\n\noptions:\n  -h, --help  show this help message and exit\n  --day DAY   the day it was for (YYYY-MM-DD; default today)\n",
   "day pm-grade": "usage: careerbrew day pm-grade [-h] [--record] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --record    keep the tagged lines as evidence for work promo\n  --json\n",
   "day accept": "usage: careerbrew day accept [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
@@ -11234,7 +11287,7 @@
   "day budget": "usage: careerbrew day budget [-h] [--spent SPENT] [--limit LIMIT]\n                             [--currency CURRENCY] [--at AT] [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --spent SPENT        the amount spent this month\n  --limit LIMIT        the monthly limit\n  --currency CURRENCY  three letters, such as USD\n  --at AT              when the tool read it: a date or a full time (default\n                       now)\n  --json\n",
   "day handoff": "usage: careerbrew day handoff [-h] [--link LINK] [--today] [--json]\n                              [--skill SKILL]\n                              {show,add,done} [section] [text]\n\npositional arguments:\n  {show,add,done}\n  section          add: calendar, prs, waiting, questions, promises,\n                   unverified, lessons, or gotchas; done: the item id\n  text             add: the item, short (ids and links, no message bodies)\n\noptions:\n  -h, --help       show this help message and exit\n  --link LINK      add: a link to the thing\n  --today          show: today's handoff so far instead of the one for this\n                   morning\n  --json           show: ids, sections, and links for an agent (text only when\n                   business data may show)\n  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n",
   "day run": "usage: careerbrew day run [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the plan for an agent (row text only when business data may\n              show)\n",
-  "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n",
+  "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             [--skip SKIP]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n  --skip SKIP           skip this step today and say why; pass no --status and\n                        no --summary\n",
   "day check": "usage: careerbrew day check [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the steps it set back for a retry or marked failed, for an agent\n",
   "day active": "usage: careerbrew day active [-h] [--window-hours N]\n\noptions:\n  -h, --help        show this help message and exit\n  --window-hours N  whole hours from today's latest day start (default 14)\n",
   "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",

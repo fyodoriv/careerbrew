@@ -7,6 +7,7 @@ export const VIEW_BLOCKS: Record<ViewId, readonly string[]> = {
   dashboard: ["copy-update", "first-run", "horizons", "tomorrow", "commitments", "stale-sources", "time-saved"],
   teach: ["step", "goal", "today-steps", "feedback"],
   today: ["copy-update", "active-now", "pm-update", "next-step", "open-asks", "questions", "suggestions", "plan", "day-log", "earlier-days"],
+  workday: ["workday-needs-you", "workday-goals", "workday-commitments", "workday-projects", "workday-steps", "workday-updates"],
   standup: ["rows", "groups"],
   notifications: ["open", "closed", "rules"],
   goals: ["upcoming", "long-term"],
@@ -57,6 +58,12 @@ export const PAGE_SIZE = {
 // Issue #147: what each block is, in one or two short sentences, behind its "What is this?" line (About in about.tsx).
 // Keys are the block ids of VIEW_BLOCKS; order.test.ts fails when a block has no answer here, or an answer names no block.
 export const ABOUT: Record<string, string> = {
+  "workday-needs-you": "The questions and stopped steps of today's work day that wait for you.",
+  "workday-goals": "Your upcoming and long-term goals. Change them in Goals.",
+  "workday-commitments": "The promises you made that are still open.",
+  "workday-projects": "Your active projects and when each one last had an update.",
+  "workday-steps": "Each step of today's /work run with its status and time. Finished steps are folded.",
+  "workday-updates": "What got logged as done today, by project.",
   "copy-update": "Today's update for your PM. Copy update puts it on the clipboard, ready to paste in Slack or an email.",
   "active-now": "The projects you ranked, top first, with their open tasks and today's items. The PM update, the plan, and Next step follow this order.",
   "first-run": "The first steps for a new user. Each one ticks itself when careerbrew sees it done; hide the list any time.",

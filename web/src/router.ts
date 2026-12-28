@@ -8,6 +8,7 @@ export const VIEWS = [
   { id: "dashboard", label: "Dashboard", group: "Plan", hint: "The most efficient work action now, today, this week, month, quarter, year, and at this company, with why." },
   { id: "teach", label: "Teach me", group: "Plan", hint: "One step at a time toward your upcoming goal." },
   { id: "today", label: "Today", group: "Plan", hint: "What to do next, and when." },
+  { id: "workday", label: "Work day", group: "Plan", hint: "What needs you first, then your goals, commitments, projects, today's steps and updates." },
   { id: "standup", label: "Standup", group: "Plan", hint: "What you did on each item you report on since the last standup: a talking point, its status, and the evidence." },
   { id: "notifications", label: "Notifications", group: "Plan", hint: "Important new events: what happened, why it matters, and the next step. Act on each one here." },
   { id: "goals", label: "Goals", group: "Plan", hint: "Your long-term goals and the upcoming one. Only you set them; the schedule follows." },

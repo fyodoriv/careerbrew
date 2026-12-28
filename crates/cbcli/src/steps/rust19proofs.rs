@@ -443,13 +443,9 @@ fn query(args: &Parsed, rows: Vec<Value>, terms: &[String], show: bool) -> Optio
             continue;
         }
         let project = row["project"].as_str()?;
-        if !project.is_ascii() {
-            return None;
-        }
-        if args
-            .text("project")
-            .is_some_and(|p| !p.is_empty() && !p.trim().eq_ignore_ascii_case(project.trim()))
-        {
+        if args.text("project").is_some_and(|p| {
+            !p.is_empty() && p.trim().to_lowercase() != project.trim().to_lowercase()
+        }) {
             continue;
         }
         if view.is_some() && row["verdict"] != "pass" {
@@ -503,7 +499,7 @@ fn query(args: &Parsed, rows: Vec<Value>, terms: &[String], show: bool) -> Optio
             selected.sort_by_cached_key(|r| {
                 let (start, id) = &r.0;
                 let start = if start == "9999" { "" } else { start };
-                (r.1.to_ascii_lowercase(), start.to_owned(), id.clone())
+                (r.1.to_lowercase(), start.to_owned(), id.clone())
             });
             let mut names = std::collections::HashMap::new();
             for (_, project, row) in selected {

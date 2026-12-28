@@ -173,6 +173,42 @@ pub fn migrate_link(task: &mut Value) {
     }
 }
 
+/// Why the next save would drop what a parsed tasks file holds: the message
+/// names the line, never a value. An absent or empty file holds no tasks.
+pub fn wrong_shape(value: &Canon, text: &str) -> Option<String> {
+    let empty = |value: &Canon| match value {
+        Canon::Null => true,
+        Canon::Map(pairs) => pairs.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        _ => false,
+    };
+    if empty(value) {
+        return None;
+    }
+    let tasks = match value {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == "tasks"))
+            .map(|(_, tasks)| tasks),
+        _ => None,
+    };
+    let (path, wrong): (&[&str], _) = match tasks {
+        Some(Canon::List(_)) => return None,
+        Some(tasks) if empty(tasks) => return None,
+        Some(_) => (&["tasks"], "key tasks is not a list"),
+        None => (&[], "has no tasks: key"),
+    };
+    let line = careerbrew_vault::damaged::line_of(text, "yaml", path).unwrap_or(1);
+    let message = careerbrew_vault::damaged::message(
+        "work/tasks.yaml",
+        &format!("line {line}"),
+        wrong,
+        "correct it with careerbrew data edit work/tasks.yaml",
+    );
+    // Each caller adds its own "error: " when it prints.
+    Some(message.trim_start_matches("error: ").to_owned())
+}
+
 pub fn load(root: &Path) -> Result<Vec<Value>> {
     let data = read_yaml(root, "work/tasks.yaml", json!({"tasks": []}))?;
     let mut tasks = data["tasks"].as_array().cloned().unwrap_or_default();
@@ -180,6 +216,20 @@ pub fn load(root: &Path) -> Result<Vec<Value>> {
         migrate_link(task);
     }
     Ok(tasks)
+}
+
+/// The tasks for a change that saves them back. A reader takes a file of
+/// another shape as "no tasks"; a save would drop what it holds, so it stops.
+fn load_to_save(root: &Path) -> Result<Vec<Value>> {
+    let context = crate::context()?;
+    let store = context.store();
+    let path = root.join("work/tasks.yaml");
+    let saved = store.read_yaml(&path, Canon::Null, true)?;
+    let text = store.read_text(&path, Some(""), true)?.unwrap_or_default();
+    match wrong_shape(&saved, &text) {
+        Some(message) => Err(ProjectError::value(message)),
+        None => load(root),
+    }
 }
 
 pub fn save(root: &Path, tasks: &[Value]) -> Result<()> {
@@ -322,7 +372,7 @@ pub fn add(
 /// Assign the ID and save in one transaction for direct and inbox additions.
 pub fn insert_task(root: &Path, mut task: Value) -> Result<Value> {
     let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
+    let mut tasks = load_to_save(root)?;
     let id = next_id(tasks.iter().filter_map(|task| task["id"].as_str()))
         .ok_or_else(|| ProjectError::value("task ID too large"))?;
     task["id"] = json!(id);
@@ -480,7 +530,7 @@ pub fn regrade(
     }
     let checked = estimate_h.as_ref().map(hours).transpose()?;
     let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
+    let mut tasks = load_to_save(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
             continue;
@@ -602,7 +652,7 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
         ));
     }
     let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
+    let mut tasks = load_to_save(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
             continue;
@@ -684,7 +734,7 @@ pub fn done_without_hours(root: &Path, id: &str) -> Result<Value> {
 
 fn finish(root: &Path, id: &str, actual_h: Option<f64>) -> Result<Value> {
     let _lock = lock_tasks(root)?;
-    let mut tasks = load(root)?;
+    let mut tasks = load_to_save(root)?;
     for task in &mut tasks {
         if text(field(task, "id")) != id {
             continue;

@@ -58,6 +58,15 @@ pub fn setting_type(key: &str) -> Option<SettingType> {
     })
 }
 
+/// Whether the setting takes one value of a fixed list, so its value is an id with words for it.
+pub fn has_choices(key: &str) -> bool {
+    // The session models are a list in config/models.yaml, checked by the web crate.
+    key == "indie_session_model"
+        || DEFAULTS
+            .iter()
+            .any(|row| row.0 == key && matches!(row.2, P::Choice(_) | P::PmSendVia))
+}
+
 /// A validator.
 enum P {
     Text,
@@ -76,6 +85,7 @@ enum P {
     Choice(&'static [&'static str]),
     Same,
     PmSendVia,
+    PmDraftAt,
     Delegated,
 }
 
@@ -111,6 +121,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("checkup_artifact_url", D::Str(""), P::ArtifactUrl, "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
     ("pro_data_url", D::Str(""), P::HttpUrl, "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)"),
     ("pm_send_via", D::Str("slack"), P::PmSendVia, "how Send delivers the PM update: slack (posts it) or email (opens a draft)"),
+    ("pm_draft_at", D::Str("off"), P::PmDraftAt, "the afternoon PM update: off (default), auto (an hour before work_end) or HH:MM; on a work day the watch pass then asks once, holds the automatic wrap-up until careerbrew day end, and has the agent keep the draft current; nothing is sent"),
     ("pm_slack", D::Str(""), P::Text, "Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)"),
     ("pm_email", D::Str(""), P::Email, "your PM's address when pm_send_via is email: Send opens a draft to it"),
     ("project_priority", D::Strs(&[]), P::Priority, "projects by priority, rank 1 first: name=glob|glob, ... (globs match repos, ticket keys, titles); the PM update, plan, and Next step follow it"),
@@ -138,6 +149,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_prep_minutes", D::Int(0), P::Int(0, 240), "minutes before the standup of the day that the day watcher builds the standup page; 0 (the default) is off, 30 is usual. The time is today's calendar meeting with a standup title, else standup_time when set"),
     ("standup_proof_minutes", D::Int(60), P::Int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
+    ("work_loop_min_seconds", D::Int(600), P::Int(60, 3600), "the shortest time `day loop pass` asks an agent to wait for its next pass (`day loop run` keeps its own measured time)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
     ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
@@ -1291,6 +1303,13 @@ fn parse(parser: &P, v: &str) -> Result<Value, String> {
             "slack" | "email" => Ok(s(v)),
             _ => Err("use slack or email".into()),
         },
+        P::PmDraftAt => {
+            let c: Vec<char> = v.chars().collect();
+            if v != "off" && v != "auto" && !hhmm(&c) {
+                return Err("use off, auto or HH:MM, for example 16:30".into());
+            }
+            Ok(s(v))
+        }
         P::Delegated => unreachable!("delegated keys are refused before parsing"),
     }
 }
@@ -1318,12 +1337,14 @@ const HIDDEN: &[&str] = &[
     "one_to_one_predict",
     "one_to_one_week_page",
     "operator_sends_drafts",
+    "pm_draft_at",
     "pm_standup_draft",
     "review_all_prs",
     "review_scope",
     "review_status_reactions",
     "review_teams",
     "standup_prep_minutes",
+    "work_loop_min_seconds",
     "work_session_reopen",
     "work_weekly_maintenance",
 ];

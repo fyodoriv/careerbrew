@@ -1,7 +1,7 @@
 //! `data edit` in a terminal (`cli.cmd_data_edit`, #1835): a plaintext copy
 //! in a private folder of the data root, the owner's editor, one format
-//! check, then an encrypted save. `work/projects.yaml` is compared and
-//! saved under its lock, so a change made while the editor was open stays.
+//! check, then an encrypted save. Every file is compared and saved under its
+//! lock, so a change made while the editor was open stays.
 use super::{rust24, Ctx};
 use crate::Outcome;
 use std::io::Write as _;
@@ -220,15 +220,15 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
         let lock = super::rust25::lock_bets(&root);
         ("bets", lock.map(|_bets| save_unchanged()))
     } else {
-        ("", Some(Some(save())))
+        let lock = careerbrew_vault::lock::with_lock(&target, save_unchanged);
+        (name, lock.ok())
     };
     match saved {
         Some(Some(true)) => {}
         Some(None) => {
-            return Some(answer(
-                format!("{what} changed while the editor was open. Reopen the file and apply your edit again."),
-                1,
-            ))
+            let line = format!("{what} changed while the editor was open. Reopen the file and apply your edit again.");
+            let line = super::say_text(&line, &terms);
+            return Some(answer(line.trim_end_matches('\n').to_owned(), 1));
         }
         _ => {
             return stop(

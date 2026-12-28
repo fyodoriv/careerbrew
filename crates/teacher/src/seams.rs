@@ -199,13 +199,25 @@ pub fn catalog(dir: &Path) -> Result<Vec<Value>> {
         .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
         .collect::<Vec<_>>();
     files.sort();
-    let mut out = Vec::new();
+    // One catalog per thread, replaced in file order and dropped at thread exit.
+    // Read every file again. Only identical YAML can reuse a parsed exercise.
+    thread_local! {
+        static PARSED: std::cell::Cell<Vec<(String, Value)>> = const { std::cell::Cell::new(Vec::new()) };
+    }
+    let mut previous = PARSED.take().into_iter();
+    let mut rows = Vec::with_capacity(files.len());
     for file in files {
-        let data = std::fs::read_to_string(&file)?;
+        let data = std::fs::read_to_string(file)?;
+        if let Some(pair) = previous.next().filter(|(source, _)| *source == data) {
+            rows.push(pair);
+            continue;
+        }
         let canon = careerbrew_vault::json_yaml::yaml_read(&data)
             .map_err(|_| err("ValueError", "invalid exercise file"))?;
-        out.push(careerbrew_setup::value::from_canon(&canon));
+        rows.push((data, careerbrew_setup::value::from_canon(&canon)));
     }
+    let mut out: Vec<_> = rows.iter().map(|(_, row)| row.clone()).collect();
+    PARSED.set(rows);
     out.sort_by(|left, right| order(left).total_cmp(&order(right)));
     Ok(out)
 }

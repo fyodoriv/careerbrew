@@ -78,6 +78,8 @@ pub struct Inputs {
     pub growth: Option<careerbrew_projects::growth::Push>,
     /// The busy events of the local calendar files.
     pub calendar: Calendar,
+    /// Set for a day command: the time this zone's clock skips is not free.
+    pub skips: Option<chrono_tz::Tz>,
 }
 
 /// A block placed before the tasks: an open prep gate of an event
@@ -349,6 +351,7 @@ impl Default for Inputs {
             project_priority: Vec::new(),
             growth: None,
             calendar: Calendar::default(),
+            skips: None,
         }
     }
 }
@@ -1298,6 +1301,28 @@ pub fn at(day: i64, hh: i64, mm: i64) -> i64 {
     day * DAY_US + (hh * 60 + mm) * MIN_US
 }
 
+/// The wall time of `day` that no clock in `zone` shows.
+fn skipped(zone: chrono_tz::Tz, day: i64) -> Option<(i64, i64)> {
+    use chrono::TimeZone;
+    // Every zone changes by a multiple of this step.
+    const STEP: u8 = 15;
+    let missing: Vec<i64> = (0..24 * 60_i64)
+        .step_by(usize::from(STEP))
+        .map(|minute| at(day, 0, minute))
+        .filter(|&wall| {
+            chrono::DateTime::from_timestamp_micros(wall).is_some_and(|utc| {
+                zone.from_local_datetime(&utc.naive_utc())
+                    .earliest()
+                    .is_none()
+            })
+        })
+        .collect();
+    Some((
+        *missing.first()?,
+        missing.last()? + i64::from(STEP) * MIN_US,
+    ))
+}
+
 /// `free_blocks(day, evs, now)` with the given work hours.
 fn free_blocks(inputs: &Inputs, day: i64, now: Option<i64>) -> Vec<Block> {
     let (mut start, end) = (at(day, 0, inputs.start_min), at(day, 0, inputs.end_min));
@@ -1309,17 +1334,27 @@ fn free_blocks(inputs: &Inputs, day: i64, now: Option<i64>) -> Vec<Block> {
         }
     }
     let (mut blocks, mut current) = (Vec::new(), start);
-    for event in inputs.calendar.day(day) {
-        if event.end <= current || event.start >= end {
+    let mut busy: Vec<(i64, i64)> = inputs
+        .calendar
+        .day(day)
+        .iter()
+        .map(|event| (event.start, event.end))
+        .collect();
+    if let Some(zone) = inputs.skips {
+        busy.extend(skipped(zone, day));
+        busy.sort_unstable();
+    }
+    for (from, to) in busy {
+        if to <= current || from >= end {
             continue;
         }
-        if event.start > current {
+        if from > current {
             blocks.push(Block {
                 start: current,
-                end: event.start.min(end),
+                end: from.min(end),
             });
         }
-        current = current.max(event.end);
+        current = current.max(to);
     }
     if current < end {
         blocks.push(Block {

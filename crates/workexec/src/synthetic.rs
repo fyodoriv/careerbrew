@@ -787,6 +787,8 @@ fn wrap_control(base: &Path) -> Result<Value> {
         .as_object()
         .map(|o| o.keys().cloned().collect::<Vec<_>>())
         .unwrap_or_default();
+    // #1 intentional difference: only the native file has a schema stamp.
+    keys.retain(|key| !matches!(key.as_str(), "version" | "updated_at"));
     keys.sort();
     out.insert("day_file_keys".into(), json!(keys));
     out.insert("wrap_control".into(), data["wrap_control"].clone());

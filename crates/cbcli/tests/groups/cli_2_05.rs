@@ -18,6 +18,8 @@ mod start_profile;
 mod startup_checks;
 #[path = "../step_jobs_levels.rs"]
 mod step_jobs_levels;
+#[path = "../step_levels_sign_in.rs"]
+mod step_levels_sign_in;
 #[path = "../step_map_b2_inputs.rs"]
 mod step_map_b2_inputs;
 #[path = "../step_map_b2_models.rs"]

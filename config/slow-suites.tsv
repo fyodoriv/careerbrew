@@ -1,0 +1,10 @@
+# suite	seconds	owner file patterns (docs/ci.md, "Quick runs")
+rows_2088_work_lanes	510	crates/teacher/* crates/tutor/* crates/exercises/* crates/learn/* crates/cbcli/src/steps/rust19* crates/cbcli/src/steps/rust2[0-3]* crates/cbcli/src/steps/rust28b2*
+ready_program	447	crates/setup/* scripts/setup.sh scripts/install*.sh scripts/build-*.sh scripts/native-program.sh
+checkup_refresh	440	crates/cbcli/src/checkup_runs.rs crates/cbcli/src/steps/rust28a_checkup* crates/cbcli/src/steps/rust29f_refresh* scripts/checkup.sh
+cli_orders	389	crates/cbcli/src/args* crates/cbcli/src/lib.rs crates/cbcli/src/main.rs crates/cbcli/src/routed.rs crates/cbcli/src/registry*
+python_need	225	crates/cbcli/src/args* crates/cbcli/src/lib.rs crates/cbcli/src/main.rs crates/cbcli/src/routed.rs crates/cbcli/src/registry*
+broken_inputs	213	crates/cbcli/tests/common/damage.rs crates/cbcli/tests/python_need/* crates/cbcli/src/steps/*watch*
+rows_2075_teach_drills	164	crates/teacher/* crates/tutor/* crates/exercises/* crates/learn/* crates/cbcli/src/steps/rust19* crates/cbcli/src/steps/rust2[0-3]* crates/cbcli/src/steps/rust28b2*
+checkout_without_src	156	crates/setup/* scripts/setup.sh scripts/install*.sh scripts/build-*.sh scripts/native-program.sh
+teach_flow	130	crates/teacher/* crates/tutor/* crates/exercises/* crates/learn/* crates/cbcli/src/steps/rust19* crates/cbcli/src/steps/rust2[0-3]* crates/cbcli/src/steps/rust28b2*

@@ -302,6 +302,10 @@ To switch back, run `scripts/install-launcher.sh --python`. Python mode needs `u
 If either is missing, the launcher announces that it will use Rust for this run. It keeps your choice and resumes Python when both are available.
 An unknown input exits with code 64 and prints `scripts/install-launcher.sh --python`. Check `careerbrew __handovers` for the rolling seven-day total.
 While the program is missing (a build replaces it, or failed), the native launcher starts Python.
+A checkout without `pyproject.toml` has no Python to start: the launcher runs the program, and with no program it says to run `scripts/native-program.sh`.
+A launcher from before that change has no such line, so let each machine take one daily update before the Python files leave.
+An old `.venv` is then only a note in `scripts/doctor.sh`: you can delete the folder.
+`careerbrew day watch on` replaces a watcher that the Python program started.
 An input that still needs Python ends with `native: unsupported`: report the command without private data.
 `careerbrew` (that is, `start`) and `careerbrew checkup` are different: for such an input they start Python without a message, so they still work.
 The `cli.start` row then still says `native`, so count the hand-overs too: `target/release/careerbrew-native __handovers` lists the last 7 days.

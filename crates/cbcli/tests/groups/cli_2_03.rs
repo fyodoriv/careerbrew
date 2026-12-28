@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../day_clock_change.rs"]
+mod day_clock_change;
 #[path = "../map_quiet_asks.rs"]
 mod map_quiet_asks;
 #[path = "../model_guard.rs"]

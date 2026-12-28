@@ -822,7 +822,7 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
     ] {
         assert_same(&mapped, args, false, label);
     }
-    // Owner live sources: Python reads and checks them.
+    // A live list with no required source: native answers as Python did (#3072).
     let live = prepare_setup(&Setup {
         id: "feed-refuse-live",
         cli: &[],
@@ -831,7 +831,7 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
     assert_same(
         &live,
         &["work", "feed", "cycle"],
-        false,
+        true,
         "work.feed.cycle live sources",
     );
     // Python's `say` cannot read the terms of a profile that is not a map.

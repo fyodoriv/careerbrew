@@ -325,18 +325,16 @@ fn fill(
     );
     run.done.push(log_item);
     run.today = (tomorrow.clone(), day.blockers);
-    run.blockers = day
-        .overdue
-        .iter()
-        .map(|(task, due, title)| Item {
+    // `begin` may already hold the watcher that did not stop (#3062).
+    run.blockers
+        .extend(day.overdue.iter().map(|(task, due, title)| Item {
             id: format!("overdue-{task}"),
             label: format!("Task {task} is overdue"),
             detail: title.clone(),
             evidence: String::new(),
             why: format!("it was due {due} and is still open"),
             command: format!("careerbrew work done {task} <hours>"),
-        })
-        .collect();
+        }));
     let of = |kind: &str| -> Vec<&Canon> {
         items
             .iter()
@@ -404,7 +402,7 @@ fn fill(
     run.counts = vec![
         ("done_today", day.done),
         ("planned", day.planned),
-        ("overdue", run.blockers.len()),
+        ("overdue", day.overdue.len()),
         ("proposals", proposals.len()),
         ("questions", questions.len()),
         ("stale_sources", stale.len()),

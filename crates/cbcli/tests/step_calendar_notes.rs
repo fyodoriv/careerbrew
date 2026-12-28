@@ -398,6 +398,10 @@ fn linked(name: &str, address: &str) -> Home {
 
 #[test]
 fn a_subscribed_link_is_like_python() {
+    std::thread::scope(subscription_cases);
+}
+
+fn subscription_cases<'scope>(scope: &'scope std::thread::Scope<'scope, '_>) {
     strict(NOW);
     let base = serve();
     for name in [
@@ -458,6 +462,20 @@ fn a_subscribed_link_is_like_python() {
             assert_eq!(out.status.code(), Some(1), "{out:?}");
             assert_eq!(requests("/card.ics"), before + 1);
             assert_eq!(String::from_utf8(out.stderr).unwrap(),"error: day/calendars.yaml, item 1, line 1: invalid calendar component at key BEGIN (fix: restore it from a backup). Nothing was changed.\n");
+            continue;
+        }
+        // Allocate recorded keys on the test thread in their original order.
+        // Each slow response has its own connection and synthetic home.
+        if !recording() && matches!(name, "slow" | "trickle" | "stall" | "moved-stall") {
+            let label = format!("link {name}");
+            let args = ["day", "plan"];
+            let case = oracle::replay_case(&h, &args, &label);
+            let pin = common::pin_here();
+            scope.spawn(move || {
+                pin();
+                let direct = observe(&h, &args, &Side::Native);
+                oracle::compare(&case, &direct, true, &label);
+            });
             continue;
         }
         compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
@@ -611,7 +629,9 @@ fn end_result(h: &Home, side: &Side) -> serde_json::Value {
         }
     }
     let text = std::fs::read_to_string(h.data.join(WORK)).unwrap();
-    let mut work: serde_json::Value = serde_json::from_str(&text).unwrap();
+    // Intentional difference (#1): the saved work day says its schema version
+    // and when it was written.
+    let mut work: serde_json::Value = serde_json::from_str(&common::before_schema(&text)).unwrap();
     let shape: String = work["end"]["pm"]["updated_at"]
         .as_str()
         .unwrap()

@@ -190,6 +190,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.handoff" => handoff(args, ctx, &terms),
         // Each step line is one `say` text.
         "day.next" | "day.plan" => {
+            // The planner reads no naive time that the clock skips.
+            if skipped_pin(&ctx.root) {
+                pin_clock(&ctx.root)?;
+            }
             let outcome = if name == "day.next" {
                 day_next(ctx)
             } else {
@@ -501,31 +505,16 @@ pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
 /// clock), while Python reads a naive pin, and the wall clock, in the
 /// `timezone` setting or the machine's zone. This resolves the local time
 /// as Python does (`careerbrew_teacher::now_local`) and exports it as RFC
-/// 3339, so every component call in this run sees that instant and offset.
-/// It refuses (None) on a pin form, a zone, or a day with a UTC offset
-/// change that the two sides could read differently. It also exports the
+/// 3339, so every component call in this run sees that instant and offset,
+/// on a clock-change day too. It refuses (None) on a pin form or a zone
+/// that the two sides could read differently. It also exports the
 /// package version the components stamp on their event rows.
 pub(crate) fn pin_clock(root: &Path) -> Option<Value> {
     let settings = zone_settings(root)?;
-    let pinned = careerbrew_vault::clock::read().ok();
-    let aware = match &pinned {
-        Some(text) => stamp_form(text)?,
-        None => false,
-    };
-    let (now, day, offset) = local_now(root)?;
-    if !aware {
-        // Python combines a naive clock time with the zone at that time;
-        // the components use the current offset. They agree unless the
-        // zone's offset changes during this day.
-        for clock in ["00:00:00", "23:59:59"] {
-            std::env::set_var("CAREERBREW_NOW", format!("{day}T{clock}"));
-            let edge = local_now(root).map(|(_, _, edge)| edge);
-            if edge != Some(offset) {
-                restore_now(pinned.as_deref());
-                return None;
-            }
-        }
+    if let Ok(pin) = careerbrew_vault::clock::read() {
+        stamp_form(&pin)?;
     }
+    let (now, _, _) = local_now(root)?;
     std::env::set_var("CAREERBREW_NOW", now);
     std::env::set_var("CAREERBREW_VERSION", crate::events::version());
     Some(settings)
@@ -1554,7 +1543,13 @@ fn loop_status(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> 
             _ => return None,
         }
     }
-    let interval = careerbrew_workexec::watch::interval(&seconds);
+    // The last pass may have armed a longer wait than the measured one (#57).
+    let armed = match get(&state, "interval") {
+        Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or_default(),
+        _ => 0,
+    };
+    let interval = careerbrew_workexec::watch::interval(&seconds)
+        .max(armed.min(careerbrew_workexec::watch::MAX_SECONDS));
     let next_at = match get(&state, "next_at") {
         None => "",
         Some(Canon::Str(text)) => text.as_str(),
@@ -1666,7 +1661,9 @@ fn loop_add(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> {
         ));
     }
     loop_store(root)?;
-    if careerbrew_workexec::watch::add(root, kind, id, name, "").is_err() {
+    let added = careerbrew_workexec::watch::add(root, kind, id, name, "")
+        .and_then(|_| careerbrew_workexec::watch::renew(root, id));
+    if added.is_err() {
         return careerbrew_vault::write_mark::started()
             .then(|| fail("could not save the loop update", "US-103"));
     }
@@ -4286,21 +4283,26 @@ fn hhmm_seconds(text: &str) -> i64 {
     (n(0) * 10 + n(1)) * 3600 + (n(3) * 10 + n(4)) * 60
 }
 
-/// True when the offset of `pin` is the local zone's at both ends of its day.
-fn local_offset_all_day(root: &Path, pin: &str) -> bool {
-    use chrono::{Offset as _, TimeZone as _};
-    let Some(at) = careerbrew_vault::clock::aware_at(pin) else {
-        return false;
-    };
-    let zone = careerbrew_tutor::local_zone(root);
-    let day = at.naive_local().date();
-    [(0, 0, 0), (23, 59, 59)]
-        .iter()
-        .all(|&(hour, minute, second)| {
-            day.and_hms_opt(hour, minute, second)
-                .and_then(|time| zone.from_local_datetime(&time).single())
-                .is_some_and(|time| time.offset().fix() == *at.offset())
-        })
+/// True when the offset of `pin` is the local zone's at that instant, or
+/// the one `pin_clock` gives its wall time (a time that the clock skips).
+fn local_offset(root: &Path, pin: &str) -> bool {
+    use chrono::Offset as _;
+    careerbrew_vault::clock::aware_at(pin).is_some_and(|at| {
+        let zone = careerbrew_tutor::local_zone(root);
+        at.with_timezone(&zone).offset().fix() == *at.offset()
+            || careerbrew_memory::memory_sync::local_naive(zone, at.naive_local())
+                .is_some_and(|wall| wall.offset() == at.offset())
+    })
+}
+
+/// True for a naive pin in the hour that a clock change skips.
+fn skipped_pin(root: &Path) -> bool {
+    use chrono::TimeZone as _;
+    let pin = careerbrew_vault::clock::read().unwrap_or_default();
+    careerbrew_vault::clock::parse(&pin).is_ok_and(|(naive, offset)| {
+        let zone = careerbrew_tutor::local_zone(root);
+        offset.is_none() && zone.from_local_datetime(&naive).earliest().is_none()
+    })
 }
 
 /// Both commands use Store for plans, a naive clock pin or no pin,
@@ -4310,7 +4312,7 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
     // An aware pin keeps its own offset, which `_at` does not use: only the
     // local one names the same times (#2450).
     if let Ok(pin) = careerbrew_vault::clock::read() {
-        if !pin.is_empty() && stamp_form(&pin)? && !local_offset_all_day(root, &pin) {
+        if !pin.is_empty() && stamp_form(&pin)? && !local_offset(root, &pin) {
             return None;
         }
     }
@@ -4341,9 +4343,6 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
             }
         }
     }
-    if !super::rust15::init_zone_ok(&settings) {
-        return None;
-    }
     let at = careerbrew_workday::now();
     let context = inbox_vault()?;
     let sealed = context.store().encryption_enabled();
@@ -4362,8 +4361,9 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
 }
 
 impl PlanCtx {
-    /// Today's local midnight in microseconds since the epoch (the offset
-    /// holds all day: `pin_clock` refuses a day where it changes).
+    /// Today's local midnight in microseconds since the epoch, at the offset
+    /// of `now`. So `end - now` counts wall time, as Python does on a day
+    /// when the clock changes.
     fn midnight(&self) -> i64 {
         let local = self.now + self.offset;
         local - local.rem_euclid(86_400 * SECOND) - self.offset

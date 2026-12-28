@@ -28,7 +28,7 @@
 
 use crate::json::{self, J};
 use crate::views::Answer;
-use careerbrew_career::career_ops::report_files_utf8;
+use careerbrew_career::career_ops::{report_files_listed, report_files_utf8};
 use careerbrew_career::search::J as Center;
 use careerbrew_career::strategy::{self, Choice, TIERS};
 use careerbrew_policy::text::{is_alnum, is_space};
@@ -1124,10 +1124,13 @@ impl Know<'_> {
             self.ctx,
             &self.knowledge,
         )?)?;
-        Some(json::obj(vec![
-            ("strategy", plan),
-            ("board", self.board()?),
-        ]))
+        let mut view = vec![("strategy", plan), ("board", self.board()?)];
+        let (_, unread) = report_files_listed(&self.ctx.root)?;
+        if !unread.is_empty() {
+            let unread = unread.into_iter().map(J::Str).collect();
+            view.push(("unread_reports", J::List(unread)));
+        }
+        Some(json::obj(view))
     }
 
     /// `notion_import.jobs_board()`, each row cut to the board's fields.

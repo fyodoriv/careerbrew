@@ -1209,3 +1209,22 @@ mod pull_tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 }
+
+#[cfg(test)]
+mod saved_reply_tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_reply_keeps_the_link_the_connector_keeps() {
+        let link = "https://example.slack.com/archives/C1/p1792937999000100?thread_ts=1792937000.000100&cid=C1";
+        let reply = json!({"ts": "1792937999.000100", "text": "synthetic ask", "permalink": link,
+            "channel": {"id": "C1", "name": "team-alpha"}, "user": "U2", "username": "bo"});
+        let connector = slack_item(&reply, "U1", "").unwrap();
+        let (saved, ..) = crate::feed::raw_events(&json!({"messages": [reply]}), "slack")
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0]["url"], connector["url"]);
+        assert_eq!(saved[0]["url"], link);
+    }
+}

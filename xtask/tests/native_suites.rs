@@ -146,7 +146,7 @@ fn source_changes_add_the_suites_that_read_the_tree_also_from_a_subfolder() {
 }
 
 #[test]
-fn changed_files_name_their_suites_and_shared_code_names_all() {
+fn changed_files_name_their_suites_and_shared_code_names_quick() {
     for (paths, expected) in [
         (&[][..], "none"),
         (&["crates/cbcli/tests/parity.rs"], "parity"),
@@ -166,17 +166,17 @@ fn changed_files_name_their_suites_and_shared_code_names_all() {
             ],
             "none",
         ),
-        (&["docs/read.md"], "all"),
-        (&["crates/cbcli/src/steps/tested.rs"], "all"),
-        (&["crates/cbcli/src/steps/alone.rs"], "all"),
-        (&["crates/cbcli/src/steps/lent.rs"], "all"),
-        (&["crates/cbcli/src/steps/listed.rs"], "all"),
+        (&["docs/read.md"], "quick"),
+        (&["crates/cbcli/src/steps/tested.rs"], "quick"),
+        (&["crates/cbcli/src/steps/alone.rs"], "quick"),
+        (&["crates/cbcli/src/steps/lent.rs"], "quick"),
+        (&["crates/cbcli/src/steps/listed.rs"], "quick"),
         (&["xtask/src/other.rs"], "none"),
         (&[".gitignore"], "none"),
-        (&["crates/cbcli/tests/common/oracle.rs"], "all"),
+        (&["crates/cbcli/tests/common/oracle.rs"], "quick"),
         (
             &["crates/day/src/lib.rs", "crates/cbcli/tests/parity.rs"],
-            "all",
+            "quick",
         ),
     ] {
         for commit in [false, true] {
@@ -361,10 +361,9 @@ fn every_story_names_a_real_suite() {
             continue;
         }
         let story = path.file_name().unwrap().to_string_lossy().into_owned();
-        for command in fs::read_to_string(&path)
-            .unwrap()
-            .split(['\n', ';', '&', '|'])
-        {
+        // A list of suites can go on in the next line.
+        let text = fs::read_to_string(&path).unwrap().replace("\\\n", " ");
+        for command in text.split(['\n', ';', '&', '|']) {
             if command.contains("-p careerbrew-cli") {
                 for name in command.split("--test ").skip(1).map(word) {
                     named += 1;
@@ -374,7 +373,11 @@ fn every_story_names_a_real_suite() {
                 }
             }
             if let Some((_, suites)) = command.split_once("native-suites.sh run ") {
-                for name in suites.split(' ').take_while(|name| *name != "2>").map(word) {
+                for name in suites
+                    .split_whitespace()
+                    .take_while(|name| *name != "2>")
+                    .map(word)
+                {
                     if name.is_empty() || name == "2" {
                         break;
                     }
@@ -389,4 +392,169 @@ fn every_story_names_a_real_suite() {
     }
     assert!(named > 20, "only {named} suites found");
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+const SLOW: [&str; 9] = [
+    "broken_inputs",
+    "checkout_without_src",
+    "checkup_refresh",
+    "cli_orders",
+    "python_need",
+    "ready_program",
+    "rows_2075_teach_drills",
+    "rows_2088_work_lanes",
+    "teach_flow",
+];
+const TEACH: [&str; 3] = [
+    "rows_2075_teach_drills",
+    "rows_2088_work_lanes",
+    "teach_flow",
+];
+
+/// The synthetic repository with the real slow list and an empty program for each of its suites.
+fn slow_repo() -> tempfile::TempDir {
+    let dir = repo();
+    let repo = dir.path();
+    let list = fs::read_to_string(root().join("config/slow-suites.tsv")).unwrap();
+    write(repo, "config/slow-suites.tsv", &list);
+    for suite in SLOW {
+        write(repo, &format!("crates/cbcli/tests/{suite}.rs"), "");
+    }
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-qm", "slow suites"]);
+    git(repo, &["branch", "-f", "base"]);
+    dir
+}
+
+fn every_suite(repo: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(repo.join("crates/cbcli/tests"))
+        .unwrap()
+        .filter_map(|entry| {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            name.strip_suffix(".rs").map(str::to_owned)
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_quick_run_adds_a_slow_suite_only_for_its_owner_files() {
+    let steps = "crates/cbcli/src/steps";
+    for (path, kept) in [
+        ("crates/day/src/lib.rs".to_owned(), &[][..]),
+        ("crates/teacher/src/lib.rs".to_owned(), &TEACH[..]),
+        (format!("{steps}/rust19_strategy.rs"), &TEACH[..]),
+        (format!("{steps}/rust28b2_indie.rs"), &TEACH[..]),
+        (
+            "crates/cbcli/src/args.rs".to_owned(),
+            &["cli_orders", "python_need"][..],
+        ),
+        (
+            "crates/setup/src/lib.rs".to_owned(),
+            &["checkout_without_src", "ready_program"][..],
+        ),
+        ("scripts/checkup.sh".to_owned(), &["checkup_refresh"][..]),
+        (
+            "crates/cbcli/tests/common/oracle/cli_orders.json".to_owned(),
+            &["cli_orders"][..],
+        ),
+        (format!("{steps}/watch_loop.rs"), &["broken_inputs"][..]),
+        (
+            "crates/cbcli/tests/teach_flow.rs".to_owned(),
+            &["teach_flow"][..],
+        ),
+    ] {
+        let repo = slow_repo();
+        let repo = repo.path();
+        write(repo, &path, "// changed\n");
+        let (code, out, error) = script(repo, &["quick", "base"]);
+        assert_eq!(code, Some(0), "{path} {error}");
+        let skipped: Vec<&str> = SLOW.into_iter().filter(|s| !kept.contains(s)).collect();
+        let expected: Vec<String> = every_suite(repo)
+            .into_iter()
+            .filter(|s| !skipped.contains(&s.as_str()))
+            .collect();
+        assert_eq!(
+            out.split(' ').collect::<Vec<_>>(),
+            expected,
+            "{path} {error}"
+        );
+        // Each skipped suite is named; a suite that runs is not.
+        let line = error
+            .lines()
+            .find(|l| l.starts_with("Skipped slow suites:"));
+        let mut named: Vec<&str> = line.unwrap().split(' ').skip(3).collect();
+        named.sort_unstable();
+        assert_eq!(named, skipped, "{path}");
+    }
+}
+
+#[test]
+fn an_unknown_base_or_a_damaged_slow_list_runs_every_suite() {
+    let run = |list: Option<&str>, base: &str| {
+        let repo = slow_repo();
+        let repo = repo.path();
+        match list {
+            Some("") => fs::remove_file(repo.join("config/slow-suites.tsv")).unwrap(),
+            Some(list) => write(repo, "config/slow-suites.tsv", list),
+            None => {}
+        }
+        let (code, out, error) = script(repo, &["quick", base]);
+        assert_eq!(code, Some(0), "{list:?} {error}");
+        assert_eq!(
+            out.split(' ').collect::<Vec<_>>(),
+            every_suite(repo),
+            "{list:?} {error}"
+        );
+        assert!(!error.contains("Skipped"), "{list:?} {error}");
+        assert!(error.contains("running every suite"), "{list:?} {error}");
+    };
+    run(None, "no-such-base");
+    let good = "teach_flow\t130\tcrates/teacher/*\n";
+    for bad in [
+        String::new(),
+        "# only a comment\n".to_owned(),
+        format!("{good}cli_orders\t389\n"),
+        format!("{good}cli_orders 389 crates/x\n"),
+        format!("{good}cli_orders\tslow\tcrates/x\n"),
+        format!("{good}no_such_suite\t1\tcrates/x\n"),
+        format!("{good}{good}"),
+    ] {
+        run(Some(&bad), "base");
+    }
+}
+
+#[test]
+fn every_slow_row_names_a_real_suite_and_patterns_that_match() {
+    // bash matches the patterns here as it does in the script.
+    let check = r#"
+set -f
+files=$(git ls-files)
+while IFS=$'\t' read -r suite seconds patterns; do
+    [[ $suite != \#* ]] || continue
+    echo "$suite"
+    [[ -f crates/cbcli/tests/$suite.rs ]] || echo "no suite $suite"
+    for pattern in $patterns; do
+        found=
+        while IFS= read -r file; do
+            [[ $file != $pattern ]] || { found=1; break; }
+        done <<< "$files"
+        [[ $found ]] || echo "no file for $suite: $pattern"
+    done
+done < config/slow-suites.tsv
+"#;
+    let out = Command::new("bash")
+        .args(["-c", check])
+        .current_dir(root())
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    let mut rows: Vec<&str> = text.lines().collect();
+    rows.sort_unstable();
+    assert_eq!(rows, SLOW);
 }

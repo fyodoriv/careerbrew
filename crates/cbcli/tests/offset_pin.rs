@@ -77,13 +77,20 @@ fn another_offset_on_the_same_day_plans_from_the_same_instant() {
     }
 }
 
+/// Before #3059 this day stayed with Python: the offset changes during it.
+#[test]
+fn the_local_offset_answers_on_a_clock_change_day() {
+    let plain = plan("America/New_York", "2026-11-01T09:00:00", None);
+    assert_eq!(plain.0, Some(0), "{plain:?}");
+    let aware = plan("America/New_York", "2026-11-01T09:00:00-05:00", None);
+    assert_eq!(aware, plain);
+}
+
 #[test]
 fn an_offset_that_names_another_day_stays_with_python_and_writes_no_plan() {
     for (pin, date) in [
         // Still the day before in the local zone.
         ("2026-11-20T03:00:00+00:00", None),
-        // A day whose offset changes.
-        ("2026-11-01T09:00:00-05:00", None),
         // A requested day on the other side of a clock change.
         ("2026-11-20T09:00:00-05:00", Some("2026-10-20")),
     ] {

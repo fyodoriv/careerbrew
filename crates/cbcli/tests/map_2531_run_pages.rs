@@ -104,7 +104,7 @@ fn setup_reports_keep_token_steps_in_order_and_names_private() {
     let command =
         |tool: &str| format!("careerbrew secret set careerbrew.p-{}.{tool}", &prefix[..6]);
     let create = |tools: &str| {
-        let home = Home::new(&[]);
+        let home = Home::with_scan_repo(&[]);
         let dir = home.base.join("plugin");
         let out = home.ok(
             NOW,
@@ -394,7 +394,13 @@ fn each_long_run_prints_its_page_path_and_one_summary_line_or_its_steps() {
         ),
     ];
     for (args, run, headline) in runs {
-        let home = initialised();
+        let home = if matches!(run, "checkup" | "machine-ready") {
+            let home = Home::with_scan_repo(&[]);
+            home.ok(NOW, &["init"]);
+            home
+        } else {
+            initialised()
+        };
         let (_, out, err) = home.run(NOW, args);
         let lines: Vec<&str> = out.trim().lines().collect();
         assert_eq!(lines.len(), 2, "{run}: {out}{err}");
@@ -417,6 +423,14 @@ fn each_long_run_prints_its_page_path_and_one_summary_line_or_its_steps() {
                     .iter()
                     .all(|b| b["command"].as_str().is_some_and(|s| !s.is_empty())));
             } else {
+                assert!(
+                    saved["done"].as_array().unwrap().iter().any(|item| {
+                        item["label"]
+                            .as_str()
+                            .is_some_and(|s| s.contains("(3 files scanned)"))
+                    }),
+                    "{saved}"
+                );
                 assert_eq!(
                     saved["next"].as_array().unwrap().last().unwrap()["command"],
                     "careerbrew machine ready"

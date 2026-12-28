@@ -100,6 +100,6 @@ test("Indie: hidden and refused on a corporate machine", async ({ page }) => {
     await route.fulfill({ response: res, json: { ...(await res.json()), role: "corporate" } });
   });
   await page.goto(`/#/dashboard&token=${TOKEN}`);
-  await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Work" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Work", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Indie" })).toHaveCount(0);
 });

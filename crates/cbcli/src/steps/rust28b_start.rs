@@ -12,7 +12,7 @@ use crate::args::Parsed;
 use crate::steps::rust14::{get, read_yaml};
 use crate::steps::{say_union, Ctx};
 use crate::Outcome;
-use careerbrew_setup::preflight::{failure_output, repair_output, RepairDetail};
+use careerbrew_setup::preflight::{repair_output, RepairDetail};
 use careerbrew_vault::canon::Canon;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -659,40 +659,6 @@ fn write_stamp(
     store.write_json(stamp, &value)
 }
 
-/// Refresh local plugins without invoking the console's Python fallback
-/// after checkout updates and the previous success stamp have changed.
-fn refresh_local_plugins(ctx: &Ctx) -> (bool, RepairDetail) {
-    let started = std::time::Instant::now();
-    // The lock `plugin add`, `remove` and `refresh` take.
-    let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
-    let _plugins = match careerbrew_vault::lock::acquire_parent(&lock_path) {
-        Ok(lock) => lock,
-        Err(_) => return (false, "could not lock the data folder".into()),
-    };
-    match careerbrew_setup::plugins::refresh_at(Some(&careerbrew_teacher::stamp(&ctx.root))) {
-        Ok(names) => {
-            for _ in names {
-                let _ = careerbrew_workday::emit(
-                    &ctx.root,
-                    "plugin.add",
-                    serde_json::json!({"status": "ok"}),
-                );
-            }
-            crate::events::emit_command(
-                &ctx.env.caps,
-                "plugin.refresh",
-                true,
-                started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
-            );
-            (true, RepairDetail::default())
-        }
-        Err(error) => {
-            let message = format!("error: {}\n", error.message);
-            (false, failure_output("2", message.as_bytes()))
-        }
-    }
-}
-
 /// `day start --update-only` with or without `--json`.
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
@@ -1004,7 +970,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .join("target/release/careerbrew-native.release")
                 .is_file();
         let uv = python_project && !program_only && which("uv").is_some();
-        let plugin_refresh = if uv {
+        // Local plugins take the path of `plugin refresh` itself: it ends
+        // the usage data choice and deploys commands (#3063). The checkout
+        // that just changed still runs this program, not Python (#1829).
+        let plugin_refresh = if uv && !local_refresh {
             ["uv", "run", "careerbrew", "plugin", "refresh"]
                 .map(String::from)
                 .to_vec()
@@ -1054,11 +1023,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 if optional(name) && !script_current(&argv, &repo) {
                     eprintln!("{name}: building; this can take several minutes");
                 }
-                let (mut good, mut detail) = if name == "plugins" && local_refresh {
-                    refresh_local_plugins(ctx)
-                } else {
-                    repair_output(&argv, &repo)
-                };
+                let (mut good, mut detail) = repair_output(&argv, &repo);
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
                     (good, detail) = (false, "exit code 0\nlauncher not ready".into());
                 }
@@ -1066,7 +1031,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 if !good
                     && name == "plugins"
                     && python_project
-                    && program_only
+                    && (program_only || local_refresh)
                     && detail.status == "exit code 64"
                     && which("uv").is_some()
                 {

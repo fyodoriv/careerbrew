@@ -4,7 +4,9 @@ A plugin layers company content on top of careerbrew without putting it in this 
 
 Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`. The folders careerbrew never encrypts (such as `plugins/` and `out/`) are not protected.
 
-A scaffold can add connectors to a used home. Connector kinds selected during setup replace the saved entries for those kinds. The scaffold rereads the private connector file after install and keeps entries for all other kinds. Existing evidence files stay in their plugin. The native scaffold checks installed ladder IDs before writing. A conflicting or unsupported ladder declaration hands over to Python.
+`plugin new` adds a plugin beside the installed ones, for example after a job change. It stops when a plugin has the same name or ladder id, and names both plugins and the field. Policies combine as they do for `plugin add`: the stricter value wins.
+
+A scaffold can add connectors to a used home. Connector kinds selected during setup replace the saved entries for those kinds. The scaffold rereads the private connector file after install and keeps entries for all other kinds. Existing evidence files stay in their plugin. The native scaffold checks installed ladder IDs before writing. A conflicting ladder ID stops it with a message; an unsupported ladder declaration hands over to Python.
 
 ## Install a signed Git release
 
@@ -223,7 +225,7 @@ A changelog line is `{date: YYYY-MM-DD, text: ...}`. Add one each time a loop or
 | Malformed shapes refused | install refuses a policy list that is not a list of strings, a policy flag that is not `true`/`false`, an unknown or `null` `export_to_personal`, a non-mapping `provides` or `detect`, a `requires` with no ASCII version digits (an unquoted number such as `0.1` is accepted), a `sensitive_terms` path outside the plugin, and a name with a trailing newline. Each message is fixed and never echoes the value |
 | Tamper detection | the lock file stores a SHA-256 of the plugin tree; `plugin verify` re-hashes it |
 | Commands never clobber | a plugin command never overwrites owner files; removal prunes only its fragment-owned command sources |
-| Removal | each JSONL record a plugin source stores carries `origin: plugin:<name>`; `plugin remove --purge-data` deletes those records, the inbox items they made, and the derived outputs (`out/`, `cache/`, strategy). It does not delete what you or the live cycle built from them: reply and review drafts, and project updates in `work/projects.yaml`. Delete those by hand, or delete the data folder |
+| Removal | each JSONL record a plugin source stores carries `origin: plugin:<name>`; `plugin remove --purge-data` deletes those records, the inbox items they made, and the derived outputs (`out/`, `cache/`, strategy). It does not delete what you or the live cycle built from them: reply and review drafts, and project updates in `work/projects.yaml`. Delete those by hand, or delete the data folder. The records go first and the plugin lock is saved after them: when a removal stops before the lock is saved, run the same command again. The update of the deployed commands comes after the lock: when only that step fails, the plugin is already removed, so run `careerbrew plugin refresh` |
 | No company content in the base repo | `careerbrew privacy scan` runs in the gate with every installed plugin's terms |
 
 ## Proof rows
@@ -357,6 +359,11 @@ A plugin may run its own command with a named interpreter.
 It may not import `careerbrew`: the Python form goes away with the Python package, planned for 25 January 2027 and no later than 8 February 2027 (#1986).
 Call the `careerbrew` command instead.
 Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `careerbrew checkup-runs`.
+
+`careerbrew plugin list` names each installed plugin file that imports `careerbrew` or runs `python -m careerbrew`, one `python form:` line with the replacement.
+`careerbrew checkup` puts the count and the same files in one passing row, and in its JSON report (`out/reports/latest.json`).
+No line and no row means 0 files.
+Links, files over 1 MiB and files that are not text are not read.
 
 ## Problems a plugin command finds
 
@@ -566,11 +573,11 @@ careerbrew work standup --talk talk.json --extra extra.json --proof proof.json
 
 Project priority is a core setting, not plugin content: a plugin skill ranks projects with `careerbrew work priority set <project> --rank <n> --match <glob>` (stored as `project_priority`), never with its own priority file. The PM update, the plan, and Next step read only that setting.
 
-After you edit a local plugin folder, run `careerbrew plugin refresh` to reinstall it. The folder path stays in the private lock.
+After you edit a local plugin folder, run `careerbrew plugin refresh` to reinstall it. `careerbrew day start` runs the same command when every plugin is a local folder, so it also ends the usage data choice for a new destination and deploys plugin commands. The folder path stays in the private lock.
 
 `careerbrew plugin add <folder>` can also reinstall a local plugin with a name-and-version manifest in an encrypted home. It keeps the original install time and leaves the installed copy and lock intact if the key cannot open the lock.
 
-The native refresh handles one local plugin when its installed copy matches the lock. It keeps the first install time and the previous execution permission. It reads the new plugin’s sensitive terms before printing the result. Git sources, dependencies, team settings, agent commands and edited installations use the existing Python refresh.
+The native refresh handles one local plugin when its installed copy matches the lock. It keeps the first install time and the previous execution permission. It reads the new plugin’s sensitive terms before printing the result. It also deploys agent commands. Git sources, dependencies, team settings and edited installations use the existing Python refresh.
 
 To set up a corporate laptop from scratch, follow [corporate-machine.md](corporate-machine.md).
 

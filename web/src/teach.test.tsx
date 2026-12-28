@@ -126,6 +126,29 @@ describe("Goals keeps typed text across the cached-to-fresh swap", () => {
   });
 });
 
+describe("Goals refuses a save on an old list (issue #3079)", () => {
+  it("names the list it saw, and after a refusal shows the newest one", async () => {
+    const [a, b] = [goal("Cloud exam"), goal("Added elsewhere")];
+    let stored = [a];
+    const posts: { seen?: { queue: Goal[] } }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/tab-key")) return json({ key: null });
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ error: "Your goals changed somewhere else, so nothing was saved" }), { status: 409 });
+      }
+      return json(String(url).endsWith("/api/goals") ? goals(stored) : {});
+    }));
+    render(<GoalsView />);
+    const remove = await screen.findByRole("button", { name: "Remove Cloud exam" });
+    stored = [a, b];
+    fireEvent.click(remove);
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed somewhere else, so nothing was saved");
+    expect(posts[0].seen?.queue).toEqual([a]);
+    expect(await screen.findByRole("button", { name: "Remove Added elsewhere" })).toBeInTheDocument();
+  });
+});
+
 describe("Teach me keeps typed text across the cached-to-fresh swap", () => {
   // The server stamps `started` on every read of the step, so the cached and the fresh answer differ only there.
   const lesson = (started: string): Teach => ({
@@ -185,6 +208,22 @@ describe("Teach me exercise draft saves (issue #857)", () => {
     }));
     return drafts;
   }
+
+  it("Tab indents, and Escape then Tab or Shift+Tab leaves the editor (issue #3079)", async () => {
+    const drafts = draftServer(exerciseTeach("editor-keys-3079"), () => json({ saved: true }));
+    render(<TeachView />);
+    const editor = await screen.findByRole("textbox", { name: "Your solution" });
+    expect(editor).toHaveAccessibleDescription("Tab indents. To leave the editor, press Escape, then Tab.");
+    expect(fireEvent.keyDown(editor, { key: "Tab" })).toBe(false); // taken: it indents
+    for (const shiftKey of [false, true]) {
+      fireEvent.keyDown(editor, { key: "Escape" });
+      if (shiftKey) fireEvent.keyDown(editor, { key: "Shift", shiftKey });
+      expect(fireEvent.keyDown(editor, { key: "Tab", shiftKey })).toBe(true); // left to the browser
+    }
+    expect(fireEvent.keyDown(editor, { key: "Tab" })).toBe(false);
+    // The indent is saved on a timer: let it go out here, not into the next test's server.
+    await waitFor(() => expect(drafts).toHaveLength(1), { timeout: 3000 });
+  });
 
   it("shows Not saved with the fix when a save fails, keeps the code, and clears after the next keystroke saves", async () => {
     const id = "draft-save-retry-857";

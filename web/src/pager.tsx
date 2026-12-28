@@ -12,12 +12,13 @@ export interface Sort<T> { key: string; label: string; cmp: (a: T, b: T) => numb
 // the hash (`#/today?suggestions=2&suggestions-filter=goal`), so a reload keeps the place. Sizes: PAGE_SIZE in order.ts.
 // Issue #147: more filters as selects (`choices`, hash `<id>-<key>`) and a sort (`sorts`, hash `<id>-sort`). Each
 // filter counts the rows the other filters keep, so its counts always add up to what it would show.
-export function Paged<T>({ id, rows, size, noun, facet, choices, sorts, focus, children }: {
+export function Paged<T>({ id, rows, size, noun, facet, facetName, choices, sorts, focus, children }: {
   id: string;  // the hash key: a bare token, unique on its view
   rows: readonly T[];  // most important first
   size: number;
   noun: string;  // what the rows are, plural ("suggestions"): names the pager and the filter
   facet?: (row: T) => string;  // filter the rows by this value (a kind): one button per value
+  facetName?: (value: string) => string;  // a facet value's words on its button (the value stays in the hash)
   choices?: Choice<T>[];  // more filters, each a select
   sorts?: Sort<T>[];  // orders to choose from; the first is the rows' own order
   focus?: (row: T) => boolean;  // with no page in the hash, show the page of the first row this picks
@@ -54,7 +55,7 @@ export function Paged<T>({ id, rows, size, noun, facet, choices, sorts, focus, c
         <div className="chips pager-filter" role="group" aria-label={`Filter ${noun}`}>
           <button type="button" className="chip" aria-pressed={!chosen[0]} onClick={() => paging.setFilter(null)}>All ({kinds.base})</button>
           {kinds.values.map(([v, n]) => (
-            <button key={v} type="button" className="chip" aria-pressed={chosen[0] === v} onClick={() => paging.setFilter(v)}>{v} ({n})</button>
+            <button key={v} type="button" className="chip" aria-pressed={chosen[0] === v} onClick={() => paging.setFilter(v)}>{facetName ? facetName(v) : v} ({n})</button>
           ))}
         </div>
       )}

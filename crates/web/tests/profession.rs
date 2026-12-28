@@ -403,10 +403,14 @@ fn hands_over(now: &str, case: &Value) {
     assert_eq!(response.status, 200);
 
     keeps_a_read_only_folder(now, case, &mark);
-    let shown = answer_after_another_save(now, case, report, row, "Newer Sample");
-    assert!(shown.contains("zz-newer"), "the older report is shown");
-    // Rust cannot read a sharp s: it answers from the report it marked.
-    let held = answer_after_another_save(now, case, report, row, "Stra\u{df}e Sample");
+    // A sharp s is read like any other letter (#3096).
+    for company in ["Newer Sample", "Stra\u{df}e Sample"] {
+        let shown = answer_after_another_save(now, case, report, row, json!(company));
+        assert!(shown.contains("zz-newer"), "the older report is shown");
+    }
+    // A company that is not text cannot be read: the answer comes from the
+    // report it marked.
+    let held = answer_after_another_save(now, case, report, row, json!(7));
     assert!(!held.contains("zz-newer"), "{held}");
     assert!(held.contains(str_of(&saved["id"])), "{held}");
 }
@@ -432,14 +436,14 @@ fn answer_after_another_save(
     case: &Value,
     report: &str,
     row: &str,
-    company: &str,
+    company: Value,
 ) -> String {
     let home = home(now, case);
     let ctx = Context::from_env().unwrap();
     let mut newer: Value = serde_json::from_str(str_of(&case["files"][report])).unwrap();
     newer["id"] = json!("zz-newer");
     newer["at"] = json!("2027-01-01T00:00:00+00:00");
-    newer["rows"][0]["company"] = json!(company);
+    newer["rows"][0]["company"] = company;
     let marks = BTreeMap::from([(row.to_owned(), "r".to_owned())]);
     let save = || {
         let path = home.data.join("jobs/profession/zz-newer.json");

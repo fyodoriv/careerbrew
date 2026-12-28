@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoicePractice } from "./voice";
 
@@ -63,5 +63,48 @@ describe("VoicePractice", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next question" }));
     expect(screen.queryByLabelText("Voice result")).toBeNull();
     expect(posts(fetchMock).filter((b) => b.confirm)).toHaveLength(0);
+  });
+
+  it("starts one recording on two quick clicks, and leaving the page turns the microphone off (issue #3079)", async () => {
+    const stopped = vi.fn();
+    const stream = { getTracks: () => [{ stop: stopped }] };
+    const getUserMedia = vi.fn(async () => stream);
+    class Recorder {
+      state = "inactive";
+      stream = stream;
+      onstop: (() => void) | null = null;
+      start() { this.state = "recording"; }
+      stop() { this.state = "inactive"; this.onstop?.(); }
+    }
+    vi.stubGlobal("MediaRecorder", Recorder);
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(new Response(JSON.stringify({ ...VIEW, stt: true }))));
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(<VoicePractice />);
+    const record = (await within(view.container).findByRole("button", { name: "Record answer" }));
+    fireEvent.click(record);
+    fireEvent.click(record);
+    await within(view.container).findByRole("button", { name: "Stop and grade" });
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(stopped).not.toHaveBeenCalled();
+    view.unmount();
+    expect(stopped).toHaveBeenCalled();
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
+  });
+
+  it("stops the microphone when the recorder cannot start (issue #3079)", async () => {
+    const stopped = vi.fn();
+    const stream = { getTracks: () => [{ stop: stopped }] };
+    class Recorder {
+      start() { throw new Error("synthetic recorder failure"); }
+    }
+    vi.stubGlobal("MediaRecorder", Recorder);
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn(async () => stream) } });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ ...VIEW, stt: true })))));
+    const view = render(<VoicePractice />);
+    fireEvent.click(await within(view.container).findByRole("button", { name: "Record answer" }));
+    expect(await within(view.container).findByRole("alert")).toHaveTextContent("synthetic recorder failure");
+    expect(stopped).toHaveBeenCalled();
+    view.unmount();
   });
 });

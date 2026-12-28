@@ -96,6 +96,8 @@ fn install_from(h: &Home, src: &str, files: &[(String, String)], allow_exec: boo
     if allow_exec {
         args.push("--allow-exec");
     }
+    let settings_lock = h.data.join(".settings.yaml.lock");
+    let had_settings_lock = settings_lock.exists();
     if src == "plugin-two" {
         let lock = h.data.join("plugins.lock.json");
         let saved = oracle::answer(
@@ -126,6 +128,11 @@ fn install_from(h: &Home, src: &str, files: &[(String, String)], allow_exec: boo
         assert!(done.status.success(), "plugin add: {done:?}");
     }
     let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
+    // Intentional difference (#3063): a native `plugin add` leaves the
+    // settings lock file, which the recorded Python setup did not.
+    if !had_settings_lock {
+        let _ = std::fs::remove_file(&settings_lock);
+    }
     let live = h.home.parent().unwrap().to_path_buf();
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();

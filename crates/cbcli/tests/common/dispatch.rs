@@ -269,20 +269,27 @@ fn a_gate_between_two_ordered_dispatchers_makes_no_loop() {
     assert_eq!(plan[2]["ready_when"]["after"], json!([]));
 }
 
+/// #3082 intentional difference: a step that spells the field both ways no
+/// longer stops the day. The spelling written later wins, as in Python.
 #[test]
-fn ambiguous_operator_settings_stay_with_python() {
+fn the_later_operator_spelling_wins() {
     strict(NOW);
-    let h = run_home(
-        "dispatch-alias",
-        &[
-            PLAIN,
-            (
-                "settings.yaml",
-                "work_steps:\n- step: /sessions\n  operator_turn: true\n  operatorTurn: false\n",
-            ),
-        ],
-    );
-    let result = observe(&h, &["day", "run", "--json"], &Side::Native);
-    assert_eq!(result.code, Some(64));
-    assert!(result.stdout.is_empty() && result.events.is_empty());
+    for (fields, dispatchers) in [
+        ("operator_turn: true\n  operatorTurn: false", json!([])),
+        (
+            "operator_turn: false\n  operatorTurn: true",
+            json!(["/sessions"]),
+        ),
+    ] {
+        let settings = format!("work_steps:\n- step: /sessions\n  {fields}\n");
+        let files = [PLAIN, ("settings.yaml", &*settings.leak())];
+        let h = run_home("dispatch-alias", Box::leak(Box::new(files)));
+        let result = observe(&h, &["day", "run", "--json"], &Side::Native);
+        assert_eq!(result.code, Some(0), "{fields}: {}", result.stdout);
+        let plan: Value = serde_json::from_str(&result.stdout).unwrap();
+        assert_eq!(
+            plan["start_of_day"]["operator_turn"], dispatchers,
+            "{fields}"
+        );
+    }
 }

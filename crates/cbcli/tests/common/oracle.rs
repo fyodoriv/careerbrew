@@ -146,6 +146,11 @@ pub fn snapshot(
                         // Generated setup plans also carry inferred names (#816).
                         json!(mask(&name, normalize(&common::before_816(&name, text))))
                     }
+                    // Intentional difference (#1): the saved work day says its
+                    // schema version and when it was written.
+                    Ok(text) if name.contains("day/work-2") => {
+                        json!(mask(&name, normalize(&common::before_schema(text))))
+                    }
                     Ok(text) => json!(mask(&name, normalize(text))),
                     Err(_) => json!(bytes),
                 };
@@ -879,6 +884,38 @@ enum Dispatch {
     Refuse,
 }
 
+/// Intentional difference (#3063): these commands now change their file under
+/// its lock, so they leave one empty lock file beside it. Drop that one row,
+/// and only when the record lacks it.
+pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value) -> Value {
+    let args: Vec<&str> = args
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let changed = match args[..] {
+        ["career", "gain", "add" | "judge", ..] => "career/gains.jsonl",
+        ["work", "feed", "mark", ..] => "work/evidence.jsonl",
+        ["machine", "new-user", ..] => "settings.yaml",
+        ["data", "edit", file] => file,
+        _ => return native,
+    };
+    let lock = careerbrew_vault::lock::lock_path(std::path::Path::new(changed));
+    let empty = common::file_line(lock.to_str().unwrap(), b"");
+    let has = |files: &Value| {
+        let files = files["files"].as_array();
+        files.is_some_and(|files| files.iter().any(|row| *row == empty))
+    };
+    if has(&native) && !has(recorded) {
+        native["files"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|row| *row != empty);
+    }
+    native
+}
+
 fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
@@ -889,7 +926,7 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     if served {
         assert_eq!(
             case["python"],
-            result(native),
+            without_new_lock(&case["args"], &case["python"], result(native)),
             "{label}: observation mismatch"
         );
     } else {
@@ -1015,6 +1052,23 @@ pub fn same_naming_live(home: &Home, args: &[&str], label: &str, live: &str) {
     let named = format!("shows them); live today: {live} (breaks");
     case["python"]["stdout"] = json!(recorded.replace(end, &named));
     let native = common::observe(home, args, &Side::Native);
+    compare(&case, &native, true, label);
+}
+
+/// Intentional difference (#3063): `plugin add` and `plugin refresh` now save
+/// setting defaults under the settings lock, so they leave its lock file. The
+/// record lacks it.
+#[allow(dead_code)]
+pub fn same_but_settings_lock(home: &Home, args: &[&str], label: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = replay_case(home, args, label);
+    let mut native = common::observe(home, args, &Side::Native);
+    native
+        .files
+        .retain(|file| !file.starts_with(".settings.yaml.lock "));
     compare(&case, &native, true, label);
 }
 

@@ -18,8 +18,13 @@ const pct = (v: number | null | undefined) => (v === null || v === undefined ? "
 const days = (n: number) => (n === 0 ? "today" : n > 0 ? `in ${n} day${n === 1 ? "" : "s"}` : `${-n} day${n === -1 ? "" : "s"} ago`);
 
 // A target problem and the file that fixes it. A damaged file names itself.
+// Files the page left out, so one of them does not stop the others.
+export function Unread({ files }: { files?: string[] }) {
+  return files?.map((file) => <p key={file} className="callout callout-warn"><code>{file}</code> cannot be read. Save it as UTF-8 text without control characters, then reload.</p>);
+}
+
 export function TargetProblem({ problem }: { problem: string }) {
-  const named = /^(\S+\.yaml) holds a second byte-order mark/.exec(problem)?.[1];
+  const named = /^(\S+\.yaml) (?:holds a second byte-order mark|cannot be read)/.exec(problem)?.[1];
   const file = named ?? "jobs/target.yaml";
   const line = named ? problem : `${file}: ${problem}`;
   return <p className="callout callout-warn">{line}. Fix it with <code>careerbrew data edit {file}</code>.</p>;
@@ -199,7 +204,7 @@ function WeekRows({ weeks }: { weeks: SwitchWeek[] }) {
       <tbody>{weeks.map((w, i) => (
         <tr key={i} className={w.now ? "row-now" : undefined} aria-current={w.now ? "step" : undefined}>
           <td className="num">{w.week}</td>
-          <td>{friendlyDay(w.date)}{w.now && <span className="badge badge-keep">this week</span>}<div className="muted small">{w.stage}{w.hours !== null ? ` · ${w.hours} h` : ""}</div></td>
+          <td>{friendlyDay(w.date)}{w.now && <span className="badge badge-keep">this week</span>}<div className="muted small">{w.stage_label ?? w.stage}{w.hours !== null ? ` · ${w.hours} h` : ""}</div></td>
           <td>{w.main}</td>
           <td>{w.side}</td>
           <td>{w.check}</td>
@@ -238,7 +243,7 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
           const now = phaseHolds(p.weeks, s.this_week);
           return (
             <li key={i} className={now ? "phase phase-now" : "phase"} aria-current={now ? "step" : undefined}>
-              <strong>{p.stage}</strong>{now && <span className="badge badge-keep">now</span>}
+              <strong>{p.stage_label ?? p.stage}</strong>{now && <span className="badge badge-keep">now</span>}
               <div className="small">{p.do}</div>
               <div className="muted small">Weeks {p.weeks} · {p.dates}{p.check ? ` · done when: ${p.check}` : ""}</div>
             </li>
@@ -302,7 +307,7 @@ function OpeningsTable({ rows }: { rows: JobSearch["openings"]["rows"] }) {
     <DataTable>
       <thead><tr><th className="num">Report</th><th className="num">Score / 100</th><th>Company</th><th>Role</th>{showWhere && <th>Where</th>}{showPay && <th>Pay</th>}<th>Source</th></tr></thead>
       <tbody>{rows.map((r) => (
-        <tr key={r.id}><td className="num">{r.id}</td><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}{r.expired && <span className="muted small"> (posting closed)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source}</td></tr>
+        <tr key={r.id}><td className="num">{r.id}</td><td className="num">{r.want}</td><td>{r.company}{r.chosen && <span className="tag"> {r.chosen_label ?? r.chosen}</span>}{r.spent && <span className="muted small"> (spent this season)</span>}{r.expired && <span className="muted small"> (posting closed)</span>}</td><td><a href={r.url} rel="noreferrer noopener" target="_blank">{r.title}</a></td>{showWhere && <td>{r.where || "–"}</td>}{showPay && <td>{r.advertised_comp || "–"}</td>}<td className="muted">{r.source_label ?? r.source}</td></tr>
       ))}</tbody>
     </DataTable>
   );
@@ -327,7 +332,7 @@ export function JobSearchView() {
                 <DataTable>
                   <thead><tr><th>Company</th><th>Tier</th><th>Role</th><th className="num">EV</th><th>Stage</th></tr></thead>
                   <tbody>{d.companies.map((c) => (
-                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier}</td><td>{c.title ?? ""}{c.expired && <span className="muted small"> (posting closed)</span>}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage ?? ""}</td></tr>
+                    <tr key={c.company}><td>{c.url ? <a href={c.url} rel="noreferrer noopener" target="_blank">{c.company}</a> : c.company}</td><td>{c.tier_label ?? c.tier}</td><td>{c.title ?? ""}{c.expired && <span className="muted small"> (posting closed)</span>}</td><td className="num">{c.ev ?? c.want ?? ""}</td><td>{c.stage_label ?? c.stage ?? ""}</td></tr>
                   ))}</tbody>
                 </DataTable>
               ) : <Empty>No ranking yet: run <code>careerbrew jobs strategy</code>, then choose in <a href="#/jobs">Job hunt</a>.</Empty>}
@@ -360,7 +365,7 @@ export function JobSearchView() {
                 </ol>
                 {d.target.plan_late_days > 0 && d.target.plan_end && <p className="callout callout-warn">Your week plan ends {friendlyDay(d.target.plan_end)}, {d.target.plan_late_days} days after the offer date. Start sooner or plan fewer weeks.</p>}
               </>
-            ) : d.target.problems.some((p) => p.startsWith("goals.yaml holds"))
+            ) : d.target.problems.some((p) => p.startsWith("goals.yaml "))
               ? <Empty>No target shown: goals.yaml is not read.</Empty>
               : <Empty>No target yet: run <code>careerbrew goals set "&lt;role&gt;" --kind job-search --date &lt;YYYY-MM-DD&gt;</code> with the day the new job starts.</Empty>}
             {d.target.problems.map((p) => <TargetProblem key={p} problem={p} />)}
@@ -382,15 +387,18 @@ export function JobSearchView() {
           </Section>
           <Section title="Latest openings" block="search-openings" action={<span className="count">{d.openings.total}</span>}>
             <DailyScan />
+            <Unread files={d.openings.unread} />
             {d.openings.rows.length ? (
               <>
-                <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${s} ${n}`).join(" · ")}</p>
+                <p className="muted small">From your career-ops reports{d.openings.scanned ? `, the newest on ${friendlyDay(d.openings.scanned)}` : ""}. Best score first. {Object.entries(d.openings.by_source).map(([s, n]) => `${d.openings.by_source_labels?.[s] ?? s} ${n}`).join(" · ")}</p>
                 <OpeningsTable rows={d.openings.rows} />
               </>
             ) : <Empty>No openings yet: run <code>careerbrew ops run scan</code>, then evaluate the best ones with career-ops.</Empty>}
           </Section>
           <Section title="This week's job news" block="search-news" action={d.news ? <span className="count">{friendlyDay(d.news.date)}</span> : undefined}>
-            {d.news ? (
+            {d.news?.error ? (
+              <p className="callout callout-warn"><code>{d.news.file}</code> {d.news.error}. Ask your agent to run the <code>careerbrew-job-hunt</code> skill again.</p>
+            ) : d.news ? (
               <>
                 <p><strong>{d.news.title}</strong></p>
                 {d.news.sections.map((s) => (

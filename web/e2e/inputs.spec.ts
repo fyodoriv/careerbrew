@@ -736,15 +736,15 @@ test("Setup: the day watcher turns on, pauses, resumes, and turns off", async ({
     const watcher = page.getByRole("region", { name: "Day watcher" });
     const state = watcher.locator(".card-head .badge");
     const buttons = watcher.locator(".buttons button");
-    await expect(state).toHaveText("off");
-    for (const [click, after, offered] of [
-      ["Turn on", "on", ["Pause", "Turn off"]],
-      ["Pause", "paused", ["Resume", "Turn off"]],
-      ["Resume", "on", ["Pause", "Turn off"]],
-      ["Turn off", "off", ["Turn on"]],
+    await expect(state).toHaveText("Off");
+    for (const [click, after, shown, offered] of [
+      ["Turn on", "on", "On", ["Pause", "Turn off"]],
+      ["Pause", "paused", "Paused", ["Resume", "Turn off"]],
+      ["Resume", "on", "On", ["Pause", "Turn off"]],
+      ["Turn off", "off", "Off", ["Turn on"]],
     ] as const) {
       await watcher.getByRole("button", { name: click }).click();
-      await expect(state).toHaveText(after);
+      await expect(state).toHaveText(shown);
       await expect(buttons).toHaveText([...offered]);
       expect((await get<{ watcher: { state: string } }>(page, "/api/overview")).watcher.state).toBe(after);
     }
@@ -765,8 +765,8 @@ for (const [label, args, npm] of [
   test(`Actions: ops.run ${label} (US-126)`, async ({ page }) => {
     await go(page, "Actions");
     await page.getByLabel("Filter actions").fill("ops.run");
-    await page.getByRole("button", { name: "ops.run", exact: true }).click();
-    const form = page.getByRole("form", { name: "Run ops.run" });
+    await page.getByRole("button", { name: "Ops run", exact: true }).click();
+    const form = page.getByRole("form", { name: "Run Ops run" });
     await form.getByLabel("script", { exact: true }).fill("scan");
     if (args.length) {
       await form.getByRole("button", { name: "Add args", exact: true }).click();
@@ -785,28 +785,33 @@ test("Actions: the filter ignores case, and each action in the list opens its ge
   await go(page, "Actions");
   const list = page.getByRole("region", { name: /^Actions \(\d+\)$/ });
   await page.getByLabel("Filter actions").fill("CONFIG.SET");
-  await expect(list.getByRole("button", { name: "config.set", exact: true })).toBeVisible();
+  await expect(list.getByRole("button", { name: "Config set", exact: true })).toBeVisible();
   await page.getByLabel("Filter actions").fill("");
-  const all = (await get<{ actions: { name: string; terminal_only: string | null }[] }>(page, "/api/actions")).actions;
+  // The page asks for the words beside each id (#1624), so this read asks for them too.
+  const listed = await page.request.get("/api/actions", { headers: { ...HEADERS, "X-Careerbrew-Labels": "1" } });
+  const all = ((await listed.json()) as { actions: { name: string; name_label?: string; terminal_only: string | null }[] }).actions;
   const buttons = list.getByRole("listitem").getByRole("button");
   await expect(buttons).toHaveCount(all.length);
   // One form per action: the limit grows with the list. A fixed 30 s failed on a slow Mac (#1120, #1937).
   test.setTimeout(30_000 + all.length * 500);
   for (const [i, a] of all.entries()) {
+    const words = a.name_label ?? a.name;
+    expect(words, "an action name with a dot or an underscore reads as words").not.toMatch(/[._]/);
     await buttons.nth(i).click();
-    await expect(page.getByRole("heading", { level: 2, name: a.name, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: words, exact: true })).toBeVisible();
     if (a.terminal_only) await expect(page.getByText(`Terminal only: ${a.terminal_only}`)).toBeVisible();
-    else await expect(page.getByRole("form", { name: `Run ${a.name}` })).toBeVisible();
+    else await expect(page.getByRole("form", { name: `Run ${words}`, exact: true })).toHaveAttribute("data-action", a.name);
   }
   await page.screenshot({ path: `${OUT}/actions-forms.png`, fullPage: true });
 });
 
 test("Actions: generated fields of every kind reach the command: text, list, number, whole number, flag, choice, confirm", async ({ page }) => {
   await go(page, "Actions");
-  const pick = async (name: string) => {
-    await page.getByLabel("Filter actions").fill(name);
-    await page.getByRole("button", { name, exact: true }).click();
-    return page.getByRole("form", { name: `Run ${name}` });
+  // The filter finds the id; the button and the form show its words (#1624).
+  const pick = async (id: string, words: string) => {
+    await page.getByLabel("Filter actions").fill(id);
+    await page.getByRole("button", { name: words, exact: true }).click();
+    return page.getByRole("form", { name: `Run ${words}`, exact: true });
   };
   const run = async (form: ReturnType<Page["getByRole"]>) => {
     await form.getByRole("button", { name: "Run" }).click();
@@ -816,7 +821,7 @@ test("Actions: generated fields of every kind reach the command: text, list, num
   };
 
   // whole number and flag
-  let form = await pick("cards.next");
+  let form = await pick("cards.next", "Cards next");
   await expect(form.getByLabel("count", { exact: true })).toHaveAttribute("step", "1");
   await expect(form.getByLabel("count", { exact: true })).not.toHaveAttribute("inputmode", "decimal");
   await form.getByLabel("count", { exact: true }).fill("2");
@@ -826,7 +831,7 @@ test("Actions: generated fields of every kind reach the command: text, list, num
   expect(JSON.parse(r.output)).toHaveLength(2);
 
   // text and a comma-separated list
-  form = await pick("work.project.add");
+  form = await pick("work.project.add", "Work project add");
   await form.getByLabel("name", { exact: true }).fill("e2e-linked");
   await form.getByLabel("link", { exact: true }).fill("payments, checkout");
   r = await run(form);
@@ -835,7 +840,7 @@ test("Actions: generated fields of every kind reach the command: text, list, num
   expect(projects.find((p) => p.name === "e2e-linked")?.links).toEqual(["payments", "checkout"]);
 
   // number and choice
-  form = await pick("work.task");
+  form = await pick("work.task", "Work task");
   await expect(form.getByLabel("hours", { exact: true })).toHaveAttribute("step", "any");
   await expect(form.getByLabel("hours", { exact: true })).toHaveAttribute("inputmode", "decimal");
   await form.getByLabel("title", { exact: true }).fill("Size the e2e work");
@@ -850,10 +855,10 @@ test("Actions: generated fields of every kind reach the command: text, list, num
   expect(inbox.some((i) => i.text.includes("Size the e2e work"))).toBe(true);
 
   // confirm: Run waits for the box; the choice and the note reach the decision
-  form = await pick("approvals.request");
+  form = await pick("approvals.request", "Approvals request");
   await form.getByLabel("title", { exact: true }).fill("Archive the e2e board");
   const id = (await run(form)).output.match(/approval (\w+) is waiting/)![1];
-  form = await pick("approvals.decide");
+  form = await pick("approvals.decide", "Approvals decide");
   await form.getByLabel("id", { exact: true }).fill(id);
   await form.getByLabel("decision", { exact: true }).selectOption("rejected");
   await form.getByLabel("note", { exact: true }).fill("not now");
@@ -866,10 +871,11 @@ test("Actions: generated fields of every kind reach the command: text, list, num
 
 test("Actions: list fields keep typed text until Run, and per-item rows send literal values (#843)", async ({ page }) => {
   await go(page, "Actions");
-  const pick = async (name: string) => {
-    await page.getByLabel("Filter actions").fill(name);
-    await page.getByRole("button", { name, exact: true }).click();
-    return page.getByRole("form", { name: `Run ${name}` });
+  // The filter finds the id; the button and the form show its words (#1624).
+  const pick = async (id: string, words: string) => {
+    await page.getByLabel("Filter actions").fill(id);
+    await page.getByRole("button", { name: words, exact: true }).click();
+    return page.getByRole("form", { name: `Run ${words}`, exact: true });
   };
   const run = async (form: ReturnType<Page["getByRole"]>) => {
     await form.getByRole("button", { name: "Run" }).click();
@@ -881,7 +887,7 @@ test("Actions: list fields keep typed text until Run, and per-item rows send lit
     (await get<{ tasks: { title: string; links: { label: string; url: string }[] }[] }>(page, "/api/work")).tasks.find((t) => t.title === title)?.links;
 
   // Key-by-key typing keeps spaces and the trailing comma until Run splits the list.
-  let form = await pick("work.task");
+  let form = await pick("work.task", "Work task");
   await form.getByLabel("title", { exact: true }).fill("Typed list links");
   await form.getByLabel("hours", { exact: true }).fill("1");
   await form.getByLabel("link", { exact: true }).pressSequentially("Ship today, Wait");
@@ -891,8 +897,8 @@ test("Actions: list fields keep typed text until Run, and per-item rows send lit
   expect((await linksOf("Typed list links"))?.map((l) => l.url)).toEqual(["Ship today", "Wait"]);
 
   // One input per item sends a comma inside an item literally, and rows can be added and removed.
-  await pick("config.set");
-  form = await pick("work.task");
+  await pick("config.set", "Config set");
+  form = await pick("work.task", "Work task");
   await form.getByLabel("title", { exact: true }).fill("Row list links");
   await form.getByLabel("hours", { exact: true }).fill("1");
   await form.getByRole("button", { name: "Add link" }).click();

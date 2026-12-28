@@ -356,6 +356,8 @@ fn session_template(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
             "the handoff sections hold business text, hidden from agents here: run this command in your terminal".into(),
         );
     }
+    // The local day: unpinned, `today` reads the UTC date.
+    super::rust16::pin_local_clock(&ctx.root)?;
     let today = careerbrew_workday::today();
     let filled = match careerbrew_workday::morning::template(&ctx.root, target, today) {
         Ok(filled) => filled,
@@ -549,7 +551,7 @@ fn handoff_note(text: &str) -> String {
 fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let project = args.text("project")?.trim_matches(py_space);
-    if !printable(project) {
+    if project.is_empty() || !super::rust24::name_line(project) {
         return None;
     }
     // `(read_yaml(path) or {}).get("projects", {}) or {}`; any other shape
@@ -1012,6 +1014,7 @@ fn matching_asks(
     day: chrono::NaiveDate,
     text: &str,
     recheck: &str,
+    any_shared_ref: bool,
 ) -> Option<Vec<Value>> {
     use careerbrew_career::py::Re;
     use std::{collections::BTreeSet, sync::LazyLock};
@@ -1035,6 +1038,13 @@ fn matching_asks(
     };
     let left_names = names(&text);
     let left_words = words(&text);
+    let word_order = |value: &str| -> Vec<String> {
+        WORD.find_iter(value)
+            .into_iter()
+            .map(|(word, _)| word)
+            .collect()
+    };
+    let left_order = word_order(&text);
     let today = day.to_string();
     let matches = careerbrew_workday::questions::listed(root, day, true)
         .ok()?
@@ -1053,10 +1063,13 @@ fn matching_asks(
                 return false;
             }
             let right_refs = ask_refs(saved, field("recheck"));
-            if !refs.is_empty() && !right_refs.is_empty() {
-                return !refs.is_disjoint(&right_refs);
-            }
             let right = careerbrew_learn::casefold(saved);
+            if !refs.is_empty() && !right_refs.is_empty() {
+                // One pull request or one model name can carry many questions:
+                // a save joins two only when they say the same words (#3072).
+                return !refs.is_disjoint(&right_refs)
+                    && (any_shared_ref || word_order(&right) == left_order);
+            }
             if text == right {
                 return true;
             }
@@ -1246,7 +1259,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             "session changed while the question was being saved; list sessions and retry".into(),
         );
     }
-    let Some(matches) = matching_asks(root, day, &text, recheck) else {
+    let Some(matches) = matching_asks(root, day, &text, recheck, false) else {
         return Some(day_write_recovery());
     };
     if let Some(closed) = matches
@@ -1432,30 +1445,16 @@ pub(super) fn initial_setting_ok(key: &str, value: &Value) -> bool {
 }
 
 /// Settings with a key `careerbrew init` writes are served only with its
-/// values, in the machine's own time zone.
+/// values.
 pub(super) fn init_settings_ok(settings: &Value) -> bool {
-    let values = INIT_KEYS.iter().all(|key| {
+    INIT_KEYS.iter().all(|key| {
         settings
             .get(key)
             .is_none_or(|value| initial_setting_ok(key, value))
-    });
-    values && init_zone_ok(settings)
+    })
 }
 
 const INIT_KEYS: [&str; 3] = ["ladder", "target_level", "backup_targets"];
-
-/// The zone half of `init_settings_ok`. A promotion plan has a ladder and a
-/// level of its own, and still needs this.
-pub(super) fn init_zone_ok(settings: &Value) -> bool {
-    let present = INIT_KEYS.iter().any(|key| settings.get(key).is_some());
-    let zone = settings
-        .get("timezone")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let utc = |name: &str| matches!(name, "UTC" | "Etc/UTC");
-    let machine = || careerbrew_tutor::system_zone().name();
-    !present || zone.is_empty() || zone == machine() || (utc(zone) && utc(machine()))
-}
 
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
@@ -1900,12 +1899,6 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
     let Some(map) = item.as_object() else {
         return false;
     };
-    // Python resolves aliases in input order. A sorted map loses that order,
-    // so only a caller of `keep_later_aliases` takes both spellings.
-    let both = |(a, b): &(&str, &str)| map.contains_key(*a) && map.contains_key(*b);
-    if !opts.all_step_fields && ALIASES.iter().any(both) {
-        return false;
-    }
     map.get("step").is_some_and(Value::is_string)
         && map.iter().all(|(key, value)| match key.as_str() {
             "step" | "about" => value.is_string(),
@@ -1915,11 +1908,9 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
             }),
             "timeout" => small_int(value),
             "long_running" | "longRunning" => value.is_boolean(),
-            "operator_turn" | "operatorTurn" => {
-                (opts.started || opts.all_step_fields) && value.is_boolean()
-            }
+            "operator_turn" | "operatorTurn" => value.is_boolean(),
             // `steps::declared` checks them, and words what is wrong.
-            "cycle" | "review_ask_cycle" | "watch" => opts.all_step_fields,
+            "cycle" | "review_ask_cycle" | "watch" => true,
             "teams" | "oncall" => true,
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
@@ -1951,7 +1942,6 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         }
         "feed_tool_sources" if opts.clock_end => strings_ok(value),
         "project_priority" | "feed_tool_sources" if opts.records => strings_ok(value),
-        "telemetry_consent" if opts.records => matches!(value.as_str(), Some("unset" | "no")),
         "work_end" if opts.clock_end || opts.report_timeout => {
             value.as_str().is_some_and(super::rust16::wrap_clock_form)
         }
@@ -2023,7 +2013,8 @@ fn row_ok(row: &Value, extra_rows: bool) -> bool {
         .unwrap_or("waiting");
     let started = map.get("started").and_then(Value::as_str).unwrap_or("");
     step.starts_with('/')
-        && careerbrew_workday::status::STATUSES.contains(&status)
+        && (careerbrew_workday::status::STATUSES.contains(&status)
+            || status == careerbrew_workday::status::SKIPPED)
         && (started.is_empty() || aware_stamp(started))
         && map.iter().all(|(key, value)| match key.as_str() {
             k if ROW_TEXT.contains(&k) => value.is_string(),
@@ -2072,6 +2063,10 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
     };
     map.iter().all(|(key, value)| match key.as_str() {
         "day" => value.as_str().is_some_and(day_form),
+        "version" => value
+            .as_i64()
+            .is_some_and(|v| v <= careerbrew_workday::status::SCHEMA_VERSION),
+        "updated_at" => value.is_string(),
         "rows" => value.as_array().is_some_and(|rows| {
             let mut steps: Vec<&str> = Vec::new();
             rows.iter().all(|row| {
@@ -2092,6 +2087,7 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
             .is_some_and(|start| start.is_empty() || (opts.after_start() && start_ok(start))),
         // `day end`'s records: only the commands that read them allow them.
         "end" | "wrapup" => opts.ended && value.is_object(),
+        "pm_asked" => value.is_string(),
         "wrap_control" => value.as_object().is_some_and(|control| {
             control.iter().all(|(key, value)| match key.as_str() {
                 "at" => value
@@ -2281,9 +2277,6 @@ pub(super) struct Opts {
     pub(super) empty_days: bool,
     // The plan reports the raw default. Only running steps need arithmetic.
     pub(super) report_timeout: bool,
-    /// Settings work steps may declare every field: `day check` and `day
-    /// update` (#2346).
-    pub(super) all_step_fields: bool,
 }
 
 impl Opts {
@@ -2361,10 +2354,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         super::rust28b::day::projects_ok(root)?;
     }
     let mut settings = pin_clock(root)?;
-    if opts.all_step_fields {
-        keep_later_aliases(root, &mut settings)?;
-    }
-    if !plan_settings_ok(&settings, opts) || !init_zone_ok(&settings) {
+    keep_later_aliases(root, &mut settings)?;
+    if !plan_settings_ok(&settings, opts) {
         return None;
     }
     let layers = if opts.team && !installed.is_empty() {
@@ -2822,7 +2813,6 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let opts = Opts {
         team: true,
         step_errors: true,
-        all_step_fields: true,
         ..day_opts()
     };
     let plan = match plan_result(ctx, opts)? {
@@ -3034,7 +3024,9 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let link = args.text("link");
     let handled = args.list("handled");
     let class = args.text("error_class");
-    if status.is_none()
+    let skip = args.text("skip");
+    if skip.is_none()
+        && status.is_none()
         && summary.is_none()
         && needs_you.is_none()
         && link.is_none()
@@ -3046,7 +3038,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             "US-94",
         ));
     }
-    if [Some(raw_step), summary, needs_you, link]
+    if [Some(raw_step), summary, needs_you, link, skip]
         .iter()
         .flatten()
         .any(|text| odd_space(text))
@@ -3068,10 +3060,17 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         linked_day: true,
         step_errors: true,
         empty_days: true,
-        all_step_fields: true,
         ..day_opts()
     };
     let Some(result) = plan_result(ctx, opts) else {
+        // A file of a newer schema also fails the plan: say so (issue #1).
+        let header = careerbrew_workday::status::header(root, careerbrew_workday::today());
+        if let Some(error) = header
+            .err()
+            .filter(|e| e.message.contains("schema version"))
+        {
+            return Some(workday_fail(&error.message, "US-94"));
+        }
         return staging_fault(ctx).map(|why| workday_fail(&why, "US-94"));
     };
     let plan = match result {
@@ -3095,7 +3094,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             "US-100",
         ));
     }
-    let proof = if let (Some("done"), Some((step, command))) = (status, proof) {
+    let proof = if let (Some("done"), None, Some((step, command))) = (status, skip, proof) {
         let origin = step["from"].as_str()?;
         if !careerbrew_workexec::gate::may_run(root, origin).ok()? {
             if plan_locks(root, &plan).is_none() {
@@ -3123,6 +3122,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         handled_items: handled.to_vec(),
         error_class: class.map(str::to_owned),
         verify: None,
+        skip: skip.map(str::to_owned),
     };
     let mut verify_failure = None;
     if let Some(command) = proof {
@@ -3145,7 +3145,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Err(error) if error.class == "ValueError" => return Some(day_update_error(&error.message)),
         Err(_) => return Some(day_write_recovery()),
     };
-    if needs_you.is_some() || status.is_some() {
+    if needs_you.is_some() || status.is_some() || skip.is_some() {
         let reopen = status == Some("blocked");
         if careerbrew_workday::questions::from_row(root, &row, day, reopen).is_err() {
             return Some(day_write_recovery());
@@ -3277,7 +3277,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let day = careerbrew_workday::today();
     let text = record["text"].as_str()?;
-    matching_asks(root, day, text, recheck)?;
+    matching_asks(root, day, text, recheck, false)?;
     let run_command =
         kind == "command" && careerbrew_workexec::gate::may_run(root, &source).ok()?;
     if plan_locks(root, &plan).is_none() {
@@ -3311,7 +3311,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(_projects) = lock_beside(root, "work", "projects.yaml") else {
         return Some(day_write_recovery());
     };
-    let Some(matches) = matching_asks(root, day, text, recheck) else {
+    let Some(matches) = matching_asks(root, day, text, recheck, false) else {
         return Some(day_write_recovery());
     };
     if let Some(closed) = matches
@@ -3578,9 +3578,6 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         })?;
     }
     let settings = pin_clock(root)?;
-    if !init_settings_ok(&settings) {
-        return None;
-    }
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let json = args.flag("json");
@@ -3858,6 +3855,16 @@ fn work_day_run(
                 entry.why = why;
                 blockers.push(entry);
             }
+            "skipped" => {
+                let mut entry = item(
+                    &step,
+                    format!("{step} skipped"),
+                    String::new(),
+                    detail(row)?,
+                );
+                entry.evidence = "skipped on purpose".to_owned();
+                done.push(entry);
+            }
             _ => {}
         }
     }
@@ -4101,6 +4108,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut data = data?;
     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
     if get(&data, "end").is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty()))
+        || end_first::stopped_claim(root, &day.to_string())
     {
         // An ended day never reads the edits again, so only a first end stops.
         if let Some(stop) = end_first::pm_edit_stop(root)? {
@@ -4275,9 +4283,6 @@ fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
         return None;
     }
     plan_home_ok(root, root)?;
-    if !init_settings_ok(&super::rust16::zone_settings(root)?) {
-        return None;
-    }
     super::rust16::pin_local_clock(root)?;
     carried_days_with(
         root,
@@ -4444,9 +4449,9 @@ fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             for (key, value) in data.as_object()? {
                 document.insert(key.clone(), value.clone());
             }
-            document.insert("day".into(), Value::from(day.to_string()));
             document.insert("questions".into(), Value::Array(have));
-            careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
+            careerbrew_workday::status::save_document(root, day, &mut Value::Object(document))
+                .ok()?;
         }
         Some(true)
     });
@@ -4480,7 +4485,11 @@ fn question_check_text(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let root = ctx.root.as_path();
     let today = careerbrew_workday::today();
-    let matches = matching_asks(root, today, &text, "")?;
+    let mut matches = matching_asks(root, today, &text, "", false)?;
+    if matches.is_empty() {
+        // The check before an ask also finds a saved question in other words.
+        matches = matching_asks(root, today, &text, "", true)?;
+    }
     let [q] = matches.as_slice() else {
         return fail("ask needs exactly one matching question");
     };

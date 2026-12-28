@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { test } from "./comfort-fixtures";
+import { inLanes, LANES } from "./lanes";
 import { company, switchData } from "./switch-data";
 import type { Payload } from "./switch-data";
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -28,8 +29,8 @@ const PAGES: { name: string; hash: string; ready: Marker }[] = [
   { name: "action-form", hash: "#/actions/work.task", ready: async (page) => { await expect(page.getByRole("button", { name: "Run", exact: true })).toBeVisible(); } },
   { name: "repair-form", hash: "#/actions/day.start", ready: async (page) => {
     await page.getByLabel("Filter actions").fill("day.start");
-    await page.getByRole("button", { name: "day.start", exact: true }).click();
-    await expect(page.getByRole("form", { name: "Run day.start" })).toBeVisible();
+    await page.getByRole("button", { name: "Day start", exact: true }).click();
+    await expect(page.getByRole("form", { name: "Run Day start" })).toBeVisible();
   } },
 ];
 
@@ -48,7 +49,14 @@ const MODES = [
 ];
 
 async function settle(page: Page, p: (typeof PAGES)[number]) {
-  await page.evaluate((h) => { window.location.hash = h; }, p.hash);
+  const stays = await page.evaluate((h) => {
+    const same = window.location.hash.split("/")[1] === h.split("/")[1];
+    window.location.hash = h;
+    return same;
+  }, p.hash);
+  // A view that is already open keeps its state (the Actions view keeps its picked action), and which lane gets a
+  // page differs from run to run: load it fresh, so every walk sees the same page.
+  if (stays) await page.reload();
   await p.ready(page);
   await expect(page.locator(".skeleton")).toHaveCount(0);
   await expect(page.getByText("refreshing…")).toHaveCount(0);
@@ -152,31 +160,41 @@ async function sideways(page: Page): Promise<boolean> {
 
 for (const mode of MODES) {
   test(`all pages meet the comfort budget (${mode.name})`, async ({ screen }) => {
-    const page = await screen({ viewport: { width: mode.width, height: mode.height }, colorScheme: mode.scheme, reducedMotion: "reduce", hasTouch: mode.touch });
     test.setTimeout(240_000);
     const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => m.type() === "error" && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
-    await page.goto(`/#token=${TOKEN}`);
+    const open = async () => {
+      const page = await screen({ viewport: { width: mode.width, height: mode.height }, colorScheme: mode.scheme, reducedMotion: "reduce", hasTouch: mode.touch });
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => m.type() === "error" && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
+      await page.goto(`/#token=${TOKEN}`);
+      return page;
+    };
+    // The checks only read, so a few browser pages walk the views at once (lanes.ts).
+    const pages = await Promise.all(Array.from({ length: LANES }, open));
     const dir = `${OUT}/comfort/${mode.name}`;
     mkdirSync(dir, { recursive: true });
     const found: Record<string, { axe: string[]; text: string[]; targets: string[]; spills: string[]; dates?: string[]; sideways: boolean }> = {};
-    for (const p of PAGES) {
-      await settle(page, p);
+    let page = pages[0]; // the page that walked the last view: the menu is measured there
+    const checked = await inLanes(PAGES, LANES, async (p, lane) => {
+      const own = pages[lane];
+      if (p === PAGES[PAGES.length - 1]) page = own;
+      await settle(own, p);
       // every folded part open, so its content is checked too
-      await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
-      const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-      found[p.name] = {
+      await own.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+      const axe = await new AxeBuilder({ page: own }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+      const result = {
         axe: axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")
           .map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`),
-        text: await smallText(page),
-        targets: await smallTargets(page),
-        spills: await spills(page),
-        dates: await isoDates(page),
-        sideways: await sideways(page),
+        text: await smallText(own),
+        targets: await smallTargets(own),
+        spills: await spills(own),
+        dates: await isoDates(own),
+        sideways: await sideways(own),
       };
-      await page.screenshot({ path: `${dir}/${p.name}.png`, fullPage: true });
-    }
+      await own.screenshot({ path: `${dir}/${p.name}.png`, fullPage: true });
+      return result;
+    });
+    PAGES.forEach((p, i) => { found[p.name] = checked[i]; });
     // On a phone the views sit behind Menu: open it once and measure its links too.
     if (mode.touch) {
       await page.getByRole("button", { name: "Menu" }).click();

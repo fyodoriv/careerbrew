@@ -97,7 +97,7 @@ pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, St
     };
     match child.wait_timeout(timeout) {
         Ok(None) | Err(_) => {
-            let _ = child.kill();
+            kill_tree(child.id());
             let _ = child.wait();
             (false, format!("timed out after {seconds} s"))
         }
@@ -109,6 +109,53 @@ pub(crate) fn run_command(command: &str, seconds: f64, cycle: bool) -> (bool, St
             (false, format!("exit {code}"))
         }
     }
+}
+
+/// Kill `root` and every program below it, found by parent id (#3058). The
+/// command stays in the group of careerbrew, so Ctrl-C still reaches it. A
+/// program whose parent ended before the limit is not found.
+fn kill_tree(root: u32) {
+    let Ok(root) = i32::try_from(root) else {
+        return;
+    };
+    // Stop each one first, so that it starts nothing between two lists.
+    // SAFETY: kill reads no memory; the caller has not reaped `root` yet.
+    unsafe { libc::kill(root, libc::SIGSTOP) };
+    let mut found = vec![root];
+    loop {
+        let before = found.len();
+        for (pid, parent) in processes() {
+            if found.contains(&parent) && !found.contains(&pid) {
+                // SAFETY: kill reads no memory.
+                unsafe { libc::kill(pid, libc::SIGSTOP) };
+                found.push(pid);
+            }
+        }
+        if found.len() == before {
+            break;
+        }
+    }
+    for pid in found {
+        // SAFETY: kill reads no memory.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+}
+
+/// (process id, parent id) of every process. Empty when `ps` does not run.
+fn processes() -> Vec<(i32, i32)> {
+    let listed = std::process::Command::new("/bin/ps")
+        .args(["-A", "-o", "pid=,ppid="])
+        .output();
+    let Ok(listed) = listed else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+        })
+        .collect()
 }
 
 /// A `running` row whose start is more than `minutes` ago, or that cannot prove its start.
@@ -190,5 +237,76 @@ mod tests {
             run_command("sleep 5", 0.5, false),
             (false, "timed out after 0.5 s".to_owned())
         );
+    }
+
+    #[test]
+    fn a_time_limit_ends_the_programs_the_command_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("pid");
+        let command = format!(
+            "/bin/sh -c 'sleep 60 & echo $! > \"{}\"; wait'",
+            file.display()
+        );
+        assert!(!run_command(&command, 2.0, true).0);
+        assert_gone(pid_in(&file));
+    }
+
+    /// Not a case of its own: the careerbrew that the next test interrupts.
+    #[test]
+    fn interrupted_careerbrew() {
+        if let Ok(file) = std::env::var("GATE_TEST_PID_FILE") {
+            let command = format!("/bin/sh -c 'echo $$ > \"{file}\"; exec sleep 60'");
+            run_command(&command, 60.0, true);
+        }
+    }
+
+    /// Ctrl-C in a terminal ends the foreground group: careerbrew and the
+    /// approved command that it waits for.
+    #[test]
+    fn ctrl_c_ends_the_command_with_careerbrew() {
+        use std::os::unix::process::CommandExt;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("pid");
+        let mut careerbrew = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "gate::tests::interrupted_careerbrew"])
+            .env("GATE_TEST_PID_FILE", &file)
+            .stdout(std::process::Stdio::null())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let pid = pid_in(&file);
+        let group = i32::try_from(careerbrew.id()).unwrap();
+        // SAFETY: the test's own child leads this group.
+        unsafe { libc::kill(-group, libc::SIGINT) };
+        careerbrew.wait().unwrap();
+        assert_gone(pid);
+    }
+
+    /// The process id that a command wrote as one full line.
+    fn pid_in(file: &std::path::Path) -> i32 {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        loop {
+            let text = std::fs::read_to_string(file).unwrap_or_default();
+            if let Some(line) = text.strip_suffix('\n') {
+                return line.parse().unwrap();
+            }
+            assert!(std::time::Instant::now() < until, "no process id");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
+    fn assert_gone(pid: i32) {
+        // SAFETY: signal 0 only asks whether the process exists.
+        let alive = || unsafe { libc::kill(pid, 0) } == 0;
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while alive() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let left = alive();
+        if left {
+            // SAFETY: the test's own program.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        assert!(!left, "the program still runs");
     }
 }

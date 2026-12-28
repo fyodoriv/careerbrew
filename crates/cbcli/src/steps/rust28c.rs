@@ -73,7 +73,7 @@ use careerbrew_day::meetings;
 use careerbrew_day::planner as plan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::io::Write;
 use std::path::Path;
 
@@ -199,6 +199,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let owner = focus_or_grade && ctx.business_visibility()?;
     let grading = name == "day.pm-grade";
     let send_owner = sender && ctx.business_visibility()?;
+    if sender && args.flag("sources") {
+        return send_sources(args, ctx, send_owner);
+    }
     let hidden = !owner && !send_owner && planner_hidden(ctx)?;
     let served = hidden
         || ((owner || send_owner)
@@ -1356,6 +1359,84 @@ fn send_failed(
     super::said(out, terms, super::Said::One)
 }
 
+/// `day send --sources`: what the writer of the update reads first (#103).
+/// Prints only; nothing is saved or sent, with or without `--yes`.
+fn send_sources(args: &Parsed, ctx: &Ctx, owner: bool) -> Option<Outcome> {
+    use careerbrew_day::pm_shape;
+    use careerbrew_sessions::sessions;
+    args.accept(&["again", "via", "yes", "json"]);
+    let terms = ctx.say_terms()?;
+    let today = DayPlan::new(report_wall(&ctx.root)?).day.to_string();
+    let day = chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").ok()?;
+    let (Ok(state), Ok(sent)) = (
+        sessions::load(&ctx.root),
+        pm_shape::recent_sent(&ctx.root, day),
+    ) else {
+        let out = super::rust16::fail("could not read the sessions and sent updates", "US-59");
+        return super::said(out, &terms, super::Said::One);
+    };
+    let field = |row: &Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
+    let rows: Vec<&Value> = state["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| {
+            ["day", "ended", "handoff_at"]
+                .iter()
+                .any(|key| field(row, key).starts_with(&today))
+        })
+        .collect();
+    let without = rows
+        .iter()
+        .filter(|row| field(row, "handoff").is_empty())
+        .count();
+    let draft = args.text("text").unwrap_or_default();
+    let last = sent.first().map(|(_, text)| text.as_str());
+    let answer = if owner {
+        let listed: Vec<Value> = rows
+            .iter()
+            .map(|row| {
+                let id = field(row, "id");
+                let handoff = field(row, "handoff");
+                json!({
+                    "id": id,
+                    "project": field(row, "project"),
+                    "state": sessions::session_state(row, day),
+                    "handoff": handoff,
+                    "link": field(row, "handoff_link"),
+                    "rebuild": if handoff.is_empty() { sessions::rebuild_line(&id) } else { String::new() },
+                })
+            })
+            .collect();
+        let hints: Vec<Value> = if draft.is_empty() {
+            Vec::new()
+        } else {
+            pm_shape::checks(draft, last)
+                .iter()
+                .map(|check| json!({"rule": check.rule, "line": check.line, "fix": check.fix}))
+                .collect()
+        };
+        json!({
+            "day": today,
+            "sessions": listed,
+            "sent": sent.iter().map(|(day, text)| json!({"day": day, "text": text})).collect::<Vec<_>>(),
+            "checks": hints,
+            "rules": pm_shape::RULES,
+        })
+    } else {
+        json!({
+            "day": today,
+            "sessions": rows.len(),
+            "without_handoff": without,
+            "sent": sent.len(),
+            "rules": pm_shape::RULES,
+            "hidden": "session and update text is business data; the person runs this command in a terminal",
+        })
+    };
+    // Redact the complete text.
+    Some(done(super::say_text(&answer.to_string(), &terms), 0, false))
+}
+
 fn done(stdout: String, code: i32, emit_event: bool) -> Outcome {
     Outcome {
         stdout,
@@ -1442,15 +1523,20 @@ pub(super) fn report_wall(root: &Path) -> Option<i64> {
 }
 
 fn local_now(root: &Path) -> Option<i64> {
-    use chrono::Offset;
     let pin = careerbrew_vault::clock::read().ok();
     let zone = careerbrew_tutor::local_zone(root);
     careerbrew_day::loader::local_now(pin.as_deref(), zone).or_else(|| {
         // Python picks the day from the pin, but compares instants against
         // local meetings and work hours. Keep both on the same day.
         let at = careerbrew_vault::clock::aware_at(pin.as_deref()?)?;
+        // `pin_clock` gives a time that the clock skips the offset before the
+        // change. Python keeps its wall time.
+        let wall = careerbrew_memory::memory_sync::local_naive(zone, at.naive_local())?;
+        if wall.offset() == at.offset() {
+            return Some(at.naive_local().and_utc().timestamp_micros());
+        }
         let local = at.with_timezone(&zone);
-        (at.date_naive() == local.date_naive() && at.offset() != &local.offset().fix())
+        (at.date_naive() == local.date_naive())
             .then(|| local.naive_local().and_utc().timestamp_micros())
     })
 }
@@ -1474,9 +1560,10 @@ fn planner_with_sources(
     store: &Store,
     day_plan: &DayPlan,
     home: &Home,
-    inputs: plan::Inputs,
+    mut inputs: plan::Inputs,
     plain: bool,
 ) -> Option<(plan::Planner, Option<Canon>)> {
+    inputs.skips = Some(careerbrew_tutor::local_zone(&ctx.root));
     if home.files.tasks && plain {
         plain_tasks(&ctx.root)?;
     }

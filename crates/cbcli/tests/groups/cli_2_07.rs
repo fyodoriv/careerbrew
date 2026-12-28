@@ -6,6 +6,8 @@ mod claim_check;
 mod coach_page;
 #[path = "../daily_lesson.rs"]
 mod daily_lesson;
+#[path = "../day_settings_3082.rs"]
+mod day_settings_3082;
 #[path = "../draft_judge_gate.rs"]
 mod draft_judge_gate;
 #[path = "../honest_claims.rs"]
@@ -14,18 +16,28 @@ mod honest_claims;
 mod lesson_save;
 #[path = "../month_row.rs"]
 mod month_row;
+#[path = "../no_lost_rows.rs"]
+mod no_lost_rows;
 #[path = "../one_to_one.rs"]
 mod one_to_one;
+#[path = "../plugin_connect_messages.rs"]
+mod plugin_connect_messages;
 #[path = "../project_levels.rs"]
 mod project_levels;
+#[path = "../python_removal_ready.rs"]
+mod python_removal_ready;
 #[path = "../session_contract.rs"]
 mod session_contract;
 #[path = "../skill_gaps.rs"]
 mod skill_gaps;
 #[path = "../step_pending_handoffs.rs"]
 mod step_pending_handoffs;
+#[path = "../step_text_any_language.rs"]
+mod step_text_any_language;
 #[path = "../step_weekly_maintenance.rs"]
 mod step_weekly_maintenance;
+#[path = "../step_work_day_view.rs"]
+mod step_work_day_view;
 #[path = "../strategy_contracts.rs"]
 mod strategy_contracts;
 #[path = "../task_lock_proofs.rs"]
