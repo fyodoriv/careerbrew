@@ -131,3 +131,71 @@ fn a_goal_date_without_quotes_is_that_date() {
     assert_eq!(got["next"][0]["command"], "careerbrew data edit goals.yaml");
     assert!(got["openings"].is_object(), "{got}");
 }
+
+/// The openings the profession report counts when its first row is saved
+/// twice, under these two company names.
+fn openings(first: &str, second: &str) -> u64 {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../web/tests/fixtures/profession.json")).unwrap();
+    let home = Home::new(&[]);
+    let mut meaning = String::new();
+    for (name, text) in fixture["homes"]["filled"]["files"].as_object().unwrap() {
+        let mut text = text.as_str().unwrap().to_owned();
+        if name.starts_with("jobs/profession/") && name.ends_with(".json") {
+            let mut saved: Value = serde_json::from_str(&text).unwrap();
+            let mut row = saved["rows"][0].clone();
+            row["company"] = json!(first);
+            row["title"] = json!("AI Engineer, Zephyr");
+            row["open_here"] = json!(true);
+            meaning = row["meaning"].as_str().unwrap().to_owned();
+            saved["rows"][0] = row.clone();
+            row["company"] = json!(second);
+            row["id"] = json!("synthetic-twin");
+            saved["rows"].as_array_mut().unwrap().push(row);
+            text = saved.to_string();
+        }
+        home.write(name, &text);
+    }
+    let now = fixture["now"].as_str().unwrap();
+    let shown = home.ok(now, &["jobs", "profession", "--json"]);
+    let shown: Value = serde_json::from_str(&shown).unwrap();
+    let check = &shown["result"]["checks"][format!("openings:{meaning}")];
+    check["found"].as_u64().unwrap()
+}
+
+#[test]
+fn two_spellings_of_one_company_are_one_group() {
+    let _one = alone();
+    for (first, second) in [
+        ("Stra\u{df}e Sample", "STRASSE Sample"),
+        (
+            "\u{39f}\u{3b4}\u{3cc}\u{3c2} Sample",
+            "\u{39f}\u{3b4}\u{3cc}\u{3c3} Sample",
+        ),
+    ] {
+        let one = openings(first, first);
+        assert_eq!(openings(first, second), one, "{first} / {second}");
+        assert_eq!(openings(first, "Other Sample"), one + 1, "{first}");
+    }
+}
+
+#[test]
+fn a_choice_is_refused_when_an_unread_report_holds_its_number() {
+    let _one = alone();
+    let home = Home::new(&[("career-ops/reports/001-northwind.md", &report("Northwind"))]);
+    let link = home.data.join("career-ops/reports/001-tailspin.md");
+    std::os::unix::fs::symlink("001-northwind.md", &link).unwrap();
+    let choose = ["jobs", "choose", "1", "target"];
+    let (code, out, err) = home.run(NOW, &choose);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        format!("{out}{err}").contains("career-ops/reports/001-tailspin.md"),
+        "{out}{err}"
+    );
+    assert!(!home.data.join("jobs/chosen.json").exists());
+    // The page still reads the other report.
+    let got = page(&home, NOW, "/api/jobs/search");
+    assert_eq!(got["openings"]["rows"][0]["company"], "Northwind");
+    std::fs::remove_file(link).unwrap();
+    home.ok(NOW, &choose);
+}

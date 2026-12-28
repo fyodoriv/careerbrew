@@ -103,6 +103,7 @@ The recorded replays stay: `cargo xtask replay` (through `scripts/component-orac
 - A bare `<` in the job news is text.
 - A goal date without quotes is that date.
 - A report, job inbox or news page that cannot be read is named in its own box. So is `goals.yaml`. The other boxes stay.
+- Saving a choice (`jobs choose`) is refused, with the file name, when an unread report has the chosen number.
 
 Two intentional differences from the Python answers have native regression tests.
 

@@ -264,7 +264,12 @@ pub fn report_files_listed(root: &Path) -> Option<(Vec<ReportFile>, Vec<String>)
 
 /// The profession funnel reads headings with Python's line and space rules.
 pub fn report_files_utf8(root: &Path) -> Option<Vec<ReportFile>> {
-    Some(read_report_files(root, false)?.0)
+    Some(report_files_utf8_listed(root)?.0)
+}
+
+/// `report_files_utf8`, and the names of the files it could not read.
+pub fn report_files_utf8_listed(root: &Path) -> Option<(Vec<ReportFile>, Vec<String>)> {
+    read_report_files(root, false)
 }
 
 /// A report's text. None: not a file, a read error, and in `strict` mode not
