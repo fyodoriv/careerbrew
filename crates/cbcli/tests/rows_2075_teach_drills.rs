@@ -592,6 +592,34 @@ fn a_finished_step_cannot_be_resubmitted() {
 }
 
 #[test]
+fn a_review_falling_due_does_not_replace_an_open_area_card_or_drill() {
+    for kind in ["card", "drill"] {
+        let home = Home::ai(600);
+        home.confirm(&patterns());
+        home.grade_again(MONDAY);
+        let home = home.corporate();
+        if kind == "drill" {
+            home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
+        }
+        home.write(LOG, "{\"kind\":\"exercise\",\"outcome\":\"pass\",\"ref\":\"x\",\"at\":\"2027-01-04T09:00:00Z\",\"seconds\":60}\n");
+        let open = home.next(MONDAY);
+        assert_eq!(open["kind"], kind, "{open}");
+        let later = "2027-01-04T09:40+00:00";
+        let due = home.next(later);
+        assert_eq!(due["card"]["mode"], "review", "{due}");
+        assert_ne!(open["id"], due["id"]);
+        home.finish(later, &open, 2400);
+        let saved = home.rows(LOG);
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[1]["ref"], open[kind]["id"]);
+        assert_eq!(saved[1]["seconds"], 2400);
+        let args = ["teach", "complete", open["id"].as_str().unwrap(), "--skip"];
+        assert_eq!(home.said(later, &args).0, Some(2));
+        assert_eq!(home.rows(LOG), saved);
+    }
+}
+
+#[test]
 fn a_card_that_falls_due_while_you_work_does_not_refuse_the_step() {
     let home = Home::ai(600);
     home.finish(MONDAY, &home.next(MONDAY), 60);
