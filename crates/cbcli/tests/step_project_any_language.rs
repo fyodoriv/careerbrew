@@ -89,3 +89,28 @@ fn every_command_takes_the_notes_path_add_accepted() {
     let removed = ok(&home, &["work", "project", "remove", "alpha", "--yes"]);
     assert!(removed.contains("заметки.md"), "{removed}");
 }
+
+#[test]
+fn check_status_counts_characters_of_any_language() {
+    let home = empty_home("status-letters");
+    let add = ["work", "project", "add", "alpha", "--memory", "notes.md"];
+    ok(&home, &add);
+    let check = |status: &str| {
+        run(
+            &home,
+            &["work", "project", "check", "alpha", "--status", status],
+        )
+    };
+    for status in ["готово — ревью".to_owned(), "é".repeat(200)] {
+        let done = check(&status);
+        assert_eq!(done.status.code(), Some(0), "{done:?}");
+        let saved = read(&home, "work/projects.yaml");
+        assert!(saved.contains(&status[..2]), "{saved}");
+    }
+    let before = read(&home, "work/projects.yaml");
+    let done = check(&"é".repeat(201));
+    assert_eq!(done.status.code(), Some(2), "{done:?}");
+    let error = String::from_utf8_lossy(&done.stdout);
+    assert!(error.contains("at most 200 characters"), "{error}");
+    assert_eq!(read(&home, "work/projects.yaml"), before);
+}

@@ -2178,7 +2178,11 @@ fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return project_error(ctx, &format!("--since stamps nothing, so it takes no --status (fix: read what changed, then `careerbrew work project check {name} <ref> --status ...`)"));
     }
-    if !printable(status) || status.len() > 200 {
+    // Counted in characters, so any language gets the same room.
+    if !one_line(status) || status.chars().count() > 200 {
+        return writer_early_error(ctx, "status is one line of at most 200 characters");
+    }
+    if !typed_line(status) {
         return None;
     }
     let wanted = args.text("ref");
@@ -9190,7 +9194,7 @@ mod competing_writer {
         let changed = "projects: {alpha: {}, beta: {links: [alpha]}}\n";
         if let Some((said, left)) = check("work.project.remove", &["alpha", "--yes"], changed) {
             assert_ne!(said.code, 0, "{}", said.stdout);
-            assert!(said.stderr.contains("beta name alpha"), "{}", said.stderr);
+            assert!(said.stdout.contains("beta name alpha"), "{}", said.stdout);
             assert_eq!(left, changed);
         }
     }
@@ -9202,7 +9206,7 @@ mod competing_writer {
             &["alpha", "--text", "Updated", "--yes"],
             "projects: {alpha: {}, beta: {standing_rules: Concurrent}}\n",
         ) {
-            assert_eq!(said.code, 0, "{}", said.stderr);
+            assert_eq!(said.code, 0, "{}", said.stdout);
             assert!(left.contains("Updated"), "{left}");
             assert!(left.contains("Concurrent"), "{left}");
         }
