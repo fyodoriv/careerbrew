@@ -16517,3 +16517,4 @@ Terminal output hides the whole span of overlapping matches.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/pull/2949
 
 Intentional difference from Python: a term added during the failing repair is protected before its own diagnostic line is shortened.
+The terminal and JSON diagnostics also hide complete matches.

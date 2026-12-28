@@ -299,10 +299,8 @@ exit 1
         fake_tools(&mut h, &[(tool, script)]);
         let mut command = std::process::Command::new(BIN);
         base(&mut command, &h);
-        let out = command
-            .args(["day", "start", "--update-only"])
-            .output()
-            .unwrap();
+        let args = if tool == "uv" { UPDATE } else { &UPDATE[..3] };
+        let out = command.args(args).output().unwrap();
         let text = String::from_utf8(out.stdout).unwrap();
         assert!(
             text.contains("late diagnostic [REDACTED]"),

@@ -538,7 +538,7 @@ mod tests {
         let answer =
             cache.respond_with_version(&ctx, View::Search, Path::new(""), View::SEARCH, |root| {
                 assert!(cache.search_rebuild.try_lock().is_err());
-                std::fs::create_dir(root.join("sensitive-terms.txt")).unwrap();
+                std::fs::create_dir(root.join(careerbrew_setup::redaction::TERMS_FILE)).unwrap();
                 "new".into()
             });
         assert!(

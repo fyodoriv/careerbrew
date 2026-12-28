@@ -12,6 +12,7 @@ use crate::args::Parsed;
 use crate::steps::rust14::{get, read_yaml};
 use crate::steps::{say_union, Ctx};
 use crate::Outcome;
+use careerbrew_setup::preflight::{failure_output, repair_output, RepairDetail};
 use careerbrew_vault::canon::Canon;
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
@@ -510,13 +511,13 @@ fn write_stamp(
 
 /// Refresh local plugins without invoking the console's Python fallback
 /// after checkout updates and the previous success stamp have changed.
-fn refresh_local_plugins(ctx: &Ctx, terms: &[String]) -> (bool, String) {
+fn refresh_local_plugins(ctx: &Ctx) -> (bool, RepairDetail) {
     let started = std::time::Instant::now();
     // The lock `plugin add`, `remove` and `refresh` take.
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _plugins = match careerbrew_vault::lock::acquire_parent(&lock_path) {
         Ok(lock) => lock,
-        Err(_) => return (false, "could not lock the data folder".to_owned()),
+        Err(_) => return (false, "could not lock the data folder".into()),
     };
     match careerbrew_setup::plugins::refresh_at(Some(&careerbrew_teacher::stamp(&ctx.root))) {
         Ok(names) => {
@@ -533,14 +534,11 @@ fn refresh_local_plugins(ctx: &Ctx, terms: &[String]) -> (bool, String) {
                 true,
                 started.elapsed().as_millis().try_into().unwrap_or(u64::MAX),
             );
-            (true, String::new())
+            (true, RepairDetail::default())
         }
         Err(error) => {
             let message = format!("error: {}\n", error.message);
-            (
-                false,
-                careerbrew_setup::preflight::failure_detail("2", message.as_bytes(), terms),
-            )
+            (false, failure_output("2", message.as_bytes()))
         }
     }
 }
@@ -786,7 +784,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let refused = refresh.iter().any(|(r, _)| NOT_TOUCHED.contains(&r.status));
     let updated = refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
-    let mut repairs: Vec<(String, bool, String)> = Vec::new();
+    let mut repairs: Vec<(String, bool, RepairDetail)> = Vec::new();
     if !refused {
         let python_project = repo.join("pyproject.toml").is_file();
         let launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
@@ -834,7 +832,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     repairs.push((
                         "agent commands: install agentbrew".into(),
                         false,
-                        String::new(),
+                        RepairDetail::default(),
                     ));
                     blocked = true;
                 }
@@ -850,27 +848,23 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     eprintln!("{name}: building; this can take several minutes");
                 }
                 let (mut good, mut detail) = if name == "plugins" && local_refresh {
-                    refresh_local_plugins(ctx, &terms)
+                    refresh_local_plugins(ctx)
                 } else {
-                    careerbrew_setup::preflight::repair_detail(&argv, &repo, &terms)
+                    repair_output(&argv, &repo)
                 };
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
-                    (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
+                    (good, detail) = (false, "exit code 0\nlauncher not ready".into());
                 }
                 // 64: the program hands this refresh to Python (#2482).
                 if !good
                     && name == "plugins"
                     && python_project
                     && program_only
-                    && detail.starts_with("exit code 64")
+                    && detail.status == "exit code 64"
                     && which("uv").is_some()
                 {
                     let python = ["uv", "run", "careerbrew", "plugin", "refresh"];
-                    (good, detail) = careerbrew_setup::preflight::repair_detail(
-                        &python.map(String::from),
-                        &repo,
-                        &terms,
-                    );
+                    (good, detail) = repair_output(&python.map(String::from), &repo);
                 }
                 if name == "plugins" {
                     // Later repairs can mention both old and newly installed terms.
@@ -922,6 +916,11 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
+    // The final repair or a checkout can change the terms again, even on refusal.
+    match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(current) => terms.extend(current),
+        Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
+    }
     let redact = |text: &str| super::day::rest::redact_paths(text, &labels);
     for file in &mut changed {
         *file = redact(file);
@@ -929,9 +928,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for (result, _) in &mut refresh {
         result.path = redact(&result.path);
     }
-    for (_, _, detail) in &mut repairs {
-        *detail = redact(detail);
-    }
+    let repairs: Vec<_> = repairs
+        .into_iter()
+        .map(|(name, good, detail)| (name, good, redact(&detail.render(&terms))))
+        .collect();
     let mut stdout = String::new();
     if json {
         let mut out = format!("{{\"ok\": {ok}, \"updated\": {updated}, \"changed_files\": [");
@@ -973,7 +973,8 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             out.push_str(&format!(", \"ok\": {good}"));
             if !detail.is_empty() {
                 out.push_str(", \"detail\": ");
-                crate::render::py_string(detail, &mut out);
+                let shown = careerbrew_policy::outputs::redact_union(detail, &terms);
+                crate::render::py_string(&shown, &mut out);
             }
             out.push('}');
         }
