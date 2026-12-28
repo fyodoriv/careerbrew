@@ -631,14 +631,11 @@ fn writer_error(
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
         return None;
     }
-    let first = decide(&load_projects(&store, &ctx.root)?)?;
+    decide(&load_projects(&store, &ctx.root)?)?;
     let again = under_lock(ctx, || {
         load_projects(&store, &ctx.root).and_then(|every| decide(&every))
     })??;
-    if again != first {
-        return None;
-    }
-    project_error(ctx, &first)
+    project_error(ctx, &again)
 }
 
 /// A `@_writes` writer that raises `ProjectError` before `_load()`.
@@ -960,7 +957,7 @@ fn project_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         match get(plain_map(&target)?, "memory") {
             None => {}
             Some(value) if !truthy(value) => {}
-            Some(Canon::Str(path)) if printable(path) => {
+            Some(Canon::Str(path)) if typed_line(path) => {
                 out.push_str(&format!("; its memory file stays: {path}"))
             }
             _ => return None,
@@ -2040,9 +2037,18 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
         let Canon::Str(kind) = get(row, "kind")? else {
             return None;
         };
-        // A link may hold letters outside ASCII. A key, a name or a path
-        // with them is Python's.
-        if !printable(kind) || (!reference.contains("://") && !printable(reference)) {
+        // A link or a path may hold letters outside ASCII. A saved link may
+        // hold a tab too, and no other control character.
+        let checked = if reference.contains("://") {
+            let checked = reference.replace('\t', "");
+            if !one_line(&checked) {
+                return project_error(ctx, &format!("a saved link of {name} holds a line break or another control character (fix: careerbrew data edit work/projects.yaml)"));
+            }
+            checked
+        } else {
+            reference.clone()
+        };
+        if !printable(kind) || !typed_line(&checked) {
             return None;
         }
         let host = if reference.contains("://") {
@@ -2182,11 +2188,12 @@ fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return project_error(ctx, &format!("--since stamps nothing, so it takes no --status (fix: read what changed, then `careerbrew work project check {name} <ref> --status ...`)"));
     }
-    if !printable(status) || status.len() > 200 {
-        return None;
+    // Counted in characters, so any language gets the same room.
+    if !status_line(status) || status.chars().count() > 200 {
+        return writer_early_error(ctx, "status is one line of at most 200 characters");
     }
     let wanted = args.text("ref");
-    if wanted.is_some_and(|r| !printable(r)) {
+    if wanted.is_some_and(|r| !typed_line(r)) {
         return None;
     }
     super::rust16::pin_clock(&ctx.root)?;
@@ -2318,7 +2325,8 @@ fn denied(ctx: &Ctx) -> Option<Outcome> {
 
 /// Runs a writer the way `@_writes` does: decide before any write (a
 /// refusal leaves the folder alone), then take the lock, decide again from
-/// the records read under it, and save only when both agree.
+/// the records read under it, and act on that decision: it holds what
+/// another writer saved in between.
 fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<Outcome> {
     project_write_after(ctx, plan, |_| Some(()))
 }
@@ -2354,9 +2362,6 @@ fn project_write_event(
     competing_writer::before_lock(&file);
     let done = under_lock(ctx, || -> Option<Change> {
         let again = plan(&store)?;
-        if again != first {
-            return None;
-        }
         if let Change::Save { yaml, .. } = &again {
             if make(&store).is_none() {
                 return Some(Change::Error(
@@ -3015,7 +3020,7 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
     let folder = path.ends_with('/') || Path::new(path).is_dir();
     // `Path` writes `./notes` as `notes`.
     let path = match path.strip_prefix("./") {
-        Some(rest) if folder && !rest.is_empty() => rest,
+        Some(rest) if !rest.is_empty() => rest,
         _ => path,
     };
     let typed = match path.strip_suffix('/') {
@@ -3606,7 +3611,7 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
     let mut rows = Vec::new();
     for source in sources {
         let (_, locator) = super::rust28absorb::kind_ref(source)?;
-        if !printable(locator) {
+        if !typed_line(locator) {
             return None;
         }
         let fields = plain_map(source)?;
@@ -3640,6 +3645,17 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
             .map(|(_, _, locator)| locator.to_owned())
             .collect(),
     )
+}
+
+/// True when `old` is an outline of any depth with nothing filled in. A
+/// number in the plan slot is the person's text.
+fn untouched(old: &str, name: &str, doc: Document, locators: &[String]) -> bool {
+    match doc {
+        Document::Explain { .. } => [(false, false), (true, false), (false, true)]
+            .iter()
+            .any(|&(short, deep)| old == scaffold_text(name, short, deep, locators)),
+        Document::Prd(_) => old == careerbrew_learn::prd::outline(name, None, locators.to_vec()),
+    }
 }
 
 fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
@@ -3711,9 +3727,22 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             };
             (scaffold_text(name, short, deep, &locators), depth)
         }
-        Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locators), ""),
+        Document::Prd(slot) => (
+            careerbrew_learn::prd::outline(name, slot, locators.clone()),
+            "",
+        ),
     };
     make_dirs(&ctx.root, &["out"])?;
+    let shown = super::pathlib_str(&out.to_string_lossy());
+    let check = format!("careerbrew work project {command} {name} --check {shown}{depth}");
+    // The person fills this file in: only an untouched outline is replaced.
+    if !absent(&out) {
+        let old = store.read_text(&out, None, false).ok().flatten();
+        if !old.is_some_and(|old| old == text || untouched(&old, name, doc, &locators)) {
+            let kept = format!("kept {shown}: it holds your text; for a new outline, move it away and run this again. Check it: {check}\n");
+            return said(kept, 0);
+        }
+    }
     if store.write_text(&out, &text).is_err() {
         return cli_error(
             ctx,
@@ -3722,14 +3751,13 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             "could not confirm the outline write; check the output file before retrying",
         );
     }
-    let shown = super::pathlib_str(&out.to_string_lossy());
     emit_json(
         ctx,
         &format!("work.{command}"),
         &[("problems", "-1".into()), ("status", quoted("ok"))],
     );
     said(
-        format!("wrote {shown}: fill it from the sources, then: careerbrew work project {command} {name} --check {shown}{depth}\n"),
+        format!("wrote {shown}: fill it from the sources, then: {check}\n"),
         0,
     )
 }
@@ -4861,8 +4889,18 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => None,
         None => Some(typed.to_owned()),
     };
-    let index = expanded.and_then(|path| index_refusal(name, typed, &path));
-    let memory = memory_target(&ctx.root, name, typed);
+    let index = expanded
+        .as_deref()
+        .and_then(|path| index_refusal(name, typed, path));
+    // As `work project memory`: read the expanded path, keep a file as typed.
+    let memory = expanded
+        .and_then(|path| memory_target(&ctx.root, name, &path))
+        .map(|mut memory| {
+            if memory.log.is_none() {
+                memory.value = typed.to_owned();
+            }
+            memory
+        });
     super::rust16::pin_clock(&ctx.root)?;
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
@@ -4872,16 +4910,17 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = careerbrew_projects::projects::new_record()["incarnation_id"]
         .as_str()?
         .to_owned();
-    project_write_after(
+    let overlapped = std::cell::Cell::new(false);
+    let mut done = project_write_after(
         ctx,
         |store| {
             let mut every = load_projects(store, &ctx.root)?;
             let overlap = overlaps_inactive(&every, name, parent)?;
+            overlapped.set(overlap);
             let parent = if parent == "none" { "" } else { parent.trim() };
             let fields = match add_record(
                 &every, name, stale, title, group, parent, links, kind, event_on,
             )? {
-                Err(_) if overlap => return None,
                 Err(message) => return Some(Change::Error(message)),
                 Ok(fields) => fields,
             };
@@ -4944,7 +4983,12 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             })
         },
         |store| start_log(store, name, memory.as_ref()?),
-    )
+    )?;
+    // A refusal for an overlapping name says why, as a saved project does.
+    if done.code != 0 && overlapped.get() {
+        done.stdout.insert_str(0, OVERLAP_WARNING);
+    }
+    Some(done)
 }
 
 /// Whether `add_project` can read the project records: ask before the first
@@ -5109,6 +5153,22 @@ fn shown_text(pairs: &Pairs, key: &str) -> Option<String> {
     }
 }
 
+/// A source status, as Python takes it: anything but a line break.
+fn status_line(text: &str) -> bool {
+    !text.contains('\n')
+}
+
+/// A status can hold copied text: each control character is printed as text,
+/// so an escape sequence cannot clear or change the terminal.
+fn visible(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            c if c.is_control() => format!("\\x{:02x}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
 /// Stored text only the owner's terminal prints: any language, one line.
 fn one_line(text: &str) -> bool {
     !text
@@ -5156,7 +5216,7 @@ fn show_rows(
         else {
             return None;
         };
-        if !printable(kind) || !printable(reference) {
+        if !printable(kind) || !typed_line(reference) {
             return None;
         }
         let seconds = match get(s, "checked_at") {
@@ -5179,7 +5239,10 @@ fn show_rows(
             reference_reason.is_empty() && seconds.is_none_or(|seconds| seconds > limit * 86_400);
         let stale_reason = shown_text(s, "stale_reason")?;
         let status = if show {
-            owner_text(s, "status")?
+            match get(s, "status") {
+                Some(Canon::Str(text)) if status_line(text) => text.clone(),
+                _ => owner_text(s, "status")?,
+            }
         } else {
             String::new()
         };
@@ -5421,7 +5484,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             age_text(row.age)
         ));
         if !row.status.is_empty() {
-            out.push_str(&format!("  {}", row.status));
+            out.push_str(&format!("  {}", visible(&row.status)));
         }
         out.push('\n');
         if !row.reference_reason.is_empty() {
@@ -9112,7 +9175,9 @@ mod competing_writer {
         }
     }
 
-    fn check(command: &str, tail: &[&str], changed: &'static str) {
+    /// Runs the command while another writer saves `changed`, and returns
+    /// what it said and the records it left.
+    fn check(command: &str, tail: &[&str], changed: &'static str) -> Option<(Outcome, String)> {
         // Isolate the vault paths from the rest of the test binary.
         if env::var_os("CB_PROJECT_WRITER_TEST").is_none() {
             let home = tempfile::tempdir().unwrap();
@@ -9125,11 +9190,7 @@ mod competing_writer {
                 .output()
                 .unwrap();
             assert!(output.status.success(), "{output:?}");
-            assert_eq!(
-                fs::read_to_string(home.path().join("records/work/projects.yaml")).unwrap(),
-                changed
-            );
-            return;
+            return None;
         }
         let root = PathBuf::from(env::var_os("CAREERBREW_HOME").unwrap());
         fs::create_dir_all(root.join("work")).unwrap();
@@ -9149,26 +9210,31 @@ mod competing_writer {
         let args: Vec<_> = tail.iter().map(|s| (*s).to_owned()).collect();
         let parsed = crate::args::parse(ctx.reg, command, &args).unwrap();
         REPLACE.set(Some(changed));
-        assert!(serve(command, &parsed, &ctx).is_none());
+        let said = serve(command, &parsed, &ctx).expect("an answer");
         assert!(REPLACE.take().is_none(), "did not reach the lock");
-        assert_eq!(fs::read_to_string(path).unwrap(), changed);
+        Some((said, fs::read_to_string(path).unwrap()))
     }
 
     #[test]
     fn removal_preserves_a_new_reference() {
-        check(
-            "work.project.remove",
-            &["alpha", "--yes"],
-            "projects: {alpha: {}, beta: {links: [alpha]}}\n",
-        );
+        let changed = "projects: {alpha: {}, beta: {links: [alpha]}}\n";
+        if let Some((said, left)) = check("work.project.remove", &["alpha", "--yes"], changed) {
+            assert_ne!(said.code, 0, "{}", said.stdout);
+            assert!(said.stdout.contains("beta name alpha"), "{}", said.stdout);
+            assert_eq!(left, changed);
+        }
     }
 
     #[test]
     fn changing_rules_preserves_another_project_edit() {
-        check(
+        if let Some((said, left)) = check(
             "work.project.rules-set",
             &["alpha", "--text", "Updated", "--yes"],
             "projects: {alpha: {}, beta: {standing_rules: Concurrent}}\n",
-        );
+        ) {
+            assert_eq!(said.code, 0, "{}", said.stdout);
+            assert!(left.contains("Updated"), "{left}");
+            assert!(left.contains("Concurrent"), "{left}");
+        }
     }
 }

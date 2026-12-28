@@ -17448,3 +17448,12 @@ Intentional differences from Python:
 An intentional difference from the Python handler: `POST /api/goals` takes `seen`, the queue or long-term list the page showed.
 It answers 409 and writes nothing when the saved list is different.
 A request without `seen` is not checked.
+
+## Project commands accept any language (#3070): intentional differences from Python
+
+- `work project explain` and `prd` keep a document that holds your text and answer `kept <file>`. An outline nobody touched is still written again. A number you wrote in the plan slot counts as your text. Python overwrote the file.
+- `work project check --since` reads a saved notes path with letters outside ASCII.
+- A project write that meets a concurrent write saves the plan made under the lock.
+- `work project show` prints a control character in a saved status as text, such as `\x1b`. Python printed it raw.
+
+The cases are in `crates/cbcli/tests/step_project_any_language.rs` and in `rust24::competing_writer`.

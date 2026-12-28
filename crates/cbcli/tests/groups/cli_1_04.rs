@@ -10,6 +10,8 @@ mod session_ask_complete;
 mod step_collect_101;
 #[path = "../step_collect_1770.rs"]
 mod step_collect_1770;
+#[path = "../step_project_any_language.rs"]
+mod step_project_any_language;
 #[path = "../step_team_level.rs"]
 mod step_team_level;
 #[path = "../storage_contracts.rs"]
