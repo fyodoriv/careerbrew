@@ -90,16 +90,10 @@ fn login(person: &Value) -> Option<(&str, bool)> {
     Some((name, human))
 }
 
-fn recheck(
-    root: &Path,
-    url: &str,
-    cfg: &Canon,
-    allowed: Option<&[String]>,
-    left: Option<Duration>,
-) -> Option<(&'static str, &'static str)> {
-    use careerbrew_sources::http::{check_host, parse_url};
+/// The connector's API, when it serves the link's host.
+fn api_for<'a>(link: &Pull, cfg: &'a Canon) -> Option<&'a str> {
+    use careerbrew_sources::http::parse_url;
 
-    let link = pull(url)?;
     let api = match super::get(cfg, "api") {
         None | Some(Canon::Null) => "https://api.github.com",
         Some(Canon::Str(api)) if api.is_empty() => "https://api.github.com",
@@ -108,10 +102,29 @@ fn recheck(
     };
     let origin = parse_url(api).ok()?;
     let web = origin.host.strip_prefix("api.").unwrap_or(&origin.host);
-    if origin.scheme != "https" || api.contains(['?', '#']) || !web.eq_ignore_ascii_case(link.host)
-    {
-        return None;
-    }
+    (origin.scheme == "https" && !api.contains(['?', '#']) && web.eq_ignore_ascii_case(link.host))
+        .then_some(api)
+}
+
+/// One pull request that was read, and what reads more about it.
+struct PrRead {
+    client: Transport,
+    auth: [(&'static str, String); 1],
+    api: String,
+    endpoint: String,
+    state: Value,
+}
+
+fn read(
+    root: &Path,
+    link: &Pull,
+    cfg: &Canon,
+    allowed: Option<&[String]>,
+    left: Option<Duration>,
+) -> Option<PrRead> {
+    use careerbrew_sources::http::check_host;
+
+    let api = api_for(link, cfg)?;
     check_host(api, allowed).ok()?;
     // Both reads end with the time that is left (#2321).
     let client = match left {
@@ -157,6 +170,120 @@ fn recheck(
     {
         return None;
     }
+    Some(PrRead {
+        client,
+        auth,
+        api: api.to_owned(),
+        endpoint,
+        state,
+    })
+}
+
+/// One posted review: state, user name, whether a person, time.
+type Submitted = (String, String, bool, chrono::DateTime<chrono::FixedOffset>);
+
+/// The reviews that count, with their state, author and time. None when the
+/// list cannot be trusted or has a second page.
+fn submitted(read: &PrRead, allowed: Option<&[String]>) -> Option<Vec<Submitted>> {
+    let url = format!("{}/reviews?per_page=100", read.endpoint);
+    let reviews = read
+        .client
+        .get_json_no_redirect(&url, &read.auth, allowed)
+        .ok()?;
+    let reviews = reviews.as_array()?;
+    if reviews.len() >= 100 {
+        return None;
+    }
+    let mut found = Vec::new();
+    for review in reviews {
+        let state = review["state"].as_str()?;
+        match state {
+            "PENDING" | "DISMISSED" => continue,
+            "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" => {}
+            _ => return None,
+        }
+        let (name, human) = login(&review["user"])?;
+        let Some(careerbrew_workexec::Stamp::Aware(at)) =
+            careerbrew_workexec::parse_iso(review["submitted_at"].as_str()?)
+        else {
+            return None;
+        };
+        found.push((state.to_owned(), name.to_owned(), human, at));
+    }
+    Some(found)
+}
+
+/// What the question asks the owner to do on the PR, when a posted review
+/// answers it: any review, or only an approval. A merge ask waits for the
+/// merge.
+fn asked_review(question: &str) -> Option<&'static [&'static str]> {
+    let words = question
+        .split_whitespace()
+        .filter(|part| !part.contains("://"))
+        .flat_map(|part| part.split(|c: char| !c.is_alphanumeric()))
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>();
+    let has = |word: &str| words.iter().any(|w| w == word);
+    if has("merge") {
+        None
+    } else if has("approve") {
+        Some(&["APPROVED"])
+    } else if has("review") {
+        Some(&["APPROVED", "CHANGES_REQUESTED", "COMMENTED"])
+    } else {
+        None
+    }
+}
+
+/// A plain link's answer: closed, or None while the agent has to look.
+/// The outer None: GitHub could not be read.
+fn linked(
+    read: &PrRead,
+    question: &Value,
+    allowed: Option<&[String]>,
+) -> Option<Option<(&'static str, &'static str)>> {
+    let merged = read.state["merged"].as_bool()?;
+    match read.state["state"].as_str()? {
+        "closed" => return Some(Some(("closed", "recheck: the PR is merged or closed"))),
+        "open" if !merged => {}
+        _ => return None,
+    }
+    let Some(counted) = asked_review(question["text"].as_str().unwrap_or_default()) else {
+        return Some(None);
+    };
+    let Some(careerbrew_workexec::Stamp::Aware(asked)) = question["createdAt"]
+        .as_str()
+        .and_then(careerbrew_workexec::parse_iso)
+    else {
+        return Some(None);
+    };
+    let owner = read
+        .client
+        .get_json_no_redirect(&format!("{}/user", read.api), &read.auth, allowed)
+        .ok()?;
+    let owner = owner["login"].as_str().filter(|name| !name.is_empty())?;
+    // The owner's own PR: a reply there is no review that was asked for.
+    if same_login(owner, read.state["user"]["login"].as_str()?) {
+        return Some(None);
+    }
+    let posted = submitted(read, allowed)?
+        .iter()
+        .any(|(state, name, _, at)| {
+            same_login(name, owner) && counted.contains(&state.as_str()) && *at >= asked
+        });
+    Some(posted.then_some(("closed", "recheck: your review is posted")))
+}
+
+fn recheck(
+    root: &Path,
+    url: &str,
+    cfg: &Canon,
+    allowed: Option<&[String]>,
+    left: Option<Duration>,
+) -> Option<(&'static str, &'static str)> {
+    let link = pull(url)?;
+    let read = read(root, &link, cfg, allowed, left)?;
+    let state = &read.state;
     let merged = state["merged"].as_bool()?;
     match state["state"].as_str()? {
         "closed" => return Some(("closed", "review recheck: PR is closed")),
@@ -185,29 +312,9 @@ fn recheck(
     {
         return Some(("closed", "review recheck: reviewer requested"));
     }
-    let reviews = client
-        .get_json_no_redirect(&format!("{endpoint}/reviews?per_page=100"), &auth, allowed)
-        .ok()?;
-    let reviews = reviews.as_array()?;
-    if reviews.len() >= 100 {
-        return None;
-    }
-    let mut responded = false;
-    for review in reviews {
-        match review["state"].as_str()? {
-            "PENDING" | "DISMISSED" => continue,
-            "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" => {}
-            _ => return None,
-        }
-        let (name, human) = login(&review["user"])?;
-        if !matches!(
-            careerbrew_workexec::parse_iso(review["submitted_at"].as_str()?),
-            Some(careerbrew_workexec::Stamp::Aware(_))
-        ) {
-            return None;
-        }
-        responded |= human && !same_login(name, author);
-    }
+    let responded = submitted(&read, allowed)?
+        .iter()
+        .any(|(_, name, human, _)| *human && !same_login(name, author));
     Some(if responded {
         ("closed", "review recheck: reviewer has responded")
     } else {
@@ -226,6 +333,31 @@ impl RecheckProvider for Reviews {
 
     fn may_run(&self, root: &Path, source: &str) -> careerbrew_projects::Result<bool> {
         LocalRechecks.may_run(root, source)
+    }
+
+    fn link_pr(
+        &self,
+        root: &Path,
+        question: &Value,
+        deadline: Option<f64>,
+    ) -> careerbrew_projects::Result<Option<(String, String)>> {
+        let url = question["recheck"].as_str().unwrap_or_default();
+        // No connector for this host: the agent checks the link, as before.
+        let (Some(link), Some(cfg)) = (pull(url), self.connector.as_ref()) else {
+            return Ok(None);
+        };
+        if api_for(&link, cfg).is_none() {
+            return Ok(None);
+        }
+        let left = deadline.map(|seconds| Duration::from_secs_f64(seconds.max(0.0)));
+        let allowed = self.allowed.as_deref();
+        let found = read(root, &link, cfg, allowed, left)
+            .and_then(|read| linked(&read, question, allowed))
+            .unwrap_or(Some((
+                "unknown",
+                "recheck: could not read GitHub, so the question stays open",
+            )));
+        Ok(found.map(|(state, why)| (state.to_owned(), why.to_owned())))
     }
 
     fn review_pr(

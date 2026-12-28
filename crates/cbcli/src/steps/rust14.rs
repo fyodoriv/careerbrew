@@ -2375,6 +2375,9 @@ fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
             "\"has_handoff\": {}",
             row["has_handoff"].as_bool()?
         ));
+        if row.get("handoff_missing").is_some() {
+            pairs.push("\"handoff_missing\": true".to_owned());
+        }
         if let Some(actual) = row.get("session_start_actual") {
             pairs.push(format!(
                 "\"session_start_actual\": {{\"effort\": {}, \"model\": {}}}",
@@ -2473,6 +2476,9 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         } else {
             "false"
         });
+        if row.get("handoff_missing").is_some() {
+            out.push_str(", \"handoff_missing\": true");
+        }
         for key in ["wrap_requested_at", "handoff_at"] {
             out.push_str(&format!(", \"{key}\": "));
             py_string(s(key).unwrap_or(""), &mut out);

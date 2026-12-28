@@ -651,6 +651,8 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = |key: &str| got.get(key).and_then(Value::as_str).map(str::to_owned);
     let (wrap_at, phase, end_at) = (text("at")?, text("phase")?, text("end_at")?);
     let held = got.get("hold").and_then(Value::as_bool)?;
+    // An unreadable session store never stops the wrap-up clock.
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push_str("{\"at\": ");
@@ -665,6 +667,16 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ", \"hold\": false, \"end_at\": "
         });
         crate::render::py_string(&end_at, &mut stdout);
+        if !unsaved.is_empty() {
+            stdout.push_str(", \"handoff_missing\": [");
+            for (n, id) in unsaved.iter().enumerate() {
+                if n > 0 {
+                    stdout.push_str(", ");
+                }
+                crate::render::py_string(id, &mut stdout);
+            }
+            stdout.push(']');
+        }
         stdout.push_str("}\n");
     } else if held {
         stdout.push_str("wrap-up: held; automatic wrap-up and clock ending are paused. Resume with careerbrew day wrap --at HH:MM, or explicitly end now with careerbrew day end.\n");
@@ -674,6 +686,12 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             wrap_at.get(11..16)?,
             end_at.get(11..16)?
         ));
+    }
+    if !args.flag("json") {
+        for id in &unsaved {
+            stdout.push_str(&careerbrew_sessions::sessions::rebuild_line(id));
+            stdout.push('\n');
+        }
     }
     Some(out(stdout, 0))
 }

@@ -16718,3 +16718,26 @@ The new cases are in `xtask/tests/leak_check.rs`.
 Rust intentionally differs from the recorded Python answers. It recognizes owner plans, dated wishes, team commitments and short acknowledgments. It skips quoted and conditional examples. An explicit scope reply such as “step A + B” can extend the previous owner promise in the same thread. Redaction precedes truncation.
 
 The US-99 Rust CLI story checks the morning handoff and the optional `chat_promises` block. The plan lists commitments due today through Sunday, then up to three overdue entries, before PM items. The `more_overdue` count covers the rest. The handoff retains the full list. A completion report cannot extend a promise. A check such as “check if the deploy finished” counts as a task. Next week starts on Monday. Each live session counts once.
+
+## Sent PM promises after a day with no update (#56)
+
+Intentional difference from Python: Python read only the previous workday's sent update.
+Native reads the last configured workday, at most 14 calendar days back, that has one; without one, `from` is the previous workday and `missing` is true.
+`map_331.rs` holds both cases.
+
+## Plain pull request links in question rechecks (#118)
+
+Intentional difference from Python: Python left every link to the agent.
+Native reads a pull request link on the configured GitHub connector.
+It closes the question when the PR is merged or closed, or when the owner posted the review that the ask names.
+A failed read keeps the question as `unknown` and says so.
+`step_map_c4_review.rs` holds the cases.
+
+## Archived app sessions without a handoff (#60)
+
+Intentional difference from Python: Python did not read the desktop app's records.
+Native marks an open session with an empty handoff that the owner archived in the app.
+`work session list`, `day wrap` and `day end` name it.
+A repeated `day end` names it too, in text and in JSON.
+Output is unchanged when no session matches.
+`step_map_mail_marks.rs` holds the case.

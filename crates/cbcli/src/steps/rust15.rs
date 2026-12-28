@@ -2281,7 +2281,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .iter()
         .map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
         .collect::<Option<Vec<_>>>()?;
-    let prior = careerbrew_day::promises::view::previous_workday(day, &|date| {
+    let prior = careerbrew_day::promises::view::sent_day(root, day, &|date| {
         work_days.contains(&weekday(date))
     });
     Some(Ok(Plan {
@@ -3379,6 +3379,7 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         (questions::open_records(root, day).ok()?, None)
     };
     let mut has_reviews = false;
+    let mut has_links = false;
     for q in &open {
         if show {
             super::rust16::question_text(q)?;
@@ -3393,18 +3394,22 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
             "command" => super::rust28b::day::rest::probe_ok(recheck)?,
             "signin" => probe_preflight(&settings)?,
             "review-pr" => has_reviews = true,
+            "url" => has_links = true,
             _ => {}
         }
     }
     if !ordinary_home && !has_reviews {
         return None;
     }
-    let reviews;
-    let provider: &dyn questions::RecheckProvider = if has_reviews {
-        reviews = reviews::Reviews::prepare(ctx)?;
-        &reviews
-    } else {
-        &super::rust28b::day::rest::StartRechecks
+    // A link needs GitHub only to close early: without it the agent looks.
+    let reviews = match has_reviews || has_links {
+        true => reviews::Reviews::prepare(ctx),
+        false => None,
+    };
+    let provider: &dyn questions::RecheckProvider = match &reviews {
+        Some(reviews) => reviews,
+        None if has_reviews => return None,
+        None => &super::rust28b::day::rest::StartRechecks,
     };
     let failed = || workday_fail("could not recheck the saved questions", "US-104");
     let Ok(got) = questions::recheck_records(root, day, provider, open) else {
@@ -3903,21 +3908,28 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let loops = careerbrew_workexec::watch::status(root).ok()?;
     let running = loops["running"].as_array()?;
     let status = i32::from(!running.is_empty());
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let answer = if args.flag("json") {
-        let json = super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps)?;
+        let json =
+            super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps, &unsaved)?;
         Some(out(json, status))
     } else if running.is_empty() {
-        Some(out(
-            say_text(
-                &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
+        let mut said = say_text(
+            &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
+            terms,
+        );
+        for id in &unsaved {
+            said.push_str(&say_text(
+                &careerbrew_sessions::sessions::rebuild_line(id),
                 terms,
-            ),
-            0,
-        ))
+            ));
+        }
+        Some(out(said, 0))
     } else if get(end, "pm").is_none() {
         None
     } else {
         Some(end_first::ended_text(
+            root,
             end,
             running,
             hidden,

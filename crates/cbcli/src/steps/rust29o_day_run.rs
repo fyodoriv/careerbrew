@@ -135,6 +135,7 @@ pub(crate) fn ended_json(
     running: &[Value],
     hidden: bool,
     steps: &[Value],
+    unsaved: &[String],
 ) -> Option<String> {
     let O::M(saved) = from_canon(end)? else {
         return None;
@@ -167,6 +168,10 @@ pub(crate) fn ended_json(
     pm.retain(|(key, _)| !["subject", "body"].contains(&key.as_str()));
     body.push(("pm".into(), O::M(pm)));
     body.push(("loops".into(), end_loops(&[], running, hidden, steps)?));
+    if !unsaved.is_empty() {
+        let ids = unsaved.iter().map(st).collect();
+        body.push(("handoff_missing".into(), O::L(ids)));
+    }
     let mut out = String::new();
     dump(&O::M(body), &mut out);
     out.push('\n');
