@@ -16988,3 +16988,9 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+**The daily lesson (issue #279).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `teach next` takes `--daily`. The recorded registry and help page do not have it.
+- The `daily_lesson` setting is new. The settings listing shows it only after the owner sets it.

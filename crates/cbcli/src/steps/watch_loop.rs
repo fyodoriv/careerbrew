@@ -132,7 +132,9 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "work_signin_probe" => {
             matches!(value, Canon::Str(_))
         }
-        "inbox_expire_done" | "project_memory_sync" => matches!(value, Canon::Bool(_)),
+        "inbox_expire_done" | "project_memory_sync" | "daily_lesson" => {
+            matches!(value, Canon::Bool(_))
+        }
         "standup_me" | "work_checkouts" | "project_priority" => {
             list(|i| matches!(i, Canon::Str(_)))
         }
@@ -971,8 +973,13 @@ fn turn(
         log(&error);
         return Some(0);
     }
-    native_turn(ctx, interval.is_some(), &s, notify)
-        .or_else(|| python_turn(store, &ctx.root, interval, lock))
+    let rows = native_turn(ctx, interval.is_some(), &s, notify)
+        .or_else(|| python_turn(store, &ctx.root, interval, lock));
+    // The one scheduler also brings the daily lesson (#279); off by default.
+    if rows.is_some() {
+        crate::steps::rust21::remind_daily_lesson(ctx, vault);
+    }
+    rows
 }
 
 /// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the

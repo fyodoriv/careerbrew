@@ -155,6 +155,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_signin_probe", D::Str(""), P::Delegated, "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)"),
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
+    ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
 ];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
@@ -1374,6 +1375,8 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "effective" => {
             let mut out: Vec<Value> = rows
                 .iter()
+                // Keep the recorded settings listing until the owner opts in.
+                .filter(|r| r.key != "daily_lesson" || lookup(&map, &r.key).is_some())
                 .map(|r| {
                     let found = lookup(&map, &r.key);
                     let source = if found.is_some() {

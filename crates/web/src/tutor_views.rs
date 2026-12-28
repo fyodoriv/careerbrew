@@ -396,7 +396,7 @@ pub(crate) fn repo(dist: &Path) -> Option<PathBuf> {
 }
 
 /// `public.cards_dir()`: `CAREERBREW_PUBLIC_CARDS` when set and not empty.
-fn public_dir(dist: &Path) -> Option<PathBuf> {
+pub(crate) fn public_dir(dist: &Path) -> Option<PathBuf> {
     match std::env::var("CAREERBREW_PUBLIC_CARDS") {
         Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         Ok(_) | Err(std::env::VarError::NotPresent) => Some(repo(dist)?.join("knowledge/cards")),

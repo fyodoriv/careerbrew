@@ -824,6 +824,7 @@ __pycache__/
 !/crates/cbcli/tests/split_evidence_proofs.rs
 !/crates/cbcli/tests/task_lock_proofs.rs
 !/crates/cbcli/tests/teach_fix.rs
+!/crates/cbcli/tests/daily_lesson.rs
 !/crates/cbcli/tests/pinned_outputs.rs
 !/crates/cbcli/tests/port_*.rs
 !/crates/cbcli/tests/map_c_sign_in.rs

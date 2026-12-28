@@ -79,6 +79,7 @@ pub(super) const GAP_KEYS: &[&str] = &[
     "watch_interval_s",
     "watch_weekends",
     "jobs_scan_daily",
+    "daily_lesson",
     "metrics_share",
     "telemetry_consent",
     "telemetry",

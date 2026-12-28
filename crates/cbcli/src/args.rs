@@ -117,7 +117,18 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
             default: arg.get("default").unwrap_or(&Json::Null),
         });
     }
-    // Native-only option. Keep the frozen Python action registry intact.
+    // Native-only options. Keep the frozen Python action registry intact.
+    if row.get("name").and_then(Json::as_str) == Some("teach.next") {
+        out.push(Spec {
+            name: "daily",
+            flag: Some("--daily"),
+            kind: "flag",
+            choices: None,
+            required: false,
+            many: false,
+            default: &Json::Null,
+        });
+    }
     if row.get("name").and_then(Json::as_str) == Some("cards.next") {
         out.push(Spec {
             name: "answer",
