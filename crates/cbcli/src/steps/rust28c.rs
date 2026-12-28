@@ -574,7 +574,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 args,
                 via,
                 send_owner,
-                slack_message(&cfg.slack, &subject, text),
+                slack_message(&today, &cfg.slack, &subject, text),
                 &refs,
             )?;
             if save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged).is_none() {
@@ -584,6 +584,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ctx,
                 &store_ctx,
                 SendPreview {
+                    day: &today,
                     owner: send_owner,
                     via,
                     email: &cfg.email,
@@ -603,7 +604,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
 }
 
-type LiveSend = Option<Result<careerbrew_web::pm_send::Live, String>>;
+struct PreparedSend {
+    live: careerbrew_web::pm_send::Live,
+    preview: Option<String>,
+}
+
+type LiveSend = Option<Result<PreparedSend, String>>;
 
 // The day log also refreshes pm-shown for learning. Only an explicit
 // Slack preview may replace the message the owner is confirming.
@@ -617,17 +623,21 @@ fn channel_label(channel: &str) -> &str {
     }
 }
 
-fn slack_message(slack: &str, subject: &str, text: &str) -> Value {
-    serde_json::json!({"to": slack.trim(), "text": format!("*{subject}*\n{text}")})
+fn slack_message(day: &str, slack: &str, subject: &str, text: &str) -> Value {
+    serde_json::json!({"day": day, "to": slack.trim(), "text": format!("*{subject}*\n{text}")})
 }
 
 fn confirmed_message(
     store: &careerbrew_vault::transfer::Context,
     current: Value,
     owner: bool,
-) -> Result<Value, String> {
+) -> Result<(Value, Option<String>), String> {
     use careerbrew_vault::atomic::StoreError;
-    let retry = "nothing was sent. Run careerbrew day send to preview again";
+    let retry = if owner {
+        "nothing was sent. Run careerbrew day send to preview again"
+    } else {
+        "nothing was sent. Run careerbrew day send in the owner's terminal to preview again"
+    };
     let unreadable = || format!("cannot read the Slack preview. {retry}");
     let raw = match store
         .store()
@@ -635,11 +645,16 @@ fn confirmed_message(
     {
         Ok(raw) => raw,
         Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(current)
+            return Ok((current, None))
         }
         Err(_) => return Err(unreadable()),
     };
     let shown: Value = serde_json::from_str(&raw).map_err(|_| unreadable())?;
+    let day = shown["day"].as_str().ok_or_else(unreadable)?;
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| unreadable())?;
+    if shown["day"] != current["day"] {
+        return Ok((current, Some(raw)));
+    }
     let before = shown["to"].as_str().ok_or_else(unreadable)?;
     let now = current["to"].as_str().ok_or_else(unreadable)?;
     if shown != current {
@@ -658,7 +673,20 @@ fn confirmed_message(
         return Err(format!("{message}. {retry}"));
     }
     // The web decision checks this saved target against settings again.
-    Ok(shown)
+    Ok((shown, Some(raw)))
+}
+
+// A newer preview may have replaced this one while Slack was replying.
+fn consume_preview(store: &careerbrew_vault::transfer::Context, preview: &str) -> bool {
+    let path = store.root.join(SLACK_PREVIEW);
+    let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&path) else {
+        return false;
+    };
+    match store.store().read_text_nofollow(&path, false) {
+        Ok(saved) if saved == preview => std::fs::remove_file(path).is_ok(),
+        Ok(_) => true,
+        Err(_) => !path.exists(),
+    }
 }
 
 fn build_send(
@@ -674,18 +702,21 @@ fn build_send(
         return Some(None);
     }
     let again = args.flag("again");
-    let mut body = match confirmed_message(store, message, owner) {
+    let (mut body, preview) = match confirmed_message(store, message, owner) {
         Ok(body) => body,
         Err(reason) => return Some(Some(Err(reason))),
     };
-    body["again"] = Value::Bool(again);
-    Some(Some(careerbrew_web::pm_send::prepare_cli(
-        store,
-        body.as_object()?,
-    )?))
+    let body = body.as_object_mut()?;
+    body.remove("day");
+    body.insert("again".into(), Value::Bool(again));
+    Some(Some(
+        careerbrew_web::pm_send::prepare_cli(store, body)?
+            .map(|live| PreparedSend { live, preview }),
+    ))
 }
 
 struct SendPreview<'a> {
+    day: &'a str,
     owner: bool,
     via: &'a str,
     email: &'a str,
@@ -706,6 +737,7 @@ fn render_send(
     started: std::time::Instant,
 ) -> Outcome {
     let SendPreview {
+        day,
         owner,
         via,
         email,
@@ -750,7 +782,13 @@ fn render_send(
     } else if let Some(send) = send {
         let result = send
             .map_err(careerbrew_web::pm_send::Failure::Send)
-            .and_then(|ready| careerbrew_web::pm_send::send_live(store, &ready));
+            .and_then(|ready| {
+                let sent = careerbrew_web::pm_send::send_live(store, &ready.live)?;
+                if ready.preview.as_deref().is_some_and(|raw| !consume_preview(store, raw)) {
+                    lines.push("Slack accepted the update but the preview could not be cleared. Do not resend.".to_owned());
+                }
+                Ok(sent)
+            });
         match result {
             Ok(sent) => {
                 let warning = if sent.saved {
@@ -773,12 +811,14 @@ fn render_send(
     } else {
         // A restricted run shows neither field. It cannot replace a visible preview.
         if owner {
-            let message = slack_message(slack, subject, text);
-            if store
-                .store()
-                .write_text(&store.root.join(SLACK_PREVIEW), &message.to_string())
-                .is_err()
-            {
+            let message = slack_message(day, slack, subject, text);
+            let path = store.root.join(SLACK_PREVIEW);
+            if !careerbrew_vault::lock::acquire_parent(&path).is_ok_and(|_lock| {
+                store
+                    .store()
+                    .write_text(&path, &message.to_string())
+                    .is_ok()
+            }) {
                 return super::rust16::fail(
                     "could not save the Slack preview. Run careerbrew day send again",
                     "US-59",
@@ -924,7 +964,7 @@ fn send_saved_day(
                 args,
                 via,
                 owner,
-                slack_message(&slack, &subject, &text),
+                slack_message(&day, &slack, &subject, &text),
                 &refs,
             )?;
             Some((draft, subject, text, checks, ranked, send))
@@ -962,6 +1002,7 @@ fn send_saved_day(
         ctx,
         &store,
         SendPreview {
+            day: &day,
             owner,
             via,
             email: &email,
