@@ -530,13 +530,14 @@ mod tests {
     fn slow_subscription_child() {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        std::env::set_var(
+            "SYNTHETIC_ICS",
+            format!("http://{}/test.ics", listener.local_addr().unwrap()),
+        );
         let ctx = Context::from_env().unwrap();
         std::fs::write(
             ctx.root.join("day/calendars.yaml"),
-            format!(
-                "calendars:\n- {{kind: ics, url: 'http://{}/test.ics'}}\n",
-                listener.local_addr().unwrap()
-            ),
+            "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
         )
         .unwrap();
         let cache = ResponseCache::default();
