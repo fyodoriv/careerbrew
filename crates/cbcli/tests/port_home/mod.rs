@@ -54,8 +54,6 @@ impl Home {
             .env("CAREERBREW_KEY_FILE", self.base.join("backup.key"))
             .env("CAREERBREW_NOW", now)
             .env("CAREERBREW_MODEL_SERVERS", "")
-            // #124: see `session_ask_complete.rs`, which removes this.
-            .env("CAREERBREW_TEST_ASK_UNCHECKED", "1")
             .env("DO_NOT_TRACK", "1")
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
             .envs(envs.iter().copied());

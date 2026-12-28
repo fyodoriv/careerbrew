@@ -191,9 +191,6 @@ pub fn base(cmd: &mut Command, home: &Home) {
         .env("CAREERBREW_HOME", &home.data)
         .env("CAREERBREW_KEY_FILE", &home.key)
         .env("CAREERBREW_EVENTS", "on")
-        // #124 is an intentional difference: the recorded asks are bare.
-        // `session_ask_complete.rs` removes this and tests the refusal.
-        .env("CAREERBREW_TEST_ASK_UNCHECKED", "1")
         .env("DO_NOT_TRACK", "1")
         .env("COLUMNS", "80")
         .env("LINES", "24")
