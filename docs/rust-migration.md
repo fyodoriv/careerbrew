@@ -1,5 +1,9 @@
 # Rust migration plan
 
+The native card review queue indexes explanations once per call (#2966).
+For equal matches it keeps the first private match, then the last explicit public match, then the first matching public question.
+Cards with the same due time still enter each topic in ID order.
+
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.

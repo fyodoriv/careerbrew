@@ -1,8 +1,8 @@
 //! Native command deployment, with the external Agentbrew process replaced
 //! by a script that records calls and never touches an agent's real home.
-mod port_home;
 #[path = "port_home/deadline.rs"]
 mod deadline;
+mod port_home;
 
 use port_home::Home;
 use std::fs;
@@ -170,7 +170,10 @@ fn empty_refresh_saves_before_sync_and_never_queries_client_readiness() {
         }
         let paths = [("PATH", home.base.to_str().unwrap())];
         let (code, out, err) = if deployer == Some("exec /bin/sleep 150") {
-            deadline::run(&home, NOW, &paths)
+            let started = std::time::Instant::now();
+            let result = deadline::run(&home, NOW, &paths);
+            assert!(started.elapsed() < std::time::Duration::from_secs(10));
+            result
         } else {
             home.run_with(NOW, &paths, ARGS)
         };

@@ -2,9 +2,9 @@
 //! question recheck besides `step_map_c4_review.rs`: the stored record, the
 //! command's stdio and time limit, and each GitHub request. Synthetic data.
 
-mod port_home;
 #[path = "port_home/deadline.rs"]
 mod deadline;
+mod port_home;
 
 use port_home::{Home, BIN};
 use serde_json::{json, Value};

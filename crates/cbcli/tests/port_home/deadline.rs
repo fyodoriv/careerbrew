@@ -33,7 +33,11 @@ pub fn in_child(args: &[&str], shorten: fn(Duration) -> Duration) {
     let outcome = careerbrew_workday::with_wait_limit(shorten, || careerbrew_cli::run(&argv, &env));
     let result = (outcome.code, outcome.stdout, outcome.stderr);
     let path = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
-    std::fs::write(path.join("cli-result.json"), serde_json::to_vec(&result).unwrap()).unwrap();
+    std::fs::write(
+        path.join("cli-result.json"),
+        serde_json::to_vec(&result).unwrap(),
+    )
+    .unwrap();
     std::process::exit(0);
 }
 

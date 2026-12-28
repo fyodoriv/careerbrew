@@ -2,9 +2,9 @@
 //! and `open` over a listener lookup that fails or hangs (#2323).
 //! All data is made up. No Python runs.
 
-mod port_home;
 #[path = "port_home/deadline.rs"]
 mod deadline;
+mod port_home;
 
 use port_home::{Home, BIN};
 use serde_json::{json, Value};

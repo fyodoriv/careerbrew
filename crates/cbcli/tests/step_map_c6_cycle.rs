@@ -1,9 +1,9 @@
 //! Part C of the unit test map (#2088): the deadline bounds of the saved
 //! review cycle (`test_394_cycle_boundaries.py`). Synthetic data, no Python.
 
-mod port_home;
 #[path = "port_home/deadline.rs"]
 mod deadline;
+mod port_home;
 
 use careerbrew_workday::questions::{check_one, RecheckProvider};
 use port_home::Home;

@@ -503,12 +503,20 @@ fn queued_explanations_match_single_card_reads_even_on_ties() {
     ]});
     fs::write(root.join("tutor/decks/sample.yaml"), deck.to_string()).unwrap();
     let state = CardState::new(1, at).to_json();
-    fs::write(root.join("tutor/card-state.json"), json!({"c":state,"b":state,"a":state}).to_string()).unwrap();
+    fs::write(
+        root.join("tutor/card-state.json"),
+        json!({"c":state,"b":state,"a":state}).to_string(),
+    )
+    .unwrap();
     let private = json!({"cards":[
         {"id":"first","match":[qhash("One")],"explanation":"first private"},
         {"id":"second","match":[qhash("One")],"explanation":"second private"}
     ]});
-    fs::write(root.join("tutor/private-explanations.yaml"), private.to_string()).unwrap();
+    fs::write(
+        root.join("tutor/private-explanations.yaml"),
+        private.to_string(),
+    )
+    .unwrap();
     for (file, id) in [("b.yaml", "z"), ("a.yaml", "y")] {
         let rows = json!({"cards":[
             {"id":format!("match-{id}"),"question":"Alias","match":[qhash("One"),qhash("Two")],"explanation":id},
@@ -518,15 +526,23 @@ fn queued_explanations_match_single_card_reads_even_on_ties() {
     }
     let all = cards::all_cards(&root, &public).unwrap();
     let ids = ["a", "b", "c", "d", "y", "z"];
-    let expected: Vec<_> = ids.iter().enumerate().map(|(i, id)| {
-        let mut card = all[*id].clone();
-        card["mode"] = json!(if i < 3 { "review" } else { "new" });
-        cards::with_explanation(&root, &public, card).unwrap()
-    }).collect();
+    let expected: Vec<_> = ids
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            let mut card = all[*id].clone();
+            card["mode"] = json!(if i < 3 { "review" } else { "new" });
+            cards::with_explanation(&root, &public, card).unwrap()
+        })
+        .collect();
     let rows = cards::queue(&root, &public, at, Some(10), 10, &[]).unwrap();
     assert_eq!(rows, expected);
-    assert_eq!(rows.iter().map(|row| row["explanation_id"].as_str().unwrap()).collect::<Vec<_>>(),
-        ["first", "first", "match-z", "", "y", "y"]);
+    assert_eq!(
+        rows.iter()
+            .map(|row| row["explanation_id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["first", "first", "match-z", "", "y", "y"]
+    );
 }
 
 /// A retry waits three days, and reading it does not use it up.
