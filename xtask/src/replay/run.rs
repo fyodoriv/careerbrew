@@ -94,25 +94,29 @@ pub(super) fn recheck_marks(owned: &Path, path: &Path) -> bool {
 }
 
 /// The save times of exercise drafts (#3037): the recording predates the file.
-/// It is left out only in the two teacher data roots, and only while it holds
-/// nothing but one time with a zone for each exercise.
+/// It is left out only in the two teacher data roots, and only while it is
+/// sealed with that root's key and holds one time with a zone for each exercise.
 pub(super) fn draft_times(owned: &Path, path: &Path) -> bool {
-    let known = ["flow", "drafts"].iter().any(|home| {
-        path == owned.join(format!(
-            "data/rust21-workload/{home}/data/teach/draft-times.json"
-        ))
-    });
     let time = |value: &Value| {
         let text = value.as_str().unwrap_or_default();
         careerbrew_vault::clock::aware_at(text).is_some()
     };
-    known
-        && path.symlink_metadata().is_ok_and(|found| found.is_file())
-        && fs::read(path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .and_then(|value| value.as_object().cloned())
-            .is_some_and(|times| !times.is_empty() && times.values().all(time))
+    ["flow", "drafts"].iter().any(|home| {
+        let home = owned.join("data/rust21-workload").join(home);
+        let times = || {
+            let sealed = fs::read(path).ok()?;
+            let key = fs::read_to_string(home.join("keys/backup.key")).ok()?;
+            let plain = careerbrew_vault::open(Some(key.trim()), &sealed).ok()?;
+            let times: Value = serde_json::from_slice(&plain).ok()?;
+            sealed
+                .starts_with(careerbrew_vault::MAGIC)
+                .then(|| times.as_object().cloned())
+                .flatten()
+        };
+        path == home.join("data/teach/draft-times.json")
+            && path.symlink_metadata().is_ok_and(|found| found.is_file())
+            && times().is_some_and(|times| !times.is_empty() && times.values().all(time))
+    })
 }
 
 /// A fresh home with every folder the components read or write.
@@ -237,15 +241,21 @@ mod tests {
 
     #[test]
     fn only_a_file_of_draft_times_is_left_out() {
+        const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        const OTHER_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+        let seal = |key: &str, text: &str| careerbrew_vault::seal(key, text.as_bytes()).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let owned = dir.path();
         let good = r#"{"py-1":"2026-09-01T10:00:00+00:00"}"#;
         for home in ["flow", "drafts"] {
-            let file = owned.join(format!(
-                "data/rust21-workload/{home}/data/teach/draft-times.json"
-            ));
+            let home = owned.join("data/rust21-workload").join(home);
+            let file = home.join("data/teach/draft-times.json");
             assert!(!draft_times(owned, &file), "a missing file");
             fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::create_dir_all(home.join("keys")).unwrap();
+            fs::write(&file, seal(KEY, good)).unwrap();
+            assert!(!draft_times(owned, &file), "no key");
+            fs::write(home.join("keys/backup.key"), KEY).unwrap();
             for bad in [
                 "",
                 "{}",
@@ -254,13 +264,17 @@ mod tests {
                 r#"{"py-1":"2026-09-01T10:00:00"}"#,
                 r#"{"py-1":"2026-09-01T10:00:00+00:00","py-2":{}}"#,
             ] {
-                fs::write(&file, bad).unwrap();
+                fs::write(&file, seal(KEY, bad)).unwrap();
                 assert!(!draft_times(owned, &file), "{bad}");
             }
             fs::write(&file, good).unwrap();
+            assert!(!draft_times(owned, &file), "a plain file");
+            fs::write(&file, seal(OTHER_KEY, good)).unwrap();
+            assert!(!draft_times(owned, &file), "another key");
+            fs::write(&file, seal(KEY, good)).unwrap();
             assert!(draft_times(owned, &file));
             let other = file.with_file_name("drafts.json");
-            fs::write(&other, good).unwrap();
+            fs::write(&other, seal(KEY, good)).unwrap();
             assert!(!draft_times(owned, &other), "another file");
             fs::remove_file(&file).unwrap();
             std::os::unix::fs::symlink(&other, &file).unwrap();
@@ -268,7 +282,7 @@ mod tests {
         }
         let other = owned.join("data/teach/draft-times.json");
         fs::create_dir_all(other.parent().unwrap()).unwrap();
-        fs::write(&other, good).unwrap();
+        fs::write(&other, seal(KEY, good)).unwrap();
         assert!(!draft_times(owned, &other), "another folder");
     }
 }
