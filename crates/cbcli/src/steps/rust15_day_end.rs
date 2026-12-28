@@ -438,11 +438,8 @@ pub(super) fn first_end(
     let by = EndBy::Owner(taken, &swept);
     let mut end = run_end(ctx, pages, args.flag("json"), by, Default::default());
     let mut lines = Swept::lines(&swept.borrow());
-    // A run that lost the claim reads nothing: the other run holds the day.
-    if !taken.get() && !args.flag("json") {
-        if let Some(line) = super::waiting_line(&ctx.root, careerbrew_workday::today()) {
-            lines.push_str(&format!("{line}\n"));
-        }
+    if let Some(line) = super::waiting_line(&ctx.root, careerbrew_workday::today()) {
+        lines.push_str(&format!("{line}\n"));
     }
     if let Some(end) = end.as_mut() {
         if !lines.is_empty() && !args.flag("json") {
