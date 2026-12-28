@@ -15142,6 +15142,7 @@ Intentional differences from the recorded answers (#2217):
   A valid new check with no runs still appears in the plan.
 - Planning refuses a numeric carry flag. Log writers refuse a timed block missing its reason.
 - Startup without refresh checks the saved log, links, goals and evidence before saving.
+  It uses the day reader to reject malformed topic lists and out-of-range study minutes.
   The repair names the file and line or item without printing the saved value.
   The replay checks the original answers and accepts a named refusal with no writes.
 

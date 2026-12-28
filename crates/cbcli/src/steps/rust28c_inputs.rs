@@ -107,7 +107,9 @@ pub(in crate::steps) fn start_damage(store: &Store<'_>, root: &Path, day: &str) 
     if store.read_text(&root.join(&log), None, false).is_err() {
         return Some(input_problem(store, root, &log, &[], 1, "log"));
     }
-    watch_damage(store, root, day).or_else(|| saved_block_damage(store, root, day, false))
+    careerbrew_day::saved_inputs::goals(store, root)
+        .or_else(|| watch_damage(store, root, day))
+        .or_else(|| saved_block_damage(store, root, day, false))
 }
 
 fn page_damage(
