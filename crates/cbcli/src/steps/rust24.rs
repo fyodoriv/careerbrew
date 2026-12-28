@@ -2772,7 +2772,13 @@ fn put_opt(pairs: &mut Pairs, key: &str, value: &str) {
     }
 }
 
-/// Reading task IDs does not need to rewrite an older single link.
+/// Project and checklist reads only need task metadata. A legacy URL or an
+/// empty YAML link needs no conversion and must not trigger a task write.
+fn task_fields(task: &Canon) -> Option<&Pairs> {
+    let pairs = plain_map(task)?;
+    matches!(get(pairs, "link"), None | Some(Canon::Null | Canon::Str(_))).then_some(pairs)
+}
+
 pub(super) fn task_ids(store: &Store, root: &Path) -> Option<Vec<String>> {
     let top = read_map(store, &root.join("work").join("tasks.yaml"))?;
     let tasks = match get(&top, "tasks") {
@@ -2782,15 +2788,9 @@ pub(super) fn task_ids(store: &Store, root: &Path) -> Option<Vec<String>> {
     };
     tasks
         .iter()
-        .map(|task| {
-            let pairs = plain_map(task)?;
-            if !matches!(get(pairs, "link"), None | Some(Canon::Str(_))) {
-                return None;
-            }
-            match get(pairs, "id") {
-                Some(Canon::Str(id)) => Some(id.clone()),
-                _ => None,
-            }
+        .map(|task| match get(task_fields(task)?, "id") {
+            Some(Canon::Str(id)) => Some(id.clone()),
+            _ => None,
         })
         .collect()
 }
@@ -5143,10 +5143,7 @@ fn open_tasks(store: &Store, root: &Path) -> Option<Vec<(String, Option<Canon>)>
     };
     let mut open = Vec::new();
     for task in tasks {
-        let pairs = plain_map(task)?;
-        if get(pairs, "link").is_some() {
-            return None;
-        }
+        let pairs = task_fields(task)?;
         let is_open = match get(pairs, "status") {
             None => true,
             Some(Canon::Str(status)) => status == "open",

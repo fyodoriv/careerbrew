@@ -495,7 +495,7 @@ fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16
                 return Err(unavailable());
             }
             let mut task = task.clone();
-            if !edit && !matches!(get(&task, "link"), None | Some(Canon::Str(_))) {
+            if !edit && !matches!(get(&task, "link"), None | Some(Canon::Null | Canon::Str(_))) {
                 return Err(unavailable());
             }
             let root = path.ancestors().nth(2).unwrap_or(path);

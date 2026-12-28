@@ -160,7 +160,10 @@ fn a_project_can_use_an_older_task_as_its_next_step() {
         assert!(home.read("work/projects.yaml").contains("t001"));
         let shown = home.ok(NOW, &["work", "project", "show", "sample"]);
         assert!(shown.contains("next: t001"), "{shown}");
-        home.ok(NOW, &["work", "project", "add", "practice", "--kind", "prep"]);
+        home.ok(
+            NOW,
+            &["work", "project", "add", "practice", "--kind", "prep"],
+        );
         home.ok(NOW, &["checklist"]);
         assert_eq!(home.read("work/tasks.yaml"), tasks);
     }
