@@ -1063,18 +1063,10 @@ pub(super) fn utc_now(ctx: &Ctx, store: &Store) -> Option<String> {
     let zone = careerbrew_tutor::local_zone(&ctx.root);
     let at = match careerbrew_vault::clock::read() {
         Ok(pinned) if !pinned.is_empty() => {
-            let aware = chrono::DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M:%S%:z")
-                .or_else(|_| chrono::DateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M%:z"));
-            match aware {
-                Ok(at) => at,
-                Err(_) => {
-                    let naive = chrono::NaiveDateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M:%S")
-                        .or_else(|_| {
-                            chrono::NaiveDateTime::parse_from_str(&pinned, "%Y-%m-%dT%H:%M")
-                        })
-                        .ok()?;
-                    zone.from_local_datetime(&naive).single()?.fixed_offset()
-                }
+            let (naive, offset) = careerbrew_vault::clock::parse(&pinned).ok()?;
+            match offset {
+                Some(offset) => offset.from_local_datetime(&naive).single()?,
+                None => zone.from_local_datetime(&naive).single()?.fixed_offset(),
             }
         }
         _ => chrono::Utc::now().with_timezone(&zone).fixed_offset(),

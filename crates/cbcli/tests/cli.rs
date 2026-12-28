@@ -937,3 +937,27 @@ fn help_names_the_native_only_options_below_the_recorded_text() {
         }
     }
 }
+
+/// #3053: an import takes every pin that the shared clock reader takes.
+#[test]
+fn an_import_reads_the_pinned_clock_as_the_shared_reader_does() {
+    for pin in [
+        "2026-11-20 09:00:00+00:00",
+        "2026-11-20",
+        "2026-11-20T09:00:00.5+00:00",
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::write(home.path().join(".plaintext"), "").unwrap();
+        std::fs::write(home.path().join("sheet.csv"), "name\nalpha\n").unwrap();
+        let sheet = home.path().join("sheet.csv");
+        let done = Command::new(BIN)
+            .args(["work", "project", "import", sheet.to_str().unwrap()])
+            .env_clear()
+            .env("CAREERBREW_HOME", home.path())
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", pin)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{pin}: {}", text(&done.stderr));
+    }
+}
