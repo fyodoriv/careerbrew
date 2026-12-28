@@ -177,8 +177,29 @@ fn without_long_term_dates(data: &Canon) -> Canon {
     data
 }
 
-/// Only `goals set` takes such a file. The Goals page and the other edits
-/// leave it to Python, as before.
+/// The long-term goals as a JSON answer shows them: Python writes a YAML day
+/// or time there as its text (`default=str`).
+pub(crate) fn long_term_shown(rows: &Canon) -> Canon {
+    let mut rows = rows.clone();
+    if let Canon::List(rows) = &mut rows {
+        for row in rows {
+            let Canon::Map(fields) = row else { continue };
+            for (name, value) in fields {
+                if !matches!(name, Canon::Str(name) if name == "by") {
+                    continue;
+                }
+                match value {
+                    Canon::Date(day) => *value = Canon::Str(day.clone()),
+                    Canon::DateTime(at) => *value = Canon::Str(at.replacen('T', " ", 1)),
+                    _ => {}
+                }
+            }
+        }
+    }
+    rows
+}
+
+/// The inbox and `goals add-long-term` leave such a file to Python.
 fn long_term_jsonable(data: Saved) -> Option<Saved> {
     jsonable(&data.long_term).then_some(data)
 }
@@ -252,7 +273,7 @@ fn save(ctx: &Context, path: &Path, text: &str) -> Result<(), (u16, String)> {
 
 fn saved_fields(data: &Saved) -> Option<Vec<(&'static str, J)>> {
     Some(vec![
-        ("long_term", cj(&data.long_term)?),
+        ("long_term", cj(&long_term_shown(&data.long_term))?),
         ("queue", cj(&Canon::List(data.queue.clone()))?),
         (
             "upcoming",
@@ -316,7 +337,7 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let now = careerbrew_teacher::now_local(&ctx.root);
     let path = sub(&ctx.root, "goals.yaml")?;
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let data = load(ctx, &path, now.date_naive()).and_then(long_term_jsonable)?;
+    let data = load(ctx, &path, now.date_naive())?;
     if body.len() == 2 {
         let queue = body.get("queue")?.as_array()?;
         let items = body.get("long_term")?.as_array()?;
@@ -474,7 +495,7 @@ pub fn remove_owner_goal(
     let now = careerbrew_teacher::now_local(&ctx.root);
     let path = ctx.root.join("goals.yaml");
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let data = load(ctx, &path, now.date_naive()).and_then(long_term_jsonable)?;
+    let data = load(ctx, &path, now.date_naive())?;
     let words =
         |s: &str| careerbrew_tutor::casefold(&s.split_whitespace().collect::<Vec<_>>().join(" "));
     let titles = data

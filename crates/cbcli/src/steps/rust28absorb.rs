@@ -870,7 +870,7 @@ pub(super) fn accepted_source(
 /// GitHub tree link its `owner/repo`, `#C...` its channel id), the
 /// "already a source" and unknown-project errors, and the refusal of a
 /// link saved under another kind (an item link as a `repo`). Served only
-/// when `normalize_sources` would change nothing, for a printable ref with
+/// when `normalize_sources` would change nothing, for one line of text with
 /// no space around it. The caller (`rust24`) has checked the kind.
 pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = args
@@ -878,7 +878,7 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .filter(|n| !n.is_empty() && printable(n))?;
     let given = args.text("kind")?;
     let raw = args.text("ref")?;
-    if raw.is_empty() || !printable(raw) || raw.trim() != raw {
+    if raw.is_empty() || !super::rust24::typed_line(raw) || raw.trim() != raw {
         return None;
     }
     let kind = if given == "repo" && raw.contains("://") && refs::pages_link(raw)? {
@@ -886,7 +886,9 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         given
     };
-    let norm = match refs::source_ref(kind, raw)? {
+    let norm = match refs::source_ref(kind, raw)
+        .or_else(|| (!printable(raw)).then(|| refs::outside_ascii(kind, raw))?)?
+    {
         Ok(norm) => norm,
         Err(()) => {
             // `_source_ref` raises inside the writer, before `_load()`.

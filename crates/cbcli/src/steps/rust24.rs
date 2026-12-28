@@ -275,7 +275,7 @@ pub(super) fn printable(text: &str) -> bool {
 
 /// One line that Python and Rust read the same: no control character or line
 /// separator. A letter outside ASCII also needs UTF-8 output.
-fn typed_line(text: &str) -> bool {
+pub(super) fn typed_line(text: &str) -> bool {
     printable(text) || (one_line(text) && super::unowned::utf8_stdout())
 }
 
