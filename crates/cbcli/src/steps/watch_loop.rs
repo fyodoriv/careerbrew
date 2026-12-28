@@ -133,7 +133,8 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "notify_quiet_hours"
         | "work_signin_probe"
         | "work_gate_root"
-        | "work_gate_sync" => {
+        | "work_gate_sync"
+        | "work_scope" => {
             matches!(value, Canon::Str(_))
         }
         "inbox_expire_done"

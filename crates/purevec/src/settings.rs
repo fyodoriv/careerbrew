@@ -1444,6 +1444,7 @@ const NATIVE: &[(&str, P, &str)] = &[
     ("work_gate_sync", P::Text, "the command `day start --gate` runs after the checkouts (empty: none)"),
     ("work_gate_seconds", P::Int(1, 3600), "seconds each part of `day start --gate` may take (unset: 120)"),
     ("sessions_merge_own_approved", P::Bool, "a project session merges its own pull request when it is approved, green, without open review threads and without conflicts (default: false)"),
+    ("work_scope", P::Choice(&["own", "all"]), "whose issues and pull requests work-day sessions act on: own (the ones you wrote or are assigned to, and reviews asked of you) or all (default: own)"),
 ];
 
 fn native(key: &str) -> Option<&'static (&'static str, P, &'static str)> {

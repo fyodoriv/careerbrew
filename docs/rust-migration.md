@@ -17546,3 +17546,7 @@ The report files are written through a temporary file and a rename.
 A new report never takes the name of a file that is there, and a write number saved as text counts.
 A dated file in `day/` with more after its date, such as `log-2026-12-27 2.md`, is a sync copy, and no day command reads it.
 The day walkers open only the folders with day input, ignore a link in any other place, and follow a linked `settings.yaml`.
+
+## On-call schedule and work scope: intentional differences from Python (#35)
+
+`check: pagerduty` in `oncall.yaml` is built in, the setting `work_scope` is new, and the `sessions` text of `day run` ends the contract with its work scope sentence.

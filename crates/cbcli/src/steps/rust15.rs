@@ -2500,9 +2500,14 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .unwrap_or("");
     // Read before the gate: it starts the on-call command (issue #35).
     let signin = opts.after_start() && signin_failed(root, day)?;
-    let (found, skipped) =
-        careerbrew_workday::gate::apply(root, found, team, &crate::handover::program_started)
-            .ok()?;
+    let (found, skipped) = careerbrew_workday::gate::apply(
+        root,
+        found,
+        team,
+        &crate::handover::program_started,
+        &|| super::oncall::pagerduty(root, &installed),
+    )
+    .ok()?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
     if signin {

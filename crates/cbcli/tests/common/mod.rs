@@ -1917,7 +1917,12 @@ pub fn recorded_repair_help(text: &str) -> String {
 
 /// The recorded work-day contract is older than #50, which changed two phrases.
 pub fn before_session_contract(text: &str) -> String {
+    // #35 added the default work scope sentence.
     text.replace(
+        " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.",
+        "",
+    )
+    .replace(
         "agent session `<emoji> <project>: <goal>`",
         "agent session `<emoji> <name>`",
     )
