@@ -318,15 +318,16 @@ fn goals_add_long_term_reads_a_yaml_date() {
     const DAY: &str = "long_term:\n- {id: lead, text: Lead a team, by: 2027-06-01}\nqueue: []\n";
     const UNTITLED: &str = "long_term:\n- {id: a, by: 2027-06-01 10:30:00}\n- {id: b, text: '  ', by: 2027-06-01 00:00:00}\n- {id: c, text: Give a talk, by: 2027-06-02}\n";
     strict(NOW);
-    for (id, goals) in [
-        ("add-long-term-day", DAY),
-        ("add-long-term-time", DATED.1),
-        ("add-long-term-untitled", UNTITLED),
-    ] {
+    const HOMES: [(&str, &[(&str, &str)]); 3] = [
+        ("add-long-term-day", &[PLAIN, ("goals.yaml", DAY)]),
+        ("add-long-term-time", &[PLAIN, DATED]),
+        ("add-long-term-untitled", &[PLAIN, ("goals.yaml", UNTITLED)]),
+    ];
+    for (id, files) in HOMES {
         let mut home = prepare_setup(&Setup {
             id,
             cli: &[],
-            files: &[PLAIN, ("goals.yaml", goals)],
+            files,
         });
         native_checkout(&mut home);
         with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
