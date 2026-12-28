@@ -684,9 +684,12 @@ fn competency_answer_preserves_unrecognized_task_content() {
     common::strict(NOW);
     let h = team_home("{ladder: demo-eng}");
     let path = h._dir.path().join("snap/data/work/tasks.yaml");
-    for extra in ["# keep this note\n", "other: keep\n"] {
-        let text = format!("tasks:\n- {{id: t1, title: Review}}\n{extra}");
-        fs::write(&path, &text).unwrap();
+    for text in [
+        "tasks:\n- {id: t1, title: Review}\n# keep this note\n",
+        "tasks:\n- {id: t1, title: Review}\nother: keep\n",
+        "tasks:\n- {id: t1, title: &topic Review}\n",
+    ] {
+        fs::write(&path, text).unwrap();
         let out = common::observe(&h, &["day", "answer", "q1", "c1"], &Side::Native);
         assert_ne!(out.code, Some(0));
         assert_eq!(
