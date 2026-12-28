@@ -44,6 +44,9 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(draft) = args.text("check") {
         return super::claim_draft::check(args, ctx, &store, draft);
     }
+    if args.flag("fill") {
+        return super::month_fill::fill(args, ctx, &store);
+    }
     if name == "work.proofs.list" || name == "work.proofs.view" {
         let show = ctx.business_visibility()?;
         if show && !super::unowned::utf8_stdout() {

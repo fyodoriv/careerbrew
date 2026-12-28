@@ -185,6 +185,32 @@ passes, so the judges still read each count.
 Two judges with fresh context are a step of the skill (`careerbrew-best-practices`, "Claim rules"), not of this
 command.
 
+## The row of one month
+
+A grading document has one row for each month. careerbrew drafts it and you paste it:
+
+```bash
+careerbrew work proofs view monthly --month 2026-11 --fill
+```
+
+- **Accomplishments**: the judged proofs that were done in the month (`shipped`, `merged`, or a closed ticket),
+  each with its link and label, then your notes of the month (`careerbrew work note`), each `(self-reported)`.
+- **Plan**: unfinished judged work, only for the current and the next month. A later month gets no row.
+- **Coverage**: how many claims have the link of a judged proof.
+- **Sources first**: before a past or current month, careerbrew asks `gh` for the pull requests each `gh` source
+  merged from the month before up to today, so a claim stands in the month of its newest merge. It reads the closed tickets and threads that `work collect` saved.
+  Work counts in the month of its merge or close date, not of its proof date.
+  Every link of a proof is looked at, and the newest merge or close date decides the month.
+  A time is read in your time zone as it was at that time.
+  Collected items with no judged proof are listed below the row and are not part of it.
+- **A month with no source**: the row says so, and what you add is `(self-reported)`.
+- The `gh` list is kept in `private/work/proofs/months/<month>.json` and used again for 24 hours,
+  or longer when `gh` fails. A change of a `gh` source (author, limit or host) drops it.
+- **Scores**: the row holds none and changes none.
+
+careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy
+sets `agent_may_read_business: true`.
+
 ## The manager's rating
 
 Save the latest rating with the same command as the proofs. The file has one `rating` mapping:

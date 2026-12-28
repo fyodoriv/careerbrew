@@ -12,6 +12,8 @@ mod draft_judge_gate;
 mod honest_claims;
 #[path = "../lesson_save.rs"]
 mod lesson_save;
+#[path = "../month_row.rs"]
+mod month_row;
 #[path = "../one_to_one.rs"]
 mod one_to_one;
 #[path = "../project_levels.rs"]
