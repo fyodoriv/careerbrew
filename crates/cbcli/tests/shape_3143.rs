@@ -177,3 +177,20 @@ fn a_retest_keeps_a_damaged_retest_log() {
     assert!(error.contains("retest_log"), "{said}{error}");
     assert_eq!(home.read(file), damaged);
 }
+
+#[test]
+fn handoff_show_says_it_cannot_search_the_day_folder() {
+    let home = Home::new();
+    home.write(
+        "day/handoff-2026-11-19.json",
+        r#"{"day":"2026-11-19","items":[{"id":"h-00000001","section":"gotchas","text":"Check build"}]}"#,
+    );
+
+    let shown = closed(&home.root.join("day"), 0o300, || {
+        home.ok(NOW, &["day", "handoff", "show"])
+    });
+
+    let Some(shown) = shown else { return };
+    assert!(shown.contains("this folder cannot be listed"), "{shown}");
+    assert!(!shown.contains("handoff: none"), "{shown}");
+}

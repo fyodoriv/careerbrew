@@ -12,6 +12,21 @@ pub fn file_message(file: &str, wrong: &str, fix: &str) -> String {
     format!("error: {file}: {wrong} (fix: {fix}). Nothing was changed.")
 }
 
+/// What a command that only shows says about a folder it cannot list. An
+/// absent folder is an empty one.
+pub fn unlisted(root: &std::path::Path, folder: &str) -> Option<String> {
+    let error = std::fs::read_dir(root.join(folder)).err()?;
+    if error.kind() == std::io::ErrorKind::NotFound {
+        return None;
+    }
+    let message = file_message(
+        folder,
+        "this folder cannot be listed",
+        "give yourself permission to list it",
+    );
+    Some(message.trim_start_matches("error: ").to_owned())
+}
+
 /// Find a one-based key line. Sequence indexes are zero-based decimal strings.
 /// JSON Lines paths start with the index among nonblank records. Use an item
 /// number instead for one-line JSON, sealed records or a missing key.
