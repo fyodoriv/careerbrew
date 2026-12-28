@@ -78,6 +78,19 @@ When `work/status-sheet.yaml` exists (keys `id`, `tab`, `owner`, `pr_column`, `s
 4. Read the tab again and run `careerbrew status-sheet check` with the new grid and the same items. Exit 1 means not verified: `wrong` lists the cells that differ, `skipped` the items that could not be checked.
 
 <!-- careerbrew:dual-host-shared-memory -->
+## One-to-one prediction (issue #10)
+
+Only when the setting `one_to_one_predict` is on.
+Predict after the prep judge passes and before the meeting: read the misses first (`careerbrew work proofs list --one-to-one`), then let a fresh-context subagent play the manager.
+Its inputs are the judged prep draft, the stored proofs, the past ratings and feedback, and those misses.
+It returns a rating, a confidence, three likely points with proof links, and the smallest action for each.
+Calibrate after the 1:1 close step: save the real rating and feedback with a reason for each miss.
+Both records are saved with `careerbrew work proofs save --file <file>` ([shapes](../../docs/proofs.md#predict-a-one-to-one)).
+Never put a prediction or a miss into a shared document or message.
+
+When the setting `one_to_one_week_page` is on, run `careerbrew work proofs list --week-page` once a day, after the PR checks and before the PM send.
+Tell the user each draft line it corrected ([rules](../../docs/proofs.md#week-page-of-the-one-to-one)).
+
 ## Agent host contract
 
 Use `careerbrew where` to locate this source checkout, then read

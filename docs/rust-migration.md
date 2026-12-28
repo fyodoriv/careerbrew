@@ -17158,6 +17158,21 @@ This is new in Rust, so no recorded Python answer exists for it.
 - A promotion document starts with the saved rating. With no rating it is the same as before.
   The `claim_check` suite holds the rules.
 
+## Manager-review prediction (#10)
+
+New in Rust, with no Python form and no recorded answer:
+
+- `work proofs list` takes `--one-to-one`.
+- `work proofs save --file` reads a `prediction` or an `outcome` mapping.
+- The `one_to_one_predict` setting is off. The settings listing names it only after `config set` stored it.
+
+## Week page of the one-to-one (#11)
+
+New in Rust, with no Python form and no recorded answer:
+
+- `work proofs list` takes `--week-page`.
+- The `one_to_one_week_page` setting is off. The settings listing names it only after `config set` stored it.
+
 ## Intentional project notes differences from Python (#3023)
 
 - `work collect` imports an unread owner edit natively.

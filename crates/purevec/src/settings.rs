@@ -171,6 +171,18 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("live_review_queue", D::Bool(false), P::Bool, "the live cycle reads the `work review-ask waiting` list, skips drafts and other teams' requests, and keeps one review session a day instead of one for each ask (off: one session for each ask)"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
     ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
+    (
+        "one_to_one_predict",
+        D::Bool(false),
+        P::Bool,
+        "predict the manager's review before a one-to-one and keep each miss (private data only)",
+    ),
+    (
+        "one_to_one_week_page",
+        D::Bool(false),
+        P::Bool,
+        "put the last sent update on the week page and correct a draft that claims more",
+    ),
 ];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
@@ -1303,12 +1315,14 @@ const HIDDEN: &[&str] = &[
     "day_branch_return",
     "day_recommended_items",
     "live_review_queue",
+    "one_to_one_predict",
+    "one_to_one_week_page",
     "operator_sends_drafts",
     "pm_standup_draft",
     "review_all_prs",
     "review_scope",
-    "review_teams",
     "review_status_reactions",
+    "review_teams",
     "standup_prep_minutes",
     "work_session_reopen",
     "work_weekly_maintenance",

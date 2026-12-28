@@ -227,6 +227,8 @@ A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 `work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
+`work proofs list --one-to-one` shows the manager-review predictions and their misses; off by default ([how](proofs.md#predict-a-one-to-one)).
+`work proofs list --week-page` puts the last sent update on the week page and corrects a draft that claims more; off by default ([how](proofs.md#week-page-of-the-one-to-one)).
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`

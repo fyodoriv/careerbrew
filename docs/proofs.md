@@ -106,6 +106,57 @@ The role `led` is **led**; `co-led` and `executed` are **helped**.
   `claim-not-done`: the line says work went out, or a planned item is in the past tense. A line names a proof by its
   link or its full claim. In your own terminal each check shows the line. An agent sees the rule names and the count.
 
+## Predict a one-to-one
+
+Off by default: `careerbrew config set one_to_one_predict true`.
+The records stay in `work/one-to-one/log.jsonl` in your data folder.
+Never copy a prediction into a shared document.
+
+Save each record with `careerbrew work proofs save --file <file>`.
+A prediction, before the meeting and after the prep judge passes:
+
+```yaml
+prediction:
+  meeting: "2026-12-07"
+  rating: meets          # below, meets or exceeds
+  confidence: 60         # 0 to 100
+  misses_read: 2         # required once a miss is logged: their count
+  points:                # exactly three
+    - {point: "...", proof: "https://example.com/pull/1", action: "..."}
+    - {point: "...", proof: "https://example.com/pull/2", action: "..."}
+    - {point: "...", proof: "https://example.com/pull/3", action: "..."}
+```
+
+The outcome, after the meeting:
+
+```yaml
+outcome:
+  meeting: "2026-12-07"
+  rating: below                 # leave out when none was given
+  rating_reason: "..."          # required when it differs from the prediction
+  feedback:
+    - {point: "...", predicted: 2}   # the number of the predicted point
+    - {point: "...", reason: "..."}  # a miss needs its reason
+```
+
+`careerbrew work proofs list --one-to-one` shows the misses first, then each meeting.
+A pipe shows counts only, unless a plugin sets `agent_may_read_business: true`.
+The command refuses a new prediction until `misses_read` names the count of logged misses.
+A file can hold a `proofs` list beside one record. The list is saved first; with the step off, only the list is saved.
+
+## Week page of the one-to-one
+
+Off by default: `careerbrew config set one_to_one_week_page true`.
+Run `careerbrew work proofs list --week-page` once a day, before you send the daily update.
+
+- It reads the last sent update, up to 7 days back. Lines under Tomorrow, Next, Plan and Blockers are left out.
+- Each item goes into `work/one-to-one/week-<monday>.md` in your data folder. Led items go under "How I led", the rest under "Done".
+- The status is the label of the judged proof of the link. Without a proof, "In draft" or "almost done" means in progress.
+- An item with the same link is changed, never repeated. Only lines with a status that this step writes change. Your own lines, `- [ ]` and `- [x]` included, stay.
+- When today's unsent draft says "shipped" (or a similar word) for an item that is not done, the line is rewritten to "In draft: … worked on …". Check the named lines before you send.
+- A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
+- Ratings and predictions are never changed. Nothing is written to a shared document.
+
 ## Check a draft
 
 ```bash

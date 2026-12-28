@@ -12,6 +12,8 @@ mod draft_judge_gate;
 mod honest_claims;
 #[path = "../lesson_save.rs"]
 mod lesson_save;
+#[path = "../one_to_one.rs"]
+mod one_to_one;
 #[path = "../project_levels.rs"]
 mod project_levels;
 #[path = "../session_contract.rs"]
@@ -42,6 +44,8 @@ mod web_daylog_links;
 mod web_indie_board;
 #[path = "../web_sign_in.rs"]
 mod web_sign_in;
+#[path = "../week_page.rs"]
+mod week_page;
 #[path = "../wrong_answers.rs"]
 mod wrong_answers;
 #[path = "../wrong_answers_1812c.rs"]
