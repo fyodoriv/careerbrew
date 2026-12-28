@@ -14,6 +14,8 @@ const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage"
 // English words a view writes itself ("now" on a badge, an action named "open", a "note" count) read as words.
 // "careerbrew" is the product name; here it is also a checkout folder in a setting.
 const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no", "now", "open", "note", "careerbrew"]);
+// Words one view writes itself: the Getting started list marks a finished step "done".
+const OWN_WORDS = new Set(["dashboard: done"]);
 const ID = /^[a-z][a-z0-9._-]{1,59}$/;
 const VERSION = /^v\d+(\.\d+)*$/;
 
@@ -99,7 +101,9 @@ test("Labels: no view shows an id as text", async ({ page }) => {
   // A held-open request never sends its body: without a limit this wait ran into the test timeout.
   await Promise.race([Promise.all(reads), page.waitForTimeout(10_000)]);
   // Read the ids after every view: a view may show an id that only another view's answer named.
-  for (const [view, list] of seen) for (const text of list) for (const id of shownIds(text, ids)) found.set(`${view}: ${id}`, text.slice(0, 80));
+  for (const [view, list] of seen) for (const text of list) for (const id of shownIds(text, ids)) {
+    if (!OWN_WORDS.has(`${view}: ${id}`)) found.set(`${view}: ${id}`, text.slice(0, 80));
+  }
   expect(ids.words.size).toBeGreaterThan(20);
   console.log(`visible ids: ${found.size}`);
   // Each entry names the text the id was found in, so one run is enough to repair it.
