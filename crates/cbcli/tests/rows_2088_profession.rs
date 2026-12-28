@@ -497,17 +497,20 @@ fn followed_boards(home: &Home) {
         .collect::<String>();
     home.write(
         "data/career-ops/portals.yml",
-        &format!("tracked_companies:\n{rows}- {{name: Disabled, enabled: false}}\njob_boards:\n- {{name: Board 9, careers_url: https://jobs.example.com/shared/}}\n"),
+        &format!("tracked_companies:\n{rows}- {{name: Disabled, careers_url: https://jobs.example.com/off/, enabled: false}}\njob_boards:\n- {{name: Board 9, careers_url: https://jobs.example.com/shared/}}\n"),
     );
     home.write(
         "checkout/templates/portals.example.yml",
-        "tracked_companies:\n- {name: Alias, careers_url: https://jobs.example.com/shared}\njob_boards:\n- {name: Sample board, provider: sample}\n- {name: Alias two, provider: ashby, slug: board-1}\n",
+        "tracked_companies:\n- {name: Alias, careers_url: https://jobs.example.com/shared}\njob_boards:\n- {name: Sample board, provider: sample}\n- {name: Alias two, provider: ashby, slug: board-1}\n- {name: Enabled example, careers_url: https://jobs.example.com/off, enabled: true}\n",
     );
 }
 
 fn check_board_request(home: &Home, report: &Value) {
     let request: Value = serde_json::from_str(&home.asked().unwrap()).unwrap();
     let entries = request["entries"].as_array().unwrap();
+    assert!(!entries
+        .iter()
+        .any(|entry| entry.to_string().contains("jobs.example.com/off")));
     assert_eq!(entries.len(), 12);
     for (n, entry) in entries[..9].iter().enumerate() {
         assert_eq!(entry["slug"], format!("board-{n}"));
@@ -534,6 +537,13 @@ fn web_reads_the_scan_list() {
     assert_eq!(report["question"]["meanings"][0]["soc"], "15-2051.00");
     check_board_request(&home, &report);
     assert_eq!(companies(&report, MEANING).len(), 10);
+    home.write("data/career-ops/portals.yml", "job_boards:\n- {name: Disabled, provider: sample, enabled: false}\n- {name: Sample board, provider: sample, enabled: false}\n");
+    let sources = home.check()["sources"].to_string();
+    assert!(
+        sources.contains("You follow no boards") && sources.contains("has 3 boards"),
+        "{sources}"
+    );
+    assert!(!home.asked().unwrap().contains("Sample board"));
     home.write("data/career-ops/portals.yml", "tracked_companies: []\n");
     assert!(home.check()["sources"]
         .to_string()
