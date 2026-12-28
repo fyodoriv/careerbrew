@@ -122,10 +122,50 @@ fn a_damaged_old_report_is_skipped_and_the_new_one_is_written_whole() {
             let kept = std::fs::read_to_string(odd.path().join("data").join(name)).unwrap();
             assert_eq!(kept, text, "{args:?}: {said}");
         }
+        let mut written = 0;
         for entry in std::fs::read_dir(&pages).unwrap() {
-            let name = entry.unwrap().file_name();
-            assert!(!name.to_string_lossy().ends_with(".tmp"), "{name:?}");
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            assert!(!name.ends_with(".tmp"), "{name}");
+            if name.starts_with("day-") && name.contains("-20261120-") && name.ends_with(".json") {
+                assert!(is_json(&path), "{args:?}: {name}");
+                assert!(path.with_extension("html").is_file(), "{args:?}: {name}");
+                written += 1;
+            }
         }
+        assert!(written > 0, "{args:?} wrote no report: {said}");
+    }
+}
+
+fn is_json(path: &Path) -> bool {
+    let text = std::fs::read(path).unwrap();
+    serde_json::from_slice::<serde_json::Value>(&text).is_ok()
+}
+
+#[test]
+fn a_new_report_never_takes_the_name_of_a_damaged_one() {
+    let base = "out/reports/day-plan-20261120-090000";
+    // A write number saved as text counts like a number.
+    for seq in ["1", "\"1\""] {
+        let good = format!(r#"{{"at":"2026-11-20T09:00:00+00:00","run":"day-plan","seq":{seq}}}"#);
+        let files = [
+            (format!("{base}.json"), good.as_str()),
+            (format!("{base}.html"), "good page\n"),
+            (format!("{base}-2.json"), "{"),
+            (format!("{base}-2.html"), "old page\n"),
+        ];
+        let add = |home: &Path| {
+            for (name, text) in &files {
+                put(home, name, text);
+            }
+        };
+        let (odd, said) = same_as_control(PAGES, &["day", "plan"], &add);
+        let data = odd.path().join("data");
+        for (name, text) in &files {
+            let kept = std::fs::read_to_string(data.join(name)).unwrap();
+            assert_eq!(&kept, text, "{name}: {said}");
+        }
+        assert!(is_json(&data.join(format!("{base}-3.json"))), "{said}");
     }
 }
 
