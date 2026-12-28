@@ -643,7 +643,7 @@ fn research_covers_every_link_of_the_original() {
         &["work", "feed", "research", "e1", &path("twenty.json")],
     );
     assert_ne!(code, 0, "{out}{err}");
-    assert!(err.contains("1 link(s) not researched"), "{out}{err}");
+    assert!(out.contains("1 link(s) not researched"), "{out}{err}");
     let pending = home.ok(NOW, &["work", "feed", "links", "--pending"]);
     assert!(
         pending.contains("21 link(s) not researched yet"),
