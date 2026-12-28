@@ -26,6 +26,15 @@ careerbrew reads your own activity from work tools and turns it into evidence (m
 
 Then run `careerbrew work collect`. Connector evidence feeds the promotion case like git evidence.
 
+`work collect` also prints one line for each source, such as `source gh: 2 new, 5 total`, or `source git: failed`.
+With `run_pages` on, these lines come before the last `work-collect:` status line.
+The id is the source kind, with `#2`, `#3` for a repeated kind, in configured order.
+`total` counts the distinct items the source returned in this collect.
+`new` counts those that are not stored yet and that no earlier source returned.
+When a total is lower than at the last collect, one `warning:` line says so. It never changes the exit code.
+A rolling window, such as a `limit`, can lower a total for a normal reason.
+`careerbrew report latest --json` holds the same counts in `sources`, when `run_pages` is on.
+
 ### Review asks (GitHub)
 
 `careerbrew work review-ask <PR link>` drafts a review ask that names enough people for the PR to merge (issue #270, US-90). Through the GitHub connector it reads:
