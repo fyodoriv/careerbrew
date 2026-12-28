@@ -16988,3 +16988,9 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Work steps for a team or an on-call week (issue 35)
+
+- Native only: a work step may name `teams:` and `oncall: true`. The Python
+  program refuses these fields, so no recorded answer holds them.
+- A plan without the fields is unchanged, so the recorded plans still hold.

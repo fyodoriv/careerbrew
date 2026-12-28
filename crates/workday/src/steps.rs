@@ -29,6 +29,9 @@ const FIELDS: &[&str] = &[
     "about",
     "operator_turn",
 ];
+/// `workday::gate` reads these. They stay out of `FIELDS`: the recorded
+/// refusal text lists that one.
+const GATE_FIELDS: &[&str] = &["teams", "oncall"];
 
 pub fn normalize(name: &str) -> Result<String> {
     let name = name.trim();
@@ -197,7 +200,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     let where_ = format!("work step {step} from {origin}");
     let mut unknown = fields
         .keys()
-        .filter(|key| !FIELDS.contains(&key.as_str()))
+        .filter(|key| !FIELDS.contains(&key.as_str()) && !GATE_FIELDS.contains(&key.as_str()))
         .cloned()
         .collect::<Vec<_>>();
     unknown.sort();
@@ -276,6 +279,18 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     {
         return Err(step_error(format!("{where_}: `timeout` is whole minutes from 1 to {MAX_TIMEOUT}, for example `timeout: 30`")));
     }
+    let teams = strings(fields.get("teams"), "teams", &where_)?;
+    if fields.contains_key("teams") && teams.is_empty() {
+        return Err(step_error(format!(
+            "{where_}: `teams` names at least one team"
+        )));
+    }
+    if fields
+        .get("oncall")
+        .is_some_and(|value| !value.is_boolean())
+    {
+        return Err(step_error(format!("{where_}: `oncall` is true or false")));
+    }
     let scope = strings(fields.get("scope"), "scope", &where_)?;
     let after = strings(fields.get("after"), "after", &where_)?
         .iter()
@@ -313,6 +328,13 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     });
     for (key, command) in commands {
         out[key] = json!(command);
+    }
+    // Only a step that names them carries them, until `gate::apply`.
+    if !teams.is_empty() {
+        out["teams"] = json!(teams);
+    }
+    if fields.get("oncall") == Some(&Value::Bool(true)) {
+        out["oncall"] = json!(true);
     }
     Ok(out)
 }

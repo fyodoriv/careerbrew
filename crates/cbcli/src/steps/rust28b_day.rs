@@ -1070,9 +1070,9 @@ fn default_agentfiles(repo: &Path, home: &Path, installed: &[Installed]) -> Vec<
 /// step files; empty with no plugin. None refuses.
 pub(in crate::steps) fn plugin_preflight(
     ctx: &Ctx,
-    steps: &[Value],
-    installed: &[Installed],
+    plan: &crate::steps::rust15::Plan,
 ) -> Option<Vec<String>> {
+    let (steps, installed) = (plan.steps.as_slice(), plan.installed.as_slice());
     if installed.is_empty() {
         return Some(Vec::new());
     }
@@ -1095,7 +1095,7 @@ pub(in crate::steps) fn plugin_preflight(
         files.insert(p.root.join("Agentfile.yaml"));
     }
     let files: Vec<PathBuf> = files.into_iter().collect();
-    let found = check_facts(
+    let mut found = check_facts(
         &repo,
         &home,
         steps,
@@ -1104,6 +1104,12 @@ pub(in crate::steps) fn plugin_preflight(
         &files,
         Some(installed),
     )?;
+    // A step the gate left out is planned, not lost (issue #35).
+    for step in &plan.skipped {
+        found
+            .lost
+            .remove(&format!("unplanned Agentfile step: {}", step.step));
+    }
     let mut lines: Vec<String> = found
         .rows()
         .into_iter()

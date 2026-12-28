@@ -149,6 +149,10 @@ fn prepare(
     }
     let sets = rust15::plugin_steps(&plugins);
     let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    // A step of another team or on-call week runs no cycle (issue #35).
+    let team = settings.get("selected_team").and_then(Value::as_str);
+    let team = team.unwrap_or_default();
+    let (found, _) = careerbrew_workday::gate::apply(root, found, team).ok()?;
     let mut late = BTreeSet::new();
     if rust15::signin_failed(root, day)? {
         for step in &found {

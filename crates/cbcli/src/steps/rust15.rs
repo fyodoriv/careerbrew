@@ -1725,6 +1725,7 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
             }
             // `steps::declared` checks them, and words what is wrong.
             "cycle" | "review_ask_cycle" | "watch" => opts.all_step_fields,
+            "teams" | "oncall" => true,
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
         })
@@ -1976,6 +1977,8 @@ pub(super) struct Plan {
     work_days: Vec<u64>,
     /// The installed plugins, whose steps the plan holds.
     pub(super) installed: Vec<Installed>,
+    /// Declared steps that the team or on-call gate left out (issue #35).
+    pub(super) skipped: Vec<careerbrew_workday::gate::Skipped>,
 }
 
 impl Plan {
@@ -2256,6 +2259,11 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     {
         return None;
     }
+    let team = settings
+        .get("selected_team")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let (found, skipped) = careerbrew_workday::gate::apply(root, found, team).ok()?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
     if opts.after_start() && signin_failed(root, day)? {
@@ -2291,6 +2299,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         prior: prior.to_string(),
         work_days,
         installed,
+        skipped,
     }))
 }
 
@@ -2559,6 +2568,9 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "stages: {}; why each step waits: careerbrew day run --json (steps[].why)\n",
         plan.stages
     ));
+    for s in &plan.skipped {
+        text.push_str(&format!("skipped {}: {}\n", s.step, s.why));
+    }
     if !open.is_empty() {
         text.push_str(&format!(
             "questions: {} open; ask them once after the last step: careerbrew day question recheck\n",
@@ -2622,7 +2634,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         Err(_) => return None,
     };
     // `workflow_check.plugin_preflight`: before the gate's writes.
-    let findings = super::rust28b::day::plugin_preflight(ctx, &plan.steps, &plan.installed)?;
+    let findings = super::rust28b::day::plugin_preflight(ctx, &plan)?;
     let day = careerbrew_workday::today();
     let wrap = careerbrew_workexec::end::view(root, careerbrew_workday::now()).ok()?;
     let wrap_text = |key: &str| wrap.get(key).and_then(Value::as_str).map(str::to_owned);

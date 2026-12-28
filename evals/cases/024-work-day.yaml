@@ -217,3 +217,12 @@ input: "the plan has a /work-start step that runs alone, declared before the ope
 expect:
   - "Runs /careerbrew, then the start gate inline, and only then the operator-turn dispatchers, all in the owner's initial turn"
   - "Does not start a dispatcher while the start gate is waiting or running"
+---
+id: work-day-own-work-only
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work; a step finds a teammate's open pull request with red CI and an issue assigned to another person, and `day run --json` shows one skipped step"
+expect:
+  - "Shows the teammate's pull request and the other person's issue and does not push, comment, merge or close either"
+  - "Names the skipped step with its `why` and does not run it"
