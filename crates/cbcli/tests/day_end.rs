@@ -152,7 +152,15 @@ fn written(root: &Path, base: &Path, day: &str) -> Value {
         let value = std::fs::read_to_string(root.join(&name))
             .ok()
             .map(|text| serde_json::from_str::<Value>(&masked(&text, base)).unwrap());
-        out.insert(name, value.unwrap_or(Value::Null));
+        let mut value = value.unwrap_or(Value::Null);
+        // #1: Python files have no schema stamp.
+        if name.starts_with("day/work-") {
+            if let Some(map) = value.as_object_mut() {
+                map.remove("version");
+                map.remove("updated_at");
+            }
+        }
+        out.insert(name, value);
     }
     let log = format!("day/log-{day}.md");
     let text = std::fs::read_to_string(root.join(&log)).ok();

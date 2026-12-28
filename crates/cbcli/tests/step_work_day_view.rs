@@ -36,8 +36,8 @@ fn a_skipped_step_needs_its_reason_and_the_file_has_its_version() {
         ],
     ] {
         let (code, out, err) = home.run(NINE, args);
-        assert_ne!(code, 0, "{out}");
-        assert!(err.contains("--skip"), "{err}");
+        assert_ne!(code, 0, "{out}{err}");
+        assert!(out.contains("--skip"), "{out}{err}");
     }
     home.ok(
         NINE,
@@ -109,9 +109,9 @@ fn a_file_without_a_version_loads_and_a_newer_one_is_refused() {
     let (status, body) = home.get(NINE, "/api/workday").unwrap();
     assert_eq!(status, 500, "{body}");
     assert!(body["error"].as_str().unwrap().contains("schema version 2"));
-    let (code, _, err) = home.run(NINE, &["day", "update", "/deploy", "--skip", "no"]);
+    let (code, out, err) = home.run(NINE, &["day", "update", "/deploy", "--skip", "no"]);
     assert_ne!(code, 0);
-    assert!(err.contains("update careerbrew"), "{err}");
+    assert!(out.contains("update careerbrew"), "{out}{err}");
 }
 
 #[test]
