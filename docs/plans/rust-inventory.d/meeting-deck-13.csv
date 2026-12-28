@@ -1,0 +1,4 @@
+crates/reports/src/deck.rs,keep-native,rust-00,Check that a meeting deck has its parts
+crates/reports/src/bin/deck-check.rs,keep-native,rust-00,Command for the meeting deck check
+crates/reports/tests/deck.rs,keep-native,rust-00,Tests of the meeting deck template and check
+tests/e2e/us-3013-meeting-deck.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
