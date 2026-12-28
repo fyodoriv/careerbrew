@@ -498,8 +498,9 @@ fn day_start_closes_the_loops_of_earlier_days() {
         BEFORE,
         &["work", "session", "open", "alpha", "--id", "s-alpha"],
     );
+    // Only a pass makes the watch loop. Its own result is not under test.
+    home.run(BEFORE, &["day", "loop", "pass"]);
     for (kind, id) in [
-        ("watch", "day-loop"),
         ("cron", "c-old"),
         ("monitor", "m-again"),
         ("session", "s-alpha"),
@@ -516,8 +517,9 @@ fn day_start_closes_the_loops_of_earlier_days() {
         "{start}"
     );
     assert_eq!(start["earlier_loops"]["archived"], json!(["cron:c-old"]));
-    let left = column(&status(&home, NOW)["running"], "id");
-    assert_eq!(left, ["m-again", "s-alpha", "c-new"]);
+    let mut left = column(&status(&home, NOW)["running"], "id");
+    left.sort();
+    assert_eq!(left, ["c-new", "m-again", "s-alpha"]);
     // A second start finds nothing, so it says nothing about loops.
     let again = home.json(NOW, &["day", "start", "--json"]);
     assert!(again.get("earlier_loops").is_none(), "{again}");
