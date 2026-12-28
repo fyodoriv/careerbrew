@@ -91,7 +91,16 @@ fn a_command_source_needs_allow_exec_and_its_records_are_purged() {
     assert_eq!(fs::read_to_string(calls).unwrap(), "called\n");
     let row: Value = serde_json::from_str(fs::read_to_string(&evidence).unwrap().trim()).unwrap();
     assert_eq!(row["origin"], "plugin:sample", "{row}");
-    let said = ok(&home, path, &["plugin", "remove", "sample", "--purge-data"]);
+    // A removal that stops at the records leaves the plugin installed, so
+    // the same command finishes it (#3073).
+    let remove = ["plugin", "remove", "sample", "--purge-data"];
+    let work = home.data.join("work");
+    fs::set_permissions(&work, fs::Permissions::from_mode(0o555)).unwrap();
+    let (code, said) = run(&home, path, &remove);
+    fs::set_permissions(&work, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_ne!(code, Some(0), "{said}");
+    assert!(said.contains("could not finish"), "{said}");
+    let said = ok(&home, path, &remove);
     assert!(said.contains("purged 1 record(s)"), "{said}");
     assert_eq!(fs::read_to_string(&evidence).unwrap().trim(), "");
 }
