@@ -518,6 +518,12 @@ impl Files<'_> {
 
 // ---------- cards ----------
 
+// Hand-edited YAML can store an unquoted numeric answer.
+fn answer_text(card: &serde_json::Value) -> Option<String> {
+    let value = card.get("answer")?;
+    (value.is_string() || value.is_number()).then(|| careerbrew_tutor::text(Some(value)))
+}
+
 /// Reveal one card without changing the queue or recording a grade.
 fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
     let id = args.text("answer")?;
@@ -527,7 +533,7 @@ fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome
     files.decks_ok()?;
     files.public_ok(&public)?;
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
-    let Some(answer) = cards.get(id).and_then(|card| card["answer"].as_str()) else {
+    let Some(answer) = cards.get(id).and_then(answer_text) else {
         return ok(
             say_text(
                 "No answer found. Run careerbrew cards next for a card ID.",
@@ -537,7 +543,7 @@ fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome
         );
     };
     // Redact the whole answer before escaping newlines or quotes for JSON.
-    let answer = careerbrew_policy::outputs::redact(answer, terms);
+    let answer = careerbrew_policy::outputs::redact(&answer, terms);
     let text = if json {
         serde_json::json!({"answer": answer}).to_string()
     } else {
@@ -705,7 +711,7 @@ fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 5]>> {
             get("topic")?,
             get("mode")?,
             get("question")?,
-            get("answer")?,
+            answer_text(card)?,
         ]);
     }
     Some(rows)

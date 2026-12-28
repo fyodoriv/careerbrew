@@ -402,7 +402,11 @@ fn a_queue_save_keeps_the_day_a_goal_was_set() {
 // Intentional Python difference (#1928). Even a direct POST must preserve the current goal.
 fn past_goal_dates_leave_the_queue_alone() {
     const SAVED: &str = "queue:\n- {id: old, title: Old, kind: learn, date: '2026-11-01', minutes_per_day: 30}\n- {id: soon, title: Soon, kind: learn, date: '2026-12-01', minutes_per_day: 30}\n";
-    let h = home("past-web-goals", &[], &[PLAIN, PERSONAL, ("goals.yaml", SAVED)]);
+    let h = home(
+        "past-web-goals",
+        &[],
+        &[PLAIN, PERSONAL, ("goals.yaml", SAVED)],
+    );
     restore(&h);
     let expired = json!({"title":"Wrong year", "kind":"learn", "date":"20251120"});
     for body in [
@@ -412,8 +416,14 @@ fn past_goal_dates_leave_the_queue_alone() {
     ] {
         let (code, answer) = native_post(&h, "UTC", GOALS, &body.to_string()).unwrap();
         assert_eq!(code, 400, "{answer}");
-        assert!(answer.contains("2025-11-20") && answer.contains("today"), "{answer}");
-        assert_eq!(std::fs::read_to_string(h.data.join("goals.yaml")).unwrap(), SAVED);
+        assert!(
+            answer.contains("2025-11-20") && answer.contains("today"),
+            "{answer}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(h.data.join("goals.yaml")).unwrap(),
+            SAVED
+        );
     }
     // A saved goal that expired must not block adding today's goal.
     let body = json!({"queue":[

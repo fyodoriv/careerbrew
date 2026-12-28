@@ -24,12 +24,15 @@ Success: 5 of 5 cases red before and green after, with 0 px movement.
 Pivot: Revisit any of the 5 cases if 1 fails after the change.
 Anchor: https://web.dev/articles/cls and the interview drill skill's recall step.
 
-Intentional differences from Python in the native CLI
+Intentional differences from Python in the native CLI and web app
 
 - With zero samples, `jobs metric drill-score` and `card-retention` print `no data yet` and return JSON null for value. A measured zero stays numeric. Weekly JSON keeps its numeric values and sample counts. Pivot checks require observations.
 - `cards next --answer ID` reveals one answer without grading. The ordinary queue still hides answers.
 - `goals set` rejects dates earlier than today in the configured time zone. The upcoming goal and queue stay unchanged.
 - With an empty `work_days` list, `work focus` explains how to set a day and exits with code 1 without writing a plan.
+- The web save path also rejects new past dates, including direct requests to replace the upcoming goal. Existing expired entries can stay in the queue.
+- A drill baseline can say `no data yet` until the first measurement. A bet that reads this line explains the missing sample and saves no reading.
+- Numeric YAML card answers are shown as text.
 
 ### Review checks for #2953
 

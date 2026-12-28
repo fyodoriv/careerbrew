@@ -1599,6 +1599,11 @@ fn run_measure_within(
             '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
         ])
         .rfind(|line| !line.trim().is_empty());
+    if last.map(str::trim) == Some("no data yet") {
+        return Some(Err(format!(
+            "{ident}: no data yet. Try again after the first sample. No reading recorded."
+        )));
+    }
     Some(last.and_then(py_float).ok_or_else(|| {
         format!("the measure command of {ident} must print a number on its last line (exit 0)")
     }))

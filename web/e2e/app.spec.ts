@@ -416,6 +416,7 @@ test("Teach me: runs a whole flashcard session, one card per step", async ({ pag
 });
 
 test("Goals: only the owner sets them, and the day re-plans at once", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   await clearGoals(page);
   await page.getByRole("link", { name: "Goals", exact: true }).click();
   await page.getByLabel("Goal kind").selectOption("learn");

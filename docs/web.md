@@ -64,6 +64,8 @@ update.
 
 On Today, the PM box keeps the space used by the refresh note when the saved day log is replaced. A first load without a saved answer needs no extra space.
 
+The Goals date picker starts at today in the browser. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
+
 ## Design
 
 Today and Standup share `feedHealth.tsx`. It reads uncached
