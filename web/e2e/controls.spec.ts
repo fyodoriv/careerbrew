@@ -386,6 +386,7 @@ for (const corporate of [false, true]) {
     const add = (keys: string[], state: string) => keys.forEach((k) => found.set(k, (found.get(k) ?? new Set()).add(state)));
     const context = page.context();
     for (const v of VISITS) {
+      const from = Date.now();
       await runOwnedVisit(context, async (page) => {
         trackPageErrors(page, errors);
         const snapshot = async () => (await controls(page)).map((k) => (v.as ? `${v.as}:${k.slice(k.indexOf(":") + 1)}` : k));
@@ -426,6 +427,7 @@ for (const corporate of [false, true]) {
         }
         add(await snapshot(), `${v.view}: ${v.state}`);
       });
+      console.log(`probe-visit ${machine} ${Date.now() - from} ${v.view}: ${v.state}`);
     }
 
     const tests = specTests();
