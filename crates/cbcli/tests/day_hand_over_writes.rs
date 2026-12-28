@@ -70,6 +70,23 @@ fn day_log_and_end_stop_on_a_numeric_calendar_owner() {
 }
 
 #[test]
+fn damaged_history_is_not_a_new_check() {
+    strict(NOW);
+    let h = damaged(
+        "work/checks.yaml",
+        "checks:\n- {name: sample, every: 1w, runs: [{at: 0}]}\n",
+    );
+    assert_damage(&h, &["day", "plan"], "error: work/checks.yaml, item 1, key runs: invalid runs (fix: restore it from a backup). Nothing was changed.");
+    let valid = damaged(
+        "work/checks.yaml",
+        "checks:\n- {name: sample, every: 1w, runs: []}\n",
+    );
+    let got = observe(&valid, &["day", "plan"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert!(got.stdout.contains("check never: sample (never run)"));
+}
+
+#[test]
 fn day_plan_and_next_stop_on_a_numeric_calendar_owner() {
     strict(NOW);
     let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 7}\n";
