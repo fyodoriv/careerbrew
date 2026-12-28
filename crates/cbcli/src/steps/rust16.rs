@@ -4132,6 +4132,10 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())
         .ok()?
         .len();
+    // `--today` opens one dated file; the other form has to list the folder.
+    let unlisted = (!to_day)
+        .then(|| careerbrew_vault::damaged::unlisted(root, "day"))
+        .flatten();
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push_str("{\"day\": ");
@@ -4155,17 +4159,28 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
             canon_json(&Canon::Map(shown), &mut stdout)?;
         }
         stdout.push_str(&format!("], \"open_questions\": {open_q}}}\n"));
-        return Some(out(stdout, 0));
+        // On stderr, so that the answer stays one JSON object.
+        let mut answer = out(stdout, 0);
+        if let Some(note) = unlisted {
+            answer.stderr = format!("{note}\n");
+        }
+        return Some(answer);
+    }
+    if let Some(note) = &unlisted {
+        stdout.push_str(&format!("earlier handoffs cannot be found: {note}\n"));
     }
     if open_q > 0 {
         stdout.push_str(&format!("questions: {open_q} open from the work day; recheck them before you ask: careerbrew day question recheck\n"));
     }
-    if items.is_empty() {
+    if items.is_empty() && unlisted.is_none() {
         stdout.push_str(if to_day {
             "handoff: none\n"
         } else {
             "handoff: none from an earlier day\n"
         });
+        return Some(out(stdout, 0));
+    }
+    if items.is_empty() {
         return Some(out(stdout, 0));
     }
     stdout.push_str(&format!(

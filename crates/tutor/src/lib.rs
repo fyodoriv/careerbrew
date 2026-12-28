@@ -229,6 +229,22 @@ pub fn astimezone_zone() -> chrono_tz::Tz {
     careerbrew_memory::memory_sync::astimezone_zone()
 }
 
+/// Stops a save that would replace a file of named entries of another shape.
+/// An absent or empty file holds no entries.
+pub fn check_entries(root: &Path, relative: &str) -> Result<()> {
+    let value = read_json(root, relative, serde_json::json!({}))?;
+    if value.is_object() || !truthy(Some(&value)) {
+        return Ok(());
+    }
+    let message = careerbrew_vault::damaged::file_message(
+        relative,
+        "is not an object of named entries",
+        &format!("correct it with careerbrew data edit {relative}"),
+    );
+    // Each caller adds its own "error: " when it prints.
+    Err(TutorError::value(message.trim_start_matches("error: ")))
+}
+
 pub fn read_json(root: &Path, relative: &str, default: Value) -> Result<Value> {
     read_json_abs(&root.join(relative), default)
 }

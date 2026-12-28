@@ -371,6 +371,25 @@ fn a_damaged_draft_time_file_saves_nothing_and_says_so() {
 }
 
 #[test]
+fn a_draft_time_file_of_the_wrong_shape_saves_nothing() {
+    let home = prepared();
+    let times = r#"[{"minimum-window-substring":"2026-12-01T09:00:00+00:00"}]"#;
+    put(&home, "teach/draft-times.json", times);
+    let server = start(&home, AT);
+    let draft = json!({"id": "contains-duplicate", "code": "return False"});
+    let reply = post(&server, "/api/teach/draft", &draft);
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    assert!(
+        reply.body.contains("the code is not saved"),
+        "{}",
+        reply.body
+    );
+    assert!(!home.data.join("teach/drafts.json").exists());
+    let kept = std::fs::read_to_string(home.data.join("teach/draft-times.json")).unwrap();
+    assert_eq!(kept, times);
+}
+
+#[test]
 fn the_change_version_moves_with_each_kind_of_data_write() {
     let home = prepared();
     let server = start(&home, AT);

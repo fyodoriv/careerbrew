@@ -318,6 +318,44 @@ fn a_first_drill_has_an_ai_topic_and_criteria_and_counts_its_minutes() {
 }
 
 #[test]
+fn a_drill_answer_stops_on_a_damaged_schedule_before_the_attempt() {
+    let home = Home::ai(30);
+    home.plan("ai-sd-evals-1");
+    home.confirm(&patterns()[..1]);
+    home.write(
+        LOG,
+        "{\"kind\":\"exercise\",\"outcome\":\"pass\",\"ref\":\"x\",\"at\":\"2027-01-04T09:00:00+00:00\",\"seconds\":1500}\n",
+    );
+    let now = "2027-01-05T09:00+00:00";
+    let step = home.next(now);
+    assert_eq!(step["drill"]["id"], "ai-sd-evals-1", "{step}");
+    let damaged = r#"[{"old":{}}]"#;
+    home.write("tutor/cards.json", damaged);
+    home.write("given.txt", "I do not know");
+    let given = home.path("given.txt");
+    let id = text(&step["id"]);
+    let args = [
+        "teach",
+        "complete",
+        &id,
+        "--seconds",
+        "60",
+        "--answer-file",
+        given.to_str().unwrap(),
+        "--met",
+        "",
+    ];
+
+    let (code, said) = home.said(now, &args);
+
+    assert_ne!(code, Some(0), "{said}");
+    assert!(said.contains("cards.json"), "{said}");
+    assert!(home.rows("tutor/attempts.jsonl").is_empty());
+    let cards = std::fs::read_to_string(home.path("tutor/cards.json")).unwrap();
+    assert_eq!(cards, damaged);
+}
+
+#[test]
 fn a_planned_drill_waits_until_there_is_room_and_scores_once() {
     for (spent_day, new_day) in [("2027-01-04", "2027-01-05"), ("2027-01-10", "2027-01-11")] {
         let home = Home::ai(30);

@@ -34,6 +34,8 @@ mod project_levels;
 mod python_removal_ready;
 #[path = "../session_contract.rs"]
 mod session_contract;
+#[path = "../shape_3143.rs"]
+mod shape_3143;
 #[path = "../skill_gaps.rs"]
 mod skill_gaps;
 #[path = "../step_pending_handoffs.rs"]

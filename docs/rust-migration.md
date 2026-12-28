@@ -17770,3 +17770,10 @@ earlier handoff containing that ID. It locks and rereads the selected file.
 Tracked promises keep their existing close path. When the morning budget
 expires, questions without a check stay open and plain links go to the
 agent without a provider call.
+
+## Files of the wrong shape (#3143)
+
+These are intentional differences from Python.
+A command that saves stops before its first write and names the file: `learn answer` and `teach complete` over a schedule, override or retest log of the wrong shape, and the web draft save over a draft-time file of the wrong shape.
+A command that only shows keeps its answer and adds what it cannot read: `day handoff show`, `learn list`, `work priority show`, `work tokens` and `teach next`.
+An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.
