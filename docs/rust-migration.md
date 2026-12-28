@@ -17552,7 +17552,7 @@ Pivot: stop cleanup on 1 unsafe path and preserve the installation.
 Anchor: [PR #3155](https://github.com/fyodoriv/careerbrew/pull/3155), Beck (2002).
 
 Intentional differences from Python. Removal keeps output directories, including empty cache directories.
-It skips checkouts and nested output folders and warns when it leaves content for review.
+It clears nested output files, including reports and day-gate results. It skips trees marked by `.git` or `careerbrew-plugin.yaml` and warns when it leaves content for review.
 Unsafe cleanup exits 1 so an older launcher cannot retry with recursive deletion.
 Removal saves the registration change before moving the installed copy.
 Re-adding the same local source can repair a missing copy after an interrupted replacement.

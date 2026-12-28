@@ -1739,11 +1739,11 @@ fn output_files(path: &Path, cache: bool, files: &mut Vec<PathBuf>) -> Option<bo
     for entry in std::fs::read_dir(path).ok()? {
         let path = entry.ok()?.path();
         match kind(&path)? {
-            Kind::Dir if cache => kept |= output_files(&path, true, files)?,
+            Kind::Dir => kept |= output_files(&path, cache, files)?,
             Kind::File if !cache || path.extension().is_some_and(|ext| ext == "json") => {
                 files.push(path);
             }
-            Kind::Dir | Kind::File => kept = true,
+            Kind::File => kept = true,
             _ => return None,
         }
     }
