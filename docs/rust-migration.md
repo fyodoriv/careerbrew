@@ -17284,3 +17284,8 @@ Python compares only the projects and bets files.
 The claim of an end keeps the process id until the end is complete.
 The next `day end` takes over a claim whose process is gone and writes the missing parts.
 Python answers that the day already ended.
+
+## A notes file that is not UTF-8 is left: an intentional difference from Python (#3061)
+
+A memory file outside the data root that is not UTF-8 is never rewritten.
+`work feed mark ID personal` names it, and its notes stay listed for the next run.

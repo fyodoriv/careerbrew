@@ -119,6 +119,13 @@ fn rewrite(root: &Path, path: &Path, old: &str, new: &str) -> Result<bool> {
     rewrite_with_storage(root, path, old, new, || Ok(()))
 }
 
+/// A memory file outside the data root that is not UTF-8. `read` shows it
+/// with replacement characters, so writing that text back would damage it.
+fn not_utf8(root: &Path, path: &Path) -> bool {
+    !inside(root, path)
+        && std::fs::read(path).is_ok_and(|bytes| std::str::from_utf8(&bytes).is_err())
+}
+
 fn rewrite_with_storage(
     root: &Path,
     path: &Path,
@@ -126,6 +133,9 @@ fn rewrite_with_storage(
     new: &str,
     before_replace: impl FnOnce() -> Result<()>,
 ) -> Result<bool> {
+    if not_utf8(root, path) {
+        return Ok(false);
+    }
     let Some(now) = read(root, path)? else {
         return Ok(false);
     };
@@ -1160,7 +1170,7 @@ pub fn sync_out_with(
     mut observer: impl FnMut(&Path) -> Result<()>,
 ) -> Result<Value> {
     let mut out = empty_out();
-    out["removed"] = json!(forget_with(root, &personal_ids(root)?, &mut observer)?);
+    out["removed"] = json!(forget_with(root, &personal_ids(root)?, &mut observer)?.0);
     if !enabled(root)? {
         out["reason"] = json!(OFF_SYNC);
         return Ok(out);
@@ -1356,6 +1366,12 @@ pub fn forget_personal(root: &Path) -> Result<usize> {
 
 /// Remove the notes for exactly the events marked personal by this command.
 pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
+    Ok(forget_reporting(root, ids)?.0)
+}
+
+/// [`forget`] that also names the files it left as they are, because they
+/// are not UTF-8. Their notes stay listed for the next run.
+pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<PathBuf>)> {
     forget_with(root, ids, &mut |_| Ok(()))
 }
 
@@ -1363,9 +1379,10 @@ fn forget_with(
     root: &Path,
     ids: &BTreeSet<String>,
     observer: &mut impl FnMut(&Path) -> Result<()>,
-) -> Result<usize> {
+) -> Result<(usize, Vec<PathBuf>)> {
+    let mut left = Vec::new();
     if ids.is_empty() {
-        return Ok(0);
+        return Ok((0, left));
     }
     let want = ids.iter().map(|id| digest(id)).collect::<BTreeSet<_>>();
     let mut removed = 0usize;
@@ -1403,6 +1420,10 @@ fn forget_with(
                     // No file means no line to remove. Forget the reference.
                     return Ok(true);
                 };
+                if not_utf8(root, &path) {
+                    left.push(path.clone());
+                    return Ok(false);
+                }
                 catch_up(root, &key, Some(&before), &mut state)?;
                 if let Some(current) = state["files"].get(&key).cloned() {
                     rec = current;
@@ -1441,7 +1462,7 @@ fn forget_with(
         if state != start {
             write_json_if_changed(root, "work/memory-sync.json", &state)?;
         }
-        Ok(removed)
+        Ok((removed, left))
     })
 }
 
