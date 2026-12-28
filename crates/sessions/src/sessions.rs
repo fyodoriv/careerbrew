@@ -893,6 +893,21 @@ pub const HANDOFF_LINES: [&str; 6] = [
     "Pivot reached",
 ];
 
+/// The goal contract that `work session open` prints (#40): line 1 of a
+/// brief and the four lines under it.
+pub const GOAL_CONTRACT: &str = "goal contract (start each brief with these lines, filled in):\n\
+/goal <end state>, each item as a link and how to check it\n\
+Theory: <the hypothesis this work proves>\n\
+Metric: start <value>, goal <value>, command <what prints the value>\n\
+Pivot: <the number that changes the approach, not one more retry>\n\
+Ambition: <the goal beyond this goal>\n";
+
+/// Whether `brief` holds a `/goal` line. A saved handoff is one line, so
+/// the word counts anywhere in it.
+pub fn has_goal_line(brief: &str) -> bool {
+    brief.split_whitespace().any(|word| word == "/goal")
+}
+
 /// The most characters of one handoff, contract lines included.
 pub const HANDOFF_MAX: usize = 1000;
 
