@@ -362,7 +362,7 @@ fn every_command_reads_its_arguments_as_argparse_does() {
             Read::Error(message) => {
                 counts[1] += 1;
                 // An added flag may also join the list of an ambiguous option.
-                let added = added.get(name).map_or(&[], Vec::as_slice);
+                let added: &[&str] = added.get(name).map_or(&[], Vec::as_slice);
                 let mut message = message.clone();
                 if message.starts_with("ambiguous option: ") {
                     for flag in added {
