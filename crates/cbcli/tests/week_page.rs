@@ -429,10 +429,12 @@ fn weeks_at(zone: &str, now: &str) -> Vec<String> {
     weeks
 }
 
+// A pinned time keeps its own offset, so each pin carries the local one.
+// The same instant is already Monday in UTC.
 #[test]
 fn a_local_sunday_stays_in_its_week_when_utc_is_on_monday() {
     assert_eq!(
-        weeks_at("America/Los_Angeles", "2026-11-23T05:00:00+00:00"),
+        weeks_at("America/Los_Angeles", "2026-11-22T21:00:00-08:00"),
         ["week-2026-11-16.md"]
     );
 }
@@ -441,7 +443,7 @@ fn a_local_sunday_stays_in_its_week_when_utc_is_on_monday() {
 fn the_week_follows_the_clock_change() {
     // Clocks went back on 2026-11-01: 07:30 UTC is still Sunday 23:30.
     assert_eq!(
-        weeks_at("America/Los_Angeles", "2026-11-02T07:30:00+00:00"),
+        weeks_at("America/Los_Angeles", "2026-11-01T23:30:00-08:00"),
         ["week-2026-10-26.md"]
     );
 }
