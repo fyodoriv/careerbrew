@@ -3283,6 +3283,7 @@ mod snooze_tests {
         let today = root.join("day/plan-2026-11-30.json");
         std::fs::write(&today, "{").unwrap();
         let late = inbox_decide_ui(root, "offer");
+        let saved_once = goals_load(root);
         std::fs::remove_file(today).unwrap();
         let accept = inbox_decide_ui(root, "offer");
         let items = inbox_load(root);
@@ -3298,6 +3299,7 @@ mod snooze_tests {
         assert!(!saved_early);
         assert_eq!(before.unwrap()[0]["status"], "open");
         assert!(late.is_err());
+        assert_eq!(saved_once.unwrap()["queue"].as_array().unwrap().len(), 1);
         accept.unwrap();
         assert_eq!(items.unwrap()[0]["status"], "accepted");
         assert!(retry.is_err());

@@ -445,12 +445,17 @@ fn past_goal_dates_leave_the_queue_alone() {
     ]});
     let (code, answer) = native_post(&h, "UTC", GOALS, &body.to_string()).unwrap();
     assert_eq!(code, 200, "{answer}");
+    let saved = || std::fs::read_to_string(h.data.join("goals.yaml")).unwrap();
     // An expired goal may get a new name.
     let body = json!({"queue":[
         {"id":"old","title":"New name","kind":"learn","date":"2026-11-01","minutes_per_day":30}
     ]});
     let (code, answer) = native_post(&h, "UTC", GOALS, &body.to_string()).unwrap();
     assert_eq!(code, 200, "{answer}");
+    let goals = saved();
+    for kept in ["id: old", "title: New name", "2026-11-01"] {
+        assert!(goals.contains(kept), "{kept}: {goals}");
+    }
 }
 
 fn plan_keeps_the_offset_from_before_the_clock_change() {
