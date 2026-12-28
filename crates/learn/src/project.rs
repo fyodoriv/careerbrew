@@ -806,6 +806,7 @@ pub fn answer_with(
             "good"
         };
         let cards_root = folder(root, project);
+        cards::check_schedule(root, &cards_root)?;
         if cards::is_suspended(root, &cards_root, concept)? {
             cards::unsuspend(root, &cards_root, concept)?;
         }

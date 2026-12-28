@@ -58,6 +58,8 @@ mod web_build;
 mod web_daylog_links;
 #[path = "../web_indie_board.rs"]
 mod web_indie_board;
+#[path = "../shape_3143.rs"]
+mod shape_3143;
 #[path = "../web_sign_in.rs"]
 mod web_sign_in;
 #[path = "../week_page.rs"]
