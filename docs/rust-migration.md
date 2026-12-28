@@ -732,9 +732,10 @@ For feed imports, fix the named field and repeat the whole import.
 For a transcript, restore the mapped reply, roster or sync file before retrying.
 Give each learning card one scalar id.
 For a damaged calendar, restore the ICS export or correct the list of addresses in `day/calendars.yaml`.
-A web inbox decision that meets a damaged local calendar file answers 400 with the same sentence (#2831).
-A subscribed feed does not stop that decision.
-A feed that the parser cannot read is a failed source; another damaged feed can be read as usual.
+Web inbox decisions, day logs and plans stop before saving when a subscription has a broken component or a calendar inside another calendar (#2831).
+The HTTP 400 reply names the item in `day/calendars.yaml`, the line and the repair.
+The page shows that repair once. A remote feed gets one request. A linked file's address stays private.
+A damaged local calendar still names its file. Ordinary parse failures such as a truncated feed still count as failed sources during an inbox decision.
 Write an ICS `path` as text. A null, false, zero or empty value selects `url` instead.
 Without a URL, startup records `ics: KeyError` and keeps the other calendars.
 An empty or nontext `kind` contributes no meetings.

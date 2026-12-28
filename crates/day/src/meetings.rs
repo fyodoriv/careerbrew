@@ -43,6 +43,8 @@ pub struct Meeting {
 pub enum CalendarRead {
     #[default]
     Plan,
+    /// Show structural damage before the web request saves anything.
+    Web,
     Check,
     /// A committed startup or watcher building its plan or log after preflight.
     WatchPlan,
@@ -477,20 +479,16 @@ fn located(
 }
 
 /// The source that the text of a subscribed calendar gives. None when only
-/// Python can read it, or when it is damaged. With `kept` it is an error row
+/// Python can read it. With `kept` it is an error row
 /// instead. `others` are the texts read so far.
 fn feed(
     text: String,
     me: Vec<String>,
-    index: usize,
     kept: bool,
     others: &[&str],
     days: &std::ops::Range<i64>,
     parses: impl Fn(&mut calendar::ZoneBlocks, &str, chrono::NaiveDate) -> bool,
 ) -> Option<Source> {
-    if !kept {
-        damage::subscription(&text, index)?;
-    }
     let read = match calendar_text(text) {
         Some(Ok(text)) => {
             let mut texts = others.to_vec();
@@ -604,7 +602,8 @@ enum Source {
     Ics(String, Vec<String>),
     /// A link that is checked and not fetched yet, and whether it may still
     /// hand over (`false`) or must end as an error row (`true`).
-    Link(String, bool, Vec<String>),
+    /// Keep the configured row number even when earlier rows were ignored.
+    Link(String, bool, Vec<String>, usize),
     /// A source that gives only its note: a missing file or a failed sign-in.
     Note(String),
     Graph(Fields, String),
@@ -896,14 +895,15 @@ pub fn load(
                 let located = located(link, &network, allowed, links, kept)
                     .or_else(|| committed.then_some(Located::Read(Err("ValueError"))))?;
                 sources.push(match located {
-                    Located::Link(url) => Source::Link(url, kept, me),
+                    Located::Link(url) => Source::Link(url, kept, me, index),
                     Located::Read(Ok(text))
                         if committed && damage::component_problem(&text, FILE).is_some() =>
                     {
                         Source::Note(UNREAD.into())
                     }
                     Located::Read(Ok(text)) => {
-                        feed(text, me, index, kept, &read_texts(&sources), &days, parses)?
+                        damage::subscription(&text, index, mode, kept)?;
+                        feed(text, me, kept, &read_texts(&sources), &days, parses)?
                     }
                     Located::Read(Err(class)) => Source::Note(format!("ics: {class}")),
                 });
@@ -966,7 +966,7 @@ pub fn load(
     }
     let mut linked = Vec::new();
     for index in 0..sources.len() {
-        let Source::Link(url, kept, me) = &sources[index] else {
+        let Source::Link(url, kept, me, row) = &sources[index] else {
             continue;
         };
         linked.push(index);
@@ -981,13 +981,10 @@ pub fn load(
                 Source::Note(UNREAD.into())
             }
             Ok(text) => {
-                if !kept && fetch == Fetch::Tolerant {
-                    damage::subscription(&text, index)?;
-                }
+                damage::subscription(&text, *row, mode, *kept)?;
                 feed(
                     text,
                     me.clone(),
-                    index,
                     *kept || fetch == Fetch::Tolerant,
                     &read_texts(&sources[..index]),
                     &days,

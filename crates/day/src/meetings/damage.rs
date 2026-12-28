@@ -5,6 +5,10 @@ use careerbrew_vault::damaged::message;
 /// Only fixed schema words enter the diagnostic. An external file or
 /// subscription is identified by its calendar number, never by its URL.
 pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
+    components(text, label, false)
+}
+
+fn components(text: &str, label: &str, web_subscription: bool) -> Option<String> {
     // A byte-order mark belongs to the export. Check its structure here
     // and let the calendar reader report its usual parsing note.
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
@@ -32,6 +36,11 @@ pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
         let key = head.split(';').next()?.trim();
         let value = value.trim().to_ascii_uppercase();
         if key.eq_ignore_ascii_case("BEGIN") {
+            // Python can read nested calendars. Only a web subscription
+            // requires a repair before the reader saves a decision or plan.
+            if web_subscription && value == "VCALENDAR" && !stack.is_empty() {
+                return Some(bad(n, "BEGIN"));
+            }
             if value == "VCARD" {
                 return Some(bad(n, "BEGIN"));
             }
@@ -139,9 +148,19 @@ pub(super) fn check(problem: Option<String>) -> Option<()> {
     Some(())
 }
 
-pub(super) fn subscription(text: &str, index: usize) -> Option<()> {
-    check(component_problem(
+pub(super) fn subscription(
+    text: &str,
+    index: usize,
+    mode: super::CalendarRead,
+    kept: bool,
+) -> Option<()> {
+    let web = mode == super::CalendarRead::Web;
+    if kept && !web {
+        return Some(());
+    }
+    check(components(
         text,
         &format!("{FILE}, item {}", index + 1),
+        web,
     ))
 }

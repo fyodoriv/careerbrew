@@ -421,6 +421,7 @@ pub(crate) fn load_at(
     day_plan.next_step = false;
     day_plan.calendar_notes = notes;
     day_plan.remote_calendars = true;
+    day_plan.calendar_read = careerbrew_day::meetings::CalendarRead::Web;
     day_plan.python_due = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));

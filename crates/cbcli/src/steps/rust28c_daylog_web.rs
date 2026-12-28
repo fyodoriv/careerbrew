@@ -183,6 +183,7 @@ fn read_calendar(ctx: &Ctx, vault: &Context, wall: i64, fetch: Fetch) -> Option<
     let mut plan = DayPlan::new(wall);
     plan.remote_calendars = true;
     plan.calendar_fetch = fetch;
+    plan.calendar_read = careerbrew_day::meetings::CalendarRead::Web;
     plan.outlook_refresh_started = Some(Default::default());
     let calendar = careerbrew_day::loader::calendar(&ctx.root, &vault.store(), &plan)?;
     Some(DecisionCalendar { wall, calendar })

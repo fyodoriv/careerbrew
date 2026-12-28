@@ -538,6 +538,39 @@ fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
     }
 }
 
+fn subscription(
+    home: &Home,
+    text: &'static str,
+    linked_file: bool,
+) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    if !linked_file {
+        return feed(text);
+    }
+    let file = home.base.join("synthetic.ics");
+    std::fs::write(&file, text).unwrap();
+    (format!("file://{}", file.display()), Default::default())
+}
+
+const NESTED: &str = "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nEND:VCALENDAR\r\n";
+
+#[test]
+fn web_plans_show_the_repair_for_a_nested_linked_file() {
+    let _web = WEB_HOME.lock().unwrap_or_else(|held| held.into_inner());
+    let home = home("timezone: Etc/UTC\n");
+    let (url, _) = subscription(&home, NESTED, true);
+    home.write(
+        "day/calendars.yaml",
+        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_PLAN_ICS'}\n",
+    );
+    std::env::set_var("SYNTHETIC_PLAN_ICS", url);
+    for path in ["/api/week", "/api/today"] {
+        let (code, body) = home.get(JIRA_NOW, path).expect("native calendar answer");
+        assert_eq!(code, 400, "{path}");
+        assert_eq!(body["error"], "error: day/calendars.yaml, item 1, line 2: invalid calendar component at key BEGIN (fix: restore it from a backup). Nothing was changed.");
+    }
+    std::env::remove_var("SYNTHETIC_PLAN_ICS");
+}
+
 #[test]
 fn the_day_log_child_returns_the_repair_instead_of_forwarding_or_losing_it() {
     for linked_file in [false, true] {
@@ -545,12 +578,7 @@ fn the_day_log_child_returns_the_repair_instead_of_forwarding_or_losing_it() {
             "day/calendars.yaml",
             "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
         )]);
-        let (mut url, requests) = feed(STRAY_END);
-        if linked_file {
-            let file = home.base.join("synthetic.ics");
-            std::fs::write(&file, STRAY_END).unwrap();
-            url = format!("file://{}", file.display());
-        }
+        let (url, requests) = subscription(&home, STRAY_END, linked_file);
         let (code, body, err) =
             home.run_with(JIRA_NOW, &[("SYNTHETIC_ICS", &url)], &["__web-daylog"]);
         assert_eq!(
@@ -566,28 +594,26 @@ fn the_day_log_child_returns_the_repair_instead_of_forwarding_or_losing_it() {
 
 #[test]
 fn a_damaged_subscription_stops_before_the_decision_and_names_the_repair() {
-    let nested = "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nEND:VCALENDAR\r\n";
     for (text, key, linked_file) in [
-        (nested, "BEGIN", false),
+        (NESTED, "BEGIN", false),
         (STRAY_END, "END", false),
         (STRAY_END, "END", true),
     ] {
         let home = researched();
         let rows = proposals(&cycle(&home, JIRA_NOW), "source");
         let id = rows[0]["id"].as_str().unwrap();
-        let (mut url, requests) = feed(text);
-        if linked_file {
-            let file = home.base.join("synthetic.ics");
-            std::fs::write(&file, text).unwrap();
-            url = format!("file://{}", file.display());
-        }
-        home.write("day/calendars.yaml", "calendars:\n- {kind: ics, path: missing.ics}\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n");
+        let (url, requests) = subscription(&home, text, linked_file);
+        home.write(
+            "day/calendars.yaml",
+            "calendars:\n- {kind: false}\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+        );
         let snapshot = || {
             [
                 "day/inbox.json",
                 "work/projects.yaml",
                 "day/plan-2026-10-07.json",
                 "day/work-2026-10-07.json",
+                "day/log-2026-10-07.md",
             ]
             .map(|name| std::fs::read(home.data.join(name)).ok())
         };

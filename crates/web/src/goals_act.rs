@@ -1111,6 +1111,7 @@ fn inbox_plan(
     day.next_step = false;
     day.calendar_notes = false;
     day.remote_calendars = true;
+    day.calendar_read = careerbrew_day::meetings::CalendarRead::Web;
     day.calendar_snapshot = calendar.cloned();
     day.goal_queue = Some(
         queue
