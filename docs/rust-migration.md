@@ -1,5 +1,13 @@
 # Rust migration plan
 
+## Work day consistency (#3131, #3135)
+
+- **Hypothesis**: Using the committed day as the source of truth prevents obsolete questions and false completions. Work day should also preserve goal text, notice goal writes and flag uncertain delivery.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_work_day_view` on the topic branch, with synthetic interruptions and a delayed writer.
+- **Success**: Both 2 of 2 consistency cases and 4 Rust cases of the 6 Work day cases pass. The PM editor and local date grouping need TypeScript.
+- **Pivot**: Split any single repair above 150 changed lines. Revisit the design if 1 existing case regresses.
+- **Anchor**: Beck 2002, Test-Driven Development. See [the day writes](https://github.com/fyodoriv/careerbrew/issues/3135).
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
