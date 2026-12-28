@@ -141,12 +141,14 @@ pub(super) struct Conn {
     pub(super) turn: bool,
     /// The terms a saved cut hides.
     pub(super) terms: Vec<String>,
+    /// The zone of the data folder: a review counts on its day there.
+    pub(super) zone: chrono_tz::Tz,
 }
 
 impl Conn {
     /// None when the fixtures folder is named in a form whose joined path
     /// `pathlib` would print another way.
-    pub(super) fn new() -> Option<Conn> {
+    pub(super) fn new(root: &std::path::Path) -> Option<Conn> {
         let fixtures = match std::env::var("CAREERBREW_HTTP_FIXTURES") {
             Ok(text) if text.is_empty() => None,
             Ok(text) => {
@@ -172,6 +174,7 @@ impl Conn {
             events: Vec::new(),
             turn: false,
             terms: Vec::new(),
+            zone: careerbrew_tutor::local_zone(root),
         })
     }
 
@@ -382,8 +385,16 @@ impl Conn {
         }
         // Reviews submitted today (issues #44, #52).
         let now = now_utc();
-        let day = now.format("%Y-%m-%d").to_string();
-        let q = quote(&format!("reviewed-by:{user} type:pr updated:>={day}"));
+        let today = now.with_timezone(&self.zone).date_naive();
+        let day = today.to_string();
+        // GitHub compares `updated:` with the UTC date of the local midnight.
+        let since = today
+            .and_hms_opt(0, 0, 0)
+            .and_then(|midnight| careerbrew_memory::memory_sync::local_naive(self.zone, midnight))
+            .map_or(today, |midnight| {
+                midnight.with_timezone(&chrono::Utc).date_naive()
+            });
+        let q = quote(&format!("reviewed-by:{user} type:pr updated:>={since}"));
         let search = format!("{api}/search/issues?q={q}&per_page=50");
         let found = self.search(&search, 50, "reviewed pull requests", &auth)?;
         let mut count = 0;
@@ -421,7 +432,9 @@ impl Conn {
                         let at = fmt(review
                             .get("submitted_at")
                             .unwrap_or(&Value::String(String::new())))?;
-                        if at.starts_with(&day) {
+                        let on = careerbrew_vault::clock::aware_at(&at)
+                            .map(|at| at.with_timezone(&self.zone).date_naive());
+                        if on.map_or_else(|| at.starts_with(&day), |on| on == today) {
                             hit = true;
                             break;
                         }

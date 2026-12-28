@@ -325,7 +325,7 @@ fn jira_sources(
 /// The tickets each source closed. An error is a list that is not complete.
 fn jira_items(ctx: &Ctx, sources: &[Canon]) -> (Vec<Value>, Vec<&'static str>) {
     let failed = "the closed tickets could not be fetched (fix: run `careerbrew connect jira`)";
-    let (Some(mut conn), Some((terms, _))) = (Conn::new(), ctx.scan_terms()) else {
+    let (Some(mut conn), Some((terms, _))) = (Conn::new(&ctx.root), ctx.scan_terms()) else {
         return (Vec::new(), vec![failed]);
     };
     conn.terms = terms;
