@@ -188,8 +188,8 @@ fn the_work_day_skill_keeps_lessons_off_a_pull_only_checkout() {
     for phrase in [
         "On a pull-only or corporate checkout",
         "Never append to `LESSONS.md` by hand",
-        "careerbrew plugin refresh",
-        "careerbrew privacy scan --file",
+        "careerbrew day handoff add lessons",
+        "careerbrew peer export",
     ] {
         assert!(skill.contains(phrase), "{phrase}");
     }
