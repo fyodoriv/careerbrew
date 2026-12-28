@@ -542,6 +542,17 @@ pub fn render_doc_with(
     route: &str,
     proofs: Option<&[claims::Proof]>,
 ) -> String {
+    render_doc_in_zone(a, summary, route, proofs, None)
+}
+
+/// Convert only the displayed evidence day. Keep the original instant for scoring.
+pub fn render_doc_in_zone(
+    a: &Assessment,
+    summary: &str,
+    route: &str,
+    proofs: Option<&[claims::Proof]>,
+    zone: Option<chrono_tz::Tz>,
+) -> String {
     let mut lines = vec![
         format!("# Promotion case: {}", a.level),
         String::new(),
@@ -603,7 +614,14 @@ pub fn render_doc_with(
             } else {
                 String::new()
             };
-            let at = py::take(&crate::text_of(e.get("at")), 10);
+            let stamp = crate::text_of(e.get("at"));
+            let at = match (zone, when::parse(&stamp.replace('Z', "+00:00"))) {
+                (Some(zone), Ok((wall, Some(offset)))) => when::fixed(wall, offset)
+                    .with_timezone(&zone)
+                    .date_naive()
+                    .to_string(),
+                _ => py::take(&stamp, 10),
+            };
             let url = if truthy(e.get("url")) {
                 py_str(e.get("url"))
             } else {

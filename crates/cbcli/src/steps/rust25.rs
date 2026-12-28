@@ -4036,7 +4036,13 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
         }
     };
 
-    let text = promo::render_doc_with(&assessment, &summary, &route, proofs.as_deref());
+    let text = promo::render_doc_in_zone(
+        &assessment,
+        &summary,
+        &route,
+        proofs.as_deref(),
+        Some(careerbrew_tutor::local_zone(&ctx.root)),
+    );
     let text = careerbrew_career::claim_check::with_rating(&vault.store(), &ctx.root, text);
     let mut rep = Report::new(
         &format!("Promotion case: {level}"),

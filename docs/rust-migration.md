@@ -6,6 +6,8 @@ Intentional differences from Python. The recorded answers stay unchanged.
 `work promo` refuses shared or read-only document and chart files before asking the model.
 It publishes each completed file by rename. An interrupted write leaves the previous file intact.
 The two files and the coverage row are separate writes.
+`work promo` shows the evidence day in the configured time zone.
+For example, July 1 at 03:30 UTC is June 30 in Toronto. Scoring still uses the original timestamp.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
