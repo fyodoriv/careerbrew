@@ -119,12 +119,27 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   // Edits are kept per day on the server (issue #52), so a reload keeps them; an empty box resets to the draft.
   const act = useAct();
   const sendAct = useAct();
-  const save = async (text: string) => {
-    if (text === pm.body && !(pm.edited && text === "")) return;
+  // What the server holds. Saves run one after another, so a later text is never dropped behind a running save.
+  const stored = useRef(pm.body);
+  useEffect(() => { stored.current = pm.body; }, [pm.body]);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const save = (text: string) => saving.current = saving.current.then(async () => {
+    if (text === stored.current && !(pm.edited && text === "")) return;
     const r = await act.run(() => api.savePmDraft(day, text));
-    if (r) setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
+    if (!r) return;
+    stored.current = text;
+    setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
+  });
+  // A short pause in typing saves too: a reload while the box has the focus fires no blur. An empty box waits for
+  // the blur, so clearing it to type again does not reset it to the draft.
+  const pause = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(pause.current), []);
+  const typed = (text: string) => {
+    window.clearTimeout(pause.current);
+    if (text) pause.current = window.setTimeout(() => void save(text), 800);
   };
   const reset = async () => {
+    window.clearTimeout(pause.current);
     setBody(pm.draft ?? pm.body);
     await save("");
   };
@@ -165,7 +180,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       {/* under the card's title, not above the card: there it stacked under Copy update's own line */}
       <About block="pm-update" />
       <label className="sr-only" htmlFor="pm-body">PM update</label>
-      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); setAgain(false); clear(); }} onBlur={() => save(body)} />
+      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); typed(e.target.value); setAgain(false); clear(); }} onBlur={() => { window.clearTimeout(pause.current); void save(body); }} />
       <div className="quick-add">
         <button type="button" onClick={() => { timeDone("pm_update", "copy"); const payload = pmCopyPayload(pm, body); copy(payload.text, payload.html); }}>{copied?.ok ? "Copied" : "Copy"}</button>
         {pm.via === "slack" ? (
