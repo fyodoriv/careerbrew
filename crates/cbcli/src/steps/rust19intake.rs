@@ -49,14 +49,24 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(unsupported(message));
             }
         }
+        // A rating that stands beside a proof list, saved after the list.
+        let mut beside = None;
         if name == "work.proofs.save" {
             let text = if stdin {
                 Some(input.clone())
             } else {
                 std::fs::read_to_string(&path_arg).ok()
             };
-            if let Some(rating) = text.as_deref().and_then(rating_part) {
-                return Some(super::claim_draft::save_rating(ctx, &store, &rating));
+            if let Some((rating, listed)) = text.as_deref().and_then(rating_part) {
+                if !listed {
+                    let json = args.flag("json");
+                    return Some(super::claim_draft::save_rating(ctx, &store, &rating, json));
+                }
+                // A rating of the wrong shape refuses the whole file.
+                if let Err(shape) = careerbrew_career::claim_check::Rating::parse(&rating) {
+                    return Some(unsupported(shape));
+                }
+                beside = Some(rating);
             }
         }
         let mut skipped = 0usize;
@@ -108,7 +118,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
         }
         let snapshots = plan_snapshots(ctx, &mut records)?;
-        store_records(
+        let mut saved = store_records(
             ctx,
             &store,
             (action, verb),
@@ -116,7 +126,18 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             (records, skipped),
             snapshots,
             &now,
-        )
+        )?;
+        if let Some(rating) = beside.filter(|_| saved.code == 0) {
+            let rated = super::claim_draft::save_rating(ctx, &store, &rating, false);
+            if rated.code != 0 {
+                return Some(rated);
+            }
+            // With `--json` the answer stays the one object of the proofs.
+            if !args.flag("json") {
+                saved.stdout.push_str(&rated.stdout);
+            }
+        }
+        Some(saved)
     };
     let result = plan_and_write().or_else(|| {
         (stdin && !kept).then(|| unsupported("could not save the proofs from standard input"))
@@ -318,9 +339,12 @@ fn proof_items(text: &str) -> Option<Result<Vec<Value>, &'static str>> {
 }
 
 /// The `rating:` mapping of a file that holds the manager's rating (#9).
-fn rating_part(text: &str) -> Option<Value> {
+fn rating_part(text: &str) -> Option<(Value, bool)> {
     let data = plain(&proof_yaml(text)?.ok()?)?;
-    data.get("rating").cloned()
+    let listed = ["proofs", "claims", "entries", "items"]
+        .iter()
+        .any(|key| data[*key].is_array());
+    Some((data.get("rating")?.clone(), listed))
 }
 
 const NOT_YAML: &str = "the file is not JSON or YAML";

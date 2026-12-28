@@ -123,12 +123,14 @@ has that label), or `failing`. It is also marked `led` or `executed`: `led` need
 | `period` | a date, or "in <month>", is outside the date of its proof |
 | `ticket-title` | a ticket key beside a pull request link is not in the collected title of that pull request |
 | `shipped-no-record` | it says shipped, fixed or released and no proof is `shipped` or a closed ticket |
-| `count-scope` | a number is not in the scoped `metric` of its proof |
+| `count-scope` | a number is not in the `metric` of its proof, or the line does not name the metric's `scope` word for word |
 | `led-no-people` | it says "led" and the evidence does not show it |
 | `claim-not-done` | the proof store says the work is not done |
 | `over-rating` | it says more than the manager's rating (words such as "strong" or "exceeded", or "led" on an area rated below) |
 
 The answer has line numbers and rule names only, so an agent can run it. The exit code is 1 when a claim fails.
+The scope test reads words only: a line that names the scope and also widens it ("for other teams, company-wide")
+passes, so the judges still read each count.
 Two judges with fresh context are a step of the skill (`careerbrew-best-practices`, "Claim rules"), not of this
 command.
 
@@ -146,7 +148,8 @@ rating:
   text: the feedback, in the manager's words
 ```
 
-It is stored in `private/work/rating.json`, encrypted like other records. A new save replaces it. A promotion draft
+It is stored in `private/work/rating.json`, encrypted like other records. A new save replaces it. One file may hold a `rating`
+and a `proofs` list: both are saved, and a rating of the wrong shape refuses the whole file. A promotion draft
 shows it first. An agent's pipe sees its date only, unless a plugin policy sets `agent_may_read_business: true`.
 
 ## Correct or retire

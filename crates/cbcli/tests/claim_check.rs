@@ -186,3 +186,66 @@ fn a_rating_without_a_date_or_source_is_refused() {
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("a rating needs date"), "{said}");
 }
+
+/// The review of #3031: a rating beside a proof list saves both.
+#[test]
+fn a_file_with_proofs_and_a_rating_saves_both() {
+    let temp = home();
+    let records = temp.path().join("data/work/proofs/records.jsonl");
+    let mixed = |rating: &str| format!("{{\"rating\": {rating}, \"proofs\": {PROOFS}}}");
+
+    let (code, said) = save(temp.path(), "mixed.json", &mixed(r#"{"level": "meets"}"#));
+    assert_eq!(code, Some(2), "{said}");
+    assert!(!records.exists(), "a refused file saves nothing: {said}");
+
+    let rating = r#"{"date": "2026-11-15", "source": "synthetic form", "level": "meets"}"#;
+    let (code, said) = save(temp.path(), "mixed.json", &mixed(rating));
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("2 added"), "{said}");
+    assert!(
+        said.contains("manager rating of 2026-11-15 saved"),
+        "{said}"
+    );
+    let saved = std::fs::read_to_string(records).unwrap();
+    for claim in ["synthetic importer", "synthetic cleanup"] {
+        assert!(saved.contains(claim), "{claim}: {saved}");
+    }
+    let (_, said) = check(temp.path(), "- I helped (self-reported)\n");
+    assert!(said.starts_with("Manager rating of 2026-11-15"), "{said}");
+}
+
+#[test]
+fn a_count_with_another_scope_fails() {
+    let temp = prepared();
+    let (code, said) = check(
+        temp.path(),
+        "- Led 12 exports company-wide, https://example.com/pull/1\n",
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("line 1: failing, led: count-scope"), "{said}");
+}
+
+#[test]
+fn saving_a_rating_with_json_answers_json() {
+    let temp = home();
+    let file = temp.path().join("rating.yaml");
+    std::fs::write(
+        &file,
+        "rating:\n  date: 2026-11-15\n  source: synthetic form\n  level: meets\n",
+    )
+    .unwrap();
+    let (code, said) = run(
+        temp.path(),
+        &[
+            "work",
+            "proofs",
+            "save",
+            "--file",
+            file.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    let answer: serde_json::Value = serde_json::from_str(&said).expect("JSON");
+    assert_eq!(answer["rating_saved"], "2026-11-15", "{said}");
+}

@@ -22,7 +22,7 @@ fn event(ctx: &Ctx, action: &str) {
     );
 }
 
-pub(super) fn save_rating(ctx: &Ctx, store: &Store, value: &Value) -> Outcome {
+pub(super) fn save_rating(ctx: &Ctx, store: &Store, value: &Value, json: bool) -> Outcome {
     let rating = match claim_check::Rating::parse(value) {
         Ok(rating) => rating,
         Err(shape) => return fail(shape, "US-129"),
@@ -36,13 +36,15 @@ pub(super) fn save_rating(ctx: &Ctx, store: &Store, value: &Value) -> Outcome {
         return fail("could not save the rating", "US-129");
     }
     event(ctx, "rating");
-    out(
+    let said = if json {
+        format!("{}\n", json!({"rating_saved":rating.date}))
+    } else {
         format!(
             "manager rating of {} saved; a draft shows it first\n",
             rating.date
-        ),
-        0,
-    )
+        )
+    };
+    out(said, 0)
 }
 
 pub(super) fn check(args: &Parsed, ctx: &Ctx, store: &Store, draft: &str) -> Option<Outcome> {

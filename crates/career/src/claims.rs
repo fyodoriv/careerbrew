@@ -17,6 +17,8 @@ pub struct Proof {
     pub(crate) start: String,
     pub(crate) end: String,
     pub(crate) metric: String,
+    /// What the metric measures and for whom.
+    pub(crate) scope: String,
     /// Other people are named on the work.
     pub(crate) others: bool,
     /// A release record, or a closed ticket (a closed pull request is none).
@@ -69,6 +71,7 @@ pub fn judged(rows: &[Value]) -> Vec<Proof> {
                 start: text(&row["start"]),
                 end: text(&row["end"]),
                 metric: text(&row["metric"]),
+                scope: text(&row["metric_scope"]),
                 others: row["co_owners"].as_array().is_some_and(|c| !c.is_empty()),
                 released,
                 status,

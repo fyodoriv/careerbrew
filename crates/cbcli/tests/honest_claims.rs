@@ -127,7 +127,8 @@ fn a_manager_draft_that_says_too_much_gets_a_hint_and_logs_no_text() {
         "{said}"
     );
     let events =
-        std::fs::read_to_string(temp.path().join("data/logs/events.jsonl")).unwrap_or_default();
+        std::fs::read_to_string(temp.path().join("data/logs/events.jsonl")).expect("the event log");
+    assert!(events.contains("day.send"), "{events}");
     assert!(!events.contains("Led and shipped"), "{events}");
 
     let honest = "- Helped with a draft of the export https://example.com/pull/2";

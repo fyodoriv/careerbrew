@@ -148,7 +148,7 @@ pub fn fix(rule: &str) -> &'static str {
         "shipped-no-record" => {
             "shipped or fixed needs a release record or a closed ticket; merged is not enough"
         }
-        "count-scope" => "the count is not in the scoped metric of its proof",
+        "count-scope" => "the count is not in the metric of its proof, or the line does not name that metric's scope",
         "led-no-people" => {
             "led needs a proof with role led that names the people who moved (co_owners)"
         }
@@ -311,8 +311,10 @@ pub fn check(
             if !period_holds(&found, &prose) {
                 rules.push("period");
             }
+            // A count is backed only where the line also names its scope.
             let stored: Vec<String> = found
                 .iter()
+                .filter(|p| prose.contains(&p.scope.to_lowercase()))
                 .flat_map(|p| counts(&p.metric.to_lowercase()))
                 .collect();
             if counts(&prose).iter().any(|n| !stored.contains(n)) {
