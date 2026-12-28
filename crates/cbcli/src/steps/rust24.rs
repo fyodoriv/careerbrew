@@ -2772,8 +2772,7 @@ fn put_opt(pairs: &mut Pairs, key: &str, value: &str) {
     }
 }
 
-/// The task ids `priorities.load()` reads, when every task is a map with
-/// a string id and no old `link` field (`_migrate` would rewrite it).
+/// Reading task IDs does not need to rewrite an older single link.
 pub(super) fn task_ids(store: &Store, root: &Path) -> Option<Vec<String>> {
     let top = read_map(store, &root.join("work").join("tasks.yaml"))?;
     let tasks = match get(&top, "tasks") {
@@ -2785,7 +2784,7 @@ pub(super) fn task_ids(store: &Store, root: &Path) -> Option<Vec<String>> {
         .iter()
         .map(|task| {
             let pairs = plain_map(task)?;
-            if get(pairs, "link").is_some() {
+            if !matches!(get(pairs, "link"), None | Some(Canon::Str(_))) {
                 return None;
             }
             match get(pairs, "id") {
