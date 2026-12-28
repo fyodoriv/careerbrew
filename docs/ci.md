@@ -830,7 +830,7 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 
 ## Crate layers and affected crates
 
-The `crate-layers` step of the `checks` part runs `cargo xtask crate-layers` ([issue 1166](https://github.com/fyodoriv/careerbrew/issues/1166)).
+The `crate-layers` step of the `checks` part runs `cargo xtask crate-layers` (issue #1166).
 
 - [config/rust-layers.json](../config/rust-layers.json) gives every crate one layer, lowest first: `leaf`, `base`, `domain`, `web`, `app`.
 - The step fails when a crate uses a crate of a higher layer, and prints that edge. Dev and build dependencies count.
@@ -848,7 +848,7 @@ All 20 also changed a file that no crate owns, so selection would have skipped n
 
 ## Main push to result
 
-Measured on 2026-12-28 over the last 10 `main` runs that ran the gate ([issue 331](https://github.com/fyodoriv/careerbrew/issues/331)):
+Measured on 2026-12-28 over the last 10 `main` runs that ran the gate (issue #331):
 
 | Fact | Value |
 |---|---|
