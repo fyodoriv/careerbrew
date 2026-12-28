@@ -51,8 +51,8 @@ A released program obeys them only in a marked test home (#1577).
 
 ## Set by the program for its own child programs
 
-`GROWTH_RANKED`, `NATIVE_*`, `OWNER_PROOF`, `REVIEW_GROUP_OWNER`, `WATCH_NATIVE`, `WATCH_PHASE`, `WATCH_RESUME_COUNT`, `WEB_PARENT_PIPE` stay as they are.
-The Python growth step also passes `NOW` with `GROWTH_RANKED`; an unmarked home now ignores that `NOW`.
+`CHECK_DAY`, `GROWTH_RANKED`, `NATIVE_*`, `OWNER_PROOF`, `REVIEW_GROUP_OWNER`, `WATCH_NATIVE`, `WATCH_PHASE`, `WATCH_RESUME_COUNT`, `WEB_PARENT_PIPE` stay as they are.
+The Python day plan and log name their day in `CHECK_DAY`, which only `work check list` reads.
 
 ## Read only by a helper program
 

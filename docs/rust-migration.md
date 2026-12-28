@@ -16489,4 +16489,4 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 Intentional difference from the recorded Python answers: Python obeys a test switch such as `CAREERBREW_NOW` in every home.
 The native programs remove it unless the data root has the test mark ([test-switches.md](test-switches.md)).
 `crates/cbcli/tests/test_switches.rs` names both sides.
-One case to watch: the Python growth step passes `CAREERBREW_NOW` to the native program, which now ignores it in an unmarked home.
+The Python day plan and log pass their day to `work check list` in `CAREERBREW_CHECK_DAY`, not in `CAREERBREW_NOW`.
