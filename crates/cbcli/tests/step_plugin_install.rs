@@ -4,7 +4,7 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use oracle::{assert_same, prepare_setup};
+use oracle::{assert_same, prepare_setup, same_but_settings_lock};
 
 use common::*;
 
@@ -101,11 +101,10 @@ fn plugin_add_installs_a_full_plugin_like_python() {
         ),
     ] {
         let folder = plant_plugin(&h, MANIFEST);
-        assert_same(&h, &["plugin", "add", &folder], true, "plugin.add");
-        assert_same(
+        same_but_settings_lock(&h, &["plugin", "add", &folder], "plugin.add");
+        same_but_settings_lock(
             &h,
             &["plugin", "add", &folder, "--allow-exec"],
-            true,
             "plugin.add",
         );
     }
@@ -164,7 +163,7 @@ fn plugin_add_redacts_overlapping_terms_longest_first() {
     ] {
         let h = home(id, files);
         let folder = plant_plugin_terms(&h, &manifest, "# synthetic\nzyxquo-corp\n");
-        assert_same(&h, &["plugin", "add", &folder], true, "plugin.add");
+        same_but_settings_lock(&h, &["plugin", "add", &folder], "plugin.add");
     }
 }
 

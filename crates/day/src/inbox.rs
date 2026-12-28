@@ -1615,6 +1615,12 @@ impl<'s> Plan<'s> {
                             return Err(shape);
                         }
                     }
+                    if let Some(message) = priorities::wrong_shape(&value, &raw) {
+                        return Err(Stop::Raise {
+                            class: "ValueError",
+                            message,
+                        });
+                    }
                     let mut tasks = list(&value, "tasks")?.to_vec();
                     for task in &mut tasks {
                         if cstr(task, "id").is_none() {

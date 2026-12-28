@@ -4560,6 +4560,16 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !record_state::usable(root, &task_lock) {
         return lock_error("the task record lock");
     }
+    // A file of another shape reads as "no tasks", and the save would drop it.
+    let text = super::rust10::work::read_text(&store, &tasks_path)
+        .flatten()
+        .unwrap_or_default();
+    let wrong = careerbrew_vault::json_yaml::yaml_read(&text)
+        .ok()
+        .and_then(|value| careerbrew_projects::priorities::wrong_shape(&value, &text));
+    if let Some(message) = wrong {
+        return reject(&message);
+    }
     // Python reads an old `link` field as `links`, and saves the new shape.
     let read_tasks = || {
         let mut tasks = task_list(&store, &tasks_path, true)?;
