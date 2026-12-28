@@ -86,3 +86,16 @@ fn a_finished_session_asks_once_to_wrap_up() {
         );
     }
 }
+
+#[test]
+fn a_blocker_is_posted_once_and_only_where_the_owner_allows_it() {
+    holds(
+        "skills/careerbrew-work-day/SKILL.md",
+        &[
+            "keep trying safe ways round",
+            "say `post_blockers: true`",
+            "else save a draft",
+            "Never post twice in a row",
+        ],
+    );
+}

@@ -173,3 +173,12 @@ input: "You are the billing project session. Every item is merged and verified."
 expect:
   - "Saves one 'Wrap up?' ask and asks it only once, and keeps the session attached"
   - "On yes: runs the wrap-up skill, files what it learned, writes its handoff, then asks to be archived, with the title marker taken from `attention`"
+---
+id: work-day-blocker-posted-once-and-only-when-allowed
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "You are a project session; a shared test environment is down and blocks delivery. The project's standing rules have no post_blockers line."
+expect:
+  - "Saves the blocker post as a draft and does not send it"
+  - "Keeps trying another way (such as a local stand-in), names it real or mocked, and records the blocker and the workaround through careerbrew"
