@@ -46,6 +46,11 @@ Signal-only watcher tests pin off-hours and use the default interval. An explici
 interval forces work cycles and measures unrelated source latency. Wait for the
 child's started_at marker before signaling; a held lock alone is not readiness.
 
+To test a binary update during watcher startup (#2884), hold a shared status
+lock until the watcher opens it. Replace the program before releasing the lock.
+Linux appends ` (deleted)` to the old executable path. macOS keeps the launch path.
+An update after startup misses this case because the loop already saved its path.
+
 Published skills load careerbrew-best-practices first. Put their host contract
 before the final Iterate section; appending another section breaks that rule.
 

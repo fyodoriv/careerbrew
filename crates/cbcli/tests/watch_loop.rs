@@ -1683,6 +1683,54 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
 }
 
 #[test]
+fn a_watcher_replaced_while_waiting_for_a_status_probe_can_reload() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let dir = home.dir.path();
+    let binary = dir.join("native");
+    fs::copy(BIN, &binary).unwrap();
+    // Count the replacement's child probe, then run the real command.
+    let update = dir.join("update");
+    fs::write(
+        &update,
+        "#!/bin/sh\nif [ \"$2\" = --probe ]; then echo probe >> \"$HOME/probes\"; fi\nexec \"$NATIVE\" \"$@\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&update, fs::Permissions::from_mode(0o700)).unwrap();
+
+    let lock = home.data().join("day/watch.lock");
+    let status = fs::File::create(&lock).unwrap();
+    status.lock_shared().unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch", "--interval=1"]);
+    cmd.env("NATIVE", BIN)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let pid = watcher.0.id();
+    let lock = lock.canonicalize().unwrap();
+    until("the watcher waits at the lock", || has_open(pid, &lock));
+    fs::rename(update, binary).unwrap();
+    drop(status);
+
+    until("the watcher starts", || home.state()["pid"] == pid);
+    watcher.signal("-USR2");
+    until("the reload attempt", || {
+        home.state()["reload_error"].is_string() || reloaded(&home)
+    });
+    let probes = fs::read_to_string(dir.join("probes")).unwrap_or_default();
+    let state = home.state();
+    assert_eq!(probes.lines().count(), 1, "{state}");
+    assert_eq!(state["reloads"], 1);
+    assert!(state["reload_error"].is_null());
+    assert_eq!(state["pid"], pid);
+    assert_eq!(state["state"], "paused");
+    watcher.signal("-TERM");
+    until("a clean stop", || {
+        watcher.0.try_wait().unwrap().is_some_and(|s| s.success())
+    });
+}
+
+#[test]
 fn a_binary_without_the_watcher_is_not_started() {
     let home = Home::new();
     home.write("day/watch.json", "{\"state\": \"paused\"}");

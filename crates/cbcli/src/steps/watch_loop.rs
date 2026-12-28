@@ -193,7 +193,7 @@ extern "C" fn on_signal(signum: i32) {
 
 /// The command `day watch on` and the bare start run.
 pub(super) fn loop_command(interval: Option<i64>) -> Option<Command> {
-    let mut cmd = Command::new(std::env::current_exe().ok()?);
+    let mut cmd = Command::new(careerbrew_vault::checkout::exe()?);
     cmd.arg("__day-watch")
         .env("CAREERBREW_NATIVE_STDOUT_TTY", "0");
     if let Some(every) = interval.filter(|every| *every > 0) {
@@ -1219,7 +1219,7 @@ fn watch(
     let _announced = announce(root).ok_or(STATE)?;
     let vault = careerbrew_vault::transfer::Context::from_env().map_err(|_| STATE)?;
     let store = vault.store();
-    let binary = std::env::current_exe().map_err(|_| "cannot find this binary")?;
+    let binary = careerbrew_vault::checkout::exe().ok_or("cannot find this binary")?;
     let mut stamp = code_stamp(&binary);
     let mut fields = vec![
         ("pid", Canon::Int(i64::from(std::process::id()).into())),
