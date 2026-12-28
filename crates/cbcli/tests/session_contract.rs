@@ -14,6 +14,20 @@ const FULL: &str = "parser merged; next: docs. Theory: a cache cuts the syntheti
 Metric: start 90 s, goal 30 s, command `make time` Pivot: under 20 percent gain after two tries \
 Ambition: every synthetic build stays under a minute Now: 55 s Pivot reached: no";
 
+/// An installed made-up plugin lets an agent read business text, so `open`
+/// shows the saved brief to a piped reader.
+fn let_business(data: &Path) {
+    let lock = r#"{"plugins": {"acme": {"commands": [], "exec_allowed": false, "extends": null,
+        "first_installed_at": "2026-10-01T09:00:00+00:00", "installed_at": "2026-10-01T09:00:00+00:00",
+        "local_path": "/synthetic/p", "name": "acme", "origin": "plugin:acme", "source": "local-folder",
+        "tree_sha256": "11ac8f1c619944e0103f18ddf3b0dbd4aa7050f4505205f77cc2d1ccd64de659",
+        "version": "0.1.0"}}}"#;
+    let manifest = "name: acme\nversion: 0.1.0\npolicy:\n  agent_may_read_business: true\n";
+    fs::create_dir_all(data.join("plugins/acme")).unwrap();
+    fs::write(data.join("plugins/acme/careerbrew-plugin.yaml"), manifest).unwrap();
+    fs::write(data.join("plugins.lock.json"), lock).unwrap();
+}
+
 /// A home with the project `alpha` and its open session `sess-a`.
 fn session() -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
@@ -21,6 +35,7 @@ fn session() -> tempfile::TempDir {
     fs::create_dir_all(&data).unwrap();
     fs::write(data.join(".plaintext"), "").unwrap();
     fs::write(data.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+    let_business(&data);
     run(temp.path(), DAY, &["work", "project", "add", "alpha"]);
     open(temp.path(), DAY, "sess-a");
     temp
