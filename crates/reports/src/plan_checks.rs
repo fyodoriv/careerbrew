@@ -813,6 +813,8 @@ mod tests {
         let mut company = sample()["companies"][1].clone();
         company["when"] = json!(format!("Top pick · {monday}"));
         plan["companies"] = json!([company]);
+        // The third measure counts warm-ups, and this plan lists none.
+        plan["measures"].as_array_mut().unwrap().remove(2);
         plan
     }
 
