@@ -1,0 +1,1 @@
+crates/cbcli/tests/local_day_3145.rs,keep-native,rust-00,synthetic records around local midnight for the calendar day of the data folder (issue 3145)

@@ -37,6 +37,10 @@ fn collector() -> Fixture {
 }
 
 fn run(home: &Home, server: &Fixture, extra: &[(&str, &str)], args: &[&str]) -> Ran {
+    run_at(home, server, NOW, extra, args)
+}
+
+fn run_at(home: &Home, server: &Fixture, now: &str, extra: &[(&str, &str)], args: &[&str]) -> Ran {
     let url = server.url();
     let collector = url.strip_suffix("/v1").unwrap();
     let key = ["phc", "synthetic0000"].join("_");
@@ -50,7 +54,7 @@ fn run(home: &Home, server: &Fixture, extra: &[(&str, &str)], args: &[&str]) -> 
         ("DO_NOT_TRACK", "0"),
     ];
     env.extend_from_slice(extra);
-    home.run_with(NOW, &env, args)
+    home.run_with(now, &env, args)
 }
 
 fn ok(home: &Home, server: &Fixture, args: &[&str]) -> String {
@@ -695,4 +699,58 @@ fn prefixed_dry_run_keeps_pending_events_local() {
     // The same backlog and consent do trigger the daily send on a normal command.
     assert_eq!(run(&home, &server, &[EVENTS_ON], TICK).0, 0);
     assert_eq!(server.seen().len(), 1);
+}
+
+/// One daily send in Toronto at `now`; the weekly event it logged.
+fn toronto_week(consent: &str, now: &str, evidence: &[&str], runs: &[&str]) -> Option<Value> {
+    let home = home("timezone: America/Toronto\ntelemetry_consent: 'yes'\n");
+    save_state(
+        &home,
+        json!({"install_id": INSTALL, "telemetry_consent_time": consent, "offset": 0}),
+    );
+    let rows: String = evidence
+        .iter()
+        .map(|at| format!("{}\n", json!({"at": at, "title": CANARY})))
+        .collect();
+    home.write("work/evidence.jsonl", &rows);
+    log(
+        &home,
+        runs.iter()
+            .map(|ts| json!({"event":"cli.run","command":"day.log","ts":ts})),
+    );
+    let server = collector();
+    let got = run_at(&home, &server, now, &[EVENTS_ON], TICK);
+    assert_eq!(got.0, 0, "{got:?}");
+    home.read("logs/events.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|row| row["event"] == "careerbrew.week")
+}
+
+// Issue #3145 case 2: the week began in EDT, the send runs in EST.
+#[test]
+fn a_consent_after_local_midnight_skips_the_week_over_a_clock_change() {
+    let week = |consent| {
+        toronto_week(
+            consent,
+            "2026-11-02T12:00:00",
+            &["2026-10-26T04:15:00Z"],
+            &[],
+        )
+    };
+    assert_eq!(week("2026-10-26T04:30:00+00:00"), None);
+    let whole = week("2026-10-26T03:30:00+00:00").expect("a whole week after the yes");
+    assert_eq!(whole["evidence_items"], 1);
+}
+
+// Issue #3145 case 7: 31 December and 1 January in Toronto, one UTC date.
+#[test]
+fn two_local_days_with_one_utc_date_count_as_two() {
+    let week = toronto_week(
+        YES,
+        "2027-01-04T12:00:00",
+        &[],
+        &["2027-01-01T04:30:00Z", "2027-01-01T05:30:00Z"],
+    );
+    assert_eq!(week.expect("the finished week")["days_active"], 2);
 }
