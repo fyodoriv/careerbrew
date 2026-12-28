@@ -280,6 +280,9 @@ impl Registry {
         if let Some((_, page)) = help.iter_mut().find(|(path, _)| path == "cards next") {
             page.push_str("  --answer ID    show the answer and any explanation after recall\n");
         }
+        if let Some((_, page)) = help.iter_mut().find(|(path, _)| path == "exercises list") {
+            page.push_str("  --number N    open one exercise without its solution\n");
+        }
         let exclusive = root
             .get("exclusive")
             .ok_or("missing CLI option groups")?

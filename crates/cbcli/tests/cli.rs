@@ -186,7 +186,7 @@ fn native_help_matches_every_pinned_parser_page() {
     );
     let mut expected = String::new();
     for (path, page) in &reg.help {
-        // #776: the native card reveal is the only extra line on this page.
+        // Intentional native help additions (#776, #1309). Check the exact suffix.
         if path == "cards next" {
             expected.push_str(
                 page.strip_suffix(
@@ -194,8 +194,21 @@ fn native_help_matches_every_pinned_parser_page() {
                 )
                 .unwrap(),
             );
+        } else if path == "exercises list" {
+            expected.push_str(
+                page.strip_suffix("  --number N    open one exercise without its solution\n")
+                    .unwrap(),
+            );
         } else {
-            expected.push_str(&before_223(page));
+            if path == "day start" {
+                // Intentional Python difference #27: disclose both repair cases.
+                assert!(page
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("empty or differs from the gh login"));
+            }
+            expected.push_str(&common::recorded_repair_help(&before_223(page)));
         }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
         for flag in ["--he", "--hel", "--help", "-h"] {
