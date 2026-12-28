@@ -3215,6 +3215,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let focus = args.text("focus");
     let window_before = args.text("window_before").map(str::trim);
     let window_days = args.text("window_days");
+    // A meeting title is private text.
+    let show_title = window_before.is_some() && ctx.business_visibility()?;
     let link = args.list("link");
     let unlink = args.list("unlink");
     if ![parent, kind, event_on]
@@ -3433,11 +3435,12 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             more.push_str(&format!(", level {}", shown("focus")?));
         }
         if window_before.is_some() || window_days.is_some() {
-            let title = shown("window_before")?;
-            if title.is_empty() {
-                more.push_str(", no meeting window");
-            } else {
-                more.push_str(&format!(", window before \"{title}\""));
+            match get(record, "window_before") {
+                Some(Canon::Str(title)) if show_title && typed_line(title) => {
+                    more.push_str(&format!(", window before \"{title}\""));
+                }
+                Some(_) => more.push_str(", meeting window set"),
+                None => more.push_str(", no meeting window"),
             }
         }
         let errors = graph_messages(&every)?;

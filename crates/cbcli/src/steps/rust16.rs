@@ -194,7 +194,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 day_next(ctx)
             } else {
                 day_plan(args, ctx, started)
-                    .map(|out| super::project_levels::under_plan(&ctx.root, out))
+                    .map(|out| super::project_levels::under_plan(ctx, args.text("date"), out))
             };
             super::said(
                 outcome.or_else(|| {

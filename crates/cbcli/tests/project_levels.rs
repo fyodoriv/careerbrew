@@ -185,9 +185,11 @@ fn outside_its_window_no_session_opens_and_the_brief_names_the_next_one() {
     // The day after the meeting, with no next one in the calendar.
     let (code, _, err) = home.run_with("2026-11-06T09:00:00+00:00", &[], &open);
     assert_eq!(code, 2, "{err}");
-    assert!(err.contains("no \"planning review\" meeting"), "{err}");
+    assert!(err.contains("no meeting for its window"), "{err}");
+    assert!(err.contains("--window-before none"), "{err}");
 
-    set(&home, "alpha", &["--window-before", "none"]);
+    let said = set(&home, "alpha", &["--window-before", "none"]);
+    assert!(said.contains("no meeting window"), "{said}");
     home.ok("2026-11-06T09:00:00+00:00", &open);
 }
 
@@ -201,4 +203,97 @@ fn a_window_with_no_readable_calendar_blocks_nothing() {
     );
     let brief = json_out(&home, MONDAY, &["day", "run", "--json"]);
     assert_eq!(brief["projects"]["unchecked"], json!(["alpha"]), "{brief}");
+}
+
+/// A meeting title is private text. An agent's pipe names no title.
+#[test]
+fn a_meeting_title_stays_hidden_where_business_reading_is_off() {
+    let home = home();
+    with_meeting(&home);
+    let args = ["--window-before", "planning revi", "--window-days", "2"];
+    let said = set(&home, "alpha", &args);
+    assert!(!said.contains("planning revi"), "{said}");
+    assert!(said.contains("meeting window set"), "{said}");
+    let open = ["work", "session", "open", "alpha", "--id", "s-alpha"];
+    let friday = "2026-11-06T09:00:00+00:00";
+    let (_, out, err) = home.run_with(friday, &[], &open);
+    assert!(
+        !format!("{out}{err}").contains("planning revi"),
+        "{out}{err}"
+    );
+    for read in [&["day", "run", "--json"], &["day", "plan", "--json"]] {
+        let out = home.ok(friday, read);
+        assert!(!out.contains("planning revi"), "{out}");
+    }
+    // The owner's terminal still names it, in any language.
+    let (_, text) = home.tty(
+        MONDAY,
+        &[],
+        &[
+            "work",
+            "project",
+            "set",
+            "beta",
+            "--window-before",
+            "Revue d\u{2019}\u{e9}quipe",
+        ],
+    );
+    assert!(text.contains("Revue d\u{2019}\u{e9}quipe"), "{text}");
+}
+
+/// Twenty workdays at three a week reach past five weeks.
+#[test]
+fn a_long_window_reads_the_calendar_far_enough() {
+    let home = home();
+    with_meeting(&home);
+    let path = home.base.join("team.ics");
+    let feed = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, feed.replace("20261105T", "20261214T")).unwrap();
+    home.write("settings.yaml", "work_days: [0, 1, 2]\n");
+    set(
+        &home,
+        "alpha",
+        &["--window-before", "planning review", "--window-days", "20"],
+    );
+    home.ok(
+        MONDAY,
+        &["work", "session", "open", "alpha", "--id", "s-alpha"],
+    );
+}
+
+/// One calendar answers and one does not: the next match may be missing.
+#[test]
+fn a_calendar_with_a_gap_blocks_nothing() {
+    let home = home();
+    with_meeting(&home);
+    let good = home.base.join("team.ics");
+    let gone = home.base.join("gone.ics");
+    home.write(
+        "day/calendars.yaml",
+        &format!(
+            "calendars:\n- {{kind: ics, path: '{}'}}\n- {{kind: ics, path: '{}'}}\n",
+            good.display(),
+            gone.display()
+        ),
+    );
+    set(&home, "alpha", &["--window-before", "planning review"]);
+    let brief = json_out(&home, MONDAY, &["day", "run", "--json"]);
+    assert_eq!(brief["projects"]["unchecked"], json!(["alpha"]), "{brief}");
+    home.ok(
+        MONDAY,
+        &["work", "session", "open", "alpha", "--id", "s-alpha"],
+    );
+}
+
+#[test]
+fn a_plan_for_another_day_reads_that_days_window() {
+    let home = home();
+    with_meeting(&home);
+    set(
+        &home,
+        "alpha",
+        &["--window-before", "planning review", "--window-days", "2"],
+    );
+    let plan = home.ok(MONDAY, &["day", "plan", "--date", "2026-11-03"]);
+    assert!(!plan.contains("alpha: next window"), "{plan}");
 }
