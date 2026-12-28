@@ -8,14 +8,16 @@
 #   replay-only [DIR]  the recorded suites with no live comparison: the CLI shares skip these
 #   run SUITE[::CASE]...  test the named suites; CASE is part of a test name in that suite
 #   pr-line          print the suites the `Suites:` line of PR_BODY names, or nothing
-#   changed [BASE]   print the suites this branch changes since BASE (origin/main), `all` or `none`
+#   changed [BASE]   print the suites this branch changes since BASE (origin/main), `quick` or `none`
+#   quick [BASE]     print every suite but the slow ones whose owner files did not change since BASE;
+#                    standard error names the skipped ones (config/slow-suites.tsv)
 # Run from the repository root; `changed` also works from a subfolder.
 set -euo pipefail
 export LC_ALL=C
 tests=crates/cbcli/tests
 steps=crates/cbcli/src/steps
 
-usage() { echo "usage: $0 check SUITE... | run SUITE[::CASE]... | replay SUITE... | recorded [DIR] | replay-only [DIR] | pr-line | changed [BASE]" >&2; exit 2; }
+usage() { echo "usage: $0 check SUITE... | run SUITE[::CASE]... | replay SUITE... | recorded [DIR] | replay-only [DIR] | pr-line | changed [BASE] | quick [BASE]" >&2; exit 2; }
 
 all_suites() {
     local file
@@ -222,24 +224,79 @@ suites_of() {
     esac
 }
 
+# Every path the branch changes since $1, the working tree included. Run from the top folder.
+changed_paths() {
+    git -c core.quotePath=false diff --name-only --no-renames "$1...HEAD" &&
+        git -c core.quotePath=false diff --name-only --no-renames HEAD &&
+        git -c core.quotePath=false ls-files --others --exclude-standard
+}
+
 changed() {
     local base=${1:-origin/main} paths path found top
     # git lists paths from the top folder, also when this starts in a subfolder.
     top="$(git rev-parse --show-toplevel)" || exit 2
     cd "$top"
-    paths="$(git -c core.quotePath=false diff --name-only --no-renames "$base...HEAD" &&
-        git -c core.quotePath=false diff --name-only --no-renames HEAD &&
-        git -c core.quotePath=false ls-files --others --exclude-standard)" || exit 2
+    paths="$(changed_paths "$base")" || exit 2
     found="$(while IFS= read -r path; do
         [[ -z $path ]] || suites_of "$path"
     done <<< "$paths" | sort -u)"
     if [[ -z $found ]]; then
         echo none
     elif grep -qx all <<< "$found"; then
-        echo all
+        echo quick
     else
         paste -sd ' ' - <<< "$found"
     fi
+}
+
+# The rows of the slow list as `suite patterns`. A damaged list fails: no row of it is trusted.
+slow_rows() {
+    local rows suite rest
+    rows=$(awk -F'\t' '
+        /^#/ || !NF { next }
+        NF != 3 || $1 !~ /^[[:alnum:]_]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /[^ ]/ || seen[$1]++ { bad = 1 }
+        { print $1, $3; n++ }
+        END { exit bad || !n || n > 15 }
+    ' config/slow-suites.tsv) || return 1
+    while read -r suite rest; do
+        [[ -f $tests/$suite.rs ]] || return 1
+    done <<< "$rows"
+    echo "$rows"
+}
+
+# Whether the changed paths hold a file of this suite or of its owner patterns.
+touches() {
+    local suite=$1 paths=$2 path pattern patterns
+    read -r -a patterns <<< "$3"
+    while IFS= read -r path; do
+        case "$path" in
+            "$tests/$suite.rs" | "$tests/$suite/"* | "$tests/common/oracle/$suite.json") return 0 ;;
+        esac
+        for pattern in "${patterns[@]}"; do
+            # shellcheck disable=SC2053 # The right side is a pattern on purpose.
+            [[ $path != $pattern ]] || return 0
+        done
+    done <<< "$paths"
+    return 1
+}
+
+# When in doubt, every suite runs: an unknown base or a damaged list skips nothing.
+quick() {
+    local base=${1:-origin/main} paths rows suite patterns every skipped=' ' top
+    top="$(git rev-parse --show-toplevel)" || exit 2
+    cd "$top"
+    every=$(all_suites)
+    if ! rows=$(slow_rows 2>/dev/null); then
+        echo 'config/slow-suites.tsv is missing or damaged: running every suite' >&2
+    elif ! paths=$(changed_paths "$base" 2>/dev/null); then
+        echo 'The base of the change is unknown: running every suite' >&2
+    else
+        while read -r suite patterns; do
+            touches "$suite" "$paths" "$patterns" || skipped+="$suite "
+        done <<< "$rows"
+    fi
+    [[ $skipped == ' ' ]] || echo "Skipped slow suites:${skipped% }" >&2
+    awk -v skipped="$skipped" '!index(skipped, " " $0 " ")' <<< "$every" | paste -sd ' ' -
 }
 
 mode=${1:-}
@@ -280,6 +337,10 @@ case "$mode" in
     changed)
         (( $# <= 1 )) || usage
         changed "$@"
+        ;;
+    quick)
+        (( $# <= 1 )) || usage
+        quick "$@"
         ;;
     *) usage ;;
 esac
