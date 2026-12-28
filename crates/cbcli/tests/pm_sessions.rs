@@ -148,6 +148,27 @@ fn the_afternoon_phase_is_off_by_default_and_on_days_off() {
 }
 
 #[test]
+fn silent_catch_up_leaves_the_afternoon_question_for_the_next_pass() {
+    let home = timed("pm_draft_at: auto\nwork_end: '17:30'\n");
+    home.write(
+        "day/loops.json",
+        r#"{"next_at":"2026-12-02T16:20:00+00:00"}"#,
+    );
+    let (code, out, err) = home.run(ASK, &["day", "loop", "catch-up"]);
+    assert!(
+        code < 2 && out.contains("turn-start catch-up: ran"),
+        "{out}{err}"
+    );
+    assert!(!out.contains("afternoon update"), "{out}");
+    let shown = pass(&home, "2026-12-02T16:36:00+00:00");
+    assert!(
+        shown.contains("afternoon update since 16:36: ask the user once"),
+        "{shown}"
+    );
+    assert_eq!(day_record(&home)["wrap_control"]["hold"], true);
+}
+
+#[test]
 fn the_afternoon_phase_asks_once_and_holds_the_wrap_up() {
     let home = timed("pm_draft_at: auto\n");
     let first = pass(&home, ASK);

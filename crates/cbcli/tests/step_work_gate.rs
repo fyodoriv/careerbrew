@@ -338,6 +338,32 @@ fn the_built_in_pagerduty_check_without_a_connector_skips_with_one_line() {
 }
 
 #[test]
+fn refreshing_a_plugin_rechecks_its_pagerduty_account() {
+    let (first, _) = fake_pagerduty("200 OK", SCHEDULED);
+    let (second, seen) = fake_pagerduty("200 OK", STANDING);
+    let h = home(ONCALL_STEP);
+    h.write("oncall.yaml", "check: pagerduty\n");
+    let source = h.base.join("source");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: synth\nversion: 1.0.0\nprovides: {evidence_sources: evidence.yaml}\n",
+    )
+    .unwrap();
+    let evidence = source.join("evidence.yaml");
+    std::fs::write(&evidence, pagerduty_connectors(&first)).unwrap();
+    h.ok(NOW, &["plugin", "add", source.to_str().unwrap()]);
+    assert_eq!(paged(&h, NOW), (true, None));
+    std::fs::write(&evidence, pagerduty_connectors(&second)).unwrap();
+    h.ok(NOW, &["plugin", "refresh"]);
+    assert_eq!(
+        paged(&h, "2026-10-28T09:01:00+00:00"),
+        (false, Some(OFF_CALL.to_owned()))
+    );
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}
+
+#[test]
 fn a_cached_pagerduty_answer_belongs_to_one_connector() {
     let (first, _) = fake_pagerduty("200 OK", SCHEDULED);
     let (second, seen) = fake_pagerduty("200 OK", STANDING);
