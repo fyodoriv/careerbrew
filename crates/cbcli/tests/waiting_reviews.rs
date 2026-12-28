@@ -277,7 +277,7 @@ fn cycle(home: &Home, numbers: &[u64]) -> String {
             let sent = SENT.fetch_add(1, Ordering::Relaxed);
             json!({"ts": format!("1792937999.{sent:06}"),
                 "text": format!("@owner can you review {SHOP}/{number}"),
-                "permalink": format!("https://chat.example.com/archives/C1/p1792937999{sent:06}"),
+                "url": format!("https://chat.example.com/archives/C1/p1792937999{sent:06}"),
                 "actor": "other", "kind": "mention", "to_me": true,
                 "channel": "team-alpha", "thread": format!("chat:r{sent}"), "from": "Bo Chen"})
         })

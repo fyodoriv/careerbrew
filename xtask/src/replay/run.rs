@@ -1,5 +1,6 @@
 //! The owned environment and the bounded run of one component phase.
 
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
@@ -92,6 +93,28 @@ pub(super) fn recheck_marks(owned: &Path, path: &Path) -> bool {
         && entries(&path.join("rechecks")).is_some_and(|found| found.iter().all(mark))
 }
 
+/// The save times of exercise drafts (#3037): the recording predates the file.
+/// It is left out only in the two teacher data roots, and only while it holds
+/// nothing but one time with a zone for each exercise.
+pub(super) fn draft_times(owned: &Path, path: &Path) -> bool {
+    let known = ["flow", "drafts"].iter().any(|home| {
+        path == owned.join(format!(
+            "data/rust21-workload/{home}/data/teach/draft-times.json"
+        ))
+    });
+    let time = |value: &Value| {
+        let text = value.as_str().unwrap_or_default();
+        careerbrew_vault::clock::aware_at(text).is_some()
+    };
+    known
+        && path.symlink_metadata().is_ok_and(|found| found.is_file())
+        && fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .and_then(|value| value.as_object().cloned())
+            .is_some_and(|times| !times.is_empty() && times.values().all(time))
+}
+
 /// A fresh home with every folder the components read or write.
 pub(super) fn owned_environment(
     root: &Path,
@@ -152,7 +175,7 @@ pub(super) fn owned_environment(
 
 #[cfg(test)]
 mod tests {
-    use super::{harness_mark, recheck_marks};
+    use super::{draft_times, harness_mark, recheck_marks};
     use std::fs;
 
     #[test]
@@ -210,5 +233,42 @@ mod tests {
         assert!(!recheck_marks(owned, &state), "a link");
         fs::remove_file(&link).unwrap();
         assert!(recheck_marks(owned, &state));
+    }
+
+    #[test]
+    fn only_a_file_of_draft_times_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let owned = dir.path();
+        let good = r#"{"py-1":"2026-09-01T10:00:00+00:00"}"#;
+        for home in ["flow", "drafts"] {
+            let file = owned.join(format!(
+                "data/rust21-workload/{home}/data/teach/draft-times.json"
+            ));
+            assert!(!draft_times(owned, &file), "a missing file");
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            for bad in [
+                "",
+                "{}",
+                "[]",
+                r#"{"py-1":"def f(): pass"}"#,
+                r#"{"py-1":"2026-09-01T10:00:00"}"#,
+                r#"{"py-1":"2026-09-01T10:00:00+00:00","py-2":{}}"#,
+            ] {
+                fs::write(&file, bad).unwrap();
+                assert!(!draft_times(owned, &file), "{bad}");
+            }
+            fs::write(&file, good).unwrap();
+            assert!(draft_times(owned, &file));
+            let other = file.with_file_name("drafts.json");
+            fs::write(&other, good).unwrap();
+            assert!(!draft_times(owned, &other), "another file");
+            fs::remove_file(&file).unwrap();
+            std::os::unix::fs::symlink(&other, &file).unwrap();
+            assert!(!draft_times(owned, &file), "a link");
+        }
+        let other = owned.join("data/teach/draft-times.json");
+        fs::create_dir_all(other.parent().unwrap()).unwrap();
+        fs::write(&other, good).unwrap();
+        assert!(!draft_times(owned, &other), "another folder");
     }
 }
