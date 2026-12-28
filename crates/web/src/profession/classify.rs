@@ -147,7 +147,7 @@ pattern!(
 // ... unless the label only says what the equity is measured against.
 pattern!(
     ON_TOP,
-    r#"\b(?:to|of|on|than|above|beyond|besides|over|plus) (?:(?:a|an|the|your|our) )?(?:\w+ )?(?:salary|base|pay)\b[^.;]{0,30}$"#,
+    r#"\b(?:to|of|on|than|above|beyond|besides|over) (?:(?:a|an|the|your|our) )?(?:\w+ )?(?:salary|base|pay)\b[^.;]{0,30}$"#,
     true
 );
 pattern!(
@@ -1179,6 +1179,7 @@ mod tests {
             "In addition to equity, the base salary is $150,000 - $190,000 CAD",
             "Benefits: equity, salary range: $150,000 - $190,000 CAD",
             "Equity for all. Equity and base pay of CAD 150,000 to 190,000",
+            "Equity plus base salary: $150,000 - $190,000 CAD",
         ] {
             assert_eq!(text_pay(text).len(), 1, "{text}");
         }
