@@ -120,10 +120,7 @@ fn two_events_whose_long_ids_share_a_start_both_stay() {
     assert_eq!(first["personal"], json!(false));
     assert_eq!(second["title"], json!("Personal appointment"));
     assert_eq!(second["personal"], json!(true));
-    assert!(
-        second.get("marked").map_or(true, Value::is_null),
-        "{second}"
-    );
+    assert!(second.get("marked").is_none_or(Value::is_null), "{second}");
 }
 
 #[test]
