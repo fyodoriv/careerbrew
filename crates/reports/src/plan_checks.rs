@@ -741,6 +741,11 @@ mod tests {
             ("coding", "4 of 5", Vec::new()),
             ("coding", "4/5", Vec::new()),
             ("behavioral", "4 of 5", vec![coding]),
+            (
+                "behavioral",
+                "4 out of 5, then plans a coding mock",
+                vec![coding],
+            ),
         ] {
             let mut plan = sample();
             plan["weeks"][11]["side"] = json!("Behavioral: mock interview on scope");

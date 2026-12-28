@@ -45,7 +45,9 @@ fn patterns() -> &'static Patterns {
         partner_booked: pattern(r"(?i)\bbook\b[^.;\n]*\boutside work\b"),
         scored: pattern(r"(?i)\bscores\b"),
         // What is scored runs up to the result or the end of the sentence.
-        score_of: pattern(r"(?im)\bscores\b(.*?)(?:\b\d+\s*(?:of|/)\s*\d+|[.;](?:\s|$)|$)"),
+        score_of: pattern(
+            r"(?im)\bscores\b(.*?)(?:\b\d+\s*(?:(?:out )?of|/)\s*\d+|[.;](?:\s|$)|$)",
+        ),
         mock: pattern(r"(?i)\bmock\b"),
         below: pattern(r"(?i)\bbelow\b"),
         week: pattern(r"(?i)\bweek (\d+)"),
