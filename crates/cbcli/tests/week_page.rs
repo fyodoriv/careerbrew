@@ -469,3 +469,101 @@ fn the_first_use_needs_no_proofs_and_no_sent_update() {
         assert_eq!(temp.path().join("data").join(INDEX).exists(), directions);
     }
 }
+
+/// #3141: the person's words on an item are theirs.
+#[test]
+fn a_refresh_keeps_what_a_person_added_to_an_item() {
+    let note = " — ask Sam about rollout";
+    for directions in [false, true] {
+        let home = home(true);
+        if directions {
+            put(home.path(), DIRECTIONS_FILE, DIRECTIONS);
+        }
+        put(home.path(), "day/pm-sent-2026-11-19.md", SENT);
+        sync(home.path());
+
+        // Words changed inside the generated text stay as the person left them.
+        let own = read(home.path(), PAGE).replace("wrote synthetic notes", "wrote my own notes");
+        let own = own
+            .replace("shipped the synthetic", "shipped (with Sam) the synthetic")
+            .replace("/pull/1\n", &format!("/pull/1{note}\n"))
+            .replace("/pull/3\n", &format!("/pull/3{note}\n"));
+        put(home.path(), PAGE, &own);
+        sync(home.path());
+        let page = read(home.path(), PAGE);
+        assert!(page.contains("shipped (with Sam) the synthetic"), "{page}");
+        assert!(page.contains(&format!("/pull/1{note}\n")), "{page}");
+
+        // Words added after the generated text go with the newer words.
+        let own = page.replace("shipped (with Sam) the synthetic", "shipped the synthetic");
+        put(home.path(), PAGE, &own);
+        let said = sync(home.path());
+        assert!(said.contains("0 changed"), "{said}");
+        assert_eq!(read(home.path(), PAGE), own);
+        put(
+            home.path(),
+            "day/pm-sent-2026-11-20.md",
+            "Today\n- importer: the synthetic importer, now with retries https://example.com/pull/1\n",
+        );
+        for _ in 0..2 {
+            sync(home.path());
+            let page = read(home.path(), PAGE);
+            assert!(
+                page.contains(&format!(
+                    "now with retries https://example.com/pull/1{note}\n"
+                )),
+                "{page}"
+            );
+            assert_eq!(page.matches("/pull/1").count(), 1, "{page}");
+            // A planned line with a note stays when its plan is gone.
+            assert_eq!(
+                page.contains(&format!("/pull/3{note}\n")),
+                directions,
+                "{page}"
+            );
+        }
+    }
+}
+
+/// The #3127 review: only the headings that this step writes are its own.
+#[test]
+fn a_copied_line_under_a_heading_of_a_person_stays() {
+    let kept = "## Reflections\n\
+        - [in progress] copied synthetic importer https://example.com/pull/1\n\n\
+        ### Next\n- [next] my own synthetic step\n";
+    for directions in [false, true] {
+        let home = home(true);
+        if directions {
+            put(home.path(), DIRECTIONS_FILE, DIRECTIONS);
+        }
+        put(home.path(), "day/pm-sent-2026-11-19.md", SENT);
+        put(
+            home.path(),
+            PAGE,
+            &format!("# One-to-one, week of 2026-11-16\n\n{kept}"),
+        );
+        let said = sync(home.path());
+        assert!(said.contains("3 added, 0 changed"), "{said}");
+        sync(home.path());
+        let page = read(home.path(), PAGE);
+        assert!(page.contains(kept), "directions {directions}: {page}");
+    }
+}
+
+#[test]
+fn an_item_still_moves_out_of_a_renamed_direction() {
+    let home = home(true);
+    put(home.path(), DIRECTIONS_FILE, DIRECTIONS);
+    put(home.path(), "day/pm-sent-2026-11-19.md", SENT);
+    sync(home.path());
+    let renamed = DIRECTIONS.replace("Zyqx growth", "Zyqx scale");
+    put(home.path(), DIRECTIONS_FILE, &renamed);
+    let said = sync(home.path());
+    assert!(said.contains("0 added, 1 changed"), "{said}");
+    let page = read(home.path(), PAGE);
+    assert_eq!(page.matches("/pull/1").count(), 1, "{page}");
+    assert!(
+        page.find("## Zyqx scale").unwrap() < page.find("/pull/1").unwrap(),
+        "{page}"
+    );
+}
