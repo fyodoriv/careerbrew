@@ -96,7 +96,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in python-growth | handover-ledger | unit-test-map | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in python-growth | crate-layers | handover-ledger | unit-test-map | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -129,6 +129,8 @@ step sources cargo xtask check-sources
 step handbook cargo xtask handbook
 step ai-coverage cargo xtask ai-coverage
 step stories cargo xtask check-stories
+# A lower crate layer never uses a higher one (#1166). It also prints the affected crates.
+step crate-layers cargo xtask crate-layers
 if command -v gitleaks >/dev/null 2>&1 && git rev-parse -q --verify HEAD >/dev/null; then
   # gitleaks reads commits, not files: key it by HEAD too, so every new commit is scanned.
   content_key="$key"; key="${key:+$key-$(git rev-parse HEAD)}"

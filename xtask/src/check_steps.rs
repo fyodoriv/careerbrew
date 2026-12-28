@@ -77,10 +77,10 @@ impl Gate {
     fn key(&mut self, name: &str) -> Option<String> {
         let all = self.all.as_ref()?;
         match name {
-            "python-growth" | "unit-test-map" | "format" | "lint" | "types" | "registry"
-            | "unit" | "exercises" | "web-types" | "e2e" | "merges" | "leaks" | "rust-fmt"
-            | "rust-clippy" | "rust-test" | "rust-inventory" | "gate-tests" | "evals"
-            | "native-evals" => None,
+            "python-growth" | "crate-layers" | "unit-test-map" | "format" | "lint" | "types"
+            | "registry" | "unit" | "exercises" | "web-types" | "e2e" | "merges" | "leaks"
+            | "rust-fmt" | "rust-clippy" | "rust-test" | "rust-inventory" | "gate-tests"
+            | "evals" | "native-evals" => None,
             // Optional knowledge may be ignored by Git. Never reuse a pass
             // for it. Base citations also change age at local midnight.
             "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
@@ -163,6 +163,9 @@ impl Gate {
         })?;
         self.step("stories", || {
             check_result(careerbrew_xtask::stories::check())
+        })?;
+        self.step("crate-layers", || {
+            crate::crate_layers::command(&[]) == ExitCode::SUCCESS
         })?;
         if env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .any(|d| d.join("gitleaks").is_file())

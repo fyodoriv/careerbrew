@@ -828,6 +828,24 @@ cannot be cloned.
 
 The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 
+## Crate layers and affected crates
+
+The `crate-layers` step of the `checks` part runs `cargo xtask crate-layers` ([issue 1166](https://github.com/fyodoriv/careerbrew/issues/1166)).
+
+- [config/rust-layers.json](../config/rust-layers.json) gives every crate one layer, lowest first: `leaf`, `base`, `domain`, `web`, `app`.
+- The step fails when a crate uses a crate of a higher layer, and prints that edge. Dev and build dependencies count.
+- A new crate needs a layer, or the step fails.
+- It lists every edge between crates.
+- It prints the widest crate: the one whose change rebuilds the most others.
+- It prints `affected crates:` for the diff against main. A change reaches its crate and every crate that uses it.
+  A file that no crate owns reaches all of them: `Cargo.lock`, the root `Cargo.toml`, `.cargo/`, the toolchain file, workflows and docs.
+  A path in the `shared` list of the layers file also reaches all of them.
+
+The affected line is a report only: **CI still tests every crate.**
+The pivot of issue 1166 says to split the widest crates first when one or two crates are in nearly every pull request.
+On 2026-12-28, 18 of the last 20 merged pull requests reached `careerbrew-cli`.
+All 20 also changed a file that no crate owns, so selection would have skipped nothing.
+
 ## Work with the hosted checks
 
 1. While you work, format the files you changed. Lint and tests run on
