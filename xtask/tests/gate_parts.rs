@@ -2534,7 +2534,7 @@ fn the_nightly_verdict_names_each_outcome() {
         "#!/bin/sh\necho \"$*\" >> asked\ncat jobs.json\n",
     );
     let job = |name: &str, conclusion: &str, runner: u64| serde_json::json!({"name": name, "conclusion": conclusion, "runner_id": runner});
-    let verdict = |full: &str, jobs: &str| {
+    let verdict = |full: &str, repeats: &str, jobs: &str| {
         write(&dir.join("jobs.json"), jobs);
         let out = Command::new(root().join("scripts/nightly-verdict.sh"))
             .current_dir(dir)
@@ -2543,7 +2543,7 @@ fn the_nightly_verdict_names_each_outcome() {
                 format!("{}:{}", dir.display(), env::var("PATH").unwrap()),
             )
             .env("FULL", full)
-            .env("REPEATS", "success")
+            .env("REPEATS", repeats)
             .env("GITHUB_REPOSITORY", "example/repo")
             .env("GITHUB_RUN_ID", "7")
             .env("GITHUB_RUN_ATTEMPT", "2")
@@ -2556,7 +2556,7 @@ fn the_nightly_verdict_names_each_outcome() {
     let own = serde_json::json!({"name": "nightly (macos-15)", "conclusion": null, "runner_id": 9});
 
     assert_eq!(
-        verdict("success", "not read"),
+        verdict("success", "success", "not read"),
         (Some(0), "Every part passed.\n".into())
     );
     assert!(!dir.join("asked").exists());
@@ -2568,7 +2568,7 @@ fn the_nightly_verdict_names_each_outcome() {
         own.clone(),
     ]);
     assert_eq!(
-        verdict("failure", &failed),
+        verdict("failure", "success", &failed),
         (Some(1), "A part failed: native, e2e-1.\n".into())
     );
     assert_eq!(
@@ -2584,14 +2584,24 @@ fn the_nightly_verdict_names_each_outcome() {
         own,
     ]);
     assert_eq!(
-        verdict("cancelled", &abandoned),
+        verdict("cancelled", "success", &abandoned),
         (
             Some(1),
             "No free Mac: checks, e2e-2 never started.\n".into()
         )
     );
 
-    let (code, out) = verdict("failure", "");
+    // The parts passed and only the repeats failed.
+    let repeated = night(&[
+        job("native (macos-15) / part", "success", 1),
+        job("transport repeat (macos-15)", "failure", 2),
+    ]);
+    assert_eq!(
+        verdict("success", "failure", &repeated),
+        (Some(1), "A part failed: transport repeat.\n".into())
+    );
+
+    let (code, out) = verdict("failure", "success", "");
     assert_eq!(code, Some(1));
     assert!(out.contains("the job list does not say which"), "{out}");
 }
