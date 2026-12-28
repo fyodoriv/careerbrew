@@ -12,7 +12,7 @@ use crate::args::Parsed;
 use crate::steps::rust14::{get, read_yaml};
 use crate::steps::{say_union, Ctx};
 use crate::Outcome;
-use careerbrew_setup::preflight::{failure_output, repair_output, RepairDetail};
+use careerbrew_setup::preflight::{repair_output, RepairDetail};
 use careerbrew_vault::canon::Canon;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
