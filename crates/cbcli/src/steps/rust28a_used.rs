@@ -117,6 +117,12 @@ pub(super) fn start(
     if let Some(class) = ready.calendar_error {
         return Some(calendar_problem(&store, root, class));
     }
+    // The watcher can collect without a log. Start needs a next workday
+    // for its log, so hand over before opening the run or polling sources.
+    let cfg = careerbrew_day::loader::web_log_settings(&store, root)?;
+    if !cfg.inputs.days.contains(&true) {
+        return None;
+    }
     // As the watcher's work turn: its own files and today's results.
     let extra = |rel: &str| {
         (!no_refresh && refresh::WORK_RECORDS.contains(&rel))

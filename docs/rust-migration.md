@@ -16,6 +16,7 @@ The recordings stay unchanged.
 - **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday. Accepting a goal uses the same lookup. A damaged plan from yesterday still stops planning. The search skips damaged plans from two to seven days ago.
 - **#818** All-day Outlook events block each covered day when marked busy or out of office. An explicit free or tentative status takes precedence over `TRANSP:OPAQUE`. Without a busy status, an ICS event needs `TRANSP:OPAQUE` to block a day.
 - **#819** The watcher collects during its usual weekday window, even with `work_days: []`. It also collects on configured weekend workdays or with `watch_weekends` enabled. On days off it skips plan and suggestion notices. An empty workweek skips the log that needs a next workday. An explicit `--interval` ignores `watch_weekends`.
+  In a home with work, `start` needs a log. With no workday configured, it hands over before opening a run or collecting sources, including with `--no-refresh`.
 
 The synthetic cases in `watch_loop`, `step_web_focus` and the calendar parser check these differences.
 Replay checks the old plan digests after accounting for the inferred gap names in synthetic records.

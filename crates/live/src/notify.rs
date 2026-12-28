@@ -3202,7 +3202,10 @@ mod snooze_tests {
         std::env::set_var("CAREERBREW_HOME", root);
         let result = replan_goal(
             root,
-            DateTime::parse_from_rfc3339("2026-11-30T09:00:00Z").unwrap(),
+            chrono::Utc
+                .with_ymd_and_hms(2026, 11, 30, 9, 0, 0)
+                .unwrap()
+                .fixed_offset(),
         );
         match previous {
             Some(value) => std::env::set_var("CAREERBREW_HOME", value),
