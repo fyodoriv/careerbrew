@@ -194,4 +194,16 @@ describe("Actions view", () => {
     expect(count.checkValidity()).toBe(false);
     expect(intForm.checkValidity()).toBe(false);
   });
+
+  it("shows the form of a new action address while the view is open (#3089)", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(catalog)))));
+    const view = render(<ActionsView />);
+    await screen.findByRole("button", { name: "config.set" });
+    view.rerender(<ActionsView name="config.set" />);
+    expect(screen.getByRole("form", { name: "Run config.set" })).toBeInTheDocument();
+    view.rerender(<ActionsView name="machine.set" />);
+    expect(screen.getByRole("form", { name: "Run machine.set" })).toBeInTheDocument();
+    view.rerender(<ActionsView />);
+    expect(screen.queryByRole("form")).toBeNull();
+  });
 });
