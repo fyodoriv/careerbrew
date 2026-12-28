@@ -2,6 +2,7 @@
 
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
+If `careerbrew day end` claims the day first, the clock pass accepts that end without writing a second report or event (#2661).
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
 
 Native `day history` uses the work plan's previous workday for the PM lock.
