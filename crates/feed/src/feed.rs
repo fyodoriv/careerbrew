@@ -5,7 +5,7 @@ use crate::{
     write_json_if_changed, write_jsonl, ComponentProvider, FeedError, Result,
 };
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, Datelike, NaiveDateTime, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, NaiveTime, TimeDelta, Utc};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -2093,11 +2093,20 @@ pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {
         .iter()
         .filter(|row| work_minutes(row, at, &settings) > hours * 60)
         .count();
-    Ok(json!({
+    let mut summary = json!({
         "events": rows.len(), "personal": rows.len() - work.len(), "triage": triage,
         "sources": sources, "open_asks": asks.len(), "open_asks_overdue": overdue,
         "overdue_hours": hours, "evidence": work.iter().filter(|row| truthy(field(row, "evidence"))).count(),
-    }))
+    });
+    let wrong = HOURS
+        .into_iter()
+        .filter(|hour| work_hour(&settings, *hour).1)
+        .map(|(key, default)| json!([key, default]))
+        .collect::<Vec<_>>();
+    if !wrong.is_empty() {
+        summary["wrong_hours"] = Value::Array(wrong);
+    }
+    Ok(summary)
 }
 
 pub fn work_minutes(row: &Value, at: DateTime<chrono::FixedOffset>, settings: &Value) -> i64 {
@@ -2111,14 +2120,7 @@ pub fn work_minutes(row: &Value, at: DateTime<chrono::FixedOffset>, settings: &V
         .unwrap_or_else(|_| crate::local_zone());
     let lo = lo.with_timezone(&zone);
     let hi = at.with_timezone(&zone);
-    let start = text(field(settings, "work_start"));
-    let end = text(field(settings, "work_end"));
-    let start = if start.is_empty() {
-        "09:00".into()
-    } else {
-        start
-    };
-    let end = if end.is_empty() { "17:30".into() } else { end };
+    let [start, end] = HOURS.map(|hour| work_hour(settings, hour).0);
     let days = field(settings, "work_days")
         .and_then(Value::as_array)
         .cloned()
@@ -2130,34 +2132,33 @@ pub fn work_minutes(row: &Value, at: DateTime<chrono::FixedOffset>, settings: &V
     let mut seconds = 0i64;
     let mut day = lo.date_naive();
     while day <= hi.date_naive() {
+        // A day with an hour that the zone skips counts nothing.
+        let at = |time: NaiveTime| {
+            careerbrew_memory::memory_sync::local_naive(zone, day.and_time(time))
+                .map(|at| at.with_timezone(&zone))
+        };
         if days.contains(&(day.weekday().number_from_monday() as i64 - 1)) {
-            let Some(start) = NaiveDateTime::parse_from_str(
-                &format!("{}T{start}", day.format("%Y-%m-%d")),
-                "%Y-%m-%dT%H:%M",
-            )
-            .ok() else {
-                continue;
-            };
-            let Some(end) = NaiveDateTime::parse_from_str(
-                &format!("{}T{end}", day.format("%Y-%m-%d")),
-                "%Y-%m-%dT%H:%M",
-            )
-            .ok() else {
-                continue;
-            };
-            let Some(a) = careerbrew_memory::memory_sync::local_naive(zone, start) else {
-                continue;
-            };
-            let Some(b) = careerbrew_memory::memory_sync::local_naive(zone, end) else {
-                continue;
-            };
-            let a = lo.max(a.with_timezone(&zone));
-            let b = hi.min(b.with_timezone(&zone));
-            seconds += (b - a).num_seconds().max(0);
+            if let (Some(a), Some(b)) = (at(start), at(end)) {
+                seconds += (hi.min(b) - lo.max(a)).num_seconds().max(0);
+            }
         }
         day += TimeDelta::days(1);
     }
     seconds / 60
+}
+
+/// The work hour settings, with the hour used when one is not `HH:MM`.
+const HOURS: [(&str, &str); 2] = [("work_start", "09:00"), ("work_end", "17:30")];
+
+/// The hour a setting gives, and the default it replaces when the saved
+/// value is not `HH:MM`. No value has the default too, which is no fault.
+fn work_hour(settings: &Value, (key, default): (&str, &str)) -> (NaiveTime, bool) {
+    let parse = |value: &str| NaiveTime::parse_from_str(value, "%H:%M").ok();
+    let value = text(field(settings, key));
+    match parse(&value) {
+        Some(hour) => (hour, false),
+        None => (parse(default).unwrap_or(NaiveTime::MIN), !value.is_empty()),
+    }
 }
 
 pub struct CycleLock {

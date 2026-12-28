@@ -17417,3 +17417,10 @@ Outlook evidence reads the next pages on the same scheme, host and port, up to 2
 A list that stops earlier prints one `note:` line.
 
 `work proofs list` and `view` accept a project name in any language.
+
+## Feed, saved questions and the watcher clock: intentional differences from Python (#3072)
+
+- `work feed show` uses the default hour when `work_start` or `work_end` is not `HH:MM`, and names the key once. The Python loop never ended.
+- `work feed show` shows the feed when a plugin or the saved team sets the working hours. The program refused before.
+- Two questions with one shared pull request, ticket, number or URL are one saved question only when their words are the same, in the same order. Python joined them, so the second was lost. The check before an ask still finds a saved question in other words by its shared name.
+- The watcher reads a source when its saved time is in the future, for example after the clock moved back. Python waited until that time.

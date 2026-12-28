@@ -1014,6 +1014,7 @@ fn matching_asks(
     day: chrono::NaiveDate,
     text: &str,
     recheck: &str,
+    any_shared_ref: bool,
 ) -> Option<Vec<Value>> {
     use careerbrew_career::py::Re;
     use std::{collections::BTreeSet, sync::LazyLock};
@@ -1037,6 +1038,13 @@ fn matching_asks(
     };
     let left_names = names(&text);
     let left_words = words(&text);
+    let word_order = |value: &str| -> Vec<String> {
+        WORD.find_iter(value)
+            .into_iter()
+            .map(|(word, _)| word)
+            .collect()
+    };
+    let left_order = word_order(&text);
     let today = day.to_string();
     let matches = careerbrew_workday::questions::listed(root, day, true)
         .ok()?
@@ -1055,10 +1063,13 @@ fn matching_asks(
                 return false;
             }
             let right_refs = ask_refs(saved, field("recheck"));
-            if !refs.is_empty() && !right_refs.is_empty() {
-                return !refs.is_disjoint(&right_refs);
-            }
             let right = careerbrew_learn::casefold(saved);
+            if !refs.is_empty() && !right_refs.is_empty() {
+                // One pull request or one model name can carry many questions:
+                // a save joins two only when they say the same words (#3072).
+                return !refs.is_disjoint(&right_refs)
+                    && (any_shared_ref || word_order(&right) == left_order);
+            }
             if text == right {
                 return true;
             }
@@ -1248,7 +1259,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             "session changed while the question was being saved; list sessions and retry".into(),
         );
     }
-    let Some(matches) = matching_asks(root, day, &text, recheck) else {
+    let Some(matches) = matching_asks(root, day, &text, recheck, false) else {
         return Some(day_write_recovery());
     };
     if let Some(closed) = matches
@@ -3296,7 +3307,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let day = careerbrew_workday::today();
     let text = record["text"].as_str()?;
-    matching_asks(root, day, text, recheck)?;
+    matching_asks(root, day, text, recheck, false)?;
     let run_command =
         kind == "command" && careerbrew_workexec::gate::may_run(root, &source).ok()?;
     if plan_locks(root, &plan).is_none() {
@@ -3330,7 +3341,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(_projects) = lock_beside(root, "work", "projects.yaml") else {
         return Some(day_write_recovery());
     };
-    let Some(matches) = matching_asks(root, day, text, recheck) else {
+    let Some(matches) = matching_asks(root, day, text, recheck, false) else {
         return Some(day_write_recovery());
     };
     if let Some(closed) = matches
@@ -4510,7 +4521,11 @@ fn question_check_text(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let root = ctx.root.as_path();
     let today = careerbrew_workday::today();
-    let matches = matching_asks(root, today, &text, "")?;
+    let mut matches = matching_asks(root, today, &text, "", false)?;
+    if matches.is_empty() {
+        // The check before an ask also finds a saved question in other words.
+        matches = matching_asks(root, today, &text, "", true)?;
+    }
     let [q] = matches.as_slice() else {
         return fail("ask needs exactly one matching question");
     };
