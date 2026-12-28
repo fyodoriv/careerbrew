@@ -160,6 +160,8 @@ export function ActionsView({ name }: { name?: string }) {
   const q = useData(api.actions);
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<string | undefined>(name);
+  // A new address while the view is open (typed, back or forward) picks its action.
+  useEffect(() => setPicked(name), [name]);
   const list = useMemo(() => {
     const needle = filter.trim().toLowerCase();
     return (q.data?.actions ?? []).filter((a) => !needle || a.name.toLowerCase().includes(needle) || (a.name_label ?? "").toLowerCase().includes(needle) || a.help.toLowerCase().includes(needle));
