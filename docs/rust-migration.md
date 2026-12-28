@@ -1,13 +1,14 @@
 # Rust migration plan
 
 For climbing stairs (#431), the Rust reference counts one transition per addition at the exercise sizes and their geometric midpoint.
+Both checks call `climb_stairs`. Each call returns its own step count and serializes only the answer.
 This intentionally differs from timing Python. Growing integers and decimal formatting can dominate the native CPU time.
 The O(n) slope limit stays at 1.5. Exact counts have no small-time exemption.
 Recomputing every prefix gives the same answer but fails the growth check. Learner timings and recorded answers stay unchanged.
 
 The new-user overlap fixture keeps the recorded short and long terms (#1827).
 Its temporary directory uses hexadecimal digits at the recorded path length.
-Twenty deliberately colliding names exercise the path and whole-term redaction together.
+Twenty deliberately colliding names exercise the path and whole-term redaction together. Each test directory must have only hexadecimal digits after `step-`.
 
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.

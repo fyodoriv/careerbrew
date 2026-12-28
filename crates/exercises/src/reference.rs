@@ -249,7 +249,7 @@ pub fn run_payload(payload: &Value) -> Value {
         };
         for n in sizes {
             if reference.id == "climbing-stairs" && code == REFERENCE_CODE {
-                let (_, steps) = dynamic::counted_stairs(n as usize);
+                let steps = dynamic::climb_stairs((n as usize,)).steps;
                 scale.push(json!({"n": n, "steps": steps}));
                 continue;
             }

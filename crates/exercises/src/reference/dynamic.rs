@@ -6,13 +6,20 @@ use std::collections::HashMap;
 fn number(x: BigUint) -> Number {
     x.to_string().parse().unwrap()
 }
-fn climb_stairs((n,): (usize,)) -> Number {
-    counted_stairs(n).0
+
+// Only the answer goes to the functional checker. The step count belongs
+// to this invocation of the solver and is read by the scale check.
+#[derive(serde::Serialize)]
+#[serde(transparent)]
+pub(super) struct Stairs {
+    answer: Number,
+    #[serde(skip)]
+    pub(super) steps: usize,
 }
 
 // Count transitions in the actual solution. The cost of adding and
 // printing growing BigUints is outside the exercise's unit-cost model.
-pub(super) fn counted_stairs(n: usize) -> (Number, usize) {
+pub(super) fn climb_stairs((n,): (usize,)) -> Stairs {
     let (mut a, mut b) = (BigUint::from(1u8), BigUint::from(1u8));
     let mut steps = 0;
     for _ in 1..n {
@@ -20,7 +27,10 @@ pub(super) fn counted_stairs(n: usize) -> (Number, usize) {
         steps += 1;
         std::mem::swap(&mut a, &mut b)
     }
-    (number(b), steps)
+    Stairs {
+        answer: number(b),
+        steps,
+    }
 }
 
 #[test]
@@ -31,11 +41,11 @@ fn recomputing_each_stair_prefix_fails_linear_growth() {
         let mut steps = 0;
         let mut answer = Number::from(0);
         for prefix in 1..=n {
-            let (value, work) = counted_stairs(prefix);
-            answer = value;
-            steps += work;
+            let result = climb_stairs((prefix,));
+            answer = result.answer;
+            steps += result.steps;
         }
-        assert_eq!(answer, climb_stairs((n,)));
+        assert_eq!(answer, climb_stairs((n,)).answer);
         assert_eq!(steps, n * (n - 1) / 2);
         rows.push(json!({"n": n, "steps": steps}));
     }

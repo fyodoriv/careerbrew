@@ -114,6 +114,9 @@ fn overlapping_terms_cannot_hide_the_page_path() {
         let candidate = format!("step-{i}-ZyX");
         assert_ne!(redact_union(&candidate, &terms), candidate);
         let dir = overlap_dir(&candidate);
+        let name = dir.path().file_name().unwrap().to_str().unwrap();
+        let suffix = name.strip_prefix("step-").unwrap();
+        assert!(!suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_hexdigit()));
         let path = dir.path().to_str().unwrap();
         assert_eq!(path.len(), 38);
         assert_eq!(
