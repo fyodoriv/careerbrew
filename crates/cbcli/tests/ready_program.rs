@@ -133,6 +133,8 @@ fn checkout_machine(python_project: bool) -> Machine {
     ok(machine
         .command("git")
         .args(["-c", "core.hooksPath=/dev/null"])
+        // The remote is local and temporary. Skip delta searches on the first push.
+        .args(["-c", "pack.window=0", "-c", "pack.compression=1"])
         .args(["push", "-q", "-u", "origin", "HEAD"]));
     machine.publish(TAG);
     machine
@@ -167,12 +169,14 @@ impl Machine {
         )
         .unwrap();
         let file = format!("careerbrew-{}.tar.gz", triple().unwrap());
-        ok(Command::new("tar")
-            .arg("-czf")
-            .arg(out.join(&file))
-            .arg("-C")
-            .arg(&files)
-            .arg("."));
+        // Use fast gzip for the test binary. Keep the real archive and checksum.
+        let mut tar = Command::new("tar");
+        if cfg!(target_os = "linux") {
+            tar.args(["-I", "gzip -1", "-cf"]);
+        } else {
+            tar.arg("-czf");
+        }
+        ok(tar.arg(out.join(&file)).arg("-C").arg(&files).arg("."));
         let sum = ok(Command::new("shasum")
             .args(["-a", "256", &file])
             .current_dir(&out));

@@ -48,7 +48,7 @@ fn a_refresh_repairs_old_refs_and_keeps_the_reference_choice() {
     - {kind: repo, ref: 'https://github.com/acme/billing/tree/main/src', checked_at: null, status: ''}
     - {kind: repo, ref: acme/billing, checked_at: null, status: ''}
 ";
-    let home = Home::new(&[SETTINGS, (LEDGER, old)]);
+    let home = Home::with_scan_repo(&[SETTINGS, (LEDGER, old)]);
     let out = checkup(&home, &["checkup"]);
     assert!(
         out.contains("refreshed 0, proposed 0 new source(s)"),
@@ -75,7 +75,7 @@ fn a_refresh_repairs_old_refs_and_keeps_the_reference_choice() {
 
 #[test]
 fn a_tracked_sign_in_link_stays_stale_and_is_never_fetched() {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     home.ok(NOW, &["work", "project", "add", "billing"]);
     home.ok(NOW, &["work", "project", "absorb", "billing", OUTLOOK]);
@@ -94,7 +94,7 @@ fn a_tracked_sign_in_link_stays_stale_and_is_never_fetched() {
 
 #[test]
 fn a_url_outside_allowed_hosts_is_one_you_read_not_a_failure() {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(
         &home,
         "agent_reads: [slack, gdocs]\npolicy:\n  agent_may_read_business: true\n  allowed_hosts: [example.org]\n",
@@ -114,7 +114,7 @@ fn a_url_outside_allowed_hosts_is_one_you_read_not_a_failure() {
 
 #[test]
 fn a_url_the_agent_reads_passes_checkup_and_is_never_fetched() {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(
         &home,
         "agent_reads: [slack, gdocs, url]\npolicy:\n  agent_may_read_business: true\n  allowed_hosts: [example.org]\n",
@@ -136,7 +136,7 @@ fn a_url_the_agent_reads_passes_checkup_and_is_never_fetched() {
 
 /// One stale local doc, and a notes file with a link that is not read yet.
 fn unread_notes(link: &str) -> Home {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     let design = home.base.join("design.txt");
     std::fs::write(&design, "Decision: ship the synthetic plan\n").unwrap();
@@ -202,7 +202,7 @@ fn github(home: &Home, api: &str) {
 #[test]
 fn a_change_made_while_a_source_is_read_is_kept() {
     use std::io::Write;
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     github(&home, "https://api.github.com");
     home.ok(NOW, &["work", "project", "add", "billing"]);
@@ -340,7 +340,7 @@ fn a_secret_backend_the_policy_forbids_sends_no_request() {
         "acme/billing",
     ];
     for command in [&["checkup"][..], &absorb[..]] {
-        let home = Home::new(&[SETTINGS]);
+        let home = Home::with_scan_repo(&[SETTINGS]);
         plugin(
             &home,
             "policy:\n  agent_may_read_business: true\n  secret_backends: [keychain]\n",
@@ -360,7 +360,7 @@ fn a_secret_backend_the_policy_forbids_sends_no_request() {
     }
     assert_eq!(count.load(Ordering::SeqCst), 0);
     // The control: an allowed backend does reach the server.
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     github(&home, &api);
     home.ok(NOW, &["work", "project", "add", "billing"]);
@@ -394,7 +394,7 @@ fn a_stale_local_file_with_a_space_stays_in_the_row() {
     sources:
     - {kind: doc, ref: '~/My Docs/plan.txt', checked_at: null, status: ''}
 ";
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(
         &home,
         "agent_reads: [gdocs]\npolicy:\n  agent_may_read_business: false\n",
@@ -449,7 +449,7 @@ fn proxy(answer: impl Fn(&str) -> &'static str + Send + 'static) -> (String, Ask
 
 /// A home with one project that holds one source.
 fn with_source(kind: &str, reference: &str) -> Home {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     home.ok(NOW, &["work", "project", "add", "billing"]);
     home.ok(
@@ -539,14 +539,14 @@ fn memory_project(home: &Home, name: &str, memory: &str) {
 }
 
 fn synced_home() -> Home {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     home
 }
 
 #[test]
 fn a_restricted_pull_request_stamps_only_the_reference() {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     let memory = "work/billing-notes.md";
     memory_project(&home, "billing", memory);
     home.ok(
@@ -1103,7 +1103,7 @@ fn a_tls_proxy_behind_another_proxy_tunnels_before_the_get() {
 #[test]
 fn outlook_uses_only_the_sign_in_proxy_once() {
     let (server, asked) = head_proxy(&["HTTP/1.1 502 Bad Gateway\r\n\r\n"]);
-    let home=Home::new(&[SETTINGS,("work/connectors.yaml","connectors:\n- {kind: outlook, token: 'env:SAMPLE_TOKEN', auth: device, client_id: demo}\n")]);
+    let home=Home::with_scan_repo(&[SETTINGS,("work/connectors.yaml","connectors:\n- {kind: outlook, token: 'env:SAMPLE_TOKEN', auth: device, client_id: demo}\n")]);
     let setting = format!("http://{server}");
     let (code, out, err) = home.run_with(
         NOW,
@@ -1304,7 +1304,7 @@ fn a_local_file_source_is_read_in_any_shape_python_reads() {
 /// refs in an old form, sync without Python.
 #[test]
 fn a_sync_reads_windows_line_endings_and_repairs_old_refs() {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     let memory = home.data.join("notes.md");
     let text = "tracker: ABC-12\r\nlinks: https://github.com/acme/billing\u{c}status: on track\r\n";
@@ -1453,7 +1453,7 @@ fn a_unicode_data_folder_refreshes_once_without_python() {
 /// A stale repository with a notes file, a github connector, and a recorded
 /// pull-request answer.
 fn stale_repo(pulls: &str) -> (Home, String) {
-    let home = Home::new(&[SETTINGS]);
+    let home = Home::with_scan_repo(&[SETTINGS]);
     plugin(&home, "policy:\n  agent_may_read_business: true\n");
     github(&home, "https://api.github.com");
     home.ok(NOW, &["work", "project", "add", "billing"]);
@@ -1552,7 +1552,7 @@ fn one_host(allowed: &str, link: &str) -> Home {
     let ledger = format!(
         "projects:\n  billing:\n    sources:\n    - {{kind: url, ref: '{link}', checked_at: null, status: ''}}\n"
     );
-    let home = Home::new(&[SETTINGS, (LEDGER, &ledger)]);
+    let home = Home::with_scan_repo(&[SETTINGS, (LEDGER, &ledger)]);
     plugin(
         &home,
         &format!("policy:\n  agent_may_read_business: true\n  allowed_hosts: ['{allowed}']\n"),
@@ -1586,7 +1586,7 @@ fn github_hosts_are_compared_in_small_letters() {
 #[test]
 fn a_watcher_turn_saves_why_an_odd_host_link_is_unread() {
     let ledger = "projects:\n  billing:\n    sources:\n    - {kind: url, ref: 'https://a~b.example.org/x', checked_at: null, status: ''}\n";
-    let home = Home::new(&[SETTINGS, (LEDGER, ledger)]);
+    let home = Home::with_scan_repo(&[SETTINGS, (LEDGER, ledger)]);
     plugin(&home, "policy:\n  allowed_hosts: ['a~b.example.org']\n");
     let (code, out, err) = home.run(NOW, &["day", "watch", "once"]);
     assert_eq!(code, 0, "{out}{err}");
@@ -1601,7 +1601,7 @@ fn a_watcher_turn_saves_why_an_odd_host_link_is_unread() {
 #[test]
 fn watcher_housekeeping_distinguishes_look_alike_hosts() {
     let ledger = "projects:\n  billing:\n    sources:\n    - {kind: url, ref: 'https://a~b.example.org/x'}\n    - {kind: url, ref: 'https://a_b.example.org/x'}\n";
-    let home = Home::new(&[SETTINGS, (LEDGER, ledger)]);
+    let home = Home::with_scan_repo(&[SETTINGS, (LEDGER, ledger)]);
     plugin(&home, "policy:\n  allowed_hosts: ['a~b.example.org']\n");
     home.ok(NOW, &["day", "watch", "once"]);
     let log = home.read("day/log-2026-10-20.md");

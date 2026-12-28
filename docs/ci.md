@@ -298,6 +298,12 @@ Each had a wall-clock limit that a paused run exceeds. The rules now are:
 
 ### Isolated native test fixtures (#303)
 
+For source refresh and run page tests (#3056), `Home::with_scan_repo` gives checkup and machine commands a temporary Git index with three tracked files.
+The readiness report must confirm that all three files passed the scan.
+The full checkout still gets its own leak check in CI.
+The ready program tests use fast gzip on Linux and skip Git delta searches on the first local push.
+They still install the packaged binary and check its checksum.
+
 For day-start replay, check that a push to a synthetic upstream leaves the source checkout at its original commit (#2926).
 Run the binary inside the temporary checkout. Built-in step files resolve from its location even when the launcher names another checkout.
 For random IDs, check a numeric machine ID and a numeric task suffix alongside an eight-digit date.
