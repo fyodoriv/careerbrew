@@ -823,6 +823,10 @@ targets. Paired timing is no longer a condition for merging a port.
 
 ## Damaged input files (#2073)
 
+For #2694, four separate tests run `day watch once` with a damaged mail cursor, daily result, notification or plan.
+Native intentionally refuses each before writing, with exit 1 and a repair message.
+Even clean Python and native turns differ in events and cycle statistics (#2695), so these tests check the entire data tree for changes and leave the recorded answers intact.
+
 For feed imports, fix the named field and repeat the whole import.
 For a transcript, restore the mapped reply, roster or sync file before retrying.
 Give each learning card one scalar id.
