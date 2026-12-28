@@ -470,14 +470,25 @@ fn python(script: &str, vars: &[(&str, String)], args: &[&str]) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-// #816: only the export and pairing tasks have inferred bonuses.
-// The synthetic review carries an explicit design tag.
+// Intentional differences #816 and #1562: Python's recorded hashes have blank
+// names for the untagged export and alerts tasks. Keep the explicit design tag.
 fn recorded_digest(text: &str) -> String {
-    sha256_hex(
-        &text
-            .replace("closes promotion gap delivery;", "closes promotion gap ;")
-            .replace("closes promotion gap ownership;", "closes promotion gap ;"),
-    )
+    assert!(
+        !text.contains(" for ) / sqrt("),
+        "missing bonus name: {text}"
+    );
+    let legacy = text
+        .replace("closes promotion gap delivery;", "closes promotion gap ;")
+        .replace("closes promotion gap ownership;", "closes promotion gap ;")
+        .replace(
+            "promotion bonus 3 for delivery) / sqrt(3h)",
+            "promotion bonus 3 for ) / sqrt(3h)",
+        )
+        .replace(
+            "promotion bonus 1 for ownership) / sqrt(0.5h)",
+            "promotion bonus 1 for ) / sqrt(0.5h)",
+        );
+    sha256_hex(&legacy)
 }
 
 /// The plan that `case` saved under `top`, as a digest.

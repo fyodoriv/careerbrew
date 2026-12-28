@@ -139,10 +139,12 @@ fn verdicts_ignore_thinking_and_require_every_criterion() {
         ("<think>maybe PASS</think>```json\n{\"verdict\":\"FAIL\",\"evidence\":\"no step\"}\n```","FAIL","no step"),
         ("<think>this would PASS</think>looks fine to me","UNKNOWN","the judge gave no verdict"),
     ] {
-        assert_eq!(judge::parse_verdict(text),Verdict::new(verdict,evidence));
+        assert_eq!(judge::parse_verdict(text).unwrap(),Verdict::new(verdict,evidence));
     }
     assert_eq!(
-        judge::parse_verdict("Verdict: UNKNOWN, the answer is cut off").verdict,
+        judge::parse_verdict("Verdict: UNKNOWN, the answer is cut off")
+            .unwrap()
+            .verdict,
         "UNKNOWN"
     );
     for (values, expected) in [

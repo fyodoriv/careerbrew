@@ -63,32 +63,12 @@ fn probe_launchctl(program: &Path) -> Option<String> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let mut pipe = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = pipe.read_to_end(&mut bytes);
-        bytes
-    });
     let deadline = Instant::now() + Duration::from_secs(5);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-        }
-    };
-    let bytes = reader.join().unwrap_or_default();
-    let status = status?;
-    if !status.success() {
+    let done = careerbrew_vault::capture::read_within(&mut child, deadline).ok()??;
+    if !done.status.success() {
         return None;
     }
-    Some(String::from_utf8_lossy(&bytes).trim().to_owned())
+    Some(String::from_utf8_lossy(&done.stdout).trim().to_owned())
 }
 
 /// `servers(strict=True)`'s first refusal, in file order; Ok holds the

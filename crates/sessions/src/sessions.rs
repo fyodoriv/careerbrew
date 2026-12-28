@@ -926,6 +926,30 @@ pub fn request_wrap(root: &Path, request_id: &str) -> Result<Vec<String>> {
     })
 }
 
+/// An open session with no handoff that the owner archived in the app (#60).
+pub fn handoff_missing(session: &Value, archived: &std::collections::BTreeSet<String>) -> bool {
+    text(field(session, "ended")).is_empty()
+        && text(field(session, "handoff")).is_empty()
+        && archived.contains(&text(field(session, "id")))
+}
+
+/// The ids of those sessions.
+pub fn unsaved(root: &Path) -> Result<Vec<String>> {
+    let archived = crate::app::archived();
+    Ok(load(root)?["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|session| handoff_missing(session, &archived))
+        .map(|session| text(field(session, "id")))
+        .collect())
+}
+
+/// What the wrap-up says about one of them. It names the id only.
+pub fn rebuild_line(id: &str) -> String {
+    format!("handoff missing: session {id} was archived in the app without one; rebuild its plan from the session transcript, then careerbrew work session handoff {id} \"<where it stands; the next step>\"")
+}
+
 /// `work.sessions.sweep`, the start of a day (issue #47): archive each
 /// earlier-day session that wrote its handoff and may not still run, and name
 /// the other earlier-day ones. Returns the ended ids, then the stale ids.

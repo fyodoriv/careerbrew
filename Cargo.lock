@@ -307,6 +307,7 @@ dependencies = [
 name = "careerbrew-exercises"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-vault",
  "hashlink",
  "libc",
  "num-bigint",
@@ -459,6 +460,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -484,6 +486,7 @@ dependencies = [
 name = "careerbrew-setup"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-policy",
  "careerbrew-purevec",
  "careerbrew-vault",
  "crc32fast",

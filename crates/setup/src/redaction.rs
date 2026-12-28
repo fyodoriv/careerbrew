@@ -34,6 +34,9 @@ use careerbrew_vault::canon::Canon;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
+/// The terms file in the data root.
+pub const TERMS_FILE: &str = "sensitive-terms.txt";
+
 /// `privacy.TEMPLATE_PLACEHOLDERS`.
 const PLACEHOLDERS: &[&str] = &["Your Name", "Your Employer"];
 
@@ -245,7 +248,7 @@ pub fn terms_from_env() -> Result<Vec<String>, String> {
 /// `root` the list is empty and `CAREERBREW_HOME` does not matter. A source that
 /// cannot be read is an error, never an empty list.
 pub fn terms_for_print(root: &Path) -> Result<Vec<String>, String> {
-    let sources = ["sensitive-terms.txt", "profile.yaml", "plugins.lock.json"];
+    let sources = [TERMS_FILE, "profile.yaml", "plugins.lock.json"];
     if sources
         .iter()
         .all(|name| matches!(root.join(name).try_exists(), Ok(false)))
@@ -366,11 +369,11 @@ fn read_all(root: &Path, plugins: &[Installed]) -> Result<Vec<String>, String> {
     if let Some(reason) = gone_message(plugins) {
         return Err(reason);
     }
-    let list = root.join("sensitive-terms.txt");
+    let list = root.join(TERMS_FILE);
     let mut terms = read_terms(&list).ok_or_else(|| {
         unread(
             &list,
-            "sensitive-terms.txt",
+            TERMS_FILE,
             "`careerbrew data edit sensitive-terms.txt`",
         )
     })?;

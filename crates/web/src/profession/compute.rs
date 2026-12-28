@@ -814,9 +814,10 @@ fn gaps(
             asked
                 .into_iter()
                 .filter(|(tool, _)| {
-                    !tool_names(tool)
-                        .iter()
-                        .any(|name| skills.contains(&rules::casefold(name)))
+                    !tool_names(tool).iter().any(|name| {
+                        let name = rules::casefold(name);
+                        careerbrew_career::profession_rules::names_skill(&skills, &name)
+                    })
                 })
                 .take(5)
                 .map(|(tool, n)| Gap::Share {
@@ -1115,7 +1116,11 @@ pub fn compute(report: &Report) -> Result<Computed<'_>, String> {
         let text = if !any_open {
             format!("{name}: no opening found here in the sources read, so there is no estimate. It does not mean that there are no jobs.")
         } else if !stopped.is_empty() {
-            format!("{name}: not shown. {WRONG_MAX} or more sample rows were wrong for {}. Change the job titles of this meaning and check again.", stopped.join(", "))
+            format!(
+                "{name}: not shown. {WRONG_MAX} or more sample rows were wrong for {}. {}",
+                stopped.join(", "),
+                careerbrew_career::profession_rules::after_wrong_rows(&stopped)
+            )
         } else if !waiting.is_empty() {
             format!(
                 "{name}: not checked. Label the samples first: {}.",

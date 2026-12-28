@@ -1,4 +1,4 @@
-use crate::common::Home;
+use super::common::Home;
 use std::path::{Path, PathBuf};
 
 pub fn copy_inputs(source: &Path, target: &Path) {
@@ -31,8 +31,8 @@ pub fn isolate(home: &mut Home, source: &Path) -> PathBuf {
         .success());
     let bin = target.join("target/debug/careerbrew-native");
     std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-    if std::fs::hard_link(crate::common::BIN, &bin).is_err() {
-        std::fs::copy(crate::common::BIN, &bin).unwrap();
+    if std::fs::hard_link(super::common::BIN, &bin).is_err() {
+        std::fs::copy(super::common::BIN, &bin).unwrap();
     }
     home.day_start_bin = bin;
     target.canonicalize().unwrap()

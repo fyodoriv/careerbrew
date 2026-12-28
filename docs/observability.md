@@ -114,7 +114,7 @@ reading user data. Built in from the first commit, not added later.
 | `notify.check` | a notification check (each watcher cycle, or `notify check`) | `status` (`sent`, `scheduled`, `not_sent`, `quiet`, `cap`, `batch`, `off`, `ok`: nothing new to pop up), `source_kind` (the notifier: `alerter`, `terminal-notifier`, `osascript`, `none`), `new`, `sent`, `batched`, `held`, `capped`; for detached alerter, `sent` means the presenter was scheduled, not that display was confirmed |
 | `notify.act` | the owner acted on a notification | `status` (`read`, `accept`, `dismiss`, `snooze`, `open`), `source_kind` (`popup`, `ui`, `cli`) |
 | `notify.remind` | a one-off reminder pop-up showed (the work day's wrap-up, US-106) | `status`, `source_kind` |
-| `notify.error` | the notifier failed, a click came after the item was decided elsewhere, or a clicked Open did not open the web app (`error`: `weblaunch`) | `source_kind`, `error`, `story` |
+| `notify.error` | the notifier failed, a click came after the item was decided elsewhere, or a clicked Open did not open the web app (`error`: `weblaunch`, also in shared counts) | `source_kind`, `error`, `story` |
 | `metrics.weekly`, `metrics.weekly.skip` | the opt-in weekly metrics file was written, or one metric could not be measured | `status`, `items`, `source_kind`, `error` |
 | `day.pm.send` | the PM update was posted to Slack | `status`, `source_kind` |
 | `day.pm.draft` | the owner saved (or reset) the day's PM update; `status: refused` when a save or send named a PR or ticket key outside a link (issue #227) | `status`, `edited`, `unlinked` (count of lines) |
@@ -154,6 +154,7 @@ Setup records its outcome locally only when this checkout has a native release p
 If the program is missing or fails, setup keeps its own exit code. The recorder never tries a virtual environment or another checkout's launcher.
 
 The event log is also the source of field telemetry. The default adapter sends allowlisted fields to PostHog EU on eligible personal machines. A company plugin can send the same usage counts through the native Splunk HEC sender (US-282). See the [company log sink contract](plugins.md#company-log-sink).
+A plugin can also name a [local file](plugins.md#local-file-sink) (#1823). Nothing is sent over the network then.
 The HEC sender reports the HTTP status even when redirect policy rejects the destination or an error body ends early.
 It never forwards the POST to a redirect destination or prints the server's error text.
 When a redirect is blocked, the transport retains both the HTTP status and the local policy reason.

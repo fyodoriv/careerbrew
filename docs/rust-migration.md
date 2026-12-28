@@ -40,12 +40,44 @@ The Monday focus fixture ignores Sunday's plan, even with study time and gates.
 In the four-day week fixture, Friday focus picks Wednesday's unfinished review and the next week starts with the migration.
 An empty Thursday plan restores the recorded PM output.
 
+The native tests for #2754 keep the recorded answers unchanged.
+The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
+If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.
+
+The native card review queue indexes explanations once per call (#2966).
+For equal matches it keeps the first private match, then the last explicit public match, then the first matching public question.
+Cards with the same due time still enter each topic in ID order.
+
 In a checkout without `pyproject.toml`, `careerbrew update` (also `day start --update-only`) refreshes the native program, web pages, native launcher and plugins without invoking uv.
 Configured day cycles run in the native watch loop. Run `bash scripts/doctor.sh` to see missing tools and their fixes.
+If `careerbrew day end` claims the day first, the clock pass accepts that end without writing a second report or event (#2661).
 [Replay](learn.md#replay-a-pr) needs an external test interpreter only for grading Python projects.
+
+Native `day history` uses the work plan's previous workday for the PM lock.
+`day answer` checks competency IDs against the selected team's ladder.
+Personal settings take precedence in both commands (#1248).
+
+Two intentional differences from Python apply to native commands.
+
+- `checkup` ignores an old Python executable built for another processor (#2464). The architecture row compares the running program with the hardware. Matching machines keep the old report label for replay.
+- `day start`, `day run` and `day question recheck` treat a whitespace-only `work_signin_probe` as unset (#710). A browser step reports `no probe`. A sign-in recheck reports `unknown` because no command is set.
 
 The measure harness left `xtask` on 2026-12-25 (#2248): `migration baseline`, `verify`, `measure`, `decide`, the capture commands and the observer probe are gone, and sections below that name them are history.
 The recorded replays stay: `cargo xtask replay` (through `scripts/component-oracle.sh`), `scripts/web-oracle.sh` and `xtask/tests/policy_vectors.rs`.
+
+Two intentional differences from the Python answers have native regression tests.
+
+- #1317 (`port_jobs_search`, `step_rust28f`). Before the first offer, weekly
+  reports and the metric use the same whole-search limits as the warnings.
+  Once an offer arrives, divide the baseline, target and pivot by the saved
+  offer count when positive. Otherwise label the earlier search total.
+  Reading an old plan leaves it intact.
+- #1562 (`port_day_peers`, `step_week_view`). The Dashboard and `work focus` explain the
+  promotion, project and growth bonuses used in the score. Untagged tasks
+  name the ladder dimensions inferred from the title. A negative growth
+  adjustment is a limit. Tests read both the Dashboard API and the terminal,
+  add the printed terms and divide by the square root of the displayed hours.
+  Replay rejects empty names before comparing with the old answers.
 
 CLI replay reads the release from the vault crate and gets watcher defaults
 from the native settings vectors. Remote route fixtures use the native checkout
@@ -55,6 +87,61 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 
 Sections below that run `tests/unit/test_rust25_component.py` are history: that suite left the tree in #2276.
 Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_answers` suites of `crates/cbcli/tests`.
+
+## Checked teaching steps (#1454)
+
+Rust checks an open lesson or exercise against the catalog and the number of times that item was recorded.
+A different item can use the remaining daily budget or move the credit limit without invalidating the open answer.
+This intentionally differs from Python when an unrelated card spends the budget.
+A bare web submission without a timer or an id must still match the current step.
+For scheduled steps, both clients also accept the item that was current at the start, with its occurrence checked against the latest log.
+An exercise waiting for a retry must meet the same three-day delay in both selection and completion.
+Rust counts the hints unlocked on the current exercise even if the submitted list is empty.
+The recorded answers stay unchanged. The Rust replay checks for a refusal and unchanged records in those cases.
+An approval goes through the current decision check. An acknowledged mistake cannot be submitted again.
+The replay opens the offered approval or drill and checks the recorded refusal for a second decision or a blank answer.
+Repeated web items carry the same numbered id as the command, so an old tab cannot submit the next occurrence.
+The web view and command read the log before choosing the step and refresh the pair once if a finish appends a row during the read.
+Opening the page never takes the save lock.
+
+Both clients limit credit to 2 hours and wait up to 5 seconds for the same data folder lock.
+Rust ignores invalid timestamps when locating the last finish and uses the end of a midnight gap for the start of the day.
+Old skipped rows still count as steps but contribute no study minutes or job-search hours.
+The synthetic cases live in `rows_2075_teach_drills`, `rows_2088_web_component` and `rows_2088_component_answers`.
+
+## Practice, goals and focus (#769, #776, #1928, #1367)
+
+Hypothesis: Clear empty states and explicit edits prevent misleading answers and keep the PM box stable.
+Measurement: Hosted native-cli suites step_rust28f, step_rust20, step_rust21 and step_rust28c_calendar plus the US-64 Today picture test.
+Success: 5 of 5 cases red before and green after, with 0 px movement.
+Pivot: Revisit any of the 5 cases if 1 fails after the change.
+Anchor: https://web.dev/articles/cls and the interview drill skill's recall step.
+
+Intentional differences from Python in the native CLI and web app
+
+- With zero samples, `jobs metric drill-score` and `card-retention` print `no data yet` and return JSON null for value. A measured zero stays numeric. The weekly report also says `no data yet` for each missing score. Weekly JSON keeps its numeric values and sample counts. Pivot checks require observations.
+- `cards next --answer ID` reveals one answer and its explanation, when available, without grading. The native help page lists the flag. Spell out `--answer` to reveal it. The ordinary queue still hides answers, and ambiguous prefixes keep the recorded Python diagnostics.
+- `goals set` rejects dates earlier than today in the configured time zone. The upcoming goal and queue stay unchanged.
+- With an empty `work_days` list, `work focus` explains how to set a day and exits with code 1 without writing a plan.
+- The web save path also rejects new past dates, including direct requests to replace the upcoming goal. Existing expired entries can stay in the queue.
+- A drill baseline can say `no data yet` until the first measurement. A bet that reads this line explains the missing sample and saves no reading.
+- Numeric YAML card answers are shown as text.
+
+### Review checks for #2953
+
+Hypothesis: The CLI, web form and saved plan give consistent answers for missing measurements and invalid dates.
+Measurement: Run hosted native-cli, native and the US-47 goals browser story.
+Success: All 5 review cases pass with 0 saved readings for missing data and 0 goal changes after a refused date.
+Pivot: Revisit validation if 1 case fails or an existing expired queue entry prevents a valid edit.
+Anchor: #1928 and #769
+
+### Follow-up review for #2953
+
+Hypothesis: A saved expired date stays editable when only the minutes change, and weekly reports distinguish empty samples from zero.
+Measurement: Hosted web checks, US-47 and native CLI argument and report tests.
+Success: 1 successful minutes edit, 0 changed past dates accepted and 0 false weekly zero scores.
+Pivot: Revisit the validation or rendering if 1 case fails.
+Anchor: #1928 and #769
 
 ## Explicit opt-ins (#2890)
 
@@ -831,7 +918,7 @@ How the two sides are compared:
 - Run 52043153761 at `a5be2e341` replaced the unstable `checkup` and `day end` answers. The Git source uses a relative path and fixed commit dates. The PM timestamp is normalized only when it matches the saved file's write minute.
 - Run 52048978636 at `9f450b078` isolates the day commands from the runner's Git checkout and points each learning manifest at its own worker's repository.
 - Replay checks the native company action, sealed event and prep marks from #2430 before comparing the older spelling and action. A damaged direct-cycle receipt may return its named repair only with the expected error event and no write.
-- The first replay exposed differences for a missing schedule reason, a numeric carry flag, an empty mapping as a deadline and a large proof round. The exact outcomes stay in `known.csv` under #2217, #1995 and #2073. A changed or resolved difference fails the matching shard.
+- The first replay exposed differences for a missing schedule reason, a numeric carry flag, an empty mapping as a deadline and a large proof round. The latter two stay in `known.csv` under #1995 and #2073. A changed or resolved difference fails the matching shard.
 - `broken_inputs/answers.json` holds the read lists and answers from the recording shards. The lookup includes the case, relative path and a digest of the arguments, damage kind, seal flag and payload. A missing answer fails before the comparison.
 - Replay compares exit status and SHA-256 digests of normalized stdout, events and each changed file. It checks deletions too. The read lists include native probes. Replay still probes other files for new dependencies.
 - When Rust answers, its events must be those of Python.
@@ -882,9 +969,7 @@ Where Python may or may not read a record, the command hands over before its fir
   A plan that it cannot use goes to Python.
 - A calendar with an address and a numeric `me` goes to Python, which fetches it first.
 - Bad links on a closed task go to Python.
-- A day log that `day pm-grade` cannot read goes to Python; a linked log is read.
-- One case differs: for a day log that is not UTF-8, native can answer `day pm-grade` itself.
-  It exits with 2, as Python does, in other words (a `known.csv` row of #2217).
+- A day log that is not UTF-8 stops `day pm-grade` before it writes (#2217).
 
 Because of these hand-overs, the port row of this family stays open.
 A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
@@ -2208,6 +2293,8 @@ cargo xtask catalog-successor --rebase
 ```
 
 The command starts a merge from the fetched main and leaves it open for review.
+To rebuild a stack on another branch, such as a merge train, name it: `cargo xtask catalog-successor --rebase --base <ref>`.
+The ref must hold newer successors than the branch. Give the same `--base` when you rerun after a conflict.
 If feature files conflict, resolve the source edits, regenerate the registry and stage those resolutions.
 Leave the catalog chain conflicted, then rerun the same command. It rebuilds and stages only the branch's
 reference pair and the merged chain. Review the staged changes before committing the merge.
@@ -6320,11 +6407,13 @@ one state write outside the test folder or a missing page label.
 **Anchor.** [Git 2.43 rev-list](https://git-scm.com/docs/git-rev-list/2.43.0)
 (2023) defines the commit range and its count.
 
-From the checkout root, use
-`cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs -- last NAME [REPO ...]`
-to show a plugin's previous result. Use `record NAME RESULT [REPO ...]`
-after `--` to save its next result. `python -m careerbrew.checkup_runs` stays for
-plugin checkups until #1986: it starts this program. Both share the original JSON files.
+Plugins use `careerbrew checkup-runs last NAME [REPO ...]` and
+`careerbrew checkup-runs record NAME RESULT [REPO ...]` from any folder (#1986).
+The old Python launcher stays until plugin migration or package removal.
+Intentional differences from Python: record retains earlier rows in a flat
+`previous` array under a directory lock. The latest row keeps its original fields.
+Both commands reject damaged history and leave the original bytes intact.
+Only a missing file counts as an empty history for a valid name.
 The page renderer and telemetry summary still use Python.
 An invalid name in `last` reports no earlier checkup and exits 0 without
 opening a file. An invalid name in `record` still fails. Saved checkout
@@ -8487,8 +8576,13 @@ accepts the file. Settings reads keep their existing behavior.
 `plugin add` checks when it applies defaults or a company sink revokes a saved
 yes. The setup component checks before applying nonempty plugin defaults.
 Corporate `telemetry on` checks before changing a saved no.
-The settings-write audit remains open (#2201): `plugin refresh`, `plugin update`
-and `split-plugin-evidence` still rewrite settings without this check.
+`plugin refresh` and `plugin update` check the incoming manifest before
+replacement. A settings refusal stops the entire refresh before installation.
+Both implementations of `machine split-plugin-evidence` check the source
+before moving evidence if the reinstall would rewrite settings.
+Dry runs and installs without a settings edit can proceed.
+The settings check shares the character rules of `plain_document` and keeps
+the settings reader's exceptions for valid tabs, including trailing tabs.
 
 PyYAML 6.0.3 supplied 200 strings in both a list and a scalar field with
 `sort_keys=False, allow_unicode=True`. All 400 dumps matched. The pinned
@@ -9069,8 +9163,8 @@ prints the same step lines, writes the same `checkup.json`, `checkup` and
 ready`: `rust28c_ready::finish_checks`). It serves a personal role with no
 redaction input (so no plugin), no `work/projects.yaml`, no `goals.yaml`, a
 clean privacy scan of the checkout with no terms, and a ladder and level
-`rust18::assessment` reads. The venv architecture row uses this binary's
-CPU; a venv Python known to be built for another CPU hands over. Every other
+`rust18::assessment` reads. The architecture row compares the running
+binary with the hardware and ignores the checkout's Python (#2464). Every other
 checkup hands over to Python as before: a run without `--offline` (the
 network evidence collect), a corporate role, a plugin or profile, a projects
 file, a privacy finding or an unfinished scan (a staged visual snapshot), an
@@ -9585,6 +9679,8 @@ argument. Invalid UTF-8 still falls back. In `step_rust29o.rs`,
 `day_run_session_instructions` and `project_session_evals_cover_each_instruction`
 replace the Python checks for #333, #395 and #437. The Python plan builder
 still serves fallback cases and supplies the comparison output.
+
+**`/work` argument, an intentional difference (#707).** Python ignored a track id such as `job-switch`, `work-day` or `corporate-setup`, and ran the machine's tracks for any unknown word. Rust runs or refuses the track the id names. An unknown first word starts no track and `mode.refused` names it; `--force` and the pass-through words keep the machine's tracks. The recorded answers stay as they are, because none of them uses such a word. The cases are in `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`.
 
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
@@ -13089,6 +13185,24 @@ equals Python's, key order included.
 port one part of the view per pull request.
 **Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
 
+## Confirm the Slack preview (#1766)
+
+Rust intentionally differs from the recorded Python answers.
+When `day send` shows a Slack preview, it saves the channel and complete message, including the dated subject, in `day/slack-preview.json` through the vault.
+A restricted run shows neither field and cannot replace the preview.
+Both command paths check the saved message before passing the shown channel to the web send decision.
+A mismatch or unreadable preview stops the send, including with `--again`.
+A preview applies only on its saved local day. A successful post clears it.
+A restricted confirmation that needs a fresh preview directs the owner to run the preview in a terminal.
+Without one, direct confirmation still works.
+The replay compares the original files and events. The Rust test checks the extra record and counts successful fake Slack posts separately.
+
+**Hypothesis.** Checking the previewed channel and full Slack message prevents an unseen change from reaching Slack.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test step_day_send` on hosted Linux and count fake Slack posts across separate commands.
+**Success.** A changed channel or message produces 0 posts. An unchanged preview, a fresh preview after refusal and a direct send each produce 1 post. After a preview the previous day, terminal and restricted confirmation each post once in separate homes. Success leaves 0 preview files and a duplicate confirmation adds 0 posts.
+**Pivot.** If 1 stale update posts or 1 matching update is blocked, require an explicit preview identifier.
+**Anchor.** [Norman, The Design of Everyday Things](https://en.wikipedia.org/wiki/The_Design_of_Everyday_Things) (2013).
+
 ## Day send on a terminal and with --yes (#1589)
 
 `careerbrew day send` prints the owner's preview on a terminal and posts with `--yes` without Python.
@@ -13864,6 +13978,14 @@ An id the store does not hold, or a row with an unexpected shape, hands over bef
 The printed id is redacted like every printed line.
 A `BROWSER` entry with `%s` is a command line with arguments, as in Python.
 
+Intentional differences for a click that does not open the web app (#1893, #2002):
+
+- Only the native program shows the second pop-up, which gives the retry command.
+- A terminal-notifier click command sets `CAREERBREW_NOTIFY_CLICK` to the notifier's path, so a typed `notify open` shows no pop-up.
+- The message for a `day/web.json` that cannot be used names the file with its data folder.
+- A `day/web.json` that cannot be used stops `notify open` before the mark, so the notification stays unread; Python marks it read first.
+- Shared counts keep the `weblaunch` error name; Python's list reports it as `other`.
+
 #### An expired web token (#1499)
 
 The native `open`, `notify open` and `start` renew a token past `web_token_max_days`, with the same file and the same `web.token` event (`age`) as Python.
@@ -14521,7 +14643,9 @@ in a named Unix home. A saved PM receipt with an invalid field keeps the
 proposal stale and records the same receipt errors as Python.
 
 The LinkedIn proof pack filters evidence and writes its private HTML and
-content-free summary natively. The LinkedIn block can use an explicitly
+content-free summary natively. One intentional difference from Python (#793):
+a kept proof link loses its query and fragment, so neither can carry a token to
+the page. No recorded answer holds such a link. The LinkedIn block can use an explicitly
 granted HTTPS model route under the existing business model policy.
 
 The #1914 review comparisons cover evidence-backed project sync,
@@ -14779,8 +14903,10 @@ A native `teach` read makes no `teach` folder, as in Python (#2152).
 
 ### Damaged files and the piped Outlook sign-in (#2116, #2128, #2150)
 
-`settings team` and `config show` name an installed plugin whose manifest or team file turned invalid, with the fix, on stderr (#2128).
-A team file that only Python's YAML reader can read, or that neither reads, is still handed over.
+When an installed team file breaks, `settings team` and `config show` exit 1 without changing settings (#2128).
+Intentional difference from Python: stderr names the relative file, the line when known and the repair instead of blaming the manifest.
+The command hides sensitive terms in the complete message. With events enabled, it records one `cli.error` with class `pluginerror` and no file contents.
+YAML forms outside the native reader, such as explicit set tags, still go to Python.
 `connect outlook` with piped output answers that the one-time code needs your own terminal (#2150).
 
 ### Invalid feed and day inputs (#2113)
@@ -15171,6 +15297,22 @@ Stops that the damaged-file suite found (#2217):
 - `day pm-grade` and `day send` stop on a row of `day/pm-edits.jsonl` that is not a mapping (exit 1, as Python).
 - `day history` stops on a folder in place of the previous workday's sent update (exit 1, as Python).
 - Python may save the day log before it fails; native stops before its first write.
+
+Intentional differences from the recorded answers (#2217):
+
+- A broken check history stops planning before it can label a completed check as new.
+  Use intervals such as `1w`. The recorded sample uses `weekly`, which the check writer rejects.
+  A valid new check with no runs still appears in the plan.
+  `day plan`, `day log` and `day end` treat an empty or comment-only check file as no checks, as in the check writer.
+- Planning refuses a numeric carry flag. Log writers refuse a timed block missing its reason.
+  `day plan` can rebuild a blank file, JSON null, an empty list or mapping, or a plan with a null schedule.
+  When rebuilding a dated log, the command checks the plan for the requested date.
+  It checks loop records even when it cannot resolve the local time.
+- Startup without refresh checks the saved log, links, goals and evidence before saving.
+  Text startup gives the specific list repair before any general planner diagnostic.
+  It uses the day reader to reject malformed topic lists and out-of-range study minutes.
+  The repair names the file and line or item without printing the saved value.
+  The replay checks the original answers and accepts a named refusal with no writes.
 
 ## Stories run the native program (#2246)
 
@@ -15759,25 +15901,27 @@ A `me` value that is a non-zero number, true or a date, or a list or map that ho
 When the replacement omits the target level, sending skips the grade event.
 Grading saves the draft and reports which levels the ladder offers.
 
+## Installed teams and terminal imports (#2128, #2496)
+
+- **Hypothesis**: Directing team repairs to the file and reporting saved events before a publication error will let users repair and retry without losing settings or duplicating events.
+- **Measurement**: Hosted native-cli suites `step_owner_gate`, `step_team_files`, `step_feed_add_terminal` and `step_map_promise`.
+- **Success**: 2 of 2 team commands name the file and line with 0 settings writes. Both terminal open failures report 2 saved events and exit 1. The retry adds 0 duplicates.
+- **Pivot**: Revisit on 1 wrong result or more than 40 net product lines for feed handling.
+- **Anchor**: Feathers (2004), Working Effectively with Legacy Code.
+
 ## A feed import next to an odd project file (#2496)
 
-When project memory sync is on and the caller can read business data, `work feed add` checks `work/projects.yaml` before saving events.
-If the file cannot be read, the command exits with code 1, prints one repair on stderr and changes nothing.
-This includes a folder in place of the file, a disk error, missing read permission and a sealed file with a missing or wrong key.
-Restore the file from a backup with its matching key, or restore read permission if that is the problem.
-Then retry the import.
+On a terminal with project memory sync enabled, `work feed add` saves the events and prints the added count before reporting that it cannot open `work/projects.yaml`.
+A folder, denied permission, a nonempty list or a truthy scalar stops publication with exit 1.
+Intentional difference from Python: one line on stderr replaces the traceback. It names the file, the line when known and the repair.
+The imported events remain saved. Retrying the same input after repair adds no duplicates.
+Before refusing publication, the importer removes personal notes only if it confirmed that sync is on.
+If it cannot read the sync setting, it still refuses publication and leaves the notes intact. No further writes follow the refusal.
 
-With sync off or without business access, the import still saves the events.
-The preflight creates no key. It leaves an unreadable sealed file intact.
-A readable list or bare value follows the recorded Python behavior.
-A nonempty value of that kind stops memory publication after the added line and the removal of personal notes.
-A false value such as `[]` holds no projects.
-
-- **Hypothesis**: checking read errors before import prevents partial writes without blocking imports that skip publication.
-- **Measurement**: the hosted suites `step_feed_add_terminal` and `step_map_promise`.
-- **Success**: 0 changed files on a read failure that blocks publication, 2 saved events in each successful two-event fixture, and 0 Python calls.
-- **Pivot**: revisit the preflight on 1 wrong exit, unexpected write or error on stdout.
-- **Anchor**: Owner decision on damaged files, 26 December 2026, and #2496.
+With sync off or without business access, the import skips publication.
+An empty list or false scalar still means no projects.
+Malformed YAML and a sealed record with a missing or wrong key stop before ingestion when required.
+Restore the sealed record and its matching key from a backup. The check creates no key.
 
 ### `metrics weekly` over an output link (#2592)
 
@@ -16522,4 +16666,175 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 - **Measurement**: `step_inputs_2915` in the hosted part `native-cli`.
 - **Success**: 2 of 2 paths have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Concurrent profession marks (#1568)
+
+Rust intentionally differs from Python when saves overlap.
+The web page and CLI lock the report directory before they read the sample.
+They release it after the atomic write, before refreshing the view.
+After two seconds of contention they refuse the save and tell the person to try again.
+The command still labels a whole rule, including clearing rows marked `-`.
+The test saves web and CLI marks in separate rules of one report, then sends two web requests for distinct rows of one rule.
+The recorded Python answers stay unchanged.
+
+- **Hypothesis**: A report directory lock covering each read, change and write keeps independent web and command marks.
+- **Measurement**: Run `gh workflow run ci.yml -f part=native-cli -f suites=rows_2088_profession` on the branch. Count rounds with both marks after concurrent saves.
+- **Success**: 100 of 100 rounds keep both marks. A held lock gives retry guidance within 5 seconds.
+- **Pivot**: If 1 mark is lost or a wait exceeds 5 seconds, investigate a single writer.
+- **Anchor**: Kleppmann (2017), [Preventing Lost Updates](https://dataintensive.net/).
+
+## Private terms in board, update, reports and verdicts (#2935, #2936)
+
+- **Hypothesis**: Loading private terms once before each command or view and masking full text before a cut prevents fragments in six readers.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_hidden_cuts` and the native crate tests on hosted Linux.
+- **Success**: 0 fragments, 6 explicit read failures with a next step and 0 changes to clean answers.
+- **Pivot**: If 1 error is lost to fallback or caching, move the check to the outer command or view.
+- **Anchor**: #2930
+
+Intentional difference from Python: the board, update failure lines, news,
+switch plan, local goal and judge evidence hide a term before a cut can split it.
+If the terms cannot be read, the caller gives the reason and a repair step.
+Recorded answers stay unchanged.
+
+### Reader review (#2949)
+
+- **Hypothesis**: Taking the cache version under the rebuild lock before reading terms prevents stale search hits. Reloading terms after plugin refresh and hiding overlapping matches protects later repair output. Dropping a partial first line protects the start of bounded tails.
+- **Measurement**: Run the hosted native and native-cli parts for the cache, board, startup checks, update and Indie fixtures.
+- **Success**: 0 stale answers and 0 exposed fragments in these cases.
+- **Pivot**: If 1 stale hit remains, disable search caching until the read order is safe.
+- **Anchor**: #2949
+
+Intentional difference from Python: a byte limit discards an incomplete first line.
+Terminal output hides the whole span of overlapping matches.
+
+### Terms changed by a repair (#2949)
+
+- **Hypothesis**: Keeping complete diagnostic lines until the final terms check hides terms installed by a failing repair, including a plugin refresh.
+- **Measurement**: Run the hosted native-cli part with the step_map_update cases and the native part with the setup checks.
+- **Success**: 0 visible fragments and 0 repair details on a failed final read.
+- **Pivot**: If 1 fragment remains, withhold the affected detail and report the repair status only.
+- **Anchor**: #2949
+
+Intentional difference from Python: a term added during the failing repair is protected before its own diagnostic line is shortened.
+The terminal and JSON diagnostics also hide complete matches.
+
+### Short board posts and checkout paths (#2963)
+
+Rust intentionally differs from Python in two cases.
+`__board` hides sensitive terms in the finished reply even when every post fits.
+`update` and `day start --update-only` replace a checkout path with its label before hiding terms and shortening the repair line to 200 characters.
+The native `board` and `step_map_update` tests cover these cases without changing recorded answers.
+
+## Funnel lines of a study-first plan (#1103)
+
+Python always checks `few-screens` from search week 6 and `no-onsite` from week 10.
+The native answer is different on purpose, in two cases.
+
+| Saved job-switch plan | Native answer |
+|---|---|
+| Names an application stage | `few-screens` counts from 3 weeks and `no-onsite` from 7 weeks after the first application week. A plan that applies in search week 3 keeps 6 and 10. |
+| Cannot be read, or an application week has no readable date | Weeks 6 and 10, and the rule ends with `(fixed weeks: <why>)`. |
+| Names no application stage, or there is no plan | The same as Python. |
+
+The test is `port_jobs_search` in the hosted part `native-cli`.
+
+- **Hypothesis**: a study-first plan shows no early funnel line before its application window ends.
+- **Measurement**: `port_jobs_search` asserts no `no-onsite` at weeks 10 and 12 for a plan that applies from week 13.
+- **Success**: 2 of 2 new tests pass.
+- **Pivot**: if 1 or more saved plans name their application weeks in other words, add an explicit field to the plan file.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Profession report: intentional differences from Python (#1223)
+
+The Python program keeps these misreads.
+The native program repairs them, so its answer differs on purpose.
+The answers recorded from Python stay as they are.
+
+| Input | Python | Native |
+|---|---|---|
+| `jobs profession label --labels -rr` (the first row unmarked) | Refuses the value as an option. | Reads the row marks. A bare `--` still ends the options. |
+| Title "Data Scientist, Marketing" or "AI Engineer - Sales" | Drops the opening. | Keeps it: a team after `,`, `\|`, `(`, `:` or a spaced dash is not another job. |
+| Your skills name "django", a posting asks for "Go" | Hides the gap. | Lists it: a skill is a whole word. |
+| A job title only inside a link of a Hacker News post | Counts an opening. | Skips the link. |
+| You clear a label, then check again | An older report returns the label. | The label stays clear. |
+| Most job boards fail | Keeps the reply for a day. | Reads again on the next check. |
+| Too many wrong pay or education rows | Says to change the job titles. | Says that other job titles do not fix a reading error. |
+| "BS required", "MS required" | Reads no degree. | Reads the degree. |
+| "6 p.m. a few days", "Dr. M. A. Jones" | Reads a master's degree. | Reads no degree. |
+| "New South Wales"; "Munich, Bavaria, DE" | Also Great Britain; the United States. | Australia; Germany. |
+| "US residents only. Canadian applicants are welcome." for Canada | Closed. | Open. |
+| The same welcome "to apply for other roles" (or other teams, future openings) | Closed. | Closed. |
+
+One limit: a label that you add to an older report, after a newer check, does not reach the next check.
+
+## Local file telemetry sink (#1823)
+
+The `file` sink is new in Rust. Python has no such sink and still refuses it, so PostHog stays off.
+The recorded Python answers are unchanged.
+
+| Input | Native differs on purpose |
+|---|---|
+| A sink kind careerbrew does not know | The message lists `posthog, splunk-hec, file or off`. |
+| `consent: managed` on a kind that does not take it | The message says `allowed only for splunk-hec and file`. |
+
+## Leak scan warnings: an intentional difference from Python (issue #4)
+
+Python's `privacy.scan_repo` blocks every match.
+The native scan lists one kind as `WARN` and does not count it as a finding: the term spelled plainly inside a longer ordinary word, in a tracked file that the push does not change and that `origin/main` already holds ([privacy.md](privacy.md)).
+The answers recorded from Python stay as they are: their repos have no `origin/main`, so every match blocks.
+The new cases are in `xtask/tests/leak_check.rs`.
+
+## Chat commitments (#38)
+
+- **Hypothesis**: Recognizing owner plans and short replies will recover missed promises while filtering quotes and conditions.
+- **Measurement**: Hosted `cargo test --locked -p careerbrew-projects --test chat_promises -- --nocapture` counts matches in two fixed groups of 30. The US-99 day plan case checks session order.
+- **Success**: At least 27 hits, at most 2 false hits and 1 due chat project ahead of PM work.
+- **Pivot**: Below 27 hits, above 2 false hits or 0 due chat projects, inspect missed cases and narrow or extend the rules.
+- **Anchor**: the US-99 thread example of #38.
+
+Rust intentionally differs from the recorded Python answers. It recognizes owner plans, dated wishes, team commitments and short acknowledgments. It skips quoted and conditional examples. An explicit scope reply such as “step A + B” can extend the previous owner promise in the same thread. Redaction precedes truncation.
+
+The US-99 Rust CLI story checks the morning handoff and the optional `chat_promises` block. The plan lists commitments due today through Sunday, then up to three overdue entries, before PM items. The `more_overdue` count covers the rest. The handoff retains the full list. A completion report cannot extend a promise. A check such as “check if the deploy finished” counts as a task. Next week starts on Monday. Each live session counts once.
+
+## Sent PM promises after a day with no update (#56)
+
+Intentional difference from Python: Python read only the previous workday's sent update.
+Native reads the last configured workday, at most 14 calendar days back, that has one; without one, `from` is the previous workday and `missing` is true.
+`map_331.rs` holds both cases.
+
+## Plain pull request links in question rechecks (#118)
+
+Intentional difference from Python: Python left every link to the agent.
+Native reads a pull request link on the configured GitHub connector.
+It closes the question when the PR is merged or closed, or when the owner posted the review that the ask names.
+A failed read keeps the question as `unknown` and says so.
+`step_map_c4_review.rs` holds the cases.
+
+## Archived app sessions without a handoff (#60)
+
+Intentional difference from Python: Python did not read the desktop app's records.
+Native marks an open session with an empty handoff that the owner archived in the app.
+`work session list`, `day wrap` and `day end` name it.
+A repeated `day end` names it too, in text and in JSON.
+Output is unchanged when no session matches.
+`step_map_mail_marks.rs` holds the case.
+
+## Day start and plugin commands (#704, #141, #46)
+
+These are intentional differences from the retired Python program.
+
+| Case | Native answer |
+|---|---|
+| A helper ends, but a child of its own keeps an output open | The helper counts as run past its time limit. Its output is dropped. |
+| `agentbrew sync` stops during a plugin command change | The error adds agentbrew's stop line, moved sources with revisions, and its fix line. Each line is written again from checked parts. Every other line and word is dropped. |
+| A command of the same name and content comes from another source | Readiness passes when that copy is ready for each primary agent. |
+| A command of the same name with other content wins in agentbrew | The plugin command names the command, the plugin and the other source's folder. |
+
+All child output reads with a time limit use `careerbrew_vault::capture::read_within`.
+
+- **Hypothesis**: one time limit for the run and the read stops the hang, and the two added answers name the repair.
+- **Measurement**: `capture`, `capture_ends_at_its_limit_when_a_child_keeps_the_output` and `map_c_plugin_commands` on hosted CI.
+- **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
+- **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

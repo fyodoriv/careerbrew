@@ -2,56 +2,72 @@
   "metrics": {
     "capability_coverage": {
       "command": "scripts/e2e.sh results for the docs/metrics.md rows",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "45/45"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "39/39"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "capabilities with a passing e2e test",
-      "value": "45/45"
+      "value": "39/39"
     },
     "e2e_seconds": {
       "command": "mean green `e2e` step in .metrics/events.jsonl",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": 151
+        },
+        {
+          "date": "2026-12-28",
+          "value": 1628
         }
       ],
-      "kind": "local runs, 2026-10-18 to 2026-10-27, macOS arm64",
-      "runs": 81,
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64",
+      "runs": 1,
       "unit": "s, mean green e2e step",
-      "value": 151
+      "value": 1628
     },
     "e2e_stories": {
       "command": "scripts/e2e.sh",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "87/87"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "135/135"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e story files pass",
-      "value": "87/87"
+      "value": "135/135"
     },
     "eval_cases": {
       "command": "evals/run.sh",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "44/44"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "68/68"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64",
       "unit": "deterministic eval cases pass",
-      "value": "44/44"
+      "value": "68/68"
     },
     "gate_step_pass_rate": {
       "by_day": {
@@ -78,132 +94,172 @@
       "value": 98.4
     },
     "judge_labels": {
-      "command": "evals/run.sh agreement (prints 'frozen set: n/60 labels' for the frozen set)",
-      "date": "2026-10-26",
+      "command": "evals/run.sh agreement",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "0/20"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "0/60"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64",
       "unit": "LLM-judged cases with an owner label",
-      "value": "0/20"
+      "value": "0/60"
     },
     "leak_findings": {
       "command": "scripts/leak-check.sh",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": 1
+        },
+        {
+          "date": "2026-12-28",
+          "value": 0
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64",
-      "unit": "findings by the leak-check patterns in 1018 tracked files",
-      "value": 1
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64",
+      "unit": "findings by the leak-check patterns in 3691 tracked files",
+      "value": 0
     },
     "stories_interviews": {
       "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "8/8"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "8/8"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e stories pass",
       "value": "8/8"
     },
     "stories_jobs": {
       "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "6/6"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "3/3"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e stories pass",
-      "value": "6/6"
+      "value": "3/3"
     },
     "stories_learning": {
       "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "3/3"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "3/3"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e stories pass",
       "value": "3/3"
     },
     "stories_platform": {
       "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "5/5"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "5/5"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e stories pass",
       "value": "5/5"
     },
     "stories_privacy": {
       "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "3/3"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "3/3"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e stories pass",
       "value": "3/3"
     },
     "stories_promotion": {
       "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "4/4"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "4/4"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e stories pass",
       "value": "4/4"
     },
     "stories_standup": {
       "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "1/1"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "1/1"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e stories pass",
       "value": "1/1"
     },
     "stories_workday": {
       "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
-      "date": "2026-10-26",
+      "date": "2026-12-28",
       "history": [
         {
           "date": "2026-10-26",
           "value": "7/7"
+        },
+        {
+          "date": "2026-12-28",
+          "value": "7/7"
         }
       ],
-      "kind": "local run, 2026-10-26, macOS arm64, last `scripts/e2e.sh`",
+      "kind": "hosted CI run 52250255809, 2026-12-28, Linux x86_64, last `scripts/e2e.sh`",
       "unit": "e2e stories pass",
       "value": "7/7"
     },

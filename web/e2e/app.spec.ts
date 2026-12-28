@@ -416,6 +416,7 @@ test("Teach me: runs a whole flashcard session, one card per step", async ({ pag
 });
 
 test("Goals: only the owner sets them, and the day re-plans at once", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   await clearGoals(page);
   await page.getByRole("link", { name: "Goals", exact: true }).click();
   await page.getByLabel("Goal kind").selectOption("learn");
@@ -428,11 +429,24 @@ test("Goals: only the owner sets them, and the day re-plans at once", async ({ p
   await page.getByRole("button", { name: "Add a goal" }).click();
   await page.getByLabel("Goal kind").selectOption("promotion");
   await page.getByLabel("Goal title").fill("Promotion packet");
+  const date = page.getByLabel("Goal date");
+  await expect(date).toHaveAttribute("min", TODAY);
+  await date.fill(addDays(TODAY, -1));
+  expect(await date.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
   await page.getByLabel("Goal date").fill(addDays(TODAY, 1));  // still ahead, so it drives the day
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText('now follow "Promotion packet"');
   await expect(page.getByText("Promotion: close one gap").first()).toBeVisible();
+  // The date has passed since the last visit. Changing only minutes must still submit.
+  await page.clock.setFixedTime(new Date(`${addDays(TODAY, 2)}T12:00:00`));
   await page.getByRole("button", { name: "Edit Promotion packet" }).click();
+  await expect(date).not.toHaveAttribute("min");
+  await page.getByLabel("Minutes a day").fill("45");
+  await page.getByRole("button", { name: "Save and re-plan" }).click();
+  await expect(date).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit Promotion packet" }).click();
+  await expect(date).toHaveValue(addDays(TODAY, 1));
+  await expect(page.getByLabel("Minutes a day")).toHaveValue("45");
   await page.getByLabel("Goal date").fill("");
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText('now follow "Learn hashing"');

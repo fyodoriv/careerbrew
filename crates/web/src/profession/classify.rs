@@ -59,6 +59,24 @@ pattern!(
     r#"(?s:\bto (?:join|support|help|serve|collaborate|partner|work (?:with|closely))\b.*)"#,
     true
 );
+pattern!(
+    WELCOME,
+    r#"[^.;\n]{0,80}\b(?:applicants|candidates|residents|citizens)\b[^.;\n]{0,40}?\b(?:are|is)\s+(?:also\s+)?(?:welcome|eligible)\b"#,
+    true
+);
+pattern!(
+    NOT_WELCOME,
+    r#"\b(?:no|not|unless|only|except)\b|n['’]t\b"#,
+    true
+);
+// A welcome for some other job does not open this one.
+pattern!(
+    ELSEWHERE,
+    r#"\b(?:other|another|different|future|upcoming|later)\s+(?:[\w-]+\s+){0,2}?(?:roles?|positions?|teams?|openings?|jobs?|opportunit(?:y|ies)|postings?|vacanc(?:y|ies))\b"#,
+    true
+);
+// Where a title turns from the job to its team.
+pattern!(TEAM_BREAK, r#"[,|(:]|\s[-–—]\s"#, false);
 pattern!(SENTENCE_END, r#"(?<!\bU\.S)\.\s|[;\n]"#, false);
 pattern!(ANY_DEGREE, r#"\bdegree (?:in|or equivalent)\b"#, true);
 pattern!(
@@ -136,12 +154,12 @@ pattern!(
 );
 pattern!(
     DEGREE_3,
-    r#"(?:(?<!scrum[ -])\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|(?<!scrum[ -])\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|(?-i:\bB[SA](?:\s?[/,]\s?(?:or )?|\s+or\s+)MS\b)|(?-i:\bMS\b)(?=\s*(?:[/,]?\s*(?:or )?(?:ph\.?\s?d|doctora|B[SA]\b)|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    r#"(?:(?<!scrum[ -])\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|(?<!scrum[ -])\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|(?<![ap]\.)(?<!\bDr\. )(?<!\bMr\. )(?<!\bMs\. )(?<!\bProf\. )\bM\.\s?[SA]\b\.?|(?-i:\bB[SA](?:\s?[/,]\s?(?:or )?|\s+or\s+)MS\b)|(?-i:\bMS\b)(?=\s*(?:[/,]?\s*(?:or )?(?:ph\.?\s?d|doctora|B[SA]\b)|or\b|in\b|degree|(?:is )?required\b))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
     true
 );
 pattern!(
     DEGREE_2,
-    r#"(?:\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
+    r#"(?:\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree|(?:is )?required\b))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b)(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"#,
     true
 );
 pattern!(
@@ -304,6 +322,19 @@ fn eligible(text: &str, country: &Country) -> String {
         if outside.is_none() && (!named.is_empty() || has(&REGION, &said)) {
             outside = Some(collapse(&said, 300));
         }
+    }
+    let welcomed = || {
+        WELCOME.find_iter(text).filter_map(Result::ok).any(|m| {
+            // The match stops at "welcome": the rest of the sentence may limit it.
+            let rest = SENTENCE_END.split(&text[m.end()..]).find_map(Result::ok);
+            !has(&NOT_WELCOME, m.as_str())
+                && !has(&ELSEWHERE, m.as_str())
+                && !has(&ELSEWHERE, rest.unwrap_or(""))
+                && rules::countries_in(m.as_str()).contains(country.code)
+        })
+    };
+    if outside.is_some() && welcomed() {
+        return String::new();
     }
     outside.unwrap_or_default()
 }
@@ -728,10 +759,13 @@ fn hn_post(row: &Value, phrases: &Regex) -> Option<Value> {
     if company.is_empty() || has(&SEEKER, text) {
         return None;
     }
-    let hit = phrases
-        .find_iter(text)
-        .filter_map(Result::ok)
-        .find(|hit| !has(&AUDIENCE, &text[back(text, hit.start(), 60)..hit.start()]))?;
+    let hit = phrases.find_iter(text).filter_map(Result::ok).find(|hit| {
+        !has(&AUDIENCE, &text[back(text, hit.start(), 60)..hit.start()])
+            && !URL
+                .find_iter(text)
+                .filter_map(Result::ok)
+                .any(|link| link.range().contains(&hit.start()))
+    })?;
     let start = text[..hit.start()].rfind('\n').map_or(0, |i| i + 1);
     let end = text[hit.end()..]
         .find('\n')
@@ -759,13 +793,12 @@ pub(super) fn rows(
         "internship",
         "co-op",
         "recruiter",
-        "sales",
         "account executive",
-        "customer success",
-        "marketing",
         "trainer",
         "annotator",
     ];
+    // These also name the team an engineer works for.
+    const TEAMS: &[&str] = &["sales", "customer success", "marketing"];
     let phrases: Vec<_> = meanings.iter().flat_map(|m| m.titles.iter()).collect();
     let asked = careerbrew_tutor::casefold(
         &phrases
@@ -787,13 +820,15 @@ pub(super) fn rows(
         }
     };
     let requested = phrases_re(phrases.iter().map(|p| p.as_str()).collect());
-    let other = phrases_re(
-        OTHER_ROLES
+    let not_asked = |words: &[&'static str]| {
+        words
             .iter()
             .copied()
             .filter(|p| !asked.contains(p))
-            .collect(),
-    );
+            .collect::<Vec<_>>()
+    };
+    let other = phrases_re(not_asked(OTHER_ROLES));
+    let team = phrases_re(not_asked(TEAMS));
     let every: Vec<_> = meanings
         .iter()
         .flat_map(|m| {
@@ -818,7 +853,16 @@ pub(super) fn rows(
     let mut result = IndexMap::new();
     for posting in reply["postings"].as_array()?.iter().chain(&hn) {
         let title = posting["title"].as_str()?;
-        if !has(&requested, title) || has(&other, title) {
+        let Some(job) = requested.find(title).ok().flatten() else {
+            continue;
+        };
+        // "Data Scientist, Marketing" is the job; "Marketing Data Scientist"
+        // and "AI Engineer Sales Lead" are not.
+        let own = match TEAM_BREAK.find(&title[job.end()..]).ok().flatten() {
+            Some(cut) => &title[..job.end() + cut.start()],
+            None => title,
+        };
+        if has(&other, title) || has(&team, own) {
             continue;
         }
         let slug = every
@@ -1178,5 +1222,101 @@ mod tests {
         let posting = json!({"title":"LLM evals engineer","company":"Synthetic",
             "url":"https://example.com/1","location":"Remote - Canada","source":"synthetic"});
         assert_eq!(open(json!({"hn":[], "postings":[posting]})).len(), 1);
+    }
+
+    // #1223: the tests below name inputs the Python rules misread. The native
+    // answer differs from the Python one on purpose.
+
+    fn titles_kept(titles: &[&str]) -> Vec<String> {
+        let meanings = [Meaning {
+            name: "Work".into(),
+            titles: ["data scientist", "machine learning engineer", "ai engineer"]
+                .map(String::from)
+                .to_vec(),
+            soc: String::new(),
+            slug: "work".into(),
+        }];
+        let postings: Vec<_> = titles
+            .iter()
+            .enumerate()
+            .map(|(i, title)| {
+                json!({"title":title,"company":"Sample","url":format!("https://example.com/{i}"),
+                    "location":"Canada","workplace":"remote","text":""})
+            })
+            .collect();
+        let canada = rules::country("CA").unwrap();
+        let reply = json!({"postings":postings,"hn":[]});
+        rows(&reply, &meanings, &BTreeMap::new(), canada, "any")
+            .unwrap()
+            .iter()
+            .map(|row| field(row, "title").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_team_named_after_a_separator_is_not_another_job() {
+        let kept = [
+            "Data Scientist, Marketing",
+            "Machine Learning Engineer, Sales Platform",
+            "AI Engineer (Customer Success)",
+            "AI Engineer - Marketing",
+        ];
+        let dropped = [
+            "AI Engineer Sales Lead",
+            "Marketing Data Scientist",
+            "Data Scientist, Intern",
+            "AI Engineer - Recruiter",
+            "Sales, AI Engineer",
+        ];
+        assert_eq!(titles_kept(&kept), kept);
+        assert_eq!(titles_kept(&dropped), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_job_title_inside_a_link_is_not_an_opening() {
+        let phrases = compile(r"(?<!\w)ai[\s/-]+engineer(?!\w)", true);
+        let post =
+            |text: &str| json!({"company":"Sample","url":"https://news.example.com/1","text":text});
+        let link = post("Sample | Remote\nRead https://example.com/blog/ai-engineer today");
+        assert_eq!(hn_post(&link, &phrases), None);
+        let both = post("Sample | Remote\nhttps://example.com/ai-engineer\nAI Engineer | Canada");
+        assert_eq!(hn_post(&both, &phrases).unwrap()["title"], "AI Engineer");
+    }
+
+    #[test]
+    fn a_bare_required_degree_is_read_and_a_time_or_a_name_is_not() {
+        for (text, level) in [
+            ("BS required", 2),
+            ("BA is required", 2),
+            ("MS required", 3),
+            ("Join us at 6 p.m. a few days a week", 0),
+            ("Ask for Dr. M. A. Jones", 0),
+            ("M.S. in Computer Science", 3),
+            ("B.A. or equivalent experience required", 0),
+        ] {
+            assert_eq!(education(text)["level"], level, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_later_sentence_that_welcomes_your_country_opens_the_job() {
+        let canada = rules::country("CA").unwrap();
+        for welcome in [
+            "US residents only. Canadian applicants are welcome.",
+            "US residents only. Candidates in Canada are also eligible.",
+            "US residents only. Canadian applicants are also welcome.",
+            "US residents only. Canadian candidates are welcome to apply.",
+        ] {
+            assert_eq!(eligible(welcome, canada), "", "{welcome}");
+        }
+        for closed in [
+            "US residents only.",
+            "US residents only. No Canadian applicants are eligible.",
+            "US residents only. Canadian applicants are not eligible.",
+            "US residents only. German applicants are welcome.",
+            "US residents only. Canadian applicants are welcome to apply for other roles.",
+        ] {
+            assert_ne!(eligible(closed, canada), "", "{closed}");
+        }
     }
 }

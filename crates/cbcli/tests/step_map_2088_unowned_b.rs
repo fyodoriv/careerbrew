@@ -113,5 +113,34 @@ fn review_names_the_timezone_setting_once_with_no_machine_zone() {
     common::base(&mut cmd, &home);
     let ran = cmd.arg("review").env("TZ", "Etc/GMT+4").output().unwrap();
     let said = String::from_utf8_lossy(&ran.stderr);
-    assert!(!said.contains("config set timezone"), "{said}");
+    assert!(said.is_empty(), "{said}");
+}
+
+#[test]
+fn the_machine_zone_can_change_after_a_single_warning() {
+    if std::env::var_os("SYNTH_ZONE_CHILD").is_some() {
+        use careerbrew_projects::zone::system_zone;
+        assert_eq!(system_zone().name(), "UTC");
+        assert_eq!(system_zone().name(), "UTC");
+        std::env::set_var("TZ", "Etc/GMT+4");
+        assert_eq!(system_zone().name(), "Etc/GMT+4");
+        return;
+    }
+    let run = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            std::thread::current().name().unwrap(),
+            "--nocapture",
+        ])
+        .env("SYNTH_ZONE_CHILD", "1")
+        .env("TZ", "Invalid/Zone")
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let err = String::from_utf8(run.stderr).unwrap();
+    assert_eq!(err.lines().count(), 1, "{err}");
+    assert!(
+        err.contains("UTC") && err.contains("careerbrew config set timezone"),
+        "{err}"
+    );
 }

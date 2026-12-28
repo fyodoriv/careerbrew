@@ -1077,7 +1077,17 @@ pub fn observe_configured(
         Side::Native => native_command(home, args),
     };
     configure(&mut cmd);
-    observation(home, cmd.output().unwrap())
+    let mut got = observation(home, cmd.output().unwrap());
+    compare_python_files(args, got.code, &mut got.files);
+    got
+}
+
+// Only the Rust Slack preview writes this extra record (#1766).
+// step_day_send checks it separately against the next confirmation.
+fn compare_python_files(args: &[&str], code: Option<i32>, files: &mut Vec<String>) {
+    if args.starts_with(&["day", "send"]) && code == Some(2) && !args.contains(&"--yes") {
+        files.retain(|line| !line.starts_with("day/slack-preview.json "));
+    }
 }
 
 pub fn observed_files(home: &Home) -> Vec<String> {
@@ -1255,6 +1265,7 @@ fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
     }
     let code = child.wait().unwrap().code();
     let mut files = observed_files(home);
+    compare_python_files(args, code, &mut files);
     files.sort();
     let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
         .unwrap_or_default()

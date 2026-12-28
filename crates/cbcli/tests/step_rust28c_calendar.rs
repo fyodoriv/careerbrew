@@ -352,7 +352,12 @@ fn local_calendar_files_match_python() {
         &[PLAIN, NO_DAYS, TASKS, CALENDARS],
         DAY,
     );
-    refuses_natively(&none, &["work", "focus"]);
+    let start = std::time::Instant::now();
+    let seen = common::observe(&none, &["work", "focus"], &common::Side::Native);
+    assert!(start.elapsed().as_secs() < 10);
+    assert_eq!(seen.code, Some(1));
+    assert!(seen.stdout.contains("work_days"));
+    assert!(!seen.files.iter().any(|f| f.starts_with("day/plan-")));
     for args in FORMS {
         refuses_natively(&home("calendar-limit", BASE, HOURLY), args);
     }

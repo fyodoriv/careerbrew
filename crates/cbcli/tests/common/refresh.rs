@@ -8,8 +8,8 @@
 //! serialized type is still compared. Everything else must match byte for
 //! byte. The native side has no Python (`CAREERBREW_NATIVE_PYTHON` names a
 //! missing file).
-use crate::common::*;
-use crate::oracle::{self, prepare_setup};
+use super::common::*;
+use super::oracle::{self, prepare_setup};
 use std::fs::OpenOptions;
 use std::process::Command;
 

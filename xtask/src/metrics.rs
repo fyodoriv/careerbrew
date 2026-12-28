@@ -128,9 +128,15 @@ fn section(m: &Value) -> String {
         val("e2e_stories"),
         val("capability_coverage")
     ));
+    // A hosted run counts no unit tests. A kept local count names where it is from.
+    let mut units = val("unit_tests");
+    let from = m["unit_tests"]["kind"].as_str().unwrap_or_default();
+    if kind.starts_with("hosted CI run ") && from.starts_with("local run") {
+        units = format!("{units} ({from})");
+    }
     text.push_str(&format!(
         "\n- Unit tests: {}. Evals: {}. Judge labels: {}.",
-        val("unit_tests"),
+        units,
         val("eval_cases"),
         val("judge_labels")
     ));
