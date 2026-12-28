@@ -2188,7 +2188,7 @@ const BROKEN_LADDER_LINE: &str = "error: ladders/broken-ladder.yaml: a ladder ne
 
 #[test]
 fn a_bad_standup_row_from_a_pipe_is_named_as_in_a_file() {
-    use std::io::{Seek, Write};
+    use std::io::Write;
 
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -2210,8 +2210,16 @@ fn a_bad_standup_row_from_a_pipe_is_named_as_in_a_file() {
             "row 1: repos is a word or a list of words",
         ),
         (
-            r#"[{"title":"A","status":3}]"#,
-            "row 1: status is not text (fix: put it in quotes)",
+            r#"{"rows":[{"title":"A","mine":1}],"ticket_projects":["UTF-8"]}"#,
+            "ticket_projects: 'UTF-8' is not a project key such as PROJ",
+        ),
+        (
+            r#"{"rows":[{}],"ticket_projects":5}"#,
+            "ticket_projects: ticket_projects is a word or a list of words",
+        ),
+        (
+            r#"{"rows":[{"title":"A"}],"ticket_projects":["UTF-8"]}"#,
+            "ticket_projects: 'UTF-8' is not a project key such as PROJ",
         ),
         (
             r#"["A"]"#,
@@ -2249,16 +2257,58 @@ fn a_bad_standup_row_from_a_pipe_is_named_as_in_a_file() {
 }
 
 #[test]
+fn a_standup_row_with_numbers_and_flags_saves_the_text_python_saves() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-number-row",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let rows =
+        r#"[{"title":7,"status":3,"owner":true,"url":2.5},{"title":["a",1,null],"status":false}]"#;
+    let file = home.data.join("rows.json");
+    let path = file.display().to_string();
+    std::fs::write(&file, rows).unwrap();
+    let got = observe_current(&home, &["work", "standup", "--rows", &path], &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/standup.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    let field = |row: usize, name: &str| saved["rows"][row][name].as_str().map(str::to_owned);
+    for (row, name, want) in [
+        (0, "title", "7"),
+        (0, "status", "3"),
+        (0, "owner", "True"),
+        (0, "url", ""),
+        (1, "title", "['a', 1, None]"),
+        (1, "status", "False"),
+    ] {
+        assert_eq!(field(row, name).as_deref(), Some(want), "{row} {name}");
+    }
+}
+
+#[test]
 fn ladder_import_reads_stars_and_marks_inside_text_and_comments() {
     strict(NOW);
     let ladder = |name: &str| {
         format!("id: quoted-ladder\nlevels: [one]\ncompetencies:\n  - id: a\n    name: {name}\n    weight: 1\n    signals: {{}}\n    expect: {{one: 1}}\n")
     };
     let texts = [
-        ("stars", ladder("\"Mentors *other* teams\"")),
-        ("bold", ladder("'Owns **hard** !urgent &more work'")),
-        ("comment", ladder("A # see *notes*, !here and &there")),
-        ("block", ladder("|\n      uses *this* and !that")),
+        (
+            "stars",
+            ladder("\"Mentors *other* teams\""),
+            "Mentors *other* teams",
+        ),
+        (
+            "bold",
+            ladder("'Owns **hard** !urgent &more work'"),
+            "Owns **hard** !urgent &more work",
+        ),
+        ("comment", ladder("A # see *notes*, !here and &there"), "A"),
+        (
+            "block",
+            ladder("|\n      uses *this* and !that"),
+            "uses *this* and !that",
+        ),
     ];
     let home = prepare_setup(&Setup {
         id: "import-marks",
@@ -2267,11 +2317,17 @@ fn ladder_import_reads_stars_and_marks_inside_text_and_comments() {
     });
     let source = home.data.join("marks.yaml");
     let path = source.display().to_string();
-    for (label, text) in texts {
+    for (label, text, name) in texts {
         restore(&home);
         std::fs::write(&source, text).unwrap();
         let got = observe_current(&home, &["ladder", "import", &path], &Side::Native);
         assert_eq!(got.stdout, "imported ladder quoted-ladder\n", "{label}");
+        let saved = std::fs::read_to_string(home.data.join("ladders/quoted-ladder.yaml")).unwrap();
+        let saved = careerbrew_vault::json_yaml::yaml_read(&saved)
+            .unwrap()
+            .to_json();
+        let kept = saved["competencies"][0]["name"].as_str();
+        assert_eq!(kept.map(str::trim_end), Some(name), "{label}");
     }
     let real = [
         ("anchor", ladder("&x A")),
@@ -2299,9 +2355,21 @@ fn a_mistyped_ladder_or_level_names_the_valid_ones() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    for (flag, value) in [("--ladder", "no-such-ladder"), ("--level", "principal")] {
+    for (flag, value, names) in [
+        (
+            "--ladder",
+            "no-such-ladder",
+            "unknown ladder no-such-ladder; have ['generic-swe']",
+        ),
+        (
+            "--level",
+            "principal",
+            "level principal not in ['mid', 'senior', 'staff']",
+        ),
+    ] {
         let listed = observe(&home, &["ladder", "levels", flag, value], &Side::Native);
         assert_eq!(listed.code, Some(2), "{listed:?}");
+        assert!(listed.stdout.contains(names), "{listed:?}");
         for command in ["gaps", "plan"] {
             let got = observe(&home, &["work", command, flag, value], &Side::Native);
             assert_eq!(

@@ -1519,7 +1519,10 @@ fn empty_note_refusal(
             };
             return Some((message, rows));
         }
-        let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+        let mut data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+        if key == "rows" {
+            rows_as_python(&mut data);
+        }
         if !super::rust16::plain_canon(&data) {
             return None;
         }
@@ -1618,17 +1621,68 @@ fn rows_refusal(terms: &[String], inputs: &[(&str, &[u8])]) -> Option<(&'static 
     ))
 }
 
+/// Python saves `str(value)` for a row's title, status, owner and url: a
+/// number, true or false, a list or a mapping becomes its text.
+fn rows_as_python(input: &mut careerbrew_vault::canon::Canon) {
+    use careerbrew_vault::canon::Canon;
+    let rows = match input {
+        Canon::List(rows) => Some(rows),
+        Canon::Map(pairs) => pairs
+            .iter_mut()
+            .find_map(|(key, value)| match (key, value) {
+                (Canon::Str(key), Canon::List(rows)) if key == "rows" => Some(rows),
+                _ => None,
+            }),
+        _ => None,
+    };
+    for row in rows.into_iter().flatten() {
+        let Canon::Map(pairs) = row else { continue };
+        for (key, value) in pairs {
+            let named = matches!(key, Canon::Str(key) if ["title", "status", "owner", "url"].contains(&key.as_str()));
+            let other = !matches!(value, Canon::Null | Canon::Str(_));
+            // A date inside stays as it is, so the input is left unread.
+            if named
+                && other
+                && (matches!(value, Canon::Float(_)) || super::rust16::plain_canon(value))
+            {
+                *value = Canon::Str(super::rust19levels::py_str(value));
+            }
+        }
+    }
+}
+
+/// Python checks `ticket_projects` before it reads a row.
+fn projects_fault(value: &Value, terms: &[String]) -> Option<String> {
+    let names = match value {
+        Value::Null => Vec::new(),
+        Value::String(name) => vec![name.as_str()],
+        other => match other
+            .as_array()
+            .and_then(|list| list.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
+        {
+            Some(names) => names,
+            None => {
+                return Some(
+                    "ticket_projects: ticket_projects is a word or a list of words".to_owned(),
+                )
+            }
+        },
+    };
+    let valid = regex::Regex::new(r"^[A-Za-z][A-Za-z0-9]+$").ok()?;
+    let bad = names.iter().find(|name| !valid.is_match(name))?;
+    let shown = careerbrew_policy::outputs::cut(bad, 40, terms);
+    Some(format!(
+        "ticket_projects: {} is not a project key such as PROJ",
+        careerbrew_career::py::repr(&shown)
+    ))
+}
+
 /// The row field of the wrong kind, in the order Python checks a row.
 fn field_fault(row: &serde_json::Map<String, Value>) -> Option<String> {
     if row.get("mine").is_some_and(|v| !v.is_boolean()) {
         return Some("mine is true or false".to_owned());
     }
     let text = |v: &Value| v.is_null() || v.is_string();
-    for name in ["title", "status", "owner", "url"] {
-        if row.get(name).is_some_and(|v| !text(v)) {
-            return Some(format!("{name} is not text (fix: put it in quotes)"));
-        }
-    }
     let words = |v: &Value| {
         text(v)
             || v.as_array()
@@ -1649,7 +1703,7 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
     if trimmed.is_empty() {
         return Some(none);
     }
-    let Ok(canon) = careerbrew_vault::json_yaml::yaml_read(text) else {
+    let Ok(mut canon) = careerbrew_vault::json_yaml::yaml_read(text) else {
         // A list or map that never closes is not YAML either.
         let cut = trimmed.starts_with(['{', '['])
             && !trimmed.ends_with(['}', ']'])
@@ -1657,6 +1711,7 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
             && !trimmed.contains('#');
         return cut.then(|| format!("the rows are not JSON or YAML ({ROWS_FIX})"));
     };
+    rows_as_python(&mut canon);
     if !super::rust16::plain_canon(&canon) {
         return None;
     }
@@ -1673,6 +1728,9 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
         Value::Null => &[][..],
         groups => groups.as_array()?.as_slice(),
     };
+    if let Some(fault) = projects_fault(&data["ticket_projects"], terms) {
+        return Some(fault);
+    }
     let parsed = |rows: Value, groups: Value| {
         standup::parse_rows(
             &serde_json::json!({"rows": rows, "groups": groups}),
@@ -1890,7 +1948,10 @@ fn standup_report(
             let (_, bytes) = stdin.iter().find(|(stream, _)| *stream == key)?;
             let text = universal_text(bytes)?;
             // JSON is also YAML. Use the same loader for both input forms.
-            let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+            let mut data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+            if key == "rows" {
+                rows_as_python(&mut data);
+            }
             if !super::rust16::plain_canon(&data) {
                 return None;
             }

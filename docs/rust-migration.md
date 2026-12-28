@@ -17424,7 +17424,7 @@ Python answered each of these with a traceback, a general line or an import.
 The command now ends with one line and exit 2:
 
 - A `--rows` row with a field of the wrong kind is named by its number, from a pipe and from a file.
-  A number as a title, status, owner or URL is refused with "put it in quotes"; Python turned it into text.
+  A number, true or false, list or mapping as a title, status, owner or URL is saved as its text, as Python saves it; a date there is still left unread.
 - `work gaps` and `work plan` answer an unknown `--ladder` or `--level` as `ladder levels` does.
 - `day log --date` with a word such as `yesterday` shows the date form.
 - A ladder file that lacks a part is named by `ladder list`, `ladder levels`, `work gaps` and `work plan`.
