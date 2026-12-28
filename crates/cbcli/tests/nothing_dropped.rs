@@ -138,8 +138,9 @@ fn two_pull_requests_with_near_titles_both_stay_in_the_day_log() {
         // The commit of the first pull request is the same action.
         row("git:shop:abc", "commit", "Fix typo (#11)"),
     ];
-    let home = home(&[("work/evidence.jsonl", &(rows.join("\n") + "\n"))]);
-    let log = home.ok("2026-10-20T17:00:00", &["day", "log", "--show"]);
+    let home = home(&[("day/2026-10-20.jsonl", &(rows.join("\n") + "\n"))]);
+    home.ok("2026-10-20T17:00:00", &["day", "log"]);
+    let log = home.read("day/log-2026-10-20.md");
     assert!(log.contains("Fix typo (#11)"), "{log}");
     assert!(log.contains("Fix typo (#12)"), "{log}");
     assert_eq!(log.matches("Fix typo").count(), 2, "{log}");
