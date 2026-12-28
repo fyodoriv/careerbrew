@@ -470,6 +470,9 @@ pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     Ok(found)
 }
 
+/// Rows and an optional content-free warning for this connector read.
+type Batch = (Vec<Value>, Option<&'static str>);
+
 fn pagerduty_actions(
     transport: &Transport,
     api: &str,
@@ -477,11 +480,18 @@ fn pagerduty_actions(
     me: &str,
     start: DateTime<Utc>,
     end: DateTime<Utc>,
-) -> Result<Vec<Value>> {
+) -> Result<Batch> {
     let mut out = Vec::new();
     let mut offset = 0usize;
     for _ in 0..source_connectors::PD_MAX_PAGES {
-        let data = get(transport, &format!("{api}/users/{me}/log_entries?since={}&until={}&time_zone=UTC&is_overview=true&limit=100&offset={offset}", iso(start), iso(end)), auth)?;
+        let url = format!("{api}/users/{me}/log_entries?since={}&until={}&time_zone=UTC&is_overview=true&limit=100&offset={offset}", iso(start), iso(end));
+        let data = match get(transport, &url, auth) {
+            Ok(data) => data,
+            Err(_) if offset > 0 => {
+                return Ok((out, Some("the list of log entries is not complete")))
+            }
+            Err(error) => return Err(error),
+        };
         let entries = rows(&data, "log_entries");
         for entry in entries {
             if text(field(object(entry, "agent"), "id")) != me {
@@ -518,10 +528,14 @@ fn pagerduty_actions(
             entries.len()
         };
     }
-    Ok(out)
+    Ok((out, None))
 }
 
 pub fn pagerduty(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
+    Ok(pagerduty_batch(transport, cfg)?.0)
+}
+
+fn pagerduty_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
     let token = transport::secret(&text(field(cfg, "token")))?;
     let auth = [
         ("Authorization", format!("Token token={token}")),
@@ -569,8 +583,9 @@ pub fn pagerduty(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
             "tags": ["ownership"], "text": text(field(incident, "title")), "original": incident,
         }));
     }
-    out.extend(pagerduty_actions(transport, &api, &auth, &me, start, end)?);
-    Ok(out)
+    let (actions, note) = pagerduty_actions(transport, &api, &auth, &me, start, end)?;
+    out.extend(actions);
+    Ok((out, note))
 }
 
 pub fn outlook(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
@@ -669,6 +684,10 @@ pub fn outlook(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
 }
 
 pub fn read(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
+    Ok(read_batch(transport, cfg)?.0)
+}
+
+fn read_batch(transport: &Transport, cfg: &Value) -> Result<Batch> {
     let kind = text(field(cfg, "kind"));
     if let Ok(mode) = std::env::var("CAREERBREW_RUST13_SOURCE_FAILURE") {
         let marker = if mode == "root-only" {
@@ -698,9 +717,9 @@ pub fn read(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     // Rejects a literal token in the config.
     careerbrew_sources::secret_backend(&text(field(cfg, "token")))?;
     let items = match kind.as_str() {
-        "slack" => slack(transport, cfg),
-        "pagerduty" => pagerduty(transport, cfg),
-        "outlook" => outlook(transport, cfg),
+        "slack" => slack(transport, cfg).map(|items| (items, None)),
+        "pagerduty" => pagerduty_batch(transport, cfg),
+        "outlook" => outlook(transport, cfg).map(|items| (items, None)),
         _ => Err(FeedError::new(
             "KeyError",
             format!("unknown connector {kind}"),
@@ -724,17 +743,18 @@ pub fn read(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
             emit(&crate::root()?, event, fields)?;
         }
     }
-    let items = items?;
+    let (items, note) = items?;
+    let status = if note.is_some() { "partial" } else { "ok" };
     emit(
         &crate::root()?,
         "connector.feed",
         vec![
             ("source_kind", Canon::Str(kind)),
-            ("status", Canon::Str("ok".into())),
+            ("status", Canon::Str(status.into())),
             ("items", Canon::Int(items.len().into())),
         ],
     )?;
-    Ok(items)
+    Ok((items, note))
 }
 
 /// The private terms every outgoing text is redacted with, from the shared
@@ -851,7 +871,7 @@ pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
 
 struct SourceRead {
     deadline: Instant,
-    items: mpsc::Receiver<Result<Vec<Value>>>,
+    items: mpsc::Receiver<Result<Batch>>,
 }
 
 impl SourceRead {
@@ -868,7 +888,7 @@ impl SourceRead {
         Self { deadline, items }
     }
 
-    fn finish(self) -> Result<Vec<Value>> {
+    fn finish(self) -> Result<Batch> {
         self.items
             .recv_timeout(self.deadline.saturating_duration_since(Instant::now()))
             .unwrap_or_else(|_| Err(FeedError::new("TimeoutError", "source read timed out")))
@@ -883,7 +903,7 @@ pub fn pull_configured(
 ) -> Result<Value> {
     let read: Reader = Arc::new(|transport, cfg| {
         validate_fields(cfg)?;
-        read(transport, cfg)
+        read_batch(transport, cfg)
     });
     pull_reading(root, config, components, &read, PULL_TIMEOUT)
 }
@@ -908,7 +928,7 @@ pub fn validate_fields(cfg: &Value) -> Result<()> {
 }
 
 /// One connector read. A test passes slow and late ones.
-type Reader = Arc<dyn Fn(&Transport, &Value) -> Result<Vec<Value>> + Send + Sync>;
+type Reader = Arc<dyn Fn(&Transport, &Value) -> Result<Batch> + Send + Sync>;
 
 fn pull_reading(
     root: &Path,
@@ -947,7 +967,13 @@ fn pull_reading(
     for (kind, cfg) in selected {
         let source = active.remove(kind).expect("one source read per kind");
         let items = source.finish();
-        match items.and_then(|items| {
+        match items.and_then(|(items, note)| {
+            if let Some(note) = note {
+                stats["reasons"]
+                    .as_array_mut()
+                    .expect("reason list")
+                    .push(json!(format!("{kind}: {note}")));
+            }
             crate::feed::ingest(
                 root,
                 &items,
@@ -1111,7 +1137,7 @@ mod pull_tests {
             turn.fetch_add(1, Ordering::SeqCst);
             let own = format!("{kind}:1");
             let ids = std::iter::once(own.as_str()).chain(shared.iter().copied());
-            Ok(ids.map(|id| item(cfg, id)).collect())
+            Ok((ids.map(|id| item(cfg, id)).collect(), None))
         });
         let stats = pull(&root, &config, read, Duration::from_secs(10));
         assert_eq!(stats["errors"], 0, "{stats}");
@@ -1145,9 +1171,9 @@ mod pull_tests {
         let read: Reader = Arc::new(move |_, cfg| {
             if cfg["kind"] == "slack" {
                 let _ = wait.lock().unwrap().recv();
-                return Ok(vec![item(cfg, "slack:late")]);
+                return Ok((vec![item(cfg, "slack:late")], None));
             }
-            Ok(Vec::new())
+            Ok((Vec::new(), None))
         });
         let stats = pull(&root, &config, read, Duration::from_secs(2));
         drop(release);
@@ -1191,7 +1217,7 @@ mod pull_tests {
             };
             let own = format!("{origin}:1");
             let ids = std::iter::once(own.as_str()).chain(shared.iter().copied());
-            Ok(ids.map(|id| item(cfg, id)).collect())
+            Ok((ids.map(|id| item(cfg, id)).collect(), None))
         });
         let stats = pull(&root, &config, read, Duration::from_secs(10));
         assert_eq!(stats["errors"], 0, "{stats}");
