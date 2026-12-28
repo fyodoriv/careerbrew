@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startLiveRefresh, useLiveStatus } from "./live";
+import { CHANGED_EVENT, startLiveRefresh, useLiveStatus } from "./live";
 import { useData } from "./useData";
 
 afterEach(() => {
@@ -147,4 +147,21 @@ describe("live refresh (issue #55)", () => {
     expect(screen.getByTestId("live").textContent).toBe("live");
   });
 
+});
+
+it("loads the live views again when the local date changes (issue #3101)", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(new Date(2026, 9, 19, 23, 59, 50));
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ version: "a" })))));
+  let loads = 0;
+  const count = () => { loads += 1; };
+  window.addEventListener(CHANGED_EVENT, count);
+  const stop = startLiveRefresh(1000);
+  await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+  expect(loads).toBe(1); // the first poll only
+  vi.setSystemTime(new Date(2026, 9, 20, 0, 0, 5));
+  await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+  expect(loads).toBe(2); // once for the new day, though no file changed
+  stop();
+  window.removeEventListener(CHANGED_EVENT, count);
 });

@@ -152,7 +152,8 @@ fn a_start_with_no_log_rebuilds_like_python() {
 #[test]
 fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
     strict(NOW);
-    let port = fake_web();
+    let peer = fake_web();
+    let port = peer.port;
     let set: &'static [&'static str] =
         Box::leak(vec!["config", "set", "serve_port", leak(port.to_string())].into_boxed_slice());
     let cli: &'static [&'static [&'static str]] =
@@ -177,6 +178,7 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
         false,
     );
     h.aliases.push((port.to_string(), "<port>"));
+    peer.track(h._dir.path(), &mut h.aliases);
     same(&h, &["start"], true, "usual");
     same(&h, &["start", "--no-web"], true, "usual no web");
     same(&h, &["--no-web"], true, "root no web");

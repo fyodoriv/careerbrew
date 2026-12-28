@@ -173,10 +173,13 @@ const UNREAD: &[&str] = &[
     "growth_share_max",
     "review_teams",
     "one_to_one_predict",
+    "one_to_one_prep",
     "one_to_one_week_page",
+    "proofs_fetch_tickets",
     "review_status_reactions",
     "review_scope",
     "review_all_prs",
+    "review_skip_unless_asked",
     "live_review_queue",
     "feed_ask_overdue_hours",
     "backup_targets",
@@ -247,6 +250,7 @@ const UNREAD: &[&str] = &[
     "work_checkouts",
     "day_branch_return",
     "day_recommended_items",
+    "day_install_recommended",
     "work_signin_probe",
 ];
 

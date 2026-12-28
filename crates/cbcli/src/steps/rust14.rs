@@ -377,19 +377,7 @@ fn notify_settings_ok(settings: &Canon) -> bool {
     match get(settings, "notify_quiet_hours") {
         None => {}
         Some(Canon::Str(spec)) if spec.is_empty() => {}
-        Some(Canon::Str(spec)) => {
-            let b = spec.as_bytes();
-            let clock = |at: usize| {
-                b[at].is_ascii_digit()
-                    && b[at + 1].is_ascii_digit()
-                    && b[at + 2] == b':'
-                    && b[at + 3].is_ascii_digit()
-                    && b[at + 4].is_ascii_digit()
-            };
-            if b.len() != 11 || b[5] != b'-' || !clock(0) || !clock(6) {
-                return false;
-            }
-        }
+        Some(Canon::Str(spec)) if careerbrew_live::notify::quiet_at("00:00", spec).is_some() => {}
         Some(_) => return false,
     }
     match get(settings, "notify_backend") {

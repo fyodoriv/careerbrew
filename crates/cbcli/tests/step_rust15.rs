@@ -2364,11 +2364,12 @@ fn route302_session_pr_state() {
         true,
         "clear",
     );
-    assert_same(
+    // Intentional difference (#3053): the refusal names the live session.
+    oracle::same_naming_live(
         &ready,
         &["work", "session", "pr-state", "bad", "ready"],
-        true,
         "missing",
+        "sess-1",
     );
 }
 

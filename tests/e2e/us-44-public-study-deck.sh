@@ -6,7 +6,7 @@ cb cards add "What is a queue?" "fifo" --tags "Computer Science" >/dev/null
 cb cards add "What did I ship at my last job?" "my story" --tags Behavioural >/dev/null
 out="$(cb cards explain-queue)"; expect "$out" "explain queue: 2 card(s)" "both cards are queued"
 json="$(cb cards explain-queue --json)"; refute "$json" "my story" "a behavioural answer never leaves"
-ship="$(jq -er 'first(.[] | select(.question | contains("ship")) | .source_id)' <<<"$json")"
+ship="$(jq -er 'first(.cards[] | select(.question | contains("ship")) | .source_id)' <<<"$json")"
 cp "$FIX/public-cards/out.yaml" "$SCRATCH/out.yaml"
 printf -- '- source_id: %s\n  skip: true\n  reason: personal\n' "$ship" >> "$SCRATCH/out.yaml"
 out="$(cb cards publish "$SCRATCH/out.yaml")"; expect "$out" "published 1 card(s), skipped 1 as personal" "publish"

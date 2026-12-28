@@ -155,6 +155,41 @@ fn every_waiting_review_has_a_state_and_the_rest_are_counted() {
 }
 
 #[test]
+fn drafts_and_quiet_repositories_need_your_name() {
+    let named = json!({"nodes": [{"requestedReviewer": {"login": "owner"}}]});
+    let tools = json!({"nameWithOwner": "Example-Shop/Tools"});
+    let reply = answer(vec![
+        pr(1, json!({"isDraft": true})),
+        pr(2, json!({"isDraft": true, "reviewRequests": named.clone()})),
+        pr(3, json!({"repository": tools.clone()})),
+        pr(4, json!({"repository": tools, "reviewRequests": named})),
+    ]);
+    let home = home("reviews-by-name", &reply);
+    let settings = format!("{SETTINGS}review_skip_unless_asked: [example-shop/tools]\n");
+    fs::write(home.data.join("settings.yaml"), settings).unwrap();
+    let out = native(&home, &["work", "review-ask", "waiting"]).stdout;
+    for (number, listed) in [(1, false), (2, true), (3, false), (4, true)] {
+        let found = out.contains(&format!("/pull/{number}"));
+        assert_eq!(found, listed, "pull {number}: {out}");
+    }
+    assert!(
+        out.contains("left out: 1 draft, 1 repository skipped unless asked"),
+        "{out}"
+    );
+    assert!(!out.contains("scope not set"), "{out}");
+}
+
+#[test]
+fn an_empty_scope_is_said_once() {
+    let home = home("reviews-no-scope", &answer(vec![pr(1, json!({}))]));
+    let settings = SETTINGS.replace("review_scope: ['web/**']\n", "");
+    fs::write(home.data.join("settings.yaml"), settings).unwrap();
+    let out = native(&home, &["work", "review-ask", "waiting"]).stdout;
+    assert_eq!(out.matches("scope not set").count(), 1, "{out}");
+    assert!(out.contains("/pull/1"), "{out}");
+}
+
+#[test]
 fn a_read_that_fails_is_shown() {
     let home = home("reviews-failed", &json!({"__status": 502}));
     let out = native(&home, &["work", "review-ask", "waiting"]).stdout;

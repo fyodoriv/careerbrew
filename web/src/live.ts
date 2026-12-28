@@ -22,6 +22,7 @@ export function startLiveRefresh(intervalMs = 5000): () => void {
   let failures = 0;
   let stale = false;
   let lastOk: number | null = null;
+  let day = new Date().toDateString();
   const report = (next: boolean) => {
     if (next === stale) return;
     stale = next;
@@ -36,8 +37,11 @@ export function startLiveRefresh(intervalMs = 5000): () => void {
       failures = 0;
       lastOk = Date.now();
       report(false);
-      const changed = last === null || version !== last;
+      // A new local day is a change too: Today and Dashboard must not keep yesterday.
+      const today = new Date().toDateString();
+      const changed = last === null || version !== last || today !== day;
       last = version;
+      day = today;
       if (changed) {
         markAllStale();
         window.dispatchEvent(new Event(CHANGED_EVENT));

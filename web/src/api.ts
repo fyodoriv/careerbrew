@@ -175,8 +175,8 @@ export interface IndieBoard {
 }
 
 // Issues #1 and #2: the work day that `day update` writes. `sections` is the page order.
-export interface WorkDayStep { step: string; status: string; summary: string; needs_you: string; link: string; started: string; ended: string; next: string; seconds: number | null }
-export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; refresh_in_seconds: number | null; sections: { id: string; title: string }[]; needs_you: { step: string; text: string; link: string; age: string }[]; steps: WorkDayStep[] }
+export interface WorkDayStep { step: string; status: string; status_label?: string; summary: string; needs_you: string; link: string; started: string; ended: string; next: string; seconds: number | null }
+export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; refresh_in_seconds: number | null; sections: { id: string; title: string }[]; needs_you: { step: string; text: string; link: string; age: string; draft?: boolean }[]; goal_of: Record<string, string>; goal_lines: Record<string, string>; steps: WorkDayStep[] }
 export interface Promises { promises: PromiseRow[]; steps: Record<string, string> }
 export interface ChecklistStep { id: string; title: string; why: string; view: string; command: string; done: boolean }
 export interface Checklist { steps: ChecklistStep[]; done: number; total: number; hidden: boolean; show: boolean }
@@ -216,7 +216,7 @@ export type NotificationAction = "read" | "accept" | "dismiss" | "snooze";
 export interface NotificationItem { id: string; kind: string; source: string; headline: string; title: string; why: string; next: string; priority: number; priority_why: string; count: number; at: string; status: "new" | "snoozed" | "read" | "done" | "dismissed"; snooze_until: string; resolved: string; url: string; link_label: string; accept_label: string; actions: NotificationAction[]; popup: string }
 export interface NotificationStatus { enabled: boolean; min_priority: number; quiet_hours: string; daily_cap: number; batch_minutes: number; snooze_minutes: number; backend_kind: string; backend_note: string; quiet_now: boolean; sent_today: number; open: number; unread: number }
 export interface Notifications { items: NotificationItem[]; status: NotificationStatus }
-export interface ActionArg { name_label?: string; name: string; flag: string | null; kind: "flag" | "choice" | "int" | "number" | "text"; choices: string[] | null; required: boolean; many: boolean; help: string; default: unknown }
+export interface ActionArg { name_label?: string; choices_labels?: Record<string, string>; name: string; flag: string | null; kind: "flag" | "choice" | "int" | "number" | "text"; choices: string[] | null; required: boolean; many: boolean; help: string; default: unknown }
 export interface Action { name_label?: string; name: string; command: string; help: string; args: ActionArg[]; ui: boolean; terminal_only: string | null; confirm: string | null }
 export interface ActionResult { action: string; argv: string[]; exit: number; output: string }
 export interface Metric { metric_label?: string; status_label?: string; metric: string; value: number | null; status: Status; success: number; pivot: number; question: string; action: string; higher_is_better: boolean }

@@ -1300,7 +1300,8 @@ fn a_start_with_run_pages_off_and_no_work_redacts_its_lines_like_python() {
 #[test]
 fn the_usual_start_with_run_pages_off_prints_like_python() {
     strict(NOW);
-    let port = fake_web();
+    let peer = fake_web();
+    let port = peer.port;
     let set: &'static [&'static str] =
         Box::leak(vec!["config", "set", "serve_port", leak(port.to_string())].into_boxed_slice());
     let cli: &'static [&'static [&'static str]] = Box::leak(
@@ -1327,6 +1328,7 @@ fn the_usual_start_with_run_pages_off_prints_like_python() {
     );
     native_checkout(&mut h);
     h.aliases.push((port.to_string(), "<port>"));
+    peer.track(h._dir.path(), &mut h.aliases);
     same(&h, &["start"], true, "usual pages off");
     same(
         &h,

@@ -3,7 +3,7 @@ import type { Request } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { TOKEN } from "../playwright.config";
+import { NOW, TOKEN } from "../playwright.config";
 
 function snapshot(root: string) {
   const result: Record<string, { bytes: string; mtime: string; mode: string }> = {};
@@ -70,6 +70,10 @@ test("restoring a PM line clears its cut flag without a save", async ({ page, co
   }
   let before: ReturnType<typeof snapshot> | undefined;
   try {
+    // Wall time on a busy runner must not advance the 800 ms autosave between edits.
+    const start = new Date(NOW);
+    await page.clock.install({ time: new Date(start.getTime() - 60_000) });
+    await page.clock.pauseAt(start);
     await page.goto("/#/today");
     const editor = page.getByLabel("PM update", { exact: true });
     const flag = page.locator("[data-pm-left-out]");
@@ -80,6 +84,7 @@ test("restoring a PM line clears its cut flag without a save", async ({ page, co
     before = snapshot(root);
     settled = true;
     await editor.fill(raw);
+    await page.clock.runFor(799);
     await expect(editor).toHaveValue(raw);
     await expect(editor).toBeFocused();
     await expect.poll(() => pending.size).toBe(0);

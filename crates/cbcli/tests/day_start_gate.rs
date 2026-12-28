@@ -34,7 +34,15 @@ fn home(id: &'static str) -> Home {
         &mut h,
         &[
             ("git", GIT),
+            (
+                "careerbrew",
+                "echo \"$*\" >> \"$HOME/launcher.log\"\nif [ -f \"$HOME/slow-launcher\" ]; then exec /bin/sleep 20; fi",
+            ),
             ("good-sync", "exit 0"),
+            (
+                "loud-status",
+                "echo synthetic-secret-out; echo synthetic-secret-err >&2; exit 3",
+            ),
             ("bad-sync", "echo 'no network' >&2; exit 3"),
             (
                 "slow-sync",
@@ -165,6 +173,78 @@ fn a_slow_part_stops_at_its_limit_and_the_day_still_starts() {
     // A process that the sync started is stopped with it.
     std::thread::sleep(std::time::Duration::from_secs(4));
     assert!(!h.home.join("late").exists());
+}
+
+#[test]
+fn a_slow_launcher_and_a_failing_status_command_each_add_one_line() {
+    let h = home("day-gate-health");
+    write(&h.home.join("slow-launcher"), "");
+    settings(&h, "work_gate_status: bad-sync\nwork_gate_seconds: 1\n");
+    let started = Instant::now();
+    let (code, out) = run(&h, &["day", "start", "--gate", "--json"]);
+    // The launcher sleeps 20 s, so it was stopped at its limit of 5 s.
+    let seconds = started.elapsed().as_secs();
+    assert!((5..15).contains(&seconds), "{seconds} s: {out}");
+    assert_eq!(code, 0, "{out}");
+    let asked = std::fs::read_to_string(h.home.join("launcher.log")).unwrap();
+    assert_eq!(asked, "--version\n");
+    let body: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(body["status"]["ok"], false);
+    let file = h.data.join("out/day-gate/fixes-2026-11-20.md");
+    let fixes = std::fs::read_to_string(file).unwrap();
+    let lines: Vec<&str> = fixes.lines().filter(|l| l.starts_with("- ")).collect();
+    assert_eq!(
+        lines,
+        [
+            "- status: exit 3; to see more, run the command of \
+             `careerbrew config show`",
+            "- launcher: stopped at the time limit of 5 s; to see more, run \
+             `careerbrew --version`",
+        ]
+    );
+}
+
+#[test]
+fn a_health_check_never_copies_the_output_of_its_command() {
+    let mut h = home("day-gate-secret");
+    fake_tools(
+        &mut h,
+        &[(
+            "careerbrew",
+            "echo synthetic-secret-out; echo synthetic-secret-err >&2; exit 4",
+        )],
+    );
+    settings(&h, "work_gate_status: loud-status\n");
+    let file = h.data.join("out/day-gate/fixes-2026-11-20.md");
+    for args in [
+        &["day", "start", "--gate"][..],
+        &["day", "start", "--gate", "--json"],
+    ] {
+        let (code, out) = run(&h, args);
+        assert_eq!(code, 0, "{out}");
+        let fixes = std::fs::read_to_string(&file).unwrap();
+        for text in [&out, &fixes] {
+            has(text, "status: exit 3");
+            has(text, "launcher: exit 4");
+            assert!(!text.contains("synthetic-secret"), "{text}");
+        }
+    }
+}
+
+#[test]
+fn day_run_names_the_fixes_file_only_when_it_exists() {
+    let h = home("day-gate-run");
+    let plan = || {
+        let (code, out) = run(&h, &["day", "run", "--json"]);
+        assert_eq!(code, 0, "{out}");
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    assert!(plan().get("fixes").is_none());
+    settings(&h, "work_gate_status: bad-sync\n");
+    let (code, out) = run(&h, &["day", "start", "--gate"]);
+    assert_eq!(code, 0, "{out}");
+    let fixes = plan()["fixes"].as_str().unwrap().to_owned();
+    has(&fixes, "out/day-gate/fixes-2026-11-20.md");
 }
 
 /// The system git, on two synthetic repositories.
