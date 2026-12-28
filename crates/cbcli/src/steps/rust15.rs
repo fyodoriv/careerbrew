@@ -4548,10 +4548,7 @@ fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(workday_fail("no matching question", "US-104"));
     };
     let at = py_isoformat(py_now()?);
-    let rel = format!("day/work-{day}.json");
-    let stamped = careerbrew_vault::lock::with_lock(&root.join(&rel), || -> Option<bool> {
-        let mut have = careerbrew_workday::questions::records(root, day).ok()?;
-        let before = have.clone();
+    let stamped = careerbrew_workday::questions::change(root, day, |have| {
         let Some(q) = have.iter_mut().find(|q| {
             record_id(q) == ident
                 && q.get("closed")
@@ -4563,26 +4560,13 @@ fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .unwrap_or("")
                     .starts_with("https://")
         }) else {
-            return Some(false);
+            return Ok(false);
         };
         q["checkedAt"] = Value::from(at.as_str());
         q["evidence"] = Value::from(evidence);
-        if have != before {
-            let empty = Value::Object(Default::default());
-            let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
-            let mut document = serde_json::Map::new();
-            document.insert("rows".into(), Value::Array(Vec::new()));
-            document.insert("handled".into(), Value::Object(Default::default()));
-            for (key, value) in data.as_object()? {
-                document.insert(key.clone(), value.clone());
-            }
-            document.insert("questions".into(), Value::Array(have));
-            careerbrew_workday::status::save_document(root, day, &mut Value::Object(document))
-                .ok()?;
-        }
-        Some(true)
+        Ok(true)
     });
-    let Ok(Some(stamped)) = stamped else {
+    let Ok(stamped) = stamped else {
         return Some(day_write_recovery());
     };
     if !stamped {

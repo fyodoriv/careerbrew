@@ -1103,7 +1103,9 @@ pub fn walk_with(
             let rel = path.strip_prefix(root).unwrap().display().to_string();
             // Intentional difference #3: only Rust keeps the private links of
             // the public cards.
+            // Intentional difference (#3138). Only the empty local end lock is new.
             if rel != "logs/events.jsonl"
+                && !(rel == "logs/.day-end.lock" && bytes.is_empty())
                 && rel != SOURCE_COUNTS_FILE
                 && rel != "tutor/public-links.json"
             {

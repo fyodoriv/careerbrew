@@ -455,21 +455,31 @@ pub fn records(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
         .collect())
 }
 
-fn change<T>(
+/// Edit the complete question array under the day lock, including records the list skips.
+pub fn change<T>(
     root: &Path,
     day: NaiveDate,
     f: impl FnOnce(&mut Vec<Value>) -> Result<T>,
 ) -> Result<T> {
     crate::status::with_day_lock(root, day, || {
-        let mut have = records(root, day)?;
+        // The list view filters damaged IDs. A write must keep those entries.
+        let snapshot = crate::status::data(root, day)?;
+        let mut have = snapshot
+            .get("questions")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         let before = have.clone();
         let out = f(&mut have)?;
         if have != before {
+            let latest = crate::status::data(root, day)?;
+            if latest.get("questions") != snapshot.get("questions") {
+                return Err(crate::value_error(
+                    "questions changed during the update. Read the day again and retry",
+                ));
+            }
             let mut document = json!({"rows": [], "handled": {}});
-            if let (Some(target), Some(source)) = (
-                document.as_object_mut(),
-                crate::status::data(root, day)?.as_object(),
-            ) {
+            if let (Some(target), Some(source)) = (document.as_object_mut(), latest.as_object()) {
                 for (key, value) in source {
                     target.insert(key.clone(), value.clone());
                 }
