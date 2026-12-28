@@ -424,6 +424,8 @@ fn owner_goal(
             },
         )? {
             Ok(count) => ok(format!("long-term goals: {count}\n"), 0),
+            // A saved value that Python refuses too. Nothing was written.
+            Err((400, message)) => return ctx.python_error(command, "goalerror", &message),
             Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),
         };
     }

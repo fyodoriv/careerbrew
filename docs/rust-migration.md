@@ -16450,10 +16450,26 @@ Why `~name` is refused:
 - The two native readers of a source would treat `~name` in two ways.
 - Give the full path, or a path that starts with `~/`.
 
-The inbox and `goals add-long-term` still leave a file with a dated goal to Python.
+The inbox and `goals add-long-term` read such a file natively since #2921 (below).
 
 - **Hypothesis**: these five inputs can be answered without Python.
 - **Measurement**: `step_inputs_2915` in the hosted part `native-cli`.
 - **Success**: 5 of 5 inputs have Python's answer or one clear refusal.
 - **Pivot**: if 1 or more cases of an input cannot match Python, that case gets a clear refusal.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Dated long-term goals in the inbox and add-long-term (#2921)
+
+| Saved `by` in `goals.yaml` | Native answer |
+|---|---|
+| A day, with `goals add-long-term` | The same as Python: the goal is added and the day is saved as text. |
+| A time, with `goals add-long-term` | Python refuses it too: `error: by must be a date like 2026-11-05`, exit 2, nothing saved. A goal without text is dropped first, so its time does not count. |
+| A day or a time, when an inbox goal is accepted | The same as Python: the long-term goals stay as they are. |
+
+Both reads of `goals add-long-term`, before and after the lock, make the same check.
+
+- **Hypothesis**: both paths can keep the date and answer as Python does.
+- **Measurement**: `step_inputs_2915` in the hosted part `native-cli`.
+- **Success**: 2 of 2 paths have Python's answer or one clear refusal.
+- **Pivot**: if 1 or more cases cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

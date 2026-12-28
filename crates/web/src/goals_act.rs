@@ -199,9 +199,18 @@ pub(crate) fn long_term_shown(rows: &Canon) -> Canon {
     rows
 }
 
-/// The inbox and `goals add-long-term` leave such a file to Python.
-fn long_term_jsonable(data: Saved) -> Option<Saved> {
-    jsonable(&data.long_term).then_some(data)
+/// Python's text of a saved YAML time is no `date.fromisoformat`, so it
+/// refuses to save the long-term goals again. It drops a goal without text
+/// before it reads the date.
+fn saved_time_refusal(rows: &[Canon]) -> Option<(u16, String)> {
+    let cut = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
+    rows.iter()
+        .any(|row| {
+            matches!(get(row, "by"), Some(Canon::DateTime(_)))
+                && get(row, "text")
+                    .is_some_and(|t| !matches!(t, Canon::Str(t) if t.chars().all(cut)))
+        })
+        .then(|| (400, "by must be a date like 2026-11-05".to_owned()))
 }
 
 /// `goals.load()` of the saved file.
@@ -563,16 +572,22 @@ pub fn append_owner_goal(
     let path = ctx.root.join("goals.yaml");
     // Validate the list before taking the lock, then use only the
     // locked snapshot. Another writer may replace any of the three lists.
-    let seen = load(ctx, &path, today).and_then(long_term_jsonable)?;
-    if !matches!(seen.long_term, Canon::List(_)) {
+    let seen = load(ctx, &path, today)?;
+    let Canon::List(rows) = &seen.long_term else {
         return None;
+    };
+    if let Some(refusal) = saved_time_refusal(rows) {
+        return Some(Err(refusal));
     }
     before_lock();
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let data = load(ctx, &path, today).and_then(long_term_jsonable)?;
+    let data = load(ctx, &path, today)?;
     let Canon::List(saved) = &data.long_term else {
         return None;
     };
+    if let Some(refusal) = saved_time_refusal(saved) {
+        return Some(Err(refusal));
+    }
     let mut items = saved
         .iter()
         .map(careerbrew_setup::value::from_canon)
@@ -863,7 +878,7 @@ pub fn prepare_inbox_goal(
     let now = careerbrew_teacher::now_local(&ctx.root);
     let path = ctx.root.join("goals.yaml");
     let lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-    let initial = load(ctx, &path, now.date_naive()).and_then(long_term_jsonable)?;
+    let initial = load(ctx, &path, now.date_naive())?;
     let mut queue = initial
         .queue
         .iter()
