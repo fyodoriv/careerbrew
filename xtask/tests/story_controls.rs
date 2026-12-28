@@ -410,11 +410,11 @@ fn a_story_with_a_built_pm_seed_starts_it_without_cargo() {
     stub(&ready, r#"echo "ready-made $*""#);
     stub(&dir.join("fake/cargo"), "echo cargo-ran >&2");
     stub(&dir.join("built/debug/pm-cut-seed"), r#"echo "built $*""#);
+    let line = Regex::new(r"command: '([^'\n]*pm-cut-seed[^'\n]*)' \+ port,").unwrap();
     for name in ["pm-cut", "pm-layout"] {
         let config =
             fs::read_to_string(root().join(format!("web/playwright.{name}.config.ts"))).unwrap();
-        let server = Regex::new(r"command: '([^'\n]*pm-cut-seed[^'\n]*)' \+ port,")
-            .unwrap()
+        let server = line
             .captures(&config)
             .unwrap_or_else(|| panic!("{name} starts pm-cut-seed"))[1]
             .to_owned();
