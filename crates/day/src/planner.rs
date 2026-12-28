@@ -1823,6 +1823,15 @@ mod week_tests {
         }
     }
 
+    #[test]
+    fn a_negative_growth_adjustment_is_a_limit() {
+        let mut plan = planner(&[1.0], Inputs::default());
+        plan.ranked[0].growth_bonus = -0.5;
+        plan.ranked[0].score = 5.5;
+        let why = plan.why(0, day(23));
+        assert!(why.contains("growth limit -0.5"), "{why}");
+    }
+
     fn placed(week: &Week) -> Vec<&str> {
         let items = week.days.iter().flat_map(|day| &day.items);
         items.map(|item| item.id.as_str()).collect()

@@ -14,10 +14,12 @@ Two intentional differences from the Python answers have native regression tests
   Once an offer arrives, divide the baseline, target and pivot by the saved
   offer count when positive. Otherwise label the earlier search total.
   Reading an old plan leaves it intact.
-- #1562 (`port_day_peers`). The Dashboard and `work focus` explain the
+- #1562 (`port_day_peers`, `step_week_view`). The Dashboard and `work focus` explain the
   promotion, project and growth bonuses used in the score. Untagged tasks
-  name the ladder dimensions inferred from the title. Tests add the printed
-  terms and divide by the square root of the displayed hours.
+  name the ladder dimensions inferred from the title. A negative growth
+  adjustment is a limit. Tests read both the Dashboard API and the terminal,
+  add the printed terms and divide by the square root of the displayed hours.
+  Replay rejects empty names before comparing with the old answers.
 
 CLI replay reads the release from the vault crate and gets watcher defaults
 from the native settings vectors. Remote route fixtures use the native checkout

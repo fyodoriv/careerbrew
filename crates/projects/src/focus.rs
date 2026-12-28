@@ -1,8 +1,7 @@
 //! Focus explanation formatting shared by the priority component.
 
-use crate::{field, python_float, python_g, text};
+use crate::{python_float, python_g};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 
 pub fn blocks() -> Value {
     json!({
@@ -23,40 +22,6 @@ pub fn due_text(days: i64) -> String {
     } else {
         format!("due in {days} day{}", if days == 1 { "" } else { "s" })
     }
-}
-
-pub fn task_why(task: &Value, positions: &BTreeMap<String, usize>, total: usize) -> String {
-    let parts = &task["parts"];
-    let mut dims = crate::strings(field(task, "competencies"));
-    if dims.is_empty() {
-        dims = crate::strings(field(parts, "ladder_dims"));
-    }
-    let project = text(field(parts, "project"));
-    let area = text(field(parts, "growth_area"));
-    let number = |key: &str| parts[key].as_f64().unwrap_or_default();
-    let id = text(field(task, "id"));
-    let due = field(parts, "due_days").and_then(Value::as_i64);
-    Rank {
-        score: task["score"].as_f64().unwrap_or_default(),
-        impact: number("impact"),
-        urgency: number("urgency")
-            - if due.is_some_and(|d| d <= 2) {
-                3.0
-            } else {
-                0.0
-            },
-        due,
-        size: number("size_h"),
-        promotion: number("bonus"),
-        dimensions: &dims,
-        project: &project,
-        project_bonus: number("project_bonus"),
-        project_rank: parts["project_rank"].as_u64().unwrap_or_default() as usize,
-        projects: parts["projects"].as_u64().unwrap_or_default() as usize,
-        growth: number("growth_bonus"),
-        area: &area,
-    }
-    .explain(positions.get(&id).copied().unwrap_or_default(), total)
 }
 
 /// The scored inputs for both the Dashboard and the terminal.
@@ -114,14 +79,15 @@ impl Rank<'_> {
             } else {
                 self.area
             };
+            let kind = if self.growth < 0.0 { "limit" } else { "bonus" };
             terms.push_str(&format!(
-                " + growth bonus {} for {area}",
+                " + growth {kind} {} for {area}",
                 python_g(self.growth)
             ));
         }
         format!(
             "score {} = ({terms}) / sqrt({}h); rank {position} of {total} open tasks by value per hour",
-            python_float(self.score),python_g(self.size)
+            python_float(self.score), python_g(self.size)
         )
     }
 }

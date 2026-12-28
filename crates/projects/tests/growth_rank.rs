@@ -40,21 +40,7 @@ fn a_due_task_stays_above_when_the_goal_takes_its_ai_tag() {
     assert_eq!(seen, [("t001", 7.5), ("t002", 7.49), ("t003", 6.0)]);
     let plain = ranked[2]["parts"].clone();
 
-    // The reason names every part of the score, the lowered growth bonus too.
-    let positions = [("t002".to_string(), 2)].into_iter().collect();
-    let why = careerbrew_projects::focus::task_why(&ranked[1], &positions, 2);
-    let named = why
-        .split("= (")
-        .nth(1)
-        .unwrap()
-        .split(") / sqrt")
-        .next()
-        .unwrap();
-    let shown: f64 = named
-        .split_whitespace()
-        .filter_map(|word| word.parse::<f64>().ok())
-        .sum();
-    assert!((shown - 7.49).abs() < 0.005, "{why}");
+    assert_eq!(ranked[1]["parts"]["growth_bonus"], 1.49);
     // The goal takes the `ai-*` tag from the ladder and names the area.
     assert_eq!(ranked[0]["parts"]["bonus"], 0.0);
     assert_eq!(ranked[1]["parts"]["growth_area"], "retrieval");

@@ -1,7 +1,7 @@
 //! The mail, day and peer cases of `tests/unit/test_issue_801.py`,
 //! `test_issue_811.py`, `test_issue_812.py`, issues 43 and 46 and
-//! `test_peers.py` (#1812), with no Python. Synthetic data only. Only one test
-//! here uses the web front, which reads process-wide variables.
+//! `test_peers.py` (#1812), with no Python. Synthetic data only. The web front reads
+//! process-wide variables, so serialize its requests.
 mod port_home;
 use port_home::Home;
 use serde_json::{json, Value};
@@ -62,10 +62,16 @@ fn a_null_subject_in_one_account_keeps_the_interview_from_the_other() {
 
 const SETTINGS: (&str, &str) = ("settings.yaml", "run_pages: false\n");
 
-fn next(home: &Home, now: &str) -> Value {
-    let (status, body) = home.get(now, "/api/today").expect("served natively");
+fn web(home: &Home, now: &str, path: &str) -> Value {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK.lock().unwrap();
+    let (status, body) = home.get(now, path).expect("served natively");
     assert_eq!(status, 200, "{body}");
-    body["next"].clone()
+    body
+}
+
+fn next(home: &Home, now: &str) -> Value {
+    web(home, now, "/api/today")["next"].clone()
 }
 
 #[test]
@@ -922,22 +928,7 @@ const CASES: [(bool, bool, bool); 4] = [
 ];
 
 #[test]
-fn dashboard_rank_adds_up() {
-    for (promo, project, growth) in CASES {
-        let p = if promo { 1.0 } else { 0.0 };
-        let j = if project { 2.0 } else { 0.0 };
-        let g = if growth { 2.5 } else { 0.0 };
-        let task = json!({"id":"a","competencies":[],"score":(6.0+p+j+g)/2.0,
-            "parts":{"size_h":4,"impact":3,"urgency":3,"bonus":p,"ladder_dims":["delivery"],
-            "project_bonus":j,"project":"garden","project_rank":1,"projects":2,
-            "growth_bonus":g,"growth_area":"search"}});
-        let why = careerbrew_projects::focus::task_why(&task, &[("a".into(), 1)].into(), 1);
-        check_sum(&why, promo, project, growth);
-    }
-}
-
-#[test]
-fn terminal_rank_adds_up() {
+fn dashboard_and_terminal_ranks_add_up() {
     for (promo, project, growth) in CASES {
         let title = match (promo, growth) {
             (true, true) => "Ship vector search",
@@ -957,7 +948,13 @@ fn terminal_rank_adds_up() {
                 "queue:\n- {id: g1, kind: grow, title: Grow at work}\n",
             );
         }
-        let (code, out) = home.tty("2026-11-30T10:00:00+00:00", &[], &["work", "focus"]);
+        let now = "2026-11-30T10:00:00+00:00";
+        let body = web(&home, now, "/api/focus/now");
+        let why = body["horizon"]["items"][0]["why"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{body}"));
+        check_sum(why, promo, project, growth);
+        let (code, out) = home.tty(now, &[], &["work", "focus"]);
         assert_eq!(code, 0, "{title}: {out}");
         check_sum(&out, promo, project, growth);
     }

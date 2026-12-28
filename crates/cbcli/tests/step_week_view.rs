@@ -591,6 +591,10 @@ fn get(state: &State, target: &str) -> Option<(String, String)> {
 // Intentional difference #1562. Python's recorded hashes have blank names
 // for the untagged export and alerts tasks. Keep the explicit design tag.
 fn recorded_body_hash(body: &str) -> String {
+    assert!(
+        !body.contains(" for ) / sqrt("),
+        "missing bonus name: {body}"
+    );
     let legacy = body
         .replace(
             "promotion bonus 3 for delivery) / sqrt(3h)",
