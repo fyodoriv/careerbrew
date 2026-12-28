@@ -271,6 +271,76 @@ pub fn solved(status: &serde_json::Map<String, Value>, id: &str) -> bool {
         .is_some_and(|row| truthy(field(row, "solved")))
 }
 
+/// Only catalog fields suitable for a fresh attempt. Never load a saved draft.
+pub fn numbered_prompt(dir: &Path, number: &str) -> Option<String> {
+    let order = number.parse::<u32>().ok()?;
+    let ex = catalog(dir)
+        .ok()?
+        .into_iter()
+        .find(|ex| ex["order"].as_u64() == Some(order.into()))?;
+    Some(format!(
+        "{order:03}  {} ({})\n\n{}\n\n{}",
+        ex["title"].as_str()?,
+        ex["id"].as_str()?,
+        ex["statement"].as_str()?.trim(),
+        ex["starter"]
+            .as_str()
+            .or_else(|| ex["signature"].as_str())?
+            .trim_end()
+    ))
+}
+
+/// Replay successful attempts through the card scheduler without random
+/// jitter. A full solve graduates immediately, with a four-week first gap.
+pub fn review_due(
+    ctx: &Ctx,
+    focus: &[String],
+    skip: &[String],
+    allowed: impl Fn(&Value) -> bool,
+) -> Result<Option<Value>> {
+    use careerbrew_tutor::fsrs;
+    use chrono::{DateTime, Duration};
+    let mut states = std::collections::BTreeMap::<String, fsrs::CardState>::new();
+    for row in attempts(ctx, None)? {
+        if !truthy(field(&row, "correct")) {
+            continue;
+        }
+        let Ok(at) = DateTime::parse_from_rfc3339(&text(field(&row, "at"))) else {
+            continue;
+        };
+        let id = text(field(&row, "exercise"));
+        let old = states.get(&id);
+        let mut next = fsrs::next_state(old, fsrs::rating_of("easy")?, at)?;
+        let minimum = old
+            .and_then(|s| s.last_review.map(|last| (s.due - last).num_days() + 1))
+            .unwrap_or(28);
+        next.due = next
+            .due
+            .max(at + Duration::days(minimum.min(fsrs::MAXIMUM_INTERVAL)));
+        states.insert(id, next);
+    }
+    let now = crate::now_utc(&ctx.root);
+    states.retain(|id, state| state.due <= now && !skip.contains(id));
+    if states.is_empty() {
+        return Ok(None);
+    }
+    Ok(load(ctx)?
+        .into_iter()
+        .filter(|ex| allowed(ex) && states.contains_key(&text(field(ex, "id"))))
+        .min_by_key(|ex| {
+            let rank = match ex["difficulty"].as_str() {
+                Some("hard") => 0,
+                Some("medium") => 1,
+                _ => 2,
+            };
+            (
+                !focus.contains(&text(field(ex, "pattern"))),
+                rank,
+                states[&text(field(ex, "id"))].due,
+            )
+        }))
+}
+
 /// `exercises.next_exercise`.
 pub fn next_exercise(ctx: &Ctx, focus: &[String], skip: &[String]) -> Result<Option<Value>> {
     let st = status(ctx)?;

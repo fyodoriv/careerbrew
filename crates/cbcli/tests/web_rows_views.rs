@@ -605,3 +605,46 @@ fn damaged_inputs_stay_private_and_unchanged_on_reads_and_writes() {
         assert_eq!(std::fs::read_to_string(home.data.join(file)).unwrap(), text);
     }
 }
+
+// Intentional difference from Python: US-46 can reopen a solved exercise.
+#[test]
+fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
+    let home = prepared();
+    put(
+        &home,
+        "goals.yaml",
+        "queue:\n- id: g\n  kind: learn\n  title: Practice\n  topics: [sliding window]\n",
+    );
+    let attempts = [
+        "longest-substring-without-repeating-characters",
+        "minimum-window-substring",
+    ]
+    .map(|id| json!({"exercise":id,"correct":true,"at":"2026-09-21T13:00:00+00:00"}).to_string())
+    .join("\n");
+    put(&home, "tutor/exercise-attempts.jsonl", &attempts);
+    let next = |now| {
+        serde_json::from_str::<Value>(&cli(&home, now, &["teach", "next", "--json"])).unwrap()
+    };
+    assert_ne!(next("2026-10-18T09:00")["kind"], "exercise");
+    let due = next(AT);
+    assert_eq!(due["exercise"]["order"], 19, "{due}");
+    assert_eq!(due["exercise"]["hints"], json!([]));
+    assert!(due["exercise"].get("solution").is_none());
+    let server = start(&home, AT);
+    let page = get(&server, "/exercises?number=016");
+    assert_eq!(page.status, 200, "{}", page.body);
+    for prompt in [
+        page.body,
+        cli(&home, AT, &["exercises", "list", "--number", "016"]),
+    ] {
+        assert!(prompt.contains("length_of_longest_substring"), "{prompt}");
+        assert!(!prompt.contains("last[c]") && !prompt.contains("Grow a window"));
+    }
+    let second = json!({"exercise":"minimum-window-substring","correct":true,"at":"2026-10-19T13:00:00+00:00"});
+    put(
+        &home,
+        "tutor/exercise-attempts.jsonl",
+        &format!("{attempts}\n{second}\n"),
+    );
+    assert_eq!(next("2026-11-16T09:00")["exercise"]["order"], 16);
+}

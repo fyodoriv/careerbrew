@@ -9,6 +9,17 @@ careerbrew has two ways to practise:
 
 Both use spaced repetition. Cards come from your own decks (`careerbrew cards add`) and from imports (the Notion import fills the `notion` deck).
 
+## Revisit a coding exercise
+
+Run `careerbrew exercises list --number 016`, or open `/exercises` on your signed-in local web server and enter 016.
+Both show the prompt and starter without a saved answer or solution.
+Use the exercise ID with `careerbrew exercises submit` to check your attempt.
+
+Teach me brings a solved exercise back after four weeks.
+It prefers your focus areas, then the hardest due exercise.
+Each success extends the gap with the card scheduler.
+Showing the solution still starts a three-day retry.
+
 ## How a session works
 
 1. Open **Practice** (or run `careerbrew cards review`).

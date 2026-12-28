@@ -404,7 +404,7 @@ fn public_dir(dist: &Path) -> Option<PathBuf> {
 }
 
 /// `exercises.exercises_dir()`: `CAREERBREW_EXERCISES` when set and not empty.
-fn exercises_dir(dist: &Path) -> Option<PathBuf> {
+pub(crate) fn exercises_dir(dist: &Path) -> Option<PathBuf> {
     match std::env::var("CAREERBREW_EXERCISES") {
         Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         Ok(_) | Err(std::env::VarError::NotPresent) => {
