@@ -151,6 +151,13 @@ impl Home {
         fs::rename(day.join("watch.json.new"), day.join("watch.json")).unwrap();
     }
 
+    /// `day watch off` saves its state before it signals the loop. A bare
+    /// kill can meet the wake of an `on` that is still pending: Linux runs
+    /// the later handler first, and a loop whose state says on stays (#3058).
+    fn set_off(&self) {
+        self.set_state("off");
+    }
+
     /// The event rows without their clock and usage values.
     fn events(&self) -> Vec<Value> {
         fs::read_to_string(self.data().join("logs/events.jsonl"))
@@ -1499,6 +1506,7 @@ fn concurrent_cli_and_web_starts_keep_the_live_watchers_pid() {
     let web_done = web.0.wait().unwrap();
     let pid = fs::read_to_string(home.data().join("day/watch.loop.lock")).unwrap();
     let saved = home.state()["pid"].as_u64();
+    home.set_off();
     assert!(Command::new("/bin/kill")
         .arg(&pid)
         .status()
@@ -1731,6 +1739,7 @@ fn day_watch_on_starts_the_native_loop_once() {
         .collect();
     let again = on();
     // The loop is not this test's child: stop it before the asserts.
+    home.set_off();
     let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
     assert!(stopped.unwrap().success());
     until("the loop stops", || home.state()["pid"].is_null());
