@@ -16598,3 +16598,22 @@ Rust intentionally differs from Python in two cases.
 `__board` hides sensitive terms in the finished reply even when every post fits.
 `update` and `day start --update-only` replace a checkout path with its label before hiding terms and shortening the repair line to 200 characters.
 The native `board` and `step_map_update` tests cover these cases without changing recorded answers.
+
+## Funnel lines of a study-first plan (#1103)
+
+Python always checks `few-screens` from search week 6 and `no-onsite` from week 10.
+The native answer is different on purpose, in two cases.
+
+| Saved job-switch plan | Native answer |
+|---|---|
+| Names an application stage | `few-screens` counts from 3 weeks and `no-onsite` from 7 weeks after the first application week. A plan that applies in search week 3 keeps 6 and 10. |
+| Cannot be read, or an application week has no readable date | Weeks 6 and 10, and the rule ends with `(fixed weeks: <why>)`. |
+| Names no application stage, or there is no plan | The same as Python. |
+
+The test is `port_jobs_search` in the hosted part `native-cli`.
+
+- **Hypothesis**: a study-first plan shows no early funnel line before its application window ends.
+- **Measurement**: `port_jobs_search` asserts no `no-onsite` at weeks 10 and 12 for a plan that applies from week 13.
+- **Success**: 2 of 2 new tests pass.
+- **Pivot**: if 1 or more saved plans name their application weeks in other words, add an explicit field to the plan file.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
