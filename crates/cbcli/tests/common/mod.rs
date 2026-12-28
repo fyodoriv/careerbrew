@@ -1169,6 +1169,24 @@ pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
     *answer = format!("{{\"{key}\": {}}}\n", rows.trim_end()).into();
 }
 
+/// Multi-command recordings store stdout without argv. Check the #57 key
+/// while the flow still knows the command, then compare the exact row bytes.
+pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    if !args.contains(&"--json") {
+        return;
+    }
+    let prefix = match args {
+        ["cards", "next" | "explain-queue", ..] => "{\"cards\": ",
+        ["work", "project", "list", ..] => "{\"projects\": ",
+        _ => return,
+    };
+    let rows = stdout
+        .strip_prefix(prefix)
+        .and_then(|s| s.strip_suffix("}\n"))
+        .unwrap_or_else(|| panic!("missing list object for {args:?}"));
+    *stdout = format!("{rows}\n");
+}
+
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
     restore(home);
     observe_current(home, args, side)

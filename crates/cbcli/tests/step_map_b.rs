@@ -439,6 +439,9 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
         let mut out = String::from_utf8_lossy(&got.stdout).into_owned();
         let err = String::from_utf8_lossy(&got.stderr).into_owned();
         if matches!(side, Side::Native) {
+            if got.status.success() {
+                common::recorded_flow_rows(&args, &mut out);
+            }
             // Intentional difference (#101): only Rust counts each source.
             if args == ["work", "collect"] {
                 out = common::without_source_counts(&out);

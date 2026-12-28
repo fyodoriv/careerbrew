@@ -8,6 +8,7 @@ The row bytes stay the same, including redactions. Empty results contain an empt
 Existing objects such as `cards next --answer` and the HTTP API keep their shapes.
 `crates/cbcli/tests/common/mod.rs` maps the recorded pipe and terminal answers at replay time.
 The Python recordings stay unchanged. The registry test excludes the text input `work feed analyze --json`.
+Multi-command flows check the card and project keys before comparing each array with the recorded bytes.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.

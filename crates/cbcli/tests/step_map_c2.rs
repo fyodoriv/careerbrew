@@ -233,12 +233,15 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
             })
             .collect();
         let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        let got = observe_configured(&home, &argv, side, |cmd| {
+        let mut got = observe_configured(&home, &argv, side, |cmd| {
             cmd.env("CAREERBREW_NOW", &now);
             if std::mem::take(&mut typed) {
                 cmd.stdin(fs::File::open(&input).unwrap());
             }
         });
+        if matches!(side, Side::Native) && got.code == Some(0) {
+            common::recorded_flow_rows(&argv, &mut got.stdout);
+        }
         if flow.name == "355-owner"
             && argv == ["day", "run", "--json"]
             && matches!(side, Side::Native)
