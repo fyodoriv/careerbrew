@@ -15,6 +15,7 @@ pub mod goals_act;
 pub mod http;
 pub mod jobs_views;
 pub mod json;
+mod labels;
 pub mod mime;
 pub mod plan_views;
 pub mod pm_send;

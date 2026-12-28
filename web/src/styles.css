@@ -188,10 +188,10 @@ summary:hover { color: var(--text); }
 /* ---------- forms ---------- */
 /* app controls: at least 44 px on desktop and phone; the field edge holds 3:1 against its fill */
 input, select, button { font: inherit; font-size: var(--fs-body); padding: var(--space-2) var(--space-3); min-height: 44px; border-radius: var(--radius-control); border: 1px solid var(--field-edge); background: var(--card); color: var(--text); }
-form[aria-label="Run work.project.set"] input, form[aria-label="Run work.project.set"] select, form[aria-label="Run work.project.set"] button { min-height: 44px; }
-:is(form[aria-label="Run work.project.rules"], form[aria-label="Run work.project.rules-set"]) :is(input:not([type="checkbox"]), select, button) { min-height: 44px; }
-:is(form[aria-label="Run work.project.rules"], form[aria-label="Run work.project.rules-set"]) label:has(> input[type="checkbox"]) { min-height: 44px; min-width: 44px; }
-:is(form[aria-label="Run work.project.rules"], form[aria-label="Run work.project.rules-set"]) .field input:not([type="checkbox"]) { flex: 1; min-width: 0; }
+form[data-action="work.project.set"] input, form[data-action="work.project.set"] select, form[data-action="work.project.set"] button { min-height: 44px; }
+:is(form[data-action="work.project.rules"], form[data-action="work.project.rules-set"]) :is(input:not([type="checkbox"]), select, button) { min-height: 44px; }
+:is(form[data-action="work.project.rules"], form[data-action="work.project.rules-set"]) label:has(> input[type="checkbox"]) { min-height: 44px; min-width: 44px; }
+:is(form[data-action="work.project.rules"], form[data-action="work.project.rules-set"]) .field input:not([type="checkbox"]) { flex: 1; min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 input:focus-visible, select:focus-visible { outline-offset: -1px; }
 button { cursor: pointer; font-weight: 500; border-color: var(--line-strong); box-shadow: inset 0 -1px 0 var(--line); }
@@ -215,8 +215,8 @@ button.primary:disabled { background: var(--disabled-fill); color: var(--muted);
 .quick-add .error { flex-basis: 100%; }
 .field { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
 .field input[type="number"] { width: 76px; }
-.field:has(> input[aria-label="event_on"]) { flex-wrap: wrap; }
-.field > input[aria-label="event_on"] { width: min(100%, 16rem); }
+.field:has(> input[data-arg="event_on"]) { flex-wrap: wrap; }
+.field > input[data-arg="event_on"] { width: min(100%, 16rem); }
 .field.many-field { flex-wrap: wrap; }
 .many-field > input, .many-row input { flex: 1; min-width: 0; }
 .many-field legend { padding: 0; font-size: var(--fs-sm); color: var(--muted); }
@@ -226,8 +226,8 @@ button.primary:disabled { background: var(--disabled-fill); color: var(--muted);
 /* a checklist the person ticks (the voice grade proposal, #770): no bullets, the box beside its text */
 .checks { list-style: none; margin: 0; padding: 0; }
 .checks .field { color: var(--text); }
-form[aria-label="Run data.set"] input, form[aria-label="Run data.set"] button { min-height: 44px; }
-form[aria-label="Run work.promise.accept"] label.field { min-height: 44px; }
+form[data-action="data.set"] input, form[data-action="data.set"] button { min-height: 44px; }
+form[data-action="work.promise.accept"] label.field { min-height: 44px; }
 .search { margin-bottom: var(--space-3); }
 kbd { display: inline-block; min-width: 18px; padding: 0 var(--space-1); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--radius-small); background: var(--card); color: var(--muted); font-size: var(--fs-sm); line-height: 20px; text-align: center; }
 

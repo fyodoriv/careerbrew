@@ -572,7 +572,7 @@ describe("views", () => {
     mockApi({ metrics: [m("kept", "KEEP"), m("empty", "no-data"), m("broken", "PIVOT"), m("slipping", "WATCH")] });
     const { container } = render(<ReviewView />);
     await screen.findByText("broken");
-    const order = [...container.querySelectorAll("tbody tr code")].map((c) => c.textContent);
+    const order = [...container.querySelectorAll("tbody tr td:nth-child(2) strong")].map((c) => c.textContent);
     expect(order).toEqual(["broken", "slipping", "kept", "empty"]);
     expect(screen.getByText(/of 4 metrics in KEEP/)).toBeInTheDocument();
   });

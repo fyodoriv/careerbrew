@@ -36,7 +36,7 @@ function Fact({ label, f, children, name }: { label: string; f: IndieFact; child
       <dt>{label}</dt>
       <dd>
         {known ? children ?? String(f.value) : <span className="muted">Unknown</span>}
-        {known ? f.source && <span className="muted small indie-source"> · {f.source}</span> : f.why && <span className="muted small indie-why">{f.why}</span>}
+        {known ? f.source && <span className="muted small indie-source"> · {f.source_label ?? f.source}</span> : f.why && <span className="muted small indie-why">{f.why}</span>}
       </dd>
     </div>
   );
@@ -45,13 +45,13 @@ function Fact({ label, f, children, name }: { label: string; f: IndieFact; child
 function ciText(p: IndieProject): string {
   const ci = p.ci;
   if (ci.value === "none") return "none";
-  return `${ci.value}, ${ci.status ?? "unknown"}${ci.branch ? ` on ${ci.branch}` : ""}`;
+  return `${ci.value_label ?? ci.value}, ${ci.status_label ?? ci.status ?? "unknown"}${ci.branch ? ` on ${ci.branch}` : ""}`;
 }
 
 function betText(p: IndieProject): string {
   const b = p.bet;
-  const parts = [b.value ?? "proposed"];
-  if (b.kind) parts.push(b.kind);
+  const parts = [b.value_label ?? b.value ?? "proposed"];
+  if (b.kind) parts.push(b.kind_label ?? b.kind);
   if (b.held) parts.push("held: two pivot readings in a row");
   return parts.join(" · ");
 }
@@ -74,12 +74,12 @@ function Summary({ d }: { d: IndieBoard }) {
       <tbody>
         {d.projects.map((p) => (
           <tr key={p.id} data-project={p.id}>
-            <td><strong>{p.id}</strong></td>
+            <td><strong>{p.id_label ?? p.id}</strong> <code className="small">{p.id}</code></td>
             <td><Attention a={p.attention} /></td>
             <td>{p.users.value === null ? <span className="muted">unknown</span> : num(p.users.value)}</td>
             <td>{p.mrr.value === null ? <span className="muted">unknown</span> : money(p.mrr.value)}</td>
             <td>{p.revenue.value === null ? <span className="muted">unknown</span> : money(p.revenue.value)}</td>
-            <td>{p.ci.status && p.ci.value !== "none" ? p.ci.status : p.ci.value === "none" ? "none" : <span className="muted">unknown</span>}</td>
+            <td>{p.ci.status && p.ci.value !== "none" ? p.ci.status_label ?? p.ci.status : p.ci.value === "none" ? "none" : <span className="muted">unknown</span>}</td>
             <td>{p.tasks.open.value ?? <span className="muted">unknown</span>}</td>
             <td>{p.outcomes.value ?? <span className="muted">unknown</span>}</td>
           </tr>
@@ -92,7 +92,7 @@ function Summary({ d }: { d: IndieBoard }) {
           <td data-label="Users">{t.users === null ? "unknown" : num(t.users)}</td>
           <td data-label="MRR">{t.mrr === null ? "unknown" : money(t.mrr)}</td>
           <td data-label="Revenue">{t.revenue === null ? "unknown" : money(t.revenue)}</td>
-          <td data-label="CI">{t.ci_green} green</td>
+          <td data-label="CI">{`${t.ci_green} green`}</td>
           <td data-label="Open tasks">{t.open_tasks}</td>
           <td data-label="Outcomes">{t.outcomes}</td>
         </tr>
@@ -104,9 +104,12 @@ function Summary({ d }: { d: IndieBoard }) {
 function ProjectCard({ p }: { p: IndieProject }) {
   const b = p.bet;
   return (
-    <article className="indie-card" data-project={p.id} aria-label={p.id}>
+    <article className="indie-card" data-project={p.id} aria-label={p.id_label ?? p.id}>
       <header className="indie-card-head">
-        <h3>{p.id}</h3>
+        <div>
+          <h3>{p.id_label ?? p.id}</h3>
+          <code className="small">{p.id}</code>
+        </div>
         <Attention a={p.attention} />
       </header>
       {p.attention.reasons.length > 0 && (
@@ -121,14 +124,14 @@ function ProjectCard({ p }: { p: IndieProject }) {
         <Fact name="deadline" label="Deadline" f={{ value: b.deadline || null, source: "indie bet", why: `no deadline: careerbrew indie bet ${p.id} --deadline YYYY-MM-DD` }}>{deadlineText(p)}</Fact>
         {b.hypothesis && <Fact name="hypothesis" label="Hypothesis" f={{ value: b.hypothesis, source: "", why: "" }} />}
         {b.metric && <Fact name="metric" label="Metric" f={{ value: b.metric, source: "", why: "" }}>{b.metric}{b.success !== null && b.pivot !== null ? ` (keep at ${num(b.success)}, pivot at ${num(b.pivot)})` : ""}</Fact>}
-        <Fact name="reading" label="Latest reading" f={{ value: b.reading === "no-data" ? null : b.reading, source: day(b.reading_at), why: "no reading yet: careerbrew indie measure" }}>{b.reading} <Change pct={b.reading_change_pct} /></Fact>
+        <Fact name="reading" label="Latest reading" f={{ value: b.reading === "no-data" ? null : b.reading, source: day(b.reading_at), why: "no reading yet: careerbrew indie measure" }}>{b.reading_label ?? b.reading} <Change pct={b.reading_change_pct} /></Fact>
         {b.lacks.length > 0 && <Fact name="lacks" label="Bet lacks" f={{ value: b.lacks.join(", "), source: "", why: "" }} />}
         <Fact name="goal" label="Next goal" f={p.goal} />
         <Fact name="open_source" label="Open source" f={p.open_source}>{p.open_source.value ? "yes, public" : `no, ${p.open_source.visibility || "private"}`}</Fact>
         <Fact name="license" label="License" f={p.license} />
         <Fact name="ci" label="CI" f={p.ci}>{ciText(p)}</Fact>
         <Fact name="rust" label="Rust" f={p.rust}>{p.rust.value ? (p.rust.share_pct !== null && p.rust.share_pct !== undefined ? `yes, ${p.rust.share_pct}% of the code` : "yes") : "no"}</Fact>
-        <Fact name="tasks" label="Tasks" f={p.tasks}>{p.tasks.value}{p.tasks.open.value !== null ? `, ${p.tasks.open.value} open` : ""}</Fact>
+        <Fact name="tasks" label="Tasks" f={p.tasks}>{p.tasks.value_label ?? p.tasks.value}{p.tasks.open.value !== null ? `, ${p.tasks.open.value} open` : ""}</Fact>
         {p.tasks.open.value === null && p.tasks.open.why && <Fact name="tasks_open" label="Open tasks" f={p.tasks.open} />}
         <Fact name="stars" label="Stars" f={p.stars}>{p.stars.value !== null && num(p.stars.value)}</Fact>
         <Fact name="open_prs" label="Open PRs" f={p.open_prs} />

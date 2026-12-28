@@ -402,6 +402,19 @@ For five isolated Linux samples, run
 `gh workflow run visual-pictures.yml --ref <branch> -f source_health=true`.
 This mode runs just the expiry case in each job and skips picture generation.
 
+## Words, not ids
+
+A page shows words, never an id or a setting value (#1624).
+The web app sends the header `X-Careerbrew-Labels: 1`.
+The server then adds `<field>_label` next to each id in a JSON answer.
+`crates/web/src/labels.rs` is the one place that turns an id into words.
+Web code shows `x_label ?? x` and never maps an id itself.
+A setting value gets words only when that setting has a fixed list of choices; every other value shows exactly as saved, in `code`.
+A project id is what you type in commands, so its readable name never comes from the word list, and the exact id shows beside it.
+The id stays in links, keys, and text in `code` that a person types.
+The Goals form posts its lists back, so the web code drops the `_label` fields before it sends them.
+`web/e2e/labels.spec.ts` opens every view and fails when an id shows as text.
+
 ## Bad input
 
 If a command stops with `SystemExit(message)`, Actions appends the message to the output and returns exit code 2 (issue #852). For example, running `work.project.prd` with a slot of `0` shows the allowed range in weeks. For a numeric exit, Actions keeps the exit code and any text the command already printed, including usage help.

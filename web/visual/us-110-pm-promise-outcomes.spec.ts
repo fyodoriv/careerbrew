@@ -13,13 +13,13 @@ test("US-110: confirm a promise outcome", async ({ page }) => {
   });
   await open(page, "actions");
   await page.getByLabel("Filter actions").fill("work.promise.accept");
-  await page.getByRole("button", { name: "work.promise.accept", exact: true }).click();
+  await page.getByRole("button", { name: "Work promise accept", exact: true }).click();
   await expect(page.getByLabel("yes", { exact: true })).toHaveCount(0);
   await expect(page.getByText(`promise-0000000a: prior moved, due ${readable(prior)}; current open, due ${readable(current)}.`)).toBeVisible();
   await expect(page.getByText(`promise-0000000a: Keep the prior decision, due ${readable(prior)}; create a separate promise due ${readable(separate)}`)).toBeVisible();
   await expect(page.getByText(`promise-0000000a: Reopen, due ${readable(original)}; create a separate promise due ${readable(separate)}`)).toBeVisible();
   await expect(page.getByText("Mark dropped")).toBeVisible();
-  for (const label of await page.locator('form[aria-label="Run work.promise.accept"] label.field').all()) {
+  for (const label of await page.locator('form[aria-label="Run Work promise accept"] label.field').all()) {
     expect((await label.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
   await expect(page.getByText("I understand: it records your decision on one current PM promise outcome")).toBeVisible();

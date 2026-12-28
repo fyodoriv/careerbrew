@@ -1205,6 +1205,7 @@ impl State {
             return Outcome::Answer(send_json(400, &json::error(&error), &[]));
         }
         match outcome {
+            Outcome::Answer(response) => Outcome::Answer(crate::labels::answer(req, response)),
             // Python would fetch the calendar link a second time.
             Outcome::Forward(_) if careerbrew_day::meetings::link_was_read() => {
                 Outcome::Answer(send_json(

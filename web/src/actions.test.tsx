@@ -40,6 +40,9 @@ describe("Actions view", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText(/I understand/));
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+    const role = screen.getByRole("combobox", { name: "role" });
+    expect(role).toBeRequired();
+    expect(role.closest("label")).toHaveTextContent(/^role \(required\)/);
     fireEvent.click(screen.getByRole("button", { name: "secret.set" }));
     expect(screen.getByText(/Terminal only/)).toHaveTextContent("careerbrew secret set");
   });

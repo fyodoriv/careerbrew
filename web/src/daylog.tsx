@@ -12,7 +12,7 @@ import { slug } from "./paging";
 import { useData } from "./useData";
 import type { Loadable } from "./useData";
 import { friendlyDay, longDay, shortDay } from "./dates";
-import { keepDates, withCode } from "./text";
+import { keepDates, withCode, withIds } from "./text";
 import { CopyResult } from "./copy";
 import { useCopy } from "./useCopy";
 import { timeDone, useOpened } from "./timing";
@@ -178,7 +178,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
         <ActStatus act={{ busy: act.busy, error: null }} label="Saving…" />
         <ActStatus act={{ busy: sendAct.busy, error: null }} label="Sending…" />
         {pm.via === "slack" && pm.to && pm.slack_configured === false && <span className="muted small">Connect Slack to send: <code>careerbrew connect slack</code>.</span>}
-        {!pm.to && <span className="muted small">{pm.via === "slack" ? <>Set where it goes: <code>careerbrew config set pm_slack #channel-or-member-id</code></> : <>Set your PM's address: <code>careerbrew config set pm_email you@example.com</code></>}, or in Setup (pm_send_via switches Slack or email).</span>}
+        {!pm.to && <span className="muted small">{pm.via === "slack" ? <>Set where it goes: <code>careerbrew config set pm_slack #channel-or-member-id</code></> : <>Set your PM's address: <code>careerbrew config set pm_email you@example.com</code></>}, or in Setup (<code>pm_send_via</code> switches Slack or email).</span>}
       </div>
       {unknown && <p className="muted small pm-cuts">Cannot verify which previously cut labels are absent from this text.</p>}
       {cuts.length > 0 && (
@@ -191,7 +191,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       {pm.why && pm.why.length > 0 && (
         <div className="pm-why" data-pm-why>
           <p className="muted small">Why it matters, per line (for you only: never copied or sent)</p>
-          <ul className="small">{pm.why.map((w) => <li key={w.label}><strong>{w.label}</strong>: {w.note}</li>)}</ul>
+          <ul className="small">{pm.why.map((w) => <li key={w.label}><strong>{w.label}</strong>: {withIds(w.note)}</li>)}</ul>
         </div>
       )}
       {pm.checks && pm.checks.length > 0 && (
@@ -329,7 +329,7 @@ function GroupFailures({ result, action }: { result: InboxGroupResult; action: "
   return (
     <div className="callout callout-error group-failures" role="alert">
       <p>{result.decided} {action}ed, {result.failed.length} failed (still open){result.left > 0 ? `, ${result.left} added since (still open)` : ""}</p>
-      <ul>{shown.map((f) => <li key={f.id}><code>{f.id}</code>: {withCode(f.error)}</li>)}</ul>
+      <ul>{shown.map((f) => <li key={f.id}><strong>{f.id_label ?? f.id}</strong>: {withCode(f.error)}</li>)}</ul>
       {more > 0 && <p>and {more} more</p>}
     </div>
   );
@@ -437,7 +437,7 @@ export const EXPLAINER =
   "A suggestion is a change careerbrew proposes: a task to plan, a ticket to track in a project, a goal. careerbrew adds them from what it reads in your work tools; plugins and agents add their own. Nothing changes until you press Accept. Dismiss hides one for good. Each row says why it is here, who added it, and what each button will do. When a source shows one already done, careerbrew moves it to Done elsewhere.";
 
 // One row of the suggestions list: a suggestion, or a group of alike ones at the place of its oldest.
-interface Entry { key: string; kind: string; project: string; priority: number | null; at: string; item?: InboxItem; group?: InboxGroup; members?: InboxItem[] }
+interface Entry { key: string; kind: string; kind_label?: string; project: string; priority: number | null; at: string; item?: InboxItem; group?: InboxGroup; members?: InboxItem[] }
 
 function entries(items: InboxItem[], groups: InboxGroup[]): Entry[] {
   const byId = new Map(groups.map((g) => [g.id, g]));
@@ -445,10 +445,10 @@ function entries(items: InboxItem[], groups: InboxGroup[]): Entry[] {
   const out: Entry[] = [];
   for (const i of items) {
     const g = i.group ? byId.get(i.group) : undefined;
-    if (!g) out.push({ key: i.id, kind: i.kind, project: i.project ?? "", priority: i.priority ?? null, at: i.created_at ?? "", item: i });
+    if (!g) out.push({ key: i.id, kind: i.kind, kind_label: i.kind_label, project: i.project ?? "", priority: i.priority ?? null, at: i.created_at ?? "", item: i });
     else if (!seen.has(g.id)) {
       seen.add(g.id);
-      out.push({ key: g.id, kind: g.kind, project: g.project, priority: g.priority, at: g.created_at, group: g, members: items.filter((x) => x.group === g.id) });
+      out.push({ key: g.id, kind: g.kind, kind_label: g.kind_label, project: g.project, priority: g.priority, at: g.created_at, group: g, members: items.filter((x) => x.group === g.id) });
     }
   }
   return out;
@@ -497,7 +497,7 @@ export function InboxBlock({ type, items, onDone }: { type: "question" | "propos
         ) : (
           <>
             {rows.length ? (
-              <Paged id={b.block} rows={entries(rows, d.groups ?? [])} size={PAGE_SIZE[b.block]} noun={b.noun} facet={(e) => e.kind} choices={CHOICES} sorts={SORTS}>
+              <Paged id={b.block} rows={entries(rows, d.groups ?? [])} size={PAGE_SIZE[b.block]} noun={b.noun} facet={(e) => e.kind} facetName={(v) => entries(rows, d.groups ?? []).find((e) => e.kind === v)?.kind_label ?? v} choices={CHOICES} sorts={SORTS}>
                 {(shown) => <ul className="rows">{shown.map((e) => (e.group ? <GroupRow key={e.key} g={e.group} members={e.members ?? []} onDone={onDone} /> : <Item key={e.key} item={e.item as InboxItem} onDone={onDone} />))}</ul>}
               </Paged>
             ) : <Empty>{b.empty}</Empty>}
@@ -601,6 +601,11 @@ function settingText(value: unknown): string {
   return value.some((v) => typeof v === "object" && v !== null) ? JSON.stringify(value) : value.join(",");
 }
 
+// A value with no words for it is the person's own text or a number: shown exactly, in code.
+function literal(text: string) {
+  return text && <code>{text}</code>;
+}
+
 export function SettingsEditor() {
   const q = useData(api.config);
   const [rows, setRows] = useState<DayLogSettings | null>(null);
@@ -626,11 +631,11 @@ export function SettingsEditor() {
         <thead><tr><th>Setting</th><th>Value</th><th>From</th><th></th></tr></thead>
         <tbody>{items.map((s) => (
           <tr key={s.key} className="setting-row">
-            <td><code>{s.key}</code><div className="muted small">{s.help}</div></td>
+            <td>{s.key_label && <div>{s.key_label}</div>}<code className="small">{s.key}</code><div className="muted small">{withIds(s.help)}</div></td>
             <td>{edit?.key === s.key
               ? <input aria-label={`New value for ${s.key}`} value={edit.value} onChange={(e) => setEdit({ key: s.key, value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && save()} />
-              : settingText(s.value)}</td>
-            <td className="muted small">{s.source}</td>
+              : s.value_label ?? literal(settingText(s.value))}</td>
+            <td className="muted small">{s.source_label ?? s.source}</td>
             <td>{edit?.key === s.key
               ? <button type="button" disabled={act.busy} onClick={save}>Save</button>
               : <button type="button" className="secondary" onClick={() => setEdit({ key: s.key, value: settingText(s.value ?? "") })}>Change</button>}</td>

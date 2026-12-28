@@ -297,7 +297,7 @@ export function TeachView() {
             {result && <Section title="Your last attempt"><Result r={result} /></Section>}
             {/* a card shows its question once, in the card itself; the block is named for what you do */}
             <Section title={current.kind === "card" ? "Recall this card" : current.title} className="study" action={current.kind !== "done" ? <Elapsed key={current.started} since={current.started} /> : undefined}>
-              <p className="muted small step-why"><span className="tag">{current.kind}</span> {current.why}</p>
+              <p className="muted small step-why"><span className="tag">{current.kind_label ?? current.kind}</span> {current.why}</p>
               <fieldset className="plain" disabled={act.busy}><StepBody key={stepKey} step={current} onDone={done} /></fieldset>
               <ActStatus act={act} label="Checking…" />
             </Section>
@@ -399,7 +399,7 @@ function Growth({ report, corporate, fill }: { report: GrowthReport; corporate: 
       {report.tasks && report.tasks.length > 0 && (
         <>
           <h3>Top AI tasks</h3>
-          <ul className="list small">{report.tasks.map((t) => <li key={t.id}><span className="tag">{t.area}</span> {t.title ?? t.id}</li>)}</ul>
+          <ul className="list small">{report.tasks.map((t) => <li key={t.id}><span className="tag">{t.area_label ?? t.area}</span> {t.title ?? t.id_label ?? t.id}</li>)}</ul>
         </>
       )}
       <h3>Next moves</h3>
@@ -479,7 +479,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
         <ul className="rows">{queue.map((x, i) => (
           <li key={x.id ?? i}>
             <div className="row-head">
-              <span><strong>{x.title}</strong> {x.id === currentId && <span className="badge badge-keep">drives today</span>}<span className="muted small meta-line">{x.kind}{x.date ? <>, <span className="nowrap">{friendlyDay(x.date)}</span></> : ""}, <span className="nowrap">{x.minutes_per_day} min/day</span></span></span>
+              <span><strong>{x.title}</strong> {x.id === currentId && <span className="badge badge-keep">drives today</span>}<span className="muted small meta-line">{x.kind_label ?? x.kind}{x.date ? <>, <span className="nowrap">{friendlyDay(x.date)}</span></> : ""}, <span className="nowrap">{x.minutes_per_day} min/day</span></span></span>
               <span className="buttons"><button type="button" aria-label={`Edit ${x.title}`} onClick={() => open(i)}>Edit</button><button type="button" aria-label={`Remove ${x.title}`} disabled={act.busy} onClick={() => void saveQueue(queue.filter((_, j) => j !== i))}>Remove</button></span>
             </div>
           </li>
