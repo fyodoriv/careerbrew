@@ -125,6 +125,18 @@ fn assert_miss_then_hit(state: &State, body: &Value, name: &str) {
     }
 }
 
+/// Python's recorded answer, plus the resource date that only Rust shows (#768).
+fn with_checked(recorded: &Value) -> Value {
+    let link = r#""link": "https://example.com/book""#;
+    let text = recorded.as_str().unwrap();
+    assert!(text.contains(&format!("{link}}}")));
+    text.replace(
+        &format!("{link}}}"),
+        &format!(r#"{link}, "checked": null}}"#),
+    )
+    .into()
+}
+
 /// The server logs each answered read; the view itself must log nothing.
 fn only_read_rows(home: &Home, name: &str) {
     let log = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
@@ -178,7 +190,7 @@ fn the_command_center_answers_like_python_or_forwards() {
         let name = case["name"].as_str().unwrap();
         let home = home(&switch, case);
         let state = front(&switch, case["now"].as_str().unwrap(), &home);
-        assert_miss_then_hit(&state, &case["want"], name);
+        assert_miss_then_hit(&state, &with_checked(&case["want"]), name);
         only_read_rows(&home, name);
         for (path, before) in case["files"].as_object().unwrap() {
             assert_eq!(

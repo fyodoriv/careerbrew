@@ -16811,3 +16811,10 @@ Python put each step that 40% of the sourced companies use in the typical order 
 A step now needs more than half of them, and the guide states this rule.
 With the five tracked companies, team matching leaves the default.
 The recorded answers that hold it stay as recorded, and the replay tests name the difference.
+
+## Command center shows a resource's checked date and names a dropped link: an intentional difference from Python (#768)
+
+Python kept `gap`, `resource`, `cost`, `hours` and an https link of a study resource, and dropped any other link with no word.
+Each resource row now also holds `checked`, the Date checked, or null.
+A link that is missing or not an https link is now a plan problem.
+The recorded answers stay as recorded, and the replay tests add `checked` to them.

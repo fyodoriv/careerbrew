@@ -260,9 +260,9 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
         <>
           <h3>What to study</h3>
           <DataTable>
-            <thead><tr><th>Gap</th><th>Resource</th><th>Cost</th><th>Time</th></tr></thead>
+            <thead><tr><th>Gap</th><th>Resource</th><th>Cost</th><th>Time</th><th>Date checked</th></tr></thead>
             <tbody>{(s.resources ?? []).map((r, i) => (
-              <tr key={i}><td>{r.gap}</td><td>{r.link ? <a href={r.link} rel="noreferrer noopener" target="_blank">{r.resource}</a> : r.resource}</td><td>{r.cost}</td><td>{r.hours}</td></tr>
+              <tr key={i}><td>{r.gap}</td><td>{r.link ? <a href={r.link} rel="noreferrer noopener" target="_blank">{r.resource}</a> : r.resource}</td><td>{r.cost}</td><td>{r.hours}</td><td>{r.checked ? friendlyDay(r.checked) : "not saved"}</td></tr>
             ))}</tbody>
           </DataTable>
         </>

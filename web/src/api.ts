@@ -67,7 +67,7 @@ export interface JobSwitch {
   // The plan's own checks (bad rows, a week over the weekly hour limit) and its extra lists; older payloads lack them.
   plan_problems?: string[]; ended?: string | null;
   open_questions?: { question: string; next: string; by: string | null; overdue?: boolean }[];
-  resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null }[];
+  resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null; checked?: string | null }[];
   loop_coverage?: { part: string; name: string; weeks: number[] }[];
   learning_rules?: { rule: string; cite: string; source: string | null }[];
 }
