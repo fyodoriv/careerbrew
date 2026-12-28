@@ -10,10 +10,6 @@ mod step_calendar_notes;
 mod step_career_gains;
 #[path = "../step_checkup_records.rs"]
 mod step_checkup_records;
-#[path = "../step_collect_101.rs"]
-mod step_collect_101;
-#[path = "../step_collect_1770.rs"]
-mod step_collect_1770;
 #[path = "../step_collect_2189.rs"]
 mod step_collect_2189;
 #[path = "../step_daily_handovers.rs"]

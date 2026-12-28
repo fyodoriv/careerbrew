@@ -46,6 +46,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "day.watch.start",
     "day.watch.stop",
     "draft.fit",
+    "draft.judge",
     "draft.replace",
     "exercise.submit",
     "exercise.sync",
