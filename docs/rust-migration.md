@@ -16991,5 +16991,5 @@ These answers differ on purpose:
 
 ## Project levels: an intentional difference from Python (#20)
 
-`work project set` takes `--focus focus|background|none`. The recorded Python command has no level, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
-A home where no project has a level gets the same output as before.
+`work project set` takes `--focus focus|background|none`, and `--window-before` with `--window-days` (#21). The recorded Python command has neither, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
+A home where no project has a level or a window gets the same output as before.

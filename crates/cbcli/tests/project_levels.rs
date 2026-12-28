@@ -1,4 +1,4 @@
-//! Project levels (#20). All data is made
+//! Project levels (#20) and the window before a meeting (#21). All data is made
 //! up. No Python runs.
 
 mod port_home;
@@ -136,5 +136,69 @@ fn the_web_form_and_the_command_line_take_the_same_options() {
         .iter()
         .filter_map(|arg| arg["flag"].as_str())
         .collect();
-    assert!(flags.contains(&"--focus"), "{flags:?}");
+    for flag in ["--focus", "--window-before", "--window-days"] {
+        assert!(flags.contains(&flag), "{flags:?}");
+    }
+}
+
+/// A meeting on Thursday 5 November 2026.
+fn with_meeting(home: &Home) {
+    let feed = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:one@example.com\r\nDTSTART:20261105T150000Z\r\nDTEND:20261105T160000Z\r\nSUMMARY:Planning review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let path = home.base.join("team.ics");
+    std::fs::write(&path, feed).unwrap();
+    home.write(
+        "day/calendars.yaml",
+        &format!("calendars:\n- {{kind: ics, path: '{}'}}\n", path.display()),
+    );
+}
+
+#[test]
+fn outside_its_window_no_session_opens_and_the_brief_names_the_next_one() {
+    let home = home();
+    with_meeting(&home);
+    set(
+        &home,
+        "alpha",
+        &["--window-before", "planning review", "--window-days", "2"],
+    );
+    let open = ["work", "session", "open", "alpha", "--id", "s-alpha"];
+
+    // Monday: the window starts two workdays before Thursday, on Tuesday.
+    let (code, out, err) = home.run_with(MONDAY, &[], &open);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains("2026-11-03"), "{err}");
+    let brief = json_out(&home, MONDAY, &["day", "run", "--json"]);
+    assert_eq!(
+        brief["projects"]["waiting"],
+        json!([{"project": "alpha", "next_window": "2026-11-03"}]),
+        "{brief}"
+    );
+    let plan = home.ok(MONDAY, &["day", "plan"]);
+    assert!(
+        plan.contains("alpha: next window starts 2026-11-03\n"),
+        "{plan}"
+    );
+
+    home.ok("2026-11-03T09:00:00+00:00", &open);
+    home.ok("2026-11-05T09:00:00+00:00", &open);
+
+    // The day after the meeting, with no next one in the calendar.
+    let (code, _, err) = home.run_with("2026-11-06T09:00:00+00:00", &[], &open);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("no \"planning review\" meeting"), "{err}");
+
+    set(&home, "alpha", &["--window-before", "none"]);
+    home.ok("2026-11-06T09:00:00+00:00", &open);
+}
+
+#[test]
+fn a_window_with_no_readable_calendar_blocks_nothing() {
+    let home = home();
+    set(&home, "alpha", &["--window-before", "planning review"]);
+    home.ok(
+        MONDAY,
+        &["work", "session", "open", "alpha", "--id", "s-alpha"],
+    );
+    let brief = json_out(&home, MONDAY, &["day", "run", "--json"]);
+    assert_eq!(brief["projects"]["unchecked"], json!(["alpha"]), "{brief}");
 }

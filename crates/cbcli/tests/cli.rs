@@ -161,8 +161,8 @@ fn before_223(page: &str) -> String {
     .fold(page.to_owned(), |page, (new, old)| page.replace(new, old))
 }
 
-/// Intentional difference (#20): `work project set` takes a project level that
-/// the recorded Python page does not know.
+/// Intentional difference (#20, #21): `work project set` takes a project level
+/// and a meeting window that the recorded Python page does not know.
 fn before_20(page: &str) -> String {
     if !page.starts_with("usage: careerbrew work project set ") {
         return page.to_owned();
@@ -170,6 +170,16 @@ fn before_20(page: &str) -> String {
     page.replace("\n                                   [--focus FOCUS]", "")
         .replace(
             "  --focus FOCUS         focus or background: which projects matter now (none\n                        clears)\n",
+            "",
+        )
+        .replace("\n                                   [--window-before WINDOW_BEFORE]", "")
+        .replace("\n                                   [--window-days WINDOW_DAYS]", "")
+        .replace(
+            "  --window-before WINDOW_BEFORE\n                        open sessions only before a meeting whose title has\n                        this text (none clears)\n",
+            "",
+        )
+        .replace(
+            "  --window-days WINDOW_DAYS\n                        how many workdays before the meeting the window opens\n                        (default 1)\n",
             "",
         )
 }

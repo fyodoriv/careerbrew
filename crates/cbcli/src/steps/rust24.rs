@@ -3213,6 +3213,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let kind = args.text("kind");
     let event_on = args.text("event_on");
     let focus = args.text("focus");
+    let window_before = args.text("window_before").map(str::trim);
+    let window_days = args.text("window_days");
     let link = args.list("link");
     let unlink = args.list("unlink");
     if ![parent, kind, event_on]
@@ -3331,6 +3333,31 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
             put_opt(record, "focus", stored);
         }
+        let days = match window_days.map(|text| text.parse::<i64>()) {
+            None => None,
+            Some(Ok(days)) if (0..=20).contains(&days) => Some(days),
+            Some(_) => {
+                return Some(Change::Error(
+                    "--window-days takes a number of workdays from 0 to 20".into(),
+                ))
+            }
+        };
+        if let Some(title) = window_before {
+            if title == "none" {
+                pop(record, "window_before");
+                pop(record, "window_days");
+            } else {
+                put_opt(record, "window_before", title);
+            }
+        }
+        if let Some(days) = days {
+            if get(record, "window_before").is_none() {
+                return Some(Change::Error(
+                    "--window-days needs a meeting: add --window-before <title text>".into(),
+                ));
+            }
+            put(record, "window_days", Canon::Int(days.into()));
+        }
         match &event_on {
             Some(Ok(value)) => put_opt(record, "event_on", value),
             Some(Err(message)) => return Some(Change::Error(message.clone())),
@@ -3404,6 +3431,14 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let mut more = String::new();
         if focus.is_some() {
             more.push_str(&format!(", level {}", shown("focus")?));
+        }
+        if window_before.is_some() || window_days.is_some() {
+            let title = shown("window_before")?;
+            if title.is_empty() {
+                more.push_str(", no meeting window");
+            } else {
+                more.push_str(&format!(", window before \"{title}\""));
+            }
         }
         let errors = graph_messages(&every)?;
         if !errors.is_empty() {
