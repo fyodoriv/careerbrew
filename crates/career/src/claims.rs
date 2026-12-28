@@ -127,6 +127,11 @@ const PAST: &[&str] = &[
     "wrote",
 ];
 
+/// Where a link starts or ends in a draft line.
+fn boundary(c: char) -> bool {
+    c.is_whitespace() || "()[]<>\"'|".contains(c)
+}
+
 /// A draft line that says more than its proofs: `(rule, fix, line)`. A line
 /// names a proof by its link or by its claim.
 pub fn hints(proofs: &[Proof], draft: &str) -> Vec<(&'static str, &'static str, String)> {
@@ -134,7 +139,7 @@ pub fn hints(proofs: &[Proof], draft: &str) -> Vec<(&'static str, &'static str, 
     for line in draft.lines().map(str::trim) {
         let lower = line.to_lowercase();
         let links: Vec<&str> = line
-            .split(|c: char| c.is_whitespace() || "()[]<>\"'|".contains(c))
+            .split(boundary)
             .filter(|part| part.starts_with("http"))
             .map(address)
             .collect();
@@ -148,8 +153,11 @@ pub fn hints(proofs: &[Proof], draft: &str) -> Vec<(&'static str, &'static str, 
         if found.is_empty() {
             continue;
         }
+        // The words of a link say nothing about the work.
         let words: Vec<&str> = lower
-            .split(|c: char| !(c.is_alphanumeric() || c == '-'))
+            .split(boundary)
+            .filter(|part| !part.starts_with("http"))
+            .flat_map(|part| part.split(|c: char| !(c.is_alphanumeric() || c == '-')))
             .collect();
         let says = |list: &[&str]| words.iter().any(|word| list.contains(word));
         // A line about several items is flagged only when none of them holds it.
@@ -189,6 +197,7 @@ mod tests {
             proof("https://example.com/pull/1", "merged", "led"),
             proof("https://example.com/pull/12", "in-review", "executed"),
             proof("https://example.com/issue/3", "open", "led"),
+            proof("https://example.com/merged/12", "open", "led"),
         ])
     }
 
@@ -234,6 +243,7 @@ mod tests {
             "- Plan the cache https://example.com/issue/3",
             "- Co-led review https://example.com/pull/12",
             "- Led a meeting with no link",
+            "- Plan the export https://example.com/merged/12",
         ] {
             assert!(rules(honest).is_empty(), "{honest}");
         }

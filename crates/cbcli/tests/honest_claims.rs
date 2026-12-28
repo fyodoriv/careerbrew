@@ -118,19 +118,32 @@ fn each_promotion_item_shows_its_state_and_part() {
 
 #[test]
 fn a_manager_draft_that_says_too_much_gets_a_hint_and_logs_no_text() {
-    let temp = home();
-    save_proofs(temp.path());
-    let draft = "- Led and shipped the export https://example.com/pull/2";
-    let (_, said) = run(temp.path(), &["day", "send", "--text", draft]);
-    assert!(
-        said.contains("content checks: 2 (claim-role, claim-not-done)"),
-        "{said}"
-    );
-    let events =
-        std::fs::read_to_string(temp.path().join("data/logs/events.jsonl")).unwrap_or_default();
-    assert!(!events.contains("Led and shipped"), "{events}");
+    // With project priorities, `day send` builds the draft from the saved day.
+    for priorities in ["", "project_priority: ['garden=GARDEN-*']\n"] {
+        let temp = home();
+        put(
+            temp.path(),
+            "settings.yaml",
+            &format!("timezone: Etc/UTC\nrun_pages: false\n{priorities}"),
+        );
+        save_proofs(temp.path());
+        let preview = |draft: &str| {
+            let (code, said) = run(temp.path(), &["day", "send", "--text", draft]);
+            // A preview: nothing is sent without `--yes`.
+            assert_eq!(code, Some(2), "{priorities}{said}");
+            assert!(said.contains("not sent: add --yes"), "{priorities}{said}");
+            said
+        };
+        let said = preview("- Led and shipped the export https://example.com/pull/2");
+        assert!(
+            said.contains("claim-role, claim-not-done"),
+            "{priorities}{said}"
+        );
+        let honest = preview("- Helped with a draft of the export https://example.com/pull/2");
+        assert!(!honest.contains("claim-"), "{priorities}{honest}");
 
-    let honest = "- Helped with a draft of the export https://example.com/pull/2";
-    let (_, said) = run(temp.path(), &["day", "send", "--text", honest]);
-    assert!(!said.contains("claim-"), "{said}");
+        let events = std::fs::read_to_string(temp.path().join("data/logs/events.jsonl")).unwrap();
+        assert!(events.contains("day.send"), "{events}");
+        assert!(!events.contains("Led and shipped"), "{events}");
+    }
 }
