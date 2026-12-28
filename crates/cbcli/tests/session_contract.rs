@@ -251,4 +251,9 @@ fn a_label_word_in_a_sentence_stays_in_the_status() {
         careerbrew_sessions::sessions::status_part("done. Metric: b Theory: a"),
         "done."
     );
+    // A label at the start of a line begins the contract in any order.
+    assert_eq!(
+        careerbrew_sessions::sessions::status_part("Tests pass\nMetric: 90 s\nTheory: cache"),
+        "Tests pass"
+    );
 }
