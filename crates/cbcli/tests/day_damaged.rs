@@ -203,6 +203,47 @@ fn saved_goal_minutes_size_the_planned_study_blocks() {
 }
 
 #[test]
+fn empty_check_documents_mean_no_checks() {
+    for command in ["plan", "log", "end"] {
+        for text in ["", "# No recurring checks yet\n"] {
+            let home = fixture("work/checks.yaml", text);
+            home.ok(NOW, &["day", command]);
+            assert_eq!(home.read("work/checks.yaml"), text);
+        }
+    }
+}
+
+#[test]
+fn rebuilding_a_dated_log_checks_that_days_plan() {
+    let args = ["day", "log", "--date", "2026-12-04"];
+    let broken = r#"{"schedule":[{"task":"t001","start":"09:00","end":"10:00"}]}"#;
+    let old = "day/plan-2026-12-04.json";
+    let home = fixture(old, broken);
+    let before = tree(&home.data);
+    let (code, _, err) = home.run(NOW, &args);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains(old) && err.contains("invalid reason"), "{err}");
+    assert_eq!(tree(&home.data), before);
+
+    let home = fixture("day/plan-2026-12-07.json", broken);
+    home.ok(NOW, &args);
+    assert!(home.data.join("day/log-2026-12-04.md").is_file());
+}
+
+#[test]
+fn unavailable_local_time_does_not_hide_a_broken_loop() {
+    let home = fixture(LOOPS, r#"{"loops":[1]}"#);
+    home.write(
+        "settings.yaml",
+        "timezone: America/Toronto\nrun_pages: false\n",
+    );
+    // The local clock skips this minute at the spring transition.
+    let (code, _, err) = home.run("2026-03-08T02:30:00", &["day", "log"]);
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains(LOOPS), "{err}");
+}
+
+#[test]
 fn loops_stop_log_and_end_until_restored() {
     let home = refuses(LOOPS, r#"{"loops":[1]}"#, &["end","log"],
         "item 1, key loops: invalid loops field in the loop record (fix: restore the file from a backup)");
