@@ -1561,6 +1561,29 @@ fn a_source_edit_reloads_the_paused_watcher_without_a_signal() {
     assert!(home.python_starts().is_empty());
 }
 
+/// The update that removes Python leaves `__pycache__` folders in
+/// `src/careerbrew`, and the old virtual environment stays. With no
+/// `day/watch.py` there is nothing to check, so the update is taken (#3058).
+#[test]
+fn an_update_without_the_python_watcher_reloads() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("src/careerbrew");
+    let cache = code.join("day/__pycache__");
+    fs::create_dir_all(&cache).unwrap();
+    // The stub of the environment fails every import.
+    fs::write(home.dir.path().join("python"), "#!/bin/sh\nexit 1\n").unwrap();
+    let watcher = start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
+    fs::write(cache.join("watch.cpython-313.pyc"), "old").unwrap();
+    watcher.signal("-USR1");
+    until("the reload answers", || {
+        home.state()["reload_error"].is_string() || reloaded(&home)
+    });
+    let state = home.state();
+    assert_eq!(state["reload_error"], Value::Null, "{state}");
+    assert_eq!(state["reloads"], 1, "{state}");
+}
+
 #[test]
 fn a_code_change_reloads_only_when_the_check_passes() {
     for (precheck, passes) in [("true", true), ("false", false)] {

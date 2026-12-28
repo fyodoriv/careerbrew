@@ -1161,8 +1161,10 @@ fn precheck() -> bool {
             let Some(dir) = code_dir() else {
                 return false;
             };
-            // A checkout without `src/` has no Python code to break (#2244).
-            if !dir.is_dir() {
+            // Without the Python watcher there is nothing to check: a
+            // checkout without `src/` (#2244), or the `__pycache__` folders
+            // that stay after Python leaves (#3058).
+            if !dir.join("day/watch.py").is_file() {
                 return true;
             }
             let mut cmd = Command::new(python);

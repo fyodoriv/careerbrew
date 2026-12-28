@@ -17267,3 +17267,10 @@ Python refuses `~` only.
 The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
 On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
 Python does not have this.
+
+## A reload without `day/watch.py` checks no Python: an intentional difference from Python (#3058)
+
+The watcher checks an update before it reloads. It compiles and imports the Python code first.
+With no `day/watch.py` in the code folder, the native watcher now skips this check.
+The update that removes Python leaves `__pycache__` folders in `src/careerbrew`. The import then failed, and the old program kept running.
+Python ran the import for every code folder.
