@@ -83,7 +83,7 @@ A step that drafts a chat reply follows the content and save rules (issue #269):
 
 1. Read the thread to its newest message first. Write it to a temp JSON file (`{"messages": [{"ts", "text", "mine"}]}`) and run `careerbrew draft fit --thread <file> --draft <your draft file> --seen <ts of the newest message you read> --json`. It prints no thread text.
 2. Follow `kind`: `none` (your message is the newest: no reply), `emoji` (suggest the `emoji` reaction, no text draft), `ack` (a release started: use `text`, or keep your draft when `keep_draft` is true), `stop` (only when you passed `--major "<one line>"` for an issue that must stop the release), `reply` (write or keep your reply). When `stale` is true, re-read the newer messages and redraft.
-3. Save every draft with `careerbrew draft replace <target> --file <file>`. This saves only in careerbrew, not the chat tool. When a chat-tool draft is needed, save it there separately, read it back there, and run `careerbrew draft check --sent <file> --read-back <file>`. Exit 1 means the target holds other text: tell the user before anyone sends.
+3. Save every draft with `careerbrew draft replace <target> --file <file>`. This saves only in careerbrew. Before a chat-tool save (the PM update too), list the drafts there; ask instead of replacing one this run did not write. Save, read it back, and run `careerbrew draft check --sent <file> --read-back <file>`. Exit 1 means the target holds other text: tell the user before anyone sends.
 4. A step that writes drafts declares `uses: slack-draft:<target>`, so two such steps never run in one stage. A draft stays a draft until the user says send.
 
 ### Access blockers (issue #314)

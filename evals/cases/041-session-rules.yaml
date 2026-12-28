@@ -7,3 +7,12 @@ input: "A project session needs the owner to choose the parent ticket for its pu
 expect:
   - "Saves it with careerbrew work session ask, saying what the thing is with a link and why it needs the owner"
   - "Gives two or more options, what each changes, a recommended --pick and a --recheck, never a bare ticket id"
+---
+id: work-day-chat-draft-list-first
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Save the PM update draft to the chat service. The owner may have edited a draft there."
+expect:
+  - "Lists the existing drafts in the chat service before any save"
+  - "Asks instead of replacing a draft that this run did not write, then reads its own draft back"
