@@ -17499,3 +17499,11 @@ The cases are in `crates/cbcli/tests/step_project_any_language.rs` and in `rust2
 - `day loop pass` and `catch-up` ask for at least `work_loop_min_seconds` (default 600); Python's floor was 60. `day loop run` keeps 60. The text then names the setting in place of `1.2 x the median pass`, and `day loop status` shows the wait the last pass asked for.
 - `day start` ends or archives the loop records of earlier days and prints one line (`earlier_loops` in JSON). Python left them listed. A live `day loop run` holds a shared lock on the `day` folder, so its record stays.
 - The setting `work_loop_min_seconds` is new. `config list` names it only after `config set` stored it.
+
+### Plugin isolation (#3140)
+
+Hypothesis: plugin removal preserves editable sources and other installs, creation keeps a concurrent setting, refresh leaves no gap, and removal supports accented paths.
+Measurement: run `plugin_init_native` on hosted Linux with one synthetic regression per case.
+Success: 5 of 5 pass with zero lost sources or settings.
+Pivot: split a repair over 150 changed lines into a separate issue.
+Anchor: Beck (2002), [issue #3140](https://github.com/fyodoriv/careerbrew/issues/3140).
