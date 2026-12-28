@@ -107,7 +107,7 @@ pub fn open(every: &Value) -> Vec<(&String, &Value)> {
 }
 
 /// The brief's `waiting` items: the oldest open asks, then a count of the
-/// rest. `title` and `to` are stored with private terms already hidden.
+/// rest. The caller hides private terms in `text` before it shows it.
 pub fn handoff_items(every: &Value, business: bool, today: NaiveDate) -> Vec<Value> {
     let asks = open(every);
     let mut items = asks

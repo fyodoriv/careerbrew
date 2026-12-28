@@ -83,6 +83,10 @@ fn a_draft_to_the_same_thread_names_the_open_ask_first() {
         "{out}"
     );
     assert!(first.contains("sent 3 days ago"), "{out}");
+    let (code, shown) = home.tty(NOW, &[], &["draft", "replace", TARGET, "--file", file]);
+    assert_eq!(code, 0, "{shown}");
+    assert!(shown.contains("rollout plan? (asked Kim"), "{shown}");
+    assert!(!shown.contains("Zorblatt"), "{shown}");
     let other = run(&home, &["draft", "replace", "C1/1.000100", "--file", file]);
     assert!(!other.contains("open ask"), "{other}");
 }

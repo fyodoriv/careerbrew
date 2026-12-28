@@ -1737,16 +1737,19 @@ pub(crate) mod work {
         let made_at = text(field(&project["promise"], "made_at"));
         let today = careerbrew_projects::today();
         let shown = match (show_work_records(ctx, false), ctx.say_terms()) {
-            (Some(true), Some(terms)) => careerbrew_policy::outputs::cut(
+            // Hide private terms in the complete line, then cut it.
+            (Some(true), Some(terms)) => careerbrew_policy::outputs::redact(
                 &asks::brief_text(
                     &text(field(project, "title")),
                     &text(field(&project["promise"], "to")),
                     &made_at,
                     today,
                 ),
-                200,
                 &terms,
-            ),
+            )
+            .chars()
+            .take(200)
+            .collect(),
             _ => asks::age(&made_at, today),
         };
         Some(format!(
