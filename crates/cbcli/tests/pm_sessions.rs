@@ -156,7 +156,7 @@ fn silent_catch_up_leaves_the_afternoon_question_for_the_next_pass() {
     );
     let (code, out, err) = home.run(ASK, &["day", "loop", "catch-up"]);
     assert!(
-        code < 2 && out.contains("turn-start catch-up: ran"),
+        code < 2 && out.contains("turn-start catch-up:") && !out.contains("current"),
         "{out}{err}"
     );
     assert!(!out.contains("afternoon update"), "{out}");
