@@ -270,3 +270,79 @@ exit 1"#,
         "{text}"
     );
 }
+
+/// The last repair can change the profile after the plugin terms were read.
+/// Intentional difference from Python: even the failing step's cut uses the new terms.
+#[test]
+fn repair_output_uses_terms_installed_by_the_failing_step() {
+    strict(NOW);
+    for (tool, script) in [
+        (
+            "agentbrew",
+            r#"printf 'sensitive: [Zorblatt]\n' > "$CAREERBREW_HOME/profile.yaml"
+echo 'late diagnostic Zorblatt'
+printf '%0195d Zorblatt\n' 0
+exit 1"#,
+        ),
+        (
+            "uv",
+            r#"case "$*" in *"plugin refresh")
+echo Zorblatt > "$CAREERBREW_HOME/sensitive-terms.txt"
+echo 'late diagnostic Zorblatt'
+printf '%0195d Zorblatt\n' 0
+exit 1
+;; esac"#,
+        ),
+    ] {
+        let mut h = home("map-update-late", "current", MARK);
+        std::fs::create_dir_all(h.home.join(".claude")).unwrap();
+        fake_tools(&mut h, &[(tool, script)]);
+        let mut command = std::process::Command::new(BIN);
+        base(&mut command, &h);
+        let out = command
+            .args(["day", "start", "--update-only"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            text.contains("late diagnostic [REDACTED]"),
+            "{tool}: {text}"
+        );
+        assert!(
+            text.contains("0000") && !text.contains("Zorb"),
+            "{tool}: {text}"
+        );
+    }
+}
+
+#[test]
+fn unreadable_final_terms_suppress_all_repair_details() {
+    strict(NOW);
+    let mut h = home("map-update-unreadable", "current", MARK);
+    std::fs::create_dir_all(h.home.join(".claude")).unwrap();
+    fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            r#"/bin/mkdir "$CAREERBREW_HOME/sensitive-terms.txt"
+echo 'diagnostic-canary'
+exit 1"#,
+        )],
+    );
+    let mut command = std::process::Command::new(BIN);
+    base(&mut command, &h);
+    let out = command.args(UPDATE).output().unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        !out.status.success() && text.contains("sensitive-terms.txt") && text.contains("fix:"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("diagnostic-canary") && !text.contains("repairs"),
+        "{text}"
+    );
+}
