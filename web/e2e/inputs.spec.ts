@@ -420,6 +420,7 @@ test("Interviews: Open loop waits for a name, Read question aloud speaks the pro
 
 test("Practice: Hard, Good, and Easy each grade the card, and its explanation takes a report", async ({ page }) => {
   await go(page, "Practice");
+  await page.getByText("All numbers", { exact: true }).click();
   const reviewed = page.getByRole("group", { name: "Reviewed today" });
   for (const [label, rating] of [["2 Hard", "hard"], ["3 Good", "good"], ["4 Easy", "easy"]]) {
     const before = Number((await reviewed.innerText()).replace(/\D/g, ""));

@@ -16818,3 +16818,10 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 The Rust planner makes an operator-turn dispatcher wait for a step that runs alone and is declared before it.
 The recorded Python planner put that step after every dispatcher.
 `a_start_gate_runs_before_the_dispatchers_declared_after_it` in `crates/cbcli/tests/common/dispatch.rs` pins the Rust order.
+
+## Study numbers on the Practice page (#539)
+
+`GET /api/study` is a Rust route with no Python original: an intentional difference.
+It reads the card decks, `tutor/card-state.json` and `tutor/card-reviews.jsonl`, and writes nothing.
+A damaged record answers HTTP 500 with the repair; the request never goes to Python.
+There is no `careerbrew study stats` command: a new command needs a matching Python parser until the parser parity check is gone.

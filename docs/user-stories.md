@@ -670,6 +670,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given due and new cards, when I open Practice or run `careerbrew cards review`, then due cards come first, new cards are mixed by topic and capped per day, and the answer stays hidden until I ask.
   - Given my grade, when I press 1–4, then FSRS schedules the next review, and a card failed 8 times is suspended as a leech until I unsuspend it.
   - Given reviews over 30 days, when I open stats, then I see due, new, retention, streak, and per-topic counts.
+  - Given reviews, when I open Practice, then the open question, the reviews this week and the next topic show first, and **All numbers** opens the rest. With no reviews, one line says what to do next, and a damaged review record shows an error.
 - **Metric**: `retention` in `careerbrew review`. **Target**: >= 0.8.
 - **Skill**: `skills/careerbrew-interview-drill`
 - **Web views**: Practice

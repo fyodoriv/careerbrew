@@ -486,6 +486,7 @@ __pycache__/
 !/crates/cbcli/tests/interview_focus.rs
 !/crates/cbcli/tests/sealing_boundary.rs
 !/crates/cbcli/tests/strategy_contracts.rs
+!/crates/cbcli/tests/study_view.rs
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/watch_loop.rs
