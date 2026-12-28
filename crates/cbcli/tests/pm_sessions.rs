@@ -120,7 +120,7 @@ fn pass(home: &Home, now: &str) -> String {
 }
 
 fn day_record(home: &Home) -> Value {
-    serde_json::from_str(&home.read("day/2026-12-02.json")).unwrap()
+    serde_json::from_str(&home.read("day/work-2026-12-02.json")).unwrap()
 }
 
 #[test]
