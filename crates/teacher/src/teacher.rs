@@ -286,10 +286,21 @@ fn public_exercise(ctx: &Ctx, ex: &Value) -> Result<Value> {
         out.insert(key.into(), value);
     }
     let id = text(field(ex, "id"));
-    let starter = drafts(ctx)?
-        .get(&id)
-        .filter(|code| truthy(Some(code)))
-        .cloned()
+    // A terminal attempt does not replace the editor draft. Never restore
+    // a previous passing answer, even after a failed review unlocks hints.
+    let mut draft = drafts(ctx)?.remove(&id).filter(|code| truthy(Some(code)));
+    if let Some(code) = draft.as_ref().and_then(Value::as_str) {
+        let attempts = seams::attempts(ctx, Some(&id))?;
+        if attempts.iter().any(|row| {
+            truthy(field(row, "correct"))
+                && row["code"]
+                    .as_str()
+                    .is_some_and(|passed| passed.trim() == code.trim())
+        }) {
+            draft = None;
+        }
+    }
+    let starter = draft
         .or_else(|| or(field(ex, "starter")).cloned())
         .unwrap_or_else(|| json!(format!("{}\n    pass\n", text(field(ex, "signature")))));
     out.insert("starter".into(), starter);

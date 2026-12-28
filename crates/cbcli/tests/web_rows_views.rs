@@ -615,11 +615,23 @@ fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
         "goals.yaml",
         "queue:\n- id: g\n  kind: learn\n  title: Practice\n  topics: [sliding window]\n",
     );
+    let passed_code = "return previous_solution";
+    let save_draft = |code: &str| {
+        put(
+            &home,
+            "teach/drafts.json",
+            &json!({"minimum-window-substring":code}).to_string(),
+        )
+    };
+    save_draft(passed_code);
     let attempts = [
         "longest-substring-without-repeating-characters",
         "minimum-window-substring",
     ]
-    .map(|id| json!({"exercise":id,"correct":true,"at":"2026-09-21T13:00Z"}).to_string())
+    .map(|id| {
+        json!({"exercise":id,"correct":true,"code":passed_code,"at":"2026-09-21T13:00Z"})
+            .to_string()
+    })
     .join("\n");
     put(&home, "tutor/exercise-attempts.jsonl", &attempts);
     let next = |now| {
@@ -656,6 +668,21 @@ fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
     assert_eq!(retry["attempts"], 1);
     assert_eq!(retry["exercise"]["hints"].as_array().unwrap().len(), 1);
     assert!(retry["exercise"].get("solution").is_none());
+    // A terminal failure leaves the old editor draft in place.
+    let starter = &due["exercise"]["starter"];
+    assert!(starter.as_str().unwrap().contains("pass"));
+    assert_eq!(&retry["exercise"]["starter"], starter);
+    assert_eq!(
+        &read(&server, "/api/teach")["step"]["exercise"]["starter"],
+        starter
+    );
+    let unfinished = "return current_guess";
+    save_draft(unfinished);
+    assert_eq!(next(AT)["exercise"]["starter"], unfinished);
+    assert_eq!(
+        read(&server, "/api/teach")["step"]["exercise"]["starter"],
+        unfinished
+    );
 
     let second = json!({"exercise":"minimum-window-substring","correct":true,"at":"2026-10-19T13:00:00+00:00"});
     put(

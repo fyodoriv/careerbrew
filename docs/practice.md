@@ -18,6 +18,7 @@ Use the exercise ID with `careerbrew exercises submit` to check your attempt.
 Teach me brings a solved exercise back after four weeks.
 Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
 If a try fails, you can keep working on the same exercise with a new hint.
+When the editor reloads, Teach me restores unfinished work and hides drafts that match a previous passing answer.
 A pass or skip ends that day's review.
 Each success extends the gap with the card scheduler.
 Showing the solution still starts a three-day retry.
