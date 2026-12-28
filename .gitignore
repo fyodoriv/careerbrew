@@ -356,6 +356,7 @@ __pycache__/
 !/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/claim_check.rs
+!/crates/cbcli/tests/one_bad_source.rs
 !/crates/cbcli/tests/one_to_one.rs
 !/crates/cbcli/tests/week_page.rs
 !/crates/cbcli/tests/month_row.rs

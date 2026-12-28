@@ -2051,6 +2051,7 @@ fn collect(
                 "work.collect.error",
                 &[("source_kind", F::S(kind)), ("story", F::S("us-08"))],
             ),
+            Ev::Cut(_) => {}
         }
     }
     if let (Run::Turn(slot), Some(class)) = (run, failure) {
@@ -2186,6 +2187,11 @@ fn collect(
             None => format!("source {}: failed", source.id),
         };
         stdout.push_str(&say(&line, &terms));
+    }
+    for event in &source_events {
+        if let Ev::Cut(said) = event {
+            stdout.push_str(&say(&format!("note: {said}"), &terms));
+        }
     }
     if !fewer.is_empty() {
         let line = format!(

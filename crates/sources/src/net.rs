@@ -1,7 +1,7 @@
 //! The real HTTPS GET of the native connector readers (rust-29b): one
 //! request through `ureq` (rustls, no redirects), sorted into the three
-//! outcomes Python's `connectors.http_json` can turn into the same result.
-//! Every other answer is `Other`, and the caller hands the run to Python.
+//! outcomes a connector reports. Every answer that is not a body or an HTTP
+//! error is `Other` with a short category, and that source alone fails.
 
 use std::io::Read;
 use std::time::Duration;
@@ -14,10 +14,10 @@ pub enum Got {
     /// A 4xx or 5xx answer: its code and its reason phrase, which urllib's
     /// `HTTPError` prints as `HTTP Error <code>: <reason>`.
     Status(u16, String),
-    /// A redirect, a transport or TLS error, a timeout or a body over the
-    /// bound: urllib would follow, or fail with a text this port does not
-    /// spell, so the caller refuses.
-    Other,
+    /// A redirect, a transport or TLS error, a timeout, a cut-off body or a
+    /// body over the bound. The text names the category only: no address,
+    /// no header and no token.
+    Other(String),
 }
 
 /// GET `url` with `headers` (name, value). Redirects are not followed.
@@ -52,10 +52,14 @@ pub(crate) fn request(
             // `http.client` strips the reason phrase.
             return Got::Status(code, response.status_text().trim().to_owned());
         }
-        Err(_) => return Got::Other,
+        Err(error) => return Got::Other(transport_reason(&error).to_owned()),
     };
-    if !(200..300).contains(&response.status()) {
-        return Got::Other;
+    let status = response.status();
+    if (300..400).contains(&status) {
+        return Got::Other(format!("a redirect was not followed (HTTP {status})"));
+    }
+    if !(200..300).contains(&status) {
+        return Got::Other(format!("an unexpected answer (HTTP {status})"));
     }
     let limit = crate::http::MAX_RESPONSE_BYTES;
     let mut body = Vec::new();
@@ -65,7 +69,24 @@ pub(crate) fn request(
         .read_to_end(&mut body)
     {
         Ok(_) if body.len() as u64 <= limit => Got::Body(body),
-        _ => Got::Other,
+        Ok(_) => Got::Other("the answer is too large".to_owned()),
+        Err(error) if timed_out(&error) => Got::Other("timed out".to_owned()),
+        Err(_) => Got::Other("the answer was cut off".to_owned()),
+    }
+}
+
+fn timed_out(error: &(dyn std::error::Error + 'static)) -> bool {
+    let io = error.downcast_ref::<std::io::Error>();
+    io.is_some_and(|io| io.kind() == std::io::ErrorKind::TimedOut)
+        || error.source().is_some_and(timed_out)
+}
+
+fn transport_reason(error: &ureq::Error) -> &'static str {
+    match error.kind() {
+        _ if timed_out(error) => "timed out",
+        ureq::ErrorKind::Dns => "the host name did not resolve",
+        ureq::ErrorKind::ConnectionFailed => "could not connect",
+        _ => "the connection failed",
     }
 }
 
@@ -97,7 +118,10 @@ mod tests {
         let headers = [("Authorization", "Bearer synthetic".to_owned())];
         let got = get(&url, &headers, Duration::from_secs(10));
         server.join().unwrap();
-        assert!(matches!(got, Got::Other), "{got:?}");
+        assert!(
+            matches!(&got, Got::Other(why) if why == "a redirect was not followed (HTTP 302)"),
+            "{got:?}"
+        );
         assert_eq!(
             target.accept().unwrap_err().kind(),
             std::io::ErrorKind::WouldBlock

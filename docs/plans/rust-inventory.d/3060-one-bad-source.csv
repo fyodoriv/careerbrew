@@ -1,0 +1,1 @@
+crates/cbcli/tests/one_bad_source.rs,keep-native,rust-00,One unreachable source never stops the others and long lists are read to their limit (#3060)

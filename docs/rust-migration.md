@@ -17267,3 +17267,16 @@ Python refuses `~` only.
 The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
 On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
 Python does not have this.
+
+## An unreachable source, and long lists: intentional differences from Python (#3060)
+
+A redirect, a network error, a timeout or a cut-off answer is the `source error` line of that source only.
+`work collect` and `checkup` save the other sources and exit 1.
+The text names the kind of failure, such as `<urlopen error timed out>`.
+No redirect is followed, so a token stays with the address of its settings; Python followed a redirect.
+
+GitHub evidence reads every page of its pull request searches, up to 1,000 rows each.
+Outlook evidence reads the next pages on the same scheme, host and port, up to 20 pages.
+A list that stops earlier prints one `note:` line.
+
+`work proofs list` and `view` accept a project name in any language.

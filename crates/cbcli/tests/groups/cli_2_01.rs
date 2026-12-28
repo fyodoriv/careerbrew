@@ -12,6 +12,8 @@ mod damaged_watch;
 mod day_active;
 #[path = "../day_damaged.rs"]
 mod day_damaged;
+#[path = "../one_bad_source.rs"]
+mod one_bad_source;
 #[path = "../day_plan_phase.rs"]
 mod day_plan_phase;
 #[path = "../feed_transcript.rs"]

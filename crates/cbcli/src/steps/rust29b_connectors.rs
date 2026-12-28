@@ -10,13 +10,14 @@
 //! (`evidence.collect`'s `KeyError`, `OSError`, `RuntimeError`, `ValueError`)
 //! becomes the same source error text. A step this port does not spell the
 //! way Python does refuses (`Fail::Refuse`), and the whole run goes to
-//! Python before any write: a real network answer that is a redirect, a transport
-//! error or not JSON, a field of a type Python would print or compare
+//! Python before any write: a field of a type Python would print or compare
 //! another way, a stamp outside the plain ISO forms, and a proxy that the
 //! environment or the macOS system settings name. Slack and PagerDuty
 //! evidence passes the work feed's rules and marks (`feed.personal_check`,
 //! `feed.evidence_from`): the caller gives them as a [`Judge`] when the owner
 //! has either. With only the built-in rules no judge is needed.
+//! A redirect, a transport error, a timeout or a cut-off answer is the error
+//! row of that source alone, and the other sources go on (#3060).
 use super::rust14::get;
 use super::rust28b2_collect::{
     json_float, key_error, py_format, py_strip, spawn_error, tags_for, universal,
@@ -41,6 +42,10 @@ pub(super) const KINDS: &[&str] = &[
 const GRAPH_API: &str = "https://graph.microsoft.com/v1.0";
 const PAGERDUTY_API: &str = "https://api.pagerduty.com";
 const JIRA_MAX_PAGES: usize = 50;
+/// GitHub's search answers at most this many rows.
+const SEARCH_LIMIT: usize = 1000;
+/// Graph pages of 500 calendar entries read in one run.
+const GRAPH_MAX_PAGES: usize = 20;
 const PD_MAX_PAGES: usize = 10;
 const FEED_DAYS: i64 = 2;
 const TIMEOUT_SECONDS: u64 = 30;
@@ -84,6 +89,8 @@ pub(super) enum Ev {
     Run(String, i64),
     /// `work.collect.error` (the source kind).
     CollectError(String),
+    /// A list this run did not read to its end: the note it prints.
+    Cut(String),
 }
 
 /// The work feed's rules, marks and roster. An `Err` rule list is Python's
@@ -317,7 +324,7 @@ impl Conn {
         match got {
             Got::Body(body) => parsed(&body),
             Got::Status(code, why) => Err(Fail::Http(i64::from(code), why)),
-            Got::Other => Err(Fail::Refuse),
+            Got::Other(why) => Err(Fail::Reason(format!("<urlopen error {why}>"))),
         }
     }
 
@@ -337,9 +344,10 @@ impl Conn {
             "author:{user} type:pr created:>={}",
             since.format("%Y-%m-%d")
         ));
-        let data = self.http_json(&format!("{api}/search/issues?q={q}&per_page=100"), &auth)?;
+        let search = format!("{api}/search/issues?q={q}&per_page=100");
+        let pulls = self.search(&search, 100, "pull requests", &auth)?;
         let mut out = Vec::new();
-        for pr in list_of(obj(&data)?, "items")? {
+        for pr in &pulls {
             let pr = obj(pr)?;
             let merged = match pr.get("pull_request") {
                 None => Value::Null,
@@ -376,9 +384,10 @@ impl Conn {
         let now = now_utc();
         let day = now.format("%Y-%m-%d").to_string();
         let q = quote(&format!("reviewed-by:{user} type:pr updated:>={day}"));
-        let found = self.http_json(&format!("{api}/search/issues?q={q}&per_page=50"), &auth)?;
+        let search = format!("{api}/search/issues?q={q}&per_page=50");
+        let found = self.search(&search, 50, "reviewed pull requests", &auth)?;
         let mut count = 0;
-        for pr in list_of(obj(&found)?, "items")? {
+        for pr in &found {
             let pr = obj(pr)?;
             if !truthy(pr.get("repository_url")) || !truthy(pr.get("number")) {
                 continue;
@@ -393,26 +402,31 @@ impl Conn {
             if !careerbrew_sources::http::same_origin(&url, &api) {
                 continue;
             }
-            let reviews = self.http_json(&url, &auth)?;
-            let reviews: &[Value] = match &reviews {
-                Value::Array(items) => items,
-                other if !truthy(Some(other)) => &[],
-                _ => return Err(Fail::Refuse),
-            };
             let mut hit = false;
-            for review in reviews {
-                let review = obj(review)?;
-                let login = or_obj(review.get("user"))?.and_then(|m| m.get("login"));
-                if matches!(get(cfg, "user"), Some(Canon::Str(_)))
-                    && login.and_then(Value::as_str) == Some(user.as_str())
-                {
-                    let at = fmt(review
-                        .get("submitted_at")
-                        .unwrap_or(&Value::String(String::new())))?;
-                    if at.starts_with(&day) {
-                        hit = true;
-                        break;
+            for page in 1..=SEARCH_LIMIT / 100 {
+                let reviews = self.http_json(&page_url(&url, page), &auth)?;
+                let reviews: &[Value] = match &reviews {
+                    Value::Array(items) => items,
+                    other if !truthy(Some(other)) => &[],
+                    _ => return Err(Fail::Refuse),
+                };
+                for review in reviews {
+                    let review = obj(review)?;
+                    let login = or_obj(review.get("user"))?.and_then(|m| m.get("login"));
+                    if matches!(get(cfg, "user"), Some(Canon::Str(_)))
+                        && login.and_then(Value::as_str) == Some(user.as_str())
+                    {
+                        let at = fmt(review
+                            .get("submitted_at")
+                            .unwrap_or(&Value::String(String::new())))?;
+                        if at.starts_with(&day) {
+                            hit = true;
+                            break;
+                        }
                     }
+                }
+                if hit || reviews.len() < 100 {
+                    break;
                 }
             }
             if hit {
@@ -432,6 +446,36 @@ impl Conn {
             )));
         }
         Ok(out)
+    }
+
+    /// The rows of one GitHub search, page by page up to the search limit.
+    /// A longer list is said in a note.
+    fn search(
+        &mut self,
+        url: &str,
+        per_page: usize,
+        what: &str,
+        auth: &[(&str, String)],
+    ) -> R<Vec<Value>> {
+        let mut rows: Vec<Value> = Vec::new();
+        let mut total = None;
+        for page in 1..=SEARCH_LIMIT / per_page {
+            let data = self.http_json(&page_url(url, page), auth)?;
+            let data = obj(&data)?;
+            let found = list_of(data, "items")?;
+            let full = found.len() >= per_page;
+            rows.extend(found.iter().cloned());
+            total = data.get("total_count").and_then(Value::as_u64);
+            if !full || total.is_some_and(|total| total <= rows.len() as u64) {
+                return Ok(rows);
+            }
+        }
+        if !total.is_some_and(|total| total <= rows.len() as u64) {
+            self.events.push(Ev::Cut(format!(
+                "github: the list of {what} was cut at {SEARCH_LIMIT}"
+            )));
+        }
+        Ok(rows)
     }
 
     fn jira(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
@@ -705,8 +749,9 @@ impl Conn {
     }
 
     /// `_graph`: a stored token or the existing Outlook refresh flow,
-    /// then one Graph GET in UTC.
-    fn graph(&mut self, cfg: &Canon, path: &str, refreshed: &mut bool) -> R<Value> {
+    /// then the Graph pages of one list in UTC. A next page is read only on
+    /// the origin of the settings, so the token goes nowhere else.
+    fn graph(&mut self, cfg: &Canon, path: &str, refreshed: &mut bool) -> R<Vec<Value>> {
         use careerbrew_sources::transport::{self, Transport};
         use std::time::Duration;
         let reference = match get(cfg, "token") {
@@ -715,8 +760,9 @@ impl Conn {
             Some(_) => return Err(Fail::Refuse),
         };
         let api = opt_str(cfg, "api")?.unwrap_or_else(|| GRAPH_API.to_owned());
-        let url = format!("{}{path}", api.trim_end_matches('/'));
-        let headers = |token| {
+        let mut url = format!("{}{path}", api.trim_end_matches('/'));
+        let mut network = None;
+        let headers = |token: &str| {
             [
                 ("Authorization", format!("Bearer {token}")),
                 ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
@@ -735,25 +781,48 @@ impl Conn {
                 let cfg = careerbrew_setup::value::from_canon(cfg);
                 let token = transport::outlook_bearer(&transport, &cfg, allowed.as_deref())
                     .map_err(|error| Fail::Reason(error.message))?;
+                // The sign-in and Graph each select a proxy for their own host.
                 if matches!(transport, Transport::Network { .. }) {
-                    // The sign-in and Graph each select a proxy for their own host.
-                    return transport
-                        .get_json_as_urllib(&url, &headers(token), allowed.as_deref())
-                        .map_err(|error| Fail::Reason(error.message));
+                    network = Some(transport);
                 }
                 token
             }
             None | Some(Canon::Null | Canon::Str(_)) => self.resolve(&reference)?,
             Some(_) => return Err(Fail::Refuse),
         };
-        self.http_json(&url, &headers(token))
+        let mut rows = Vec::new();
+        for page in 1..=GRAPH_MAX_PAGES {
+            let data = match &network {
+                Some(transport) => transport
+                    .get_json_as_urllib(&url, &headers(&token), allowed.as_deref())
+                    .map_err(|error| Fail::Reason(error.message))?,
+                None => self.http_json(&url, &headers(&token))?,
+            };
+            let data = obj(&data)?;
+            rows.extend(list_of(data, "value")?.iter().cloned());
+            match data.get("@odata.nextLink") {
+                None | Some(Value::Null) => return Ok(rows),
+                Some(Value::String(next))
+                    if page < GRAPH_MAX_PAGES
+                        && next.is_ascii()
+                        && careerbrew_sources::http::same_origin(next, &api) =>
+                {
+                    url.clone_from(next);
+                }
+                Some(_) => break,
+            }
+        }
+        self.events.push(Ev::Cut(
+            "outlook: the list of calendar entries was cut".to_owned(),
+        ));
+        Ok(rows)
     }
 
     fn outlook(&mut self, cfg: &Canon, refreshed: &mut bool) -> R<Vec<Canon>> {
         let end = now_utc();
         let start = end - chrono::Duration::days(days(cfg, "days", 365)?);
         let fmt_z = "%Y-%m-%dT%H:%M:%SZ";
-        let data = self.graph(
+        let events = self.graph(
             cfg,
             &format!(
                 "/me/calendarView?startDateTime={}&endDateTime={}&$select=id,subject,start,isOrganizer,isCancelled,sensitivity&$top=500",
@@ -763,7 +832,7 @@ impl Conn {
             refreshed,
         )?;
         let mut out = Vec::new();
-        for event in list_of(obj(&data)?, "value")? {
+        for event in &events {
             let event = obj(event)?;
             let personal = matches!(
                 event.get("sensitivity"),
@@ -1208,6 +1277,14 @@ struct Parts {
     scheme: String,
     netloc: String,
     path: String,
+}
+
+/// The first page keeps its address; a later one adds its number.
+fn page_url(url: &str, page: usize) -> String {
+    match page {
+        1 => url.to_owned(),
+        _ => format!("{url}&page={page}"),
+    }
 }
 
 /// `urlsplit` of a URL this port builds; None for one it may read another way.
