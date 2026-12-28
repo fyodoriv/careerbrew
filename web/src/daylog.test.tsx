@@ -292,10 +292,12 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
 
   it("names a kind in the filter with its words, for a row alone and for a group (issue #1624)", async () => {
     window.history.replaceState(null, "", "#/today");
-    const named = { ...inboxView, inbox: inboxView.inbox.map((i) => ({ ...i, kind_label: i.kind === "source" ? "Tracker source" : "Agent task" })), groups: [{ ...group, kind_label: "Tracker source" }] };
+    // Filter buttons show only when the list is longer than one page of ten.
+    const more = Array.from({ length: 12 }, (_, n) => row(`SYN-4${n}`, { kind: "goal", kind_label: "Goal idea" }));
+    const named = { ...inboxView, inbox: [...inboxView.inbox.map((i) => ({ ...i, kind_label: i.kind === "source" ? "Tracker source" : "Agent task" })), ...more], groups: [{ ...group, kind_label: "Tracker source" }] };
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(named), { status: 200 }))));
     render(<DayLogPanel />);
-    const block = await suggests();
+    const block = await screen.findByRole("region", { name: /^careerbrew suggests/ });
     expect(within(block).getByRole("button", { name: /^Tracker source \(/ })).toBeInTheDocument();
     expect(within(block).getByRole("button", { name: /^Agent task \(/ })).toBeInTheDocument();
   });
