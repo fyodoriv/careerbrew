@@ -642,6 +642,7 @@ fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
         );
         let home = teach_home(&[]);
         if name == "drill-blank" {
+            put(&home.data, "goals.yaml", &GOAL.replace("minutes_per_day: 30", "minutes_per_day: 60"));
             put(&home.data, "out/reports/job-switch-2026-11-16.json",
                 r#"{"version":1,"weeks":[{"date":"2026-11-16","main":"drill ai-sd-evals-1"}]}"#);
             put(&home.data, "teach/steps.jsonl",
