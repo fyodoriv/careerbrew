@@ -33,7 +33,7 @@ expect "$(cb work project archive demo 2>&1 || true)" "demo is not ready: 2 of 4
 expect "$(cb work project quiz demo --asked 2 --missed 0)" "3 of 4 gates pass" "a clean re-quiz passes the quiz gate"
 expect "$(cb work project gate demo links https://example.com/rubric)" "READY: 4 of 4 gates pass" "reading every link makes it ready"
 expect "$(cb work project list)" "prep ready 4/4" "the list shows readiness"
-jq -e '.[0].prep.quiz == {"at": "2026-11-02T09:00:00+00:00", "asked": 2, "missed": 0, "score": 1.0}' >/dev/null <<<"$(cb work project list --json)" || fail "the JSON list holds a content-free quiz result"
+jq -e '.projects[0].prep.quiz == {"at": "2026-11-02T09:00:00+00:00", "asked": 2, "missed": 0, "score": 1.0}' >/dev/null <<<"$(cb work project list --json)" || fail "the JSON list holds a content-free quiz result"
 expect "$(cb work project archive demo)" "demo archived" "a ready prep project is archived"
 cb work project add cancelled --kind prep >/dev/null
 expect "$(cb work project archive cancelled --force)" "cancelled archived" "--force archives a cancelled event"

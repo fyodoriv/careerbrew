@@ -874,11 +874,12 @@ fn practice_page_orders_new_cards_by_goal() {
 #[test]
 fn cards_next_orders_new_cards_by_goal() {
     check_practice_order(|home| {
-        serde_json::from_str(&cli(
+        serde_json::from_str::<Value>(&cli(
             home,
             AT,
             &["cards", "next", "--count", "21", "--json"],
         ))
-        .unwrap()
+        .unwrap()["cards"]
+            .take()
     });
 }

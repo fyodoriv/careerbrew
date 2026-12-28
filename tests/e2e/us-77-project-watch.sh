@@ -18,7 +18,7 @@ expect "$out" '"name": "billing"' "billing is watched"
 expect "$out" '"name": "ledger"' "ledger is watched"
 expect "$out" '"last_checked_at": "2026-10-01T09:00:00+00:00"' "the last check is listed"
 expect "$out" '"ref": "#billing-team"' "each source to watch is listed"
-jq -e '[.[].name] == ["billing", "ledger"]' <<<"$out" >/dev/null || fail "the list is valid JSON"
+jq -e '[.projects[].name] == ["billing", "ledger"]' <<<"$out" >/dev/null || fail "the list is valid JSON"
 # An update is the latest change; without a terminal its text stays out of the list.
 expect "$(cb work project update billing team 'a new tech lead joined')" "team update noted" "note an update"
 out="$(cb work project list --active --json)"

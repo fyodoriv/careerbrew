@@ -1147,6 +1147,46 @@ pub fn normalize(row: &str) -> String {
     out
 }
 
+/// Intentional difference #57. Keep Python's row bytes in pipe and terminal
+/// recordings. Only the CLI wraps list answers in an object.
+pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
+    let Some(rows) = answer.as_str().filter(|s| s.starts_with('[')) else {
+        return;
+    };
+    if !args.contains(&"--json") {
+        return;
+    }
+    let key = match args {
+        ["actions", ..] => "actions",
+        ["cards", "next" | "explain-queue", ..] => "cards",
+        ["learn", "replay", "list", ..] => "replays",
+        ["report", "list", ..] => "reports",
+        ["signals", ..] => "signals",
+        ["work", "project", "list", ..] => "projects",
+        ["work", "team", "list", ..] => "members",
+        _ => return,
+    };
+    *answer = format!("{{\"{key}\": {}}}\n", rows.trim_end()).into();
+}
+
+/// Multi-command recordings store stdout without argv. Check the #57 key
+/// while the flow still knows the command, then compare the exact row bytes.
+pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    if !args.contains(&"--json") {
+        return;
+    }
+    let prefix = match args {
+        ["cards", "next" | "explain-queue", ..] => "{\"cards\": ",
+        ["work", "project", "list", ..] => "{\"projects\": ",
+        _ => return,
+    };
+    let rows = stdout
+        .strip_prefix(prefix)
+        .and_then(|s| s.strip_suffix("}\n"))
+        .unwrap_or_else(|| panic!("missing list object for {args:?}"));
+    *stdout = format!("{rows}\n");
+}
+
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
     restore(home);
     observe_current(home, args, side)

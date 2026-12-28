@@ -48,7 +48,8 @@ fn reveal_one_card_after_recall() {
     });
     let run = |args: &[&str]| common::observe(&h, args, &common::Side::Native);
     let next = run(&["cards", "next", "--json"]);
-    let rows: Vec<serde_json::Value> = serde_json::from_str(&next.stdout).unwrap();
+    let answer: serde_json::Value = serde_json::from_str(&next.stdout).unwrap();
+    let rows = answer["cards"].as_array().unwrap();
     assert!(!rows.is_empty());
     assert!(rows.iter().all(|row| row.get("answer").is_none()));
     let json = run(&["cards", "next", "--answer", "recall1", "--json"]);
@@ -2459,7 +2460,8 @@ fn cards_stats_uses_the_private_links() {
     assert_eq!(stats, without);
     // The study queue holds the same cards that the counts name.
     let queue = said(&home, &["cards", "next", "--json", "--count", "10"]);
-    let queue: Vec<serde_json::Value> = serde_json::from_str(&queue).unwrap();
+    let answer: serde_json::Value = serde_json::from_str(&queue).unwrap();
+    let queue = answer["cards"].as_array().unwrap();
     assert_eq!(queue.len(), 2, "{queue:?}");
     assert!(stats.starts_with("cards 2  new 2  "), "{stats}");
 }

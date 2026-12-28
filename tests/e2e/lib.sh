@@ -104,22 +104,22 @@ reads_stdin() {
   for word in "$@"; do [ "$word" != - ] || return 0; done
   return 1
 }
-# The read-only registry has a frozen Python answer (the same one as
-# crates/cbcli/tests/cli.rs). A disabled route reads that answer. An unavailable
-# or refusing override falls back to the release program. Only this query is
-# safe to retry without replaying stdin or duplicating a write.
+# All Python routes replay the frozen bare list, including fallback (#57).
+recorded_actions_json() {
+  local capture="$ROOT/xtask/tests/fixtures/capture" revision
+  revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
+  [ -n "$revision" ] || fail "no frozen actions revision"
+  cat "$capture/actions-reference-$revision.json"
+}
 actions_json() {
-  local selected="${CAREERBREW_NATIVE_BIN:-$NATIVE}" status=0 event reason revision route
+  local selected="${CAREERBREW_NATIVE_BIN:-$NATIVE}" status=0 event reason route
   route="${CAREERBREW_ROUTE_ACTIONS:-}"
   case "$route" in
     python|native) ;;
     *) route="$(awk '$1 == "actions" {print $2}' "$ROOT/config/native-routes.txt")" ;;
   esac
   if [ "${CAREERBREW_NATIVE:-}" = off ] || [ "$route" = python ]; then
-    local capture="$ROOT/xtask/tests/fixtures/capture"
-    revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
-    [ -n "$revision" ] || fail "no frozen actions revision"
-    cat "$capture/actions-reference-$revision.json"
+    recorded_actions_json
     return
   fi
   if [ -x "$selected" ]; then
@@ -136,7 +136,7 @@ actions_json() {
     printf '{"event": "%s", "command": "actions", "reason": "%s", "via": "cli", "ts": "%s"}\n' \
       "$event" "$reason" "$(date -u +%FT%TZ)" >> "$CAREERBREW_HOME/logs/events.jsonl"
   fi
-  HOME="$CAREERBREW_CLIENT_HOME" "$NATIVE" actions --json
+  recorded_actions_json
 }
 cb() {
   if [ "$#" = 2 ] && [ "$1" = actions ] && [ "$2" = --json ]; then actions_json; return; fi

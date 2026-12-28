@@ -4,6 +4,18 @@ Intentional difference from Python (#3136). Only a visible watch pass can mark t
 `day loop pass` and JSON catch-up show the question. Plain catch-up and the loop runner leave it pending.
 The clock still runs on silent passes. Recorded Python answers stay unchanged.
 
+Intentional difference from Python (#57). Rust wraps these `--json` lists in objects.
+`actions` uses `actions`. Both `cards next` and `cards explain-queue` use `cards`.
+`learn replay list` uses `replays`, `report list` uses `reports`, and `signals` uses `signals`.
+`work project list` uses `projects` and `work team list` uses `members`.
+The row bytes stay the same, including redactions. Empty results contain an empty array.
+Existing objects such as `cards next --answer` keep their shapes.
+`POST /api/actions/<name>` keeps its response fields, but its `output` text follows the CLI.
+Until Python leaves (#2767), rollback to Python still returns bare lists.
+`crates/cbcli/tests/common/mod.rs` maps the recorded pipe and terminal answers at replay time.
+The Python recordings stay unchanged. The registry test excludes the text input `work feed analyze --json`.
+Multi-command flows check the card and project keys before comparing each array with the recorded bytes.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.

@@ -19,7 +19,8 @@ async function run(page: Page, action: string, values: Record<string, unknown>, 
 async function names(page: Page, status: "active" | "inactive"): Promise<string[]> {
   const res = await run(page, "work.project.list", { status, json: true });
   expect(res.exit, res.output).toBe(0);
-  return (JSON.parse(res.output) as { name: string }[]).map((p) => p.name);
+  const { projects } = JSON.parse(res.output) as { projects: { name: string }[] };
+  return projects.map((p) => p.name);
 }
 
 test.beforeEach(async ({ page }) => {

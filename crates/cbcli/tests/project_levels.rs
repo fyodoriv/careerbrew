@@ -49,7 +49,7 @@ fn focus_projects_lead_the_list_and_background_ones_share_a_line() {
     assert!(text.ends_with("background (1): beta\n"), "{text}");
 
     let rows = json_out(&home, MONDAY, &["work", "project", "list", "--json"]);
-    let shown: Vec<_> = rows
+    let shown: Vec<_> = rows["projects"]
         .as_array()
         .unwrap()
         .iter()
@@ -128,7 +128,7 @@ fn the_session_list_and_the_day_brief_put_focus_first() {
 fn the_web_form_and_the_command_line_take_the_same_options() {
     let home = home();
     let row = json_out(&home, MONDAY, &["actions", "work.project.set", "--json"]);
-    let row = row.as_array().map_or(&row, |rows| &rows[0]);
+    let row = &row["actions"][0];
     assert_eq!(row["ui"], true);
     let flags: Vec<_> = row["args"]
         .as_array()
