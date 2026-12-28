@@ -3617,14 +3617,17 @@ pub(super) fn handoff_latest_before(
     root: &Path,
     today: &str,
 ) -> Option<(Option<String>, Vec<Canon>)> {
-    handoff_matching_before(store, root, today, |items| !items.is_empty())
+    handoff_matching_before(store, root, today, |items| !items.is_empty(), None)
 }
 
+/// The newest earlier handoff that `matches`. With `skipped`, a file that
+/// cannot be read is passed over and named there; without it, None.
 fn handoff_matching_before(
     store: &careerbrew_vault::store::Store,
     root: &Path,
     today: &str,
     matches: impl Fn(&[Canon]) -> bool,
+    mut skipped: Option<&mut Vec<String>>,
 ) -> Option<(Option<String>, Vec<Canon>)> {
     let mut found = Vec::new();
     if let Ok(entries) = std::fs::read_dir(root.join("day")) {
@@ -3637,7 +3640,10 @@ fn handoff_matching_before(
                 continue;
             };
             if !real_day(stem) {
-                return None;
+                skipped
+                    .as_deref_mut()?
+                    .push(name.escape_debug().to_string());
+                continue;
             }
             found.push(stem.to_owned());
         }
@@ -3645,7 +3651,10 @@ fn handoff_matching_before(
     found.sort_by(|a, b| b.cmp(a));
     for day in found {
         if day.as_str() < today {
-            let items = handoff_load(store, &handoff_path(root, &day))?;
+            let Some(items) = handoff_load(store, &handoff_path(root, &day)) else {
+                skipped.as_deref_mut()?.push(format!("handoff-{day}.json"));
+                continue;
+            };
             if matches(&items) {
                 return Some((Some(day), items));
             }
@@ -4021,13 +4030,25 @@ fn handoff_done(ctx: &Ctx, id: &str) -> Option<Outcome> {
     let store = context.store();
     let contains = |items: &[Canon]| items.iter().any(|i| item_text(i, "id") == id);
     let items = handoff_load(&store, &handoff_path(root, &day))?;
+    let mut skipped = Vec::new();
     let (day, items) = if contains(&items) || id.starts_with("promise-") {
         (day, items)
     } else {
-        match handoff_matching_before(&store, root, &day, contains)? {
+        match handoff_matching_before(&store, root, &day, contains, Some(&mut skipped))? {
             (Some(earlier), saved) => (earlier, saved),
             (None, _) => (day, items),
         }
+    };
+    skipped.sort();
+    let notes: String = skipped
+        .iter()
+        .map(|name| format!("skipped unreadable handoff file day/{name}: repair or move it\n"))
+        .collect();
+    let noted = |outcome: Option<Outcome>| {
+        outcome.map(|mut outcome| {
+            outcome.stderr.insert_str(0, &notes);
+            outcome
+        })
     };
     let path = handoff_path(root, &day);
     let found = contains(&items);
@@ -4055,11 +4076,11 @@ fn handoff_done(ctx: &Ctx, id: &str) -> Option<Outcome> {
         return handoff_fail("could not update the handoff");
     };
     if !dropped {
-        return handoff_fail(&format!(
+        return noted(handoff_fail(&format!(
             "no handoff item {id} today (see: careerbrew day handoff show --today)"
-        ));
+        )));
     }
-    Some(out(format!("handoff: dropped {id}\n"), 0))
+    noted(Some(out(format!("handoff: dropped {id}\n"), 0)))
 }
 
 /// `done promise-<name>` with no such handoff item: `handoff.done` takes

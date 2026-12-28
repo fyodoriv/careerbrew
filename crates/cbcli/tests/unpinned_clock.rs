@@ -96,3 +96,89 @@ fn live_status_as_json_with_no_source_says_how_to_start() {
     let as_of = health["as_of"].as_str().unwrap();
     chrono::DateTime::parse_from_rfc3339(as_of).unwrap();
 }
+
+#[test]
+fn handoff_done_names_a_damaged_older_file_and_goes_on() {
+    let home = Home::new();
+    let day = home.data.join("day");
+    std::fs::create_dir_all(&day).unwrap();
+    let older = day.join("handoff-2026-01-01.json");
+    std::fs::write(
+        &older,
+        r#"{"day":"2026-01-01","items":[{"id":"h-old","section":"gotchas","text":"Synthetic"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(day.join("handoff-2026-01-02.json"), "{broken").unwrap();
+    std::fs::write(day.join("handoff-2026-01-03 2.json"), "{}").unwrap();
+    let names = [
+        "day/handoff-2026-01-02.json",
+        "day/handoff-2026-01-03 2.json",
+    ];
+
+    let missing = home.run(&["day", "handoff", "done", "nosuch"]);
+    let text = said(&missing);
+    assert_eq!(missing.status.code(), Some(2), "{text}");
+    assert!(text.contains("no handoff item nosuch today"), "{text}");
+    for name in names {
+        assert!(text.contains(name), "{text}");
+    }
+
+    let found = home.run(&["day", "handoff", "done", "h-old"]);
+    let text = said(&found);
+    assert!(found.status.success(), "{text}");
+    assert!(text.contains("handoff: dropped h-old"), "{text}");
+    for name in names {
+        assert!(text.contains(name), "{text}");
+    }
+    assert!(!std::fs::read_to_string(older).unwrap().contains("h-old"));
+}
+
+/// The reading commands of the README. An empty or missing record may end
+/// any of them with a plain error, never with "this input is not supported".
+#[test]
+fn no_everyday_reading_command_needs_a_pinned_clock() {
+    let home = Home::new().with_read_project();
+    let commands: &[&str] = &[
+        "actions --json",
+        "config",
+        "data show settings.yaml",
+        "data status",
+        "day check",
+        "day handoff show",
+        "day history",
+        "day next",
+        "day plan",
+        "day question list",
+        "exercises list",
+        "goals show",
+        "machine show",
+        "metrics field",
+        "metrics time-saved",
+        "peer status",
+        "report list",
+        "review",
+        "signals",
+        "teach next",
+        "work feed pending",
+        "work focus",
+        "work growth",
+        "work live status",
+        "work live status --json",
+        "work project explain delta",
+        "work project list",
+        "work project list --json",
+        "work project prd delta",
+        "work promise list",
+        "work tokens",
+    ];
+    let refused: Vec<String> = commands
+        .iter()
+        .filter_map(|line| {
+            let out = home.run(&line.split(' ').collect::<Vec<_>>());
+            let text = said(&out);
+            text.contains("native: unsupported")
+                .then(|| format!("{line}: {text}"))
+        })
+        .collect();
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
