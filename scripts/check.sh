@@ -287,8 +287,22 @@ if [ -f Cargo.toml ]; then
   step rust-clippy cargo clippy --all-targets -- -D warnings
   # Integration tests call binaries from sibling packages. Build those in each split checkout.
   rust_tests() {
+    # Grouped CLI suites change process-wide environment variables.
     case "$1" in
-      "") cargo test --all ;;
+      "" | new-user | workspace-rest | cli-nextest | cli-census | broken-inputs)
+        cargo nextest --version >/dev/null 2>&1 || {
+          echo 'Install nextest with cargo install --locked cargo-nextest --version 0.9.154' >&2
+          return 1
+        }
+        ;;
+    esac
+    case "$1" in
+      "")
+        cargo build --workspace --bins &&
+          cargo test --workspace --exclude careerbrew-cli &&
+          cargo nextest run -p careerbrew-cli --no-fail-fast &&
+          cargo test --doc -p careerbrew-cli
+        ;;
       # Combine the two smaller groups to fit the five macOS runner slots.
       xtask-new-user) rust_tests xtask && rust_tests new-user ;;
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask --no-fail-fast -- --exact "${package_skip[@]}" ;;
@@ -376,11 +390,16 @@ if [ -f Cargo.toml ]; then
           cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast
         ;;
       new-user | workspace-rest)
-        local filter=(new_user)
-        if [ "$1" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
+        local filter=(new_user) cli_filter='test(~new_user)'
+        if [ "$1" = workspace-rest ]; then
+          filter=(--skip "${filter[@]}")
+          cli_filter="not $cli_filter"
+        fi
         cargo build -p careerbrew-xtask --bins &&
           cargo build -p careerbrew-cli --bin careerbrew-native &&
-          cargo test --workspace --exclude careerbrew-xtask --no-fail-fast -- "${filter[@]}"
+          cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast -- "${filter[@]}" &&
+          cargo nextest run -p careerbrew-cli --no-fail-fast -E "$cli_filter" &&
+          cargo test --doc -p careerbrew-cli -- "${filter[@]}"
         ;;
       *) echo "Unknown RUST_TEST_GROUP" >&2; return 1 ;;
     esac

@@ -604,6 +604,8 @@ The broken-input and settings jobs continue to select their individual targets.
 `scripts/native-suites.sh routes` lists file names, Cargo targets and parts.
 It rejects missing or duplicate files. Each share also checks the replay-only list against its assignments.
 For a grouped suite, use the target and module prefix together, for example `cargo test --locked -p careerbrew-cli --test replay_01 ai_track::`.
+Plain `cargo test --test <group>` without a module filter is unsupported.
+Suites can change the process clock and home directory. Use `cargo nextest run -p careerbrew-cli --test replay_01` for the whole group.
 The recorder keeps the original file name and strips the outer module from case keys.
 The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four jobs add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
@@ -682,13 +684,15 @@ The settings probe count includes one unknown setting and four work files per co
 - **Pivot**: If at least 2 cases fail only in parallel, keep them serial and split the others.
 - **Anchor**: Issue #2894 and [nextest partitioning](https://nexte.st/docs/ci-features/partitioning/) (2026).
 
-macOS has no nextest and runs
-`careerbrew-xtask`. For the other packages,
+Both the local gate and macOS nightly run each CLI test in its own nextest process.
+The hosted jobs verify the pinned Linux or universal macOS archive before installation.
+For a local installation use `cargo install --locked cargo-nextest --version 0.9.154`.
+macOS runs `careerbrew-xtask` with Cargo. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
 skips those names. Each group builds the binaries its integration tests
 call and runs with `--no-fail-fast`, so it lists every failed test file. The CLI
 part uses its own binary from Cargo's test build.
-Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
+Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the workspace, nextest for the CLI and Cargo for CLI doctests.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
   and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.

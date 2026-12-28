@@ -297,7 +297,10 @@ fn external_failures_override_legacy_passes() {
         ("web-types", "npm run --silent typecheck"),
         ("rust-fmt", "cargo fmt --all --check"),
         ("rust-clippy", "cargo clippy --all-targets -- -D warnings"),
-        ("rust-test", "cargo test --workspace --exclude careerbrew-cli"),
+        (
+            "rust-test",
+            "cargo test --workspace --exclude careerbrew-cli",
+        ),
         ("rust-inventory", "cargo xtask migration inventory --check"),
     ] {
         let tools = Runners::new(&["pyproject.toml"]);
@@ -442,9 +445,18 @@ fn package_checks_run_by_exact_name_and_propagate_failure() {
 #[test]
 fn grouped_cli_tests_always_run_in_separate_processes() {
     let tools = Runners::new(&[]);
-    for group in ["", "new-user", "workspace-rest", "xtask-new-user", "cli-nextest"] {
+    for group in [
+        "",
+        "new-user",
+        "workspace-rest",
+        "xtask-new-user",
+        "cli-nextest",
+    ] {
         let trace = tools.compare("rust-test", group, "", false, true);
-        assert!(trace.contains("cargo nextest run -p careerbrew-cli "), "{group}: {trace}");
+        assert!(
+            trace.contains("cargo nextest run -p careerbrew-cli "),
+            "{group}: {trace}"
+        );
         for line in trace.lines().filter(|line| line.starts_with("cargo test ")) {
             assert!(
                 line.contains("--exclude careerbrew-cli")

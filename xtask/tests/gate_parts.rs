@@ -1768,7 +1768,7 @@ fn a_wrong_cli_share_fails_before_any_test() {
     write(&repo.join("Cargo.toml"), "");
     executable(
         &repo.join("cargo"),
-        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+        "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
     );
     for share in ["0/2", "3/2", "2", "1/2 "] {
         let status = gate_command(&repo)
@@ -1802,7 +1802,7 @@ fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
     write(&repo.join("Cargo.toml"), "");
     executable(
         &repo.join("cargo"),
-        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+        "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
     );
     let share = |repo: &Path| {
         gate_command(repo)
@@ -2181,7 +2181,7 @@ fn a_short_run_tests_only_the_named_programs() {
     }
     executable(
         &repo.join("cargo"),
-        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+        "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
     );
     for (named, passes) in [("parity cli", true), ("parity typo", false)] {
         let _ = fs::remove_file(repo.join("ran"));
@@ -2407,6 +2407,17 @@ fn lines(path: &Path) -> Vec<String> {
 
 #[test]
 fn parallel_rust_parts_run_each_cargo_selection_once() {
+    let gate = workflow("gate-part.yml");
+    let install = named_step(
+        &gate["jobs"]["part"],
+        "name",
+        "Install nextest (pinned release, checked SHA-256)",
+    );
+    for group in ["xtask-new-user", "new-user", "workspace-rest"] {
+        assert!(text(&install["if"]).contains(&format!("inputs.rust_group == '{group}'")));
+    }
+    assert!(text(&install["env"]["ASSET"]).contains("universal-apple-darwin"));
+    assert!(text(&install["run"]).contains("shasum -a 256 -c -"));
     for os in OSES {
         let (file, names) = part_jobs(os);
         let flow = workflow(file);
@@ -2424,7 +2435,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         with_suites(&repo, &[("step_a", "mod oracle;\n")]);
         executable(
             &repo.join("cargo"),
-            "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+            "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
         );
         let rust: Vec<Yaml> = parts(os)
             .into_iter()
@@ -2461,8 +2472,12 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         } else {
             vec![
                 "test -p careerbrew-xtask --no-fail-fast -- --exact --skip server_is_ready_only_when_listening_even_if_web_build_is_missing --skip occupied_port_never_announces_readiness --skip the_policy_tables_keep_the_recorded_bytes --skip feedback_destination_matches_the_live_package_and_author --skip the_console_script_prints_its_checkout_from_another_directory",
-                "test --workspace --exclude careerbrew-xtask --no-fail-fast -- --skip new_user",
-                "test --workspace --exclude careerbrew-xtask --no-fail-fast -- new_user",
+                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast -- --skip new_user",
+                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast -- new_user",
+                "nextest run -p careerbrew-cli --no-fail-fast -E test(~new_user)",
+                "nextest run -p careerbrew-cli --no-fail-fast -E not test(~new_user)",
+                "test --doc -p careerbrew-cli -- new_user",
+                "test --doc -p careerbrew-cli -- --skip new_user",
             ]
         };
         expected.sort_unstable();
