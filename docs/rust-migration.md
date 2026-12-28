@@ -17267,3 +17267,11 @@ Python refuses `~` only.
 The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
 On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
 Python does not have this.
+
+## Project commands accept any language (#3070): intentional differences from Python
+
+- `work project explain` and `prd` keep a document that holds your text and answer `kept <file>`. An outline nobody touched is still written again. Python overwrote the file.
+- `work project check --since` reads a saved notes path with letters outside ASCII.
+- A project write that meets a concurrent write saves the plan made under the lock.
+
+The cases are in `crates/cbcli/tests/step_project_any_language.rs` and in `rust24::competing_writer`.
