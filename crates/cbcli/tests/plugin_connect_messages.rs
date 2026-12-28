@@ -17,6 +17,11 @@ fn made(home: &Home, company: &str) {
     assert_eq!(code, 0, "{out}{err}");
 }
 
+fn lock_entry(home: &Home, name: &str) -> serde_json::Value {
+    let lock: serde_json::Value = serde_json::from_str(&home.read("plugins.lock.json")).unwrap();
+    lock["plugins"][name].clone()
+}
+
 /// Installs a hand-written plugin `acme` with one ladder.
 fn install_acme(home: &Home, ladder_id: &str) {
     let source = home.base.join("acme");
@@ -37,12 +42,54 @@ fn install_acme(home: &Home, ladder_id: &str) {
 fn a_second_plugin_is_created_beside_the_first() {
     let home = Home::new(&[]);
     made(&home, "Samplekit");
+    let first = lock_entry(&home, "samplekit");
     made(&home, "Otherco");
-    let lock = home.read("plugins.lock.json");
+    assert_eq!(lock_entry(&home, "samplekit"), first);
+    assert_eq!(lock_entry(&home, "otherco")["name"], "otherco");
     for name in ["samplekit", "otherco"] {
         assert!(home.data.join("plugins").join(name).is_dir(), "{name}");
-        assert!(lock.contains(&format!("\"{name}\"")), "{lock}");
     }
+}
+
+/// The command file lists the commands of installed plugins. A scaffold has
+/// none, so `plugin new` leaves the file as `plugin add` wrote it.
+#[test]
+fn another_plugins_command_file_stays_right() {
+    let home = Home::new(&[]);
+    let bin = home.base.join("bin");
+    let source = home.base.join("acme");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::create_dir_all(source.join("commands")).unwrap();
+    std::fs::write(bin.join("agentbrew"), "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(
+        bin.join("agentbrew"),
+        std::fs::Permissions::from_mode(0o700),
+    )
+    .unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: acme\nversion: '1'\nprovides: {commands: commands/sample.md}\n",
+    )
+    .unwrap();
+    std::fs::write(source.join("commands/sample.md"), "# Synthetic command\n").unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let commands = home.base.join("commands");
+    let envs = [
+        ("PATH", path.as_str()),
+        ("CAREERBREW_COMMANDS_DIR", commands.to_str().unwrap()),
+    ];
+    let source = source.to_str().unwrap();
+    let (code, out, err) = home.run_with(NOW, &envs, &["plugin", "add", source]);
+    assert_eq!(code, 0, "{out}{err}");
+    let before = home.read("agentbrew/Agentfile.yaml");
+    assert!(before.contains("acme/commands/sample.md"), "{before}");
+
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let (code, out, err) = home.run_with(NOW, &envs, &args);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(home.read("agentbrew/Agentfile.yaml"), before);
+    let manifest = home.read("plugins/samplekit/careerbrew-plugin.yaml");
+    assert!(!manifest.contains("commands"), "{manifest}");
 }
 
 #[test]
@@ -84,21 +131,34 @@ fn a_home_folder_outside_ascii_works() {
     assert!(out.contains("is not empty"), "{out}");
 }
 
-/// The computer runs on UTC. A name in other letter case is valid too.
+/// The computer runs on UTC; 10:00 in Tokyo is 01:00 UTC. A name in other
+/// letter case is read only where the disk ignores case, else UTC is used.
 #[test]
 fn any_valid_time_zone_works() {
-    for zone in ["Asia/Tokyo", "asia/tokyo"] {
+    let folded = std::path::Path::new("/usr/share/zoneinfo/asia/tokyo").is_file();
+    for (zone, tokyo) in [("Asia/Tokyo", true), ("asia/tokyo", folded)] {
         let home = Home::new(&[("settings.yaml", &format!("timezone: {zone}\n"))]);
         made(&home, "Samplekit");
+        let hour = if tokyo { "01" } else { "10" };
+        assert_eq!(
+            lock_entry(&home, "samplekit")["installed_at"],
+            format!("2026-12-03T{hour}:00:00+00:00"),
+            "{zone}"
+        );
     }
 }
 
 #[test]
-fn a_left_over_staging_folder_is_replaced() {
+fn a_left_over_staging_folder_is_left_alone() {
     let home = Home::new(&[("plugins/.staging/half-copied.txt", "left over\n")]);
     made(&home, "Samplekit");
-    assert!(!home.data.join("plugins/.staging").exists());
+    assert_eq!(home.read("plugins/.staging/half-copied.txt"), "left over\n");
     assert!(!home.data.join("plugins/samplekit/half-copied.txt").exists());
+    // The run's own folder is gone.
+    for entry in std::fs::read_dir(home.data.join("plugins")).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        assert!(!name.starts_with(".staging-"), "{name}");
+    }
 }
 
 /// `connect github --ref REF` against recorded answers under `fixtures`.

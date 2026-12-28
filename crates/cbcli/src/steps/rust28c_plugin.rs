@@ -18,7 +18,7 @@
 //!
 //! Earlier plugins keep their lock entries. A true conflict (the same name
 //! or ladder id) stops with a line that names both plugins and the field.
-//! A left-over `plugins/.staging` is replaced. The scaffold refuses when:
+//! A left-over `plugins/.staging` stays as it is. The scaffold refuses when:
 //! - a value is not plain printable ASCII (the company or an option);
 //! - a path holds a control character, is relative, or the plugin folder
 //!   already exists or sits in the data root;
@@ -797,13 +797,16 @@ fn scaffold(
     }
     let plugins_dir = ctx.root.join("plugins");
     std::fs::create_dir_all(&plugins_dir).ok()?;
-    let staging = plugins_dir.join(".staging");
-    // A copy that failed earlier leaves this behind, as in `plugin add`.
-    if std::fs::remove_dir_all(&staging).is_err() {
-        let _ = std::fs::remove_file(&staging);
-    }
+    // A folder of this run only. What an earlier copy or a person left in
+    // `plugins/.staging` stays as it is.
+    let scratch = tempfile::Builder::new()
+        .prefix(".staging-")
+        .tempdir_in(&plugins_dir)
+        .ok()?;
+    let staging = scratch.path().join("plugin");
     copy_plain(&dest, &staging)?;
     std::fs::rename(&staging, &installed).ok()?;
+    drop(scratch);
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o700)).ok()?;
     store.write_text(&settings_path, &settings_text).ok()?;

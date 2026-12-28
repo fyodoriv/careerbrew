@@ -1160,7 +1160,9 @@ Since #3097 these differ from the Python answers on purpose:
 - A true conflict (the same name or ladder id) exits 2 and names both
   plugins and the field.
 - A home or plugin folder outside ASCII works, and so does any time zone.
-- A left-over `plugins/.staging` is replaced, as `plugin add` does.
+  A zone name the computer cannot read means UTC, with a warning.
+- A left-over `plugins/.staging` stays as it is. Each run copies through a
+  folder of its own.
 - `connect --ref` says what was wrong: an address without `https://`, an
   answer it cannot read, or a password program that did not run or answer.
 
