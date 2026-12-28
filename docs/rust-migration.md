@@ -17581,3 +17581,4 @@ The setting `proofs_fetch_tickets` is new and off by default. `config list` name
 `import notion` gives two pages that share a file name (title and the first 8 characters of the ID) the whole ID each. Python wrote both to one file, so one text was lost.
 `import notion --check` counts a page only when its file holds its text. Python counted the index rows.
 `work feed add` keeps two events apart when their IDs share the first 200 characters: the second keeps its whole ID. Python replaced the first with the second. A row whose ID was cut records the whole ID as `full_id`.
+`day log` keeps two rows with one title apart when they name different pull requests. Python kept one row for each title.

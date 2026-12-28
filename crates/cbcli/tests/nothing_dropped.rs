@@ -125,3 +125,22 @@ fn two_events_whose_long_ids_share_a_start_both_stay() {
         "{second}"
     );
 }
+
+#[test]
+fn two_pull_requests_with_near_titles_both_stay_in_the_day_log() {
+    let row = |id: &str, kind: &str, title: &str| {
+        json!({"id": id, "kind": kind, "title": title, "at": "2026-10-20T08:00:00+00:00"})
+            .to_string()
+    };
+    let rows = [
+        row("pr:example/shop#11", "pr", "Fix typo (#11)"),
+        row("pr:example/shop#12", "pr", "Fix typo (#12)"),
+        // The commit of the first pull request is the same action.
+        row("git:shop:abc", "commit", "Fix typo (#11)"),
+    ];
+    let home = home(&[("work/evidence.jsonl", &(rows.join("\n") + "\n"))]);
+    let log = home.ok("2026-10-20T17:00:00", &["day", "log", "--show"]);
+    assert!(log.contains("Fix typo (#11)"), "{log}");
+    assert!(log.contains("Fix typo (#12)"), "{log}");
+    assert_eq!(log.matches("Fix typo").count(), 2, "{log}");
+}
