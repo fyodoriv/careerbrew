@@ -1869,7 +1869,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             removed_rows += dropped;
         }
         let mut paths = Vec::new();
-        if purge_paths(&ctx.root, &folder, &mut paths).is_none() {
+        if purge_paths(&ctx.root, &ctx.root, &mut paths).is_none() {
             return unreadable();
         }
         paths.sort();
@@ -1977,16 +1977,22 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-fn purge_paths(dir: &Path, removed: &Path, paths: &mut Vec<PathBuf>) -> Option<()> {
+fn purge_paths(root: &Path, dir: &Path, paths: &mut Vec<PathBuf>) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let entry = entry.ok()?;
         let path = entry.path();
-        if path == removed || entry.file_name() == "logs" {
+        // Even taking a JSONL lock would change an installed tree hash.
+        if (dir == root && entry.file_name() == "plugins") || entry.file_name() == "logs" {
             continue;
         }
         let kind = entry.file_type().ok()?;
         if kind.is_dir() {
-            purge_paths(&path, removed, paths)?;
+            if (path.starts_with(root.join("out")) || path.starts_with(root.join("cache")))
+                && source_folder(&path)?
+            {
+                continue;
+            }
+            purge_paths(root, &path, paths)?;
         }
         if path
             .extension()

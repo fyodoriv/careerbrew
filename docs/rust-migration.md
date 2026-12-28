@@ -17510,3 +17510,4 @@ Anchor: Beck (2002), [issue #3140](https://github.com/fyodoriv/careerbrew/issues
 Intentional difference from Python. Removal clears derived files around editable Git or plugin trees, even after their registration is gone.
 Intentional difference from Python. Plugin creation holds the settings lock for the final read and write. Replay allows only the extra empty lock file.
 Intentional difference from Python. Refresh swaps the staged and installed directories atomically on Linux and macOS. If the filesystem cannot swap them, refresh fails with the prior copy intact.
+Intentional difference from Python. Evidence purge skips installed plugins and editable sources in output trees so it cannot change their JSONL files or create sibling locks.
