@@ -22,6 +22,8 @@ pub const LOW_DAYS: i64 = 30;
 const LOG: &str = "teach/steps.jsonl";
 const STATE: &str = "teach/state.json";
 const DRAFTS: &str = "teach/drafts.json";
+/// The save time of each draft, by exercise id. `drafts.json` keeps its shape.
+pub const DRAFT_TIMES: &str = "teach/draft-times.json";
 const FEEDBACK: &str = "teach/feedback.jsonl";
 const APPROVALS: &str = "approvals.json";
 const APPLICATIONS: &str = "jobs/applications.jsonl";
@@ -52,7 +54,50 @@ pub fn save_draft(ctx: &Ctx, exercise_id: &str, code: &str) -> Result<()> {
     }
     let mut all = drafts(ctx)?;
     all.insert(exercise_id.to_owned(), json!(code));
-    careerbrew_tutor::write_json(&ctx.root, DRAFTS, &Value::Object(all))
+    careerbrew_tutor::write_json(&ctx.root, DRAFTS, &Value::Object(all))?;
+    let mut times = crate::read_json(&ctx.root, DRAFT_TIMES, json!({}))?;
+    times[exercise_id] = json!(crate::stamp(&ctx.root));
+    careerbrew_tutor::write_json(&ctx.root, DRAFT_TIMES, &times)
+}
+
+/// The code without blank lines and `#` comments, to find a passed answer again.
+fn bare(code: &str) -> String {
+    let mut out = String::new();
+    for line in code.lines() {
+        let (mut quote, mut escaped, mut end) = (None, false, line.len());
+        for (at, c) in line.char_indices() {
+            match quote {
+                _ if escaped => escaped = false,
+                Some(_) if c == '\\' => escaped = true,
+                Some(open) if c == open => quote = None,
+                None if c == '"' || c == '\'' => quote = Some(c),
+                None if c == '#' => {
+                    end = at;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let line = line[..end].trim_end();
+        if !line.is_empty() {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Whether the draft was saved after the last passed answer.
+fn draft_since_pass(ctx: &Ctx, id: &str) -> Result<bool> {
+    let times = crate::read_json(&ctx.root, DRAFT_TIMES, json!({}))?;
+    let Some(saved) = row_instant(&text(field(&times, id))) else {
+        return Ok(false);
+    };
+    Ok(seams::attempts(ctx, Some(id))?
+        .iter()
+        .filter(|row| truthy(field(row, "correct")))
+        .filter_map(|row| row_instant(&text(field(row, "at"))))
+        .all(|passed| saved > passed))
 }
 
 /// `drafts`.
@@ -295,7 +340,7 @@ fn public_exercise(ctx: &Ctx, ex: &Value) -> Result<Value> {
             truthy(field(row, "correct"))
                 && row["code"]
                     .as_str()
-                    .is_some_and(|passed| passed.trim() == code.trim())
+                    .is_some_and(|passed| bare(passed) == bare(code))
         }) {
             draft = None;
         }
@@ -469,7 +514,8 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         if let Some(back) = seams::review_due(ctx, &patterns, &retry_later, allowed)? {
             let (tries, hints) = unlocked_hints(ctx, &back)?;
             let mut public = public_exercise(ctx, &back)?;
-            if tries == 0 {
+            // Unfinished work of this review survives a reload.
+            if tries == 0 && !draft_since_pass(ctx, &text(field(&back, "id")))? {
                 public["starter"] = back
                     .get("starter")
                     .cloned()

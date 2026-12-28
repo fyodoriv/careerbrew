@@ -697,6 +697,47 @@ fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
 }
 
 #[test]
+fn a_review_keeps_the_unfinished_code_after_a_reload() {
+    let home = prepared();
+    put(
+        &home,
+        "goals.yaml",
+        "queue:\n- id: g\n  kind: learn\n  title: Practice\n  topics: [sliding window]\n",
+    );
+    let passed = "def solve(s):\n    return len(set(s))";
+    let attempts = [
+        "longest-substring-without-repeating-characters",
+        "minimum-window-substring",
+    ]
+    .map(|id| {
+        json!({"exercise":id,"correct":true,"code":passed,"at":"2026-09-21T13:00:00+00:00"})
+            .to_string()
+    })
+    .join("\n");
+    put(&home, "tutor/exercise-attempts.jsonl", &attempts);
+    // A draft from before the save times stays hidden: it may be the old answer.
+    put(
+        &home,
+        "teach/drafts.json",
+        &json!({"minimum-window-substring":"half_done_before_the_pass"}).to_string(),
+    );
+    let server = start(&home, AT);
+    let starter = || read(&server, "/api/teach")["step"]["exercise"]["starter"].clone();
+    let catalog = starter();
+    assert!(catalog.as_str().unwrap().contains("pass"), "{catalog}");
+    let save = |code: &str| {
+        let draft = json!({"id":"minimum-window-substring","code":code});
+        assert_eq!(post(&server, "/api/teach/draft", &draft).status, 200);
+    };
+    let unfinished = "def solve(s):\n    seen = {}  # by letter";
+    save(unfinished);
+    assert_eq!(starter(), unfinished);
+    // A passed answer never shows, also with another comment or a blank line.
+    save("def solve(s):\n\n    # again\n    return len(set(s))  # done\n");
+    assert_eq!(starter(), catalog);
+}
+
+#[test]
 fn solved_reviews_stay_on_the_goal_track() {
     let home = prepared();
     for (topic, id) in [

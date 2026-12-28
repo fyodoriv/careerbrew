@@ -837,6 +837,17 @@ fn teach_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     };
     set(&mut drafts, &id, text(&code));
     store.write_json(&path, &Canon::Map(drafts)).ok()?;
+    // A review shows a draft only when it is newer than the last pass.
+    let times_path = sub(&ctx.root, careerbrew_teacher::teacher::DRAFT_TIMES)?;
+    let mut times = match store
+        .read_json(&times_path, Canon::Map(Vec::new()), true)
+        .ok()?
+    {
+        Canon::Map(pairs) if keys_unique(&pairs) => pairs,
+        _ => Vec::new(),
+    };
+    set(&mut times, &id, text(&careerbrew_teacher::stamp(&ctx.root)));
+    store.write_json(&times_path, &Canon::Map(times)).ok()?;
     Some(Ok(json::obj(vec![("saved", J::Bool(true))])))
 }
 
