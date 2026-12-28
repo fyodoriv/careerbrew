@@ -301,8 +301,9 @@ The watcher retries unsupported turns at the configured interval. Quiet, success
 ### Roll back to the previous release
 
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
-Use Bash in the original checkout with uv installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
+Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
+The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
 (
@@ -314,6 +315,8 @@ The commands resolve the existing folder before changing directories. They put t
   git worktree add --detach ../careerbrew-rollback e282cc78b
   cd ../careerbrew-rollback
   uv sync --locked
+  scripts/build-web.sh
+  test -s web/dist/index.html
   CAREERBREW_LAUNCHER_FORCE=1 scripts/install-launcher.sh --python
   grep -Fxq "root='$(pwd -P)'" "$launcher"
   grep -Fxq 'mode=python' "$launcher"
@@ -327,7 +330,7 @@ The commands resolve the existing folder before changing directories. They put t
 )
 ```
 
-Keep the worktree. Restart the web app and watcher through the installed `careerbrew` command.
+Keep the worktree. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
 Restart agents with that same launcher on PATH. For a service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it.
 Check that the web app shows your existing records before writing anything.
 To switch back, stop those processes, run `scripts/install-launcher.sh --native` in the original checkout and restart them.

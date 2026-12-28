@@ -286,6 +286,34 @@ fn a_wrong_checksum_installs_nothing() {
 }
 
 #[test]
+fn rollback_builds_the_old_homepage_before_switching_launchers() {
+    let steps = include_str!("../../../INSTALL.md")
+        .split_once("### Roll back to the previous release")
+        .unwrap()
+        .1
+        .split("```bash")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    let mut lines = steps.lines().map(str::trim);
+    for required in [
+        "set -eu",
+        "cd ../careerbrew-rollback",
+        "uv sync --locked",
+        "scripts/build-web.sh",
+        "test -s web/dist/index.html",
+        "CAREERBREW_LAUNCHER_FORCE=1 scripts/install-launcher.sh --python",
+    ] {
+        assert!(
+            lines.any(|line| line == required),
+            "missing or out of order: {required}"
+        );
+    }
+}
+
+#[test]
 fn a_legacy_rollback_request_cannot_replace_the_native_launcher() {
     if triple().is_none() {
         return;
