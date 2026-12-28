@@ -486,6 +486,41 @@ fn find(root: &Path, ident: &str, day: NaiveDate) -> Result<Option<(NaiveDate, V
     Ok(None)
 }
 
+/// A replacement belongs to today's row. Copy a carried ask forward so a
+/// late writer for yesterday cannot change today's question. The newest
+/// record with this ID wins in listed_from, even after it is closed.
+pub(crate) fn replace_open(
+    root: &Path,
+    day: NaiveDate,
+    row: &Value,
+    document: &mut Value,
+) -> Result<()> {
+    let Some(ask) = row["needs_you"].as_str().filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    let id = row_id(&text(field(row, "step")));
+    let Some((home, mut question)) = find(root, &id, day)? else {
+        return Ok(());
+    };
+    if question["closed"] != "" || question["text"] == ask {
+        return Ok(());
+    }
+    question["text"] = json!(ask);
+    if home == day {
+        if let Some(old) = document["questions"]
+            .as_array_mut()
+            .and_then(|qs| qs.iter_mut().rev().find(|q| q["id"] == id))
+        {
+            *old = question;
+        }
+    } else if let Some(qs) = document["questions"].as_array_mut() {
+        qs.push(question);
+    } else {
+        document["questions"] = json!([question]);
+    }
+    Ok(())
+}
+
 pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result<Value> {
     save_record(root, record, day, reopen, false)
 }

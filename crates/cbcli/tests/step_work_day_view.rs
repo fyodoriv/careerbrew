@@ -246,7 +246,11 @@ fn the_first_goal_changes_the_live_version() {
     let version = || home.get(NINE, "/api/changes").unwrap().1["version"].clone();
     let before = version();
     assert_eq!(version(), before);
-    home.ok(NINE, &["goals", "add-long-term", "Lead a team"]);
+    // Only the owner can run goals add-long-term. Supply its saved file.
+    home.write(
+        "goals.yaml",
+        "long_term:\n- {id: lead, text: Lead a team}\nqueue: []\n",
+    );
     assert_ne!(version(), before);
 }
 

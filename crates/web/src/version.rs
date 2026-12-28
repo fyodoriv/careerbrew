@@ -152,6 +152,20 @@ mod tests {
     }
 
     #[test]
+    fn adding_the_first_goal_moves_the_live_version() {
+        // Intentional difference from Python. Only the root goal file changes.
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        let before = files_version(root, CHANGE_DIRS);
+        std::fs::write(
+            root.join("goals.yaml"),
+            "long_term:\n- {id: lead, text: Lead a team}\n",
+        )
+        .unwrap();
+        assert_ne!(files_version(root, CHANGE_DIRS), before);
+    }
+
+    #[test]
     fn new_day_results_move_both_versions() {
         let home = tempfile::tempdir().unwrap();
         let root = home.path();

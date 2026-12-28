@@ -168,18 +168,7 @@ fn write_document(
     changed: &Value,
 ) -> Result<()> {
     let mut document = data(root, day)?;
-    // Replace today's open row question in the same rename as its row.
-    // Leave manual questions, creation times and explicit closures alone.
-    if let Some(ask) = changed["needs_you"].as_str().filter(|s| !s.is_empty()) {
-        let id = crate::questions::row_id(&text(field(changed, "step")));
-        if let Some(question) = document
-            .get_mut("questions")
-            .and_then(Value::as_array_mut)
-            .and_then(|qs| qs.iter_mut().find(|q| q["id"] == id && q["closed"] == ""))
-        {
-            question["text"] = json!(ask);
-        }
-    }
+    crate::questions::replace_open(root, day, changed, &mut document)?;
     if let Some((goal, line)) = goal {
         let mut lines = goal_lines(root, day)?;
         set_line(&mut lines, goal, line);
@@ -593,7 +582,7 @@ pub fn goal_lines(root: &Path, day: NaiveDate) -> Result<BTreeMap<String, String
 }
 
 fn set_line(lines: &mut BTreeMap<String, String>, goal: &str, line: &str) {
-    let line = crate::chars(&crate::one_line(line), 200);
+    let line = crate::one_line(line);
     if line.is_empty() {
         lines.remove(goal);
     } else {
