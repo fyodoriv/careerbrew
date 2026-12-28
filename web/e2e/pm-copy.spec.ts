@@ -179,7 +179,9 @@ test("an edit with a time estimate shows a content check for the owner, and stil
   await expect.poll(() => held).toBe(1);
   await expect(page.locator('[data-block="pm-update"]')).toHaveAttribute("data-daylog-fresh", "true");
   await expect(box).toHaveValue(corrected);
-  await expect(page.locator("[data-pm-checks]")).toHaveCount(0);
+  // The estimate check goes with the line; the standup items the update still leaves out stay named (#44).
+  await expect(checks).toContainText("your standup lists this item: add a line for it");
+  await expect(checks).not.toContainText("no time estimates");
   expect(forwarded).toBe(1);
   expect(completed).toEqual([
     { day: TODAY, text: "billing: closed the ledger; next: backfill old invoices, ETA Friday.", status: 200 },
