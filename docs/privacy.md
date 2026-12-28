@@ -81,6 +81,12 @@ The team selection lives in the encrypted user settings file. Selecting a team p
 
 ## Data exits and their guards
 
+Only a YAML boolean `true` enables `metrics_share`, `notify_events`, `backup_icloud`, `live_open_links` or `jobs_scan_daily`.
+Missing switches and boolean `false` stay off silently.
+If you saved text such as `"false"` or another non-boolean value, the command keeps the switch off and prints one repair per affected key on stderr.
+For example, run `careerbrew config set metrics_share true` only if you want the weekly file.
+[Telemetry consent](observability.md#field-telemetry-us-89) has separate rules.
+
 Rust00 phase-A wait4 accounting is private developer-harness preparation. It
 retains only the exact waited child's five signed CPU/RSS fields and validation
 outcome internally; normal callers discard them. Accounted and unwaited

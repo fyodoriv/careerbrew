@@ -119,6 +119,7 @@ fn consent_and_policy_refuse_before_sending() {
     const TRACK: (&str, &str) = ("DO_NOT_TRACK", "0");
     for (answer, switch, why) in [
         ("", TRACK, "not answered"),
+        ("telemetry_consent: 'false'\n", TRACK, "not answered"),
         ("telemetry_consent: 'no'\n", TRACK, "you said no"),
         ("telemetry: false\n", TRACK, "you said no"),
         (YES_SETTING, ("DO_NOT_TRACK", "1"), "DO_NOT_TRACK"),

@@ -1377,10 +1377,10 @@ pub(crate) fn notifications_in(
         sent_today += i64::from(crate::token::local_date_of(ctx, at) == today);
     }
     let values = effective_values(ctx)?;
-    let enabled = match value_of(&values, "notify_events")? {
-        Value::Bool(b) => *b,
-        _ => return None,
-    };
+    let enabled = careerbrew_vault::settings::opt_in(
+        "notify_events",
+        value_of(&values, "notify_events")?.as_bool(),
+    );
     let quiet_hours = match value_of(&values, "notify_quiet_hours")? {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),

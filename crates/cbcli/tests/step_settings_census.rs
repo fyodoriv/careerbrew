@@ -587,7 +587,17 @@ fn saved_setting_reader_table() {
                 insensitive += 1;
             }
             for value in cases(command, key) {
-                let row = &answers[value];
+                // #2890: compare malformed opt-ins to Python's disabled control.
+                // The YAML loader resolves a bare yes to a boolean.
+                let expected =
+                    if matches!(key, "notify_events" | "metrics_share" | "jobs_scan_daily")
+                        && !matches!(value, "true" | "yes" | "false")
+                    {
+                        "false"
+                    } else {
+                        value
+                    };
+                let row = &answers[expected];
                 let _lock = set_one(&h, command, key, value, port);
                 let case = format!("{command} {key}={value}");
                 let count = conversion == "int(x)";
