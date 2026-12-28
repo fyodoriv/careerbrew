@@ -39,7 +39,6 @@ impl Home {
                 careerbrew_vault::test_home::marked(&self.data),
             )
             .env("CAREERBREW_KEY_FILE", self.base.join("backup.key"))
-            .env("CAREERBREW_ENCRYPT", "off")
             .env("DO_NOT_TRACK", "1")
             .output()
             .unwrap()
