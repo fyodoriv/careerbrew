@@ -35,6 +35,10 @@ const PAGES: { name: string; hash: string; ready: Marker }[] = [
 
 const MIN_TEXT = 14;
 const MIN_TARGET = 44;
+// A desktop window lower than this cannot show every sidebar link at MIN_TARGET, so there the sidebar rows are compact
+// (styles.css, the same height in its media query).
+const TALL = 1100;
+const MIN_SIDE_LINK = 32;
 
 const MODES = [
   { name: "phone-light", width: 375, height: 812, scheme: "light" as const, touch: true },
@@ -76,7 +80,8 @@ async function smallText(page: Page): Promise<string[]> {
 
 // Controls whose tap area is under MIN_TARGET in either direction. A checkbox or radio counts its label's box.
 async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate((min) => {
+  return page.evaluate(({ min, tall, side }) => {
+    const low = window.innerWidth > 760 && window.innerHeight < tall;
     const out = new Set<string>();
     const sel = "a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [tabindex='0']";
     for (const el of document.querySelectorAll<HTMLElement>(sel)) {
@@ -86,11 +91,12 @@ async function smallTargets(page: Page): Promise<string[]> {
       // a link inside a sentence needs the height, not the width (WCAG 2.5.8 exempts targets in a sentence)
       const inSentence = el.matches("p a, dd a, .callout a") && [...el.parentElement!.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
       if ((r.width >= min || inSentence) && r.height >= min) continue;
+      if (low && el.matches(".side a") && r.width >= min && r.height >= side) continue;
       const name = (el.getAttribute("aria-label") || el.textContent || (el as HTMLInputElement).placeholder || el.tagName).trim().slice(0, 30);
       out.add(`${el.tagName.toLowerCase()} "${name}" ${Math.round(r.width)}x${Math.round(r.height)}`);
     }
     return [...out];
-  }, MIN_TARGET);
+  }, { min: MIN_TARGET, tall: TALL, side: MIN_SIDE_LINK });
 }
 
 // Text wider than its own box: it spills over its neighbours without scrolling, so the sideways check misses it
@@ -237,6 +243,22 @@ test("neighbour links in the job switch, the guide list and a source list do not
     await sources.locator("summary").click();
     await expect(sources.getByRole("link").nth(1)).toBeVisible();
     expect(await covering(sources.getByRole("link")), `source links (${mode.name})`).toEqual([]);
+  }
+});
+
+test("a desktop sidebar shows every link without a scroll", async ({ screen }) => {
+  for (const [height, min] of [[800, MIN_SIDE_LINK], [TALL, MIN_TARGET]] as const) {
+    const page = await screen({ viewport: { width: 1280, height }, hasTouch: false });
+    await page.goto(`/#token=${TOKEN}`);
+    const nav = page.getByRole("navigation", { name: "Views" });
+    await expect(nav.getByRole("link")).toHaveCount(VIEWS.length);
+    await page.evaluate(() => document.fonts.ready);
+    const wrong = await page.locator(".side a").evaluateAll((els, limit) => els.flatMap((el) => {
+      const r = el.getBoundingClientRect();
+      const fits = r.top >= 0 && r.bottom <= window.innerHeight && r.height >= limit;
+      return fits ? [] : [`"${el.textContent!.trim()}" top ${Math.round(r.top)} bottom ${Math.round(r.bottom)} height ${Math.round(r.height)}`];
+    }), min);
+    expect(wrong, `sidebar links at 1280x${height}`).toEqual([]);
   }
 });
 
