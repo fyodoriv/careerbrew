@@ -213,7 +213,7 @@ fn period_holds(proofs: &[&Proof], prose: &str) -> bool {
         r"\b(?:in|during)\s+({})\b(?:\s+(\d{{4}}))?",
         MONTHS.join("|")
     ));
-    named.captures_iter(prose).all(|found| {
+    let holds = named.captures_iter(prose).all(|found| {
         let month = MONTHS.iter().position(|m| *m == &found[1]).unwrap_or(0) as u32 + 1;
         let year = found.get(2).and_then(|y| y.as_str().parse::<i32>().ok());
         proofs.iter().any(|p| {
@@ -225,7 +225,8 @@ fn period_holds(proofs: &[&Proof], prose: &str) -> bool {
             (count(start)..=count(end))
                 .any(|at| at % 12 + 1 == month as i32 && year.is_none_or(|y| at / 12 == y))
         })
-    })
+    });
+    holds
 }
 
 /// The counts of a line: its numbers that are no date, year, key or link.

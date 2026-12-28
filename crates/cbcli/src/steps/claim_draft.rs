@@ -56,8 +56,12 @@ pub(super) fn check(args: &Parsed, ctx: &Ctx, store: &Store, draft: &str) -> Opt
 }
 
 fn answer(args: &Parsed, ctx: &Ctx, store: &Store, draft: &str, show: bool) -> Outcome {
-    let text = crate::events::expand_user(draft, std::env::var("HOME").ok())
-        .and_then(|path| store.read_text(&path, None, false).ok().flatten());
+    let text = crate::events::expand_user(draft, std::env::var("HOME").ok()).and_then(|path| {
+        store
+            .read_text(std::path::Path::new(&path), None, false)
+            .ok()
+            .flatten()
+    });
     let Some(text) = text else {
         return fail("could not read the draft file as UTF-8 text", "US-129");
     };
