@@ -4,7 +4,16 @@ use std::path::Path;
 /// The answer with `board` as the fake's state. A link to a tracked script:
 /// no test writes a file that it then executes.
 fn answer(board: &str, installed: bool) -> String {
+    answer_with_terms(board, installed, "")
+}
+
+fn answer_with_terms(board: &str, installed: bool, terms: &str) -> String {
     let home = tempfile::tempdir().expect("home");
+    let data = home.path().join("data");
+    if !terms.is_empty() {
+        std::fs::create_dir(&data).unwrap();
+        std::fs::write(data.join("sensitive-terms.txt"), terms).unwrap();
+    }
     let bin = home.path().join("bin");
     std::fs::create_dir(&bin).expect("bin");
     if installed {
@@ -28,10 +37,18 @@ fn answer(board: &str, installed: bool) -> String {
         .expect("careerbrew-native runs");
     assert_eq!(out.status.code(), Some(0));
     assert!(
-        !home.path().join("data").exists(),
+        data.exists() == !terms.is_empty(),
         "the read writes nothing"
     );
     String::from_utf8(out.stdout).expect("utf-8")
+}
+
+/// Intentional difference from Python (#2963). Even a short quoted post hides terms.
+#[test]
+fn a_term_that_fits_in_a_post_is_hidden() {
+    let text = answer_with_terms("posts", true, "canary-agent\n");
+    assert!(text.contains("[warning] [REDACTED] 2026-01-02"), "{text}");
+    assert!(!text.contains("canary-agent"), "{text}");
 }
 
 #[test]

@@ -271,6 +271,51 @@ exit 1"#,
     );
 }
 
+/// Intentional difference from Python (#2963). Label the whole checkout even
+/// when the 200-character cut falls inside a sensitive directory name.
+#[test]
+fn failed_repair_labels_the_checkout_before_hiding_terms() {
+    strict(NOW);
+    let mut h = home("map-update-path", "current", MARK);
+    std::fs::create_dir_all(h.home.join("canary-root/Zorblatt/tail")).unwrap();
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_checkouts: [careerbrew, ~/canary-root/Zorblatt/tail]\n",
+    )
+    .unwrap();
+    std::fs::write(h.data.join("sensitive-terms.txt"), "Zorblatt\n").unwrap();
+    let git = format!("case \"$2\" in */canary-root/*) FAKE_TOP=$2 ;; esac\n{GIT}");
+    fake_tools(
+        &mut h,
+        &[
+            ("git", &git),
+            (
+                "uv",
+                r#"printf '%0182d %s\n' 0 "$HOME/canary-root/Zorblatt/tail"
+echo 'retry Zorblatt'
+exit 2"#,
+            ),
+        ],
+    );
+    for args in [UPDATE, &UPDATE[..3]] {
+        let mut command = std::process::Command::new(BIN);
+        base(&mut command, &h);
+        let out = command.args(args).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(1), "{text}");
+        assert!(
+            text.contains("0000 setting") && text.contains("retry [REDACTED]"),
+            "{text}"
+        );
+        assert!(
+            !["canary-root", "Zorb", "/tail"]
+                .iter()
+                .any(|part| text.contains(part)),
+            "{text}"
+        );
+    }
+}
+
 /// The last repair can change the profile after the plugin terms were read.
 /// Intentional difference from Python: even the failing step's cut uses the new terms.
 #[test]
