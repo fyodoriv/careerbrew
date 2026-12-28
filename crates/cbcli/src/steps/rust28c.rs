@@ -569,7 +569,14 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Vec::new()
             };
             let subject = format!("{} {day}", cfg.title);
-            let send = build_send(&store_ctx, args, via, &cfg.slack, &subject, text, &refs)?;
+            let send = build_send(
+                &store_ctx,
+                args,
+                via,
+                send_owner,
+                slack_message(&cfg.slack, &subject, text),
+                &refs,
+            )?;
             if save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged).is_none() {
                 return log_failed();
             }
@@ -598,24 +605,80 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 type LiveSend = Option<Result<careerbrew_web::pm_send::Live, String>>;
 
+// The day log also refreshes pm-shown for learning. Only an explicit
+// Slack preview may replace the message the owner is confirming.
+const SLACK_PREVIEW: &str = "day/slack-preview.json";
+
+fn channel_label(channel: &str) -> &str {
+    if channel.is_empty() {
+        "(pm_slack not set)"
+    } else {
+        channel
+    }
+}
+
+fn slack_message(slack: &str, subject: &str, text: &str) -> Value {
+    serde_json::json!({"to": slack.trim(), "text": format!("*{subject}*\n{text}")})
+}
+
+fn confirmed_message(
+    store: &careerbrew_vault::transfer::Context,
+    current: Value,
+    owner: bool,
+) -> Result<Value, String> {
+    use careerbrew_vault::atomic::StoreError;
+    let retry = "nothing was sent. Run careerbrew day send to preview again";
+    let unreadable = || format!("cannot read the Slack preview. {retry}");
+    let raw = match store
+        .store()
+        .read_text_nofollow(&store.root.join(SLACK_PREVIEW), false)
+    {
+        Ok(raw) => raw,
+        Err(StoreError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(current)
+        }
+        Err(_) => return Err(unreadable()),
+    };
+    let shown: Value = serde_json::from_str(&raw).map_err(|_| unreadable())?;
+    let before = shown["to"].as_str().ok_or_else(unreadable)?;
+    let now = current["to"].as_str().ok_or_else(unreadable)?;
+    if shown != current {
+        let mut message = if before == now {
+            "the Slack update changed".to_owned()
+        } else {
+            "the Slack destination changed".to_owned()
+        };
+        if owner {
+            message.push_str(&format!(
+                " (preview: {}, current: {})",
+                channel_label(before),
+                channel_label(now)
+            ));
+        }
+        return Err(format!("{message}. {retry}"));
+    }
+    // The web decision checks this saved target against settings again.
+    Ok(shown)
+}
+
 fn build_send(
     store: &careerbrew_vault::transfer::Context,
     args: &Parsed,
     via: &str,
-    slack: &str,
-    subject: &str,
-    text: &str,
+    owner: bool,
+    message: Value,
     unlinked: &[String],
 ) -> Option<LiveSend> {
     if via != "slack" || !args.flag("yes") || !unlinked.is_empty() {
         args.accept(&["again"]); // Nothing is sent.
         return Some(None);
     }
-    let body = serde_json::json!({
-        "text": format!("*{subject}*\n{text}"),
-        "to": slack.trim(),
-        "again": args.flag("again"),
-    });
+    let again = args.flag("again");
+    let mut body = match confirmed_message(store, message, owner) {
+        Ok(body) => body,
+        Err(reason) => return Some(Some(Err(reason))),
+    };
+    body["again"] = Value::Bool(again);
     Some(Some(careerbrew_web::pm_send::prepare_cli(
         store,
         body.as_object()?,
@@ -708,12 +771,20 @@ fn render_send(
             }
         }
     } else {
+        // A restricted run shows neither field. It cannot replace a visible preview.
         if owner {
-            let to = if slack.is_empty() {
-                "(pm_slack not set)"
-            } else {
-                slack
-            };
+            let message = slack_message(slack, subject, text);
+            if store
+                .store()
+                .write_text(&store.root.join(SLACK_PREVIEW), &message.to_string())
+                .is_err()
+            {
+                return super::rust16::fail(
+                    "could not save the Slack preview. Run careerbrew day send again",
+                    "US-59",
+                );
+            }
+            let to = channel_label(slack.trim());
             lines.push(format!("would post to {to}:\n{subject}\n\n{text}"));
         }
         if !why.is_empty() {
@@ -848,7 +919,14 @@ fn send_saved_day(
             let checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
             let ranked = log.ranked.clone();
             let refs = pm_checks::unlinked_lines(&text, &ranked);
-            let send = build_send(&store, args, via, &slack, &subject, &text, &refs)?;
+            let send = build_send(
+                &store,
+                args,
+                via,
+                owner,
+                slack_message(&slack, &subject, &text),
+                &refs,
+            )?;
             Some((draft, subject, text, checks, ranked, send))
         },
     );

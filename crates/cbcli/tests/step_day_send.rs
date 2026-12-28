@@ -96,6 +96,17 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
             assert_eq!(json!(stdout), run["stdout"], "{label}");
             let mut held = Map::new();
             files(&data, &data, &mut held);
+            // Rust alone saves the exact Slack preview (#1766).
+            if name.starts_with("preview") {
+                let saved: Value = serde_json::from_str(
+                    held.remove("day/slack-preview.json")
+                        .unwrap()
+                        .as_str()
+                        .unwrap(),
+                )
+                .unwrap();
+                assert!(saved["to"].is_string() && saved["text"].is_string());
+            }
             assert_eq!(Value::Object(held), run["files"], "{label}");
             assert_eq!(json!(events(&data)), run["events"], "{label}");
         }
@@ -141,6 +152,7 @@ fn confirm_only_the_previewed_slack_update() {
         "channel",
         "text",
         "subject",
+        "edit",
         "damaged",
         "unchanged",
         "direct",
@@ -158,12 +170,15 @@ fn confirm_only_the_previewed_slack_update() {
         for (path, text) in case["home"].as_object().unwrap() {
             write(&data.join(path), text.as_str().unwrap());
         }
-        let run = |text: &str, yes: bool, code: i32, posts: usize| {
-            let mut args = vec!["day", "send", "--text", text];
+        let run = |text: &str, yes: bool, tty: bool, code: i32, posts: usize| {
+            let mut args = vec!["day", "send"];
+            if matches!(change, "text" | "subject") {
+                args.extend(["--text", text]);
+            }
             if yes {
                 args.push("--yes");
             }
-            let out = command(root, now, true, &args).output().unwrap();
+            let out = command(root, now, tty, &args).output().unwrap();
             let stdout = String::from_utf8(out.stdout).unwrap();
             let count = events(&data)
                 .iter()
@@ -173,9 +188,13 @@ fn confirm_only_the_previewed_slack_update() {
             assert_eq!(out.status.code(), Some(code), "{change}: {stdout}");
             stdout
         };
-        let mut text = "Shipped a synthetic change.";
+        let mut text = if matches!(change, "text" | "subject") {
+            "Shipped a synthetic change."
+        } else {
+            "Nothing recorded yet."
+        };
         if change != "direct" {
-            let preview = run(text, false, 2, 0);
+            let preview = run(text, false, true, 2, 0);
             assert!(preview.contains("#synthetic") && preview.contains(text));
         }
         match change {
@@ -185,11 +204,15 @@ fn confirm_only_the_previewed_slack_update() {
                 &data.join("settings.yaml"),
                 "pm_slack: '#synthetic'\npm_report_title: Weekly\n",
             ),
-            "damaged" => write(&data.join("day/pm-preview.json"), "{"),
+            "edit" => {
+                text = "Saved a synthetic edit.";
+                write(&data.join("day/pm-2026-11-30.md"), text);
+            }
+            "damaged" => write(&data.join("day/slack-preview.json"), "{"),
             _ => {}
         }
         if !matches!(change, "unchanged" | "direct") {
-            let refusal = run(text, true, 2, 0);
+            let refusal = run(text, true, true, 2, 0);
             assert!(refusal.contains("careerbrew day send"), "{refusal}");
             assert!(!refusal.contains(text));
             if change == "channel" {
@@ -198,10 +221,17 @@ fn confirm_only_the_previewed_slack_update() {
                     "{refusal}"
                 );
             }
+            if change == "channel" {
+                // A restricted run cannot replace a preview it did not show.
+                run(text, false, false, 2, 0);
+                let hidden = run(text, true, false, 2, 0);
+                assert!(hidden.contains("careerbrew day send"));
+                assert!(!hidden.contains("#synthetic") && !hidden.contains("#other"));
+            }
             // A refused confirmation must not become the new preview.
-            run(text, true, 2, 0);
-            assert!(run(text, false, 2, 0).contains(text));
+            run(text, true, true, 2, 0);
+            assert!(run(text, false, true, 2, 0).contains(text));
         }
-        run(text, true, 0, 1);
+        run(text, true, true, 0, 1);
     }
 }

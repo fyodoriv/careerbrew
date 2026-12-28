@@ -13051,6 +13051,15 @@ port one part of the view per pull request.
 
 ## Confirm the Slack preview (#1766)
 
+Rust intentionally differs from the recorded Python answers.
+When `day send` shows a Slack preview, it saves the channel and complete message, including the dated subject, in `day/slack-preview.json` through the vault.
+A restricted run shows neither field and cannot replace the preview.
+Both command paths check the saved message before passing the shown channel to the web send decision.
+A mismatch or unreadable preview stops the send, including with `--again`.
+The last visible preview stays in effect until another replaces it.
+Without one, direct confirmation still works.
+The replay compares the original files and events. The Rust test checks the extra record and counts successful fake Slack posts separately.
+
 **Hypothesis.** Checking the previewed channel and full Slack message prevents an unseen change from reaching Slack.
 **Measurement.** Run `cargo test --locked -p careerbrew-cli --test step_day_send` on hosted Linux and count fake Slack posts across separate commands.
 **Success.** A changed channel or message produces 0 posts. An unchanged preview, a fresh preview after refusal and a direct send each produce 1 post.
