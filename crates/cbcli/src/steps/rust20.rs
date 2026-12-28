@@ -866,12 +866,17 @@ fn cards_unsuspend(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
-    let meta = files.meta()?;
-    let reviews = files.reviews_ok()?;
+    files.meta()?;
+    files.reviews_ok()?;
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
     if !cards.contains_key(id) {
         return ctx.python_key_error("cards.unsuspend", &format!("unknown card {id}"));
     }
+    // A grade suspends a leech under this lock, so the list is read again.
+    let meta_path = files.root.join("tutor/card-meta.json");
+    let _review = careerbrew_vault::lock::acquire_parent(&meta_path).ok()?;
+    let meta = files.meta()?;
+    let reviews = files.reviews_ok()?;
     let suspended: std::collections::BTreeSet<String> = texts(&meta, "suspended")
         .into_iter()
         .filter(|known| known != id)
@@ -895,7 +900,7 @@ fn cards_unsuspend(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     files
         .vault
         .store()
-        .write_json(&files.root.join("tutor/card-meta.json"), &Canon::Map(pairs))
+        .write_json(&meta_path, &Canon::Map(pairs))
         .ok()?;
     ok(format!("{id} is back in the queue\n"), 0)
 }

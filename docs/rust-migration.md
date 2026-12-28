@@ -17584,3 +17584,4 @@ A command that asked questions or worked for a while saved the file it had read 
 - `sync import` merges into the settings as they are now. It leaves `.settings.yaml.lock`, which the Python record lacks.
 - `prep check` adds its run to the history as it is after the questions, and removes only the warning the person confirmed. `changes` adds each warning to the file of that moment.
 - `cards add` reads the deck under the `tutor/` lock, so two adds at one time keep both cards.
+- `cards unsuspend` reads the suspended list under the grading lock, so a card suspended meanwhile stays suspended.

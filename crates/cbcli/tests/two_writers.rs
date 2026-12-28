@@ -248,3 +248,22 @@ fn two_cards_added_at_the_same_time_are_both_kept() {
     assert!(saved.contains("id: c1"), "{saved}");
     assert!(saved.contains("Mine?"), "{saved}");
 }
+
+#[test]
+fn unsuspend_keeps_a_card_suspended_meanwhile() {
+    let meta = r#"{"suspended": ["c1"]}"#;
+    let h = home(&[
+        (
+            "tutor/decks/t.yaml",
+            "cards:\n- {id: c1, question: q, answer: a, topic: x, tags: []}\n",
+        ),
+        ("tutor/card-meta.json", meta),
+    ]);
+    let path = h.data.join("tutor/card-meta.json");
+    let argv = ["cards", "unsuspend", "c1"];
+    let out = behind(&h, folder_lock(&path), &argv, || {
+        fs::write(&path, r#"{"suspended": ["c1", "c2"]}"#).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(json(&path)["suspended"], serde_json::json!(["c2"]));
+}
