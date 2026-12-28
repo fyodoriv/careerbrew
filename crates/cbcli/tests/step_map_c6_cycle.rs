@@ -2,6 +2,8 @@
 //! review cycle (`test_394_cycle_boundaries.py`). Synthetic data, no Python.
 
 mod port_home;
+#[path = "port_home/deadline.rs"]
+mod deadline;
 
 use careerbrew_workday::questions::{check_one, RecheckProvider};
 use port_home::Home;
@@ -72,6 +74,10 @@ impl Drop for Descendant {
 /// the Rust adapter's `gh` in the same group (`review_github_inventory.rs`).
 #[test]
 fn a_timed_out_inventory_owns_its_descendants() {
+    deadline::in_child(&["day", "loop", "pass", "--json"], |limit| {
+        assert_eq!(limit, Duration::from_secs(60));
+        limit / 30
+    });
     let dir = tempfile::tempdir().unwrap();
     let at = dir.path().display();
     let script = dir.path().join("inventory.sh");
@@ -92,13 +98,12 @@ fn a_timed_out_inventory_owns_its_descendants() {
     let _descendant = Descendant(ready.clone());
 
     let started = Instant::now();
-    let args = ["day", "loop", "pass", "--json"];
-    let (_, out, err) = home.run_with("2026-11-04T15:00:00+00:00", &[], &args);
+    let (_, out, err) = deadline::run(&home, "2026-11-04T15:00:00+00:00", &[]);
     let took = started.elapsed();
 
     let pid = fs::read_to_string(&ready).expect("the descendant started");
     assert!(
-        took < Duration::from_secs(80),
+        took < Duration::from_secs(80) / 20,
         "a 60 s budget took {took:?}"
     );
     let result: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));

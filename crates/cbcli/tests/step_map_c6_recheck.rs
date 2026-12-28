@@ -3,6 +3,8 @@
 //! command's stdio and time limit, and each GitHub request. Synthetic data.
 
 mod port_home;
+#[path = "port_home/deadline.rs"]
+mod deadline;
 
 use port_home::{Home, BIN};
 use serde_json::{json, Value};
@@ -110,6 +112,10 @@ fn a_command_recheck_stores_the_command_and_gives_it_no_stdio() {
 /// after 200 s, so a lost limit fails instead of hanging.
 #[test]
 fn a_hung_command_recheck_ends_unknown_after_120_seconds() {
+    deadline::in_child(&["day", "question", "recheck", "--json"], |limit| {
+        assert_eq!(limit, Duration::from_secs(120));
+        limit / 60
+    });
     let home = Home::new(&[]);
     let script = home.base.join("fixture-review");
     program(&script, "[ -e \"$HOME/hang\" ] && exec sleep 200\nexit 0");
@@ -117,12 +123,14 @@ fn a_hung_command_recheck_ends_unknown_after_120_seconds() {
     fs::write(home.base.join("hang"), "").unwrap();
 
     let started = Instant::now();
-    let result = recheck(&home, &[]);
+    let (code, out, _) = deadline::run(&home, CLOCK, &[]);
+    assert_eq!(code, 0, "{out}");
+    let result: Value = serde_json::from_str(&out).unwrap();
     let took = started.elapsed();
 
     assert_eq!(result["ask"][0]["state"], "unknown", "{result}");
     assert!(
-        took >= Duration::from_secs(115) && took < Duration::from_secs(170),
+        took >= Duration::from_secs(115) / 60 && took < Duration::from_secs(170) / 60,
         "{took:?}"
     );
     assert_eq!(stored(&home)["closed"], "");
