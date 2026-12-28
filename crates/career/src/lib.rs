@@ -7,6 +7,7 @@
 
 pub mod career_ops;
 pub mod center;
+pub mod claim_check;
 pub mod claims;
 pub mod clock;
 pub mod evidence;

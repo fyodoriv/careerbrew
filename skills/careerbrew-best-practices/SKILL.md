@@ -30,8 +30,15 @@ These rules are for every weekly review, promotion draft, PM update and manager 
    months it covers.
 6. An inflated self-rating hurts the user. When a level has no support, take the lower one.
 7. Team names, channels and document links come from the user's own settings or private files, never from a skill.
-8. Before you show a draft for a manager, a fresh-context subagent checks each claim's state, part and metric scope
-   against the live sources. Fix and check again, at most 2 rounds; then drop or mark what still fails.
+8. Before you show a draft for a manager, save it to a file and run `careerbrew work proofs list --check <file>`.
+   Fix every `failing` line it names. It reads no model and prints line numbers and rules, not your text.
+9. Then two subagents with fresh context judge it: one checks each claim against the live sources (state, part, date,
+   ticket, metric scope), one looks only for overclaims against the manager's rating and for execution shown as
+   leadership. Fix and check again, at most 2 rounds; then drop or mark what still fails.
+10. A 1:1 prep or a promotion draft starts with the manager's latest rating, its date and source. When it is new,
+    save it with `careerbrew work proofs save --file <file>` (`rating:` with `date`, `source`, `level`, `areas`,
+    `text`). A suggestion to raise a score is void until you checked it against this rating. Write "started on my
+    own" only with a source or `(self-reported)`.
 
 ## Review history beside an open PR
 

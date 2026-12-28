@@ -17024,6 +17024,15 @@ This differs from the recorded Python answers on purpose.
 - `common::file_line` and the sealed replan case of `step_rust25` remove `[self-reported]` before they compare. The
   `honest_claims` suite holds the labels and the checks.
 
+## Claim check and manager rating (#7, #9)
+
+This is new in Rust, so no recorded Python answer exists for it.
+
+- `work proofs list --check <file>` is a native-only option. It checks a draft and lists no proofs.
+- `work proofs save` reads a `rating:` mapping as the manager's rating, not as a proof.
+- A promotion document starts with the saved rating. With no rating it is the same as before.
+  The `claim_check` suite holds the rules.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

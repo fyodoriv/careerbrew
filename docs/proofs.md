@@ -106,6 +106,49 @@ The role `led` is **led**; `co-led` and `executed` are **helped**.
   `claim-not-done`: the line says work went out, or a planned item is in the past tense. A line names a proof by its
   link or its full claim. In your own terminal each check shows the line. An agent sees the rule names and the count.
 
+## Check a draft
+
+```bash
+careerbrew work proofs list --check draft.md [--json]
+```
+
+Each line of the draft is one claim, except headings, code blocks, table rules and lead-ins that end with a colon.
+A claim is `sourced` (it has the link or the full claim of a judged proof), `self-reported` or `self-measured` (it
+has that label), or `failing`. It is also marked `led` or `executed`: `led` needs every matching proof to have role
+`led` and to name the people who moved (`co_owners`). No model reads the draft.
+
+| Rule | The line fails when |
+|---|---|
+| `no-source` | it has no judged proof and no label |
+| `period` | a date, or "in <month>", is outside the date of its proof |
+| `ticket-title` | a ticket key beside a pull request link is not in the collected title of that pull request |
+| `shipped-no-record` | it says shipped, fixed or released and no proof is `shipped` or a closed ticket |
+| `count-scope` | a number is not in the scoped `metric` of its proof |
+| `led-no-people` | it says "led" and the evidence does not show it |
+| `claim-not-done` | the proof store says the work is not done |
+| `over-rating` | it says more than the manager's rating (words such as "strong" or "exceeded", or "led" on an area rated below) |
+
+The answer has line numbers and rule names only, so an agent can run it. The exit code is 1 when a claim fails.
+Two judges with fresh context are a step of the skill (`careerbrew-best-practices`, "Claim rules"), not of this
+command.
+
+## The manager's rating
+
+Save the latest rating with the same command as the proofs. The file has one `rating` mapping:
+
+```yaml
+rating:
+  date: 2026-11-15
+  source: review form
+  level: meets            # below, meets or exceeds
+  areas:                  # optional: one level for each named area
+    leadership: below
+  text: the feedback, in the manager's words
+```
+
+It is stored in `private/work/rating.json`, encrypted like other records. A new save replaces it. A promotion draft
+shows it first. An agent's pipe sees its date only, unless a plugin policy sets `agent_may_read_business: true`.
+
 ## Correct or retire
 
 ```bash

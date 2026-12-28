@@ -124,6 +124,7 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
     let extra = match row.get("name").and_then(Json::as_str) {
         Some("cards.next") => Some(("answer", "--answer")),
         Some("exercises.list") => Some(("number", "--number")),
+        Some("work.proofs.list") => Some(("check", "--check")),
         _ => None,
     };
     if let Some((name, flag)) = extra {
