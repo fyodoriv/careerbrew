@@ -1468,7 +1468,8 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
     for part in &options[1..] {
         let expected = match *part {
             "e2e" => set(&["e2e-1", "e2e-2"]),
-            "native-cli" => set(&NATIVE_CLI),
+            // No suite names is a quick run: one job.
+            "native-cli" => set(&["native-cli-1"]),
             "broken-inputs" => set(&BROKEN_INPUTS),
             // The repeats are no gate part: the dispatch starts none of them.
             "transport-repeat" => BTreeSet::new(),
