@@ -135,7 +135,7 @@ fn before_223(page: &str) -> String {
         return page
             .replace("\n                              [--skill SKILL]", "")
             .replace(
-                "  --skill SKILL    add lessons: the skill the lesson is for, like work-day\n",
+                "  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n",
                 "",
             );
     }

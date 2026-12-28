@@ -8432,7 +8432,7 @@
     "choices": null,
     "required": false,
     "many": false,
-    "help": "add lessons: the skill the lesson is for, like work-day",
+    "help": "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
     "default": ""
    }
   ],

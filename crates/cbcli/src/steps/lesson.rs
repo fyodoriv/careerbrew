@@ -12,7 +12,8 @@ fn refuse(message: &str) -> (Outcome, Said) {
     (fail(message, "US-85"), Said::One)
 }
 
-/// Whether `git push` has somewhere to go. Any doubt answers no.
+/// Whether `git push` has somewhere to go. It looks at the address, not at your
+/// rights there. Any doubt answers no.
 fn can_push(repo: &Path) -> bool {
     let out = std::process::Command::new("git")
         .env("GIT_OPTIONAL_LOCKS", "0")
@@ -23,7 +24,19 @@ fn can_push(repo: &Path) -> bool {
     let Ok(out) = out else { return false };
     let url = String::from_utf8_lossy(&out.stdout);
     let url = url.trim();
-    out.status.success() && !url.is_empty() && super::rust28a::pushable(url).unwrap_or(false)
+    if !out.status.success() || url.is_empty() {
+        return false;
+    }
+    // git reads a relative path from the checkout, not from the caller's folder.
+    let relative = !url.contains("://")
+        && !url.contains('@')
+        && !url.starts_with('~')
+        && Path::new(url).is_relative();
+    if relative {
+        repo.join(url).exists()
+    } else {
+        super::rust28a::pushable(url).unwrap_or(false)
+    }
 }
 
 /// `text` with `line` as its last dated line: before the first `## ` section,
@@ -86,7 +99,8 @@ pub(super) fn add(
             if old.lines().any(|l| l == line) {
                 return Ok(());
             }
-            std::fs::write(&path, with_line(&old, &line))
+            // A temp file and a rename: a failed write keeps the old lessons.
+            careerbrew_vault::atomic::write_bytes(&path, with_line(&old, &line).as_bytes())
         });
         if saved.is_err() {
             return Some(refuse("could not write the skill's lessons file"));

@@ -8435,7 +8435,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "add lessons: the skill the lesson is for, like work-day",
+              "help": "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
               "default": ""
             }
           ],
@@ -10579,7 +10579,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "194558",
+      "content-length": "194604",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -19094,7 +19094,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "add lessons: the skill the lesson is for, like work-day",
+              "help": "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
               "default": ""
             }
           ],
@@ -21238,7 +21238,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "194558",
+      "content-length": "194604",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

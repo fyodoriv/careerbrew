@@ -23,7 +23,7 @@ fn python_registry() -> &'static str {
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
             "the judge's new text; needed when a score is under 4",
-            "add lessons: the skill the lesson is for, like work-day",
+            "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();
@@ -47,7 +47,7 @@ fn python_registry() -> &'static str {
             (r" [--scores SCORES]\n                              [--rewrite REWRITE]", ""),
             (r"  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n", ""),
             (r"\n                              [--skill SKILL]", ""),
-            (r"  --skill SKILL    add lessons: the skill the lesson is for, like work-day\n", ""),
+            (r"  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n", ""),
         ] {
             text = text.replace(new, old);
         }

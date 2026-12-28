@@ -35,4 +35,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append to `skills/careerbrew-best-practices/LESSONS.md` when a rule above was missing or wrong, and propose the rule change to the user.
+When a rule above was missing or wrong, save a lesson as rule 8 says, and propose the rule change to the user.
