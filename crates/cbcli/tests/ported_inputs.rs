@@ -432,6 +432,7 @@ fn checkup_ignores_an_interpreter_for_another_cpu() {
     let out = observe(&h, &["checkup", "--offline"], &Side::Native);
     assert!(matches!(out.code, Some(0 | 1)), "{}", out.stdout);
     assert!(h.data.join("checkup.json").is_file());
+    assert!(out.stdout.contains(" passed"), "{}", out.stdout);
     assert!(!out.stdout.contains(".venv"));
 }
 

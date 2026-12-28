@@ -85,8 +85,7 @@ fn blocked(why: &str) -> Option<Outcome> {
     })
 }
 
-/// Compare the running program with the hardware. Keep the legacy label
-/// for matching machines so recorded checkup reports stay comparable.
+/// Check the architecture of the running program against the hardware.
 fn arch_row() -> Option<CheckRow> {
     let cpu = own_arch()?;
     if cfg!(target_os = "macos") {
@@ -131,7 +130,7 @@ fn arch_result(hw: &str, cpu: &str) -> CheckRow {
     let arm = |a: &str| a == "arm64" || a == "aarch64";
     if hw == cpu || (arm(hw) && arm(cpu)) {
         row(
-            &format!("venv architecture {cpu} on {hw} hardware"),
+            &format!("Rust architecture {cpu} on {hw} hardware"),
             true,
             "",
         )

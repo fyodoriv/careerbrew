@@ -112,7 +112,9 @@ fn script(path: &Path, args: &[&str], native: Option<&Path>) -> Output {
     cmd.arg(path).args(args);
     clean(&mut cmd);
     match native {
-        Some(bin) => cmd.env("CAREERBREW_XTASK_BIN", bin).env("REAL_XTASK", XTASK),
+        Some(bin) => cmd
+            .env("CAREERBREW_XTASK_BIN", bin)
+            .env("REAL_XTASK", XTASK),
         None => cmd.env("CAREERBREW_NATIVE_TOOLS", "0"),
     };
     cmd.output().unwrap()
@@ -126,14 +128,20 @@ fn same(path: &Path, args: &[&str]) -> Output {
     let dir = tempfile::tempdir().unwrap();
     let probe = dir.path().join("probe");
     let marker = dir.path().join("probe.ran");
-    std::fs::write(&probe, r#"#!/bin/sh
+    std::fs::write(
+        &probe,
+        r#"#!/bin/sh
 set -eu
 : > "$0.ran"
 exec "$REAL_XTASK" "$@"
-"#).unwrap();
+"#,
+    )
+    .unwrap();
     std::fs::set_permissions(&probe, std::fs::Permissions::from_mode(0o700)).unwrap();
-    std::fs::File::open(&probe).unwrap()
-        .set_modified(std::fs::metadata(XTASK).unwrap().modified().unwrap()).unwrap();
+    std::fs::File::open(&probe)
+        .unwrap()
+        .set_modified(std::fs::metadata(XTASK).unwrap().modified().unwrap())
+        .unwrap();
     let native = script(path, args, Some(&probe));
     assert!(marker.exists(), "{} {args:?} skipped xtask", path.display());
     let old = script(path, args, None);
@@ -151,6 +159,16 @@ exec "$REAL_XTASK" "$@"
     );
     assert_eq!(native.status.code(), old.status.code(), "{args:?}: exit");
     native
+}
+
+/// A deliberate stale copy must fail parity even when both outputs match.
+#[test]
+#[should_panic(expected = "skipped xtask")]
+fn parity_detects_a_silent_shell_fallback() {
+    let dir = checkout();
+    let path = dir.path().join("scripts/input-key.sh");
+    ahead(&path);
+    same(&path, &[]);
 }
 
 #[test]
@@ -173,6 +191,7 @@ fn input_key_fails_the_same_way_outside_a_checkout() {
     std::fs::create_dir(dir.path().join("scripts")).unwrap();
     let s = dir.path().join("scripts/input-key.sh");
     std::fs::copy(root().join("scripts/input-key.sh"), &s).unwrap();
+    age(&s, Duration::from_secs(400 * 24 * 3600));
     let out = same(&s, &[]);
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
