@@ -71,7 +71,7 @@ can follow.
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its four jobs, `broken-inputs` its six); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -143,13 +143,25 @@ commands read their input, for example saved settings or the command line:
 gh workflow run ci.yml --ref <branch> -f part=native-cli
 ```
 
+If you change a settings reader, also run the settings census on its own:
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=native-cli-census
+```
+
+Full gates still run all four CLI jobs on ready pull requests, pushes to
+`main`, nightly runs and manual runs with `part=all`. Neither one-part
+command reports `local-gate`.
+
 The draft job does not replay the recorded answers of other suites. One such
 change passed its draft checks and its reviews, and then changed 28 recorded
 answers in the full gate of a train.
 
 ### Run only some suites
 
-A whole `native-cli` part runs four jobs in parallel. They cover the replay without Python, the settings census and two shares of the remaining tests. `suites` names test programs
+A manual `native-cli` run starts three jobs in parallel by default.
+They cover the replay without Python and two shares of the remaining tests.
+`suites` names test programs
 of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by
 spaces:
 
