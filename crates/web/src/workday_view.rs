@@ -30,7 +30,8 @@ fn text(value: &Value, key: &str) -> String {
 }
 
 fn older_than_limit(at: &str, now: DateTime<FixedOffset>) -> bool {
-    DateTime::parse_from_rfc3339(at).is_ok_and(|at| (now - at).num_minutes() >= STALE_AFTER_MINUTES)
+    careerbrew_vault::clock::aware_at(at)
+        .is_some_and(|at| (now - at).num_minutes() >= STALE_AFTER_MINUTES)
 }
 
 fn need(step: &str, words: String, link: String, age: String) -> J {
