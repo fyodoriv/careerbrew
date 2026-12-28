@@ -63,6 +63,7 @@ fn work_collect_asks_github_once_when_a_later_source_stops_the_run() {
     let git = "case \"$*\" in *rev-parse*) echo 2222222222222222222222222222222222222222 ;; *) printf '\\377' ;; esac";
     fake_tools(&mut h, &[("gh", &gh), ("git", git)]);
     let got = observe_current(&h, &["work", "collect"], &Side::Native);
-    assert_ne!(got.code, Some(0), "{got:?}");
+    // Exit 64 would hand over to Python, which asks GitHub again.
+    assert_eq!(got.code, Some(2), "{got:?}");
     assert_eq!(std::fs::read_to_string(&calls).unwrap(), "call\n");
 }

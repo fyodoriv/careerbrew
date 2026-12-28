@@ -116,7 +116,7 @@ fn work_collect_counts_each_source_and_warns_on_a_smaller_total() {
 /// The replay comparison drops only what #101 added.
 #[test]
 fn the_replay_filter_keeps_every_other_byte() {
-    let before = "{\n \"seq\": 1,\n \"status\": \"ok\"\n}";
+    let before = "{\n \"run\": \"work-collect\",\n \"seq\": 1,\n \"status\": \"ok\"\n}";
     for list in ["[]", "[\n  {\n   \"id\": \"gh\"\n  }\n ]"] {
         let after = before.replace("1,\n", &format!("1,\n \"sources\": {list},\n"));
         assert_eq!(without_source_counts(&after), before);
@@ -124,4 +124,11 @@ fn the_replay_filter_keeps_every_other_byte() {
     let kept = "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: x\n";
     let added = format!("{kept}source gh: failed\nsource git: 1 new, 1 total\n");
     assert_eq!(without_source_counts(&added), kept);
+    // Another command keeps its lines and its `sources` key.
+    for other in [
+        "source gh: failed\nsource git: 1 new, 1 total\n",
+        "{\n \"run\": \"day-start\",\n \"sources\": []\n}",
+    ] {
+        assert_eq!(without_source_counts(other), other);
+    }
 }
