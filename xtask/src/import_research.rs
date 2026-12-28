@@ -740,8 +740,8 @@ fn build(root: &Path) -> Result<Outputs> {
         // one company stop the import, also when one is empty: picking one could
         // allow AI wrongly.
         let mut keys: Vec<&str> = policies
-            .iter()
-            .map(|(key, _)| key.as_str())
+            .keys()
+            .map(|key| key.as_str())
             .filter(|key| policy_name(key) == policy_name(cid))
             .collect();
         keys.sort_unstable();

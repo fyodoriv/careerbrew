@@ -16,7 +16,7 @@ Twenty deliberately colliding names exercise the path and whole-term redaction t
 - **Measurement**: Run hosted Linux CI parts `native-cli` and `native` on the synthetic regressions and recorded comparisons.
 - **Success**: 5 of 5 cases red before and green after, 0 other recorded answers changed.
 - **Pivot**: Revisit the affected rule if fewer than 5 cases pass or at least 1 unrelated answer changes.
-- **Anchor**: [Day planner audit](https://github.com/fyodoriv/careerbrew/issues/815).
+- **Anchor**: the day planner audit, #815.
 
 Rust intentionally differs from the recorded Python answers in five places.
 The recordings stay unchanged.
