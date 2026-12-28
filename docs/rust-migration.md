@@ -17511,3 +17511,6 @@ These are intentional differences from Python.
   marks it done. Linked questions still follow their saved record.
 - The morning gate shows only handoff IDs and counts when business text
   is hidden. The owner can still read the full handoff at a terminal.
+- Morning carryover matches the project creation ID as well as the name.
+  A recreated project cannot inherit the old session. Legacy pairs with
+  neither ID still match.
