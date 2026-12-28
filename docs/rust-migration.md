@@ -16815,3 +16815,22 @@ The third point of the issue, two saves of profession marks, is "Concurrent prof
 - **Success**: both new tests pass, and 0 recorded parity answers change.
 - **Pivot**: if a rule changes more than 5 other answers per 1000 postings, keep the old rule. Public postings are not measured here, so both rules stay narrow.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Rare wrong answers in bet saves (#1793)
+
+These are intentional differences from the answers recorded from Python.
+
+| Case | Native answer |
+|---|---|
+| Two bet commands run at once | Every native bet writer (`indie bet`, `decide`, `scan`, `run`, `data edit`) takes one lock. The owner question reads the stored bet under the lock of the save. |
+| The bets change while `indie decide` runs the measure command | The decision is written onto the stored bet. The edit stays. |
+| The bets change while `data edit` is open | The save is refused and the file stays. |
+| `data edit` changes a measure command or a success or pivot line | The answer names the bet. |
+| The web app gets an empty measure field for `indie.bet` | The measure command is cleared, after the same confirm. The web form sends no field that was typed and erased. |
+| The web API gets `confirm` as text or a number | It is no confirm. Only the Boolean `true` is. |
+
+- **Hypothesis**: one lock and the stored values stop the lost and unasked changes.
+- **Measurement**: `indie_rows`, `web_actions` and `actions.test.tsx` on hosted CI.
+- **Success**: 4 of 4 points of the issue have a passing test.
+- **Pivot**: if 1 or more bet commands wait more than 5 seconds for the lock, move the slow work outside it.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

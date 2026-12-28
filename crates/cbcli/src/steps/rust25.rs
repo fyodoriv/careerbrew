@@ -723,9 +723,38 @@ fn emit_counts(ctx: &Ctx, event: &str, fields: &[(&str, usize)]) {
     }
 }
 
+/// The lock of every save of `indie/bets.yaml` (#1793): a writer reads the
+/// stored bets and saves them while it holds it.
+pub(super) fn lock_bets(root: &Path) -> Option<std::fs::File> {
+    careerbrew_vault::lock::acquire_parent(&root.join("indie/bets.yaml")).ok()
+}
+
+/// The bets whose measure command, success line or pivot line differ.
+pub(super) fn changed_lines(old: &Canon, new: &Canon) -> Vec<String> {
+    let Some(Canon::Map(bets)) = get(new, "bets") else {
+        return Vec::new();
+    };
+    let line = |bet: Option<&Canon>, key: &str| {
+        bet.and_then(|bet| get(bet, key))
+            .filter(|value| !matches!(value, Canon::Null))
+            .cloned()
+    };
+    bets.iter()
+        .filter_map(|(ident, bet)| {
+            let Canon::Str(ident) = ident else {
+                return None;
+            };
+            let before = get(old, "bets").and_then(|all| get(all, ident));
+            ["measure", "success", "pivot"]
+                .iter()
+                .any(|key| line(before, key) != line(Some(bet), key))
+                .then(|| ident.clone())
+        })
+        .collect()
+}
+
 /// `indie scan`: the repos under the roots, saved as bets.
 fn indie_scan(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
-    let mut bets = files.bet_pairs()?;
     let home = std::env::var("HOME").ok()?;
     let settings = files.yaml("settings.yaml")?;
     let (roots, want) = scan_scope(
@@ -734,6 +763,8 @@ fn indie_scan(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         &home,
     )?;
     let found = found_repos(&roots, &want)?;
+    let _bets = lock_bets(&files.root)?;
+    let mut bets = files.bet_pairs()?;
     let (added, changed) = merge_scan(&mut bets, &found)?;
     let saved = if changed {
         Some(bets_yaml(&bets)?)
@@ -991,6 +1022,8 @@ fn indie_bets(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome>
 /// `indie bet <id>`: show one bet, or fill in its fields.
 fn indie_bet(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
+    // The check of the stored lines and the save see the same bet (#1793).
+    let _bets = lock_bets(&files.root)?;
     let Some(b) = files.bet(ident)? else {
         files.touch("indie")?;
         return indie_error(&no_bet(ident));
@@ -1777,7 +1810,18 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
             None
         }
     };
-    let mut decided = b.clone();
+    // The baseline took time: the decision goes onto the bet as stored now.
+    let Some(_bets) = lock_bets(&files.root) else {
+        return stop(measured);
+    };
+    let Some(mut all) = files.bet_pairs() else {
+        return stop(measured);
+    };
+    let key = Canon::Str(ident.into());
+    let mut decided = all
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map_or_else(|| b.clone(), |(_, now)| now.clone());
     set_key(&mut decided, "state", Canon::Str(state.into()));
     set_key(&mut decided, "decided_at", Canon::Str(stamp_now(files)));
     set_key(
@@ -1785,10 +1829,6 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         "decided_readings",
         Canon::Int(position.into()),
     );
-    let Some(mut all) = files.bet_pairs() else {
-        return stop(measured);
-    };
-    let key = Canon::Str(ident.into());
     match all.iter_mut().find(|(k, _)| *k == key) {
         Some((_, old)) => *old = decided,
         None => all.push((key, decided)),

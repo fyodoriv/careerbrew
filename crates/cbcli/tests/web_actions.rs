@@ -535,3 +535,28 @@ fn the_day_wrap_action_moves_and_holds_the_same_clock() {
     assert_eq!(held["phase"], "held", "{held}");
     assert_eq!(held["hold"], true, "{held}");
 }
+
+/// Only the Boolean confirms, and empty text clears a bet's command (#1793).
+#[test]
+fn a_bet_command_is_cleared_by_empty_text_and_the_word_false_is_no_yes() {
+    let home = action_home("");
+    let indie = home.data.join("indie");
+    std::fs::create_dir_all(&indie).unwrap();
+    let bets = "bets:\n  alpha:\n    path: /nonexistent/synthetic-alpha\n    state: proposed\n    measure: echo 5\n";
+    let file = indie.join("bets.yaml");
+    std::fs::write(&file, bets).unwrap();
+    let server = serve(&home, NOW);
+    let values = json!({"id": "alpha", "measure": "", "yes": true});
+    for confirm in [json!("false"), json!("true"), json!(1)] {
+        let body = json!({"values": values, "confirm": confirm});
+        let refused = run(&server, "indie.bet", body);
+        assert_eq!(refused.status, 400, "{confirm}: {}", refused.body);
+        assert!(refused.body.contains("confirm to run"), "{}", refused.body);
+    }
+    assert!(std::fs::read_to_string(&file).unwrap().contains("echo 5"));
+    let body = json!({"values": values, "confirm": true});
+    let (code, output) = ran(&server, "indie.bet", body);
+    assert_eq!(code, 0, "{output}");
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(!saved.contains("echo 5"), "{saved}");
+}

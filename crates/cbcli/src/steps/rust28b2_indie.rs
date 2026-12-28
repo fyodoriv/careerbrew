@@ -1273,9 +1273,26 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
     // Everything is read: now the writes and events, in Python's order.
     std::fs::create_dir_all(&indie).ok()?;
-    if let Some(saved) = &saved {
-        store.prepare_write_key().ok()?;
-        store.write_text(&bets_path, saved).ok()?;
+    if saved.is_some() {
+        // Another command can have saved a bet since the read above: the
+        // scan goes onto the bets as stored now, under their lock (#1793).
+        let _bets = super::rust25::lock_bets(root)?;
+        let doc = if absent(&bets_path) {
+            Canon::Map(Vec::new())
+        } else {
+            store
+                .read_yaml(&bets_path, Canon::Map(Vec::new()), false)
+                .ok()?
+        };
+        let mut now = match key(&doc, "bets") {
+            Some(Canon::Map(pairs)) => pairs.clone(),
+            None => Vec::new(),
+            Some(_) => return None,
+        };
+        if merge_scan(&mut now, &found)?.1 {
+            store.prepare_write_key().ok()?;
+            store.write_text(&bets_path, &bets_yaml(&now)?).ok()?;
+        }
     }
     let int = |n: usize| Canon::Int(n.into());
     let _ = careerbrew_feed::emit(

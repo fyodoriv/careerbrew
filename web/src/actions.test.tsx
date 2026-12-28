@@ -44,6 +44,23 @@ describe("Actions view", () => {
     expect(screen.getByText(/Terminal only/)).toHaveTextContent("careerbrew secret set");
   });
 
+  it("sends no value for a field that was typed and erased (#1793)", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(String(init.body));
+      const out = init?.method === "POST" ? { action: "config.set", argv: [], exit: 0, output: "saved" } : catalog;
+      return Promise.resolve(new Response(JSON.stringify(out)));
+    }));
+    render(<ActionsView name="config.set" />);
+    const value = await screen.findByLabelText("value");
+    fireEvent.change(screen.getByLabelText("key"), { target: { value: "work_end" } });
+    fireEvent.change(value, { target: { value: "18:00" } });
+    fireEvent.change(value, { target: { value: "" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Run config.set" }));
+    expect(await screen.findByText("saved")).toBeInTheDocument();
+    expect(JSON.parse(posts[0])).toEqual({ values: { key: "work_end" }, confirm: false });
+  });
+
   it("announces a nonzero exit and keeps the diagnostic visible (#853)", async () => {
     const failed = { action: "config.set", argv: ["careerbrew", "config", "set"], exit: 1, output: "Invalid setting" };
     vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
