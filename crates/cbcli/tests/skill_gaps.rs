@@ -52,10 +52,13 @@ fn every_day_planner_command_does_what_the_skill_says() {
     assert_ne!(code, 0, "no --why: {out}{err}");
     let (code, out, err) = run(&[&add[..], &["--why", "synthetic cause"]].concat());
     assert_eq!(code, 0, "{out}{err}");
+    // `day plan` prints counts, not titles: read the saved plan.
     let planned = || {
         let (code, out, err) = run(&["day", "plan"]);
         assert_eq!(code, 0, "{out}{err}");
-        out.contains("Synthetic note")
+        let plan: serde_json::Value =
+            serde_json::from_str(&home.read("day/plan-2026-10-28.json")).unwrap();
+        plan["schedule"].to_string().contains("Synthetic note")
     };
     assert!(!planned(), "a waiting task is not in the plan");
     let (code, inbox, err) = run(&["day", "inbox"]);
