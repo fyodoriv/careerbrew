@@ -16798,3 +16798,9 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 - **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
 - **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## AI rule keys in the research import: an intentional difference from Python (#785)
+
+The retired script looked up an AI rule with the exact letter case of the company id.
+A rule under another case was dropped without a message.
+`cargo xtask import-research` now matches the key without case, and names each key that matches no imported company.

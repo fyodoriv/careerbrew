@@ -212,6 +212,11 @@ fn sub(value: &Canon, key: &str) -> Result<Canon> {
         .unwrap_or_else(|| Canon::Map(Vec::new())))
 }
 
+/// A company id or AI policy key, without case, hyphens and spaces.
+fn policy_name(name: &str) -> String {
+    name.replace(['-', ' '], "").to_lowercase()
+}
+
 /// A strict YYYY-MM-DD calendar date; the file's mtime is never a checked date.
 fn day(value: Option<&Canon>, place: &str) -> Result<String> {
     let raw = match value.filter(|v| truthy(v)) {
@@ -731,10 +736,18 @@ fn build(root: &Path) -> Result<Outputs> {
         ));
         let base = base_companies.contains(cid);
         let policies = if base { &base_policies } else { &ai_policies };
+        // An exact key wins. Then a key that differs only in letter case (#785).
         let policy = policies
             .get(&cid.replace(['-', ' '], ""))
             .filter(|p| truthy(p))
-            .or_else(|| policies.get(cid));
+            .or_else(|| policies.get(cid))
+            .or_else(|| {
+                policies
+                    .iter()
+                    .filter(|(key, _)| policy_name(key) == policy_name(cid))
+                    .min_by_key(|(key, _)| key.as_str())
+                    .map(|(_, p)| p)
+            });
         if let Some(pol) = policy.filter(|p| truthy(p)) {
             if let Some(cited) = some(pol, "sources")? {
                 if let Some(v) = some(pol, "checked")? {
@@ -803,6 +816,15 @@ fn build(root: &Path) -> Result<Outputs> {
     sources.frozen = sources.by_id.keys().cloned().collect();
     for (cid, company) in extra {
         files.push(write_company(&mut sources, cid, company)?);
+    }
+    let known: HashSet<String> = companies.iter().map(|(cid, _)| policy_name(cid)).collect();
+    let mut unknown: Vec<&String> = ai_policies
+        .keys()
+        .filter(|key| !known.contains(&policy_name(key)))
+        .collect();
+    unknown.sort();
+    for key in unknown {
+        println!("skipped ai_policy {key}: no imported company has this name (fix: use the company's id as the key)");
     }
     let rules: Vec<Canon> = RULES
         .iter()

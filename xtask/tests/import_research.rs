@@ -2,9 +2,10 @@
 //! retired `scripts/import-research.py`.
 //!
 //! `fixtures/oracle/import_research.json` holds what that script printed and
-//! wrote on made-up research files. Two differences are on purpose, and the
-//! tests below state them: the generated headers name the new command, and a
-//! refused input writes nothing (the script could stop after `steps.yaml`).
+//! wrote on made-up research files. Three differences are on purpose, and the
+//! tests below state them: the generated headers name the new command, a
+//! refused input writes nothing (the script could stop after `steps.yaml`), and
+//! an AI rule key is matched without case or named as unused (issue #785).
 //!
 //! Also the cases of the retired `tests/unit/test_interview_prep.py` and
 //! `tests/unit/test_research_privacy.py` (issues #779, #781, #782).
@@ -324,6 +325,41 @@ fn the_checked_date_comes_from_the_research() {
     write(root, BATCH, &format!("{text}\n# re-read later\n"));
     imported(root);
     assert_eq!(read(root, out)["checked"], "2026-03-03");
+}
+
+/// Issue #785: a rule key in another letter case still reaches its company, and
+/// a key that matches no company is named. The script dropped both without a word.
+#[test]
+fn an_ai_rule_key_is_matched_without_case_or_named() {
+    let tmp = research();
+    let root = tmp.path();
+    batch(
+        root,
+        company("Batch Co", "batch"),
+        json!({"researched_on": "2026-03-03"}),
+    );
+    let rule = |name: &str| json!({"allowed": name, "sources": [source(name)]});
+    write(
+        root,
+        "knowledge/research/ai-policy-research.yaml",
+        &json!({"ai_policy": {"BaseCo": rule("base"), "Batch-Co": rule("batch-ai"), "Nobody": rule("nobody")}})
+            .to_string(),
+    );
+    let run = import(root);
+    assert!(run.status.success(), "{run:?}");
+    let base = read(root, "knowledge/companies/base-co.yaml");
+    assert_eq!(base["ai_policy"]["allowed"], "base");
+    let batch = read(root, left_out!("companies-extra/batch-co.yaml"));
+    assert_eq!(batch["ai_policy"]["allowed"], "batch-ai");
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        said.contains("skipped ai_policy Nobody: no imported company"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("BaseCo") && !said.contains("Batch-Co"),
+        "{said}"
+    );
 }
 
 #[test]
