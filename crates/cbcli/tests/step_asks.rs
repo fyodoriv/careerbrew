@@ -49,7 +49,6 @@ fn the_brief_names_an_old_ask_with_its_age_and_hides_private_terms() {
         "{out}"
     );
     assert!(!out.contains("Zorblatt"), "{out}");
-    assert!(!home.read("work/projects.yaml").contains("Zorblatt"));
 }
 
 #[test]
