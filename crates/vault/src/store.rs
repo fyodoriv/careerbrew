@@ -324,18 +324,43 @@ impl<'a> Store<'a> {
         self.replace_text(path, text, seal)
     }
 
+    /// [`Store::write_text`] that leaves the old file when `unchanged` says no.
+    pub fn write_text_checked(
+        &self,
+        path: &Path,
+        text: &str,
+        unchanged: impl FnOnce() -> bool,
+    ) -> Result<bool, StoreError> {
+        let seal = self.seal_replacement(path) || path.ends_with(PROOF_ID_KEY);
+        self.replace_text_if(path, text, seal, unchanged)
+    }
+
     fn replace_text(&self, path: &Path, text: &str, seal: bool) -> Result<(), StoreError> {
+        self.replace_text_if(path, text, seal, || true).map(drop)
+    }
+
+    /// `unchanged` runs once the new file is staged, just before the rename.
+    fn replace_text_if(
+        &self,
+        path: &Path,
+        text: &str,
+        seal: bool,
+        unchanged: impl FnOnce() -> bool,
+    ) -> Result<bool, StoreError> {
         let key = if seal { Some(self.key(true)?) } else { None };
         let bytes = atomic::encode(key.as_deref(), seal, text)?;
         crate::write_mark::mark();
         std::fs::create_dir_all(&self.root)?;
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
-        if TOKEN_FILES.iter().any(|name| path.ends_with(name)) {
-            atomic::write_private_bytes(path, &bytes)?;
-        } else {
-            atomic::write_bytes(path, &bytes)?;
+        let token = TOKEN_FILES.iter().any(|name| path.ends_with(name));
+        let mode = if token { 0o600 } else { 0o666 };
+        let staged = atomic::stage_bytes(path, &bytes, mode, |_| Ok(()))?;
+        if !unchanged() {
+            return Ok(false);
         }
-        trace_write(path)
+        std::fs::rename(&staged.0, path)?;
+        trace_write(path)?;
+        Ok(true)
     }
 
     /// Stage a text record and its YAML inputs before replacing either file.
