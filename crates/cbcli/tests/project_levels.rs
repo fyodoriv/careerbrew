@@ -80,7 +80,7 @@ fn an_unknown_level_is_refused_and_saves_nothing() {
         &["work", "project", "set", "alpha", "--focus", "urgent"],
     );
     assert_eq!(code, 2, "{out}{err}");
-    assert!(err.contains("use focus or background"), "{err}");
+    assert!(out.contains("use focus or background"), "{out}{err}");
     assert_eq!(home.read("work/projects.yaml"), before);
 }
 
@@ -166,7 +166,7 @@ fn outside_its_window_no_session_opens_and_the_brief_names_the_next_one() {
     // Monday: the window starts two workdays before Thursday, on Tuesday.
     let (code, out, err) = home.run_with(MONDAY, &[], &open);
     assert_eq!(code, 2, "{out}{err}");
-    assert!(err.contains("2026-11-03"), "{err}");
+    assert!(out.contains("2026-11-03"), "{out}{err}");
     let brief = json_out(&home, MONDAY, &["day", "run", "--json"]);
     assert_eq!(
         brief["projects"]["waiting"],
@@ -183,10 +183,10 @@ fn outside_its_window_no_session_opens_and_the_brief_names_the_next_one() {
     home.ok("2026-11-05T09:00:00+00:00", &open);
 
     // The day after the meeting, with no next one in the calendar.
-    let (code, _, err) = home.run_with("2026-11-06T09:00:00+00:00", &[], &open);
-    assert_eq!(code, 2, "{err}");
-    assert!(err.contains("no meeting for its window"), "{err}");
-    assert!(err.contains("--window-before none"), "{err}");
+    let (code, out, err) = home.run_with("2026-11-06T09:00:00+00:00", &[], &open);
+    assert_eq!(code, 2, "{out}{err}");
+    assert!(out.contains("no meeting for its window"), "{out}{err}");
+    assert!(out.contains("--window-before none"), "{out}{err}");
 
     let said = set(&home, "alpha", &["--window-before", "none"]);
     assert!(said.contains("no meeting window"), "{said}");
@@ -221,7 +221,7 @@ fn a_meeting_title_stays_hidden_where_business_reading_is_off() {
         !format!("{out}{err}").contains("planning revi"),
         "{out}{err}"
     );
-    for read in [&["day", "run", "--json"], &["day", "plan", "--json"]] {
+    for read in [&["day", "run", "--json"][..], &["day", "plan"]] {
         let out = home.ok(friday, read);
         assert!(!out.contains("planning revi"), "{out}");
     }
