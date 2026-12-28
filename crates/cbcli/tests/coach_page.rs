@@ -163,12 +163,10 @@ fn the_next_day_does_not_archive_a_handoff_with_a_stale_page() {
     let h = coach(&settings(PUBLISHED));
     other(&h, "a1");
     assert_eq!(h.run(NOW, &HANDOFF).0, 1);
-    h.ok(
-        "2026-09-15T09:00:00Z",
-        &["start", "--no-web", "--no-watch", "--no-refresh"],
-    );
+    // `day start` runs the sweep.
+    let (_, out, err) = h.run("2026-09-15T09:00:00Z", &["day", "start", "--json"]);
     // The other session shows that the sweep ran.
-    assert!(!ended(&h, "a1").is_empty());
+    assert!(!ended(&h, "a1").is_empty(), "{out}{err}");
     assert!(ended(&h, "c1").is_empty());
 }
 
