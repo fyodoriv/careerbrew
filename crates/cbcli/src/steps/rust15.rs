@@ -551,7 +551,7 @@ fn handoff_note(text: &str) -> String {
 fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let project = args.text("project")?.trim_matches(py_space);
-    if !printable(project) {
+    if project.is_empty() || !super::rust24::name_line(project) {
         return None;
     }
     // `(read_yaml(path) or {}).get("projects", {}) or {}`; any other shape

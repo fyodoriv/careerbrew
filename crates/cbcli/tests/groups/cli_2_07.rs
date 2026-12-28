@@ -30,6 +30,8 @@ mod session_contract;
 mod skill_gaps;
 #[path = "../step_pending_handoffs.rs"]
 mod step_pending_handoffs;
+#[path = "../step_text_any_language.rs"]
+mod step_text_any_language;
 #[path = "../step_weekly_maintenance.rs"]
 mod step_weekly_maintenance;
 #[path = "../step_work_day_view.rs"]

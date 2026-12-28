@@ -279,9 +279,15 @@ pub(super) fn typed_line(text: &str) -> bool {
     printable(text) || (one_line(text) && super::unowned::utf8_stdout())
 }
 
+/// A name to look up, in any language. A tab or a line end copied with it
+/// does not refuse.
+pub(super) fn name_line(name: &str) -> bool {
+    typed_line(&name.replace(['\t', '\r', '\n'], " "))
+}
+
 fn printable_name(args: &Parsed) -> Option<&str> {
     args.text("name")
-        .filter(|name| !name.is_empty() && printable(name))
+        .filter(|name| !name.is_empty() && name_line(name))
 }
 
 /// The name for a command that answers an invalid one with an error.
@@ -3093,6 +3099,9 @@ fn start_log(store: &Store, name: &str, memory: &Memory) -> Option<()> {
 fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let path = args.text("path")?;
+    if !printable(name) {
+        return writer_error(ctx, |every| unknown_text(every, name)?);
+    }
     let expanded = if path == "~" || path.starts_with("~/") {
         let home = std::env::var("HOME").ok()?;
         format!("{}{}", home.trim_end_matches('/'), &path[1..])
@@ -3659,6 +3668,9 @@ fn untouched(old: &str, name: &str, doc: Document, locators: &[String]) -> bool 
 }
 
 fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
+    if !printable(name) {
+        return writer_error(ctx, |every| unknown_text(every, name)?);
+    }
     if !valid_name(name) {
         return None;
     }
@@ -6669,7 +6681,7 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let pm = pm_signals(&store, &ctx.root)?;
     let mut inbox = Vec::new();
     for ((kind, source), c) in &counts {
-        if !printable(kind) || (show && !printable(source)) {
+        if !printable(kind) || (show && !name_line(source)) {
             return None;
         }
         let (value, weight) = signal_weight(c)?;
@@ -6801,7 +6813,7 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
     let pm = SIGNAL_PM_KINDS.contains(&kind);
     let pm_label =
         pm && super::unowned::utf8_stdout() && !source.chars().any(|ch| odd_char(ch) || ch == '\n');
-    if !printable(kind) || !(printable(source) || pm_label) {
+    if !printable(kind) || !(name_line(source) || pm_label) {
         return None;
     }
     let now = signal_now(store)?;
