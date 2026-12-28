@@ -3647,7 +3647,7 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
             None | Some(Canon::Null) => None,
             Some(Canon::Str(at)) if at.is_empty() => None,
             Some(Canon::Str(at)) => {
-                let elapsed = pinned_utc(settings)?.checked_sub(stamp_secs(at)?)?;
+                let elapsed = now_utc_secs(settings)?.checked_sub(stamp_secs(at)?)?;
                 Some(careerbrew_projects::python_round(
                     elapsed as f64 / 86400.0,
                     1,
@@ -5090,6 +5090,16 @@ fn pinned_utc(settings: &Pairs) -> Option<i64> {
         _ => return None,
     }
     local_secs(&pinned)
+}
+
+/// `_now()` in UTC seconds: `pinned_utc` when a clock is pinned, else the
+/// real clock. A person never pins it (#3187).
+fn now_utc_secs(settings: &Pairs) -> Option<i64> {
+    match careerbrew_vault::clock::read() {
+        Ok(pin) if !pin.is_empty() => pinned_utc(settings),
+        Ok(_) | Err(std::env::VarError::NotPresent) => Some(chrono::Utc::now().timestamp()),
+        Err(_) => None,
+    }
 }
 
 /// Days since 1970-01-01 of a valid proleptic Gregorian day.
