@@ -539,6 +539,51 @@ fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
 }
 
 #[test]
+fn a_damaged_subscription_stops_before_the_decision_and_names_the_repair() {
+    let nested = "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nEND:VCALENDAR\r\n";
+    for (text, key, linked_file) in [
+        (nested, "BEGIN", false),
+        (STRAY_END, "END", false),
+        (STRAY_END, "END", true),
+    ] {
+        let home = researched();
+        let rows = proposals(&cycle(&home, JIRA_NOW), "source");
+        let id = rows[0]["id"].as_str().unwrap();
+        let (mut url, requests) = feed(text);
+        if linked_file {
+            let file = home.base.join("synthetic.ics");
+            std::fs::write(&file, text).unwrap();
+            url = format!("file://{}", file.display());
+        }
+        home.write("day/calendars.yaml", "calendars:\n- {kind: ics, path: missing.ics}\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n");
+        let snapshot = || {
+            [
+                "day/inbox.json",
+                "work/projects.yaml",
+                "day/plan-2026-10-07.json",
+                "day/work-2026-10-07.json",
+            ]
+            .map(|name| std::fs::read(home.data.join(name)).ok())
+        };
+        let before = snapshot();
+        let (code, body) = post_with(
+            &home,
+            JIRA_NOW,
+            &format!("/api/inbox/{id}/accept"),
+            &json!({}),
+            &[("SYNTHETIC_ICS", &url)],
+        );
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            usize::from(!linked_file)
+        );
+        assert_eq!(code, 400, "linked file: {linked_file}, key: {key}");
+        assert_eq!(body, format!("error: day/calendars.yaml, item 2, line 2: invalid calendar component at key {key} (fix: restore it from a backup). Nothing was changed."));
+        assert!(before == snapshot(), "decision changed saved files");
+    }
+}
+
+#[test]
 fn a_decision_with_a_damaged_calendar_file_says_the_file_line_and_repair() {
     let home = researched();
     let rows = proposals(&cycle(&home, JIRA_NOW), "source");
