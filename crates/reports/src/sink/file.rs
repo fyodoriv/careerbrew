@@ -21,6 +21,10 @@ use std::path::{Component, Path};
 /// The size at which the file moves to `<name>.1` before the next batch.
 pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 
+/// How often, and after what pause, a held folder is asked for again.
+const LOCK_TRIES: u32 = 50;
+const LOCK_PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
+
 /// How every record starts. A file that holds anything and does not start with
 /// all of it is not ours, so it is never cut, moved or appended to.
 const MARK: &[u8] = b"{\"careerbrew\":1,";
@@ -65,7 +69,7 @@ fn append_through(
     write: impl FnOnce(&mut std::fs::File, &[u8]) -> io::Result<()>,
 ) -> Result<(), &'static str> {
     let (folder, name) = open_folder(path)?;
-    flock(&folder, FlockOperation::NonBlockingLockExclusive).map_err(|_| BUSY)?;
+    lock(&folder)?;
     match open_file(&folder, name)? {
         None => create(&folder, name, body, write)?,
         Some(mut file) => {
@@ -97,6 +101,19 @@ fn append_through(
     }
     // The new name is durable only after its folder is.
     std::fs::File::from(folder).sync_all().map_err(|_| FAILED)
+}
+
+/// Takes the lock on the folder. A child process that another thread starts
+/// holds a copy of the descriptor until its program begins, so one refusal does
+/// not prove another writer.
+fn lock(folder: &OwnedFd) -> Result<(), &'static str> {
+    for _ in 0..LOCK_TRIES {
+        if flock(folder, FlockOperation::NonBlockingLockExclusive).is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(LOCK_PAUSE);
+    }
+    Err(BUSY)
 }
 
 /// Renames without ever replacing what is at `to`.

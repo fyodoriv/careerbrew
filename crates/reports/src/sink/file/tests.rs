@@ -165,6 +165,22 @@ fn a_held_folder_refuses_the_second_writer() {
     assert!(!path.exists());
 }
 
+/// A child process keeps a copy of the lock from its fork to its exec.
+#[test]
+fn a_lock_held_for_a_moment_is_waited_for() {
+    let (_dir, root) = folder();
+    let path = root.join("counts.jsonl");
+    let (held, _) = open_folder(&path).unwrap();
+    flock(&held, FlockOperation::NonBlockingLockExclusive).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(LOCK_PAUSE * 5);
+        drop(held);
+    });
+    assert_eq!(append(&path, LINE, MAX_BYTES), Ok(()));
+    release.join().unwrap();
+    assert_eq!(read(&path), LINE);
+}
+
 #[test]
 fn a_record_holds_the_allowlisted_object_and_its_time() {
     let event = serde_json::json!({
