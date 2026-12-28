@@ -1441,6 +1441,30 @@ mod tests {
     }
 
     #[test]
+    fn outlook_status_takes_precedence_for_each_day_of_an_opaque_event() {
+        let tz = zone("UTC").unwrap();
+        for (status, busy) in [
+            ("TENTATIVE", false),
+            ("FREE", false),
+            ("BUSY", true),
+            ("OOF", true),
+            ("", true),
+        ] {
+            let property = if status.is_empty() {
+                String::new()
+            } else {
+                format!("X-MICROSOFT-CDO-BUSYSTATUS:{status}\r\n")
+            };
+            let source = format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261127\r\nDTEND;VALUE=DATE:20261201\r\nTRANSP:OPAQUE\r\n{property}END:VEVENT\r\nEND:VCALENDAR\r\n");
+            for date in 27..=30 {
+                let day = NaiveDate::from_ymd_opt(2026, 11, date).unwrap();
+                let rows = parse_ics(&source, day, tz, &[]).unwrap();
+                assert_eq!(rows[0].busy, busy, "{status} on {day}");
+            }
+        }
+    }
+
+    #[test]
     fn graph_all_day_availability_differs_from_python_for_oof_and_busy() {
         let day = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
         for (show, busy) in [

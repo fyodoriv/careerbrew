@@ -80,6 +80,19 @@ fn latest_work_plan_within_seven_days_wins() {
 }
 
 #[test]
+fn damaged_older_plan_does_not_hide_the_last_valid_plan() {
+    let h = home();
+    h.write("day/plan-2026-11-27.json", "{");
+    h.write(
+        "day/plan-2026-11-26.json",
+        r#"{"schedule":[{"task":"t002"}]}"#,
+    );
+    let plan = monday(&h);
+    assert_eq!(plan["schedule"][0]["task"], "t002");
+    assert_eq!(plan["schedule"][0]["carry_over"], true);
+}
+
+#[test]
 fn only_busy_dates_block_the_day() {
     for (status, blocked) in [
         ("TRANSP:OPAQUE", true),
@@ -98,6 +111,35 @@ fn only_busy_dates_block_the_day() {
 }
 
 #[test]
+fn a_weekday_off_collects_with_tasks_but_never_plans_or_suggests() {
+    for days in ["[0,1,2,3]", "[]"] {
+        let h = home();
+        h.write(
+            "settings.yaml",
+            &format!("run_pages: false\nwork_days: {days}\n"),
+        );
+        run(&h, "2026-11-27T10:00:00", &["__day-watch", "--turns=1"]);
+        assert_eq!(h.cycles(), 1);
+        assert!(!h.state()["last_plan_day"].is_string());
+        assert!(!h.data().join("day/plan-2026-11-27.json").exists());
+        assert!(h.state()["last_suggestion"].is_null());
+        assert!(!h.data().join("day/suggestions.jsonl").exists());
+    }
+}
+
+#[test]
+fn explicit_interval_does_not_consume_watch_weekends() {
+    let h = Home::new();
+    h.write("settings.yaml", "run_pages: false\nwatch_weekends: 1\n");
+    run(
+        &h,
+        "2026-11-27T10:00:00",
+        &["__day-watch", "--turns=1", "--interval=1"],
+    );
+    assert_eq!(h.cycles(), 1);
+}
+
+#[test]
 fn watcher_uses_the_planners_week() {
     let schedule = careerbrew_day::planner::Inputs {
         days: [true, true, true, true, false, false, true],
@@ -110,7 +152,7 @@ fn watcher_uses_the_planners_week() {
             .unwrap();
         assert_eq!(
             super::in_work_hours(now, "09:00", "17:30", false, &schedule),
-            Some(on)
+            Some(true)
         );
         let h = Home::new();
         h.write(

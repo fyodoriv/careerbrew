@@ -583,7 +583,7 @@ fn check_focus_plans() {
         ),
     ];
     // #817: a weekend cannot consume Friday's unfinished task.
-    for now in ["2026-11-22T09:00", "2026-11-23T09:00"] {
+    for now in ["2026-11-21T09:00", "2026-11-22T09:00", "2026-11-23T09:00"] {
         let _carry = planned_home(
             &[
                 ("work/tasks.yaml", three),

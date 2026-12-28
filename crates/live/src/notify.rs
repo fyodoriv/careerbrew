@@ -3191,6 +3191,44 @@ mod snooze_tests {
 
     static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+    #[test]
+    fn monday_goal_replan_keeps_fridays_unfinished_task() {
+        let _environment = ENVIRONMENT.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::create_dir_all(root.join("work")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("work/tasks.yaml"), "tasks:\n- {id: t001, title: Write a design doc, impact: 5, estimate_h: 1}\n- {id: t002, title: B, impact: 1, estimate_h: 1}\n").unwrap();
+        std::fs::write(
+            root.join("day/plan-2026-11-27.json"),
+            r#"{"schedule":[{"task":"t002"}]}"#,
+        )
+        .unwrap();
+        let previous = std::env::var_os("CAREERBREW_HOME");
+        std::env::set_var("CAREERBREW_HOME", root);
+        let result = replan_goal(
+            root,
+            DateTime::parse_from_rfc3339("2026-11-30T09:00:00Z").unwrap(),
+        );
+        match previous {
+            Some(value) => std::env::set_var("CAREERBREW_HOME", value),
+            None => std::env::remove_var("CAREERBREW_HOME"),
+        }
+        result.unwrap();
+        let plan: Value =
+            serde_json::from_slice(&std::fs::read(root.join("day/plan-2026-11-30.json")).unwrap())
+                .unwrap();
+        let first = plan["schedule"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["goal"] != true)
+            .unwrap();
+        assert_eq!(first["task"], "t002");
+        assert_eq!(first["carry_over"], true);
+    }
+
     /// The caller of `check_idle` may hand over only before the lock.
     #[test]
     fn a_queue_filled_by_another_program_is_an_error_not_a_hand_over() {
