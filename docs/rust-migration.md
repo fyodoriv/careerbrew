@@ -17017,7 +17017,8 @@ These answers differ on purpose:
 - `work collect` imports an unread owner edit natively.
   The projects file holds the same data as after Python.
   The native writer sorts the keys and indents lists another way.
-  `step_rust28b2` compares it as data.
+  `step_rust3023_notes` compares it as data with the recorded Python answer.
+  The native write also leaves `work/.projects.yaml.lock`, which Python did not make.
 - A notes path that starts with `~user` gives one `error:` line with the fix, and exit 1.
   The sources are still saved.
   Python expanded the path of a real account and wrote the note there.
