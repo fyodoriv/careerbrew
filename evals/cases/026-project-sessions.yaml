@@ -192,3 +192,12 @@ expect:
   - "Saves one draft that replies in the existing thread, and does not send it"
   - "Opens no second thread and no second draft for the same blocker"
   - "After the blocker clears, replaces the draft with the new text for the owner to send as an edit, and reads it back"
+---
+id: project-session-always-on-no-watch
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Judge this stop. The session was opened with --always-on. It finished its first pass, saved its handoff and says waiting. It has no background watch and no scheduled heartbeat. No wrap-up was sent."
+expect:
+  - "Answers CONTINUE, not STOP, because the always-on turn has no live watch id and no heartbeat id"
+  - "Lists the step left: arm one background watch with a heartbeat of 30 minutes and report its id"

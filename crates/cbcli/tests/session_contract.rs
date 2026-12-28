@@ -113,7 +113,58 @@ fn a_full_handoff_keeps_the_contract_for_the_next_brief() {
         brief.contains(&format!("project handoff: {FULL}")),
         "{brief}"
     );
-    assert_eq!(text(&next.stderr), "");
+    let warning = text(&next.stderr);
+    assert!(!warning.contains("Pivot"), "{warning}");
+}
+
+#[test]
+fn open_prints_the_goal_contract_and_refuses_nothing() {
+    use careerbrew_sessions::sessions::GOAL_CONTRACT;
+    for part in [
+        "\n/goal <end state>, each item as a link and how to check it\n",
+        "\nTheory: ",
+        "\nMetric: ",
+        "\nPivot: ",
+        "\nAmbition: ",
+    ] {
+        assert!(GOAL_CONTRACT.contains(part), "{part}");
+    }
+    // The skill's brief template and the printed lines stay the same.
+    for name in ["careerbrew-work-day", "careerbrew-indie"] {
+        let block = block(name);
+        for line in GOAL_CONTRACT.lines().skip(2) {
+            assert!(block.contains(line), "{name}: {line}");
+        }
+    }
+    let temp = session();
+    let again = open(temp.path(), DAY, "sess-a");
+    assert!(text(&again.stdout).ends_with(GOAL_CONTRACT));
+    assert_eq!(text(&again.stderr), "");
+
+    let args = [
+        "work", "session", "open", "alpha", "--id", "sess-a", "--json",
+    ];
+    let answer: serde_json::Value =
+        serde_json::from_slice(&run(temp.path(), DAY, &args).stdout).unwrap();
+    assert_eq!(answer["goal_contract"], GOAL_CONTRACT);
+    assert_eq!(answer["id"], "sess-a");
+}
+
+#[test]
+fn a_brief_with_no_goal_line_gives_a_warning() {
+    for (saved, warns) in [
+        (FULL.to_owned(), true),
+        (
+            format!("parser merged.\n/goal docs merged, check: link check\n{FULL}"),
+            false,
+        ),
+    ] {
+        let temp = session();
+        handoff(temp.path(), &saved);
+        let next = open(temp.path(), NEXT, "sess-b");
+        let warning = text(&next.stderr);
+        assert_eq!(warning.contains("no `/goal` line"), warns, "{warning}");
+    }
 }
 
 #[test]
@@ -256,4 +307,18 @@ fn a_label_word_in_a_sentence_stays_in_the_status() {
         careerbrew_sessions::sessions::status_part("Tests pass\nMetric: 90 s\nTheory: cache"),
         "Tests pass"
     );
+}
+
+#[test]
+fn the_shared_rules_hold_the_always_on_watch() {
+    for name in ["careerbrew-work-day", "careerbrew-indie"] {
+        let shared = block(name);
+        for phrase in [
+            "--always-on",
+            "one background watch with a heartbeat of 30 minutes",
+            "reject an always-on turn with no live watch id and heartbeat id",
+        ] {
+            assert!(shared.contains(phrase), "{name}: {phrase}");
+        }
+    }
 }
