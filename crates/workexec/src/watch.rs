@@ -666,6 +666,16 @@ pub fn signal_loop(root: &Path, send: impl FnOnce(i32)) {
     }
 }
 
+/// True while a `day loop run` holds its shared lock on the `day` folder.
+fn run_loop_alive(root: &Path) -> Result<bool> {
+    ensure_day_dir(root)?;
+    Ok(match File::open(root.join("day"))?.try_lock() {
+        Ok(()) => false,
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Error(e)) => return Err(e.into()),
+    })
+}
+
 /// True when the background day watcher holds its lock (a shared-lock probe, like Python).
 pub fn day_watcher_running(root: &Path) -> Result<bool> {
     ensure_day_dir(root)?;
@@ -737,6 +747,10 @@ pub fn run_from(
     mut sleep: impl FnMut(u64) -> Result<()>,
     max_passes: Option<usize>,
 ) -> Result<usize> {
+    // Held for the loop's life, so `day start` leaves its record.
+    ensure_day_dir(root)?;
+    let alive = File::open(root.join("day"))?;
+    alive.lock_shared()?;
     let mut count = if let Some(count) = resumed {
         count
     } else {
@@ -998,11 +1012,16 @@ fn execute_pass<'a>(
             "failed": failed, "seconds": round1(seconds), "interval": every,
         }),
     )?;
-    Ok(json!({
+    let mut pass = json!({
         "status": if failed > 0 { "failed" } else { "ok" }, "seconds": round3(seconds),
-        "interval": every, "floored": floored, "next_at": next_at, "live": result_live, "steps": results,
+        "interval": every, "next_at": next_at, "live": result_live, "steps": results,
         "stale": stale_now, "phase": clock_check["phase"], "wrap_up": clock_check,
-    }))
+    });
+    // Only a raised wait adds the field, so other results keep their shape.
+    if floored {
+        pass["floored"] = json!(true);
+    }
+    Ok(pass)
 }
 
 /// The loop's status: measured passes, interval, next pass, running and stale loops.
@@ -1055,6 +1074,7 @@ pub fn close_earlier(root: &Path) -> Result<Earlier> {
         .iter()
         .any(|lp| lp["kind"] == "day-watcher")
         && day_watcher_running(root)?;
+    let runner = run_loop_alive(root)?;
     changing(root, |state| {
         let stale = stale_at(state, today_text());
         for lp in loops_mut(state).iter_mut() {
@@ -1067,7 +1087,7 @@ pub fn close_earlier(root: &Path) -> Result<Earlier> {
                 "live-feed" => feed,
                 "day-watcher" => watcher,
                 "session" => open.contains(&text(field(lp, "session_record"))),
-                "watch" => false,
+                "watch" => runner,
                 _ => agents.contains(&id),
             };
             // A session loop added by hand has no session record to check.

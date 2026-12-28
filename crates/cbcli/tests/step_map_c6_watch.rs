@@ -478,10 +478,88 @@ fn a_pass_asks_an_agent_to_wait_ten_minutes_or_the_setting() {
         let _env = in_process(&home);
         let (_, got) = pass(&home);
         assert_eq!(got["interval"], json!(want), "{got}");
+        assert_eq!(got["floored"], true, "{got}");
         assert_eq!(status(&home, NOW)["interval"], json!(want));
-        // A loop that waits by itself keeps the measured time.
-        assert_eq!(measured(&home, 1.0, true)["interval"], 60);
+        // A loop that waits by itself keeps the measured time, and its
+        // result keeps the fields of a pass with no lower limit.
+        let own = measured(&home, 1.0, true);
+        assert_eq!(own["interval"], 60);
+        assert!(own.get("floored").is_none(), "{own}");
     }
+}
+
+#[test]
+fn a_late_catch_up_asks_an_agent_to_wait_ten_minutes() {
+    let home = home(&[
+        ("settings.yaml", "timezone: Etc/UTC\nnotify_events: false\n"),
+        ("day/loops.json", r#"{"next_at":"2026-10-29T08:00+00:00"}"#),
+    ]);
+    let (_, out, err) = home.run_with(NOW, &[], &["day", "loop", "catch-up", "--json"]);
+    let got: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));
+    assert_eq!(got["pass"]["interval"], 600, "{got}");
+}
+
+// `day loop run` can live past midnight or a sleep: its record stays.
+#[test]
+fn day_start_keeps_the_watch_record_while_the_run_loop_lives() {
+    let home = home(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\nnotify_events: false\nwork_checkouts: []\n",
+    )]);
+    home.run("2026-10-28T09:00:00+00:00", &["day", "loop", "pass"]);
+    let _env = in_process(&home);
+    watch::run_from(
+        &home.data,
+        None,
+        |_| Ok(json!({"status": "ok", "interval": 5})),
+        |_| {
+            let start = home.json(NOW, &["day", "start", "--json"]);
+            assert!(start.get("earlier_loops").is_none(), "{start}");
+            assert_eq!(column(&status(&home, NOW)["running"], "id"), ["day-loop"]);
+            Ok(())
+        },
+        Some(1),
+    )
+    .unwrap();
+    // The loop is gone now, so the next start closes its record.
+    let start = home.json(NOW, &["day", "start", "--json"]);
+    assert_eq!(start["earlier_loops"]["ended"], json!(["day-loop"]));
+}
+
+#[test]
+fn day_start_keeps_loops_that_still_run() {
+    let rows: Vec<_> = [
+        ("live-feed", "live-feed"),
+        ("day-watcher", "day-watcher"),
+        ("agent", "r-live"),
+    ]
+    .iter()
+    .map(|(kind, id)| {
+        json!({"kind": kind, "id": id, "step": "", "day": "2026-10-28",
+               "started": "2026-10-28T09:00+00:00", "stopped": ""})
+    })
+    .collect();
+    let loops = json!({ "loops": rows }).to_string();
+    let home = home(&[
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nnotify_events: false\nwork_checkouts: []\n",
+        ),
+        ("work/live/state.json", r#"{"running": true}"#),
+        ("day/loops.json", &loops),
+    ]);
+    home.ok(
+        "2026-10-28T09:00:00+00:00",
+        &["work", "agent", "event", "bot", "a step", "--run", "r-live"],
+    );
+    // A live day watcher holds this lock.
+    let watcher = fs::File::create(home.data.join("day/watch.lock")).unwrap();
+    watcher.lock().unwrap();
+    let start = home.json(NOW, &["day", "start", "--json"]);
+    assert!(start.get("earlier_loops").is_none(), "{start}");
+    let mut left = column(&status(&home, NOW)["running"], "id");
+    left.sort();
+    assert_eq!(left, ["day-watcher", "live-feed", "r-live"]);
 }
 
 // #57: `day start` closes the loops of earlier days, and keeps what a
