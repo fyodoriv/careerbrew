@@ -683,9 +683,10 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
     let (want, direct, console) = within_one_minute(minute, round_agrees, || {
         let want = with_mail_counts(observe(home, args, &Side::Python));
         let direct = observe(home, args, &Side::Native);
-        let mut console = with_mail_counts(observe(home, args, &Side::Console));
+        let mut console = observe(home, args, &Side::Console);
         if direct.code == Some(64) {
             drop_refusal_event(&mut console);
+            console = with_mail_counts(console);
         }
         (want, direct, console)
     });
