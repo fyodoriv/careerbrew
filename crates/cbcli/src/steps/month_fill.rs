@@ -103,6 +103,48 @@ fn saved_items(evidence: &[Value], zone: Tz) -> Vec<Item> {
         .collect()
 }
 
+/// The month's row from what is already saved: the evidence log and the lists
+/// of the month an earlier `--fill` kept. It asks no source.
+pub(super) fn saved_row(
+    ctx: &Ctx,
+    store: &Store,
+    month: Month,
+    when: When,
+    records: &[Value],
+    evidence: &[Value],
+    zone: Tz,
+) -> month_row::Row {
+    let mut found = saved_items(evidence, zone);
+    for (suffix, kind, at) in [
+        ("", "pull request", "closedAt"),
+        ("-tickets", "ticket", "at"),
+    ] {
+        let name = format!("work/proofs/months/{}{suffix}.json", month.name());
+        let saved: Option<Value> = store
+            .read_text(&ctx.root.join(name), None, false)
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str(&text).ok());
+        if let Some(list) = saved.as_ref().and_then(|saved| saved["sources"].as_array()) {
+            found.extend(items(list, kind, at, zone));
+        }
+    }
+    let notes = notes(evidence, month, zone);
+    month_row::row(month, when, records, &notes, &sources_of(&found, month))
+}
+
+/// What the items say is finished, and whether any is of the month.
+fn sources_of(items: &[Item], month: Month) -> Sources {
+    Sources {
+        done: items
+            .iter()
+            .filter(|item| item.kind != "thread")
+            .map(|item| (item.url.clone(), item.day))
+            .collect(),
+        listed: items.iter().any(|item| month.holds(item.day)),
+    }
+}
+
 /// The `gh` sources, and the errors of those that are not valid.
 fn gh_sources(ctx: &Ctx, store: &Store) -> Option<(Vec<Source>, Vec<&'static str>)> {
     let plugins = careerbrew_setup::redaction::installed()?;
@@ -426,14 +468,7 @@ fn answer(
         items.extend(closed);
         errors.extend(failed);
     }
-    let sources = Sources {
-        done: items
-            .iter()
-            .filter(|item| item.kind != "thread")
-            .map(|item| (item.url.clone(), item.day))
-            .collect(),
-        listed: items.iter().any(|item| month.holds(item.day)),
-    };
+    let sources = sources_of(&items, month);
     let row = month_row::row(month, when, &records, &notes, &sources);
     // Collected work of the month that no line of the row has.
     let mut seen = row.links.clone();

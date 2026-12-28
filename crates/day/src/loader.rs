@@ -173,6 +173,7 @@ const UNREAD: &[&str] = &[
     "growth_share_max",
     "review_teams",
     "one_to_one_predict",
+    "one_to_one_prep",
     "one_to_one_week_page",
     "proofs_fetch_tickets",
     "review_status_reactions",

@@ -62,6 +62,8 @@ mod web_indie_board;
 mod web_sign_in;
 #[path = "../week_page.rs"]
 mod week_page;
+#[path = "../prep_page.rs"]
+mod prep_page;
 #[path = "../wrong_answers.rs"]
 mod wrong_answers;
 #[path = "../wrong_answers_1812c.rs"]
