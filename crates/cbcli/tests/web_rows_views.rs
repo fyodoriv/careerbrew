@@ -311,6 +311,22 @@ fn the_coaching_views_and_writes_answer_with_no_python() {
 }
 
 #[test]
+fn a_damaged_draft_time_file_saves_nothing_and_says_so() {
+    let home = prepared();
+    std::fs::create_dir_all(home.data.join("teach/draft-times.json")).unwrap();
+    let server = start(&home, AT);
+    let draft = json!({"id": "contains-duplicate", "code": "x = 1\n"});
+    let reply = post(&server, "/api/teach/draft", &draft);
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    assert!(
+        reply.body.contains("the code is not saved"),
+        "{}",
+        reply.body
+    );
+    assert!(!home.data.join("teach/drafts.json").exists());
+}
+
+#[test]
 fn the_change_version_moves_with_each_kind_of_data_write() {
     let home = prepared();
     let server = start(&home, AT);
