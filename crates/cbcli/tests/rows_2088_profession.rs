@@ -177,6 +177,11 @@ impl Home {
         for (name, value) in self.environment() {
             std::env::set_var(name, value);
         }
+        Self::request(method, body)
+    }
+
+    // Concurrent requests share the environment installed by the initial check.
+    fn request(method: &str, body: &str) -> (u16, Value) {
         let state = State::new(
             Context::from_env().unwrap(),
             4173,
@@ -561,6 +566,86 @@ fn verdicts_and_labels() {
     let text = text_of(&verdict(&report)["text"]);
     assert!(text.contains("the education you have now"), "{text}");
     assert!(text.contains("your floor"), "{text}");
+}
+
+fn concurrent_marks() {
+    use std::time::{Duration, Instant};
+
+    let home = Home::new();
+    let report = home.check();
+    let id = text_of(&report["id"]);
+    let pay = &report["samples"]["pay"];
+    let web = |index: usize, letter: &str| {
+        let row = text_of(&pay[index]["id"]);
+        json!({"action":"label", "rule":"pay", "marks":{(row):letter}})
+    };
+    let command = |letters: &str| {
+        home.cli(&[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            MEANING,
+            "--labels",
+            letters,
+        ])
+    };
+    let hold = || fs::File::open(home.path("data/jobs/profession")).unwrap();
+
+    // Intentional difference from Python. Both writers must refuse a busy
+    // report without changing it, even if no other writer completes a save.
+    let guard = hold();
+    guard.lock().unwrap();
+    let start = Instant::now();
+    assert!(home.refused(&web(0, "w")).contains("try again"));
+    assert!(start.elapsed() < Duration::from_secs(5));
+    let start = Instant::now();
+    let (code, output) = command("rr");
+    assert_ne!(code, 0);
+    assert!(output.contains("try again"), "{output}");
+    assert!(start.elapsed() < Duration::from_secs(5));
+    assert_eq!(home.saved(id), report);
+    drop(guard);
+
+    // Queue both writers behind the same lock. Alternate the expected
+    // labels so an old value cannot satisfy the next round.
+    let race = |body: Value, other: &dyn Fn()| {
+        let guard = hold();
+        guard.lock().unwrap();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| Home::request("POST", &body.to_string()));
+            let release = scope.spawn(move || {
+                std::thread::sleep(Duration::from_millis(25));
+                drop(guard);
+            });
+            other();
+            release.join().unwrap();
+            assert_eq!(first.join().unwrap().0, 200);
+        });
+    };
+    for round in 0..100 {
+        let (letter, letters, expected) = if round % 2 == 0 {
+            ("r", "rr", "right")
+        } else {
+            ("w", "ww", "wrong")
+        };
+        race(web(0, letter), &|| {
+            let (code, output) = command(letters);
+            assert_eq!(code, 0, "{output}");
+        });
+        let saved = home.saved(id);
+        let samples = &saved["samples"];
+        assert_eq!(samples["pay"][0]["label"], expected, "round {round}");
+        for index in 0..2 {
+            assert_eq!(samples[MEANING][index]["label"], expected, "round {round}");
+        }
+    }
+    race(web(0, "r"), &|| {
+        assert_eq!(Home::request("POST", &web(1, "w").to_string()).0, 200);
+    });
+    let saved = home.saved(id);
+    assert_eq!(saved["samples"]["pay"][0]["label"], "right");
+    assert_eq!(saved["samples"]["pay"][1]["label"], "wrong");
 }
 
 fn pay_and_currency() {
@@ -1369,6 +1454,7 @@ fn the_profession_report_from_the_public_reads_to_the_verdict() {
     nothing_private_is_sent();
     companies_and_the_job_bank();
     verdicts_and_labels();
+    concurrent_marks();
     pay_and_currency();
     education_and_estimates();
     ask_first_jobs();
