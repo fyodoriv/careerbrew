@@ -3,7 +3,7 @@ import { explain } from "./act";
 import { api } from "./api";
 import type { Action, ActionArg, ActionResult } from "./api";
 import { friendlyDay } from "./dates";
-import { withCode } from "./text";
+import { withCode, withIds } from "./text";
 import { useData } from "./useData";
 import { CachedNote, Empty, Section, State } from "./views";
 
@@ -50,7 +50,7 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
   if (arg.kind === "choice" && arg.choices) {
     return (
       <label className="field">{label}
-        <select aria-label={arg.name_label ?? arg.name} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
+        <select data-arg={arg.name} aria-label={arg.name_label ?? arg.name} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
           <option value="">—</option>
           {arg.choices.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
@@ -62,7 +62,7 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
   const numeric = arg.kind === "int" || arg.kind === "number";
   return (
     <label className="field">{label}
-      <input aria-label={arg.name_label ?? arg.name} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
+      <input data-arg={arg.name} aria-label={arg.name_label ?? arg.name} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
         onChange={(e) => set(e.target.value)} />
     </label>
   );
@@ -135,8 +135,8 @@ function Runner({ action }: { action: Action }) {
     }
   };
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); void run(); }} aria-label={`Run ${action.name_label ?? action.name}`}>
-      <p className="muted small">Same as <code>{action.command}</code>{action.help ? ` — ${action.help}` : ""}</p>
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); void run(); }} aria-label={`Run ${action.name_label ?? action.name}`} data-action={action.name}>
+      <p className="muted small">Same as <code>{action.command}</code>{action.help && <> — {withIds(action.help)}</>}</p>
       {action.name === "work.promise.accept" && (promiseError ? <p className="error" role="alert">{promiseError}</p> : promiseChoices === null ? <p>Loading promise outcomes…</p> : <>{promiseNotes.map((note) => <p key={note}>{note}</p>)}{promiseChoices.length ? <fieldset className="stack"><legend>Choose an outcome</legend>{promiseChoices.map((choice) => <label className="field" key={choice.id}><input type="radio" name="promise-outcome" value={choice.id} checked={values.proposal_id === choice.id} onChange={() => { setValues({ ...values, proposal_id: choice.id }); setConfirm(false); }} /> {choice.label}</label>)}</fieldset> : <p>No current promise decisions to review.</p>}</>)}
       {action.args.filter((a) => !((action.name === "work.promise.accept" && a.name === "proposal_id") || (action.confirm && a.name === "yes" && a.flag === "--yes" && a.kind === "flag"))).map((a) => <Field key={a.name} arg={a} value={values[a.name]} set={(v) => setValues({ ...values, [a.name]: v })} />)}
       {action.confirm && <label className="field"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> I understand: it {action.confirm}</label>}
@@ -171,7 +171,7 @@ export function ActionsView({ name }: { name?: string }) {
         {list.length ? (
           <ul className="rows">{list.map((a) => (
             <li key={a.name}><button type="button" className="link" aria-current={a.name === picked ? "true" : undefined} onClick={() => setPicked(a.name)}>{a.name_label ?? a.name}</button>
-              <span className="muted small"> {a.help}{a.terminal_only ? " · terminal only" : ""}{a.confirm ? " · asks to confirm" : ""}</span></li>
+              <span className="muted small"> {withIds(a.help)}{a.terminal_only ? " · terminal only" : ""}{a.confirm ? " · asks to confirm" : ""}</span></li>
           ))}</ul>
         ) : <Empty>No action matches.</Empty>}
       </Section>

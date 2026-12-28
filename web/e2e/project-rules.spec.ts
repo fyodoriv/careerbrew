@@ -48,16 +48,16 @@ test("Actions: standing rules forms meet the comfort budget", async ({ page }) =
   test.setTimeout(180_000);
   const fixture = await repairServer(undefined, NOW);
   try {
-    for (const action of ["work.project.rules", "work.project.rules-set"]) {
+    for (const [action, words] of [["work.project.rules", "Work project rules"], ["work.project.rules-set", "Work project rules set"]]) {
       for (const width of [390, 1280]) {
         for (const colorScheme of ["light", "dark"] as const) {
           await page.setViewportSize({ width, height: 800 });
           await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
           await page.goto(`${fixture.base}/#/actions/${action}&token=${REPAIR_TOKEN}`);
           await page.reload();
-          const form = page.getByRole("form", { name: `Run ${action}`, exact: true });
+          const form = page.getByRole("form", { name: `Run ${words}`, exact: true });
           await expect(form).toBeVisible();
-          const axe = await new AxeBuilder({ page }).include(`form[aria-label='Run ${action}']`).analyze();
+          const axe = await new AxeBuilder({ page }).include(`form[data-action='${action}']`).analyze();
           expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
           const geometry = await form.evaluate((element) => ({
             overflow: document.documentElement.scrollWidth > window.innerWidth,

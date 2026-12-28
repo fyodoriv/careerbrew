@@ -92,7 +92,7 @@ function Summary({ d }: { d: IndieBoard }) {
           <td data-label="Users">{t.users === null ? "unknown" : num(t.users)}</td>
           <td data-label="MRR">{t.mrr === null ? "unknown" : money(t.mrr)}</td>
           <td data-label="Revenue">{t.revenue === null ? "unknown" : money(t.revenue)}</td>
-          <td data-label="CI">{t.ci_green} green</td>
+          <td data-label="CI">{`${t.ci_green} green`}</td>
           <td data-label="Open tasks">{t.open_tasks}</td>
           <td data-label="Outcomes">{t.outcomes}</td>
         </tr>

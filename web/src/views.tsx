@@ -13,7 +13,7 @@ import { TaskLinks, TaskWhy } from "./links";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
 import { useHashState } from "./router";
-import { keepDates, withCode } from "./text";
+import { keepDates, withCode, withIds } from "./text";
 import { useData } from "./useData";
 import { FeedHealthNotice, SourceAge } from "./feedHealth";
 import { useFeedHealth } from "./useFeedHealth";
@@ -962,7 +962,7 @@ function PrepGates({ r }: { r: Prep }) {
               <span><span className="tag">{g.gate}</span> {g.text}</span>
               <span className="muted small">{g.done ? "done" : <strong>open</strong>}</span>
             </div>
-            {(g.note || g.fix) && <div className="muted small">{g.note}{g.note && g.fix && " · "}{g.fix && <code className="wrap-anywhere">{g.fix}</code>}</div>}
+            {(g.note || g.fix) && <div className="muted small">{g.note && withIds(g.note)}{g.note && g.fix && " · "}{g.fix && <code className="wrap-anywhere">{g.fix}</code>}</div>}
           </li>
         ))}
       </ul>
@@ -1303,7 +1303,7 @@ export function PracticeView() {
             <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
               <li key={t}>
                 <div className="row-head"><span>{d.stats.by_topic_labels?.[t] ?? t}</span><span className="nowrap"><strong>{r.due}</strong> due · {r.retention === null ? "no retention yet" : `${pct(r.retention)} kept`}</span></div>
-                <div className="muted">{r.total} cards · {r.new} new</div>
+                <div className="muted">{`${r.total} cards · ${r.new} new`}</div>
               </li>
             ))}</ul>
             <ul className="list small" aria-label="How this works">

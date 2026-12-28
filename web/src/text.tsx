@@ -20,3 +20,10 @@ export function keepDates(text: string | null | undefined): ReactNode {
 export function withCode(text: string): ReactNode {
   return text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
+
+// A setting or action name inside a sentence (pm_send_via, work.project.set) is what a person types, so it shows as
+// code (#1624). "e.g." stays prose: each part of a dotted name has two letters or more.
+export function withIds(text: string): ReactNode {
+  const parts = text.split(/\b([a-z][a-z0-9-]*(?:_[a-z0-9-]+)+|[a-z][a-z0-9-]+(?:\.[a-z][a-z0-9_-]+)+)\b/);
+  return parts.length === 1 ? text : parts.map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+}

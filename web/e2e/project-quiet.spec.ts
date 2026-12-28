@@ -54,7 +54,7 @@ test("Actions: project form meets the comfort budget", async ({ page }) => {
         }));
         expect(geometry.overflow).toBe(false);
         expect(geometry.controls.filter((control) => control.width < 44 || control.height < 44 || control.font < 14), `${width}px ${colorScheme}`).toEqual([]);
-        for (const name of ["quiet_until", "event_on"]) {
+        for (const [name, word] of [["Quiet until", "none"], ["Event on", "THH:MM"]]) {
           const hint = await form.getByLabel(name, { exact: true }).evaluate((input: HTMLInputElement) => {
             const style = getComputedStyle(input);
             const canvas = document.createElement("canvas");
@@ -63,7 +63,7 @@ test("Actions: project form meets the comfort budget", async ({ page }) => {
             return { text: input.placeholder, width: context.measureText(input.placeholder).width, available: input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) };
           });
           expect(hint.text).toContain("YYYY-MM-DD");
-          expect(hint.text).toContain(name === "quiet_until" ? "none" : "THH:MM");
+          expect(hint.text).toContain(word);
           expect(hint.width, `${width}px ${colorScheme}: ${name} hint fits`).toBeLessThanOrEqual(hint.available);
         }
       }

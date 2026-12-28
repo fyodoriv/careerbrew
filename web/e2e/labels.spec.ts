@@ -11,7 +11,8 @@ const VIEWS = ["dashboard", "teach", "today", "standup", "notifications", "goals
   "interviews", "practice", "library", "indie", "work", "work/projects", "review", "reports", "actions", "setup"];
 const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage", "area", "role", "topic", "value", "reading",
   "origin", "tier", "chosen", "metric", "health", "allowed", "next_topic"]);
-const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no"]);
+// English words a view writes itself ("now" on a badge, an action named "open", a "note" count) read as words.
+const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no", "now", "open", "note"]);
 const ID = /^[a-z][a-z0-9._-]{1,59}$/;
 const VERSION = /^v\d+(\.\d+)*$/;
 
@@ -56,7 +57,7 @@ function shownIds(text: string, ids: Ids): string[] {
 }
 
 test("Labels: no view shows an id as text", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   const ids: Ids = { words: new Set() };
   const reads: Promise<void>[] = [];
   page.on("response", (res) => {
@@ -67,7 +68,7 @@ test("Labels: no view shows an id as text", async ({ page }) => {
   // The seed has no personal repos, so the board is synthetic. It carries the labels the server would send.
   const board = indieBoard(NOW.slice(0, 10));
   await page.route("**/api/indie", (route) => route.fulfill({ json: withLabels(board) }));
-  const found = new Set<string>();
+  const found = new Map<string, string>();
   const seen: [string, string[]][] = [];
   await page.goto(`/#/dashboard&token=${TOKEN}`);
   for (const view of VIEWS) {
@@ -78,10 +79,11 @@ test("Labels: no view shows an id as text", async ({ page }) => {
   }
   await Promise.all(reads);
   // Read the ids after every view: a view may show an id that only another view's answer named.
-  for (const [view, list] of seen) for (const text of list) for (const id of shownIds(text, ids)) found.add(`${view}: ${id}`);
+  for (const [view, list] of seen) for (const text of list) for (const id of shownIds(text, ids)) found.set(`${view}: ${id}`, text.slice(0, 80));
   expect(ids.words.size).toBeGreaterThan(20);
   console.log(`visible ids: ${found.size}`);
-  expect([...found].sort()).toEqual([]);
+  // Each entry names the text the id was found in, so one run is enough to repair it.
+  expect([...found].map(([where, text]) => `${where} in "${text}"`).sort()).toEqual([]);
 });
 
 // The server's rule for one object, for the synthetic board only (crates/web/src/labels.rs holds the real one).

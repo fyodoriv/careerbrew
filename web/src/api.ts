@@ -190,7 +190,7 @@ export interface PmCutCandidate {
   date_basis: "saved" | "report-day" | "unavailable";
 }
 export interface DayLogView extends InboxView { log: DayLog; markdown: string; pm: { subject: string; body: string; draft?: string; edited?: boolean; updated_at?: string; to: string; via: "slack" | "email"; slack_configured?: boolean; left_out?: string[]; cut_context?: { schema: 1; candidates: PmCutCandidate[] }; why?: PmWhy[]; checks?: PmCheck[] }; history: string[] }
-export interface Setting { key_label?: string; source_label?: string; key: string; value: unknown; source: string; default: unknown; help: string }
+export interface Setting { key_label?: string; source_label?: string; value_label?: string; key: string; value: unknown; source: string; default: unknown; help: string }
 // Issue #110: what you did on each row you report on since the last standup.
 // Issue #229: `extra` marks an action an agent passed (Slack, meetings, mail); `agent_written` a talking point an agent wrote.
 export interface StandupAction { title: string; at: string; when: string; kinds: string[]; nouns: string[]; repo: string; url: string; keys: string[]; via: string; extra?: boolean }

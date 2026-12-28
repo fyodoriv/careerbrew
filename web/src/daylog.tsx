@@ -12,7 +12,7 @@ import { slug } from "./paging";
 import { useData } from "./useData";
 import type { Loadable } from "./useData";
 import { friendlyDay, longDay, shortDay } from "./dates";
-import { keepDates, withCode } from "./text";
+import { keepDates, withCode, withIds } from "./text";
 import { CopyResult } from "./copy";
 import { useCopy } from "./useCopy";
 import { timeDone, useOpened } from "./timing";
@@ -191,7 +191,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       {pm.why && pm.why.length > 0 && (
         <div className="pm-why" data-pm-why>
           <p className="muted small">Why it matters, per line (for you only: never copied or sent)</p>
-          <ul className="small">{pm.why.map((w) => <li key={w.label}><strong>{w.label}</strong>: {w.note}</li>)}</ul>
+          <ul className="small">{pm.why.map((w) => <li key={w.label}><strong>{w.label}</strong>: {withIds(w.note)}</li>)}</ul>
         </div>
       )}
       {pm.checks && pm.checks.length > 0 && (
@@ -626,10 +626,10 @@ export function SettingsEditor() {
         <thead><tr><th>Setting</th><th>Value</th><th>From</th><th></th></tr></thead>
         <tbody>{items.map((s) => (
           <tr key={s.key} className="setting-row">
-            <td>{s.key_label && <div>{s.key_label}</div>}<code className="small">{s.key}</code><div className="muted small">{s.help}</div></td>
+            <td>{s.key_label && <div>{s.key_label}</div>}<code className="small">{s.key}</code><div className="muted small">{withIds(s.help)}</div></td>
             <td>{edit?.key === s.key
               ? <input aria-label={`New value for ${s.key}`} value={edit.value} onChange={(e) => setEdit({ key: s.key, value: e.target.value })} onKeyDown={(e) => e.key === "Enter" && save()} />
-              : settingText(s.value)}</td>
+              : s.value_label ?? settingText(s.value)}</td>
             <td className="muted small">{s.source_label ?? s.source}</td>
             <td>{edit?.key === s.key
               ? <button type="button" disabled={act.busy} onClick={save}>Save</button>
