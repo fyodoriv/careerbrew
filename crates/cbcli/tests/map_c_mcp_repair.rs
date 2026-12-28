@@ -76,7 +76,6 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     // A repair alone reaches the same probe, also when it fails.
     for script in [
         "echo synthetic-probe-failure >&2; exit 7",
-        "echo synthetic-present",
         "echo synthetic-present; exit 7",
     ] {
         executable(
@@ -129,9 +128,10 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     let output = run();
     assert!(output.status.success() && output.stderr.is_empty());
     assert!(home.base.join("called").is_file());
-    assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
-        serde_json::json!({"Authorization": "Bearer synthetic-first"})
+    let header: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        careerbrew_day::sha256_hex(header["Authorization"].as_str().unwrap())
+            == careerbrew_day::sha256_hex("Bearer synthetic-first")
     );
 
     executable(&second, "echo synthetic-second");
@@ -140,9 +140,10 @@ fn repair_is_confirmed_once_and_the_helper_follows_the_stable_gh_entry() {
     symlink(&second, &gh).unwrap();
     let output = run();
     assert!(output.status.success());
-    assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
-        serde_json::json!({"Authorization": "Bearer synthetic-second"})
+    let header: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(
+        careerbrew_day::sha256_hex(header["Authorization"].as_str().unwrap())
+            == careerbrew_day::sha256_hex("Bearer synthetic-second")
     );
     executable(
         &second,
@@ -189,4 +190,47 @@ fn repair_keeps_an_edit_made_after_reading_the_config() {
             .to_str()
             .is_some_and(|name| name.starts_with(".careerbrew-mcp-") && name.ends_with(".tmp"))
     }));
+}
+
+#[test]
+fn stale_header_changes_only_after_a_successful_independent_probe() {
+    // Intentional Python difference (#27): a nonempty value can be stale.
+    let home = Home::new(&[]);
+    let config = home.base.join("repair.json");
+    fs::write(&config, CONFIG).unwrap();
+    let bin = &home.base;
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    executable(&bin.join("launchctl"), "echo synthetic-old");
+    for (script, changed) in [
+        ("echo synthetic-new; exit 7", 0),
+        ("echo synthetic-old", 0),
+        (
+            r#"test -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}" || exit 9
+echo synthetic-new"#,
+            1,
+        ),
+        ("exit 9", 0),
+    ] {
+        executable(&home.base.join("gh"), script);
+        let (code, out, err) = home.run_with(
+            NOW,
+            &[
+                ("PATH", &path),
+                ("GH_TOKEN", "synthetic-shadow"),
+                ("GITHUB_TOKEN", "synthetic-shadow"),
+                ("CAREERBREW_CLAUDE_CONFIG", config.to_str().unwrap()),
+            ],
+            &["day", "start", "--fix", "--yes", "--json"],
+        );
+        assert_eq!(code, 0);
+        assert!(!out.contains("synthetic-") && err.is_empty());
+        assert_eq!(
+            serde_json::from_str::<Value>(&out).unwrap()["changed"],
+            changed
+        );
+        assert!(!fs::read_to_string(&config).unwrap().contains("synthetic-"));
+    }
+    assert!(fs::read_to_string(config)
+        .unwrap()
+        .contains("headersHelper"));
 }

@@ -296,6 +296,16 @@ fn native_only(message: &str) -> bool {
 }
 
 #[test]
+fn exercise_number_is_a_native_only_option() {
+    let reg = Registry::load().unwrap();
+    let args = |flag: &str| read(&reg, "exercises.list", &[flag.into(), "016".into()]).unwrap();
+    assert!(
+        matches!(args("--number"), Read::Parsed(parsed) if parsed.text("number") == Some("016"))
+    );
+    assert!(matches!(args("--num"), Read::Error(_)));
+}
+
+#[test]
 fn every_command_reads_its_arguments_as_argparse_does() {
     let reg = Registry::load().unwrap();
     let mut rng = Rng(1835);
@@ -366,10 +376,20 @@ fn every_command_reads_its_arguments_as_argparse_does() {
             Read::Help => {
                 counts[2] += 1;
                 reg.help(&name.replace('.', " ")).is_some_and(|help| {
-                    // #776: compare the original help after checking the native addition.
-                    let help = if *name == "cards.next" {
+                    // Check native additions (#776, #1309) before comparing Python help.
+                    // Intentional difference (#27): the new `day start --fix` help.
+                    let repaired;
+                    let help = if *name == "day.start" {
+                        repaired = common::recorded_repair_help(help);
+                        repaired.as_str()
+                    } else if *name == "cards.next" {
                         help.strip_suffix(
                             "  --answer ID    show the answer and any explanation after recall\n",
+                        )
+                        .unwrap()
+                    } else if *name == "exercises.list" {
+                        help.strip_suffix(
+                            "  --number N    open one exercise without its solution\n",
                         )
                         .unwrap()
                     } else {

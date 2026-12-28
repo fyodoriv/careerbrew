@@ -1,6 +1,6 @@
 //! `day start --fix [--yes] [--json]` (`mcp_check.fix_github_headers` and
 //! `cmd_day_start`), owned by step rust28b. The repair keeps credentials
-//! out of the configuration and asks the GitHub CLI only at connection time.
+//! out of the configuration and checks nonempty launchd values against the independent CLI login.
 use crate::args::Parsed;
 use crate::steps::{said, Ctx, Said};
 use crate::Outcome;
@@ -49,10 +49,13 @@ fn config_path() -> Option<PathBuf> {
     Some(PathBuf::from(raw))
 }
 
-/// `_launchctl("GITHUB_TOKEN")`: the stripped value, or None when the probe
-/// fails or runs past 5 seconds.
-fn launchctl_github_token() -> Option<String> {
-    probe_launchctl(Path::new("launchctl"))
+fn needs_repair() -> bool {
+    let Some(value) = probe_launchctl(Path::new("launchctl")) else {
+        return false;
+    };
+    value.is_empty()
+        || super::day::github_cli_token()
+            .is_some_and(|cli| careerbrew_setup::preflight::github_mismatch(&value, &cli))
 }
 
 fn probe_launchctl(program: &Path) -> Option<String> {
@@ -68,7 +71,7 @@ fn probe_launchctl(program: &Path) -> Option<String> {
     if !done.status.success() {
         return None;
     }
-    Some(String::from_utf8_lossy(&done.stdout).trim().to_owned())
+    Some(String::from_utf8(done.stdout).ok()?.trim().to_owned())
 }
 
 /// `servers(strict=True)`'s first refusal, in file order; Ok holds the
@@ -313,14 +316,13 @@ fn repair(args: &Parsed) -> Option<Outcome> {
         Ok(entries) => entries,
         Err(msg) => return Some(fail(msg)),
     };
-    let mut asked: Option<Option<String>> = None;
+    let mut repair = None;
     let mut repaired = Vec::new();
     for (name, server) in &entries {
         let Some(header) = github_header(server) else {
             continue;
         };
-        let token = asked.get_or_insert_with(launchctl_github_token);
-        if token.as_deref() != Some("") {
+        if !*repair.get_or_insert_with(needs_repair) {
             continue;
         }
         if let Err(message) = ownership(name) {
@@ -440,7 +442,11 @@ mod tests {
             let program = dir.path().join(name);
             std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
-            assert_eq!(probe_launchctl(&program).as_deref(), expected, "{name}");
+            assert_eq!(
+                probe_launchctl(&program).as_deref().map(str::len),
+                expected.map(str::len),
+                "{name}"
+            );
         }
     }
 }

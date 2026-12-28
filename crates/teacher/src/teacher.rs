@@ -286,10 +286,21 @@ fn public_exercise(ctx: &Ctx, ex: &Value) -> Result<Value> {
         out.insert(key.into(), value);
     }
     let id = text(field(ex, "id"));
-    let starter = drafts(ctx)?
-        .get(&id)
-        .filter(|code| truthy(Some(code)))
-        .cloned()
+    // A terminal attempt does not replace the editor draft. Never restore
+    // a previous passing answer, even after a failed review unlocks hints.
+    let mut draft = drafts(ctx)?.remove(&id).filter(|code| truthy(Some(code)));
+    if let Some(code) = draft.as_ref().and_then(Value::as_str) {
+        let attempts = seams::attempts(ctx, Some(&id))?;
+        if attempts.iter().any(|row| {
+            truthy(field(row, "correct"))
+                && row["code"]
+                    .as_str()
+                    .is_some_and(|passed| passed.trim() == code.trim())
+        }) {
+            draft = None;
+        }
+    }
+    let starter = draft
         .or_else(|| or(field(ex, "starter")).cloned())
         .unwrap_or_else(|| json!(format!("{}\n    pass\n", text(field(ex, "signature")))));
     out.insert("starter".into(), starter);
@@ -454,7 +465,27 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
             .map(|e| text(field(e, "id"))),
     );
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
-        seams::next_exercise(ctx, &list_of(&focus, "patterns"), &retry_later)?
+        let patterns = list_of(&focus, "patterns");
+        if let Some(back) = seams::review_due(ctx, &patterns, &retry_later, allowed)? {
+            let (tries, hints) = unlocked_hints(ctx, &back)?;
+            let mut public = public_exercise(ctx, &back)?;
+            if tries == 0 {
+                public["starter"] = back
+                    .get("starter")
+                    .cloned()
+                    .unwrap_or_else(|| back["signature"].clone());
+            }
+            public["hints"] = json!(hints);
+            public["tests"] = shown_tests(&back);
+            public["watch_out"] = json!(watch_out(ctx, &back)?);
+            return Ok(step(
+                "exercise",
+                text(field(&back, "title")),
+                "You solved this before. Try it again from memory.",
+                json!({"exercise":public, "attempts":tries, "retry":true}),
+            ));
+        }
+        seams::next_exercise(ctx, &patterns, &retry_later)?
     } else {
         None
     };
@@ -623,7 +654,8 @@ fn unlocked_hints(ctx: &Ctx, ex: &Value) -> Result<(usize, Vec<Value>)> {
     let id = text(field(ex, "id"));
     let tries = seams::attempts(ctx, Some(&id))?
         .iter()
-        .filter(|a| !truthy(field(a, "correct")))
+        .rev()
+        .take_while(|a| !truthy(field(a, "correct")))
         .count();
     let mut hints = ex["hints"].as_array().cloned().unwrap_or_default();
     hints.truncate(tries);
@@ -633,18 +665,15 @@ fn unlocked_hints(ctx: &Ctx, ex: &Value) -> Result<(usize, Vec<Value>)> {
 fn retry_ready(ctx: &Ctx, id: &str) -> Result<bool> {
     let tries = seams::attempts(ctx, Some(id))?;
     let cut = careerbrew_tutor::stamp_state(now_utc(&ctx.root) - Duration::days(RETRY_DAYS));
-    Ok(tries
-        .last()
-        .is_some_and(|last| crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut))
+    Ok(tries.last().is_some_and(|last| {
+        !truthy(field(last, "correct"))
+            && crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut
+    }))
 }
 
 /// `_retry_due`: the first retry exercise whose last try is RETRY_DAYS old.
 fn retry_due(ctx: &Ctx, allowed: impl Fn(&Value) -> bool) -> Result<Option<Value>> {
-    let st = seams::status(ctx)?;
-    let keep = list_of(&state(ctx)?, "retry_later")
-        .into_iter()
-        .filter(|id| !seams::solved(&st, id))
-        .collect::<Vec<_>>();
+    let keep = list_of(&state(ctx)?, "retry_later");
     for id in keep {
         if retry_ready(ctx, &id)? {
             let ex = seams::get(ctx, &id)?;
@@ -969,7 +998,8 @@ fn complete_exercise(
     };
     let fails = seams::attempts(ctx, Some(&id))?
         .iter()
-        .filter(|a| {
+        .rev()
+        .take_while(|a| {
             !truthy(field(a, "correct"))
                 && crate::py_str(field(a, "at").or(Some(&json!("")))) > since
         })
@@ -1122,7 +1152,7 @@ pub fn opened_item(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>
             let id = text(field(&ex, "id"));
             let retry = list_of(&state(ctx)?, "retry_later").contains(&id);
             let hints = if retry {
-                if seams::solved(&seams::status(ctx)?, &id) || !retry_ready(ctx, &id)? {
+                if !retry_ready(ctx, &id)? {
                     return Ok(None);
                 }
                 vec![]
