@@ -106,13 +106,8 @@ fn each_bad_source_gets_one_error_line_and_the_good_one_is_saved() {
     let (cut, _) = serve(|_, _| {
         "HTTP/1.1 200 OK\r\nContent-Length: 500\r\nConnection: close\r\n\r\n{\"items\":[".to_owned()
     });
-    let (same_host, followed) = serve(|line, own| {
-        if line.contains("/moved") {
-            ok(r#"{"items":[]}"#)
-        } else {
-            redirect(&format!("{own}/moved"))
-        }
-    });
+    // Its own origin, with no end: followed five times, then refused.
+    let (same_host, followed) = serve(|_, own| redirect(&format!("{own}/again")));
     let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
     elsewhere.set_nonblocking(true).unwrap();
     let target = format!("http://{}/", elsewhere.local_addr().unwrap());
@@ -159,7 +154,7 @@ fn each_bad_source_gets_one_error_line_and_the_good_one_is_saved() {
     assert!(home
         .read("work/evidence.jsonl")
         .contains("synthetic change 1"));
-    assert_eq!(followed.lock().unwrap().len(), 1);
+    assert_eq!(followed.lock().unwrap().len(), 6);
     assert_eq!(
         elsewhere.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock,
@@ -175,7 +170,8 @@ fn checkup_saves_the_good_source_beside_an_unreachable_one() {
 
     let (code, out, err) = home.run_with(NOW, &[TOKEN], &["checkup"]);
 
-    assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("1 source error(s)"), "{out}{err}");
     assert!(home
         .read("work/evidence.jsonl")
         .contains("synthetic change 1"));
@@ -184,12 +180,18 @@ fn checkup_saves_the_good_source_beside_an_unreachable_one() {
 #[test]
 fn github_reads_every_page_of_pull_requests_and_reviews() {
     let (api, asked) = serve(|line, own| {
-        if line.contains("/reviews") {
-            ok(r#"[{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}]"#)
+        let mine = r#"{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}"#;
+        let other = r#"{"user":{"login":"other"},"submitted_at":"2026-10-20T08:00:00Z"}"#;
+        if line.contains("/pulls/7/reviews") && page_of(line) == 1 {
+            ok(&format!("[{}]", vec![other; 100].join(",")))
+        } else if line.contains("/reviews") {
+            ok(&format!("[{mine}]"))
         } else if line.contains("reviewed-by") {
-            let count = if page_of(line) == 1 { 50 } else { 1 };
-            let row = format!(r#"{{"repository_url":"{own}/repos/synth/app","number":7}}"#);
-            ok(&format!(r#"{{"items":[{}]}}"#, vec![row; count].join(",")))
+            let numbers = if page_of(line) == 1 { 1..=50 } else { 51..=51 };
+            let rows: Vec<String> = numbers
+                .map(|n| format!(r#"{{"repository_url":"{own}/repos/synth/app","number":{n}}}"#))
+                .collect();
+            ok(&format!(r#"{{"items":[{}]}}"#, rows.join(",")))
         } else {
             match page_of(line) {
                 1 => ok(&pulls(1, 100, 205)),
@@ -279,6 +281,86 @@ fn outlook_follows_the_next_page_on_the_same_host_only() {
         std::io::ErrorKind::WouldBlock,
         "the token went to another host"
     );
+}
+
+fn unavailable() -> String {
+    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+}
+
+const CUT_BY_503: &str = "is not complete: HTTP Error 503: Service Unavailable";
+
+#[test]
+fn github_keeps_the_pages_read_before_a_failed_one() {
+    let (api, _) = serve(|line, own| {
+        if page_of(line) > 1 {
+            unavailable()
+        } else if line.contains("/reviews") {
+            let other = r#"{"user":{"login":"other"}}"#;
+            ok(&format!("[{}]", vec![other; 100].join(",")))
+        } else if line.contains("reviewed-by") {
+            ok(&format!(
+                r#"{{"items":[{{"repository_url":"{own}/repos/synth/app","number":7}}]}}"#
+            ))
+        } else {
+            ok(&pulls(1, 100, 205))
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    sources(&home, &[&api]);
+
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("evidence: 100 new"), "{out}{err}");
+    for list in ["pull requests", "reviews"] {
+        let note = format!("note: github: the list of {list} {CUT_BY_503}");
+        assert!(out.contains(&note), "{out}");
+    }
+}
+
+#[test]
+fn outlook_keeps_the_entries_read_before_a_failed_page() {
+    let (api, _) = serve(|line, own| {
+        if line.contains("skip") {
+            return unavailable();
+        }
+        ok(&format!(
+            r#"{{"value":[{{"id":"first","subject":"synthetic sync","isOrganizer":true,"start":{{"dateTime":"2026-10-01T10:00:00"}}}}],"@odata.nextLink":"{own}/me/calendarView?$skip=500"}}"#
+        ))
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    home.write(
+        "work/sources.yaml",
+        &format!("sources:\n- {{kind: outlook, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("evidence: 1 new"), "{out}{err}");
+    let note = format!("note: outlook: the list of calendar entries {CUT_BY_503}");
+    assert!(out.contains(&note), "{out}");
+}
+
+#[test]
+fn a_redirect_on_the_same_origin_is_followed() {
+    let (api, _) = serve(|line, _| {
+        let target = line.split(' ').nth(1).unwrap();
+        if !target.starts_with("/moved") {
+            redirect(&format!("/moved{target}"))
+        } else if line.contains("reviewed-by") {
+            ok(r#"{"items":[]}"#)
+        } else {
+            ok(&pulls(1, 1, 1))
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    sources(&home, &[&api]);
+
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("evidence: 1 new"), "{out}{err}");
 }
 
 #[test]

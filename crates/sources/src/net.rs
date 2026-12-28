@@ -1,5 +1,5 @@
 //! The real HTTPS GET of the native connector readers (rust-29b): one
-//! request through `ureq` (rustls, no redirects), sorted into the three
+//! request through `ureq` (rustls), sorted into the three
 //! outcomes a connector reports. Every answer that is not a body or an HTTP
 //! error is `Other` with a short category, and that source alone fails.
 
@@ -14,15 +14,54 @@ pub enum Got {
     /// A 4xx or 5xx answer: its code and its reason phrase, which urllib's
     /// `HTTPError` prints as `HTTP Error <code>: <reason>`.
     Status(u16, String),
-    /// A redirect, a transport or TLS error, a timeout, a cut-off body or a
-    /// body over the bound. The text names the category only: no address,
+    /// A redirect that is not followed, a transport or TLS error, a timeout,
+    /// a cut-off body or a body over the bound. The text names the category only: no address,
     /// no header and no token.
     Other(String),
 }
 
-/// GET `url` with `headers` (name, value). Redirects are not followed.
+const MAX_REDIRECTS: usize = 5;
+
+/// GET `url` with `headers` (name, value). A redirect is followed only on the
+/// same scheme, host and port, at most `MAX_REDIRECTS` times, so no header
+/// reaches another origin.
 pub fn get(url: &str, headers: &[(&str, String)], timeout: Duration) -> Got {
-    request(url, headers, timeout, None)
+    let mut url = url.to_owned();
+    let mut followed = 0;
+    loop {
+        match send(&url, headers, timeout, None) {
+            Sent::Done(got) => return got,
+            Sent::Redirect(status, location) => {
+                let next = location.and_then(|location| same_origin_target(&url, &location));
+                match next {
+                    Some(next)
+                        if followed < MAX_REDIRECTS && matches!(status, 301..=303 | 307 | 308) =>
+                    {
+                        url = next;
+                        followed += 1;
+                    }
+                    _ => return not_followed(status),
+                }
+            }
+        }
+    }
+}
+
+/// The address `location` names, when it has the origin of `from`.
+fn same_origin_target(from: &str, location: &str) -> Option<String> {
+    let next = url::Url::parse(from).ok()?.join(location).ok()?;
+    let plain = next.username().is_empty() && next.password().is_none();
+    (plain && crate::http::same_origin(next.as_str(), from)).then(|| next.into())
+}
+
+fn not_followed(status: u16) -> Got {
+    Got::Other(format!("a redirect was not followed (HTTP {status})"))
+}
+
+/// One exchange: an outcome, or a redirect with its status and target.
+enum Sent {
+    Done(Got),
+    Redirect(u16, Option<String>),
 }
 
 pub(crate) fn request(
@@ -31,6 +70,13 @@ pub(crate) fn request(
     timeout: Duration,
     body: Option<&str>,
 ) -> Got {
+    match send(url, headers, timeout, body) {
+        Sent::Done(got) => got,
+        Sent::Redirect(status, _) => not_followed(status),
+    }
+}
+
+fn send(url: &str, headers: &[(&str, String)], timeout: Duration, body: Option<&str>) -> Sent {
     let agent = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout(timeout)
@@ -50,29 +96,32 @@ pub(crate) fn request(
         Ok(response) => response,
         Err(ureq::Error::Status(code, response)) => {
             // `http.client` strips the reason phrase.
-            return Got::Status(code, response.status_text().trim().to_owned());
+            return Sent::Done(Got::Status(code, response.status_text().trim().to_owned()));
         }
-        Err(error) => return Got::Other(transport_reason(&error).to_owned()),
+        Err(error) => return Sent::Done(Got::Other(transport_reason(&error).to_owned())),
     };
     let status = response.status();
     if (300..400).contains(&status) {
-        return Got::Other(format!("a redirect was not followed (HTTP {status})"));
+        let location = response.header("location").map(str::to_owned);
+        return Sent::Redirect(status, location);
     }
     if !(200..300).contains(&status) {
-        return Got::Other(format!("an unexpected answer (HTTP {status})"));
+        return Sent::Done(Got::Other(format!("an unexpected answer (HTTP {status})")));
     }
     let limit = crate::http::MAX_RESPONSE_BYTES;
     let mut body = Vec::new();
-    match response
-        .into_reader()
-        .take(limit + 1)
-        .read_to_end(&mut body)
-    {
-        Ok(_) if body.len() as u64 <= limit => Got::Body(body),
-        Ok(_) => Got::Other("the answer is too large".to_owned()),
-        Err(error) if timed_out(&error) => Got::Other("timed out".to_owned()),
-        Err(_) => Got::Other("the answer was cut off".to_owned()),
-    }
+    Sent::Done(
+        match response
+            .into_reader()
+            .take(limit + 1)
+            .read_to_end(&mut body)
+        {
+            Ok(_) if body.len() as u64 <= limit => Got::Body(body),
+            Ok(_) => Got::Other("the answer is too large".to_owned()),
+            Err(error) if timed_out(&error) => Got::Other("timed out".to_owned()),
+            Err(_) => Got::Other("the answer was cut off".to_owned()),
+        },
+    )
 }
 
 fn timed_out(error: &(dyn std::error::Error + 'static)) -> bool {
@@ -97,7 +146,7 @@ mod tests {
     use std::net::TcpListener;
 
     /// A redirect can name a host the plugin policy does not allow (#2133),
-    /// so this client follows none and no header reaches the target.
+    /// so this client follows none to another origin and no header reaches it.
     #[test]
     fn a_redirect_is_not_followed() {
         let target = TcpListener::bind("127.0.0.1:0").unwrap();

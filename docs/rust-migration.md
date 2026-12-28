@@ -17273,7 +17273,9 @@ Python does not have this.
 A redirect, a network error, a timeout or a cut-off answer is the `source error` line of that source only.
 `work collect` and `checkup` save the other sources and exit 1.
 The text names the kind of failure, such as `<urlopen error timed out>`.
-No redirect is followed, so a token stays with the address of its settings; Python followed a redirect.
+The direct GET of the connector readers follows a redirect only on the same scheme, host and port, at most 5 times, so a token stays with the origin of its settings; Python followed any redirect.
+A run behind a proxy, and the refreshed Outlook sign-in, keep the redirect rules of the shared transport.
+A later page that fails keeps the rows read before it and prints one `note:` line.
 
 GitHub evidence reads every page of its pull request searches, up to 1,000 rows each.
 Outlook evidence reads the next pages on the same scheme, host and port, up to 20 pages.

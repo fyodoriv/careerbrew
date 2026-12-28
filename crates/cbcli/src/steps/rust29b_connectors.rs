@@ -404,13 +404,15 @@ impl Conn {
             }
             let mut hit = false;
             for page in 1..=SEARCH_LIMIT / 100 {
-                let reviews = self.http_json(&page_url(&url, page), &auth)?;
-                let reviews: &[Value] = match &reviews {
-                    Value::Array(items) => items,
-                    other if !truthy(Some(other)) => &[],
-                    _ => return Err(Fail::Refuse),
+                let reviews = match self.review_page(&page_url(&url, page), &auth) {
+                    Ok(reviews) => reviews,
+                    Err(fail) if page > 1 => {
+                        self.incomplete("github: the list of reviews", fail);
+                        break;
+                    }
+                    Err(fail) => return Err(fail),
                 };
-                for review in reviews {
+                for review in &reviews {
                     let review = obj(review)?;
                     let login = or_obj(review.get("user"))?.and_then(|m| m.get("login"));
                     if matches!(get(cfg, "user"), Some(Canon::Str(_)))
@@ -448,8 +450,33 @@ impl Conn {
         Ok(out)
     }
 
+    /// A later page failed: the rows before it stay, with a note.
+    fn incomplete(&mut self, list: &str, fail: Fail) {
+        let why = fail
+            .text()
+            .unwrap_or_else(|| "an answer that could not be read".to_owned());
+        self.events
+            .push(Ev::Cut(format!("{list} is not complete: {why}")));
+    }
+
+    fn review_page(&mut self, url: &str, auth: &[(&str, String)]) -> R<Vec<Value>> {
+        match self.http_json(url, auth)? {
+            Value::Array(items) => Ok(items),
+            other if !truthy(Some(&other)) => Ok(Vec::new()),
+            _ => Err(Fail::Refuse),
+        }
+    }
+
+    /// One search page: its rows and the total the answer names.
+    fn search_page(&mut self, url: &str, auth: &[(&str, String)]) -> R<(Vec<Value>, Option<u64>)> {
+        let data = self.http_json(url, auth)?;
+        let data = obj(&data)?;
+        let total = data.get("total_count").and_then(Value::as_u64);
+        Ok((list_of(data, "items")?.to_vec(), total))
+    }
+
     /// The rows of one GitHub search, page by page up to the search limit.
-    /// A longer list is said in a note.
+    /// A longer list, or one with a later page that fails, is said in a note.
     fn search(
         &mut self,
         url: &str,
@@ -460,12 +487,17 @@ impl Conn {
         let mut rows: Vec<Value> = Vec::new();
         let mut total = None;
         for page in 1..=SEARCH_LIMIT / per_page {
-            let data = self.http_json(&page_url(url, page), auth)?;
-            let data = obj(&data)?;
-            let found = list_of(data, "items")?;
+            let (found, named) = match self.search_page(&page_url(url, page), auth) {
+                Ok(read) => read,
+                Err(fail) if page > 1 => {
+                    self.incomplete(&format!("github: the list of {what}"), fail);
+                    return Ok(rows);
+                }
+                Err(fail) => return Err(fail),
+            };
             let full = found.len() >= per_page;
-            rows.extend(found.iter().cloned());
-            total = data.get("total_count").and_then(Value::as_u64);
+            rows.extend(found);
+            total = named;
             if !full || total.is_some_and(|total| total <= rows.len() as u64) {
                 return Ok(rows);
             }
@@ -795,19 +827,31 @@ impl Conn {
             let data = match &network {
                 Some(transport) => transport
                     .get_json_as_urllib(&url, &headers(&token), allowed.as_deref())
-                    .map_err(|error| Fail::Reason(error.message))?,
-                None => self.http_json(&url, &headers(&token))?,
+                    .map_err(|error| Fail::Reason(error.message)),
+                None => self.http_json(&url, &headers(&token)),
             };
-            let data = obj(&data)?;
-            rows.extend(list_of(data, "value")?.iter().cloned());
-            match data.get("@odata.nextLink") {
+            let read = data.and_then(|data| {
+                let data = obj(&data)?;
+                let next = data.get("@odata.nextLink").cloned();
+                Ok((list_of(data, "value")?.to_vec(), next))
+            });
+            let (found, next) = match read {
+                Ok(read) => read,
+                Err(fail) if page > 1 => {
+                    self.incomplete("outlook: the list of calendar entries", fail);
+                    return Ok(rows);
+                }
+                Err(fail) => return Err(fail),
+            };
+            rows.extend(found);
+            match next {
                 None | Some(Value::Null) => return Ok(rows),
                 Some(Value::String(next))
                     if page < GRAPH_MAX_PAGES
                         && next.is_ascii()
-                        && careerbrew_sources::http::same_origin(next, &api) =>
+                        && careerbrew_sources::http::same_origin(&next, &api) =>
                 {
-                    url.clone_from(next);
+                    url = next;
                 }
                 Some(_) => break,
             }
