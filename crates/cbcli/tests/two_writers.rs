@@ -179,3 +179,55 @@ fn a_sync_import_keeps_a_setting_saved_meanwhile() {
     assert!(saved.contains("work_end: '16:30'"), "{saved}");
     assert!(saved.contains("target_level: senior"), "{saved}");
 }
+
+/// The prep folder lock, which `prep check` and `changes` take.
+fn folder_lock(target: &Path) -> (File, PathBuf) {
+    let held = careerbrew_vault::lock::acquire_parent(target).unwrap();
+    (held, target.parent().unwrap().to_owned())
+}
+
+fn json(path: &Path) -> serde_json::Value {
+    serde_json::from_str(&text(path)).unwrap()
+}
+
+#[test]
+fn a_prep_check_keeps_an_assessment_saved_meanwhile() {
+    let h = home(&[]);
+    let history = h.data.join("prep/stripe.json");
+    let argv = ["prep", "check", "Stripe", "--yes", "logistics", "--json"];
+    let out = behind(&h, folder_lock(&history), &argv, || {
+        let other =
+            r#"{"runs": [{"at": "2026-11-02T08:00:00+00:00", "score": 0.5, "answers": {}}]}"#;
+        fs::write(&history, other).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = json(&history);
+    let runs = saved["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 2, "{saved}");
+    assert_eq!(runs[0]["at"], "2026-11-02T08:00:00+00:00", "{saved}");
+}
+
+#[test]
+fn confirming_a_warning_keeps_a_new_warning_of_another_company() {
+    let mark = r#""stripe": {"company": "Stripe", "reason": "page changed", "at": "2026-11-01"}"#;
+    let one: &'static str = Box::leak(format!("{{{mark}}}").into_boxed_str());
+    let h = home(&[("prep/stale.json", one)]);
+    let stale = h.data.join("prep/stale.json");
+    let argv = [
+        "prep",
+        "check",
+        "Stripe",
+        "--yes",
+        "company:changed",
+        "--json",
+    ];
+    let out = behind(&h, folder_lock(&stale), &argv, || {
+        let new =
+            r#""gitlab": {"company": "GitLab", "reason": "page changed", "at": "2026-11-02"}"#;
+        fs::write(&stale, format!("{{{mark}, {new}}}")).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = json(&stale);
+    assert!(saved.get("gitlab").is_some(), "{saved}");
+    assert!(saved.get("stripe").is_none(), "{saved}");
+}

@@ -17582,3 +17582,4 @@ A command that asked questions or worked for a while saved the file it had read 
 - `import notion` adds its skills to the profile as it is now, so a changed employer stays. It leaves `.profile-set.lock`, which the Python record lacks.
 - `draft replace` reads the claims again after it waited for the draft, so a claim taken meanwhile refuses it.
 - `sync import` merges into the settings as they are now. It leaves `.settings.yaml.lock`, which the Python record lacks.
+- `prep check` adds its run to the history as it is after the questions, and removes only the warning the person confirmed. `changes` adds each warning to the file of that moment.

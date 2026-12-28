@@ -1542,6 +1542,23 @@ fn checklist(io: &Io, name: &str, steps: &[Pairs], mark: Option<&Canon>) -> Opti
     Some(grouped)
 }
 
+/// The saved checks of one company: the whole document and its runs.
+fn history(io: &Io, path: &Path) -> Option<(Pairs, Vec<Canon>)> {
+    let stored = io.read_json(path)?;
+    let hist = if truthy(&stored) {
+        match stored {
+            Canon::Map(fields) if unique(&fields) => fields,
+            _ => return None,
+        }
+    } else {
+        vec![(Canon::Str("runs".to_owned()), Canon::List(Vec::new()))]
+    };
+    let Some(Canon::List(runs)) = get(&hist, "runs").cloned() else {
+        return None;
+    };
+    Some((hist, runs))
+}
+
 /// `prep check`. A terminal run without answers asks each item.
 fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     use std::io::IsTerminal;
@@ -1614,20 +1631,9 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         return blame("company name stale is reserved");
     }
     let hist_path = io.sub(&["prep", &format!("{slug}.json")])?;
-    let stored = io.read_json(&hist_path)?;
     let s = |text: &str| Canon::Str(text.to_owned());
-    let mut hist = if truthy(&stored) {
-        match stored {
-            Canon::Map(fields) if unique(&fields) => fields,
-            _ => return None,
-        }
-    } else {
-        vec![(s("runs"), Canon::List(Vec::new()))]
-    };
-    let Some(Canon::List(mut runs)) = get(&hist, "runs").cloned() else {
-        return None;
-    };
-    let last: Pairs = match runs.last() {
+    let (_, asked_after) = history(io, &hist_path)?;
+    let last: Pairs = match asked_after.last() {
         None => Vec::new(),
         Some(Canon::Map(row)) => match get(row, "answers") {
             Some(Canon::Map(last)) if unique(last) => last.clone(),
@@ -1641,7 +1647,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         matches!(run, Canon::Map(fields)
             if get(fields, "score").and_then(score_of).and_then(|(x, _)| pct(x)).is_some())
     };
-    if !runs.iter().rev().take(4).all(scored) {
+    if !asked_after.iter().rev().take(4).all(scored) {
         return None;
     }
     for it in items.iter_mut().filter(|it| !it.auto) {
@@ -1673,16 +1679,34 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     let score = round3(got as usize, total.max(1) as usize)?;
     let mut gaps: Vec<&PrepItem> = items.iter().filter(|it| !it.done).collect();
     gaps.sort_by_key(|item| (item.id != "company:changed", std::cmp::Reverse(item.weight)));
+    // The questions can take minutes. Both files are read again under the
+    // folder lock that `changes` takes to mark a company, and only this run
+    // and the mark the person confirmed change (#3142).
+    let saved = careerbrew_vault::lock::acquire_parent(&stale_path)
+        .ok()
+        .and_then(|lock| {
+            let (hist, runs) = history(io, &hist_path)?;
+            let fresh = pairs(io.read_json(&stale_path)?)?;
+            let readable = unique(&fresh) && runs.iter().rev().take(4).all(scored);
+            readable.then_some((lock, hist, runs, fresh))
+        });
+    let Some((lock, mut hist, mut runs, mut fresh)) = saved else {
+        return ok(
+            "\nprep check stopped: the saved files cannot be read now, so nothing was saved\n"
+                .into(),
+            1,
+        );
+    };
     let mut new_marks = None;
     if answer(&answers, "company:changed") == Some(true) {
-        if let Some(at) = marks
+        if let Some(at) = fresh
             .iter()
             .position(|(key, _)| matches!(key, Canon::Str(k) if *k == folded))
         {
-            if marks[at].1 != Canon::Null {
-                let mut kept = marks.clone();
-                kept.remove(at);
-                new_marks = Some(kept);
+            // A newer change of this company is not the one confirmed.
+            if fresh[at].1 != Canon::Null && Some(&fresh[at].1) == mark {
+                fresh.remove(at);
+                new_marks = Some(fresh);
             }
         }
         // A new change must be confirmed again.
@@ -1726,6 +1750,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
         io.write_json(&stale_path, &Canon::Map(kept))?;
     }
     io.write_json(&hist_path, &Canon::Map(hist))?;
+    drop(lock);
     emit_json(
         ctx,
         "prep.check",
