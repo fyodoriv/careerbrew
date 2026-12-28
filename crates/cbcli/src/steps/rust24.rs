@@ -3642,6 +3642,23 @@ fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Ve
     )
 }
 
+/// True when `old` is an outline of any depth or plan slot with nothing
+/// filled in.
+fn untouched(old: &str, name: &str, doc: Document, locators: &[String]) -> bool {
+    match doc {
+        Document::Explain { .. } => [(false, false), (true, false), (false, true)]
+            .iter()
+            .any(|&(short, deep)| old == scaffold_text(name, short, deep, locators)),
+        Document::Prd(_) => {
+            let slot = old
+                .lines()
+                .find_map(|line| line.strip_prefix("Plan slot: "))
+                .and_then(|slot| slot.split(' ').next()?.parse().ok());
+            old == careerbrew_learn::prd::outline(name, slot, locators.to_vec())
+        }
+    }
+}
+
 fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
     if !valid_name(name) {
         return None;
@@ -3711,9 +3728,22 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             };
             (scaffold_text(name, short, deep, &locators), depth)
         }
-        Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locators), ""),
+        Document::Prd(slot) => (
+            careerbrew_learn::prd::outline(name, slot, locators.clone()),
+            "",
+        ),
     };
     make_dirs(&ctx.root, &["out"])?;
+    let shown = super::pathlib_str(&out.to_string_lossy());
+    let check = format!("careerbrew work project {command} {name} --check {shown}{depth}");
+    // The person fills this file in: only an untouched outline is replaced.
+    if !absent(&out) {
+        let old = store.read_text(&out, None, false).ok().flatten();
+        if !old.is_some_and(|old| old == text || untouched(&old, name, doc, &locators)) {
+            let kept = format!("kept {shown}: it holds your text; for a new outline, move it away and run this again. Check it: {check}\n");
+            return said(kept, 0);
+        }
+    }
     if store.write_text(&out, &text).is_err() {
         return cli_error(
             ctx,
@@ -3722,14 +3752,13 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             "could not confirm the outline write; check the output file before retrying",
         );
     }
-    let shown = super::pathlib_str(&out.to_string_lossy());
     emit_json(
         ctx,
         &format!("work.{command}"),
         &[("problems", "-1".into()), ("status", quoted("ok"))],
     );
     said(
-        format!("wrote {shown}: fill it from the sources, then: careerbrew work project {command} {name} --check {shown}{depth}\n"),
+        format!("wrote {shown}: fill it from the sources, then: {check}\n"),
         0,
     )
 }
