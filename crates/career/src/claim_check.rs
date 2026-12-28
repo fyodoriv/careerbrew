@@ -163,7 +163,10 @@ pub fn collected(store: &Store, root: &Path, zone: Tz) -> Option<Collected> {
     };
     // A month list is a cache: one that cannot be read gives no date.
     let months = std::fs::read_dir(root.join("work/proofs/months"));
-    for file in months.into_iter().flatten().flatten() {
+    // Later months replace earlier entries for the same link. The log wins last.
+    let mut files: Vec<_> = months.into_iter().flatten().flatten().collect();
+    files.sort_by_key(|file| file.file_name());
+    for file in files {
         if !file.file_type().is_ok_and(|kind| kind.is_file())
             || file.path().extension().is_none_or(|ext| ext != "json")
         {
@@ -212,7 +215,7 @@ pub fn fix(rule: &str) -> &'static str {
             "add the link of a judged proof, or label it (self-reported) or (self-measured)"
         }
         "period" => {
-            "the month or date in the line is outside the merge or close date of its source, or else the date of its proof"
+            "the date does not match a cited merge or close date. The proof window applies only when no such date is known"
         }
         "message-date" => "the date in the line is not the day of the linked message",
         "ticket-title" => "the ticket key is not in the collected title of the linked pull request",
