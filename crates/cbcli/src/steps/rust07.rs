@@ -1283,7 +1283,10 @@ fn removable_tree(path: &Path) -> Option<bool> {
 
 /// A removal that worked, or that had nothing to remove.
 fn gone(removal: std::io::Result<()>) -> bool {
-    removal.map_or_else(|error| error.kind() == std::io::ErrorKind::NotFound, |()| true)
+    removal.map_or_else(
+        |error| error.kind() == std::io::ErrorKind::NotFound,
+        |()| true,
+    )
 }
 
 /// Every entry under `dir` (relative to `base`), each folder before its
