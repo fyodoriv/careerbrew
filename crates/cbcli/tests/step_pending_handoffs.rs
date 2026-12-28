@@ -129,6 +129,18 @@ fn the_setting_asks_the_agent_to_reopen_each_one() {
 }
 
 #[test]
+fn a_recreated_project_does_not_inherit_a_session() {
+    // Intentional difference from Python: the same name is not enough.
+    let h = home("");
+    open(&h, FRI, "alpha", "old-session");
+    finish(&h, FRI, "old-session", NEXT);
+    h.ok(MON, &["work", "project", "remove", "alpha", "--yes"]);
+    h.ok(MON, &["work", "project", "add", "alpha"]);
+    let out = start_text(&h);
+    assert!(!out.contains("old-session") && !out.contains(NEXT), "{out}");
+}
+
+#[test]
 fn a_reopened_project_leaves_the_list() {
     let h = home("");
     friday(&h);

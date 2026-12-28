@@ -310,6 +310,45 @@ fn the_time_limit_ends_the_children_of_a_command_too() {
 }
 
 #[test]
+fn a_manual_handoff_question_survives_repeated_starts() {
+    // Intentional difference from Python: no linked record means no closure.
+    let h = home();
+    h.ok(NOW, &["day", "handoff", "add", "questions", "Which build?"]);
+    for _ in 0..2 {
+        let start = h.json("2026-12-04T09:00:00+00:00", &["day", "start", "--json"]);
+        assert_eq!(start["handoff"]["items"][0]["state"], "open", "{start}");
+    }
+}
+
+#[test]
+fn handoff_and_other_questions_share_one_morning_limit() {
+    // Intentional difference from Python: no fresh timeout per handoff.
+    let h = home();
+    let rows = [
+        ("q-slow0001", "Synthetic carried ask", "sleep 40"),
+        ("q-slow0002", "Synthetic other ask", "sleep 41"),
+    ];
+    for (_, _, command) in rows {
+        careerbrew_workday::questions::trust_in(&h.base.join(".local/state"), &h.data, command)
+            .unwrap();
+    }
+    plant(&h, "2026-12-02", &rows, "");
+    h.write(
+        "day/handoff-2026-12-02.json",
+        r#"{"items":[{"id":"q-slow0001","section":"questions","question":"q-slow0001"}]}"#,
+    );
+    let began = std::time::Instant::now();
+    let start = h.json(NOW, &["day", "start", "--json"]);
+    assert_eq!(careerbrew_workday::questions::SWEEP_SECONDS, 20);
+    assert!(began.elapsed().as_secs() < 25, "{start}");
+    assert_eq!(
+        start["handoff"]["items"][0]["why"],
+        "not checked, time limit"
+    );
+    assert_eq!(start["unchecked"][0], "q-slow0002");
+}
+
+#[test]
 fn the_day_end_stops_its_checks_at_one_time_limit() {
     let home = home();
     let rows = [
