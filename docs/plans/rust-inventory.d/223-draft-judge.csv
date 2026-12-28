@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/draft_gate.rs,keep-native,rust-00,Draft judge scores and PASS records (#223)
+crates/cbcli/tests/draft_judge_gate.rs,keep-native,rust-00,Draft judge gate tests (#223)

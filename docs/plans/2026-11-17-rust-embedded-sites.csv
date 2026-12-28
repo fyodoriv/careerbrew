@@ -154,7 +154,7 @@ workflow-run,.github/workflows/gate-part.yml,run: | #10,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #11,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #12,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: exit 1,rust-27
-workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] && [ ""$REPEATS"" = success ]'",rust-27
+workflow-run,.github/workflows/macos-nightly.yml,run: scripts/nightly-verdict.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: |,rust-27
 workflow-run,.github/workflows/public-readiness.yml,run: cargo build --quiet --locked -p careerbrew-xtask --bin release-tree,rust-27

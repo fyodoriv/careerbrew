@@ -1,5 +1,43 @@
 # Rust migration plan
 
+For climbing stairs (#431), the Rust reference counts one transition per addition at the exercise sizes and their geometric midpoint.
+Both checks call `climb_stairs`. Each call returns its own step count and serializes only the answer.
+This intentionally differs from timing Python. Growing integers and decimal formatting can dominate the native CPU time.
+The O(n) slope limit stays at 1.5. Exact counts have no small-time exemption.
+Recomputing every prefix gives the same answer but fails the growth check. Learner timings and recorded answers stay unchanged.
+
+The new-user overlap fixture keeps the recorded short and long terms (#1827).
+Its temporary directory uses hexadecimal digits at the recorded path length.
+Twenty deliberately colliding names exercise the path and whole-term redaction together. Each test directory must have only hexadecimal digits after `step-`.
+
+## Day planner corrections (#815–819)
+
+- **Hypothesis**: Respecting work hours, saved workdays, calendar availability and ranked gaps prevents five misleading day answers.
+- **Measurement**: Run hosted Linux CI parts `native-cli` and `native` on the synthetic regressions and recorded comparisons.
+- **Success**: 5 of 5 cases red before and green after, 0 other recorded answers changed.
+- **Pivot**: Revisit the affected rule if fewer than 5 cases pass or at least 1 unrelated answer changes.
+- **Anchor**: the day planner audit, #815.
+
+Rust intentionally differs from the recorded Python answers in five places.
+The recordings stay unchanged.
+
+- **#815** Day Next and Focus stop at `work_end`. An evening meeting cannot extend a task window or cause an after-hours suggestion. A meeting at or after work end gives no “prepare” line. On a blocked day, Day Next says “You are in a meeting”.
+- **#816** The plan, reports and fallback suggestions name the promotion gap that earned the bonus. A title can supply the gap. Day Next repairs a blank gap in a saved reason when it displays the task.
+  The short reason names the winning inferred gaps. The detailed rank explanation keeps the ladder dimensions, project priority and growth adjustment used in the score.
+- **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday. Accepting a goal uses the same lookup. A damaged plan from yesterday still stops planning. The search skips damaged plans from two to seven days ago.
+  Goal acceptance checks the schedule and carry-over before saving the queue. Unrelated delivery settings do not block acceptance. With no configured workdays setting, the default week is Monday through Friday. Retrying an accepted proposal leaves the queue unchanged.
+- **#818** All-day Outlook events block each covered day when marked busy or out of office. An explicit free or tentative status takes precedence over `TRANSP:OPAQUE`. Without a busy status, an ICS event needs `TRANSP:OPAQUE` to block a day.
+- **#819** The watcher collects during its usual weekday window, even with `work_days: []`. It also collects on configured weekend workdays or with `watch_weekends` enabled. On days off it skips plan and suggestion notices. An empty workweek skips the log that needs a next workday. An explicit `--interval` ignores `watch_weekends`.
+  With no workday configured, `start` hands over before opening a run or collecting sources. This also applies to `start --no-refresh`, which would otherwise show tomorrow as the next workday.
+
+The synthetic cases in `watch_loop`, `step_web_focus` and the calendar parser check these differences.
+Replay checks the old plan digests after accounting for the inferred gap names in synthetic records.
+This includes terminal score explanations, Week responses, encrypted plan sizes and plans rebuilt after accepting inbox reviews.
+The evening Outlook fixture has 450 free minutes instead of 540.
+The Monday focus fixture ignores Sunday's plan, even with study time and gates.
+In the four-day week fixture, Friday focus picks Wednesday's unfinished review and the next week starts with the migration.
+An empty Thursday plan restores the recorded PM output.
+
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.
@@ -822,6 +860,10 @@ arguments. See #1236 for the cutover
 targets. Paired timing is no longer a condition for merging a port.
 
 ## Damaged input files (#2073)
+
+For #2694, four separate tests run `day watch once` with a damaged mail cursor, daily result, notification or plan.
+Native intentionally refuses each before writing, with exit 1 and a repair message.
+Even clean Python and native turns differ in events and cycle statistics (#2695), so these tests check the entire data tree for changes and leave the recorded answers intact.
 
 For feed imports, fix the named field and repeat the whole import.
 For a transcript, restore the mapped reply, roster or sync file before retrying.
@@ -14446,6 +14488,10 @@ Jobs matches the saved URL after normalizing host case and one trailing dot, and
 
 A new profession search applies the shared privacy rules to the source, target and supplied meaning words before it can start the public reader. The refusal leaves the search words and the sensitive match inside Careerbrew. Rust checks the query before saving submitted preferences. The Python comparison uses its own home because Python saves those preferences before its refusal.
 
+Intentional difference from Python (#1289). Rust combines enabled boards from both scan keys and both lists. A disabled personal entry excludes the board from both lists. Sources counts shared boards once under the followed list and shows the additional example count. Empty keys contribute no boards. An unreadable list stops the check. Rust accepts a short occupation code when the table lists the corresponding `.00` code.
+
+Intentional differences from Python (#1292). The web and command reports use the same one-way skill pairs in `crates/career/src/profession_skills.tsv`. The left tool covers the right skill. For a range wider than 50 percentage points, the verdict explains the uncertainty. The inputs table and saved estimate keep the numbers. The web replay checks the changed text and restores only that text for the recorded report digest.
+
 The native profession reader builds reports from O*NET, exchange rates, job postings and Hacker News replies. It classifies location and eligibility, reads pay, education and tool facts, and draws the same seeded samples as Python. The existing career-ops posting tool runs with an empty home and receives only public search fields. The native route keeps each public cache and reuses it on the next request. The comparison checks the response, samples and saved report for an empty result and for postings and replies with pay and qualification details.
 
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
@@ -16798,3 +16844,147 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 - **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
 - **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+### Intentional difference: the start gate (#255)
+
+The Rust planner makes an operator-turn dispatcher wait for a step that runs alone and is declared before it.
+The recorded Python planner put that step after every dispatcher.
+`a_start_gate_runs_before_the_dispatchers_declared_after_it` in `crates/cbcli/tests/common/dispatch.rs` pins the Rust order.
+
+## Study numbers on the Practice page (#539)
+
+`GET /api/study` is a Rust route with no Python original: an intentional difference.
+It reads the card decks, `tutor/card-state.json` and `tutor/card-reviews.jsonl`, and writes nothing.
+A damaged record answers HTTP 500 with the repair; the request never goes to Python.
+There is no `careerbrew study stats` command: a new command needs a matching Python parser until the parser parity check is gone.
+
+## AI rule keys in the research import: an intentional difference from Python (#785)
+
+The retired script looked up an AI rule with the exact letter case of the company id.
+A rule under another case was dropped without a message.
+`cargo xtask import-research` now matches the key without case, and names each key that matches no imported company.
+Two rules that name one company under different case stop the import, also when one of them is empty, so no permission is picked silently.
+
+## The shared default loop holds the steps of most companies: an intentional difference from Python (#784)
+
+Python put each step that 40% of the sourced companies use in the typical order and the default loop, while the guide said "most".
+A step now needs more than half of them, and the guide states this rule.
+With the five tracked companies, team matching leaves the default.
+The recorded answers that hold it stay as recorded, and the replay tests name the difference.
+
+## Command center shows a resource's checked date and names a dropped link: an intentional difference from Python (#768)
+
+Python kept `gap`, `resource`, `cost`, `hours` and an https link of a study resource, and dropped any other link with no word.
+Each resource row now also holds `checked`, the Date checked, or null.
+A link that is missing or not an https link is now a plan problem.
+The recorded answers stay as recorded, and the replay tests add `checked` to them.
+
+## Each peer source file has one owner: an intentional difference from Python (#739)
+
+Python's `peer status` listed `commands/work.md` for both sides.
+It now belongs to the work side only.
+The recorded answers stay as recorded, and the replay test drops the path from the indie sources.
+
+## `work collect` run pages under one lock (#1770)
+
+Intentional difference from the retired Python program.
+
+`work collect` reads, writes and prunes the run page list under one lock on `out/reports`.
+Two collects at the same moment get two page numbers and keep 20 pages.
+Without the lock they could keep 21.
+
+The two other points of #1770 need no change.
+After GitHub has answered, a later source that stops the run ends it with exit 2.
+It no longer hands over to Python, which asked GitHub again.
+A GitHub answer that the port cannot read itself still hands over.
+`step_collect_1770.rs` holds that case and the lock case.
+The error text for a folder at `latest.html` has no Python answer to match.
+
+- **Hypothesis**: one lock keeps the page limit under two collects at the same moment.
+- **Measurement**: `step_collect_1770` on hosted CI.
+- **Success**: 2 of 2 cases pass, with 1 `gh` call for 1 collect run.
+- **Pivot**: if 1 or more other writers of `out/reports` can pass the limit, they take the same lock.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## `work collect` counts each source (#101)
+
+Intentional difference from the retired Python program.
+
+Python printed one total for all sources.
+A source that returned fewer items was hidden when another source grew.
+Native adds three things:
+
+- One `source <id>: ...` line for each source, and one `warning:` line for a smaller total.
+- A `sources` key in the run page summary that `report latest --json` prints.
+- The file `work/collect-counts.json` with the last totals.
+
+The recorded answers stay as they are.
+`without_source_counts` in `tests/common/mod.rs` drops exactly these three from a comparison.
+`step_collect_101.rs` checks them.
+A watcher or checkup turn counts nothing and writes no totals.
+
+- **Hypothesis**: a count for each source makes a source that returns fewer items visible.
+- **Measurement**: `step_collect_101` on hosted CI.
+- **Success**: 2 of 2 cases pass, with 1 warning for 1 smaller total and exit code 0.
+- **Pivot**: if a normal collect gives 3 or more false warnings in 7 days, warn only for a total of 0.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Rare wrong answers in posting reads (#1276)
+
+These are intentional differences from the answers recorded from Python.
+
+| Case | Native answer |
+|---|---|
+| "equity" stands shortly before a range that a salary label introduces ("equity, salary range: …") | The range is read as salary. It stays hidden when the label only measures the equity ("equity on top of your salary: …"). |
+| The location names two countries or more, and a sentence ties the job to places without yours ("This role is based in …") | The posting asks first, with that sentence as the reason. One country in the location: the sentence is not read, as before. |
+
+The third point of the issue, two saves of profession marks, is "Concurrent profession marks (#1568)" above.
+
+- **Hypothesis**: the two narrow rules show the hidden ranges and flag the tied jobs, and change no other recorded answer.
+- **Measurement**: `a_salary_label_shows_the_range_after_the_word_equity`, `with_two_countries_in_the_label_the_text_can_tie_the_job_to_one` and `profession_parity` on hosted CI.
+- **Success**: both new tests pass, and 0 recorded parity answers change.
+- **Pivot**: if a rule changes more than 5 other answers per 1000 postings, keep the old rule. Public postings are not measured here, so both rules stay narrow.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Rare wrong answers in bet saves (#1793)
+
+These are intentional differences from the answers recorded from Python.
+
+| Case | Native answer |
+|---|---|
+| Two bet commands run at once | Every native bet writer (`indie bet`, `decide`, `scan`, `run`, `data edit`) takes one lock. The owner question reads the stored bet under the lock of the save. |
+| The bets change while `indie decide` runs the measure command | The decision is written onto the stored bet. The edit stays. |
+| The bet is deleted in that time | The decision is refused. The bet stays deleted. |
+| The command, path or lines of the bet change in that time | An activation is refused and no reading is saved. |
+| The bets change while `data edit` is open | The save is refused and the file stays. |
+| `data edit` changes a measure command or a success or pivot line | The answer names the bet. |
+| The web app gets an empty measure field for `indie.bet` | The measure command is cleared, after the same confirm. The web form sends no field that was typed and erased. |
+| The web API gets `confirm` as text or a number | It is no confirm. Only the Boolean `true` is. |
+
+- **Hypothesis**: one lock and the stored values stop the lost and unasked changes.
+- **Measurement**: `indie_rows`, `web_actions` and `actions.test.tsx` on hosted CI.
+- **Success**: 4 of 4 points of the issue have a passing test.
+- **Pivot**: if 1 or more bet commands wait more than 5 seconds for the lock, move the slow work outside it.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Keyed proof ids and snapshot names (#673)
+
+An intentional difference from Python.
+Python named a proof by a plain hash of its link or claim, and a snapshot by a plain hash of its text, so both could be guessed.
+The native steps name both with HMAC-SHA256 and a random key in `work/proofs/id.key`, and keep the old id as `old_id`.
+The recorded answers stay as they are: the replay comparisons give keyed names their plain ones back (`plain_proof_names` in `crates/cbcli/tests/common/mod.rs`).
+A Python program that reads a moved store finds the new ids, and a snapshot name it writes itself stays plain until the next native `work proofs` command.
+
+**The draft judge verdict (issue #223).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `draft judge` takes `--scores` and `--rewrite`, and saves a PASS record named
+  by the hash of the normalized text under `drafts/pass/`.
+- In an agent host, `draft replace` and `draft check` refuse a text with no PASS
+  record; `--yes` passes only with a terminal on stdin and stdout.
+- In an agent host, an unscored `draft judge` pass adds one line that says no
+  record was saved.
+- With `--scores`, a reply in a channel that lists no `owns` words has no topic check (a new thread keeps it).
+- The recorded registry, catalog, help pages and `/api/actions` rows lack the new
+  options and texts. The `step_registry`, `cli` and
+  `rows_2088_component_answers` suites remove them before they compare.

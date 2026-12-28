@@ -6,6 +6,8 @@ mod session_ask_complete;
 mod step_team_level;
 #[path = "../storage_contracts.rs"]
 mod storage_contracts;
+#[path = "../study_view.rs"]
+mod study_view;
 #[path = "../switch_guidance.rs"]
 mod switch_guidance;
 #[path = "../teach_fix.rs"]

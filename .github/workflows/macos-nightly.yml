@@ -89,9 +89,16 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the job list says why a part did not pass (#2191)
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Every part passed
         env:
+          GH_TOKEN: ${{ github.token }}
           FULL: ${{ needs.macos.result }}
           REPEATS: ${{ needs.transport-repeat.result }}
-        run: '[ "$FULL" = success ] && [ "$REPEATS" = success ]'
+        run: scripts/nightly-verdict.sh

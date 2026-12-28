@@ -173,7 +173,14 @@ fn api_daylog_is_native_and_matches_python() {
             let today = &str_of(&case["now"])[..10];
             let plan = stored(&root, key.as_deref(), &format!("day/plan-{today}.json"))
                 .map(|text| serde_json::from_str::<Value>(&text).unwrap());
-            assert_eq!(json!(plan), case["plan"]);
+            // #816: the synthetic release earns delivery.
+            let expected = case["plan"]
+                .to_string()
+                .replace("closes promotion gap ;", "closes promotion gap delivery;");
+            assert_eq!(
+                json!(plan),
+                serde_json::from_str::<Value>(&expected).unwrap()
+            );
         }
         let got = without_clock(&String::from_utf8_lossy(&out.stdout));
         let want = without_clock(str_of(&case["view"]));

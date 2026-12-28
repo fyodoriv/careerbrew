@@ -206,7 +206,7 @@ fn an_operator_step_is_short_and_cannot_wait_on_background_work() {
 #[test]
 fn the_first_turn_only_waits_for_signin_on_browser_steps() {
     let done = [row("/careerbrew", "done")];
-    let plan = build(json!(["/careerbrew", "/slow",
+    let plan = build(json!(["/careerbrew", {"step":"/slow","scope":"slow"},
         {"step":"/dispatch","operatorTurn":true,"scope":"sessions"}]));
     assert_eq!(plan[2]["stage"], 2);
     assert_eq!(plan[1]["stage"], 3);
@@ -217,6 +217,56 @@ fn the_first_turn_only_waits_for_signin_on_browser_steps() {
     let (failed, _) = stages::build(&browser, &["/sessions".to_owned()].into()).unwrap();
     assert_eq!(failed[1]["ready_when"]["signin_required"], true);
     assert_eq!(stages::ready(&failed, &done), ["/notes"]);
+}
+
+// Intentional difference from the recorded Python planner (#255): a step that runs alone and is
+// declared before an operator-turn dispatcher comes first.
+#[test]
+fn a_start_gate_runs_before_the_dispatchers_declared_after_it() {
+    let plan = build(json!([
+        "/careerbrew",
+        {"step":"/tools", "scope":"tools"},
+        "/work-start",
+        {"step":"/sessions", "operatorTurn":true, "scope":"sessions"},
+        {"step":"/oncall", "operatorTurn":true, "scope":"oncall"},
+        {"step":"/prs", "scope":"prs"}
+    ]));
+    let done = |steps: &[&str]| steps.iter().map(|s| row(s, "done")).collect::<Vec<_>>();
+    assert_eq!(stages::ready(&plan, &done(&["/careerbrew"])), ["/tools"]);
+    assert_eq!(
+        stages::ready(&plan, &done(&["/careerbrew", "/tools"])),
+        ["/work-start"]
+    );
+    assert_eq!(
+        stages::ready(&plan, &done(&["/careerbrew", "/tools", "/work-start"])),
+        ["/sessions", "/oncall"]
+    );
+    assert!(plan[5]["ready_when"]["after"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("/sessions")));
+}
+
+#[test]
+fn a_step_that_runs_alone_after_a_dispatcher_still_waits_for_it() {
+    let plan = build(json!([
+        {"step":"/sessions", "operatorTurn":true, "scope":"sessions"},
+        "/late-alone"
+    ]));
+    assert_eq!(plan[0]["ready_when"]["after"], json!([]));
+    assert_eq!(plan[1]["ready_when"]["after"], json!(["/sessions"]));
+}
+
+#[test]
+fn a_gate_between_two_ordered_dispatchers_makes_no_loop() {
+    let plan = build(json!([
+        {"step":"/a", "operatorTurn":true, "scope":"a", "after":"/b"},
+        "/gate",
+        {"step":"/b", "operatorTurn":true, "scope":"b"}
+    ]));
+    assert_eq!(plan[0]["ready_when"]["after"], json!(["/b"]));
+    assert_eq!(plan[1]["ready_when"]["after"], json!(["/a", "/b"]));
+    assert_eq!(plan[2]["ready_when"]["after"], json!([]));
 }
 
 #[test]

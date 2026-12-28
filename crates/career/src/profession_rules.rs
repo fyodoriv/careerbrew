@@ -215,6 +215,14 @@ pub fn plain_regions(text: &str) -> Cow<'_, str> {
 /// Whether your skills name this one, as whole words: "django" is not Go.
 /// Both are casefolded. A digit or a plural "s" may follow, as in "python3".
 pub fn names_skill(skills: &str, name: &str) -> bool {
+    names_directly(skills, name)
+        || include_str!("profession_skills.tsv")
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .any(|(tool, skill)| name == skill && names_directly(skills, tool))
+}
+
+fn names_directly(skills: &str, name: &str) -> bool {
     let joined = |c: char| c.is_alphanumeric() || c == '_';
     !name.is_empty()
         && skills.match_indices(name).any(|(at, _)| {
@@ -509,6 +517,25 @@ pub fn range_text(low: f64, high: f64) -> String {
     format!("{} to {}", percent(low), percent(high))
 }
 
+/// Estimates have already been rounded to thousandths.
+pub fn wide(low: f64, high: f64) -> bool {
+    (high * 1000.0).round() - (low * 1000.0).round() > 500.0
+}
+
+/// Compare the relative spreads of the three factors in the offer estimate.
+pub fn wide_verdict(name: &str, rate: (f64, f64), jobs: (f64, f64), switch: (f64, f64)) -> String {
+    let reason = if rate.0 == 0.0
+        || (rate.1 * jobs.0 >= jobs.1 * rate.0 && rate.1 * switch.0 >= switch.1 * rate.0)
+    {
+        "your past applications give too little evidence about your offer rate"
+    } else if jobs.1 * switch.0 >= switch.1 * jobs.0 {
+        "it is unclear how many openings fit you"
+    } else {
+        "we do not know how switching fields will affect your offer rate"
+    };
+    format!("We cannot estimate your chance of an offer as {name} yet because {reason}.")
+}
+
 /// `stop_line`: applications with no interview before a change of course.
 pub fn stop_line(screen_low: f64, screen_high: f64) -> Option<i64> {
     let p = (screen_low + screen_high) / 2.0;
@@ -546,6 +573,33 @@ mod tests {
 
     // #1223: Python matched inside words and places. The native answer differs
     // on purpose.
+
+    #[test]
+    fn tools_cover_their_underlying_skills_in_one_direction() {
+        for (tool, skill) in [
+            ("typescript", "javascript"),
+            ("react", "javascript"),
+            ("next.js", "react"),
+            ("next.js", "javascript"),
+            ("postgresql", "sql"),
+            ("mysql", "sql"),
+            ("react native", "javascript"),
+            ("typescript5", "javascript"),
+            ("postgresql16", "sql"),
+            ("mysql8", "sql"),
+        ] {
+            assert!(names_skill(tool, skill), "{tool} covers {skill}");
+            assert!(!names_skill(skill, tool));
+        }
+        assert!(!names_skill("reactive", "javascript"));
+        assert!(!names_skill("preact", "javascript"));
+    }
+
+    #[test]
+    fn only_more_than_fifty_points_is_too_wide() {
+        assert!(!wide(0.18, 0.68));
+        assert!(wide(0.18, 0.681));
+    }
 
     #[test]
     fn a_skill_is_a_whole_word_of_your_skills() {

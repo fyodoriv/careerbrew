@@ -423,7 +423,7 @@ work_steps:
 
 With careerbrew's `/careerbrew` first, that day runs in 4 stages: `/careerbrew`; `/step-one` and `/review`; `/step-two` and `/drafts`; then `/feed`.
 
-- A step that declares neither `scope` nor `uses` runs alone, in its declared place. A name-only `work_steps` setting entry is such a step, and so is `/careerbrew`, which refreshes what later steps read.
+- A step that declares neither `scope` nor `uses` runs alone, in its declared place. A name-only `work_steps` setting entry is such a step, and so is `/careerbrew`, which refreshes what later steps read. Declared before an operator-turn dispatcher, such a step is a start gate: the dispatcher waits for it.
 - Operator-turn dispatchers appear in `start_of_day.operator_turn`. Run their quick startup work inline before background waits. This field does not create a host capability: if the available controls refuse dispatch, record the blocker. Add `scope` or `uses` to declare their resources. A failed sign-in puts browser dispatchers in `start_of_day.operator_turn_blocked`: record them blocked with the existing sign-in ask and continue independent work, rather than retrying them from a background-started turn.
 - Refused: an unknown field (a typo such as `use:` would drop a lock), an `after` loop, a step `after` a long-running one, and two long-running steps that share a resource.
 - One owner per checkout or PR per day: after a step works on one, it records it with `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`. The plan's `handled` lists each item with its step; a later step skips them, and a second step's claim is refused.

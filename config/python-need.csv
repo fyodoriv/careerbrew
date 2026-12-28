@@ -325,6 +325,7 @@ GET /api/config,init,native,ported
 GET /api/actions,init,native,ported
 GET /api/setup,init,native,ported
 GET /api/cards,init,native,ported
+GET /api/study,init,native,ported
 GET /api/library,init,native,ported
 GET /api/library/*,init,native,ported
 GET /api/teach,init,native,ported
@@ -685,6 +686,7 @@ GET /api/config,plugin,native,ported
 GET /api/actions,plugin,native,ported
 GET /api/setup,plugin,native,ported
 GET /api/cards,plugin,native,ported
+GET /api/study,plugin,native,ported
 GET /api/library,plugin,native,ported
 GET /api/library/*,plugin,native,ported
 GET /api/teach,plugin,native,ported
@@ -1045,6 +1047,7 @@ GET /api/config,tty,native,ported
 GET /api/actions,tty,native,ported
 GET /api/setup,tty,native,ported
 GET /api/cards,tty,native,ported
+GET /api/study,tty,native,ported
 GET /api/library,tty,native,ported
 GET /api/library/*,tty,native,ported
 GET /api/teach,tty,native,ported
@@ -1405,6 +1408,7 @@ GET /api/config,used,native,ported
 GET /api/actions,used,native,ported
 GET /api/setup,used,native,ported
 GET /api/cards,used,native,ported
+GET /api/study,used,native,ported
 GET /api/library,used,native,ported
 GET /api/library/*,used,native,ported
 GET /api/teach,used,native,ported
@@ -1765,6 +1769,7 @@ GET /api/config,seeded,native,ported
 GET /api/actions,seeded,native,ported
 GET /api/setup,seeded,native,ported
 GET /api/cards,seeded,native,ported
+GET /api/study,seeded,native,ported
 GET /api/library,seeded,native,ported
 GET /api/library/*,seeded,native,ported
 GET /api/teach,seeded,native,ported

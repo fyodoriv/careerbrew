@@ -328,7 +328,7 @@ fn next_step(
                     "plain",
                     json::s(format!("{window} min free: this task fits.")),
                 ),
-                ("reason", json::s(planner.fallback_reason(ranked))),
+                ("reason", json::s(planner.reason(ranked))),
             ]
         }
         None => {

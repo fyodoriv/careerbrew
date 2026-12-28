@@ -67,7 +67,7 @@ export interface JobSwitch {
   // The plan's own checks (bad rows, a week over the weekly hour limit) and its extra lists; older payloads lack them.
   plan_problems?: string[]; ended?: string | null;
   open_questions?: { question: string; next: string; by: string | null; overdue?: boolean }[];
-  resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null }[];
+  resources?: { gap: string; resource: string; cost: string; hours: string; link: string | null; checked?: string | null }[];
   loop_coverage?: { part: string; name: string; weeks: number[] }[];
   learning_rules?: { rule: string; cite: string; source: string | null }[];
 }
@@ -88,6 +88,7 @@ export interface JobSearch {
 export interface Flashcard { topic_label?: string; id: string; question: string; answer: string; explanation?: string; explanation_id?: string; topic: string; tags: string[]; deck: string; mode: "review" | "new" }
 export interface CardStats { total: number; new: number; due_now: number; due_today: number; reviewed_today: number; retention_30d: number | null; suspended: string[]; streak_days: number; new_per_day: number; by_topic_labels?: Record<string, string>; by_topic: Record<string, { total: number; due: number; new: number; retention: number | null }> }
 export interface Cards { queue: Flashcard[]; stats: CardStats }
+export interface Study { open_question: { id: string; topic: string; question: string } | null; due_now: number; reviews_week: number; reviews_total: number; next_topic: string | null; weeks: { from: string; reviews: number }[]; minutes_per_study_day: number | null }
 export type Rating = "again" | "hard" | "good" | "easy";
 export interface LibraryEntry { status_label?: string; id: string; title: string; section: string; path?: string | null; updated?: string | null; status?: string | null; truncated?: boolean | null; file: string }
 export interface Library { pages: LibraryEntry[] }
@@ -424,6 +425,7 @@ export const api = {
   report: (id: string) => call<{ summary: RunSummary; html: string }>(`/api/reports/${encodeURIComponent(id)}`),
   setup: view<Setup>("/api/setup"),
   cards: view<Cards>("/api/cards"),
+  study: view<Study>("/api/study"),
   reviewCard: (id: string, rating: Rating, seconds?: number) => call<{ review: { due: string; leech: boolean } }>(`/api/cards/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ rating, seconds }) }),
   library: view<Library>("/api/library"),
   libraryPage: (id: string) => call<LibraryPage>(`/api/library/${encodeURIComponent(id)}`),

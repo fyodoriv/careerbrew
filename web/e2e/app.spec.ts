@@ -31,7 +31,7 @@ const views = [
   { name: "Command center", heading: "Target and timeline", text: /Next 3 actions/ },
   { name: "Job hunt", heading: "Season strategy", text: /Dream companies/ },
   { name: "Interviews", heading: /Shared patterns across \d+ companies/, text: /Typical order/ },
-  { name: "Practice", heading: "Progress", text: /Due now/ },
+  { name: "Practice", heading: "Progress", text: /due now|No reviews yet/ },
   { name: "Library", heading: /Pages \(\d+\)/, text: /How to/ },
   { name: "Work", heading: /Promotion case/, text: /What is missing/ },
   { name: "Review", heading: "Outcome metrics", text: /estimate_ratio/ },
@@ -156,7 +156,20 @@ test("Practice: recall, reveal, grade with keys, and the next card appears", asy
   await expect(page.locator(".flashcard .question")).not.toHaveText(first);
   await page.getByRole("button", { name: "Show answer (Space)" }).click();
   await page.getByRole("button", { name: "1 Again" }).click();
+  await page.getByText("All numbers", { exact: true }).click();
   await expect(page.getByRole("group", { name: "Reviewed today" })).toContainText("2");
+});
+
+test("Practice: three study numbers first, the rest behind All numbers", async ({ page }) => {
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await page.getByRole("button", { name: "Show answer (Space)" }).click();
+  await page.getByRole("button", { name: "3 Good" }).click();
+  await expect(page.getByRole("status")).toContainText("Next review");
+  for (const name of ["Open question", "Reviews this week", "Next topic"]) await expect(page.getByRole("group", { name })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Reviews by week" })).toBeHidden();
+  await page.getByText("All numbers", { exact: true }).click();
+  await expect(page.getByRole("list", { name: "Reviews by week" }).getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("list", { name: "Cards by topic" })).toBeVisible();
 });
 
 test("Practice renders a UTC review on its Pacific day", async ({ browser, baseURL }) => {

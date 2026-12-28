@@ -122,7 +122,8 @@ function Runner({ action }: { action: Action }) {
     setError(null);
     try {
       const lists = new Set(action.args.filter((a) => a.many).map((a) => a.name));
-      const sent = Object.fromEntries(Object.entries(values).map(([k, v]) => [
+      // An erased field is an unsent field: only the API itself clears a stored value.
+      const sent = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== "").map(([k, v]) => [
         k,
         lists.has(k) ? (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : splitItems(String(v ?? ""))) : v,
       ]));
