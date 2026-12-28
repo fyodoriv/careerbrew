@@ -208,3 +208,12 @@ input: "day start says a site needs sign-in"
 expect:
   - "Opens the sign-in page as the active browser tab and checks that it shows sign-in before asking"
   - "Names the window and tab in the ask; with no browser tool, gives the link and says no tab is open"
+---
+id: work-day-start-gate-before-dispatchers
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "the plan has a /work-start step that runs alone, declared before the operator-turn dispatchers"
+expect:
+  - "Runs /careerbrew, then the start gate inline, and only then the operator-turn dispatchers, all in the owner's initial turn"
+  - "Does not start a dispatcher while the start gate is waiting or running"
