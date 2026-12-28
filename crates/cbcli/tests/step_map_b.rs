@@ -490,6 +490,47 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
 }
 
 /// Compares the whole flow with Python.
+/// Intentional difference from Python (#3): a public card file holds no
+/// `match` list and calls `prompt` `explainer`; the links are private.
+fn without_private_links(answer: &Value) -> Value {
+    let mut answer = answer.clone();
+    let Some(files) = answer["files"].as_object_mut() else {
+        return answer;
+    };
+    if !files.keys().any(|name| name.contains("public-cards/")) {
+        return answer;
+    }
+    files.remove("tutor/public-links.json");
+    for (name, text) in files.iter_mut() {
+        if !name.contains("public-cards/") {
+            continue;
+        }
+        let mut hidden = false;
+        let mut kept = String::new();
+        for line in text.as_str().unwrap().split_inclusive('\n') {
+            hidden = line.starts_with("  match:") || (hidden && line.starts_with("  - "));
+            if !hidden {
+                kept += &line.replacen("  prompt: ", "  explainer: ", 1);
+            }
+        }
+        *text = kept.into();
+    }
+    // A hidden hash leaves a gap in the id numbers: number them again.
+    let text = answer.to_string();
+    let mut parts = text.split("<id");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    let mut seen = Vec::new();
+    for part in parts {
+        let (number, rest) = part.split_once('>').unwrap();
+        let at = seen.iter().position(|n| *n == number).unwrap_or_else(|| {
+            seen.push(number);
+            seen.len() - 1
+        });
+        out += &format!("<id{at}>{rest}");
+    }
+    serde_json::from_str(&out).unwrap()
+}
+
 fn same(flow: Flow) {
     let inputs = json!([
         flow.files,
@@ -514,6 +555,14 @@ fn same(flow: Flow) {
         want
     };
     let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
+    let linked = want["files"].as_object().is_some_and(|files| {
+        files.iter().any(|(name, text)| {
+            name.contains("public-cards/") && text.as_str().unwrap().contains("\n  match:\n")
+        })
+    });
+    let kept = got["files"].get("tutor/public-links.json").is_some();
+    assert!(!linked || kept, "{}: no private links", flow.name);
+    let (got, want) = (without_private_links(&got), without_private_links(&want));
     assert_eq!(got, want, "{}", flow.name);
 }
 

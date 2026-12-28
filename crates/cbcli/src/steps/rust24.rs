@@ -4316,7 +4316,7 @@ fn plain_rows(rows: &[Pairs]) -> Option<()> {
 }
 
 /// The key order of a card `publish` writes.
-const CARD_KEYS: [&str; 10] = [
+const CARD_KEYS: [&str; 11] = [
     "id",
     "question",
     "answer",
@@ -4325,6 +4325,7 @@ const CARD_KEYS: [&str; 10] = [
     "explanation",
     "match",
     "prompt",
+    "explainer",
     // The card-refresh date.
     "refreshed",
     "sources",

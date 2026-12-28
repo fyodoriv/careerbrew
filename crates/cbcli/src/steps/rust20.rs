@@ -1281,8 +1281,9 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
     // The public deck: the shapes `load`, `by_match`, `all_cards` and `lint`
     // read, with no character Python and Rust split or strip differently.
     let mut public = Vec::new();
+    let links = careerbrew_tutor::links::read(&files.root, &public_dir).ok()?;
     for path in yaml_files(&public_dir)? {
-        for card in rows_of(&repo_yaml(&path)?, "cards")? {
+        for mut card in rows_of(&repo_yaml(&path)?, "cards")? {
             for key in ["id", "question", "answer", "topic"] {
                 text(&card, key)?;
             }
@@ -1296,6 +1297,7 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
             if !texts_or_absent(&card, "tags") || !texts_or_absent(&card, "match") {
                 return None;
             }
+            careerbrew_tutor::links::overlay_canon(&mut card, &links);
             public.push(card);
         }
     }
@@ -1477,7 +1479,9 @@ fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)>
     }
     for (card, value) in public.iter().zip(&linted) {
         let id = text(card, "id")?;
-        let current = matches!(get(card, "prompt"), Some(Canon::Str(prompt)) if *prompt == version);
+        // A public card names it `explainer`, a private one `prompt`.
+        let written = get(card, "explainer").or_else(|| get(card, "prompt"));
+        let current = matches!(written, Some(Canon::Str(prompt)) if *prompt == version);
         let why = if current {
             let problems = careerbrew_tutor::public::lint(value);
             if problems.is_empty() {

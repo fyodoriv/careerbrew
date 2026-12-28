@@ -16988,3 +16988,17 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Public study cards hold nothing private (#3)
+
+New in Rust. These answers differ from Python on purpose:
+
+- Python wrote a `match` list on each public card: hashes of private questions. `cards publish`
+  and the card refresh now write no `match`. The links are in `tutor/public-links.json` in the
+  private store, and each reader adds them to the cards in memory.
+- A public card names the version of the explainer prompt `explainer`, not `prompt`.
+- `cards public-check` also fails, with file and line, on any other key and on a `me-` or `mine-` id.
+- The first read in a checkout that held the links takes them from the git history of the card
+  files. A shallow clone has no such history, so there a linked public card can show as new.
+- The replay test `step_map_b` removes `match` and renames `prompt` in the recorded public card
+  files before it compares them.

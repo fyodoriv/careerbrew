@@ -32,9 +32,7 @@ cards:
     \ layout space, which keeps interaction, and the visually-hidden pattern for accessible text. You\
     \ may be asked about performance: toggling `display` causes layout, while animating `opacity` is cheap\
     \ because it can run on the compositor.\n"
-  match:
-  - 117c43c6d096
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3f1be6ccecf2
   question: Can you dispatch an action inside a reducer?
@@ -69,9 +67,7 @@ cards:
     \ thunks, listeners, or effects. Expect a follow-up on how you would derive data instead of storing\
     \ it, or on how Redux Toolkit's `createSlice` and `extraReducers` let several slices respond to one\
     \ action.\n"
-  match:
-  - 6145b1161c63
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f2f9236c0c74
   question: How can React enforce prop types or require certain props?
@@ -106,9 +102,7 @@ cards:
     \ `prop-types` only in legacy code\". Mention the React 19 change. Follow-ups: typing `children`,\
     \ generic components, discriminated unions for mutually exclusive props, and `ComponentProps<typeof\
     \ X>` for reuse.\n"
-  match:
-  - 097073913067
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-48dfbd7bc7a7
   question: How can you optimise saving data after input changes?
@@ -140,9 +134,7 @@ cards:
     \ function on every React render; wrap it in `useMemo` or `useRef`.\n\n## In the interview\nMention\
     \ the trade-off between server load and data-loss risk, and show a \"Saving… / Saved\" indicator.\
     \ Follow-ups: conflict handling with ETags, CRDTs for collaborative editing, and idempotent PUT endpoints.\n"
-  match:
-  - f44eb4186c0e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0c57d329f5c0
   question: How do generators work in JavaScript?
@@ -176,9 +168,7 @@ cards:
     \ value, done }` shape, and two-way data flow with the trace above; interviewers often ask exactly\
     \ \"when does the log run?\". Mention practical uses: lazy ranges, tree traversal, and sagas. A follow-up\
     \ may ask you to implement a `range` generator or make an object iterable with `[Symbol.iterator]`.\n"
-  match:
-  - 9b386cea413a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-aab08b5a458c
   question: How do PureComponent and React.memo differ from normal components?
@@ -213,9 +203,7 @@ cards:
     \ may ignore it in future.\n\n## In the interview\nExplain shallow comparison and when memo helps.\
     \ Show the stable-callback pairing. Follow-ups: `memo` versus `useMemo`, writing a custom comparator,\
     \ alternatives like moving state down, and how you would use the Profiler to prove the gain.\n"
-  match:
-  - e3623e08e3ac
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a353c5e19647
   question: How do you build a plain JavaScript component that responds to browser events?
@@ -250,9 +238,7 @@ cards:
     \ destroy. Mention delegation and the `signal` cleanup trick. Follow-ups: how this compares with React\
     \ (manual DOM updates versus declarative rendering), how to make it a Web Component, and how to avoid\
     \ layout thrashing when updating many nodes.\n"
-  match:
-  - b39b1308f1e0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0ce03ae1867e
   question: How do you build a React component that responds to browser events such as resize or keydown?
@@ -287,9 +273,7 @@ cards:
     \n## In the interview\nDescribe subscribe, update state, clean up, then wrap in a hook. Mention throttling\
     \ and SSR safety. Follow-ups: stale closures in handlers, using `useSyncExternalStore`, and how you\
     \ would test the hook (fire a `resize` event in a test environment).\n"
-  match:
-  - e5a47e25b246
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6848dfeab67c
   question: How do you cancel or abort a fetch request?
@@ -323,9 +307,7 @@ cards:
     \ with `AbortSignal.timeout`. Follow-ups: how libraries like TanStack Query or axios handle cancellation,\
     \ why aborted requests may still change server state, and how to cancel the previous search request\
     \ in a typeahead.\n"
-  match:
-  - 98bdfa4e98f5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ee9e0d8d2c36
   question: How do you correctly update an array in React state?
@@ -360,9 +342,7 @@ cards:
     \ reordering.\n\n## In the interview\nGive the add, remove, update table and explain reference equality.\
     \ Mention the ES2023 non-mutating methods and Immer. Follow-ups: why immutability helps `memo` and\
     \ undo history, and the cost of copying large arrays (O(n) per update, usually fine).\n"
-  match:
-  - 320b5fcde9bb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-778cc42bbc2b
   question: How do you correctly update an object in React state?
@@ -395,9 +375,7 @@ cards:
     Show the spread pattern, a nested update, and explain reference equality. Mention Immer and normalization\
     \ for deep state. Follow-ups: when to split one object into several `useState` calls, when to use\
     \ `useReducer`, and how this matters for `React.memo` and effect dependencies.\n"
-  match:
-  - d18fe0707b9e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bab3b10c77a4
   question: 'How do you decide where state lives in a large React app: server cache, URL, local state,
@@ -476,8 +454,7 @@ cards:
     Docs: https://react.dev/learn/choosing-the-state-structure
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-36e0bcc88775
   question: How do you deep copy an object in JavaScript?
@@ -510,9 +487,7 @@ cards:
     \ and list what the JSON trick loses. Complexity is O(n) in the size of the object for any deep copy.\
     \ Follow-ups: write a recursive deep clone that handles cycles with a `WeakMap`, or explain why immutable\
     \ updates copy only what changes.\n"
-  match:
-  - 85eca0be4001
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b4104db2843c
   question: How do you get the previous value of props or state with React hooks?
@@ -549,9 +524,7 @@ cards:
     \n## In the interview\nShow `usePrevious` and explain why it works (effects run after render). Mention\
     \ the state-during-render alternative recommended by the React docs, which shows you know current\
     \ guidance. Follow-ups: why refs do not trigger renders, and how class components did this with `componentDidUpdate(prevProps)`.\n"
-  match:
-  - 790aacd737db
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-dfaae243b2fb
   question: How do you handle rendering errors in React with error boundaries?
@@ -586,9 +559,7 @@ cards:
     \ why React unmounts the tree, then show the two lifecycle methods and the list of what is not caught.\
     \ Talk about granularity: one boundary per independent area. Follow-ups: logging and monitoring, resetting\
     \ after navigation, and how Suspense and error boundaries work together for data loading.\n"
-  match:
-  - c7bbb409e0ae
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d0f13c8a6e8e
   question: How do you implement a modal dialog in React?
@@ -624,9 +595,7 @@ cards:
     \ state ownership, portal, and the accessibility checklist; that last part is what separates strong\
     \ answers. Mention the native `<dialog>` as a modern simplification. Follow-ups: stacking several\
     \ modals, animating open and close, server-side rendering with portals, and testing focus behavior.\n"
-  match:
-  - 6307f2f914ba
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6b0e9543db15
   question: How do you make sure useEffect or useMemo re-runs when an array or object dependency changes?
@@ -660,9 +629,7 @@ cards:
     \ the two failure modes (missed and excessive runs) with one fix each. Mention the lint rule. Follow-ups:\
     \ when `useMemo` is worth it, how React Compiler auto-memoizes, and why you may not need an effect\
     \ at all for derived data.\n"
-  match:
-  - ada118953316
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e36a3068202f
   question: How do you optimize CSS for different media and devices?
@@ -698,9 +665,7 @@ cards:
     \ (render-blocking CSS, critical CSS, images). Container queries show current knowledge. Follow-ups:\
     \ choosing breakpoints by content, how CSS blocks rendering, and how you would audit CSS size with\
     \ coverage tools.\n"
-  match:
-  - 6c09d393e361
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e642fd3eb106
   question: How do you optimize the performance of a React application?
@@ -738,9 +703,7 @@ cards:
     \ the biggest cause\". Group fixes into render count, render cost, responsiveness, and loading. Follow-ups:\
     \ how `memo` compares props, when `useCallback` is useless, what React Compiler changes, and a time\
     \ you found a real bottleneck (describe a generic, measurable story).\n"
-  match:
-  - 41d01630e9db
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-de91657836df
   question: How do you reduce unnecessary re-renders caused by React Context?
@@ -777,9 +740,7 @@ cards:
     \ value) to structural (split, local state, store with selectors). Mention you would confirm with\
     \ the Profiler. Follow-ups: Context versus Redux or Zustand, and how `use(Context)` in React 19 differs\
     \ from `useContext` (it can be called conditionally).\n"
-  match:
-  - 172d4db4277e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b769afb052e1
   question: How do you set raw HTML inside a React component?
@@ -810,9 +771,7 @@ cards:
     \ the syntax, explain why it is named that way, and pair it with sanitization. Mention CSP and Trusted\
     \ Types for extra credit. Follow-ups: other XSS vectors in React (`href` with `javascript:`), server-side\
     \ sanitization, and how to render Markdown safely.\n"
-  match:
-  - 1d46f617c44d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-766758b6bf6e
   question: How do you solve prop drilling in React?
@@ -848,9 +807,7 @@ cards:
     \ acceptable, then give the options in order: composition, context, store. Name the trade-offs (explicitness\
     \ versus convenience, re-render cost). Follow-ups: context performance, Redux versus Context, and\
     \ how server-state caching removes much of the need for global state.\n"
-  match:
-  - 148f8f637ca7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6f48273ae35d
   question: How do you use fetch in JavaScript?
@@ -884,9 +841,7 @@ cards:
     \ a complete example with `ok` check, JSON, error handling, and a timeout. Mention CORS and credentials.\
     \ Follow-ups: retries with backoff, comparing fetch with axios (automatic JSON and error on non-2xx),\
     \ streaming responses, and how to cancel in a React effect.\n"
-  match:
-  - dda5ec5f503f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-15d28b2746ad
   question: How do you work with CSS Grid?
@@ -920,10 +875,7 @@ cards:
     \ properties, `fr`, `minmax`, and the `auto-fill` pattern. Contrast with flexbox in one sentence.\
     \ Follow-ups: building a Holy Grail layout, `subgrid`, and how you would make a responsive grid without\
     \ media queries.\n"
-  match:
-  - 33eaeb5060a7
-  - 5e04fe3e4cdb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4e058d57b4de
   question: How does CSS position work (static, relative, absolute, fixed, sticky)?
@@ -996,9 +948,7 @@ cards:
     of positioning.
 
     '
-  match:
-  - 0f13b8dfb57e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1b482b73a802
   question: How does Promise.all work?
@@ -1032,10 +982,7 @@ cards:
     \ or first rejection) and the ordering guarantee. Compare with `allSettled`, `any`, and `race` using\
     \ the table. A common follow-up is to implement it yourself, or to limit concurrency to N at a time\
     \ for large lists.\n"
-  match:
-  - 1b482b73a802
-  - e0db5f630e3f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-413dca5aa452
   question: How does Promise.allSettled work?
@@ -1068,9 +1015,7 @@ cards:
     \ never rejects. Give a concrete use case where partial results are better than none. Follow-ups may\
     \ ask you to implement it with `Promise.all` and `.then(onOk, onErr)` mapping, or to compare it with\
     \ `Promise.any`.\n"
-  match:
-  - 413dca5aa452
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-dd5c6dccf1d9
   question: How does Promise.any work?
@@ -1103,9 +1048,7 @@ cards:
     \ waits for the first success, `race` takes the first result of either kind. Mention `AggregateError`.\
     \ Real uses: redundant requests to mirrors or CDNs, or the first available cache. A follow-up might\
     \ ask you to implement it by counting rejections.\n"
-  match:
-  - dd5c6dccf1d9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8274700560bb
   question: How does Promise.race work?
@@ -1136,9 +1079,7 @@ cards:
     \ it is the classic use. Then compare with `any` and mention cancellation with `AbortSignal.timeout(ms)`\
     \ for `fetch`, which is often cleaner. Expect a follow-up asking you to implement `race` yourself:\
     \ loop over inputs and call `resolve`/`reject` of one outer promise.\n"
-  match:
-  - 8274700560bb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-84d6c07587ea
   question: How does React preserve the state of the right components across re-renders?
@@ -1171,9 +1112,7 @@ cards:
     \ the interview\nLead with \"state is tied to position in the tree\". Show the key-reset trick and\
     \ the nested-component bug. Follow-ups: how to keep state when a component is hidden (render it with\
     \ CSS hidden or lift state up), and how this ties into reconciliation and the rules of hooks.\n"
-  match:
-  - ea2ef68799ec
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5390bc8a7296
   question: How does rendering work in React?
@@ -1212,9 +1151,7 @@ cards:
     \ trigger, render, commit, paint. Mention batching and that Strict Mode double-calls render to catch\
     \ impurity. Follow-ups: how to avoid unnecessary renders (`memo`, moving state down), the difference\
     \ between `useEffect` and `useLayoutEffect`, and what concurrent features like `useTransition` change.\n"
-  match:
-  - 12d92570078b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c0f77ec880b2
   question: How does the setter from useState work?
@@ -1248,11 +1185,7 @@ cards:
     \ three\" example. Mention batching and `Object.is` bail-out. Expect follow-ups on why state looks\
     \ stale in closures (timers, effects), when to use `useReducer` instead, and how `flushSync` forces\
     \ a synchronous update.\n"
-  match:
-  - 0e873d830e00
-  - 9611e5adc30e
-  - f2ee1cb90dd0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-de67908ab2e3
   question: How is the React event system different from native DOM events?
@@ -1287,9 +1220,7 @@ cards:
     \ Mentioning the React 17 change from `document` to the root container shows depth. Follow-ups: how\
     \ to listen to `window` events (use `useEffect` with `addEventListener` and clean up), and why stopping\
     \ propagation in a native listener can hide events from React.\n"
-  match:
-  - 91f4aa291332
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-555f455163e9
   question: How would you design a search typeahead (autocomplete) component?
@@ -1328,9 +1259,7 @@ cards:
     \ edge cases. Trade-offs to mention: debounce delay versus responsiveness, client cache size, and\
     \ client-side filtering versus server ranking. Common follow-ups: how to highlight matches safely\
     \ without `innerHTML`, how to handle very large lists (virtualization), and how to test it.\n"
-  match:
-  - 97b6d8471efa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6a2f75485068
   question: How would you implement a classnames utility function?
@@ -1364,9 +1293,7 @@ cards:
     \ first (numbers, nested arrays, falsy values), then code. State the complexity and write a few quick\
     \ test calls. Follow-ups: deduplication with a `Set`, TypeScript types for the arguments, or performance\
     \ when called on every render.\n"
-  match:
-  - ecbd0cc27777
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1b7b64685136
   question: How would you implement a function that runs an async operation for each array element in
@@ -1399,9 +1326,7 @@ cards:
     - Swallowing errors silently.\n\n## In the interview\nShow the `for...of` solution, explain why `forEach`\
     \ fails, and compare timing with `Promise.all`. Mention a concurrency-limited pool as an improvement.\
     \ Follow-ups: implement with `reduce`, add retry with backoff, or make it cancellable with an `AbortSignal`.\n"
-  match:
-  - fc7348d6c6c7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2a56011717a9
   question: How would you implement debounce in JavaScript?
@@ -1434,9 +1359,7 @@ cards:
     \ then add `cancel` and a leading option if asked. Compare with throttle and give use cases for each.\
     \ Follow-ups: use it correctly in React, return a promise from the debounced function, or test it\
     \ with fake timers.\n"
-  match:
-  - 2a56011717a9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2573489e376d
   question: How would you implement Promise.all yourself?
@@ -1471,9 +1394,7 @@ cards:
     \n## In the interview\nTalk through the requirements (order, fail fast, accepts values, empty input)\
     \ before coding, then test with mixed values and a rejection. Follow-ups: implement `allSettled`,\
     \ `any`, or `race`; add a concurrency limit so only N tasks run at once.\n"
-  match:
-  - 559bf6f15138
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-734edbaac421
   question: How would you implement throttle in JavaScript?
@@ -1507,9 +1428,7 @@ cards:
     \ throttle and debounce, then code. Mention leading and trailing options as in lodash. Use cases:\
     \ scroll position, drag, resize, rate-limited APIs. Follow-ups: add `cancel`, implement with timestamps,\
     \ or explain why `requestAnimationFrame` is better for animations.\n"
-  match:
-  - 734edbaac421
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-66209718218c
   question: How would you improve frontend performance for a widget embedded in many web products?
@@ -1580,9 +1499,7 @@ cards:
     out changes safely across many hosts.
 
     '
-  match:
-  - 4b7bcb7f9c0f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-dca341b19cc6
   question: How would you measure and improve a custom "page ready" metric in a React app?
@@ -1618,9 +1535,7 @@ cards:
     \ a custom metric is needed, how you would define and collect it, and two or three concrete improvements.\
     \ Mention percentiles and segmenting by device. Follow-ups: measuring soft navigations, how this relates\
     \ to LCP, and how you would prove an optimization worked (A/B test or before/after per release).\n"
-  match:
-  - e45dd6df93c5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ae4f2ab2ebe0
   question: In React 19, when would you make a component a Server Component rather than a Client Component,
@@ -1663,8 +1578,7 @@ cards:
     \ server to run, and a new boundary to reason about. Push interactivity to small leaf Client Components.\
     \ Expect follow-ups on caching, streaming with `Suspense`, Server Functions for mutations, and how\
     \ you would migrate an existing client-rendered app page by page.\nDocs: https://react.dev/reference/rsc/server-components\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7af5331652de
   question: In React, what is the difference between a ref and a module-level variable?
@@ -1700,9 +1614,7 @@ cards:
     \ instance versus per module. Mention the SSR leak risk, which shows production awareness. Follow-ups:\
     \ when state is the right choice, how module-level caches interact with hot reloading, and how this\
     \ relates to closures.\n"
-  match:
-  - 7a73ceb4f97a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-60b789030406
   question: In vanilla JavaScript, what are the pros and cons of handling all events at the body level
@@ -1735,9 +1647,7 @@ cards:
     Mention that React historically used delegation at the root for the same reasons. Trade-off: delegate\
     \ to the nearest stable container, not always `body`. Follow-ups: capture vs bubble phase, `stopPropagation`\
     \ vs `stopImmediatePropagation`, and passive listeners for scroll and touch.\n"
-  match:
-  - 7179cc10ff36
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a9f74737d5c8
   question: What are controlled and uncontrolled inputs in React?
@@ -1767,10 +1677,7 @@ cards:
     \ and dependent fields; uncontrolled for simple forms and performance. Mention libraries like React\
     \ Hook Form (mostly uncontrolled) and React 19 form actions that read FormData. Follow-up: debouncing\
     \ expensive work on input.\n"
-  match:
-  - 6fe34aa7e707
-  - f768eee9aefa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a3d35327bc97
   question: What are event capturing, bubbling, and event delegation?
@@ -1805,10 +1712,7 @@ cards:
     \ trade-offs: delegation saves memory and handles dynamic content, but handlers become slightly more\
     \ complex. Expect follow-ups on how React attaches its listeners at the root, and on `stopPropagation`\
     \ versus `preventDefault`.\n"
-  match:
-  - 59f678a12494
-  - ec580d7db933
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-49c185029800
   question: What are Higher-Order Components (HOCs) in React?
@@ -1837,9 +1741,7 @@ cards:
     \ is usually simpler today because it avoids wrappers and naming clashes. HOCs still fit cross-cutting\
     \ wrapping such as error boundaries or `React.memo` (which is itself a HOC). Compare with render props\
     \ if asked.\n"
-  match:
-  - cf7484de2268
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-eadcb4da8cb3
   question: What are refs in React and why are they useful?
@@ -1874,9 +1776,7 @@ cards:
     \ persistent, and not reactive\". Contrast it with state (triggers a render) and with a module-level\
     \ variable (shared by all instances). Expect follow-ups on `forwardRef`, `useImperativeHandle`, callback\
     \ refs, and why refs are fine for timers but wrong for rendered values.\n"
-  match:
-  - 63ec0285e16c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6c24f28bfbcb
   question: What are render props in React?
@@ -1905,9 +1805,7 @@ cards:
     \n## In the interview\nExplain the pattern, compare with HOCs and hooks, and say where it still makes\
     \ sense (list item renderers, headless libraries). Follow-up: convert this render prop into a custom\
     \ hook.\n"
-  match:
-  - 89f82a39a20e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5e5ba402fab7
   question: What are the Core Web Vitals metrics?
@@ -1970,9 +1868,7 @@ cards:
     and how SSR or image CDNs help LCP.
 
     '
-  match:
-  - 8834a1e8c201
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-174efc10051b
   question: What are the CSS font-display strategies?
@@ -2000,9 +1896,7 @@ cards:
     \ download.\n- Putting `font-display` on an element instead of inside `@font-face`.\n\n## In the interview\n\
     Link the choice to Core Web Vitals: `swap` helps LCP for text, `optional` protects CLS. Mention subsetting\
     \ and WOFF2 to shrink fonts, and self-hosting to avoid extra connections.\n"
-  match:
-  - 174efc10051b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c518d98023d7
   question: What are the HTTP caching directives that control how browsers cache a page and its assets?
@@ -2068,9 +1962,7 @@ cards:
     service worker caches on top of HTTP cache, and bfcache being blocked by `no-store` in some browsers.
 
     '
-  match:
-  - 7e2c9a877464
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fabb0f5b17df
   question: What are the rules of React hooks?
@@ -2104,9 +1996,7 @@ cards:
     - Disabling the lint rule.\n\n## In the interview\nState both rules and explain the call-order reason;\
     \ that explanation is what interviewers listen for. Mention the lint plugin. Follow-ups: how to conditionally\
     \ fetch, how custom hooks share logic but not state, and what `use()` changes in React 19.\n"
-  match:
-  - eceb9666a5fe
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0627ae283f3d
   question: What are the steps of the browser's rendering process (the critical rendering path)?
@@ -2137,10 +2027,7 @@ cards:
     ).\n\n## In the interview\nWalk the six steps, then name optimisations: minimise critical resources,\
     \ inline critical CSS, `defer`/`async` scripts, preload key assets, animate with `transform`. Follow-ups:\
     \ what triggers reflow vs repaint, and how this maps to LCP.\n"
-  match:
-  - 8bf9935db66c
-  - bb1c3df19df3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-44bc9d9845e1
   question: What are Web Workers for, and how can you run code in parallel on the front end?
@@ -2172,9 +2059,7 @@ cards:
     \ use cases: parsing big files, image processing, search indexing, crypto. Mention that it improves\
     \ INP. Trade-offs: startup cost, message overhead, harder debugging. Follow-ups: `SharedArrayBuffer`\
     \ needs cross-origin isolation headers; `Atomics` for synchronisation.\n"
-  match:
-  - 6c9a24bb50dc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1fcabd156268
   question: What do rel="noopener" and rel="noreferrer" do on a link?
@@ -2239,10 +2124,7 @@ cards:
     Cross-Origin-Opener-Policy (COOP) header as the site-wide version, and the difference from `noreferrer`.
 
     '
-  match:
-  - 8446209be64c
-  - 8d720a602e4f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bf161a9d8b1e
   question: What does the React Compiler do, and when do you still need useMemo, useCallback, or memo?
@@ -2324,8 +2206,7 @@ cards:
     Docs: https://react.dev/learn/react-compiler
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a1cb2025106a
   question: What does the use() API do in React 19, and how is it different from a hook?
@@ -2364,8 +2245,7 @@ cards:
     \ loading state: `use` streams better with Server Components and avoids fetch-in-effect waterfalls.\
     \ Follow-ups: how caching works, and why `use` is allowed in conditions while hooks are not.\nDocs:\
     \ https://react.dev/reference/react/use\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-598914b91106
   question: What happens to running async JavaScript work when the browser tab is closed?
@@ -2395,9 +2275,7 @@ cards:
     \n## In the interview\nMention `visibilitychange` as the last reliable moment, and the bfcache interaction\
     \ (`unload` listeners block bfcache). Follow-ups: how analytics libraries batch events, and storing\
     \ drafts in IndexedDB as they are typed.\n"
-  match:
-  - 71a028d239b8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-150525827ad1
   question: What is a canonical tag?
@@ -2461,9 +2339,7 @@ cards:
     like Next.js set metadata.
 
     '
-  match:
-  - 150525827ad1
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9bd0b9ccce0a
   question: What is compositing in the browser rendering pipeline?
@@ -2527,10 +2403,7 @@ cards:
     layer creation, and how this affects INP and battery.
 
     '
-  match:
-  - b78212918c85
-  - d82082f9ecdf
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-28602b8d60f0
   question: What is Context in React?
@@ -2561,9 +2434,7 @@ cards:
     \ not state management. Mention splitting contexts, `useMemo` on the value, and libraries (Zustand,\
     \ Redux) with selectors when updates are frequent. Follow-up: component composition (passing children)\
     \ as an alternative to context.\n"
-  match:
-  - 28602b8d60f0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e8547f524a7a
   question: What is CORS, and how do you handle CORS errors when fetching from another domain?
@@ -2596,9 +2467,7 @@ cards:
     - Reflecting any `Origin` back blindly, which defeats the point.\n\n## In the interview\nExplain same-origin\
     \ policy first, then preflight. Mention dev proxies (Vite `server.proxy`) and that CORS is not CSRF\
     \ protection. Follow-ups: why a preflight fails with 404 on OPTIONS, and caching preflights with `Access-Control-Max-Age`.\n"
-  match:
-  - 836994a2a9ad
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a8a7454b7323
   question: What is CSS flexbox?
@@ -2669,9 +2538,7 @@ cards:
     Expect a live "centre this" or "build a navbar" task and questions on `flex: 1` vs `flex: auto`.
 
     '
-  match:
-  - a8a7454b7323
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c5ad9e691b01
   question: What is CSS selector specificity, and how does it work?
@@ -2737,9 +2604,7 @@ cards:
     Follow-up: how inheritance differs from the cascade.
 
     '
-  match:
-  - c5ad9e691b01
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b98204cf7266
   question: What is IndexedDB?
@@ -2770,9 +2635,7 @@ cards:
     \ with localStorage (sync, strings, about 5 MB) and the Cache API (Request/Response pairs). Use cases:\
     \ offline-first apps, queued writes, large datasets. Follow-ups: syncing with a server and handling\
     \ multiple tabs (`versionchange` events).\n"
-  match:
-  - c456379363d4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-aa5d2b22505e
   question: What is reconciliation in React?
@@ -2802,10 +2665,7 @@ cards:
     \ trees.\n\n## In the interview\nList the three heuristics and give the `key` reset trick. Mention\
     \ Fiber and concurrent rendering. Follow-ups: how `React.memo` skips reconciling a subtree, and why\
     \ state is tied to position in the tree.\n"
-  match:
-  - 468aa4e2eda7
-  - aa5d2b22505e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f33faba716e9
   question: What is the back/forward cache (bfcache)?
@@ -2832,9 +2692,7 @@ cards:
     \ stale data (cart, login state) after a restore without refreshing.\n\n## In the interview\nMention\
     \ it is one of the biggest free speed-ups for back navigation and helps Core Web Vitals. Follow-ups:\
     \ how to test eligibility, `notRestoredReasons` API, and differences from the HTTP cache.\n"
-  match:
-  - 6fa05cf70eef
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f1af80c4e11a
   question: What is the Cache API in service workers?
@@ -2865,9 +2723,7 @@ cards:
     \ (install, activate, fetch) and pick a strategy per resource type. Mention Workbox as the usual library.\
     \ Follow-ups: how to update an app (new SW version, `skipWaiting`), and the difference from the HTTP\
     \ cache.\n"
-  match:
-  - 6f1d6a43cb25
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-249fb61f529c
   question: What is the CSS box model, and which properties are part of it?
@@ -2930,10 +2786,7 @@ cards:
     (`margin-inline`).
 
     '
-  match:
-  - 35b8055c7fcd
-  - 54c95704351f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-98ce742d8aa2
   question: What is the difference between an element and a component in React?
@@ -2960,9 +2813,7 @@ cards:
     - Saying \"component\" for every JSX tag.\n- Thinking elements are DOM nodes.\n\n## In the interview\n\
     Give the object shape and the recipe analogy. Follow-ups: what `React.createElement` does, why component\
     \ names must be capitalised (lowercase means a host tag), and the role of `key` and `ref` on elements.\n"
-  match:
-  - 72ea8459a877
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4c28d541d82a
   question: What is the difference between remounting and re-rendering a React component, and why can
@@ -2998,10 +2849,7 @@ cards:
     \ both, list what each keeps or loses, and show the key-reset pattern; the React docs recommend it\
     \ over syncing state in effects. Follow-ups: how keys work in lists, why components defined inside\
     \ other components remount, and Strict Mode's double mount in development.\n"
-  match:
-  - cf7cabb9c842
-  - f7cdceb2a64d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7e5224a227bd
   question: What is the difference between script, script async, and script defer?
@@ -3035,9 +2883,7 @@ cards:
     \ the answer clear. Recommend `defer` (or modules) for app code and `async` for independent third-party\
     \ scripts. Follow-ups may cover `DOMContentLoaded` versus `load`, preload hints (`<link rel=\"preload\"\
     >`), and how render-blocking resources affect metrics like First Contentful Paint.\n"
-  match:
-  - 647acafb569a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-28d21c584dec
   question: What is the difference between stopPropagation() and stopImmediatePropagation()?
@@ -3064,10 +2910,7 @@ cards:
     ## In the interview\nExplain the difference with a two-listener example. Say you would use it rarely,\
     \ for guards or overriding third-party handlers. Follow-ups: capture vs bubble phases, `once` and\
     \ `signal` options, and how React's synthetic events relate.\n"
-  match:
-  - 79aa23db1cc0
-  - 9b0891cfe8aa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-754a9debb4d6
   question: What is the difference between the useEffect and useLayoutEffect hooks?
@@ -3096,9 +2939,7 @@ cards:
     \ to `useEffect`; reach for `useLayoutEffect` for measure-then-position work\". Mention `useInsertionEffect`\
     \ for CSS-in-JS libraries. Follow-ups: what happens in SSR, and why both run twice in Strict Mode\
     \ in development.\n"
-  match:
-  - 479e5e39461d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-dcad37ab54f0
   question: What is the layout step in the browser rendering process?
@@ -3166,9 +3007,7 @@ cards:
     the Performance panel (purple "Layout" blocks).
 
     '
-  match:
-  - c6ed8944a673
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1504c223ad53
   question: What is the paint step in the browser rendering process?
@@ -3239,9 +3078,7 @@ cards:
     skips painting off-screen content.
 
     '
-  match:
-  - 13e279a9383c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b6e94fd1daaf
   question: What is the useActionState hook in React?
@@ -3273,9 +3110,7 @@ cards:
     - Expecting it to reset inputs automatically in every setup.\n\n## In the interview\nPosition it with\
     \ `useFormStatus` and `useOptimistic` as the React 19 forms trio. Follow-ups: progressive enhancement\
     \ with server actions, error handling, and how it compares to React Hook Form.\n"
-  match:
-  - e860f9f68a22
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fe972e6cf99e
   question: What is the useCallback hook?
@@ -3305,9 +3140,7 @@ cards:
     \ from being created; it only returns the old one.\n\n## In the interview\nExplain referential equality\
     \ and when it pays off. Mention the updater form of setState to keep deps short, and the React Compiler.\
     \ Follow-ups: difference from `useMemo`, and measuring with the Profiler before optimising.\n"
-  match:
-  - a31692d0d5ac
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e76b6f020ec3
   question: What is the useDeferredValue hook?
@@ -3338,9 +3171,7 @@ cards:
     \ with debounce and with `useTransition` (use `useDeferredValue` when you do not control the setter).\
     \ Follow-ups: how concurrent rendering interrupts work, and Suspense showing stale content instead\
     \ of a fallback.\n"
-  match:
-  - 1649159b4803
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d18abd908ec3
   question: What is the useEffect hook?
@@ -3369,9 +3200,7 @@ cards:
     \ with external systems, not lifecycle methods. Mention cleanup, the exhaustive-deps lint rule, and\
     \ data libraries (TanStack Query) instead of hand-written fetch effects. Follow-ups: race conditions\
     \ and Strict Mode double runs.\n"
-  match:
-  - 7503282b0868
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9d635f2877ff
   question: What is the useFormStatus hook in React?
@@ -3400,9 +3229,7 @@ cards:
     \ it from `react` instead of `react-dom`.\n\n## In the interview\nGroup it with `useActionState` (result\
     \ and pending for the whole action) and `useOptimistic`. Follow-ups: design-system buttons that react\
     \ to form state automatically, and progressive enhancement.\n"
-  match:
-  - 21960824974e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cb21f9677bf6
   question: What is the useMemo hook?
@@ -3431,9 +3258,7 @@ cards:
     \ interview\nSay \"measure first with the Profiler\". Contrast with `useCallback` (caches a function)\
     \ and `React.memo` (skips a component render). Follow-ups: a rough threshold for \"expensive\" (around\
     \ 1 ms), and how the React Compiler changes this advice.\n"
-  match:
-  - ca10e828b42c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e86ed9c4f3ff
   question: What is the useOptimistic hook in React?
@@ -3466,9 +3291,7 @@ cards:
     Explain the UX benefit and the rollback behaviour. Mention it fits likes, chat messages, and toggles\
     \ but not payments. Follow-ups: how libraries like TanStack Query do optimistic updates, and conflict\
     \ handling.\n"
-  match:
-  - 3a4f8b69ae5c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0d4821485b34
   question: What is the useTransition hook?
@@ -3500,9 +3323,7 @@ cards:
     \ it with `useDeferredValue`.\n\n## In the interview\nExplain urgent vs transition updates, show `isPending`,\
     \ and compare with `useDeferredValue`. Follow-ups: how it integrates with Suspense and routers, and\
     \ Actions in React 19 being built on transitions.\n"
-  match:
-  - cf1c591d56e0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0f5616aba531
   question: What is the virtual DOM?
@@ -3566,9 +3387,7 @@ cards:
     ability to split work into chunks.
 
     '
-  match:
-  - 77fc15c2dff6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3a0c22c14fb3
   question: What is your favourite React hook, and how would you implement it?
@@ -3600,9 +3419,7 @@ cards:
     \ (deps, cleanup), and awareness of edge cases. Expect follow-ups: \"make it a debounced callback\
     \ instead\", \"how would you test it\" (fake timers with React Testing Library's `renderHook`), and\
     \ \"what does `useDeferredValue` do differently\".\n"
-  match:
-  - 2622d631be81
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-69a680a49065
   question: When does an updated state value become readable in React after calling setState?
@@ -3632,9 +3449,7 @@ cards:
     \n## In the interview\nSay \"state is a snapshot per render\", show the double-increment example,\
     \ and mention automatic batching in React 18. Follow-ups: stale closures in timers (fix with updater\
     \ or a ref), and class components' `setState` callback.\n"
-  match:
-  - 30cdee1bdfff
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-526339b6e311
   question: When is it acceptable to use an array index as a React key?
@@ -3662,9 +3477,7 @@ cards:
     \ tables.\n\n## In the interview\nGive the three conditions and the input-state bug. Mention that\
     \ keys must be unique among siblings only. Follow-ups: what happens without a key (React uses index\
     \ and warns), and using `key` to reset a component.\n"
-  match:
-  - fd9dcc2c5acf
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8ce90f6a4787
   question: When is the cleanup function of useEffect called?
@@ -3693,9 +3506,7 @@ cards:
     \ Mode double run happens in production.\n\n## In the interview\nWalk the sequence with dependencies\
     \ changing. Mention aborting fetches with `AbortController` in cleanup to avoid races. Follow-ups:\
     \ why the cleanup sees old props, and the order of cleanups between parent and child.\n"
-  match:
-  - a9685845bd49
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ffed879ab539
   question: When would you choose micro-frontends, and what do you give up?
@@ -3726,9 +3537,7 @@ cards:
     Frame it as an organisational tool: it solves deployment and ownership bottlenecks, not technical\
     \ ones. Trade-offs to mention: bundle size, version skew, cross-app routing, shared auth, and observability.\
     \ Expect \"how would you share state?\" and \"when would you not do this?\".\n"
-  match:
-  - 3e56c8e009ce
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e5fd1e436953
   question: Which client-side storage APIs can a service worker access?
@@ -3760,9 +3569,7 @@ cards:
     Explain why only async APIs are allowed. Mention the worker's short lifetime and `event.waitUntil`.\
     \ Follow-ups: syncing the outbox later with Background Sync, and which storage survives \"clear site\
     \ data\".\n"
-  match:
-  - ca0fd72f0888
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6d6e0ebf5dcd
   question: Why do React list items need a stable key prop, and what bug does a bad key cause?
@@ -3793,7 +3600,5 @@ cards:
     \ down.\n\n## In the interview\nExplain identity and reconciliation, then show the bug and fix. Mention\
     \ that changing `key` intentionally resets a component. Follow-ups: when index keys are acceptable,\
     \ and performance cost of remounting large lists.\n"
-  match:
-  - c8867dade1ab
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

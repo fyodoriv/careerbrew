@@ -6,6 +6,7 @@
 pub mod cards;
 pub mod engine;
 pub mod fsrs;
+pub mod links;
 pub mod mistakes;
 pub mod notion;
 pub mod public;

@@ -1,0 +1,2 @@
+crates/tutor/src/links.rs,port,rust-20,Keep the link from a public card to private cards in the private store only
+crates/tutor/tests/public_links.rs,keep-native,rust-00,"Public card files hold nothing private; a learned card stays known"
