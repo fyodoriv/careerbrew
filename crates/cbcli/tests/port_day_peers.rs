@@ -945,15 +945,20 @@ fn terminal_rank_adds_up() {
             (false, true) => "Add vector search",
             _ => "Rename a table",
         };
-        let home = Home::new(&[("work/tasks.yaml",&format!("tasks:\n- {{id: t001, title: {title}, status: open, estimate_h: 4, competencies: []}}\n"))]);
+        let task =
+            json!({"id":"t001","title":title,"status":"open","estimate_h":4,"competencies":[]});
+        let home = Home::new(&[("work/tasks.yaml", &format!("tasks:\n- {task}\n"))]);
         if project {
             home.write("settings.yaml", "project_priority: ['garden=*']\n");
         }
         if growth {
-            home.write("goals.yaml","queue:\n- {title: Grow into AI engineering, kind: grow, date: '', set_at: '2026-11-01'}\n");
+            home.write(
+                "goals.yaml",
+                "queue:\n- {id: g1, kind: grow, title: Grow at work}\n",
+            );
         }
         let (code, out) = home.tty("2026-11-30T10:00:00+00:00", &[], &["work", "focus"]);
-        assert_eq!(code, 0, "{out}");
+        assert_eq!(code, 0, "{title}: {out}");
         check_sum(&out, promo, project, growth);
     }
 }
