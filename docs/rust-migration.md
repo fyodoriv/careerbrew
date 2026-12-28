@@ -17316,6 +17316,7 @@ The row takes it as `url` when `url`, `webLink` and `link` are absent; Python ga
 
 ## Intentional practice differences from Python
 
+- #3130. Teach locks the draft folder before reading either file and releases it after both writes. Saves from two tabs keep each exercise's code and save time. For the same exercise, the last save still wins. The file formats and recorded Python answers stay the same.
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
 - #3037. In an exercise review, a draft saved after the last pass comes back after a reload. An older draft, and a pass with other comments or blank lines, give the starter code. Draft times are in `teach/draft-times.json`. A save that cannot read that file, or that fails at a write, answers 500 and says what is saved. It never hands over to Python after a write.
