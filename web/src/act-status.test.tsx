@@ -5,7 +5,7 @@ import { explain } from "./act";
 import { ApiError } from "./api";
 
 it("keeps the calendar repair visible without a second fix", () => {
-  const message = "error: day/calendars.yaml, item 2, line 2: invalid calendar component at key BEGIN (fix: restore it from a backup). Nothing was changed.";
+  const message = "error: day/feed.ics, line 2: invalid calendar component at key END (fix: restore it from a backup). Nothing was changed.";
   render(<ActStatus act={{ busy: false, error: explain(new ApiError(400, message)) }} />);
   expect(screen.getByRole("alert").textContent).toBe(message);
 });

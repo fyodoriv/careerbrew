@@ -701,6 +701,7 @@ export function WeekView() {
           const tooBig = last?.too_big ?? [];
           return (
             <>
+              {d.calendar_errors?.map((e) => <p key={e} className="callout callout-error">Calendar: {e}</p>)}
               <div className="week" style={{ "--cols": Math.min(d.days.length, 7) } as CSSProperties}>
                 {d.days.map((day) => (
                   <article key={day.day} className={`day${day.workday ? "" : " day-off"}`} aria-label={`${day.weekday} ${day.day}`}>

@@ -43,7 +43,7 @@ pub struct Meeting {
 pub enum CalendarRead {
     #[default]
     Plan,
-    /// Show structural damage before the web request saves anything.
+    /// Keep the other calendars when a subscription fails.
     Web,
     Check,
     /// A committed startup or watcher building its plan or log after preflight.
@@ -73,12 +73,12 @@ impl Calendar {
         )
     }
 
-    /// Known reconnect notes are safe to display in web planner views.
-    pub(crate) fn only_reconnect_notes(&self) -> bool {
+    /// These notes have a repair the planner can show without handing over.
+    pub(crate) fn only_repair_notes(&self) -> bool {
         self.errors
             .iter()
             .chain(self.day_errors.values().flatten())
-            .all(|error| error == RECONNECT)
+            .all(|error| error == RECONNECT || damage::is_subscription_note(error))
     }
 
     /// Notes from the sources for this day, in configuration order.
@@ -479,16 +479,20 @@ fn located(
 }
 
 /// The source that the text of a subscribed calendar gives. None when only
-/// Python can read it. With `kept` it is an error row
-/// instead. `others` are the texts read so far.
+/// Python can read it. With `kept` it is an error row instead.
+/// `web_row` identifies a remote subscription in the original configuration.
 fn feed(
     text: String,
     me: Vec<String>,
     kept: bool,
+    web_row: Option<usize>,
     others: &[&str],
     days: &std::ops::Range<i64>,
     parses: impl Fn(&mut calendar::ZoneBlocks, &str, chrono::NaiveDate) -> bool,
 ) -> Option<Source> {
+    if let Some(note) = web_row.and_then(|row| damage::web_problem(&text, row)) {
+        return Some(Source::Note(note));
+    }
     let read = match calendar_text(text) {
         Some(Ok(text)) => {
             let mut texts = others.to_vec();
@@ -504,7 +508,10 @@ fn feed(
     };
     Some(match read {
         Ok(text) => Source::Ics(text, me),
-        Err(class) => Source::Note(format!("ics: {class}")),
+        Err(class) => Source::Note(web_row.map_or_else(
+            || format!("ics: {class}"),
+            |row| damage::unreadable(row, class),
+        )),
     })
 }
 
@@ -569,20 +576,25 @@ const UNREAD: &str = "ics: ValueError";
 /// ones before it, a failed source.
 fn drop_unread(
     sources: &mut [Source],
-    linked: &[usize],
+    linked: &BTreeMap<usize, usize>,
+    web: bool,
     days: &std::ops::Range<i64>,
     parses: impl Fn(&mut calendar::ZoneBlocks, &str, chrono::NaiveDate) -> bool,
 ) {
-    for &index in linked {
+    for (&index, &row) in linked {
         let taken = sources.iter().enumerate().filter_map(|(at, source)| {
-            let counts = !linked.contains(&at) || at <= index;
+            let counts = !linked.contains_key(&at) || at <= index;
             match source {
                 Source::Ics(text, _) if counts => Some(text.as_str()),
                 _ => None,
             }
         });
         if readable(&taken.collect::<Vec<_>>(), days, &parses).is_none() {
-            sources[index] = Source::Note(UNREAD.into());
+            sources[index] = Source::Note(if web {
+                damage::unreadable(row, "ValueError")
+            } else {
+                UNREAD.into()
+            });
         }
     }
 }
@@ -891,7 +903,10 @@ pub fn load(
                 let link = link(&row)?;
                 // After preflight the watcher must keep the other calendars,
                 // even when the link came from an environment variable.
-                let kept = committed || runs_a_tool(link) || refresh_started.is_some();
+                let kept = committed
+                    || mode == CalendarRead::Web
+                    || runs_a_tool(link)
+                    || refresh_started.is_some();
                 let located = located(link, &network, allowed, links, kept)
                     .or_else(|| committed.then_some(Located::Read(Err("ValueError"))))?;
                 sources.push(match located {
@@ -902,8 +917,11 @@ pub fn load(
                         Source::Note(UNREAD.into())
                     }
                     Located::Read(Ok(text)) => {
-                        damage::subscription(&text, index, mode, kept)?;
-                        feed(text, me, kept, &read_texts(&sources), &days, parses)?
+                        damage::subscription(&text, index, kept && mode != CalendarRead::Web)?;
+                        feed(text, me, kept, None, &read_texts(&sources), &days, parses)?
+                    }
+                    Located::Read(Err(class)) if mode == CalendarRead::Web => {
+                        Source::Note(damage::unreadable(index, class))
                     }
                     Located::Read(Err(class)) => Source::Note(format!("ics: {class}")),
                 });
@@ -964,12 +982,12 @@ pub fn load(
     if fetch == Fetch::Skip {
         sources.retain(|source| !matches!(source, Source::Link(..) | Source::Graph(..)));
     }
-    let mut linked = Vec::new();
+    let mut linked = BTreeMap::new();
     for index in 0..sources.len() {
         let Source::Link(url, kept, me, row) = &sources[index] else {
             continue;
         };
-        linked.push(index);
+        linked.insert(index, *row);
         LINK_READ.with(|flag| flag.set(true));
         if let Some(started) = refresh_started {
             started.store(true, Ordering::Relaxed);
@@ -981,15 +999,19 @@ pub fn load(
                 Source::Note(UNREAD.into())
             }
             Ok(text) => {
-                damage::subscription(&text, *row, mode, *kept)?;
+                damage::subscription(&text, *row, *kept)?;
                 feed(
                     text,
                     me.clone(),
                     *kept || fetch == Fetch::Tolerant,
+                    (mode == CalendarRead::Web).then_some(*row),
                     &read_texts(&sources[..index]),
                     &days,
                     parses,
                 )?
+            }
+            Err(class) if mode == CalendarRead::Web => {
+                Source::Note(damage::unreadable(*row, class))
             }
             Err(class) => Source::Note(format!("ics: {class}")),
         };
@@ -998,8 +1020,14 @@ pub fn load(
     if !linked.is_empty() {
         // The time a link took is not the sign-in's.
         network = Transport::from_env().within(Duration::from_secs(30));
-        if fetch == Fetch::Tolerant {
-            drop_unread(&mut sources, &linked, &days, parses);
+        if fetch == Fetch::Tolerant || mode == CalendarRead::Web {
+            drop_unread(
+                &mut sources,
+                &linked,
+                mode == CalendarRead::Web,
+                &days,
+                parses,
+            );
         }
         // A feed the parser refuses stops before a token refresh writes.
         if !committed {
@@ -1071,13 +1099,19 @@ pub fn load(
         let mut zones = calendar::ZoneBlocks::default();
         let mut meetings = Vec::new();
         let mut errors = Vec::new();
-        for source in &calendars {
+        for (index, source) in calendars.iter().enumerate() {
             let events = match source {
                 CalendarFeed::Ics(text, me) => match zones.parse(text, date, zone, me) {
                     Ok(Some(events)) => events,
                     Err(_) if !committed => return None,
                     Ok(None) | Err(_) => {
-                        let note = "ics: ValueError".to_owned();
+                        let note = linked
+                            .get(&index)
+                            .filter(|_| mode == CalendarRead::Web)
+                            .map_or_else(
+                                || UNREAD.to_owned(),
+                                |row| damage::unreadable(*row, "ValueError"),
+                            );
                         if day == first_day {
                             out.errors.push(note.clone());
                         }

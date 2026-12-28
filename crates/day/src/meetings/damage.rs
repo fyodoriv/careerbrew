@@ -5,44 +5,42 @@ use careerbrew_vault::damaged::message;
 /// Only fixed schema words enter the diagnostic. An external file or
 /// subscription is identified by its calendar number, never by its URL.
 pub(super) fn component_problem(text: &str, label: &str) -> Option<String> {
-    components(text, label, false)
+    let (line, key) = components(text, false)?;
+    Some(message(
+        label,
+        &format!("line {line}"),
+        &format!("invalid calendar component at key {key}"),
+        "restore it from a backup",
+    ))
 }
 
-fn components(text: &str, label: &str, web_subscription: bool) -> Option<String> {
+fn components(text: &str, web_subscription: bool) -> Option<(usize, &'static str)> {
     // A byte-order mark belongs to the export. Check its structure here
     // and let the calendar reader report its usual parsing note.
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let lines = careerbrew_sources::calendar::numbered_lines(text).collect::<Vec<_>>();
-    if !lines.iter().any(|(_, line)| {
-        line.trim_end().eq_ignore_ascii_case("END:VCALENDAR")
-            || line.trim_end().eq_ignore_ascii_case("BEGIN:VCARD")
-    }) {
+    if !web_subscription
+        && !lines.iter().any(|(_, line)| {
+            line.trim_end().eq_ignore_ascii_case("END:VCALENDAR")
+                || line.trim_end().eq_ignore_ascii_case("BEGIN:VCARD")
+        })
+    {
         return None;
     }
     let mut stack = Vec::<(String, usize)>::new();
     let mut closed = false;
     let mut trailing = None;
     let mut problem = None;
-    let bad = |line: usize, key: &str| {
-        message(
-            label,
-            &format!("line {line}"),
-            &format!("invalid calendar component at key {key}"),
-            "restore it from a backup",
-        )
-    };
     for (n, raw) in lines {
         let (head, value) = raw.split_once(':').unwrap_or((&raw, ""));
         let key = head.split(';').next()?.trim();
         let value = value.trim().to_ascii_uppercase();
         if key.eq_ignore_ascii_case("BEGIN") {
-            // Python can read nested calendars. Only a web subscription
-            // requires a repair before the reader saves a decision or plan.
             if web_subscription && value == "VCALENDAR" && !stack.is_empty() {
-                return Some(bad(n, "BEGIN"));
+                return Some((n, "BEGIN"));
             }
             if value == "VCARD" {
-                return Some(bad(n, "BEGIN"));
+                return Some((n, "BEGIN"));
             }
             if closed {
                 trailing.get_or_insert(n);
@@ -57,11 +55,11 @@ fn components(text: &str, label: &str, web_subscription: bool) -> Option<String>
             let open = stack.pop();
             if value == "VCALENDAR" {
                 if let Some(line) = problem {
-                    return Some(bad(line, "BEGIN"));
+                    return Some((line, "BEGIN"));
                 }
                 if let Some((kind, line)) = open {
                     if kind != "VCALENDAR" {
-                        return Some(bad(line, "BEGIN"));
+                        return Some((line, "BEGIN"));
                     }
                     // Closing an inner calendar leaves the outer one open.
                     if stack.is_empty() {
@@ -70,16 +68,21 @@ fn components(text: &str, label: &str, web_subscription: bool) -> Option<String>
                         trailing = None;
                     }
                 } else {
-                    return Some(bad(n, "END"));
+                    return Some((n, "END"));
                 }
             } else if open.is_none_or(|(kind, _)| kind != value) {
-                return Some(bad(n, "END"));
+                return Some((n, "END"));
             }
         } else if closed && stack.is_empty() {
-            return Some(bad(n, "END"));
+            return Some((n, "END"));
         }
     }
-    trailing.map(|line| bad(line, "BEGIN"))
+    if web_subscription {
+        if let Some((_, line)) = stack.first() {
+            return Some((*line, "BEGIN"));
+        }
+    }
+    trailing.map(|line| (line, "BEGIN"))
 }
 
 pub fn local_problem(store: &Store, root: &Path, home: &Path) -> Option<String> {
@@ -148,19 +151,64 @@ pub(super) fn check(problem: Option<String>) -> Option<()> {
     Some(())
 }
 
-pub(super) fn subscription(
-    text: &str,
-    index: usize,
-    mode: super::CalendarRead,
-    kept: bool,
-) -> Option<()> {
-    let web = mode == super::CalendarRead::Web;
-    if kept && !web {
+pub(super) fn subscription(text: &str, index: usize, kept: bool) -> Option<()> {
+    if kept {
         return Some(());
     }
-    check(components(
+    check(component_problem(
         text,
         &format!("{FILE}, item {}", index + 1),
-        web,
     ))
+}
+
+/// Only the configuration position and fixed schema words reach the page.
+/// A parser without a location cannot tell us which property failed.
+fn web_note(index: usize, detail: &str) -> String {
+    let item = index + 1;
+    format!("item {item}{detail}. Subscribe again or remove item {item} from {FILE}.")
+}
+
+pub(super) fn unreadable(index: usize, class: &'static str) -> String {
+    web_note(index, &format!(" could not be read ({class})"))
+}
+
+pub(super) fn web_problem(text: &str, index: usize) -> Option<String> {
+    let (line, key) = components(text, true)?;
+    Some(web_note(
+        index,
+        &format!(", line {line}: invalid calendar component at key {key}"),
+    ))
+}
+
+pub fn is_subscription_note(note: &str) -> bool {
+    note.starts_with("item ") && note.ends_with(" from day/calendars.yaml.")
+}
+
+/// Events carry a failure class, never the repair shown on the page.
+pub fn event_fields(note: &str) -> Option<(&str, &str)> {
+    if is_subscription_note(note) {
+        let class = note
+            .split_once(" could not be read (")
+            .and_then(|(_, rest)| rest.split_once(')'))
+            .map_or("ValueError", |(class, _)| class);
+        Some(("ics", class))
+    } else {
+        note.split_once(": ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calendar_events_keep_only_the_source_and_error_class() {
+        let note = web_problem("BEGIN:VCALENDAR\nEND:VEVENT\nEND:VCALENDAR\n", 1).unwrap();
+        assert_eq!(event_fields(&note), Some(("ics", "ValueError")));
+        assert_eq!(
+            event_fields(&unreadable(0, "URLError")),
+            Some(("ics", "URLError"))
+        );
+        assert_eq!(event_fields("graph: OSError"), Some(("graph", "OSError")));
+    }
 }

@@ -938,7 +938,7 @@ fn apply_queue<T>(
     };
     // `calendar.events_for` logs each calendar it cannot read.
     for note in &plan.errors {
-        if let Some((kind, error)) = note.split_once(": ") {
+        if let Some((kind, error)) = careerbrew_day::meetings::damage::event_fields(note) {
             emit(
                 &ctx.root,
                 "calendar.error",
