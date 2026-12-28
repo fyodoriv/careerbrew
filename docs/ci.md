@@ -93,6 +93,7 @@ A draft skips `readiness` (#2310), so each push to a draft takes one job slot, n
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
 The pre-push hook still scans each push for private text and secrets before it leaves the machine.
 `public-readiness.yml` still runs on every push to `main` and by hand.
+The job times the locked `release-tree` build and the readiness checks separately.
 
 The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
 which `cargo fmt` cannot see. Fix a failure with

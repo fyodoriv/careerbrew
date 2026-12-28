@@ -934,6 +934,38 @@ fn summary_passes(vars: &[(&str, &str)]) -> bool {
 }
 
 #[test]
+fn ready_pr_requires_readiness_even_with_two_green_matrices() {
+    let ci = workflow(CI);
+    let jobs = &ci["jobs"];
+    for name in ["linux", "linux-rust"] {
+        assert_eq!(words(&jobs[name]["needs"]), ["classify", "marker"]);
+    }
+    let summary = &jobs["gate-linux"];
+    assert!(words(&summary["needs"]).contains(&"readiness".to_owned()));
+    let step = ci_step("gate-linux", "Require the selected checks");
+    assert_eq!(text(&step["env"]["READY"]), "${{ needs.readiness.result }}");
+    for ready in ["failure", "cancelled", "skipped"] {
+        let context = json!({
+            "github": {"event_name": "pull_request", "event": {"pull_request": {"draft": false}}},
+            "needs": {"readiness": {"result": ready}},
+        });
+        assert!(truthy(&expr(text(&summary["if"]), &context)), "{ready}");
+        assert_eq!(expr(text(&summary["name"]), &context), "local-gate");
+        assert!(
+            !summary_passes(&[
+                ("EVENT", "pull_request"),
+                ("READY", ready),
+                ("DOCS", "false"),
+                ("WEB", "false"),
+                ("RESULT", "success"),
+                ("RUST_RESULT", "success"),
+            ]),
+            "{ready}"
+        );
+    }
+}
+
+#[test]
 fn required_linux_summary_checks_the_selected_parts() {
     // event, readiness, docs only, web only, checks, rust, passes
     for (event, ready, docs, web, checks, rust, passes) in [

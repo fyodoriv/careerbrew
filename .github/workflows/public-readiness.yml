@@ -95,7 +95,12 @@ jobs:
           mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      - name: Build release-tree
+        run: cargo build --quiet --locked -p careerbrew-xtask --bin release-tree
+
       - name: Readiness (scripts/public-readiness.sh --released)
+        env:
+          PUBLIC_READINESS_BIN: target/debug/release-tree
         run: scripts/public-readiness.sh --released
 
       - name: Classify the complete PR diff
