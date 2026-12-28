@@ -39,11 +39,51 @@ fn empty_home() -> common::Home {
     fs::remove_dir_all(&h.data).unwrap();
     fs::create_dir_all(&h.data).unwrap();
     common::keep(&h);
+    // Exercise the reset before counting readers. Include deletions and extra files.
+    fs::remove_file(h.home.join("sample")).unwrap();
+    fs::write(h.data.join("extra"), "synthetic").unwrap();
+    restore(&h);
+    assert_eq!(fs::read(h.home.join("sample")).unwrap(), b"synthetic\n");
+    assert!(!h.data.join("extra").exists());
     h
 }
 
+// Avoid launching cp for every probe. The settings snapshot contains only
+// synthetic directories and regular files. Never share a writable inode.
+fn copy_snapshot(from: &std::path::Path, to: &std::path::Path) {
+    fs::create_dir(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let dest = to.join(entry.file_name());
+        let kind = entry.file_type().unwrap();
+        if kind.is_dir() {
+            copy_snapshot(&entry.path(), &dest);
+        } else {
+            assert!(kind.is_file(), "unexpected settings fixture");
+            fs::copy(entry.path(), &dest).unwrap();
+            fs::File::open(dest)
+                .unwrap()
+                .set_modified(entry.metadata().unwrap().modified().unwrap())
+                .unwrap();
+        }
+    }
+    let meta = fs::metadata(from).unwrap();
+    fs::set_permissions(to, meta.permissions()).unwrap();
+    fs::File::open(to)
+        .unwrap()
+        .set_modified(meta.modified().unwrap())
+        .unwrap();
+}
+
+fn restore(h: &common::Home) {
+    writers::stop_writers(&h.data);
+    let live = h.home.parent().unwrap();
+    fs::remove_dir_all(live).unwrap();
+    copy_snapshot(&live.with_file_name("snap"), live);
+}
+
 fn probe(h: &common::Home, name: &str, words: &[String], file: &str, text: &str) -> (bool, bool) {
-    writers::restore(h);
+    restore(h);
     let path = h.data.join(file);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, format!("{text}\n")).unwrap();
@@ -75,6 +115,8 @@ fn probe(h: &common::Home, name: &str, words: &[String], file: &str, text: &str)
 }
 
 pub(super) fn check(mut commands: Cases) {
+    use std::io::Write;
+    let start = std::time::Instant::now();
     for (name, args) in [
         ("start", "start --no-web --no-watch"),
         ("day.watch.once", "day watch once"),
@@ -95,10 +137,12 @@ pub(super) fn check(mut commands: Cases) {
     let cases = settings();
     let homes: Vec<_> = (0..4).map(|_| empty_home()).collect();
     let forms: Vec<_> = commands.iter().collect();
+    let setup = start.elapsed();
     let unknown = super::parallel(&homes, &forms, |h, &(name, words)| {
         probe(h, name, words, "settings.yaml", "synthetic_unknown: 1")
     });
     let mut readers = Vec::new();
+    let discovery = start.elapsed();
     let mut skipped = Vec::new();
     let mut failures = std::collections::BTreeMap::<&str, usize>::new();
     let total = unknown.len();
@@ -138,7 +182,13 @@ pub(super) fn check(mut commands: Cases) {
     });
     let total = total + missed.len();
     assert_eq!(total, 5 * commands.len() + cases.len() * readers.len());
-    println!("CENSUS probes={total}");
+    writeln!(
+        std::io::stderr(),
+        "CENSUS probes={total} setup={setup:?} discovery={:?} variations_and_work={:?}",
+        discovery - setup,
+        start.elapsed() - discovery
+    )
+    .unwrap();
     for ((name, _, _), failed) in probes.into_iter().zip(missed) {
         if failed {
             *failures.entry(name).or_default() += 1;

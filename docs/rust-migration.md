@@ -16531,11 +16531,24 @@ Focus, PM grading and sending read links on closed tasks too. A damaged links fi
 ### Hand-edited settings and work files (#2767)
 
 The hosted `python_need` test `census_settings` runs the native registry commands in isolated homes.
+Each worker stops leftover writers and restores the synthetic files in Rust before each probe.
 It checks an extra key in each work file and in settings, then changes one setting at a time for readers.
 A failure lists the command and synthetic input. The recorded comparisons in `step_settings_census` check output, status, events and files.
 Inbox generation checks the promotion target without restricting other settings. Watcher turns also ignore extra keys.
 An empty plan reads the work hours and page preference. It ignores unrelated keys. Quote work hours such as `'08:00'` so YAML keeps the time as text, and use a list of weekday numbers for `work_days`.
 A missing ladder leaves the plan without promotion bonuses. PM grading reports the missing ladder after saving the draft.
+
+### CLI suite timings (#3056, part D)
+
+Each teacher thread keeps one parsed catalog until the thread exits or another load replaces it.
+Each load reads every exercise file again. Only identical YAML in the same position can reuse a parsed row.
+The checkout without Python sources sets the default optimization level for external dependencies to zero for its isolated Cargo check.
+
+- **Hypothesis**: Reusing parsed exercises, restoring fixtures in Rust and skipping dependency optimization during the isolated check will save at least one runner minute per gate.
+- **Measurement**: Compare the five case times in [run 52312655799](https://github.com/fyodoriv/careerbrew/actions/runs/52312655799) with `gh run view <run> --log` for the focused native-cli run. Count concurrent walks once for runner time.
+- **Success**: Save at least 60 seconds with all 5 cases green. The joint full gate targets 85 runner minutes and a longest job of 13 minutes.
+- **Pivot**: Drop part D below 60 seconds saved or on 1 lost case.
+- **Anchor**: Forsgren, Humble and Kim (2018), Accelerate. Related to #3056.
 
 ### Saved setting types (#2767)
 
