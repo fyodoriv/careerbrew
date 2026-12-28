@@ -17808,3 +17808,10 @@ An old single `link` of a task keeps its whole address when the next write moves
 - An event ID of exactly 200 characters and a longer ID with the same start are two events.
   Python stored one row.
 - A plugin name goes before the whole event ID, so two long IDs of one plugin stay apart.
+
+## Every page and every link: intentional differences from Python (#3147)
+
+Python reads the first page of Outlook mail and calendar, PagerDuty incidents, Slack search, Google Drive and Zoom.
+The native readers follow the next page, up to 10 pages for each list, and a `note:` line names a list that is cut or not complete.
+A later page that fails keeps the rows read before it; Python fails the whole source when a later PagerDuty log page fails.
+Python keeps 20 links of an event and 500 characters of each address; the native analysis keeps every link whole.

@@ -203,7 +203,7 @@ pub fn fixture_path(root: &Path, url: &str, extension: &str) -> Result<PathBuf> 
 
 /// `<key>@<part of the query>.json` beside `<key>.json`: a recorded answer for
 /// the requests whose query holds that part. The longest part wins.
-fn narrowed(path: &Path, url: &str) -> Option<PathBuf> {
+pub fn narrowed(path: &Path, url: &str) -> Option<PathBuf> {
     let query = url.split_once('?')?.1;
     let start = format!("{}@", path.file_stem()?.to_str()?);
     std::fs::read_dir(path.parent()?)
