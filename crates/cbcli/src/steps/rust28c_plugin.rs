@@ -19,7 +19,8 @@
 //! A prior terms-only plugin keeps its lock entry and contributes terms.
 //! Python handles other plugin resources and policy. The scaffold refuses when:
 //! - a token prompt could run (stdin is a terminal and no `--no-prompt`);
-//! - a value is not plain printable ASCII (the company, an option, a path);
+//! - an option or a path is not plain printable ASCII, or the company name
+//!   has a control character;
 //! - the plugin folder already exists, is relative, or sits in the data
 //!   root, or an install folder or an agent command fragment already exists;
 //! - `settings.yaml` holds a value PyYAML could write back differently, a
@@ -399,8 +400,9 @@ fn scaffold_entries(lock: &mut Canon) -> Option<&mut Vec<(Canon, Canon)>> {
 }
 
 fn scaffold_yaml(value: &Canon) -> Option<String> {
-    // The wizard uses safe_dump without allow_unicode.
-    crate::pyyaml::safe_dump(value).filter(|text| text.is_ascii())
+    // The wizard uses safe_dump without allow_unicode: a letter outside
+    // ASCII is written as an escape.
+    crate::pyyaml::safe_dump_ascii_width(value, 80)
 }
 
 fn check_prior_plugins(
@@ -521,7 +523,7 @@ fn scaffold(
 ) -> Option<Outcome> {
     use std::io::IsTerminal;
     let interactive = !args.flag("no_prompt") && std::io::stdin().is_terminal();
-    if !review_clock_ok() || !plain(company) {
+    if !review_clock_ok() || !super::rust24::typed_line(company) {
         return None;
     }
     let name = slug(company)?;
@@ -1092,9 +1094,9 @@ mod tests {
             let mut lock = map(vec![(key, Canon::Map(Vec::new()))]);
             assert_eq!(scaffold_entries(&mut lock).is_some(), accepted);
         }
-        for (description, accepted) in [("sample", true), ("échantillon", false)] {
+        for description in ["sample", "échantillon"] {
             let manifest = map(vec![("description", s(description))]);
-            assert_eq!(scaffold_yaml(&manifest).is_some(), accepted);
+            assert!(scaffold_yaml(&manifest).is_some_and(|text| text.is_ascii()));
         }
     }
 

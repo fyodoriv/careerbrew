@@ -17167,6 +17167,16 @@ New in Rust, with no Python form and no recorded answer:
 - `work proofs save --file` reads a `prediction` or an `outcome` mapping.
 - The `one_to_one_predict` setting is off. The settings listing names it only after `config set` stored it.
 
+## Text in any language (#3083)
+
+These are intentional differences from the answers recorded from Python.
+
+- `draft route` and `draft judge` accept letters outside ASCII, emoji, tabs and Windows line ends. A Windows line end is read as a line end. A draft also prints to a pipe when the terminal encoding is UTF-8.
+- `plugin new` accepts a company name such as "Nestlé". The short name uses the possible letters only.
+- A project name with such letters is an unknown project, not an unsupported command.
+- `signals` and `signals reset` accept a source name with such letters.
+- `tests/step_text_any_language.rs` is the table of cases.
+
 ## Week page of the one-to-one (#11)
 
 New in Rust, with no Python form and no recorded answer:

@@ -8,12 +8,12 @@
 //! - the redaction terms, a plugin's included, read as Python reads them
 //!   (`Ctx::say_terms`): every `say` line is redacted, `--json` is not;
 //! - no path is empty or starts with `~` (`expanduser` on the ask file);
-//! - the ask or draft text is printable ASCII plus newline and tab (no
-//!   carriage return, which Python's universal newlines rewrite);
-//! - the directory file is printable ASCII plus newline, parses as JSON
-//!   with no key given twice, every string printable ASCII, every number a
-//!   plain integer, and every `\u` escape four hex digits, so
-//!   `json.loads` reads exactly the same value;
+//! - the ask or draft text is UTF-8 in any language, with no control
+//!   character but newline and tab once Windows line ends are read as
+//!   newlines, as Python reads them;
+//! - the directory file is UTF-8 that parses as JSON with no key given
+//!   twice, every number a plain integer, and every `\u` escape four hex
+//!   digits, so `json.loads` reads exactly the same value;
 //! - every read succeeds, except a missing file, whose error line is fixed
 //!   text (plus the ask file's plain name).
 //!
@@ -90,13 +90,21 @@ fn fail(message: &str, code: i32) -> Option<Outcome> {
     served(format!("error: {message} (breaks US-98)\n"), code)
 }
 
-fn printable(ch: char) -> bool {
-    (' '..='~').contains(&ch)
+/// A character of a person's text, in any language: no control character
+/// but the ones a text file has.
+fn text_char(ch: char) -> bool {
+    matches!(ch, '\n' | '\t') || !ch.is_control()
 }
 
-fn plain_text(text: &str) -> bool {
-    text.chars()
-        .all(|ch| ch == '\n' || ch == '\t' || printable(ch))
+/// The text with every line end as `\n`, as Python reads a text file.
+fn universal_newlines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// A typed channel or name, without the line end copied with it.
+fn typed_value(text: &str) -> Option<&str> {
+    let text = text.trim_matches(['\t', '\r', '\n']);
+    text.chars().all(text_char).then_some(text)
 }
 
 /// A path whose reading Python does not change (`expanduser`, `Path("")`).
@@ -110,7 +118,7 @@ fn file_name(path: &str) -> Option<&str> {
         return None;
     }
     let last = path.rsplit('/').next()?;
-    (!matches!(last, "" | "." | "..") && last.chars().all(printable)).then_some(last)
+    (!matches!(last, "" | "." | "..") && !last.chars().any(char::is_control)).then_some(last)
 }
 
 enum Read {
@@ -134,8 +142,8 @@ fn draft_text(path: &str) -> Option<Result<String, String>> {
     }
     match read(path)? {
         Read::Bytes(bytes) => {
-            let text = String::from_utf8(bytes).ok()?;
-            plain_text(&text).then_some(Ok(text))
+            let text = universal_newlines(&String::from_utf8(bytes).ok()?);
+            text.chars().all(text_char).then_some(Ok(text))
         }
         Read::Missing => Some(Err(format!(
             "could not read {}: FileNotFoundError",
@@ -179,17 +187,12 @@ fn to_out(value: &Json) -> Option<Out> {
         Json::Null => Out::Null,
         Json::Bool(b) => Out::Bool(*b),
         Json::Number(text) => Out::Int(plain_int(text)?),
-        Json::Str(text) => {
-            if !text.chars().all(printable) {
-                return None;
-            }
-            Out::Str(text.clone())
-        }
+        Json::Str(text) => Out::Str(text.clone()),
         Json::Array(items) => Out::List(items.iter().map(to_out).collect::<Option<_>>()?),
         Json::Object(pairs) => {
             let mut out: Vec<(String, Out)> = Vec::new();
             for (key, value) in pairs {
-                if !key.chars().all(printable) || out.iter().any(|(k, _)| k == key) {
+                if out.iter().any(|(k, _)| k == key) {
                     return None;
                 }
                 out.push((key.clone(), to_out(value)?));
@@ -212,8 +215,8 @@ pub(super) fn load(path: &str) -> Option<Result<Out, String>> {
             ))
         }
     };
-    let raw = String::from_utf8(bytes).ok()?;
-    if !raw.chars().all(|ch| ch == '\n' || printable(ch)) || !plain_escapes(&raw) {
+    let raw = universal_newlines(&String::from_utf8(bytes).ok()?);
+    if !plain_escapes(&raw) {
         return None;
     }
     if super::no_json_at_start(&raw) {
@@ -261,9 +264,7 @@ fn draft_route(args: &Parsed) -> Option<Outcome> {
     let ask = args.text("ask")?;
     let path = args.text("directory")?;
     let teammate = optional_text(args, "teammate")?;
-    if !teammate.chars().all(printable) {
-        return None;
-    }
+    let teammate = typed_value(teammate)?;
     let ask = match draft_text(ask)? {
         Ok(text) => text,
         Err(message) => return fail(&message, 2),
@@ -295,10 +296,8 @@ fn draft_route(args: &Parsed) -> Option<Outcome> {
         Some(_) => return None,
     }
     line.push('\n');
-    line.chars()
-        .all(|ch| ch == '\n' || printable(ch))
-        .then_some(())?;
-    served(line, 0)
+    line.chars().all(text_char).then_some(())?;
+    served(super::unowned::printable(line)?, 0)
 }
 
 // ---------- draft judge ----------
@@ -308,9 +307,7 @@ pub(super) fn draft_judge(args: &Parsed) -> Option<Outcome> {
     let channel = args.text("channel")?;
     let path = args.text("directory")?;
     let new_thread = args.flag("new_thread");
-    if !channel.chars().all(printable) {
-        return None;
-    }
+    let channel = typed_value(channel)?;
     let draft = match draft_text(draft)? {
         Ok(text) => text,
         Err(message) => return fail(&message, 2),
@@ -327,7 +324,7 @@ pub(super) fn draft_judge(args: &Parsed) -> Option<Outcome> {
         "draft judge: {} (fix the draft and judge it again; never send)",
         fails.join("; ")
     );
-    if !message.chars().all(printable) {
+    if !message.chars().all(text_char) {
         return None;
     }
     fail(&message, 1)

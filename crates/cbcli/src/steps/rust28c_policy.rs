@@ -127,10 +127,7 @@ pub(super) fn guide(kind: &str) -> Option<Guide> {
 /// Python's `repr` of a text, for the plain texts this module accepts:
 /// printable ASCII with no quote or backslash. None for anything else.
 fn repr(text: &str) -> Option<String> {
-    if text
-        .bytes()
-        .all(|b| (b' '..=b'~').contains(&b) && !matches!(b, b'\'' | b'"' | b'\\'))
-    {
+    if super::rust24::typed_line(text) && !text.contains(['\'', '"', '\\']) {
         Some(format!("'{text}'"))
     } else {
         None
@@ -1252,10 +1249,13 @@ pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
 }
 
 fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    let company = args.text("company")?;
+    // One line: the name goes into the terms file and the manifest.
+    let company = args.text("company")?.replace("\r\n", " ");
+    let company = company.replace(['\t', '\r', '\n'], " ");
+    let company = company.as_str();
     // `machine.role()` runs before `wizard.scaffold`.
     careerbrew_setup::machine::role().ok()?;
-    if !company.is_ascii() {
+    if !super::rust24::typed_line(company) {
         return None;
     }
     let tools: Vec<&str> = args

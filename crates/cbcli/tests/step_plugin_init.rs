@@ -178,13 +178,7 @@ fn sealed(path: &std::path::Path) -> bool {
 
 #[test]
 fn scaffold_refuses_before_writing() {
-    for case in [
-        "unknown tool",
-        "destination",
-        "staging",
-        "non-ASCII company",
-        "lock key",
-    ] {
+    for case in ["unknown tool", "destination", "staging", "lock key"] {
         let h = home();
         let snap = h._dir.path().join("snap");
         let root = snap.join("data");
@@ -194,7 +188,6 @@ fn scaffold_refuses_before_writing() {
             "unknown tool" => args.extend(["--connect", "unknown"]),
             "destination" => std::fs::create_dir_all(snap.join("home").join(dest)).unwrap(),
             "staging" => std::fs::create_dir_all(root.join("plugins/.staging")).unwrap(),
-            "non-ASCII company" => args[2] = "Samplekít",
             "lock key" => {
                 std::fs::create_dir_all(root.join("plugins")).unwrap();
                 std::fs::write(root.join(PLUGIN_LOCK), r#"{"other":{}}"#).unwrap();

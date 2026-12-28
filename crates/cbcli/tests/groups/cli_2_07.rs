@@ -48,6 +48,8 @@ mod web_daylog_links;
 mod web_indie_board;
 #[path = "../web_sign_in.rs"]
 mod web_sign_in;
+#[path = "../step_text_any_language.rs"]
+mod step_text_any_language;
 #[path = "../week_page.rs"]
 mod week_page;
 #[path = "../wrong_answers.rs"]
