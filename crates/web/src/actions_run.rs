@@ -434,10 +434,12 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     let Some(bin) = native_bin() else {
         return Some(Err((500, NO_PROGRAM.into())));
     };
-    let token = careerbrew_vault::transfer::Context::from_env()
-        .ok()
-        .and_then(|vault| crate::token::stored_token(&vault))
-        .map(|(token, _)| token);
+    let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(reason) => return Some(Err((500, reason))),
+    };
+    let token = crate::token::stored_token(&ctx).map(|(token, _)| token);
     // With no stored token the binary has no proof of the owner here; Python
     // runs the action. Nothing was written yet.
     if token.is_none() && !OWNER_FREE.contains(&name) {
@@ -491,7 +493,7 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     }
     let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
     output.push_str(&String::from_utf8_lossy(&done.stderr));
-    let output = display_output(output);
+    let output = display_output(careerbrew_policy::outputs::redact_union(&output, &terms));
     let mut shown = vec![json::s("careerbrew")];
     if name == "data.set" {
         shown.extend(["data", "set", "[arguments redacted]"].map(json::s));

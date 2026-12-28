@@ -71,7 +71,9 @@ fn tags_for(title: &str) -> BTreeSet<String> {
     tags
 }
 
+#[allow(clippy::too_many_arguments)]
 fn item(
+    terms: &[String],
     origin: &str,
     kind: &str,
     id: &str,
@@ -85,7 +87,7 @@ fn item(
     json!({
         "id": format!("{kind}:{id}"),
         "kind": kind,
-        "title": title.chars().take(200).collect::<String>(),
+        "title": careerbrew_policy::outputs::cut(title, 200, terms),
         "at": at,
         "url": url,
         "tags": all.into_iter().collect::<Vec<_>>(),
@@ -105,6 +107,7 @@ fn object<'a>(value: &'a Value, key: &str) -> &'a Value {
 }
 
 pub fn github(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let api = if text(field(cfg, "api")).is_empty() {
         "https://api.github.com".to_owned()
     } else {
@@ -120,6 +123,7 @@ pub fn github(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
             .cloned()
             .unwrap_or(Value::Null);
         let mut row = item(
+            &terms,
             origin,
             "github",
             &text(field(pr, "id")),
@@ -163,6 +167,7 @@ pub fn github(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
     }
     if count > 0 {
         out.push(item(
+            &terms,
             origin,
             "github",
             "reviews-2026-10-19",
@@ -183,7 +188,7 @@ pub fn jira_auth(email: &str, token: &str) -> String {
     }
 }
 
-fn jira_issue(issue: &Value, base: &str, origin: &str) -> Value {
+fn jira_issue(terms: &[String], issue: &Value, base: &str, origin: &str) -> Value {
     let fields = object(issue, "fields");
     let key = text(field(issue, "key"));
     let kind = text(field(object(fields, "issuetype"), "name")).to_lowercase();
@@ -195,6 +200,7 @@ fn jira_issue(issue: &Value, base: &str, origin: &str) -> Value {
         _ => &["delivery"],
     };
     item(
+        terms,
         origin,
         "jira",
         &key,
@@ -206,6 +212,7 @@ fn jira_issue(issue: &Value, base: &str, origin: &str) -> Value {
 }
 
 pub fn jira(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let base = text(field(cfg, "base_url"))
         .trim_end_matches('/')
         .to_owned();
@@ -239,11 +246,12 @@ pub fn jira(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
     }
     Ok(issues
         .iter()
-        .map(|issue| jira_issue(issue, &base, origin))
+        .map(|issue| jira_issue(&terms, issue, &base, origin))
         .collect())
 }
 
 pub fn slack(cfg: &Value, origin: &str, fetch: Fetch, personal: bool) -> Result<Vec<Value>> {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let _token = resolve(&text(field(cfg, "token")))?;
     let query = if text(field(cfg, "query")).is_empty() {
         "thanks OR kudos OR shoutout to:me".to_owned()
@@ -276,6 +284,7 @@ pub fn slack(cfg: &Value, origin: &str, fetch: Fetch, personal: bool) -> Result<
             .to_string();
         let channel = text(field(object(message, "channel"), "name"));
         out.push(item(
+            &terms,
             origin,
             "slack",
             &stamp,
@@ -292,6 +301,7 @@ pub fn slack(cfg: &Value, origin: &str, fetch: Fetch, personal: bool) -> Result<
 }
 
 pub fn gdocs(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let _token = resolve(&text(field(cfg, "token")))?;
     let query = "'me' in owners and mimeType='application/vnd.google-apps.document' and modifiedTime > '2025-10-19T10:00:00'";
     let data = fetch(&format!("https://www.googleapis.com/drive/v3/files?q={}&fields=files(id,name,createdTime,webViewLink)&pageSize=200", urlencode(query)))?;
@@ -310,6 +320,7 @@ pub fn gdocs(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
             &["communication"]
         };
         out.push(item(
+            &terms,
             origin,
             "gdocs",
             &text(field(file, "id")),
@@ -340,6 +351,7 @@ pub fn meeting_tags(topic: &str) -> &'static [&'static str] {
 }
 
 pub fn zoom(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let _token = resolve(&text(field(cfg, "token")))?;
     let data = fetch("https://api.zoom.us/v2/users/me/meetings?type=previous_meetings&page_size=300&from=2025-10-19")?;
     Ok(rows(&data, "meetings")
@@ -347,6 +359,7 @@ pub fn zoom(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
         .map(|meeting| {
             let topic = text(field(meeting, "topic"));
             item(
+                &terms,
                 origin,
                 "zoom",
                 &text(field(meeting, "uuid")),
@@ -360,6 +373,7 @@ pub fn zoom(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
 }
 
 pub fn outlook(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let _token = resolve(&text(field(cfg, "token")))?;
     let api = if text(field(cfg, "api")).is_empty() {
         GRAPH_API.to_owned()
@@ -388,6 +402,7 @@ pub fn outlook(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
         let at = format!("{}Z", raw.chars().take(19).collect::<String>());
         let id = text(field(event, "id"));
         out.push(item(
+            &terms,
             origin,
             "outlook",
             if id.is_empty() { &at } else { &id },
@@ -726,8 +741,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn item_title_is_hidden_without_changing_the_id() {
+        let title = format!("{} Zorblatt", "q".repeat(195));
+        let row = item(
+            &["Zorblatt".into()],
+            "user",
+            "github",
+            &title,
+            &title,
+            "at",
+            "",
+            &[],
+        );
+        assert_eq!(row["id"], format!("github:{title}"));
+        assert!(!row["title"].as_str().unwrap().contains("Zorb"));
+    }
+
+    #[test]
     fn item_tags_and_auth_match_the_oracle() {
-        let row = item("user", "github", "1", "perf: cut latency", "at", "", &[]);
+        let row = item(
+            &[],
+            "user",
+            "github",
+            "1",
+            "perf: cut latency",
+            "at",
+            "",
+            &[],
+        );
         assert_eq!(field(&row, "tags"), Some(&json!(["impact", "quality"])));
         assert_eq!(
             jira_auth("me@example.com", "synthetic"),

@@ -15,6 +15,111 @@ const NOW: &str = "2026-10-20T09:00:00";
 const TERM: (&str, &str) = ("sensitive-terms.txt", "Zorblatt\n");
 const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
 
+/// Exercise library entry points in one synthetic data folder.
+fn saved_text_and_diagnostics_hide_fragments_but_keep_keys() {
+    use careerbrew_feed::{feed, transcript};
+    use careerbrew_live::{notify, review};
+    let doc = format!(
+        "## Problem\n- {}\n## Open questions\n- {}\n",
+        across(60),
+        across(60)
+    );
+    let home = home(&[("draft.md", &doc)]);
+    let _state = home.front(NOW);
+    let event = json!({"id": across(200), "at":"2026-10-20T09:00:00Z",
+        "title":across(200), "text":across(20000), "actor_id": across(120)});
+    let row = feed::clean(&event, "event").unwrap();
+    assert!(row["id"].as_str().unwrap().ends_with("Zorb"));
+    assert!(row["actor_id"].as_str().unwrap().ends_with("Zorb"));
+    let task = notify::task_record(&home.data, "Plan", "test", &across(300), "open", &[]).unwrap();
+    let prd = careerbrew_learn::cli::project_prd(
+        &home.data,
+        "demo",
+        Some(&home.data.join("draft.md")),
+        None,
+    )
+    .unwrap();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let teacher = careerbrew_teacher::Ctx::from_env(
+        &repo,
+        careerbrew_teacher::seams::Seams::synthetic(&repo).unwrap(),
+    )
+    .unwrap();
+    let feedback =
+        careerbrew_teacher::teacher::feedback(&teacher, &across(2000), "practice", None).unwrap();
+    let goals = careerbrew_teacher::goals::set_long_term(
+        &teacher,
+        &[json!({"id":"raw","text":across(300)})],
+    )
+    .unwrap();
+    let bad_kind =
+        careerbrew_workexec::watch::add(&home.data, &across(20), "id", "", "").unwrap_err();
+    let bad_id = careerbrew_workexec::watch::stop(&home.data, &across(40), "", false).unwrap_err();
+    home.write(
+        "commands/standup.md",
+        &format!("---\ndescription: {}\n---\n", across(160)),
+    );
+    let resolved =
+        careerbrew_workday::steps::resolve("/standup", std::slice::from_ref(&home.data)).unwrap();
+    home.write(
+        "commands/standup.md",
+        "---\ndescription: Keep Zorblatt. Then stop.\n---\n",
+    );
+    let short =
+        careerbrew_workday::steps::resolve("/standup", std::slice::from_ref(&home.data)).unwrap();
+    assert_eq!(short["description"], "Keep Zorblatt.");
+    let mut invalid = event.clone();
+    invalid["source"] = json!(across(40));
+    let mut leaks = Vec::new();
+    for (site, shown) in [
+        ("workflow", resolved["description"].to_string()),
+        (
+            "event source",
+            feed::clean(&invalid, "event").unwrap_err().message,
+        ),
+        (
+            "live source",
+            careerbrew_live::live::check_source(&json!({"name":across(40)}), "source")
+                .unwrap_err()
+                .message,
+        ),
+        ("teacher", feedback["text"].to_string()),
+        ("goals", goals.to_string()),
+        ("kind", bad_kind.message),
+        ("id", bad_id.message),
+        ("title", row["title"].to_string()),
+        ("text", row["text"].to_string()),
+        ("why", task["why"].to_string()),
+        (
+            "source",
+            feed::source_name(&across(40)).unwrap_err().message,
+        ),
+        ("time", feed::utc(&json!(across(40))).unwrap_err().message),
+        (
+            "since",
+            transcript::since_cut(&across(40)).unwrap_err().message,
+        ),
+        (
+            "review",
+            review::parse_url(&across(80)).unwrap_err().message,
+        ),
+        ("prd", prd.stdout),
+    ] {
+        assert!(shown.contains("qqqq"), "{site} was not reached");
+        if shown.to_lowercase().contains("zorb") {
+            leaks.push(site);
+        }
+    }
+    assert!(leaks.is_empty(), "partial terms in {leaks:?}");
+    let before = home.read("work/tasks.yaml");
+    let path = home.data.join(TERM.0);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(path).unwrap();
+    assert!(feed::clean(&event, "event").is_err());
+    assert!(notify::task_record(&home.data, "Second", "test", &across(300), "open", &[]).is_err());
+    assert_eq!(home.read("work/tasks.yaml"), before);
+}
+
 /// A text whose plain cut at `limit` keeps the first four letters of the term.
 fn across(limit: usize) -> String {
     format!("{} Zorblatt", "q".repeat(limit - 5))
@@ -399,8 +504,18 @@ fn post(home: &Home, path: &str, body: &Value) -> u16 {
 // One test: the front reads process-wide variables.
 #[test]
 fn web_feedback_titles_and_card_notes_hold_no_part_of_a_term() {
+    saved_text_and_diagnostics_hide_fragments_but_keep_keys();
     let cards = "cards:\n- id: me-x\n  match: []\n";
     let home = home(&[("tutor/private-explanations.yaml", cards)]);
+    assert_eq!(
+        post(
+            &home,
+            "/api/goals",
+            &json!({"long_term":[{"id":"raw","text":across(300)}]})
+        ),
+        200
+    );
+    assert!(!home.read("goals.yaml").contains("Zorb"));
     let feedback = json!({"text": across(2000), "step": across(30)});
     assert_eq!(post(&home, "/api/teach/feedback", &feedback), 200);
     assert_eq!(

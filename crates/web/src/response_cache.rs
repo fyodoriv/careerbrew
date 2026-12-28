@@ -114,10 +114,16 @@ impl View {
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
             Self::Search => jobs_views::search(ctx, dist),
-            Self::Week => match plan_views::asked_days(target)? {
-                Ok(days) => plan_views::week(ctx, dist, days),
-                Err(error) => return Some(Err((400, error))),
-            },
+            Self::Week => {
+                let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                    Ok(terms) => terms,
+                    Err(reason) => return Some(Err((500, reason))),
+                };
+                match plan_views::asked_days(target, &terms)? {
+                    Ok(days) => plan_views::week(ctx, dist, days),
+                    Err(error) => return Some(Err((400, error))),
+                }
+            }
             Self::Today => today_view::today(ctx, dist),
             Self::Dashboard => plan_views::all(ctx, dist),
             Self::Plan(block) => {

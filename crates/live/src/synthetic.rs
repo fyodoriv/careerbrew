@@ -684,7 +684,7 @@ fn disabled_links_skip_the_authenticated_reader() {
     let mut calls = 0;
     for enabled in [false, true] {
         crate::set_setting(root, "live_open_links", json!(enabled)).unwrap();
-        let found = listen::research_with_reader(root, &row, true, |root, _, url| {
+        let found = listen::research_with_reader(root, &row, true, |root, _, url, _| {
             calls += 1;
             let (state, _) = review::recheck_pr(root, url);
             Ok((state, vec![]))

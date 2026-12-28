@@ -1,8 +1,8 @@
 //! Public study cards, private explanations, and the generation queue.
 
 use crate::{
-    casefold, chars, digest, field, now, read_json, read_yaml, read_yaml_abs, stamp_at, strings,
-    text, truthy, write_json, write_text_abs, Result, TutorError,
+    casefold, digest, field, now, read_json, read_yaml, read_yaml_abs, stamp_at, strings, text,
+    truthy, write_json, write_text_abs, Result, TutorError,
 };
 use careerbrew_vault::canon::Canon;
 use regex::Regex;
@@ -243,7 +243,9 @@ pub fn flag(root: &Path, public_dir: &Path, card_id: &str, note: &str) -> Result
         ));
     }
     let cleaned = note.split_whitespace().collect::<Vec<_>>().join(" ");
-    let cleaned = chars(&cleaned, 500);
+    let terms =
+        careerbrew_setup::redaction::terms_for_print(root).map_err(crate::TutorError::value)?;
+    let cleaned = careerbrew_policy::outputs::cut(&cleaned, 500, &terms);
     let entry = json!({"note": if cleaned.is_empty() { "unclear or wrong".into() } else { cleaned }, "at": stamp_at(now())});
     let mut all = flags(root)?;
     all[card_id] = entry.clone();
@@ -273,6 +275,8 @@ pub fn explain_queue(
     limit: Option<usize>,
 ) -> Result<Vec<Value>> {
     let public = load(public_dir)?;
+    let terms =
+        careerbrew_setup::redaction::terms_for_print(root).map_err(crate::TutorError::value)?;
     let mut covered = by_match(public_dir)?;
     for card in &public {
         covered.insert(qhash(&text(field(card, "question"))), card.clone());
@@ -324,7 +328,7 @@ pub fn explain_queue(
                     "source_id": hash,
                     "question": question,
                     "topic": field(card, "topic").cloned().unwrap_or_else(|| json!("general")),
-                    "hint": chars(&hint, 1500),
+                    "hint": careerbrew_policy::outputs::cut(&hint,1500,&terms),
                     "reason": "new",
                 }));
             }

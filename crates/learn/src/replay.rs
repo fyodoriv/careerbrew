@@ -24,11 +24,11 @@ fn git(repo: &Path, args: &[&str], check: bool) -> Result<String> {
         .output()?;
     if check && !out.status.success() {
         let shown = args.iter().take(2).copied().collect::<Vec<_>>().join(" ");
-        let message = String::from_utf8_lossy(&out.stderr)
-            .trim()
-            .chars()
-            .take(200)
-            .collect::<String>();
+        let terms = careerbrew_setup::redaction::terms_from_env()
+            .map_err(|message| error("ValueError", message))?;
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let message =
+            careerbrew_policy::outputs::cut(careerbrew_policy::text::strip(&stderr), 200, &terms);
         return Err(error(
             "RuntimeError",
             format!(
@@ -281,7 +281,14 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
     }
     let combined =
         String::from_utf8_lossy(&stdout).into_owned() + &String::from_utf8_lossy(&stderr);
-    let last = combined.trim().lines().last().unwrap_or("").to_owned();
+    let terms = careerbrew_setup::redaction::terms_from_env()
+        .map_err(|message| error("ValueError", message))?;
+    let hidden = careerbrew_policy::outputs::redact_union(&combined, &terms);
+    let last = careerbrew_policy::text::strip(&hidden)
+        .lines()
+        .last()
+        .unwrap_or("")
+        .to_owned();
     Ok((status.success(), last))
 }
 
@@ -419,7 +426,7 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
             false,
             format!(
                 "the tests fail on the PR itself: {}",
-                last.chars().take(80).collect::<String>()
+                careerbrew_policy::outputs::cut(&last, 80, &[])
             ),
         ))
     }

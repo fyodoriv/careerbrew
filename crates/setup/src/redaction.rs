@@ -231,6 +231,16 @@ pub fn terms_or_reason(root: &Path) -> Result<Vec<String>, String> {
     read_all(root, &plugins)
 }
 
+/// Standalone parsers also run without a data folder. Once a folder is
+/// configured, propagate every lookup and read error from that folder.
+pub fn terms_from_env() -> Result<Vec<String>, String> {
+    match std::env::var_os("CAREERBREW_HOME") {
+        None => Ok(Vec::new()),
+        Some(root) if root.is_empty() => Err("CAREERBREW_HOME is empty".into()),
+        Some(root) => terms_for_print(Path::new(&root)),
+    }
+}
+
 /// The terms for a text about to be printed or saved. Without a term source in
 /// `root` the list is empty and `CAREERBREW_HOME` does not matter. A source that
 /// cannot be read is an error, never an empty list.

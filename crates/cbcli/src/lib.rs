@@ -424,7 +424,10 @@ pub(crate) fn say_terms(root: &std::path::Path) -> Option<Vec<String>> {
 /// length overlap. Python's order between them is not fixed, so a caller
 /// that keeps such terms redacts with `redact_union`.
 pub(crate) fn all_terms(root: &std::path::Path) -> Option<(Vec<String>, bool)> {
-    if !REDACT_INPUTS.iter().any(|file| root.join(file).exists()) {
+    if REDACT_INPUTS
+        .iter()
+        .all(|file| matches!(root.join(file).try_exists(), Ok(false)))
+    {
         return Some((Vec::new(), false));
     }
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
@@ -629,6 +632,12 @@ pub fn check_measurement_argv(argv: &[String]) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::{say, say_lines};
+
+    #[test]
+    fn failed_term_lookup_is_not_an_empty_list() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        assert!(super::all_terms(file.path()).is_none());
+    }
 
     fn terms(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()

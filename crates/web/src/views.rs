@@ -200,7 +200,14 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
         Plan::Raised(_, message) => {
             // A ValueError is a bad request: `f"bad request: {exc}"[:300]`.
             let text = format!("bad request: {message}");
-            return Some(Err((400, text.chars().take(300).collect())));
+            let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                Ok(terms) => terms,
+                Err(reason) => return Some(Err((500, reason))),
+            };
+            return Some(Err((
+                400,
+                careerbrew_policy::outputs::cut(&text, 300, &terms),
+            )));
         }
         Plan::Write(_) => {}
     }

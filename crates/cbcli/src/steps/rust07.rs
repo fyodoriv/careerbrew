@@ -2049,6 +2049,7 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let installed = checked_plugins(ctx, &vault)?;
+    let terms = super::machine_facts::terms_for(ctx, &installed)?;
     let plugins = ctx.root.join("plugins");
     std::fs::create_dir_all(&plugins).ok()?;
     let scratch = plugins.join(format!(".clone-{}", std::process::id()));
@@ -2063,11 +2064,8 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let stderr = String::from_utf8(cloned.stderr).ok()?;
-    let detail: String = stderr
-        .trim_matches(careerbrew_setup::redaction::py_space)
-        .chars()
-        .take(200)
-        .collect();
+    let detail =
+        careerbrew_policy::outputs::cut(careerbrew_policy::text::strip(&stderr), 200, &terms);
     let message =
         format!("could not clone plugin source (fix: check the URL and your git access): {detail}");
     plugin_error(ctx, "plugin.add", "pluginerror", &installed, &message)

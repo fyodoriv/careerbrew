@@ -277,7 +277,24 @@ fn push_ref(out: &mut Vec<(String, String)>, kind: &str, reference: String) {
     }
 }
 
-fn parse(text: &str, tracked: &BTreeSet<String>, own: &BTreeSet<String>) -> Result<Parsed> {
+#[test]
+fn status_and_note_keep_no_partial_term() {
+    let terms = vec!["Zorblatt".to_owned()];
+    let line = format!("Status: {} Zorblatt", "q".repeat(195));
+    let parsed = parse(&line, &BTreeSet::new(), &BTreeSet::new(), &terms).unwrap();
+    let item = json!({"title":format!("{} Zorblatt", "q".repeat(155))});
+    let note = note_line(Path::new("."), &item, &terms);
+    for value in [parsed.status, note] {
+        assert!(value.contains("qqqq") && !value.contains(&terms[0][..4]));
+    }
+}
+
+fn parse(
+    text: &str,
+    tracked: &BTreeSet<String>,
+    own: &BTreeSet<String>,
+    terms: &[String],
+) -> Result<Parsed> {
     let link = Regex::new(r#"https?://[^\s<>()\[\]{}"'`]+"#).unwrap();
     let key = Regex::new(r"(?i)^\s*(?:[-*+]\s+)?[*_]*(status|trackers?|channels?|links|related)[*_]*\s*:[*_]*\s*(.*?)\s*$").unwrap();
     let ticket = Regex::new(r"\b[A-Z][A-Z0-9]+-\d+\b").unwrap();
@@ -310,7 +327,7 @@ fn parse(text: &str, tracked: &BTreeSet<String>, own: &BTreeSet<String>) -> Resu
             if name == "status" {
                 let status = value.split_whitespace().collect::<Vec<_>>().join(" ");
                 if !status.is_empty() {
-                    out.status = status.chars().take(200).collect();
+                    out.status = careerbrew_policy::outputs::cut(&status, 200, terms);
                 }
             } else if name.starts_with("tracker") {
                 for word in values {
@@ -483,6 +500,7 @@ fn import(
     content: &str,
     own: &BTreeSet<String>,
     stamp: &str,
+    terms: &[String],
 ) -> Result<Counts> {
     let mut total = Counts::default();
     for (name, memory) in users {
@@ -503,7 +521,13 @@ fn import(
                     .to_owned()
             })
             .collect::<BTreeSet<_>>();
-        let got = apply(every, name, memory, parse(content, &tracked, own)?, stamp);
+        let got = apply(
+            every,
+            name,
+            memory,
+            parse(content, &tracked, own, terms)?,
+            stamp,
+        );
         total.sources += got.sources;
         total.proposed += got.proposed;
         total.links += got.links;
@@ -529,9 +553,11 @@ fn parse_into(
         .with_timezone(&chrono::Utc)
         .to_rfc3339_opts(SecondsFormat::Secs, false);
     let mut total = Counts::default();
+    let terms = careerbrew_setup::redaction::terms_for_print(root)
+        .map_err(careerbrew_projects::ProjectError::value)?;
     projects::with_lock(root, || {
         let mut every = projects::load(root)?;
-        total = import(&mut every, users, content, &own, &stamp)?;
+        total = import(&mut every, users, content, &own, &stamp, &terms)?;
         projects::save(root, &every)
     })?;
     let mut rec = rec;
@@ -628,7 +654,9 @@ fn preview_one(
         .unwrap_or_else(|| json!({}));
     if rec.get("hash").and_then(Value::as_str) != Some(&digest(&content)) {
         let own = own(&rec, &content);
-        import(every, users, &content, &own, "")?;
+        let terms = careerbrew_setup::redaction::terms_for_print(root)
+            .map_err(careerbrew_projects::ProjectError::value)?;
+        import(every, users, &content, &own, "", &terms)?;
     }
     Ok(())
 }
@@ -1034,19 +1062,17 @@ pub fn targets(item: &Value, every: &Value, globs: &BTreeMap<String, Vec<String>
         .collect()
 }
 
-fn note_line(root: &Path, item: &Value) -> String {
+fn note_line(root: &Path, item: &Value, terms: &[String]) -> String {
     let when = parse_when(root, &text(field(item, "when")))
         .or_else(|| parse_when(root, &text(field(item, "at"))));
     let day = when
         .map(|value| value.date_naive().to_string())
         .unwrap_or_default();
-    let mut title = text(field(item, "title"))
+    let title = text(field(item, "title"))
         .split_whitespace()
         .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(160)
-        .collect::<String>();
+        .join(" ");
+    let mut title = careerbrew_policy::outputs::cut(&title, 160, terms);
     let team = strings(item.get("team"));
     if !team.is_empty() {
         title = format!("{}: {title}", team.join(", "));
@@ -1182,6 +1208,8 @@ pub fn sync_out_with(
     }
     let header = format!("{} work tools", local_now(root)?.date_naive());
     let mut written = BTreeSet::new();
+    let terms = careerbrew_setup::redaction::terms_for_print(root)
+        .map_err(careerbrew_projects::ProjectError::value)?;
     with_lock(root, || {
         let mut state = read_state(root)?;
         for (key, work) in plan {
@@ -1208,7 +1236,7 @@ pub fn sync_out_with(
                     if notes.get(&id_digest).is_some() {
                         continue;
                     }
-                    let line = note_line(root, item);
+                    let line = note_line(root, item, &terms);
                     let day = parse_when(root, &text(field(item, "when")))
                         .map(|when| when.date_naive().to_string())
                         .unwrap_or_default();

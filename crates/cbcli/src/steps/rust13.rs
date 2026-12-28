@@ -2760,6 +2760,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
         return cli_error(ctx, "work.feed", "feederror", &message);
     }
+    let (terms, _) = ctx.scan_terms()?;
     let raw = match serde_json::from_str::<Value>(text) {
         Ok(value) => match feed::raw_events(&value, source) {
             Ok(events) => events.is_some(),
@@ -2807,7 +2808,8 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         });
         if lacks {
             // Python names the missing fields, and no private value.
-            let error = feed::clean(&row, &format!("line {}", index + 1)).err()?;
+            let error =
+                feed::clean_with_terms(&row, &format!("line {}", index + 1), &terms).err()?;
             feed::note_failure(&ctx.root, source).ok()?;
             return cli_error(ctx, "work.feed", "feederror", &error.message);
         }
@@ -2820,7 +2822,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         {
             return refuse("key source is invalid", "use a short lowercase name");
         }
-        let cleaned = match feed::clean(&row, "event") {
+        let cleaned = match feed::clean_with_terms(&row, "event", &terms) {
             Ok(cleaned) => cleaned,
             Err(error) if error.message.contains("actor must be") => {
                 return refuse("key actor is invalid", "write me, other or bot")
@@ -2894,7 +2896,14 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         Ok(allowed) => allowed,
         Err(stopped) => return Some(stopped),
     };
-    let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
+    let result = match feed::add_lines_with_terms(
+        &ctx.root,
+        text,
+        plugin,
+        source,
+        &Ingest(&ctx.root),
+        &terms,
+    ) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
     };

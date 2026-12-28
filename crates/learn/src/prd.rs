@@ -34,6 +34,11 @@ pub fn weeks(value: f64) -> String {
 }
 
 pub fn check(text: &str) -> Vec<String> {
+    check_with_terms(text, &[])
+}
+
+/// Keep the claims intact for validation. Only shorten the diagnostic copy.
+pub fn check_with_terms(text: &str, terms: &[String]) -> Vec<String> {
     let sections = explain::sections(text);
     let got = sections
         .iter()
@@ -101,7 +106,7 @@ pub fn check(text: &str) -> Vec<String> {
             if citations.is_empty() {
                 problems.push(format!(
                     "{name}: no citation on: {}",
-                    claim.chars().take(60).collect::<String>()
+                    careerbrew_policy::outputs::cut(&claim, 60, terms)
                 ));
             } else if citations
                 .iter()
@@ -123,7 +128,7 @@ pub fn check(text: &str) -> Vec<String> {
             }) {
                 problems.push(format!(
                     "{name}: backed only by leads: {}",
-                    claim.chars().take(60).collect::<String>()
+                    careerbrew_policy::outputs::cut(&claim, 60, terms)
                 ));
             }
         }
@@ -194,7 +199,7 @@ pub fn check(text: &str) -> Vec<String> {
                 if !bullet.to_lowercase().contains("who:") {
                     problems.push(format!(
                         "Open questions: each question names who can answer (Who: ...): {}",
-                        bullet.chars().take(60).collect::<String>()
+                        careerbrew_policy::outputs::cut(&bullet, 60, terms)
                     ));
                 }
             }

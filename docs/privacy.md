@@ -201,6 +201,29 @@ careerbrew blocks these from every exit:
 - each line of `private/sensitive-terms.txt`, including lines appended after its encrypted part (`printf 'Name\n' >> private/sensitive-terms.txt` works; issue #786). Appended lines stay plaintext on disk until a rewrite of the file, such as `careerbrew data edit sensitive-terms.txt`, encrypts them with the rest. `careerbrew data decrypt --yes` keeps the appended terms in the plaintext file, where the privacy scanner still reads them (issue #800);
 - each installed plugin's `sensitive_terms` file.
 
+### Cutting saved text and diagnostics (#2930)
+
+Read the data folder’s terms before shortening a title, note, summary or error.
+Use `careerbrew_policy::outputs::cut` on the full value.
+For command output only, hide terms before selecting lines or keeping both ends.
+When saving a transcript title, keep the original first line for matching.
+Hide a term only if the character limit would split it.
+Read the terms once per file or live cycle and reuse them for all events.
+Feed cuts cover all overlapping matches, including terms of equal length.
+Report a term read failure as an error. Never store the error as a note.
+Keep original identifiers, links, labels and matching inputs.
+For example, the day log matches tickets against the raw title prefix and displays the protected title.
+
+`config/direct-cuts.csv` explains each remaining direct cut.
+The board and preflight need error handling in #2935.
+Optional reports and the verdict parser need it in #2936.
+
+- **Hypothesis**: Hiding terms before cutting saved text and diagnostics prevents partial disclosure while preserving raw lookup keys.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_hidden_cuts` and the native-cli replay on hosted Linux.
+- **Success**: 0 partial terms, 0 changed raw keys and 0 changed clean answers.
+- **Pivot**: Split out any site that needs 1 new error path or file format. Revise on 1 leaked fragment or clean mismatch.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2930
+
 ## Rules for agents
 
 Task proposal replies include their opaque inbox id and exact owner accept
