@@ -128,12 +128,24 @@ function CompanyCard({ c }: { c: SwitchCompany }) {
   );
 }
 
+// A problem that starts with a job-switch file name is about that file, not the one shown (#709).
+function SwitchProblem({ file, problem }: { file: string; problem: string }) {
+  const own = /^job-switch-[^:]*\.json: /.test(problem);
+  return (
+    <p className="callout callout-warn">
+      {own ? "out/reports/" : `${file}: `}{problem}. {own && problem.includes(": the date in its name ")
+        ? "Rename or delete that file."
+        : <>Ask your agent to run the <code>careerbrew-company-shortlist</code> skill again.</>}
+    </p>
+  );
+}
+
 function SwitchCompanies({ s }: { s: JobSwitch }) {
   const n = s.counts;
   return (
     <>
       <p>{n.yes + n.region} companies can hire you remote in Canada ({n.yes} name Canada, {n.region} name a region that holds it). {n.ask} to ask first, {n.no} excluded.</p>
-      {s.problems.map((p, i) => <p key={i} className="callout callout-warn">{s.file}: {p}. Ask your agent to run the <code>careerbrew-company-shortlist</code> skill again.</p>)}
+      {s.problems.map((p, i) => <SwitchProblem key={i} file={s.file} problem={p} />)}
       {s.rule && (
         <details className="row-details">
           <summary>How goal fit is scored</summary>
