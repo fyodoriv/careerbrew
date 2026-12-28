@@ -82,6 +82,12 @@ if [ "${1:-}" = --check-source ]; then
 fi
 if [ "${1:-}" = --check ]; then
   checked="${CAREERBREW_NATIVE_BIN:-$program}"
+  # A current source key alone cannot detect a replaced local scanner.
+  if [ "${2:-}" = --scan ] && [ -f "$checked.key" ] && [ -f "$checked.scan" ]; then
+    source_key="$(scan_key)"
+    digest="$(shasum -a 256 <"$checked")"
+    [ "$(cat "$checked.scan")" = "$source_key $digest" ] || exit 1
+  fi
   current "$checked" && exit 0
   downloaded "$checked" && ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 && exit 0
   exit 1
@@ -194,7 +200,8 @@ if [ -n "$scan_before" ] && [ "$scan_before" = "$(scan_key)" ]; then
   digest="$(shasum -a 256 <"$program")"
   printf '%s %s\n' "$scan_before" "$digest" >"$staged" && mv -f "$staged" "$program.scan" || unwritable
   if [ -z "${CI:-}${GITHUB_ACTIONS:-}" ] && [ -f crates/cbcli/src/scan_cache.rs ]; then
-    PATH="$RUST_READY_BIN:$PATH" scan_selector >/dev/null
+    PATH="$RUST_READY_BIN:$PATH" bash scripts/build-native.sh --scan-selector >/dev/null ||
+      echo "native program built without the optional scanner cache" >&2
   fi
 fi
 rm -f "$program.old" "$program.release"

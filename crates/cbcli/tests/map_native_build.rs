@@ -277,6 +277,41 @@ fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> {
 }
 
 #[test]
+fn local_scans_still_work_without_rust_or_a_writable_cache() {
+    shell(
+        r#"
+        mkdir -p crates/{setup,vault,policy,purevec,sources}/src crates/cbcli/registry
+        touch crates/cbcli/build.rs
+        cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
+        cp "$REPO/scripts/native.sh" scripts/
+        scan() { bash scripts/native.sh privacy scan --staged; }
+        # A regular file blocks cache creation even as root.
+        touch "$HOME/blocked"
+        mkdir -p target/release
+        touch "$P.release"
+        git add scripts crates
+        git -c user.name=fixture -c user.email=test@example.com commit -qm initial
+        XDG_CACHE_HOME="$HOME/blocked" build
+        [ ! -e "$P.release" ] && [ -s "$P.commit" ] || exit 1
+        [ -s target/libraries.key ]
+        [ "$(XDG_CACHE_HOME="$HOME/blocked" scan)" = built ]
+        [ "$(scan)" = built ]
+        builds 1
+        # A matching source key alone cannot bless a replacement program.
+        cp "$P" "$HOME/download"
+        echo 'exit 0' >>"$P"
+        tool cargo 'exit 94'
+        if XDG_CACHE_HOME="$HOME/blocked" scan; then exit 1; fi
+        mv "$HOME/download" "$P"
+        rm "$P.key" "$P.scan"
+        touch "$P.release"
+        tool rustc 'exit 93'
+        [ "$(scan)" = built ]
+    "#,
+    );
+}
+
+#[test]
 fn a_linked_checkout_runs_only_its_own_verified_scanner() {
     fixture(
         r#"
@@ -297,16 +332,23 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         done
         tool rustc 'exit 93'
         tool cargo 'echo build >>"$HOME/builds"
+            if [ "$1" = run ]; then echo hosted; exit 0; fi
+            [ ! -f "$HOME/break-build" ] || exit 101
             mkdir -p target/debug
             cp "$HOME/tools/scanner" target/debug/careerbrew-native'
-        tool scanner 'if [ "$1" = --version ]; then exit 0; fi
+        tool scanner 'if [ "$1" = --version ]; then [ ! -f "$HOME/bad-version" ]; exit; fi
             [ "$CAREERBREW_NATIVE_REPO" = "$PWD" ] || exit 9
             echo "$*"
             exit "${SCAN_STATUS:-0}"'
         scan() { bash scripts/native.sh privacy scan --staged; }
+        cache="$HOME/.cache/careerbrew/leak-check"
+        touch "$cache/.run-99999999" "$cache/.build-99999999" "$cache/.run-$$"
         start=$SECONDS
         [ "$(scan)" = built ]
         [ "$((SECONDS-start))" -lt 5 ]
+        [ ! -e "$cache/.run-99999999" ]
+        [ ! -e "$cache/.build-99999999" ]
+        [ -e "$cache/.run-$$" ]
         echo edit >>crates/teacher/src/lib.rs
         start=$SECONDS
         [ "$(scan)" = built ]
@@ -318,7 +360,6 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         rc=0; SCAN_STATUS=64 scan || rc=$?
         [ "$rc" = 64 ]
         builds 2
-        cache="$HOME/.cache/careerbrew/leak-check"
         cp "$HOME/checkout/$P" "$cache/$(build --scan-key).bin"
         [ "$(scan)" = "privacy scan --staged" ]
         builds 3
@@ -333,6 +374,12 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         build_marker="$(scan)"
         [ "$build_marker" = "privacy scan --staged" ]
         builds 7
+        touch "$HOME/bad-version" "$HOME/break-build"
+        if scan; then exit 1; fi
+        builds 8
+        rm "$HOME/bad-version" "$HOME/break-build"
+        [ "$(CI=true scan)" = hosted ]
+        builds 9
     "#,
         true,
     );

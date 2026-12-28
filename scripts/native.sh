@@ -7,15 +7,9 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # The program reads this checkout (its private/ folder too), never the one a launcher named.
 export CAREERBREW_NATIVE_REPO="$root"
-# Only local leak checks share programs. Build the small, std-only selector
-# once per source revision. Never interpret a scan failure as a cache miss.
-if [ "$PWD" = "$root" ] && [ "${1:-} ${2:-}" = "privacy scan" ] &&
-   [ -z "${CI:-}${GITHUB_ACTIONS:-}${CAREERBREW_NATIVE_BIN:-}" ] &&
-   [ -n "${HOME:-}" ] && [ -f "$root/crates/cbcli/src/scan_cache.rs" ]; then
-  helper="$(bash scripts/build-native.sh --scan-selector)"
-  exec "$helper" "${helper%/*}" "$@"
-fi
-if bash "$root/scripts/build-native.sh" --check >/dev/null 2>&1; then
+check=(--check)
+if [ "${1:-} ${2:-}" = "privacy scan" ]; then check+=(--scan); fi
+if bash "$root/scripts/build-native.sh" "${check[@]}" >/dev/null 2>&1; then
   program="${CAREERBREW_NATIVE_BIN:-$root/target/release/careerbrew-native}"
   # A downloaded binary may pass --check without supporting the report entry.
   if [ "${1:-}" = __report-html ] && [ "$program" -ef "${CAREERBREW_REJECTED_RENDERER:-}" ]; then
@@ -23,6 +17,14 @@ if bash "$root/scripts/build-native.sh" --check >/dev/null 2>&1; then
     exit 64
   fi
   exec "$program" "$@"
+fi
+# A usable local program needs neither a compiler nor a writable cache.
+# Only prepare the shared scanner on a miss. Never retry a failed scan.
+if [ "$PWD" = "$root" ] && [ "${check[1]:-}" = --scan ] &&
+   [ -z "${CI:-}${GITHUB_ACTIONS:-}${CAREERBREW_NATIVE_BIN:-}" ] &&
+   [ -n "${HOME:-}" ] && [ -f "$root/crates/cbcli/src/scan_cache.rs" ] &&
+   helper="$(bash scripts/build-native.sh --scan-selector)"; then
+  exec "$helper" "${helper%/*}" "$@"
 fi
 case "${1:-}" in
   __report-html|__telemetry-brief)

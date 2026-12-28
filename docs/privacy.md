@@ -206,13 +206,17 @@ A finding or an incomplete scan exits 1.
 The report identifies matches by term ID and line number.
 
 Local `scripts/leak-check.sh` runs the scan in the invoking checkout.
-It tries the primary worktree's release first, then up to three programs in
+It first uses a current local build or a downloaded release accepted by
+`scripts/build-native.sh --check` when pinned Rust is unavailable.
+Neither needs a writable cache.
+Otherwise it tries the primary worktree's release, then up to three programs in
 `${XDG_CACHE_HOME:-~/.cache}/careerbrew/leak-check`.
 Each needs a matching SHA-256 digest, a successful version probe and the same
 `scripts/build-native.sh --scan-key` as this checkout.
 The key covers the CLI and registry, setup, vault, policy, purevec and sources
 code, crate manifests, Cargo.lock, toolchain, host and embedded release inputs.
-An older release without a scan stamp cannot qualify.
+An older release without a scan stamp cannot be shared across worktrees.
+The launcher removes temporary links and copies left by stopped processes.
 On a miss the local Rust launcher builds this checkout's scanner.
 It reads terms and settings each time. It never caches findings or personal data.
 Hosted CI uses its own checkout and skips this cache.

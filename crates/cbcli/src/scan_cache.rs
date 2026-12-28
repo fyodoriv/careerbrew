@@ -64,8 +64,36 @@ fn run(program: &Path, expected: &str, cache: &Path) -> io::Result<()> {
     std::process::exit(result?);
 }
 
+// Interrupted launches can leave hard links and partial copies outside
+// the three saved programs. Other worktrees may still be using theirs.
+fn remove_abandoned(cache: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(cache)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let Some(pid) = name
+            .strip_prefix(".run-")
+            .or_else(|| name.strip_prefix(".build-"))
+        else {
+            continue;
+        };
+        if pid.parse::<u32>().is_ok_and(|id| id > 0)
+            && Command::new("kill")
+                .args(["-0", pid])
+                .output()?
+                .status
+                .code()
+                == Some(1)
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
     let cache = PathBuf::from(env::args_os().nth(1).unwrap());
+    remove_abandoned(&cache)?;
     let before = key()?;
     if let Some(program) = primary() {
         let _ = run(&program, &before, &cache);
