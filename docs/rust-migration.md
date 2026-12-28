@@ -13829,6 +13829,7 @@ Intentional differences for a click that does not open the web app (#1893, #2002
 - Only the native program shows the second pop-up, which gives the retry command.
 - A terminal-notifier click command sets `CAREERBREW_NOTIFY_CLICK` to the notifier's path, so a typed `notify open` shows no pop-up.
 - The message for a `day/web.json` that cannot be used names the file with its data folder.
+- A `day/web.json` that cannot be used stops `notify open` before the mark, so the notification stays unread; Python marks it read first.
 - Shared counts keep the `weblaunch` error name; Python's list reports it as `other`.
 
 #### An expired web token (#1499)

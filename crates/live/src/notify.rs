@@ -1875,10 +1875,11 @@ pub fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
     } else {
         &[]
     };
-    let id = if target.is_empty() {
-        String::new()
+    // A reminder is not in the saved list, so its text promises nothing.
+    let (saved, id) = if target.is_empty() {
+        ("", String::new())
     } else {
-        format!(" {target}")
+        ("Your notification is saved. ", format!(" {target}"))
     };
     use std::os::unix::process::CommandExt;
     let shown = Command::new(exe)
@@ -1890,7 +1891,7 @@ pub fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
         ])
         .arg("-message")
         .arg(format!(
-            "Your notification is saved. To try again, run: careerbrew notify open{id}"
+            "{saved}To try again, run: careerbrew notify open{id}"
         ))
         .args(closing)
         .args(["-group", &group])
