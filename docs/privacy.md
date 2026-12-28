@@ -228,7 +228,7 @@ Optional reports and the verdict parser need it in #2936.
 - **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_hidden_cuts` and the native-cli replay on hosted Linux.
 - **Success**: 0 partial terms, 0 changed raw keys and 0 changed clean answers.
 - **Pivot**: Split out any site that needs 1 new error path or file format. Revise on 1 leaked fragment or clean mismatch.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2930
+- **Anchor**: issue #2930, the fragment that a length limit left.
 
 ## Rules for agents
 
