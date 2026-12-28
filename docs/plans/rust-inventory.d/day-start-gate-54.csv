@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/rust28b_day_gate.rs,keep-native,rust-00,the start gate of the work day: update clean checkouts and recall the last day (issue 54)
+crates/cbcli/tests/day_start_gate.rs,keep-native,rust-00,the start gate with stand-in git and sync programs (issue 54)
