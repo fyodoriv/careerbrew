@@ -165,9 +165,10 @@ fn connect_names_the_password_program_it_cannot_run() {
     std::fs::set_permissions(bin.join("op"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let (code, out, err) = connect(&home, "op://vault/item/field", &[]);
     assert_eq!(code, 2, "{out}{err}");
-    assert_eq!(
-        out,
-        "error: op could not be run, so nothing was saved (fix: install or unlock the password program, then run connect again)\n"
+    // The token steps print first, then why nothing was saved.
+    assert!(
+        out.ends_with("\nerror: op could not be run, so nothing was saved (fix: install or unlock the password program, then run connect again)\n"),
+        "{out}{err}"
     );
     nothing_saved(&home);
 }
