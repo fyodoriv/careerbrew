@@ -80,12 +80,13 @@ Use this only in `fyodoriv/careerbrew`, and only while `work_plan_merge` is `wor
    Never run `record` for a reviewer. In an agent sandbox `gh` and `record` can fail on a certificate error: tell the reviewer to run those two outside the sandbox. A risky path needs two reviewers, each in its own session with its own review id. The gate counts only the ids, so starting two sessions is your part.
 4. **Answer a "no".** `changes` is a question, not a stop. Answer each finding with a fix or with evidence. The same reviewer looks again under the same review id. A fix is a new commit, so go back to line 2.
 5. **Check that nobody holds the merge.** Do not merge while one of these is true:
+   - `careerbrew config show --json` shows `work_plan_merge` as `coordinator`. The owner can set it while you work: stop and comment `ready for coordinator`.
    - The change is in an open joint branch (`train/`). Leave it to that branch.
    - #2869 or #2873 is open and out of draft. The message board shows the start and the end.
    - The change adds a command, an option or a web route, and main moved since your last full gate. Bring in main, then go back to line 2. Look at main again right before line 6: these merge one at a time.
 6. **Merge the reviewed commit.** `ready` prints its SHA, or the missing part. When it prints no SHA, do not merge.
    `sha=$(node "$G" ready fyodoriv/careerbrew <PR>) && gh pr merge <PR> --repo fyodoriv/careerbrew --merge --match-head-commit "$sha"`
-7. **Check the start.** After the merge, update the installed checkout (`careerbrew day start --update-only --force --json`). Then `careerbrew day run`, `day check`, `day history` and `day render` must each exit 0. Run them outside the agent sandbox: inside it they fail on a good merge too (`LESSONS.md`, 2026-12-28). If one still fails, open the revert PR at once and say so on the message board. The revert goes through lines 1 to 6 like any change, and no worker merges anything else before it.
+7. **Check the start.** After the merge, update the installed checkout (`careerbrew day start --update-only --force --json`). Then `careerbrew day run`, `day check`, `day history` and `day render` must each exit 0, and a new chat must start on the new version: `claude -p "Run careerbrew day run --json and print its exit code"` prints 0. Run them outside the agent sandbox: inside it they fail on a good merge too (`LESSONS.md`, 2026-12-28). If one still fails, open the revert PR at once and say so on the message board. The revert goes through lines 1 to 6 like any change, and no worker merges anything else before it.
 8. **Say so.** Comment the merge commit on the issue. The coordinator writes the `done` row (step 3a) at its next pass.
 
 ### The coordinator merges
