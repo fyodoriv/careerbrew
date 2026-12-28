@@ -634,14 +634,22 @@ fn completing_by_id_cannot_bypass_the_retry_delay() {
         r#"{"retry_later":["contains-duplicate"]}"#,
     );
     home.write("tutor/exercise-attempts.jsonl", r#"{"exercise":"contains-duplicate","at":"2027-01-03T09:00:00+00:00","correct":false,"score":0.0,"seconds":60}"#);
-    let args = ["teach", "complete", "exercise:contains-duplicate", "--skip"];
+    let args = [
+        "teach",
+        "complete",
+        "exercise:contains-duplicate",
+        "--skip",
+        "--seconds",
+        "0",
+    ];
     let (code, said) = home.said(MONDAY, &args);
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("not the current step"), "{said}");
     assert!(home.rows(LOG).is_empty());
     let later = "2027-01-07T09:00+00:00";
     assert_eq!(home.next(later)["id"], args[2]);
-    assert_eq!(home.said(later, &args).0, Some(0));
+    let (code, said) = home.said(later, &args);
+    assert_eq!(code, Some(0), "{said}");
     assert_eq!(home.rows(LOG).len(), 1);
 }
 
@@ -667,8 +675,17 @@ fn a_review_falling_due_does_not_replace_an_open_area_card_or_drill() {
         assert_eq!(saved.len(), 2);
         assert_eq!(saved[1]["ref"], open[kind]["id"]);
         assert_eq!(saved[1]["seconds"], 2400);
-        let args = ["teach", "complete", open["id"].as_str().unwrap(), "--skip"];
-        assert_eq!(home.said(later, &args).0, Some(2));
+        let args = [
+            "teach",
+            "complete",
+            open["id"].as_str().unwrap(),
+            "--skip",
+            "--seconds",
+            "0",
+        ];
+        let (code, said) = home.said(later, &args);
+        assert_eq!(code, Some(2), "{said}");
+        assert!(said.contains("not the current step"), "{said}");
         assert_eq!(home.rows(LOG), saved);
     }
 }
