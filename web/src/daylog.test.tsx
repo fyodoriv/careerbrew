@@ -199,6 +199,22 @@ describe("daily log panel", () => {
     expect(JSON.parse(posts[0].body)).toEqual({ day: "2026-10-19", text: "My own words" });
   });
 
+  it("saves the PM update after a pause in typing, with the focus still in the box (issue #3079)", async () => {
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(JSON.parse(String(init.body)));
+      const out = String(url).endsWith("/api/pm/draft") ? { saved: true, edited: true } : view;
+      return Promise.resolve(new Response(JSON.stringify(out), { status: 200 }));
+    }));
+    render(<DayLogPanel />);
+    const box = await screen.findByLabelText("PM update");
+    box.focus();
+    fireEvent.change(box, { target: { value: "My own" } });
+    fireEvent.change(box, { target: { value: "My own words" } });
+    expect(await screen.findByText("Your edits are saved for this day.", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(posts).toEqual([{ day: "2026-10-19", text: "My own words" }]);
+  });
+
   // Task goals-form-keeps-typed-text: a new answer with a new draft (the fresh one after the page's cached one,
   // issue #142, or a live refresh after the watcher found new work) never drops what the owner is typing.
   async function cachedThenNewDraft() {
