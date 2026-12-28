@@ -121,6 +121,9 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   const sendAct = useAct();
   // What the server holds. Saves run one after another, so a later text is never dropped behind a running save.
   const stored = useRef(pm.body);
+  // What the box holds now: a save answer speaks only for this text.
+  const box = useRef(pm.body);
+  useEffect(() => { box.current = body; }, [body]);
   useEffect(() => { stored.current = pm.body; }, [pm.body]);
   const saving = useRef<Promise<void>>(Promise.resolve());
   const save = (text: string) => saving.current = saving.current.then(async () => {
@@ -128,7 +131,8 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
     const r = await act.run(() => api.savePmDraft(day, text));
     if (!r) return;
     stored.current = text;
-    setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
+    // An empty save resets to the draft, so the box holds the draft then.
+    if (box.current === text || (text === "" && box.current === (pm.draft ?? pm.body))) setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
   });
   // A short pause in typing saves too: a reload while the box has the focus fires no blur. An empty box waits for
   // the blur, so clearing it to type again does not reset it to the draft.
@@ -136,6 +140,8 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   useEffect(() => () => window.clearTimeout(pause.current), []);
   const typed = (text: string) => {
     window.clearTimeout(pause.current);
+    box.current = text;
+    setSaved(null);
     if (text) pause.current = window.setTimeout(() => void save(text), 800);
   };
   const reset = async () => {

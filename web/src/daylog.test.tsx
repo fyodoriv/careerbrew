@@ -215,6 +215,23 @@ describe("daily log panel", () => {
     expect(posts).toEqual([{ day: "2026-10-19", text: "My own words" }]);
   });
 
+  it("does not call newer text saved when an older save answers late (issue #3079)", async () => {
+    let answer: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const reply = () => new Response(JSON.stringify(init?.method === "POST" ? { saved: true, edited: true } : view), { status: 200 });
+      if (!String(url).endsWith("/api/pm/draft")) return Promise.resolve(reply());
+      return new Promise<Response>((resolve) => { answer = () => resolve(reply()); });
+    }));
+    render(<DayLogPanel />);
+    const box = await screen.findByLabelText("PM update");
+    fireEvent.change(box, { target: { value: "First words" } });
+    fireEvent.blur(box);
+    await waitFor(() => expect(answer).toBeDefined()); // the save is on its way
+    fireEvent.change(box, { target: { value: "First words and more" } });
+    await act(async () => { answer!(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByText("Your edits are saved for this day.")).toBeNull();
+  });
+
   // Task goals-form-keeps-typed-text: a new answer with a new draft (the fresh one after the page's cached one,
   // issue #142, or a live refresh after the watcher found new work) never drops what the owner is typing.
   async function cachedThenNewDraft() {
