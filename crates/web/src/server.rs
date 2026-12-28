@@ -39,6 +39,7 @@ pub const JOB_PATHS: &[&str] = &[
     "/api/jobs",
     "/api/interviews",
     "/api/cards",
+    "/api/study",
     "/api/library",
     "/api/explanations",
     "/api/exercises",
@@ -191,6 +192,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/actions", Ported("rust-26")),
     get("/api/setup", Ported("rust-07")),
     get("/api/cards", Ported("rust-20")),
+    get("/api/study", Ported("rust-20")),
     get("/api/library", Ported("rust-20")),
     get_prefix("/api/library/", Ported("rust-20")),
     get("/api/teach", Ported("rust-21")),
@@ -1079,6 +1081,8 @@ impl State {
                 .map(Ok)
                 .or_else(|| stopped(crate::reads::BAD_PAGES)),
             "/api/standup" => crate::standup_view::read(&self.ctx),
+            // Rust only, so a damaged record is an error and never forwards.
+            "/api/study" => stopped(crate::tutor_views::BAD_STUDY),
             // This GET writes, so it gets the panic guard of a POST.
             "/api/review" => crate::tutor_views::repo(&self.dist)
                 .and_then(|repo| once(|| crate::review_view::read(&self.ctx, &repo)))

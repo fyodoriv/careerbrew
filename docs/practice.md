@@ -19,6 +19,10 @@ Both use spaced repetition. Cards come from your own decks (`careerbrew cards ad
 
 When two reviews overlap, the second waits for the first to save its schedule and log entry. The web app, CLI and Python share a lock on the folder that holds `card-state.json`. Each project deck has its own folder.
 
+The **Progress** card shows three numbers: the topic of the open question, the reviews of the last 7 days and the next topic.
+**All numbers** opens the rest, with the reviews of the last 4 weeks and the minutes per study day.
+The page reads them from `/api/study`, which only reads your stored cards and reviews.
+
 ## The practices behind it
 
 | Practice | What careerbrew does | Source |

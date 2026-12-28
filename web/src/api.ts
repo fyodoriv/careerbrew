@@ -88,6 +88,7 @@ export interface JobSearch {
 export interface Flashcard { id: string; question: string; answer: string; explanation?: string; explanation_id?: string; topic: string; tags: string[]; deck: string; mode: "review" | "new" }
 export interface CardStats { total: number; new: number; due_now: number; due_today: number; reviewed_today: number; retention_30d: number | null; suspended: string[]; streak_days: number; new_per_day: number; by_topic: Record<string, { total: number; due: number; new: number; retention: number | null }> }
 export interface Cards { queue: Flashcard[]; stats: CardStats }
+export interface Study { open_question: { id: string; topic: string; question: string } | null; due_now: number; reviews_week: number; reviews_total: number; next_topic: string | null; weeks: { from: string; reviews: number }[]; minutes_per_study_day: number | null }
 export type Rating = "again" | "hard" | "good" | "easy";
 export interface LibraryEntry { id: string; title: string; section: string; path?: string | null; updated?: string | null; status?: string | null; truncated?: boolean | null; file: string }
 export interface Library { pages: LibraryEntry[] }
@@ -419,6 +420,7 @@ export const api = {
   report: (id: string) => call<{ summary: RunSummary; html: string }>(`/api/reports/${encodeURIComponent(id)}`),
   setup: view<Setup>("/api/setup"),
   cards: view<Cards>("/api/cards"),
+  study: view<Study>("/api/study"),
   reviewCard: (id: string, rating: Rating, seconds?: number) => call<{ review: { due: string; leech: boolean } }>(`/api/cards/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ rating, seconds }) }),
   library: view<Library>("/api/library"),
   libraryPage: (id: string) => call<LibraryPage>(`/api/library/${encodeURIComponent(id)}`),

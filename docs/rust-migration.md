@@ -16798,3 +16798,10 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 - **Success**: 3 of 3 faults have a passing test, and each hang test ends in under 10 seconds.
 - **Pivot**: if 1 or more readers cannot end at the limit, that reader gets a process group kill.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Study numbers on the Practice page (#539)
+
+`GET /api/study` is a Rust route with no Python original: an intentional difference.
+It reads the card decks, `tutor/card-state.json` and `tutor/card-reviews.jsonl`, and writes nothing.
+A damaged record answers HTTP 500 with the repair; the request never goes to Python.
+There is no `careerbrew study stats` command: a new command needs a matching Python parser until the parser parity check is gone.

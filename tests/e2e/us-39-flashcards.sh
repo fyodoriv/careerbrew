@@ -14,8 +14,8 @@ expect "$(cb cards grade "$id" meh 2>&1 || true)" "invalid choice" "error case: 
 grep -q '"cards.review"' "$CAREERBREW_HOME/logs/"*.jsonl || fail "log event cards.review"
 cd "$ROOT/web"
 # its own web seed: the story's CLI review above would make "Reviewed today" 3, not 2
-out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line -g "Practice: recall" 2>&1)" || { echo "$out"; fail "web Practice view"; }
-expect "$out" "1 passed" "web Practice view: recall, reveal, grade"
+out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line -g "Practice: (recall|three study)" 2>&1)" || { echo "$out"; fail "web Practice view"; }
+expect "$out" "2 passed" "web Practice view: recall, reveal, grade, study numbers"
 # the interactive review: recall, reveal, grade from the keyboard; a suspended leech goes back in the queue
 cd "$ROOT"
 out="$(printf '\n3\n' | cb cards review --count 1)"
