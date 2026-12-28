@@ -1780,6 +1780,61 @@ pub fn still(body: &str) -> String {
     out
 }
 
+/// Options that the recorded Python help does not know: a project level and a
+/// meeting window (#20, #21), `--ask` on a promise (#119), and the session
+/// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
+/// recorded text.
+const NEWER_OPTIONS: &[(&str, &str)] = &[
+    ("\n                                   [--focus FOCUS]", ""),
+    (
+        "  --focus FOCUS         focus or background: which projects matter now (none\n                        clears)\n",
+        "",
+    ),
+    ("\n                                   [--window-before WINDOW_BEFORE]", ""),
+    ("\n                                   [--window-days WINDOW_DAYS]", ""),
+    (
+        "  --window-before WINDOW_BEFORE\n                        open sessions only before a meeting whose title has\n                        this text (none clears)\n",
+        "",
+    ),
+    (
+        "  --window-days WINDOW_DAYS\n                        how many workdays before the meeting the window opens\n                        (default 1)\n",
+        "",
+    ),
+    (" [--parent PARENT] [--ask]\n", " [--parent PARENT]\n"),
+    ("  --ask            you asked and wait for an answer\n", ""),
+    (
+        " [--id ID] [--always-on] [--json]\n                                    project\n",
+        " [--id ID] [--json] project\n",
+    ),
+    (
+        "  project      the project's name (careerbrew work project list)\n\noptions:\n  -h, --help   show this help message and exit\n  --id ID      the agent tool's own id for the new session (not needed to get\n               the live one)\n  --always-on  the session keeps one background watch with a 30 minute\n               heartbeat; the watch pass names it when stuck\n",
+        "  project     the project's name (careerbrew work project list)\n\noptions:\n  -h, --help  show this help message and exit\n  --id ID     the agent tool's own id for the new session (not needed to get\n              the live one)\n",
+    ),
+    (" [--json] [--archived ID]\n", " [--json]\n"),
+    (
+        "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
+        "",
+    ),
+];
+
+/// A help page without the newer options, as Python recorded it.
+pub fn before_newer_options(page: &str) -> String {
+    NEWER_OPTIONS
+        .iter()
+        .fold(page.to_owned(), |page, (new, old)| page.replace(new, old))
+}
+
+/// [`before_newer_options`] for the text of the registry file, where a line
+/// break is `\\n`.
+pub fn before_newer_options_json(text: &str) -> String {
+    let line = |text: &str| text.replace('\n', "\\n");
+    NEWER_OPTIONS
+        .iter()
+        .fold(text.to_owned(), |text, (new, old)| {
+            text.replace(&line(new), &line(old))
+        })
+}
+
 // Intentional Python difference #27. Restore only the exact changed wording
 // for checks against historical parser, catalog and web registry recordings.
 pub fn recorded_repair_help(text: &str) -> String {

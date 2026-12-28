@@ -1135,7 +1135,8 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
 fn without_the_new_options(answer: &mut Value) {
     let rows = answer["body"]["actions"].as_array_mut().unwrap();
     for row in rows {
-        for (_, new) in NEW_OPTIONS.iter().filter(|(name, _)| row["name"] == *name) {
+        let name = row["name"].clone();
+        for (_, new) in NEW_OPTIONS.iter().filter(|(own, _)| name == *own) {
             let args = row["args"].as_array_mut().unwrap();
             args.retain(|arg| !new.iter().any(|option| arg["name"] == *option));
         }
