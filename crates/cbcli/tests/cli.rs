@@ -152,7 +152,17 @@ fn native_help_matches_every_pinned_parser_page() {
     );
     let mut expected = String::new();
     for (path, page) in &reg.help {
-        expected.push_str(page);
+        // #776: the native card reveal is the only extra line on this page.
+        if path == "cards next" {
+            expected.push_str(
+                page.strip_suffix(
+                    "  --answer ID    show the answer and any explanation after recall\n",
+                )
+                .unwrap(),
+            );
+        } else {
+            expected.push_str(page);
+        }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
         for flag in ["--he", "--hel", "--help", "-h"] {
             argv.push(flag.into());

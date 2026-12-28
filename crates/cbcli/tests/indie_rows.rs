@@ -497,6 +497,16 @@ fn a_measure_command_runs_in_the_repo_and_must_print_a_number() {
     assert_eq!(indie.readings("alpha")[0]["value"], 7.0);
     indie.ok(&["indie", "bet", "alpha", "--measure", "echo none", "--yes"]);
     indie.refused(&["indie", "measure", "alpha"], "must print a number");
+    // Intentional Python difference (#769). A missing sample is not a broken command.
+    indie.ok(&[
+        "indie",
+        "bet",
+        "alpha",
+        "--measure",
+        "echo no data yet",
+        "--yes",
+    ]);
+    indie.refused(&["indie", "measure", "alpha"], "no data yet");
     assert_eq!(indie.readings("alpha").len(), 1);
 }
 

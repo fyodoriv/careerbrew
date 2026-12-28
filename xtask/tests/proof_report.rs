@@ -142,8 +142,21 @@ fn public_proof_matches_readme_and_contains_no_field_totals() {
             "{name}"
         );
         assert!(!metric.to_string().contains("private/"), "{name}");
+        // A hosted run makes neither of these two, so each keeps its old value and date.
+        if name == "unit_tests" || name == "gate_step_pass_rate" {
+            assert_eq!(metric["date"], "2026-10-26", "{name}");
+        } else {
+            let kind = metric["kind"].as_str().unwrap();
+            assert!(kind.starts_with("hosted CI run "), "{name}: {kind}");
+        }
     }
     let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    // The old count sits under a hosted heading, so its own line says where it is from.
+    assert!(
+        !data["metrics"]["unit_tests"].is_object()
+            || readme.contains("unit tests (local run, 2026-10-26, macOS arm64)"),
+        "the unit test count has no date in the README"
+    );
     let table = readme
         .split_once("<!-- proof:start -->")
         .unwrap()

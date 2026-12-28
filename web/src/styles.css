@@ -175,7 +175,8 @@ summary:hover { color: var(--text); }
 .skeleton-label { font-size: var(--fs-sm); color: var(--muted); }
 .block-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-2); }
 .block-error p { margin: 0; flex: 1 1 240px; }
-.updated { margin: 0 0 var(--space-2); }
+.updated, [data-note-space] { margin: 0 0 var(--space-2); }
+[data-note-space]::before { content: attr(data-note-space); visibility: hidden; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 

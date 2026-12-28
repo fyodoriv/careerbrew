@@ -1,5 +1,5 @@
 //! Sealed files shared by native replay and live fallback checks.
-use crate::common::{prepare_step, with_env, Home, Setup};
+use super::common::{prepare_step, with_env, Home, Setup};
 
 pub const RESULTS: &str = concat!(
     "{\"id\": \"a\", \"kind\": \"pr\", \"title\": \"Synthetic one\"}\n",

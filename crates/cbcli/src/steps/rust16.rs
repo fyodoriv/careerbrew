@@ -139,17 +139,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "day.next" | "day.plan") {
         team_work_hours(ctx)?;
     }
-    // Python dates the PM lock by the team's work days.
-    if name == "day.history"
-        && ctx.plugins_present()
-        && ctx.team_layers()?.contains_key("work_days")
-    {
-        return None;
-    }
-    // Competency answers use workflow_settings before editing the task.
-    // The native inbox reads only the saved ladder. Check before its lock.
-    if name == "day.answer" && ctx.plugins_present() && ctx.team_layers()?.contains_key("ladder") {
-        return None;
+    // Validate the team file before the inbox lock. Competency answers
+    // apply its defaults under the saved settings.
+    if name == "day.answer" && ctx.plugins_present() {
+        ctx.team_layers()?;
     }
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
@@ -658,6 +651,8 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = |key: &str| got.get(key).and_then(Value::as_str).map(str::to_owned);
     let (wrap_at, phase, end_at) = (text("at")?, text("phase")?, text("end_at")?);
     let held = got.get("hold").and_then(Value::as_bool)?;
+    // An unreadable session store never stops the wrap-up clock.
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push_str("{\"at\": ");
@@ -672,6 +667,16 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ", \"hold\": false, \"end_at\": "
         });
         crate::render::py_string(&end_at, &mut stdout);
+        if !unsaved.is_empty() {
+            stdout.push_str(", \"handoff_missing\": [");
+            for (n, id) in unsaved.iter().enumerate() {
+                if n > 0 {
+                    stdout.push_str(", ");
+                }
+                crate::render::py_string(id, &mut stdout);
+            }
+            stdout.push(']');
+        }
         stdout.push_str("}\n");
     } else if held {
         stdout.push_str("wrap-up: held; automatic wrap-up and clock ending are paused. Resume with careerbrew day wrap --at HH:MM, or explicitly end now with careerbrew day end.\n");
@@ -681,6 +686,12 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             wrap_at.get(11..16)?,
             end_at.get(11..16)?
         ));
+    }
+    if !args.flag("json") {
+        for id in &unsaved {
+            stdout.push_str(&careerbrew_sessions::sessions::rebuild_line(id));
+            stdout.push('\n');
+        }
     }
     Some(out(stdout, 0))
 }
@@ -1709,7 +1720,10 @@ fn history_plugins(ctx: &Ctx, steps: bool) -> Option<bool> {
         return Some(false);
     }
     // Python raises on team settings it cannot read.
-    ctx.team_layers()?;
+    if ctx.team_layers()?.contains_key("work_days") && !steps {
+        // Only the full plan computes the team's previous workday.
+        return None;
+    }
     careerbrew_setup::redaction::installed()?
         .iter()
         .all(|plugin| {
@@ -1779,20 +1793,6 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
         }
     }
     Some(())
-}
-
-/// Monday = 0, for a `YYYY-MM-DD` day.
-fn weekday(day: &str) -> Option<i64> {
-    let y: i64 = day.get(0..4)?.parse().ok()?;
-    let m: i64 = day.get(5..7)?.parse().ok()?;
-    let d: i64 = day.get(8..10)?.parse().ok()?;
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    // 1970-01-01, day 0, was a Thursday.
-    Some((era * 146_097 + doe - 719_468 + 3).rem_euclid(7))
 }
 
 /// `timing.shown` for a duration that is present.
@@ -1869,8 +1869,16 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         && super::rust15::init_settings_ok(&settings)
         && history_plugins(ctx, false)
             .is_some_and(|plugins| history_home_ok(root, root, plugins).is_some());
-    let declared = if small {
-        vec![("/careerbrew".to_owned(), "careerbrew".to_owned())]
+    let (declared, prior) = if small {
+        use chrono::Datelike;
+        let prior = careerbrew_day::promises::view::previous_workday(
+            careerbrew_workday::today(),
+            &|date| date.weekday().num_days_from_monday() < 5,
+        );
+        (
+            vec![("/careerbrew".to_owned(), "careerbrew".to_owned())],
+            prior.to_string(),
+        )
     } else if !ctx.plugins_present() && holds_entries(&root.join("plugins")) {
         // Plugin files with no lock are an interrupted install.
         return None;
@@ -1879,21 +1887,25 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if ctx.plugins_present() {
             history_plugins(ctx, true)?;
         }
-        super::rust15::declared_steps(ctx)?
+        let plan = super::rust15::history_plan(ctx)?;
+        let steps = plan
+            .steps
+            .iter()
+            .map(|step| {
+                Some((
+                    step["step"].as_str()?.to_owned(),
+                    step["from"].as_str()?.to_owned(),
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (steps, plan.prior)
     };
     if root.join("machine.yaml").exists() {
         super::rust14::read_yaml(root, "machine.yaml")?;
     }
     // `plan.build()` reads the previous workday's sent update and holds its
     // lock and the feed lock; Python stops on a folder there (#2217).
-    let mut prior = careerbrew_workday::today();
-    for _ in 0..7 {
-        prior = prior.pred_opt()?;
-        if weekday(&prior.to_string())? < 5 {
-            break;
-        }
-    }
-    let sent = careerbrew_day::pm_learn::sent_relative(&prior.to_string());
+    let sent = careerbrew_day::pm_learn::sent_relative(&prior);
     if root.join(&sent).is_dir() {
         return Some(out(
             format!("error: cannot read {sent}; remove the folder or restore the file from a good backup (breaks US-105)\n"),
@@ -2604,7 +2616,8 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         let path = root.join("work/projects.yaml");
         let projects = read_projects(&store, &path, true)?;
         let mut pending = Vec::new();
-        for (id, row, source) in pairs {
+        let mut details = Vec::new();
+        for &(id, row, source) in &pairs {
             let name = promises::name_for(id);
             if pget(&projects, &name).ok()?.is_some() {
                 continue;
@@ -2617,7 +2630,15 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
                 pending.push((name, row, found));
             }
         }
-        if !pending.is_empty() {
+        for (_, row, source) in pairs {
+            if let Some(prior) = promises::clarification(&rows, row, source, |id| {
+                pget(&projects, id).ok().flatten().is_some()
+                    || pending.iter().any(|(name, _, _)| name == id)
+            }) {
+                details.push((prior, source));
+            }
+        }
+        if !pending.is_empty() || !details.is_empty() {
             pin_local_clock(root)?;
             let settings =
                 careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
@@ -2641,7 +2662,22 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
                 projects.push((ckey(&name), record));
                 made += 1;
             }
-            if made > 0 {
+            let mut changed = false;
+            for (prior, detail) in details {
+                let Some((_, record)) = projects.iter_mut().find(|(key, _)| *key == ckey(&prior))
+                else {
+                    continue;
+                };
+                let project = careerbrew_setup::value::from_canon(record);
+                if let Some(title) = promises::clarified_title(&project, detail, &terms) {
+                    let Canon::Map(fields) = record else {
+                        return None;
+                    };
+                    pset(fields, "title", ckey(&title));
+                    changed = true;
+                }
+            }
+            if made > 0 || changed {
                 let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
                     ckey("projects"),
                     Canon::Map(projects),

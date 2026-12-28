@@ -608,6 +608,8 @@ fn a_broken_or_deep_step_list_changes_nothing() {
             r#"[{"step":"/x"}"#,
             "work_steps: Expecting ',' delimiter: line 1 column 15 (char 14)",
         ),
+        (r#"[{"step":"/x","use":["file:x"]}]"#, "work_steps"),
+        (r#"[{"scope":["x"]}]"#, "work_steps"),
         (deep.as_str(), "work_steps: the JSON list"),
     ] {
         let args = ["config", "set", "work_steps", value];

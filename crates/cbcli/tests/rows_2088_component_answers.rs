@@ -579,9 +579,19 @@ fn each_finished_teach_step_answers_and_writes_as_python() {
             continue;
         }
         let home = teach_home(&record_files(files));
+        let before = done_files(&home);
         let server = native(&home, "on");
         let (status, answer) = ask(server.1, &signed("POST", "/api/teach/complete", &body));
         drop(server);
+        // Intentional difference (#1454). Only the due card and pending
+        // approval are current. The other recordings submit a different
+        // item or jump ahead of the "arrays and hashing" lesson.
+        if !matches!(name, "card" | "approve") {
+            assert_eq!(status, 400, "{name}: {answer}");
+            assert!(answer.contains("current step"), "{name}: {answer}");
+            assert_eq!(done_files(&home), before, "{name}");
+            continue;
+        }
         assert_eq!(status, 200, "{name}: {answer}");
         assert_eq!(json!(mask(&home, &answer)), want["answer"], "{name}");
         assert_eq!(done_files(&home), want["files"], "{name}");
@@ -598,8 +608,8 @@ fn each_finished_teach_step_answers_and_writes_as_python() {
     }
 }
 
-/// A blank drill answer and an approval decided in another tab: Python's text,
-/// and nothing changes.
+/// Keep the old oracle inputs. Submit the actual offered step to Rust
+/// so each refusal reaches the drill or approval check.
 #[test]
 fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
     let refused = [
@@ -630,12 +640,36 @@ fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
                 json!(python(&home, "off", code, &[&body]).trim_end())
             },
         );
-        let home = seeded("teach-no-goal");
-        for (file, text) in &files {
-            put(&home.data, file, text);
+        let home = teach_home(&[]);
+        if name == "drill-blank" {
+            put(
+                &home.data,
+                "goals.yaml",
+                &GOAL.replace("minutes_per_day: 30", "minutes_per_day: 60"),
+            );
+            put(
+                &home.data,
+                "out/reports/job-switch-2026-11-16.json",
+                r#"{"version":1,"weeks":[{"date":"2026-11-16","main":"drill ai-sd-evals-1"}]}"#,
+            );
+            put(&home.data, "teach/steps.jsonl",
+                "{\"kind\":\"exercise\",\"outcome\":\"pass\",\"ref\":\"x\",\"at\":\"2026-11-20T09:00:00Z\",\"seconds\":60}\n");
+        } else {
+            put(&home.data, "approvals.json", APPROVALS);
+        }
+        let server = native(&home, "off");
+        let (status, view) = ask(server.1, &signed("GET", "/api/teach", ""));
+        assert_eq!(status, 200, "{view}");
+        let mut offered = serde_json::from_str::<Value>(&view).unwrap()["step"].clone();
+        assert_eq!(offered["kind"], step["kind"], "{view}");
+        if name == "approve-decided" {
+            // Opened at 08:30, decided in another tab at 09:00, submitted at 10:00.
+            offered["started"] = json!((chrono::Utc::now() - chrono::Duration::minutes(90))
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+            put(&home.data, "approvals.json", DECIDED);
         }
         let before = done_files(&home);
-        let server = native(&home, "off");
+        let body = json!({"step":offered, "result":result}).to_string();
         let (status, answer) = ask(server.1, &signed("POST", "/api/teach/complete", &body));
         assert_eq!(status, 400, "{name}: {answer}");
         let answer: Value = serde_json::from_str(&answer).unwrap();
@@ -1076,7 +1110,16 @@ fn a_team_home_view_answers_as_python() {
     let mut wrong = Vec::new();
     for path in TEAM_GETS {
         let got = answered(&home, server.1, &signed("GET", path, ""));
-        if got != want[*path] {
+        // Intentional difference #1562. The untagged task matches quality.
+        let mut expected = want[*path].clone();
+        if path.starts_with("/api/focus") {
+            expected = serde_json::from_str(&expected.to_string().replace(
+                "promotion bonus 2 for ) / sqrt(1h)",
+                "promotion bonus 2 for quality) / sqrt(1h)",
+            ))
+            .unwrap();
+        }
+        if got != expected {
             wrong.push(format!("{path}: native {got} python {}", want[*path]));
         }
     }

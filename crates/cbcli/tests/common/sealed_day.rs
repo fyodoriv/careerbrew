@@ -1,4 +1,4 @@
-use crate::common::{Home, Setup};
+use super::common::{Home, Setup};
 use std::{fs, path::Path};
 
 pub const WORK: &str = "day/work-2026-11-20.json";

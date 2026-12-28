@@ -62,6 +62,18 @@ time when known. An older record can name the update's day or say the date
 is unavailable. The banner stays on this screen, outside the copied or sent
 update.
 
+On Today, Copy update and the PM box share one day log. A first visit shows no refresh note or extra space. On a return visit, the PM box and Active now keep the space used by their refresh notes so the controls stay in place.
+
+The Goals date picker starts at today in the browser for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
+
+### Today refresh regression (#1032)
+
+Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.
+Measurement: Run the hosted views unit tests and US-75 visual stories, including US-61 and US-64.
+Success: Both mount orders issue 1 day-log read, leave 0 note rows on a cold visit and keep the PM controls within 0 px of their cached positions on refresh.
+Pivot: Revisit cache handling if either order adds 1 row or any PM control moves by more than 0 px.
+Anchor: https://web.dev/articles/cls (2020).
+
 ## Design
 
 Today and Standup share `feedHealth.tsx`. It reads uncached
@@ -186,7 +198,7 @@ A direct run serves on port 8799 and writes traces and screenshots to `web/test-
 
 The generated `day.start` repair form has a real-effect test in `web/e2e/mcp-repair.spec.ts`, with explicit `fix` and `yes` entries in the control inventory. The test checks that withdrawing confirmation leaves settings unchanged, an approved repair writes once, and a repeat changes nothing. Each test owns one minimal Python server process group and synthetic client folder, with a settings symlink and fake authentication tools. Cleanup waits for the direct child to exit, confirms the group has stopped, then removes its own folder; unit regressions cover normal shutdown and startup failure. The browser keeps its own HOME for binary discovery. Four comfort modes and US-102's phone and desktop visual cases also cover the form. Browser execution and reviewed visual snapshots remain required before delivery. These cases target configuration behavior; they do not establish live GitHub authentication.
 
-`browser_story` also builds the `live-health-fixture` helper and hands its path to Playwright in `CAREERBREW_LIVE_HEALTH_BIN`. Playwright gives a server 180 seconds to start, and a build in there can wait longer for the build of another story (#2003). A direct `npx playwright test` still builds the helper itself.
+`browser_story` also builds the `live-health-fixture` helper and hands its path to Playwright in `CAREERBREW_LIVE_HEALTH_BIN`. Playwright gives a server 180 seconds to start, and a build in there can wait longer for the build of another story (#2003). A direct `npx playwright test` still builds the helper itself. US-59 does the same for `pm-cut-seed`: it hands the path over in `CAREERBREW_PM_CUT_SEED_BIN` to its two PM configs (#2025).
 
 `browser_story` also gives each story a Playwright compile cache of its own (`PWTEST_CACHE_DIR` in the story's temp folder). Playwright 1.59 writes each cache entry in place. Before this, a run that started beside another one on a cold cache (a fresh worktree, or a changed spec) could read an entry while it was still empty. That spec then listed 0 tests, with exit 0 and no error. A config read empty stopped the list with a `TypeError`. A story that counts its tests uses `pw_total <test dir> [args]` (`tests/e2e/lib.sh`). It fails and shows the list, stderr included, when the list leaves out any spec file in that folder. Playwright 1.62 fixed this upstream (microsoft/playwright#41739). After an upgrade, `test_a_spec_read_back_empty_from_the_compile_cache_fails_the_count_by_name` (`xtask/tests/story_controls.rs`) fails and says to remove the per-story cache.
 

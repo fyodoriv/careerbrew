@@ -17,55 +17,10 @@ pub(super) struct Horizon {
     pub(super) empty: String,
 }
 
-/// `focus._due_text`.
-fn due_text(days: i64) -> String {
-    let plural = |n: i64| if n == 1 { "" } else { "s" };
-    match days {
-        d if d < 0 => format!("overdue by {} day{}", -d, plural(-d)),
-        0 => "due today".into(),
-        d => format!("due in {d} day{}", plural(d)),
-    }
-}
-
-/// `focus._task_why`: the numbers `rank` used, and the task's rank.
-fn task_why(planner: &plan::Planner, ri: usize, day: i64) -> Option<String> {
-    let task = &planner.tasks[planner.ranked[ri].task];
-    let parts = planner.parts(ri);
-    let due = task
-        .due
-        .as_deref()
-        .and_then(|d| plan::saved_due_days(d, day));
-    let urgency = match due.filter(|d| *d <= 2) {
-        Some(days) => format!(
-            "urgency {} + 3 because it is {}",
-            py_g(parts.urgency + 3.0 - 3.0)?,
-            due_text(days)
-        ),
-        None => format!("urgency {}", py_g(parts.urgency)?),
-    };
-    let bonus = if parts.bonus == 0.0 {
-        String::new()
-    } else {
-        format!(
-            " + promotion bonus {} for {}",
-            py_g(parts.bonus)?,
-            parts.competencies.join(", ")
-        )
-    };
-    Some(format!(
-        "score {} = (impact {} + {urgency}{bonus}) / sqrt({}h); rank {} of {} open tasks by value per hour",
-        plain_repr(parts.score)?,
-        py_g(parts.impact)?,
-        py_g(task.est.max(0.25))?,
-        ri + 1,
-        planner.ranked.len()
-    ))
-}
-
 /// A block's why: the task's numbers, else the gate's own reason.
 fn block_why(planner: &plan::Planner, id: &str, day: i64, today: i64) -> Option<String> {
     match planner.ranked_of(id) {
-        Some(ri) => task_why(planner, ri, today),
+        Some(ri) => Some(planner.why(ri, today)),
         None => planner
             .gates(day)
             .iter()
@@ -154,7 +109,7 @@ fn right_now(
         Some(plan::NextTask::Fallback(ri)) => (ri, format!("{window} min free: this task fits")),
     };
     let title = &planner.tasks[planner.ranked[ri].task].title;
-    Some((titled(text, title), task_why(planner, ri, day)?))
+    Some((titled(text, title), planner.why(ri, day)))
 }
 
 /// The first block of a fresh build of today.
@@ -210,7 +165,7 @@ fn month_item(
     let task = &planner.tasks[planner.ranked[ri].task];
     let soon = task.due.as_deref().and_then(|due| {
         let days = plan::saved_due_days(due, today).filter(|d| *d <= 31)?;
-        Some(format!("{} ({due})", due_text(days)))
+        Some(format!("{} ({due})", plan::due_text(days)))
     });
     let reason = match soon {
         Some(reason) => reason,
@@ -221,7 +176,7 @@ fn month_item(
     };
     Some(Some((
         task.title.clone(),
-        format!("{reason}; {}", task_why(planner, ri, today)?),
+        format!("{reason}; {}", planner.why(ri, today)),
     )))
 }
 

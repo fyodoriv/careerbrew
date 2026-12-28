@@ -1,2 +1,11 @@
 [alias]
 xtask = ["run", "--locked", "--offline", "--package", "careerbrew-xtask", "--"]
+
+# Tests build throwaway git repositories and copy them. Git's background
+# maintenance removes its lock file during the copy, and then `cp` fails.
+[env]
+GIT_CONFIG_COUNT = "2"
+GIT_CONFIG_KEY_0 = "maintenance.auto"
+GIT_CONFIG_VALUE_0 = "false"
+GIT_CONFIG_KEY_1 = "gc.auto"
+GIT_CONFIG_VALUE_1 = "0"

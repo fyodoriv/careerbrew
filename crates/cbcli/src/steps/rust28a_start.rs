@@ -502,6 +502,14 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(watch_damage::stop(problem));
         }
     }
+    // Keep the specific text-list repairs ahead of the planner's diagnostics.
+    if args.flag("no_refresh") {
+        use crate::steps::rust28c;
+        let day = rust28c::wall_day(rust28c::wall_now(ctx)?);
+        if let Some(message) = rust28c::start_damage(&store, &root, &day) {
+            return Some(rust28c::damaged_stop(message));
+        }
+    }
     let port = match super::field(&saved_settings, "serve_port") {
         _ if !want_web => super::DEFAULT_PORT,
         None => super::DEFAULT_PORT,

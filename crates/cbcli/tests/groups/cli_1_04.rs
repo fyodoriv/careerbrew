@@ -1,0 +1,20 @@
+#![allow(clippy::duplicate_mod)]
+
+#[path = "../session_ask_complete.rs"]
+mod session_ask_complete;
+#[path = "../step_team_level.rs"]
+mod step_team_level;
+#[path = "../storage_contracts.rs"]
+mod storage_contracts;
+#[path = "../switch_guidance.rs"]
+mod switch_guidance;
+#[path = "../teach_fix.rs"]
+mod teach_fix;
+#[path = "../web_backend.rs"]
+mod web_backend;
+#[path = "../web_rows_server.rs"]
+mod web_rows_server;
+#[path = "../web_rows_views.rs"]
+mod web_rows_views;
+#[path = "../weekly_drills.rs"]
+mod weekly_drills;

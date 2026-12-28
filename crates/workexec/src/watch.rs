@@ -540,7 +540,6 @@ fn python_str(value: Option<&Value>) -> String {
 
 fn git_output(repo: &Path, args: &[&str]) -> Option<(bool, String)> {
     use std::process::{Command, Stdio};
-    use wait_timeout::ChildExt;
     let mut child = Command::new("git")
         .arg("-C")
         .arg(repo)
@@ -550,23 +549,10 @@ fn git_output(repo: &Path, args: &[&str]) -> Option<(bool, String)> {
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let mut stdout = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = std::io::Read::read_to_string(&mut stdout, &mut text);
-        text
-    });
-    match child
-        .wait_timeout(std::time::Duration::from_secs(30))
-        .ok()?
-    {
-        Some(status) => Some((status.success(), reader.join().ok()?)),
-        None => {
-            let _ = child.kill();
-            let _ = child.wait();
-            None
-        }
-    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let done = careerbrew_vault::capture::read_within(&mut child, deadline).ok()??;
+    let text = String::from_utf8(done.stdout).unwrap_or_default();
+    Some((done.status.success(), text))
 }
 
 fn input_digest(root: &Path, item: &str) -> Result<String> {

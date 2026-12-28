@@ -1146,3 +1146,28 @@ fn signed_releases_add_plugin_update_and_the_signer_flag() {
     assert_eq!(signers, 1);
     assert_http_delta("team-settings-v18", "signed-releases-v19", &current);
 }
+
+/// `--base` belongs to `--rebase` and takes a ref (#1801).
+#[test]
+fn the_base_ref_option_is_read_only_with_rebase() {
+    let repo = tempfile::tempdir().unwrap();
+    let code = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+            .args(["catalog-successor", "--repo"])
+            .arg(repo.path())
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    for usage in [
+        &["--base", "train", "name"][..],
+        &["--rebase", "--base"],
+        &["--rebase", "--base", "-x"],
+    ] {
+        assert_eq!(code(usage), Some(2), "{usage:?}");
+    }
+    // Accepted, then refused: the folder is not a checkout.
+    assert_eq!(code(&["--rebase", "--base", "train"]), Some(1));
+}

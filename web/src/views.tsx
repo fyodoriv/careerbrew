@@ -8,7 +8,7 @@ import { About } from "./about";
 import { AgentActivity } from "./agents";
 import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
-import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
+import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { TaskLinks, TaskWhy } from "./links";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
@@ -57,7 +57,7 @@ export function DataTable({ children }: { children: ReactNode }) {
 // "Loading <label>…", with the seconds once it takes 3 s or more. When it fails: an error with its fix and a
 // Retry button, and the rest of the page stays. With the last answer cached: that answer at once, marked
 // "Updated hh:mm", while the fresh one loads.
-export function State<T>({ q, label, compact, children }: { q: Loadable<T>; label: string; compact?: boolean; children: (d: T) => ReactNode }) {
+export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
     if (q.error && !q.loading) return <BlockError label={label} error={q.error} retry={q.reload} />;
     return <Loading label={label} compact={compact} />;
@@ -65,16 +65,22 @@ export function State<T>({ q, label, compact, children }: { q: Loadable<T>; labe
   return (
     <>
       {q.error && !q.loading && <BlockError label={label} error={q.error} retry={q.reload} />}
-      <CachedNote q={q} />
+      <CachedNote q={q} reserve={reserveNote} />
       {children(q.data)}
     </>
   );
 }
 
 // "Updated hh:mm" while a block shows its cached answer: refreshing, or not refreshed when that failed.
-export function CachedNote({ q }: { q: Pick<Loadable<unknown>, "cached" | "loading"> }) {
-  if (!q.cached) return null;
-  return <p className="muted small updated">Updated {clock(q.cached.at)} · {q.loading ? (q.cached.stale ? "new data, refreshing…" : "refreshing…") : "not refreshed"}</p>;
+export function CachedNote({ q, reserve }: { q: Pick<Loadable<unknown>, "cached" | "loading">; reserve?: boolean }) {
+  // Preserve line wrapping only for a block that opened from cache.
+  const [initial] = useState(q.cached);
+  const stamp = q.cached ?? (reserve ? initial : null);
+  if (!stamp) return null;
+  const status = q.cached && !q.loading ? "not refreshed" : stamp.stale ? "new data, refreshing…" : "refreshing…";
+  const message = `Updated ${clock(stamp.at)} · ${status}`;
+  if (!q.cached) return <p aria-hidden="true" className="muted small" data-note-space={message} />;
+  return <p className="muted small updated">{message}</p>;
 }
 
 function clock(ms: number): string {
@@ -219,7 +225,7 @@ function useFocusBlock(id: string) {
 export function DashboardView() {
   return (
     <>
-      <PmCopyBar />
+      <DashboardCopyBar />
       <FirstRun />
       <div className="stack" data-block="horizons">
         <p className="muted small">The most efficient thing to do at each horizon, with the numbers behind it.</p>
@@ -565,7 +571,7 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
   if (hideEmpty && !q.error && !q.data?.projects?.length && !removed && !act.busy) return null; // also while loading: no skeleton that may vanish
   return (
     <Section title="Active now" block="active-now" action={<a className="small" href="#/actions/work.priority.set">Rank a project</a>}>
-      <State q={q} label="your ranked projects">
+      <State q={q} label="your ranked projects" reserveNote>
         {(d) => d.projects?.length ? (
           <ol className="rows active-now">
             {d.projects.map((p, i) => (
@@ -602,7 +608,7 @@ export function TodayView() {
   const day = useDayLog();
   return (
     <div className="stack">
-      <PmCopyBar />
+      <PmCopyBar log={day.log} />
       <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
       <ActiveNow onChange={q.reload} hideEmpty />
       <PmUpdate log={day.log} />

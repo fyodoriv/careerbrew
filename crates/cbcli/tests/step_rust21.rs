@@ -705,9 +705,9 @@ const LONG_SPENT: &[(&str, &str)] = &[
     ("teach/steps.jsonl", SPENT),
 ];
 
-/// A step is recognised as far back as the last saved step: a card that fell due
-/// during three hours of work, or a lesson that came back at midnight, does not
-/// refuse it. A claim after today's time is spent is still refused.
+/// A card falling due or a lesson returning at midnight leaves the open
+/// lesson valid. Unlike Python, spending the budget on a different item
+/// limits credit but does not discard the open answer (#1454).
 #[test]
 fn teach_complete_recognises_a_long_step() {
     strict(NOW);
@@ -734,7 +734,7 @@ fn teach_complete_recognises_a_long_step() {
             LONG_SPENT,
             "lesson:graphs",
             "86400",
-            2,
+            0,
         ),
     ];
     for (id, now, files, step, seconds, code) in cases {
@@ -833,6 +833,41 @@ fn owner_date_error_leaves_the_current_goal_alone() {
     );
     assert_eq!(got.code, Some(1));
     assert_eq!(got.stdout, "date must be a date like 2026-11-05\n");
+}
+
+#[test]
+fn past_date_preserves_the_current_goal() {
+    strict(NOW);
+    // Intentional Python difference (#1928): reject the edit before archiving the current goal.
+    let mut home = prepare_setup(&Setup {
+        id: "owner-past-date",
+        cli: &[],
+        files: &[PLAIN, ("goals.yaml", QUEUE)],
+    });
+    common::mark_test_owner(&home.data);
+    common::keep(&home);
+    common::with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    let before = common::observe(&home, &["goals", "show"], &common::Side::Native);
+    assert_eq!(before.code, Some(0));
+    assert!(before.stdout.contains("upcoming: Learn graphs [learn]"));
+    let got = common::observe(
+        &home,
+        &[
+            "goals",
+            "set",
+            "Expired",
+            "--kind",
+            "grow",
+            "--date",
+            "2020-01-01",
+        ],
+        &common::Side::Native,
+    );
+    assert_eq!(got.code, Some(1));
+    assert!(got.stdout.contains("2020-01-01") && got.stdout.contains("today"));
+    let kept = common::observe_current(&home, &["goals", "show"], &common::Side::Native);
+    assert_eq!(kept.code, Some(0));
+    assert_eq!(kept.stdout, before.stdout);
 }
 
 #[test]

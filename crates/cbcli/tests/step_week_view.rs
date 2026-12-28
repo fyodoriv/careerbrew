@@ -588,6 +588,25 @@ fn get(state: &State, target: &str) -> Option<(String, String)> {
     }
 }
 
+// Intentional difference #1562. Python's recorded hashes have blank names
+// for the untagged export and alerts tasks. Keep the explicit design tag.
+fn recorded_body_hash(body: &str) -> String {
+    assert!(
+        !body.contains(" for ) / sqrt("),
+        "missing bonus name: {body}"
+    );
+    let legacy = body
+        .replace(
+            "promotion bonus 3 for delivery) / sqrt(3h)",
+            "promotion bonus 3 for ) / sqrt(3h)",
+        )
+        .replace(
+            "promotion bonus 1 for ownership) / sqrt(0.5h)",
+            "promotion bonus 1 for ) / sqrt(0.5h)",
+        );
+    sha256_hex(&legacy)
+}
+
 fn check(case: &Case, paths: &[&str]) {
     let name = case.name;
     let dir = tempfile::tempdir().unwrap();
@@ -631,7 +650,7 @@ fn check(case: &Case, paths: &[&str]) {
         assert_eq!(mark, "miss", "{name} {path}");
         let want = want.next().and_then(Value::as_str);
         assert_eq!(
-            Some(sha256_hex(&body).as_str()),
+            Some(recorded_body_hash(&body).as_str()),
             want,
             "{name} {path}: {body}"
         );
@@ -792,7 +811,7 @@ fn day_plan_rows_match_python() {
                 };
                 let rows = plan_rows(&data);
                 grow_log(&data);
-                format!("{rows} {}", sha256_hex(&body))
+                format!("{rows} {}", recorded_body_hash(&body))
             })
             .collect();
         assert_eq!(got, want, "{steps:?}");

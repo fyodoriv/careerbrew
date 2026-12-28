@@ -7,7 +7,6 @@ use careerbrew_career::career_ops::{company_key, report_files, tracker_paths, tr
 use careerbrew_vault::canon::Canon;
 use serde_json::Value;
 use std::ffi::OsString;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -176,25 +175,11 @@ fn calibrate(root: &Path, repo: &Path, var: Env) -> Option<Option<Value>> {
     let Ok(mut child) = child else {
         return Some(None);
     };
-    let mut pipe = child.stdout.take()?;
-    // Read while waiting: a full pipe would otherwise block the child.
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        pipe.read_to_end(&mut out).map(|_| out)
-    });
     let deadline = Instant::now() + CALIBRATE_TIMEOUT;
-    let status = loop {
-        if let Some(status) = child.try_wait().ok()? {
-            break status;
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Some(None);
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    let Ok(Some(done)) = careerbrew_vault::capture::read_within(&mut child, deadline) else {
+        return Some(None);
     };
-    let out = reader.join().ok()?.ok()?;
+    let (status, out) = (done.status, done.stdout);
     if !status.success() {
         return Some(None);
     }

@@ -1,7 +1,7 @@
 //! Loopback probes for the pinned recorder only. Replay uses common/oracle.rs.
 #![allow(dead_code)]
 
-use crate::{common, oracle};
+use super::{common, oracle};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
 

@@ -273,11 +273,9 @@ fn the_coaching_views_and_writes_answer_with_no_python() {
         "a goal change plans the day again: {}",
         saved.body
     );
-    let done = if kind == "lesson" {
-        json!({"step": teach["step"], "result": {"confirmed": true}})
-    } else {
-        json!({"step": {"kind": "mistake", "mistake": {"at": "x", "tip": "t"}}, "result": {}})
-    };
+    // The goal change may replace the step. Finish the one offered now.
+    let current = read(&server, "/api/teach");
+    let done = json!({"step": current["step"], "result": {"skip": true}});
     let complete = post(&server, "/api/teach/complete", &done);
     assert_eq!(complete.status, 200, "{}", complete.body);
     assert!(complete.json().get("next").is_some(), "{}", complete.body);

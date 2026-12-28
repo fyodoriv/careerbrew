@@ -502,6 +502,9 @@ pub fn split_plugin_evidence(dry_run: bool) -> Result<Value> {
                 );
             }
         }
+        if !dry_run && !reinstall.contains(&name) {
+            crate::plugins::check_reinstall_settings(&ctx, &folder)?;
+        }
         edits.push((target, updated));
         reinstall.insert(name.clone());
     }

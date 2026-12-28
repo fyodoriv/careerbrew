@@ -1,5 +1,7 @@
 //! Native command deployment, with the external Agentbrew process replaced
 //! by a script that records calls and never touches an agent's real home.
+#[path = "port_home/deadline.rs"]
+mod deadline;
 mod port_home;
 
 use port_home::Home;
@@ -144,6 +146,11 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
 
 #[test]
 fn empty_refresh_saves_before_sync_and_never_queries_client_readiness() {
+    const ARGS: &[&str] = &["plugin", "refresh"];
+    deadline::in_child(ARGS, |limit| {
+        assert_eq!(limit, std::time::Duration::from_secs(120));
+        std::time::Duration::from_secs(1)
+    });
     for (deployer, message) in [
         (Some("exit 0"), "refreshed 0 plugin(s): none installed"),
         (None, "command source saved, but agentbrew is missing; install agentbrew and run careerbrew plugin refresh"),
@@ -161,7 +168,15 @@ fn empty_refresh_saves_before_sync_and_never_queries_client_readiness() {
             fs::write(&tool, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/calls\"\n[ \"$*\" = 'sync --only commands' ] || exit 99\n[ \"$(/bin/cat Agentfile.yaml)\" = 'commands: []' ] || exit 98\n{body}\n")).unwrap();
             fs::set_permissions(&tool, fs::Permissions::from_mode(0o700)).unwrap();
         }
-        let (code, out, err) = home.run_with(NOW, &[("PATH", home.base.to_str().unwrap())], &["plugin", "refresh"]);
+        let paths = [("PATH", home.base.to_str().unwrap())];
+        let (code, out, err) = if deployer == Some("exec /bin/sleep 150") {
+            let started = std::time::Instant::now();
+            let result = deadline::run(&home, NOW, &paths);
+            assert!(started.elapsed() < std::time::Duration::from_secs(10));
+            result
+        } else {
+            home.run_with(NOW, &paths, ARGS)
+        };
         let success = deployer == Some("exit 0");
         assert_eq!(code, if success { 0 } else { 2 }, "{message}: {out}{err}");
         let wanted = if success { format!("{message}\n") } else { format!("error: {message}\n") };
@@ -233,6 +248,9 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
         "boolean-version",
         "numeric-path",
         "relative-path",
+        "same-content",
+        "same-content-unready",
+        "clash",
     ] {
         let home = Home::new(&[]);
         let source = home.base.join("source");
@@ -276,6 +294,21 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
             "boolean-version" => report["version"] = json!(true),
             "numeric-path" => targets[1]["path"] = json!(123),
             "relative-path" => targets[1]["path"] = json!("relative/target"),
+            // #46: agentbrew reports the command from another source.
+            "same-content" | "same-content-unready" | "clash" => {
+                if failure == "same-content-unready" {
+                    targets[1]["ready"] = json!(false);
+                }
+                let other = home.base.join("other/commands");
+                fs::create_dir_all(&other).unwrap();
+                let body = if failure == "clash" {
+                    "# Other synthetic command\n"
+                } else {
+                    "# Synthetic command\n"
+                };
+                fs::write(other.join("sample-ready.md"), body).unwrap();
+                report["commands"][0]["sourcePath"] = json!(other.join("sample-ready.md"));
+            }
             _ => {}
         }
         let answer = if failure == "invalid-report" {
@@ -292,11 +325,33 @@ fn a_successful_deployer_exit_alone_does_not_prove_command_readiness() {
         );
         assert_eq!(
             code,
-            if failure == "ready" { 0 } else { 2 },
+            if matches!(failure, "ready" | "same-content") {
+                0
+            } else {
+                2
+            },
             "{failure}: {out}{err}"
         );
+        if !matches!(failure, "ready" | "same-content" | "clash") {
+            assert!(
+                format!("{out}{err}").contains("readiness"),
+                "{failure}: {out}{err}"
+            );
+        }
         assert!(home.base.join("queried").is_file(), "{failure}: {out}{err}");
         assert!(!format!("{out}{err}").contains("SYNTH-DEPLOYER-RESPONSE"));
+        if failure == "same-content-unready" {
+            assert!(!out.contains("two sources"), "{out}{err}");
+        }
+        if failure == "clash" {
+            assert!(
+                out.contains("command sample-ready.md comes from two sources")
+                    && out.contains("plugin map-ready")
+                    && out.contains("source in folder other"),
+                "{out}{err}"
+            );
+            assert!(!out.contains(home.base.to_str().unwrap()), "{out}");
+        }
     }
 }
 
@@ -337,6 +392,94 @@ fn a_deployer_that_fails_is_not_a_success_of_the_plugin() {
     assert_eq!(code, 2, "{out}{err}");
     assert!(out.contains("common command sync failed"), "{out}{err}");
     assert!(!format!("{out}{err}").contains("SYNTH-PRIVATE-PAYLOAD"));
+}
+
+/// #141: the reason agentbrew gives is shown, with names and revisions only.
+#[test]
+fn a_stopped_sync_shows_the_reason_without_paths_or_rule_text() {
+    let (home, path, _) = legacy_home();
+    let said = [
+        "SYNTH-RULE-TEXT never do this",
+        "✗ Sync stopped: these items no longer match agentbrew.lock",
+        "  ✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb",
+        "  ✗ https://token@example.com/synth-owner/synth-url.git — locked 3333cccc, now 4444dddd",
+        "  ✗ /synthetic/private/folder — locked 5555eeee, now 6666ffff",
+        "  ✗ SYNTH-OTHER-FAILURE /synthetic/private/file",
+        "  Run `agentbrew sync --pull` to re-lock sources. SYNTH-TAIL /synthetic/My Private folder",
+        // Private text inside lines that have a known start.
+        "✗ Sync stopped: \"/synthetic/My Private folder\" changed",
+        "  ✗ https://user:SYNTH-SECRET@host.invalid/synth-single — locked 7777aaaa, now 8888bbbb",
+        "  ✗ SYNTH private words — locked 9999aaaa, now aaaa9999",
+        "  ✗ plugin synth-plugin — locked bbbb1111, now cccc2222",
+        "  ✗ https://host.invalid/synth-repo?next=/SYNTH-QUERY/two — locked dddd3333, now eeee4444",
+        "  ✗ https://host.invalid/synth-repo#/SYNTH-FRAGMENT/two — locked ffff5555, now aaaa6666",
+    ]
+    .join("\n");
+    fs::write(home.base.join("said"), said).unwrap();
+    fs::write(
+        home.base.join("agentbrew"),
+        "#!/bin/sh\ncat \"$HOME/said\" >&2\nexit 1\n",
+    )
+    .unwrap();
+    let source = home.base.join("source");
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let (code, out, err) = home.run_with(NOW, &[("PATH", path.as_str())], &add);
+    assert_eq!(code, 2, "{out}{err}");
+    for shown in [
+        "common command sync failed",
+        "✗ Sync stopped: these items no longer match agentbrew.lock",
+        "✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb",
+        "✗ synth-owner/synth-url — locked 3333cccc, now 4444dddd",
+        "✗ a local source — locked 5555eeee, now 6666ffff",
+        "✗ a source — locked 7777aaaa, now 8888bbbb",
+        "✗ a source — locked 9999aaaa, now aaaa9999",
+        "✗ plugin synth-plugin — locked bbbb1111, now cccc2222",
+        "✗ a source — locked dddd3333, now eeee4444",
+        "✗ a source — locked ffff5555, now aaaa6666",
+        "Run `agentbrew sync --pull` to re-lock sources, or `agentbrew plugin update` / `plugin rollback` to re-pin a plugin.",
+    ] {
+        assert!(out.contains(shown), "{shown}: {out}{err}");
+    }
+    for hidden in [
+        "SYNTH-RULE-TEXT",
+        "SYNTH-OTHER",
+        "SYNTH-TAIL",
+        "SYNTH-SECRET",
+        "SYNTH-QUERY",
+        "SYNTH-FRAGMENT",
+        "SYNTH private",
+        "Private folder",
+        "host.invalid",
+        "/synthetic",
+        "token@",
+    ] {
+        assert!(
+            !format!("{out}{err}").contains(hidden),
+            "{hidden}: {out}{err}"
+        );
+    }
+}
+
+/// #141: `plugin refresh` shows the same reason as `plugin add`.
+#[test]
+fn a_stopped_refresh_shows_the_reason() {
+    let (home, path, _) = legacy_home();
+    let source = home.base.join("source");
+    let env = [("PATH", path.as_str())];
+    let add = ["plugin", "add", source.to_str().unwrap()];
+    let (code, out, err) = home.run_with(NOW, &env, &add);
+    assert_eq!(code, 0, "{out}{err}");
+    fs::write(
+        home.base.join("agentbrew"),
+        "#!/bin/sh\necho '✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb' >&2\nexit 1\n",
+    )
+    .unwrap();
+    let (code, out, err) = home.run_with(NOW, &env, &["plugin", "refresh"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("✗ synth-owner/synth-repo — locked 1111aaaa, now 2222bbbb"),
+        "{out}{err}"
+    );
 }
 
 /// A command file that is a sealed record of other text: the plain archive is
