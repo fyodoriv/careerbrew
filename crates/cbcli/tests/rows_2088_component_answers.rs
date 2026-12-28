@@ -1132,9 +1132,14 @@ const NEW_OPTIONS: &[(&str, &[&str])] = &[
     ("work.session.open", &["always_on"]), // #144
 ];
 
-/// The rows without the new options and the judge help of issue #223.
+/// Commands that only the native program has.
+const NEW_COMMANDS: &[&str] = &["day.budget"]; // #170
+
+/// The rows without the new commands, the new options and the judge help of
+/// issue #223.
 fn without_the_new_options(answer: &mut Value) {
     let rows = answer["body"]["actions"].as_array_mut().unwrap();
+    rows.retain(|row| !NEW_COMMANDS.iter().any(|new| row["name"] == *new));
     for row in rows {
         let name = row["name"].clone();
         for (_, new) in NEW_OPTIONS.iter().filter(|(own, _)| name == *own) {
