@@ -107,3 +107,26 @@ fn a_damaged_file_is_named_and_left_as_it_is() {
         DAMAGED.1
     );
 }
+
+/// A save waits for the file lock that `day start` holds while it notes a
+/// warning, so neither write drops the other.
+#[test]
+fn a_save_waits_for_the_budget_lock() {
+    let home = home("budget-lock", &[(".plaintext", "")]);
+    run(&home, &save("10", "2026-11-18"), 0);
+    let file = home.data.join("work/ai-budget.json");
+    let before = std::fs::read_to_string(&file).unwrap();
+    let lock =
+        careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&file)).unwrap();
+    let mut child = common::native_command(&home, &save("20", "2026-11-19"))
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert!(child.try_wait().unwrap().is_none(), "the save did not wait");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    drop(lock);
+    assert!(child.wait().unwrap().success());
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(after.matches("\"at\"").count(), 2, "{after}");
+}

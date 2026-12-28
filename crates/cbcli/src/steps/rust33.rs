@@ -8,6 +8,7 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_workday::budget::{self, Outlook};
 use chrono::{DateTime, FixedOffset, NaiveDate, TimeDelta, TimeZone};
+use chrono_tz::Tz;
 use serde_json::json;
 
 /// The route keys this module serves.
@@ -26,19 +27,21 @@ fn refused(message: &str) -> Outcome {
 }
 
 /// When the tool read the usage: now, a date (its noon) or a full time.
-fn when(given: Option<&str>, now: DateTime<FixedOffset>) -> Option<DateTime<FixedOffset>> {
+fn when(given: Option<&str>, now: DateTime<Tz>) -> Option<DateTime<FixedOffset>> {
+    let instant = now.fixed_offset();
     let Some(text) = given else {
-        return Some(now);
+        return Some(instant);
     };
     if let Ok(day) = text.parse::<NaiveDate>() {
         if day >= now.date_naive() {
-            return (day == now.date_naive()).then_some(now);
+            return (day == now.date_naive()).then_some(instant);
         }
         let noon = day.and_hms_opt(12, 0, 0)?;
-        return now.offset().from_local_datetime(&noon).single();
+        let noon = now.timezone().from_local_datetime(&noon).earliest()?;
+        return Some(noon.fixed_offset());
     }
     let at = careerbrew_vault::clock::aware_at(text)?;
-    (at <= now + TimeDelta::minutes(5)).then_some(at)
+    (at <= instant + TimeDelta::minutes(5)).then_some(at)
 }
 
 /// Runs one of `COMMANDS`; None refuses (exit 64).
@@ -47,7 +50,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     // A pin with no zone is in the settings zone, as `day start` reads it.
-    let now = careerbrew_teacher::now_local(&ctx.root);
+    let now = careerbrew_teacher::now_local(&ctx.root)
+        .with_timezone(&careerbrew_tutor::local_zone(&ctx.root));
     let terms = ctx.say_terms()?;
     let given = [
         args.text("spent"),
@@ -78,7 +82,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 limit,
                 currency,
             };
-            if let Err(error) = budget::save(&ctx.root, point, now) {
+            if let Err(error) = budget::save(&ctx.root, point, now.fixed_offset()) {
                 return Some(refused(&error.message));
             }
             text.push_str("saved the usage\n");

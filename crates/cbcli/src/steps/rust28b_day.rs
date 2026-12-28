@@ -2205,7 +2205,10 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     };
     // The amounts are for this screen only (#170): the saved record and the
     // event above hold none of them.
-    let budget = careerbrew_workday::budget::day_start(root, careerbrew_teacher::now_local(root));
+    let budget = careerbrew_workday::budget::day_start(
+        root,
+        careerbrew_teacher::now_local(root).with_timezone(&careerbrew_tutor::local_zone(root)),
+    );
     if let (J::M(fields), false) = (&mut got, budget.is_empty()) {
         fields.push(("ai_budget", J::L(budget.iter().map(s).collect())));
     }

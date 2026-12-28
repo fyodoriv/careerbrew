@@ -9,6 +9,7 @@
 use crate::{error, read_json, write_json, Result};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeDelta, TimeZone};
 use serde_json::{json, Value};
+use std::fmt::Display;
 use std::path::Path;
 
 pub const FILE: &str = "work/ai-budget.json";
@@ -53,7 +54,10 @@ impl Outlook {
     }
 
     /// The one line a screen shows.
-    pub fn line(&self, now: DateTime<FixedOffset>) -> String {
+    pub fn line<Z: TimeZone>(&self, now: DateTime<Z>) -> String
+    where
+        Z::Offset: Display,
+    {
         match self {
             Outlook::Unknown(why) => format!("AI budget: not enough data ({why})"),
             Outlook::Known { point, projected } => {
@@ -90,24 +94,30 @@ impl Outlook {
     }
 }
 
-fn month_end(now: DateTime<FixedOffset>) -> Option<DateTime<FixedOffset>> {
+/// The first instant of the next month, by the offset of that day.
+fn month_end<Z: TimeZone>(now: &DateTime<Z>) -> Option<DateTime<FixedOffset>> {
     let (year, month) = match now.month() {
         12 => (now.year() + 1, 1),
         month => (now.year(), month + 1),
     };
     let first = NaiveDate::from_ymd_opt(year, month, 1)?.and_hms_opt(0, 0, 0)?;
-    now.offset().from_local_datetime(&first).single()
+    let end = now.timezone().from_local_datetime(&first).earliest()?;
+    Some(end.fixed_offset())
 }
 
 /// The month-end spend from this month's points. A spend that fell, or a new
 /// currency, is a reset: only the points from there on count. A changed limit
 /// keeps the points: the newest limit is the one that holds.
-pub fn outlook(points: &[Point], now: DateTime<FixedOffset>) -> Outlook {
-    let soon = now + TimeDelta::minutes(5);
+///
+/// The zone of `now` gives each reading its day, so a clock change moves none.
+pub fn outlook<Z: TimeZone>(points: &[Point], now: DateTime<Z>) -> Outlook {
+    let zone = now.timezone();
+    let instant = now.fixed_offset();
+    let soon = instant + TimeDelta::minutes(5);
     let mut month: Vec<&Point> = points
         .iter()
         .filter(|p| {
-            let at = p.at.with_timezone(now.offset());
+            let at = p.at.with_timezone(&zone);
             at <= soon && at.year() == now.year() && at.month() == now.month()
         })
         .collect();
@@ -122,8 +132,8 @@ pub fn outlook(points: &[Point], now: DateTime<FixedOffset>) -> Outlook {
     let (Some(first), Some(last)) = (run.first(), run.last()) else {
         return Outlook::Unknown("no usage saved this month".to_owned());
     };
-    let age = (now - last.at).num_days();
-    if now - last.at > TimeDelta::days(OLD_AFTER_DAYS) {
+    let age = (instant - last.at).num_days();
+    if instant - last.at > TimeDelta::days(OLD_AFTER_DAYS) {
         return Outlook::Unknown(format!("the last usage was saved {age} days ago"));
     }
     let span = last.at - first.at;
@@ -136,7 +146,7 @@ pub fn outlook(points: &[Point], now: DateTime<FixedOffset>) -> Outlook {
     } else if span < TimeDelta::hours(MIN_SPAN_HOURS) {
         Err("the usage points are less than a day apart")
     } else {
-        match month_end(now) {
+        match month_end(&now) {
             Some(end) => {
                 let rate = (last.spent - first.spent) / span.num_seconds() as f64;
                 Ok(last.spent + rate * (end - last.at).num_seconds().max(0) as f64)
@@ -206,6 +216,11 @@ fn store(root: &Path, points: &[Point], warned: &Value) -> Result<()> {
     write_json(root, FILE, &json!({"usage": rows, "warned": warned}))
 }
 
+/// One writer at a time, so no read-then-write drops another's reading.
+fn locked<T>(root: &Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    careerbrew_vault::lock::with_lock(&root.join(FILE), f)?
+}
+
 /// The stored points.
 pub fn points(root: &Path) -> Result<Vec<Point>> {
     Ok(stored(root)?.0)
@@ -213,17 +228,35 @@ pub fn points(root: &Path) -> Result<Vec<Point>> {
 
 /// Keeps one reading, and drops those too old to matter.
 pub fn save(root: &Path, point: Point, now: DateTime<FixedOffset>) -> Result<()> {
-    let (mut points, warned) = stored(root)?;
-    points.retain(|p| p.at != point.at && now - p.at <= TimeDelta::days(KEEP_DAYS));
-    points.push(point);
-    points.sort_by_key(|p| p.at);
-    store(root, &points, &warned)
+    locked(root, || {
+        let (mut points, warned) = stored(root)?;
+        points.retain(|p| p.at != point.at && now - p.at <= TimeDelta::days(KEEP_DAYS));
+        points.push(point);
+        points.sort_by_key(|p| p.at);
+        store(root, &points, &warned)
+    })
 }
 
 /// What the start of a work day says: nothing before the first saved point,
 /// then the budget line, and the warning once a month and once more from the
 /// middle of the month.
-pub fn day_start(root: &Path, now: DateTime<FixedOffset>) -> Vec<String> {
+pub fn day_start<Z: TimeZone>(root: &Path, now: DateTime<Z>) -> Vec<String>
+where
+    Z::Offset: Display,
+{
+    // With nothing saved, the start writes nothing, not even a lock file.
+    if !root.join(FILE).exists() {
+        return Vec::new();
+    }
+    locked(root, || Ok(start_lines(root, &now)))
+        .unwrap_or_else(|problem| vec![format!("AI budget: {}", problem.message)])
+}
+
+/// `day_start` under the lock: it reads the points and notes the warning.
+fn start_lines<Z: TimeZone>(root: &Path, now: &DateTime<Z>) -> Vec<String>
+where
+    Z::Offset: Display,
+{
     let (points, warned) = match stored(root) {
         Ok(found) => found,
         Err(problem) => return vec![format!("AI budget: {}", problem.message)],
@@ -231,8 +264,8 @@ pub fn day_start(root: &Path, now: DateTime<FixedOffset>) -> Vec<String> {
     if points.is_empty() {
         return Vec::new();
     }
-    let outlook = outlook(&points, now);
-    let mut lines = vec![outlook.line(now)];
+    let outlook = outlook(&points, now.clone());
+    let mut lines = vec![outlook.line(now.clone())];
     let Some(warning) = outlook.warning() else {
         return lines;
     };
@@ -373,6 +406,42 @@ mod tests {
         points.push(point("2026-11-11T00:00:00+00:00", 15.0, 500.0));
         // 10 a day from 15 on the 11th: 20 more days.
         assert_eq!(projected(&points, now), Ok(215.0));
+    }
+
+    /// An EDT reading of November 1 stays in November after the clocks go
+    /// back, and the month ends at the midnight of the zone.
+    #[test]
+    fn a_reading_keeps_its_month_when_the_clocks_go_back() {
+        let points = [
+            point("2026-11-01T00:30:00-04:00", 0.0, 500.0),
+            point("2026-11-11T00:30:00-05:00", 241.0, 500.0),
+        ];
+        // 241 hours at 1 an hour, then 479.5 hours to December.
+        let total = in_toronto(&points, "2026-11-11T09:00:00-05:00");
+        assert!((total - 720.5).abs() < 0.001, "{total}");
+    }
+
+    #[test]
+    fn a_reading_keeps_its_month_when_the_clocks_go_forward() {
+        let points = [
+            point("2026-02-28T23:30:00-05:00", 0.0, 500.0),
+            point("2026-03-01T00:00:00-05:00", 0.0, 500.0),
+            point("2026-03-11T00:00:00-04:00", 239.0, 500.0),
+        ];
+        // 239 hours at 1 an hour, then 504 hours to April.
+        let total = in_toronto(&points, "2026-03-11T09:00:00-04:00");
+        assert!((total - 743.0).abs() < 0.001, "{total}");
+    }
+
+    fn in_toronto(points: &[Point], now: &str) -> f64 {
+        let now = at(now).with_timezone(&chrono_tz::America::Toronto);
+        match outlook(points, now) {
+            Outlook::Known {
+                projected: Ok(total),
+                ..
+            } => total,
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

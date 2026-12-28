@@ -2729,4 +2729,5 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| save, projection, warning, day start, refusals | `tests/e2e/us-139-ai-budget.sh` | `cli.run` |
+| save, projection, warning, refusals | `tests/e2e/us-139-ai-budget.sh` | `cli.run` |
+| the lines and warnings at day start | `crates/cbcli/tests/step_rust28b.rs` | `day.start` |

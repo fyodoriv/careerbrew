@@ -657,6 +657,7 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
+ "chrono-tz",
  "glob",
  "indexmap",
  "regex",

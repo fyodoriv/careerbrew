@@ -1,4 +1,4 @@
 crates/cbcli/src/steps/rust33.rs,keep-native,rust-00,Native day budget command (US-139)
 crates/workday/src/budget.rs,keep-native,rust-00,Monthly AI budget records and month-end projection (US-139)
 crates/cbcli/tests/step_rust33.rs,keep-native,rust-00,Native cases for the day budget command (US-139)
-tests/e2e/us-139-ai-budget.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-139-ai-budget.sh,keep-native,rust-00,Shell story of US-139: the story gate reads each cb command from the shell stories
