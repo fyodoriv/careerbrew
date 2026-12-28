@@ -17431,6 +17431,7 @@ Two answers differ from Python on purpose:
 
 - A day command places no block in the hour that does not exist, and counts that hour as not free.
   Python places a block there.
+  For shifts across a clock change, `day next` and the empty plan use the work blocks of `day plan` (#3121). Python counted 1020 minutes from 00:30 instead of 930 from 01:00 in the spring case.
   The web views keep Python's answer.
 - A block in the hour that comes twice is placed once, at the first of the two hours.
 
