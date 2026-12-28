@@ -163,6 +163,8 @@ __pycache__/
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
+!/crates/day/src/pm_checks.rs
+!/crates/day/src/pm_hints.rs
 !/crates/day/src/focus.rs
 !/crates/day/src/loader.rs
 !/crates/day/src/saved_inputs.rs
@@ -188,6 +190,7 @@ __pycache__/
 !/crates/day/tests/log_detail.rs
 !/crates/day/tests/meetings_feeds.rs
 !/crates/day/tests/pm_report.rs
+!/crates/day/tests/pm_hints.rs
 !/crates/day/tests/owner_rules.rs
 !/crates/day/tests/fixtures/
 /crates/day/tests/fixtures/*

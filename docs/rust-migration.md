@@ -17076,6 +17076,11 @@ The stats and outcomes of promises leave asks out.
 No recorded Python answer holds such a line, so the answers stay as they are.
 `crates/cbcli/tests/step_asks.rs` holds the native answers.
 
+## Daily update hints (#53, #44, #252)
+
+Intentional differences from Python: `day send` also gives the `shared-only`, `standup-left-out`, `vague-tomorrow` and `format-*` hints.
+`pm_standup_draft` is a native setting, off by default; Python does not read it.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

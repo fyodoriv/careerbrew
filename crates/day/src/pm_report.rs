@@ -11,7 +11,7 @@ use crate::log_detail::{self, Group};
 use crate::pm_text::{self, Ticket};
 use crate::promises::view::{self, Workdays};
 use crate::{
-    casefold_full, field, iso_day, log_parts, pm_checks, pm_learn, py_str, splitlines,
+    casefold_full, field, iso_day, log_parts, pm_checks, pm_hints, pm_learn, py_str, splitlines,
     store_read_text, strip, text, truthy, value_error, Result,
 };
 use careerbrew_career::py::Re;
@@ -27,7 +27,7 @@ const PM_GROUPS: [(&str, &str); 3] = [
     ("Other work", "item"),
     ("Meetings", "meeting"),
 ];
-const PROMISE: &str = "Yesterday's promise:";
+pub(crate) const PROMISE: &str = "Yesterday's promise:";
 
 /// One group of `groups`: the line's parts and its tasks.
 #[derive(Default)]
@@ -710,6 +710,7 @@ pub fn draft_in(
     let history = careerbrew_feed::read_jsonl(root, pm_learn::HISTORY)?;
     let learned = pm_learn::rules(root, Some(&history))?;
     let (raw, notes) = build_in(root, d, ranked, is_workday, staged)?;
+    let raw = pm_hints::arrange(root, day, ranked, raw);
     let draft = learned_lines(root, &raw, ranked, Some(&learned))?.join("\n");
     let edit = format!("day/pm-{day}.md");
     let saved = store_read_text(root, &edit)?.filter(|saved| !saved.is_empty());
@@ -730,6 +731,7 @@ pub fn draft_in(
 
     let checks = checks_for_day(body, d, ranked)?
         .into_iter()
+        .chain(pm_hints::for_day(root, day, body))
         .map(|check| json!({"rule": check.rule, "line": check.line, "fix": check.fix}))
         .collect::<Vec<_>>();
     let why = why_shown(&draft, &notes, &learned, saved.as_deref())?;

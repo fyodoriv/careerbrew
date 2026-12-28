@@ -1,0 +1,2 @@
+crates/day/src/pm_hints.rs,keep-native,rust-00,hints for the daily update draft from the standup board and a plugin format file
+crates/day/tests/pm_hints.rs,keep-native,rust-00,Hold the standup and format hints of the daily update draft

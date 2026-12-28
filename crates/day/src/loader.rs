@@ -216,6 +216,7 @@ const UNREAD: &[&str] = &[
     "work_session_cap",
     "operator_sends_drafts",
     "work_session_reopen",
+    "pm_standup_draft",
     "indie_roots",
     "indie_repos",
     "indie_red_first",

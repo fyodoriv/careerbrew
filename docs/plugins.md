@@ -32,6 +32,7 @@ provides:                       # every path must exist and stay inside the plug
   commands: commands/           # command sources (*.md): agentbrew deploys the exact selection to both agent hosts
   proofs: proofs.yaml           # accomplishment rows for the proof pack (`work linkedin --pack`): see "Proof rows"
   checks: checks.yaml           # recurring checks (`work check list`): see "Recurring checks"
+pm_format: pm-format.yaml        # the shape of your team's daily update: see "Daily update format"
 sensitive_terms: sensitive-terms.txt   # codenames, customers, people: blocked from every exit
 checkup:                        # extra `careerbrew checkup` steps; run only with `plugin add --allow-exec`
   - {name: vpn, run: [scripts/check-vpn.sh]}
@@ -519,6 +520,18 @@ careerbrew work feed add events.jsonl --plugin acme   # or - to read stdin
 - careerbrew triages each event by the owner's rules and the built-in ones, keeps `personal` events out of evidence, the day log, and the PM update, and turns the owner's own actions into evidence when a rule says so.
 - A review requested from the owner is `kind: review-request` with `to_me: true`: it is an ask, and an opted-in owner gets a priority 4 notification for it (`docs/integrations.md`, Notifications).
 - Ids get the plugin's name as a prefix. One bad line writes nothing. `plugin remove --purge-data` deletes the plugin's events and originals.
+
+## Daily update format
+
+`pm_format` names a file in the plugin. `careerbrew day send` reads it and names each difference with its line, as a hint. You can always send your own text.
+
+```yaml
+sections: [Today, Tomorrow]   # each must be a line of its own, in this order
+max_lines: 12                 # filled lines in the whole update
+max_line_chars: 160
+```
+
+Every key is optional. A heading may be bare, `# Name`, `**Name**` or `*Name*`. A marked heading that is not in `sections` is named. A broken or missing file gives one `format-file` warning and the other checks still run. The first installed plugin with `pm_format` wins.
 
 ## Standup rows
 
