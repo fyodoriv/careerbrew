@@ -391,7 +391,8 @@ fn a_written_day_is_a_date_and_no_count() {
         "line 3: failing, executed: period\n",
         "line 4: failing, executed: period\n",
         "line 5: failing, executed: count-scope\n",
-        "line 6: failing, executed: period\n",
+        // The cited merge proves neither the stated day nor a release.
+        "line 6: failing, executed: period, shipped-no-record\n",
         "line 7: failing, executed: period\n",
         "line 8: failing, executed: count-scope\n",
     ] {
