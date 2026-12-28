@@ -66,13 +66,18 @@ pub fn compute(log: &Path, machine: &dyn MachineLabel) -> Result<Value> {
         .map(|ms| Num::Float(ms / 1000.0))
         .collect::<Vec<_>>();
     let saved = crate::time_saved::compute(log)?;
+    // The local day, as the weeks of the saved time are.
+    let zone = crate::local_tz()?;
     let since = timed
         .iter()
         .map(|row| {
             let ts = row.get("ts").and_then(Value::as_str).unwrap_or_default();
-            ts.chars().take(10).collect::<String>()
+            careerbrew_vault::clock::aware_at(ts).map_or_else(
+                || ts.chars().take(10).collect(),
+                |at| at.with_timezone(&zone).date_naive().to_string(),
+            )
         })
-        .min();
+        .min::<String>();
     let mut by_week = Map::new();
     for week in saved["weeks"].as_array().into_iter().flatten() {
         by_week.insert(
