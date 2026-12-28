@@ -1287,6 +1287,25 @@ fn measure_syntax(command: &str, argv: &[String]) -> Option<String> {
             }
         }
     }
+    // A shell is the only thing that reads `$HOME`. A word that follows `-c`
+    // is a script, so a shell does read that one.
+    let home = |word: &str| {
+        ["$HOME", "${HOME}"].iter().any(|name| {
+            word.strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    };
+    let bare = unquoted.match_indices("$HOME").any(|(at, name)| {
+        let next = unquoted[at + name.len()..].chars().next();
+        !next.is_some_and(|c| c.is_alphanumeric() || c == '_')
+    }) || unquoted.contains("${HOME}");
+    let quoted = argv
+        .iter()
+        .enumerate()
+        .any(|(at, word)| home(word) && (at == 0 || argv[at - 1] != "-c"));
+    if bare || quoted {
+        return Some("the measure command runs with no shell: replace $HOME with an absolute or repo-relative path".into());
+    }
     let mut before = ' ';
     for c in unquoted.chars() {
         if c == '~' && before.is_whitespace() {

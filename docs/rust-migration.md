@@ -17183,3 +17183,11 @@ Each case needs a native answer before Python leaves the program.
 It saves a handoff for each open session that was archived in the app, and then ends it.
 The pass JSON adds `sessions` (ids and actions) only when it touched one.
 `work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
+
+## A saved measure with `$HOME` is refused: an intentional difference from Python (#393)
+
+No shell reads a saved measure, so `$HOME` reaches the program as text.
+`indie bet --measure` now refuses it with a line that asks for an absolute or repo-relative path.
+This covers unquoted and double-quoted paths, and `${HOME}`.
+The script after `-c` is left alone, because a shell reads it.
+Python refuses `~` only.
