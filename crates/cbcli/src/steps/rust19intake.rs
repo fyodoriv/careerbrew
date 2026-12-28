@@ -1582,6 +1582,14 @@ fn instant(text: &str) -> Option<i64> {
     if text.is_empty() {
         return Some(i64::MIN);
     }
+    // Compare calendar dates at midnight UTC without changing their saved spelling.
+    if let Ok(day) = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d") {
+        return Some(
+            day.and_time(chrono::NaiveTime::MIN)
+                .and_utc()
+                .timestamp_micros(),
+        );
+    }
     Some(careerbrew_vault::clock::aware_at(text)?.timestamp_micros())
 }
 

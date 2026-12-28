@@ -1,5 +1,7 @@
 # Rust migration plan
 
+Intentional difference from Python (#3132). Proof merges compare calendar dates at midnight UTC and keep the original date text. Times with offsets still compare by instant.
+
 Intentional difference from Python (#3132). A later explicit judgment advances the saved time even when the verdict and round stay the same. Replaying an unchanged proof with an automatic time still writes nothing.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
