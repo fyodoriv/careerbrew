@@ -2710,3 +2710,23 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | add, record, list, agent view, plugin list, day plan, day log, web API | `tests/e2e/us-138-work-check.sh` | `cli.run` |
+
+## US-139: Know before the monthly AI budget is gone
+
+- **Mode**: job helper
+- **As** an engineer with a monthly limit on AI usage, **I want** the start of my work day to show where the month is heading, **so that** I can slow down before the limit stops me.
+- **Acceptance criteria**:
+  - Given the usage my agent's own tool reports, when it runs `day budget --spent --limit --currency`, then the reading is saved encrypted, and careerbrew signs in nowhere and reads no token (e2e below).
+  - Given a saved reading, when the work day starts, then it shows spent, limit and the projected end of the calendar month; with nothing saved, the start says nothing about it (e2e below; test: `day_start_shows_the_budget_and_warns_twice_a_month`).
+  - Given a projection over the limit, when the work day starts, then one warning names two cheaper choices: fewer worker sessions, and a cheaper model at low effort for small workers; it shows once a month and once more from the 15th (test: `day_start_shows_the_budget_and_warns_twice_a_month`).
+  - Given one reading, readings less than a day apart, a reading older than three days, a new month or a reset, when the budget is shown, then it says "not enough data" and no projected number (tests in `crates/workday/src/budget.rs`).
+  - Given a changed limit, when the budget is shown, then the newest limit counts (test: `a_changed_limit_uses_the_newest_one`).
+  - Given the amounts, when anything is logged or saved outside the budget file, then they are not in it (test: `two_saved_points_show_the_projection_and_one_warning`).
+- **Metric**: months that reach the limit with no warning before (`careerbrew day budget`). **Target**: 0.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none
+- **Host contract**: dual-host-shared-memory
+
+| Case | Test | Log event |
+|---|---|---|
+| save, projection, warning, day start, refusals | `tests/e2e/us-139-ai-budget.sh` | `cli.run` |

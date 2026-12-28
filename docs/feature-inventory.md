@@ -300,10 +300,10 @@ A native late catch-up that another pass already completed stays current. Loop s
 A PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app. You can select email in saved settings or pass the route on the command line.
 A dated day log keeps a saved log or builds the requested day if its log is missing. Its focus advice still uses today's plan. The terminal and permitted plugins can show the log text. A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
-- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
+- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`, `day.budget`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Questions** — `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
-- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`
+- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`, `US-139`
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
 - **Agent commands** — `/work`
 

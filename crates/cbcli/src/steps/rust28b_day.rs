@@ -2198,11 +2198,17 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         String::new()
     };
     // `cmd_day_start`: a folder name may name the company.
-    let got = if hidden {
+    let mut got = if hidden {
         rest::redact(&J::M(record), &labels)
     } else {
         J::M(record)
     };
+    // The amounts are for this screen only (#170): the saved record and the
+    // event above hold none of them.
+    let budget = careerbrew_workday::budget::day_start(root, careerbrew_workday::now());
+    if let (J::M(fields), false) = (&mut got, budget.is_empty()) {
+        fields.push(("ai_budget", J::L(budget.iter().map(s).collect())));
+    }
     let mut stdout = String::new();
     if json {
         stdout = start_json(&got);
@@ -2286,6 +2292,9 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             ));
         }
         say_handoff(jf(&got, "handoff")?, &mut say);
+        for line in &budget {
+            say(&format!("  {line}"));
+        }
         say(&format!(
             "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {traps} shell trap(s); sign-in {status}; {} question(s)",
             refresh.len(),
