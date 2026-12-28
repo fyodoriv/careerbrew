@@ -256,6 +256,18 @@ fn refresh_all(tops: &[&str]) -> Vec<Refresh> {
     results.into_iter().map(|(_, result)| result).collect()
 }
 
+/// Adds the Markdown files that differ between two commits of one checkout.
+fn changed_markdown(top: &str, from: &str, to: &str, changed: &mut Vec<String>) {
+    let (rc, names) = git(Path::new(top), &["diff", "--name-only", from, to], 60);
+    if rc != 0 {
+        return;
+    }
+    for name in names.lines().filter(|name| name.ends_with(".md")) {
+        let joined = Path::new(top).join(name);
+        changed.push(shown(&joined.display().to_string()));
+    }
+}
+
 /// #249, `day_branch_return`: brings a clean and fully pushed branch back to
 /// the default branch. It switches only: it deletes, resets and stashes
 /// nothing. None: already there, or no branch.
@@ -293,7 +305,9 @@ fn return_branch(top: &Path) -> Option<(String, String)> {
     if rc != 0 || count != "0" {
         return kept("unpushed commits");
     }
-    if git(top, &["switch", "--quiet", &main], 60).0 != 0 {
+    // Git replaces an ignored file by default, and `status` never lists one.
+    let switch = ["switch", "--quiet", "--no-overwrite-ignore", &main];
+    if git(top, &switch, 60).0 != 0 {
         return kept("git refused the switch");
     }
     Some((branch, format!("returned to {main}")))
@@ -848,10 +862,42 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let check = ["bash".to_owned(), "scripts/build-web.sh".to_owned()];
     // Python runs this check before it looks at the declaration.
     let whole = force || !pages.is_file() || script_current(&check, &repo);
+    let local_refresh = !plugins.is_empty()
+        && plugins.iter().all(|plugin| {
+            !crate::steps::rust15::local_path(plugin).is_empty() && plugin.entry["tag"].is_null()
+        });
+    let hands_over = !local_refresh
+        && plugins.iter().any(|plugin| {
+            !plugin.entry["tree_sha256"]
+                .as_str()
+                .is_some_and(|digest| !digest.is_empty())
+        });
+    let returning = matches!(get(&settings, "day_branch_return"), Some(Canon::Bool(true)));
+    let recent = || {
+        (!force && discovery_ok && whole)
+            .then(|| recent_success(&store, &stamp, now(), &own, &clients, &found))
+            .flatten()
+    };
+    // Python takes over only before a checkout changes: each hand-over check
+    // runs before the branch return.
+    if hands_over && (returning || recent().is_none()) {
+        return None;
+    }
+    if step_file.is_some() {
+        std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
+    }
+    crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
+    let program = std::env::current_exe().ok()?.display().to_string();
     let mut notes = Notes::default();
-    if matches!(get(&settings, "day_branch_return"), Some(Canon::Bool(true))) {
+    // The checkouts that the return moved, each with the head it had.
+    let mut switched: Vec<(&str, String)> = Vec::new();
+    if returning {
         for (top, _) in &found {
+            let before = commit(Path::new(top));
             if let Some((branch, result)) = return_branch(Path::new(top)) {
+                if result.starts_with("returned") && commit(Path::new(top)) != before {
+                    switched.push((top.as_str(), before));
+                }
                 let path = super::day::rest::redact_paths(&shown(top), &labels);
                 notes.branches.push((path, branch, result));
             }
@@ -867,77 +913,78 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .collect();
         notes.missing = missing_items(&entries, |name| which(name).is_some());
     }
-    if !force && discovery_ok && whole {
-        if let Some(age) = recent_success(&store, &stamp, now(), &own, &clients, &found) {
-            if step_file.is_some() {
-                std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
-            }
-            crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
-            let stdout = if json {
-                let more = notes.json(&terms);
-                format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}{more}}}\n")
-            } else {
-                let mut text =
-                    say_union(&format!("refresh: skipped, passed {age} min ago"), &terms);
-                for line in notes.lines() {
-                    text.push_str(&say_union(&format!("  {line}"), &terms));
-                }
-                text
-            };
-            return Some(Outcome {
-                stdout,
-                stderr: String::new(),
-                code: 0,
-                emit_event: true,
-            });
+    if let Some(age) = recent() {
+        let mut changed = Vec::new();
+        for (top, before) in &switched {
+            changed_markdown(top, before, &commit(Path::new(top)), &mut changed);
         }
-    }
-    let local_refresh = !plugins.is_empty()
-        && plugins.iter().all(|plugin| {
-            !crate::steps::rust15::local_path(plugin).is_empty() && plugin.entry["tag"].is_null()
+        for file in &mut changed {
+            *file = super::day::rest::redact_paths(file, &labels);
+        }
+        let updated = !switched.is_empty();
+        let stdout = if json {
+            let mut names = String::new();
+            for (i, name) in changed.iter().enumerate() {
+                if i > 0 {
+                    names.push_str(", ");
+                }
+                crate::render::py_string(name, &mut names);
+            }
+            let more = notes.json(&terms);
+            format!("{{\"ok\": true, \"updated\": {updated}, \"changed_files\": [{names}], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}{more}}}\n")
+        } else {
+            let mut text = say_union(&format!("refresh: skipped, passed {age} min ago"), &terms);
+            if updated {
+                text.push_str(&say_union("updated: yes", &terms));
+            }
+            for name in &changed {
+                text.push_str(&say_union(&format!("  changed: {name}"), &terms));
+            }
+            for line in notes.lines() {
+                text.push_str(&say_union(&format!("  {line}"), &terms));
+            }
+            text
+        };
+        return Some(Outcome {
+            stdout,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
         });
-    if !local_refresh
-        && plugins.iter().any(|plugin| {
-            !plugin.entry["tree_sha256"]
-                .as_str()
-                .is_some_and(|digest| !digest.is_empty())
-        })
-    {
+    }
+    // Reached with `hands_over` only when nothing was returned.
+    if hands_over {
         return None;
     }
-    if step_file.is_some() {
-        std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
-    }
-    crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
     match std::fs::remove_file(&stamp) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+        Err(_) if switched.is_empty() => return None,
+        Err(error) => {
+            let message = format!("could not remove work/update-success.json: {error}");
+            return Some(crate::steps::rust14::cli_error(
+                ctx,
+                "day.start",
+                "oserror",
+                &message,
+            ));
+        }
     }
 
     let mut refresh = Vec::new();
     let mut changed = Vec::new();
     let tops: Vec<&str> = found.iter().map(|(top, _)| top.as_str()).collect();
     for ((top, why), result) in found.iter().zip(refresh_all(&tops)) {
-        if moved(result.status) {
-            let (rc, names) = git(
-                Path::new(top),
-                &["diff", "--name-only", &result.before, &result.after],
-                60,
-            );
-            if rc == 0 {
-                for name in names.lines() {
-                    if name.ends_with(".md") {
-                        let joined = Path::new(top).join(name);
-                        changed.push(shown(&joined.display().to_string()));
-                    }
-                }
-            }
+        // From the head before the branch return, as Python measures the start.
+        let returned = switched.iter().find(|(t, _)| *t == top.as_str());
+        if returned.is_some() || moved(result.status) {
+            let from = returned.map_or(&result.before, |(_, before)| before);
+            changed_markdown(top, from, &result.after, &mut changed);
         }
         refresh.push((result, why.clone()));
     }
     let refused = refresh.iter().any(|(r, _)| NOT_TOUCHED.contains(&r.status));
-    let updated = refresh.iter().any(|(r, _)| moved(r.status));
+    let updated = !switched.is_empty() || refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
     let mut repairs: Vec<(String, bool, RepairDetail)> = Vec::new();
     if !refused {
@@ -956,7 +1003,6 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .map(String::from)
                 .to_vec()
         } else {
-            let program = std::env::current_exe().ok()?.display().to_string();
             vec![program, "plugin".into(), "refresh".into()]
         };
         commands.push(("plugins", plugin_refresh));
@@ -1293,8 +1339,16 @@ mod start_of_day_tests {
         }
         let tops = [root.join("one"), root.join("gone"), root.join("two")];
         let tops: Vec<&str> = tops.iter().map(|top| top.to_str().unwrap()).collect();
-        let got: Vec<&str> = super::refresh_all(&tops).iter().map(|r| r.status).collect();
-        assert_eq!(got, ["current", "missing", "current"]);
+        let got: Vec<(String, &str)> = super::refresh_all(&tops)
+            .into_iter()
+            .map(|r| (r.path, r.status))
+            .collect();
+        let want: Vec<(String, &str)> = tops
+            .iter()
+            .zip(["current", "missing", "current"])
+            .map(|(top, status)| (super::shown(top), status))
+            .collect();
+        assert_eq!(got, want);
     }
 
     #[test]

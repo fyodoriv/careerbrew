@@ -9608,6 +9608,9 @@ settings are off by default. `day_branch_return true` switches a checkout from a
 branch back to the default branch when it has no unsaved file (untracked ones
 count), tracks an upstream and holds no commit that is on no remote; any other
 branch stays and is named. It deletes, resets and stashes nothing.
+An ignored file that the default branch tracks keeps the branch too. The switch
+counts in `updated` and `changed_files`. With the setting on, a plugin without a
+tree digest hands over to Python before any switch, so no branch returns.
 `day_recommended_items "program=install command,…"` names each program that is
 not installed, with its command, and installs nothing. A crashed session's
 claim needs no new step: it ends after `work_claim_minutes` (`work claim take`,
