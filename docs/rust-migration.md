@@ -16543,7 +16543,7 @@ The recorded Python answers stay unchanged.
 - **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_hidden_cuts` and the native crate tests on hosted Linux.
 - **Success**: 0 fragments, 6 explicit read failures with a next step and 0 changes to clean answers.
 - **Pivot**: If 1 error is lost to fallback or caching, move the check to the outer command or view.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/2930
+- **Anchor**: #2930
 
 Intentional difference from Python: the board, update failure lines, news,
 switch plan, local goal and judge evidence hide a term before a cut can split it.
@@ -16556,7 +16556,7 @@ Recorded answers stay unchanged.
 - **Measurement**: Run the hosted native and native-cli parts for the cache, board, startup checks, update and Indie fixtures.
 - **Success**: 0 stale answers and 0 exposed fragments in these cases.
 - **Pivot**: If 1 stale hit remains, disable search caching until the read order is safe.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/pull/2949
+- **Anchor**: #2949
 
 Intentional difference from Python: a byte limit discards an incomplete first line.
 Terminal output hides the whole span of overlapping matches.
@@ -16567,7 +16567,7 @@ Terminal output hides the whole span of overlapping matches.
 - **Measurement**: Run the hosted native-cli part with the step_map_update cases and the native part with the setup checks.
 - **Success**: 0 visible fragments and 0 repair details on a failed final read.
 - **Pivot**: If 1 fragment remains, withhold the affected detail and report the repair status only.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/pull/2949
+- **Anchor**: #2949
 
 Intentional difference from Python: a term added during the failing repair is protected before its own diagnostic line is shortened.
 The terminal and JSON diagnostics also hide complete matches.
