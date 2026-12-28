@@ -1575,7 +1575,8 @@ fn an_update_without_the_python_watcher_reloads() {
     fs::write(home.dir.path().join("python"), "#!/bin/sh\nexit 1\n").unwrap();
     let watcher = start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
     fs::write(cache.join("watch.cpython-313.pyc"), "old").unwrap();
-    watcher.signal("-USR1");
+    // No `.py` file is left to change the code stamp: ask for the reload.
+    watcher.signal("-USR2");
     until("the reload answers", || {
         home.state()["reload_error"].is_string() || reloaded(&home)
     });
