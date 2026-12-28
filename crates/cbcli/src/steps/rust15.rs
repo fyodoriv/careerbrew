@@ -2144,6 +2144,9 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
         // `day end`'s records: only the commands that read them allow them.
         "end" | "wrapup" => opts.ended && value.is_object(),
         "pm_asked" => value.is_string(),
+        "goals" => value
+            .as_object()
+            .is_some_and(|lines| lines.values().all(Value::is_string)),
         "wrap_control" => value.as_object().is_some_and(|control| {
             control.iter().all(|(key, value)| match key.as_str() {
                 "at" => value
@@ -3086,23 +3089,40 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let handled = args.list("handled");
     let class = args.text("error_class");
     let skip = args.text("skip");
-    if skip.is_none()
+    let goal = args.text("goal").map(str::trim);
+    let goal_line = args.text("goal_line");
+    if goal.is_some() != goal_line.is_some() {
+        return Some(workday_fail(
+            "--goal and --goal-line go together: pass both",
+            "US-94",
+        ));
+    }
+    // A goal line alone leaves the step row as it is.
+    let row_unchanged = skip.is_none()
         && status.is_none()
         && summary.is_none()
         && needs_you.is_none()
         && link.is_none()
         && handled.is_empty()
-        && class.is_none()
-    {
+        && class.is_none();
+    if row_unchanged && goal.is_none() {
         return Some(workday_fail(
             "nothing to change: pass --status, --summary, --needs-you, --error-class, --link, or --handled",
             "US-94",
         ));
     }
-    if [Some(raw_step), summary, needs_you, link, skip]
-        .iter()
-        .flatten()
-        .any(|text| odd_space(text))
+    if [
+        Some(raw_step),
+        summary,
+        needs_you,
+        link,
+        skip,
+        goal,
+        goal_line,
+    ]
+    .iter()
+    .flatten()
+    .any(|text| odd_space(text))
     {
         return None;
     }
@@ -3185,6 +3205,28 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         verify: None,
         skip: skip.map(str::to_owned),
     };
+    // Before the verify: Python takes no goal options, so nothing may hand
+    // over once the command has run.
+    if let Some(goal) = goal {
+        let Ok(every) = careerbrew_projects::projects::load(root) else {
+            return Some(workday_fail(
+                "work/projects.yaml cannot be read, so the goal cannot be checked",
+                "US-94",
+            ));
+        };
+        let known = every.as_object().is_some_and(|every| {
+            every
+                .values()
+                .any(|project| project["goal"].as_str() == Some(goal))
+        });
+        // A goal with no project would show nowhere.
+        if !known {
+            return Some(workday_fail(
+                "no project is under this goal (fix: careerbrew work project set <name> --goal \"<text>\")",
+                "US-94",
+            ));
+        }
+    }
     let mut verify_failure = None;
     if let Some(command) = proof {
         let (ok, why) = careerbrew_workexec::gate::run_verify(command);
@@ -3201,7 +3243,20 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             verify_failure = Some(why);
         }
     }
-    let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {
+    if let Some((goal, line)) = goal.zip(goal_line).filter(|_| row_unchanged) {
+        if careerbrew_workday::status::set_goal_line(root, day, goal, line).is_err() {
+            return Some(day_write_recovery());
+        }
+        return Some(out("goal line saved\n".into(), 0));
+    }
+    let row = match careerbrew_workday::status::update_with_goal(
+        root,
+        raw_step,
+        &plan.names,
+        &change,
+        day,
+        goal.zip(goal_line),
+    ) {
         Ok(row) => row,
         Err(error) if error.class == "ValueError" => return Some(day_update_error(&error.message)),
         Err(_) => return Some(day_write_recovery()),

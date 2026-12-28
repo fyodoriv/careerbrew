@@ -3259,7 +3259,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let title = args.text("title");
     let group = args.text("group");
-    if [title, group]
+    let goal = args.text("goal");
+    if [title, group, goal]
         .iter()
         .flatten()
         .any(|text| !typed_line(text))
@@ -3272,7 +3273,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(Change::Error(message));
         }
         let record = record_mut(&mut every, name)?;
-        for (value, key, limit) in [(title, "title", 200), (group, "group", 60)] {
+        for (value, key, limit) in [
+            (title, "title", 200),
+            (group, "group", 60),
+            (goal, "goal", 200),
+        ] {
             let Some(value) = value else { continue };
             let stored = if value == "none" {
                 String::new()

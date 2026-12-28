@@ -10,6 +10,7 @@ const DAY = {
   refresh_in_seconds: 5, sections: IDS.map((id, i) => ({ id, title: SECTIONS[i] })),
   needs_you: [{ step: "review", text: "Pick the release date", link: "", age: "2 h" }],
   steps: [step("review", "blocked"), step("mail", "done"), step("lunch", "skipped")],
+  goal_of: {} as Record<string, string>, goal_lines: {} as Record<string, string>,
 };
 
 function answer(url: string): unknown {
@@ -35,6 +36,27 @@ describe("Work day view", () => {
     expect(steps.getByText("Finished steps (2)").closest("details")?.open).toBe(false);
     expect(screen.queryByRole("link", { name: "Open" })).toBeNull();
     expect(screen.getByText(/This may be out of date/)).toBeTruthy();
+  });
+
+  it("groups projects and promises by goal, and folds a goal with no update today", async () => {
+    const project = (name: string) => ({ name, title: name, status: "active", last_update: null });
+    const grouped = { ...DAY, goal_of: { search: "Ship search", "reply-review": "Ship search", billing: "Cut cost" }, goal_lines: { "Ship search": "index built" } };
+    const fetched = async (url: unknown) => {
+      const at = String(url);
+      const body = at.includes("/api/workday") ? grouped
+        : at.includes("/api/work/projects") ? { projects: [project("search"), project("billing"), project("constructor")] }
+        : at.includes("/api/promises") ? { promises: [{ name: "reply-review", title: "Reply to the review", closed: "", to: "", due: "", overdue: false, url: "" }] }
+        : answer(at);
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    vi.stubGlobal("fetch", vi.fn(fetched));
+    render(<WorkDayView />);
+    const projects = within(await screen.findByRole("region", { name: "Projects" }));
+    expect((await projects.findByText("Ship search · index built (1)")).closest("details")?.open).toBe(true);
+    expect(projects.getByText("Cut cost (1)").closest("details")?.open).toBe(false);
+    expect(projects.getByText("Not under a goal (1)").closest("details")?.open).toBe(false);
+    const promises = within(screen.getByRole("region", { name: "Commitments" }));
+    expect(await promises.findByRole("heading", { level: 3 })).toHaveProperty("textContent", "Ship search · index built");
   });
 
   it("looks again when the server says, at most once a minute", async () => {

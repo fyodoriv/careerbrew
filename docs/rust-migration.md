@@ -17564,3 +17564,4 @@ The message for a set company sink no longer says that delivery comes later, bec
 ## Closed tickets of a grading month (#8)
 
 The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
+- `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.
