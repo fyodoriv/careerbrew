@@ -57,15 +57,15 @@ refute "$(try_merge 'Author session: aaaaaaaaaaaa' owner/agentbrew)" "merged" "a
 refute "$(try_merge 'Author session: aaaaaaaaaaaa' '')" "merged" "a worker never merges when the repository is unknown"
 
 # 5. One setting gives merging back to the coordinator, and the day still opens with it.
-refute "$(cb config show --json)" "work_plan_merge" "without the setting the worker merges"
+refute "$(cb config show)" "work_plan_merge" "without the setting the worker merges"
 cb config set work_plan_merge coordinator >/dev/null
-expect "$(cb config show --json)" '"work_plan_merge"' "the saved setting is listed"
+expect "$(cb config show | awk '$1 == "work_plan_merge" { print $2 }')" "coordinator" "the saved setting is listed"
 expect "$(CAREERBREW_WORK_ARGS="plan the revamp" cb day run --json)" '"tracks": [{"id": "plan"' "the plan track still runs with the setting"
 cb day check >/dev/null
 cb day history >/dev/null
 if cb config set work_plan_merge nobody >/dev/null 2>&1; then echo "FAIL: an unknown merger was saved" >&2; exit 1; fi
 cb config unset work_plan_merge >/dev/null
-refute "$(cb config show --json)" "work_plan_merge" "unset gives merging back to the worker"
+refute "$(cb config show)" "work_plan_merge" "unset gives merging back to the worker"
 
 # 6. The receipt.
 expect "$skill" "~/.local/state/revamp/workers.tsv" "the coordinator writes the worker receipt that revamp story S25 reads"
