@@ -1,5 +1,5 @@
 file,cuts,reason
-crates/career/src/center.rs,2,cuts a list or number, not text
+crates/career/src/center.rs,3,cuts lists and the day of a parsed date
 crates/career/src/center_switch.rs,3,parse raw dates before comparing calendar days
 crates/career/src/profession.rs,1,cuts the location of a public job posting
 crates/career/src/promo.rs,2,cuts a list or number, not text
