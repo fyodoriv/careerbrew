@@ -1007,6 +1007,23 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Err(StepFail::Start(message)) => return Some(not_finished(ctx, &message)),
         }
     }
+    // Only when found (#3062): no row means no plugin needs the Python package.
+    let python = careerbrew_setup::plugins::python_form(&plugins);
+    if !python.is_empty() {
+        let files: Vec<String> = python
+            .iter()
+            .map(|(file, replacement)| format!("{file} (use `{replacement}`)"))
+            .collect();
+        rows.push(row(
+            &format!(
+                "{} plugin file(s) use the Python form, which stops when Python goes: {}",
+                files.len(),
+                files.join(", ")
+            ),
+            true,
+            "",
+        ));
+    }
     let bad = rows.iter().filter(|r| !r.ok).count();
     emit_fields(
         &ctx.root,

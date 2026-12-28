@@ -939,7 +939,9 @@ fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
     let said = text(&done);
     assert!(!machine.home.join("interpreter-ran").exists());
     assert!(said.contains("venv is synthetic-cpu on "), "{said}");
-    assert!(said.contains("scripts/native-program.sh"), "{said}");
+    // The program answers, so the old environment blocks nothing (#3062).
+    assert!(said.contains("the .venv folder can go"), "{said}");
+    assert!(!said.contains("FAIL  venv"), "{said}");
     std::fs::remove_file(machine.checkout.join("target/release/careerbrew-native")).unwrap();
     let missing = machine
         .command("bash")

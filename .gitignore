@@ -522,6 +522,7 @@ __pycache__/
 !/crates/cbcli/tests/study_view.rs
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
+!/crates/cbcli/tests/python_removal_ready.rs
 !/crates/cbcli/tests/watch_loop.rs
 !/crates/cbcli/tests/watch_standup.rs
 !/crates/cbcli/tests/offset_pin.rs

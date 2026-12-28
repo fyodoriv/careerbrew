@@ -1797,6 +1797,82 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     Ok(out)
 }
 
+/// What replaces the Python form on one line, or None when it has none (#3062).
+fn python_form_line(line: &str) -> Option<&'static str> {
+    let line = line.trim_start();
+    let ends = |rest: &str, more: &str| {
+        rest.chars()
+            .next()
+            .is_none_or(|next| next.is_whitespace() || more.contains(next))
+    };
+    let import = line
+        .strip_prefix("import careerbrew")
+        .is_some_and(|rest| ends(rest, ".,;"));
+    let from = line
+        .strip_prefix("from careerbrew")
+        .is_some_and(|rest| rest.starts_with(['.', ' ']) && rest.contains(" import "));
+    let inline = line.contains("python")
+        && (line.contains("import careerbrew")
+            || line.contains("from careerbrew.")
+            || line
+                .split("-m careerbrew")
+                .skip(1)
+                .any(|rest| ends(rest, ".\"'`),;")));
+    if !(import || from || inline) {
+        return None;
+    }
+    Some(if line.contains("careerbrew.work.drafts") {
+        "careerbrew draft"
+    } else if line.contains("careerbrew.checkup_runs") {
+        "careerbrew checkup-runs"
+    } else if line.contains("careerbrew.day.watch") {
+        "careerbrew day watch run"
+    } else if line.contains("-m careerbrew ") {
+        "careerbrew"
+    } else {
+        "the careerbrew command (docs/plugins.md)"
+    })
+}
+
+/// Each installed plugin file that needs the Python package, as
+/// `plugin/path`, with the replacement. Those files stop when Python leaves.
+pub fn python_form(plugins: &[Installed]) -> Vec<(String, &'static str)> {
+    let mut found = Vec::new();
+    for plugin in plugins {
+        let mut folders = vec![plugin.root.clone()];
+        while let Some(folder) = folders.pop() {
+            let Ok(entries) = std::fs::read_dir(&folder) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let (Ok(kind), path) = (entry.file_type(), entry.path()) else {
+                    continue;
+                };
+                if kind.is_dir() {
+                    let name = entry.file_name();
+                    if !matches!(name.to_str(), Some(".git" | "node_modules" | "__pycache__")) {
+                        folders.push(path);
+                    }
+                    continue;
+                }
+                // A link is skipped, and so is a file too large to be a script.
+                if !kind.is_file() || entry.metadata().is_ok_and(|meta| meta.len() > 1 << 20) {
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                if let Some(replacement) = text.lines().find_map(python_form_line) {
+                    let inside = path.strip_prefix(&plugin.root).unwrap_or(&path);
+                    found.push((format!("{}/{}", plugin.name, inside.display()), replacement));
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 fn stamp() -> String {
     careerbrew_vault::clock::read().unwrap_or_else(|_| "1970-01-01T00:00:00+00:00".into())
 }

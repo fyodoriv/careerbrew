@@ -241,9 +241,13 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
     }
     let running = match start(ctx, &store, interval)? {
         Ok(running) => running,
-        Err(()) => {
+        Err(stuck) => {
+            let stdout = match stuck {
+                Some(pid) => format!("error: {}\n", super::stuck_watcher(pid)),
+                None => "error: the watcher could not start (breaks US-26)\n".into(),
+            };
             return Some(Outcome {
-                stdout: "error: the watcher could not start (breaks US-26)\n".into(),
+                stdout,
                 stderr: String::new(),
                 code: 1,
                 emit_event: true,
@@ -270,13 +274,18 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
 }
 
 /// The CLI and web use the same readiness checks and detached loop.
-fn start(ctx: &Ctx, store: &Store<'_>, interval: Option<i64>) -> Option<Result<bool, ()>> {
+/// Err holds the pid of an old Python watcher that did not stop.
+fn start(ctx: &Ctx, store: &Store<'_>, interval: Option<i64>) -> Option<Result<bool, Option<i64>>> {
     // Python can fall back to UTC when the native clock gives no answer.
     crate::steps::rust18::py_now(ctx)?;
     let running = watch_ready(store, &ctx.root)?;
     let cmd = loop_command(interval)?;
+    let running = match super::retire_python_watcher(store, &ctx.root, running) {
+        Ok(running) => running,
+        Err(pid) => return Some(Err(Some(pid))),
+    };
     let launched = start_loop(store, &ctx.root, running, cmd);
-    Some(launched.map(|_| running).ok_or(()))
+    Some(launched.map(|_| running).ok_or(None))
 }
 
 fn now_stamp() -> String {
@@ -1251,7 +1260,12 @@ fn run_loop(args: &[String], notify: SuggestionNotifier<'_>) -> i32 {
         let interval = interval.and_then(|n| i64::try_from(n).ok());
         return match start(&ctx, &vault.store(), interval) {
             Some(Ok(_)) => 0,
-            Some(Err(())) => 1,
+            Some(Err(stuck)) => {
+                if let Some(pid) = stuck {
+                    eprintln!("error: {}", super::stuck_watcher(pid));
+                }
+                1
+            }
             None => crate::UNSUPPORTED,
         };
     }

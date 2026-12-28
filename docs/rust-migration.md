@@ -1257,6 +1257,18 @@ stay with Python, as do remote model routes. Review asks check the URL
 and the GitHub connector policy before looking for sources. A configured
 source or a draft check still needs Python.
 
+## Installs when the Python files leave (#3062)
+
+These are intentional differences from Python:
+
+- The launcher of a checkout without `pyproject.toml` never starts `uv`; with no program it prints one line.
+- `day watch on` and `start` stop a Python watcher and start the native one, where Python answered `already running`.
+- `plugin list` and `checkup` name plugin files that use the Python form; with none the output is unchanged.
+- The doctor reports an old `.venv` as a note when the program answers and Python mode was not chosen.
+
+A machine that skips this release keeps the old launcher and the old daily update, which stops at `uv sync` before it installs a new launcher.
+So the removal waits until every known machine has taken this release.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
