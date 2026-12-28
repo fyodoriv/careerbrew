@@ -23,6 +23,8 @@ boundary() {
 }
 
 # one_case <name> <want skill: yes|no> <sync arguments...>
+# The home is synced once before the skill is declared: `sync --only` refuses a
+# home that agentbrew never set up, and a day start never meets one.
 one_case() {
   local name=$1 want=$2 skill=no command=no code=0
   shift 2
@@ -30,6 +32,13 @@ one_case() {
   mkdir -p "$HOME/.claude"
   cp -R /fixture/repo "/tmp/$name/repo"
   cd "/tmp/$name/repo"
+  cp Agentfile.yaml "/tmp/$name/declared.yaml"
+  cp /fixture/before.yaml Agentfile.yaml
+  timeout 120 node /ab/dist/cli.js sync --agentfile Agentfile.yaml --no-recommended >"/tmp/$name.setup.log" 2>&1 ||
+    { tail -n 40 "/tmp/$name.setup.log"; fail "$name: the first sync failed"; }
+  if [ -e "$HOME/.claude/skills/probe-skill" ]; then fail "$name: the skill is there before it is declared"; fi
+  cp "/tmp/$name/declared.yaml" Agentfile.yaml
+  printf '%s\n' '---' 'description: A synthetic command for one measurement.' '---' '' 'Probe.' >commands/probe-command.md
   timeout 120 node /ab/dist/cli.js sync --agentfile Agentfile.yaml --no-recommended "$@" >"/tmp/$name.log" 2>&1 || code=$?
   if [ -e "$HOME/.claude/skills/probe-skill/SKILL.md" ]; then skill=yes; fi
   if [ -e "$HOME/.claude/commands/probe-command.md" ]; then command=yes; fi
@@ -70,7 +79,8 @@ host() {
   mkdir -p "$work/fixture/repo/skills/probe-skill" "$work/fixture/repo/commands"
   printf '%s\n' 'skillDirectories:' '  - ./skills' 'commands:' '  - ./commands' >"$work/fixture/repo/Agentfile.yaml"
   printf '%s\n' '---' 'name: probe-skill' 'description: A synthetic skill for one measurement.' '---' '' '# Probe' >"$work/fixture/repo/skills/probe-skill/SKILL.md"
-  printf '%s\n' '---' 'description: A synthetic command for one measurement.' '---' '' 'Probe.' >"$work/fixture/repo/commands/probe-command.md"
+  printf '%s\n' '---' 'description: A command from before the change.' '---' '' 'Seed.' >"$work/fixture/repo/commands/seed-command.md"
+  printf '%s\n' 'commands:' '  - ./commands' >"$work/fixture/before.yaml"
   chmod -R a+rX "$work/agentbrew" "$work/fixture"
 
   docker run --rm --network none --read-only --tmpfs /tmp:exec --cap-drop ALL \
