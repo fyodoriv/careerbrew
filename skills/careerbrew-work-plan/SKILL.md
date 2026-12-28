@@ -1,13 +1,18 @@
 ---
 name: careerbrew-work-plan
-description: Runs the plan track of careerbrew's `/work` - this session coordinates a multi-repo plan with one Orca worker per agent host (Claude, Codex, Kimi). Picks ready tasks from the plan, launches each worker with `orca worktree create --agent <host>`, checks each worker is live, reviews each green worker PR, merges it, and reports twice a day. Workers stop at a green PR and never merge. Use when the user says "/work plan", "run the plan with workers", "launch a worker per host", or "keep the plan moving". Don't use for the employer's work day (use careerbrew-work-day), for income bets (use careerbrew-indie), or to merge a PR whose checks are not green.
+description: Runs the plan track of careerbrew's `/work` - this session coordinates a multi-repo plan with one Orca worker per agent host (Claude, Codex, Kimi). Picks ready tasks from the plan, launches each worker with `orca worktree create --agent <host>`, checks each worker is live, and reports twice a day. In careerbrew each worker merges its own PR after a fresh review and a green `local-gate`; in other repos workers stop at a green PR and this session merges. Use when the user says "/work plan", "run the plan with workers", "launch a worker per host", or "keep the plan moving". Don't use for the employer's work day (use careerbrew-work-day), for income bets (use careerbrew-indie), or to merge a PR whose checks are not green.
 ---
 
 # The plan track of `/work`
 
 First, load `careerbrew-best-practices` (privacy, machine role, never send, measure, iterate).
 
-This session is the **coordinator**. Workers do the tasks. Only the coordinator merges.
+This session is the **coordinator**. Workers do the tasks. Who merges depends on the repo:
+
+- **careerbrew**: the worker merges its own PR, when every line of step 4 holds.
+- **Every other repo**: only the coordinator merges. The worker stops at a green PR.
+
+One setting gives merging back to the coordinator in careerbrew too: `careerbrew config set work_plan_merge coordinator`. Undo it with `careerbrew config unset work_plan_merge`. Read it at the start of each pass: `careerbrew config show --json`. No `work_plan_merge` row means `worker`.
 
 ## 0. Check the machine
 
@@ -34,7 +39,10 @@ orca worktree create --name <host>-<issue> --repo path:<repo> --agent <host> \
   [--model <id> --effort <level>] --issue <N> --base-branch origin/main --prompt "<prompt>" --json
 ```
 
-The prompt names: the tasks in order; claim each issue; one PR per issue with the issue's Hypothesis, Measurement, Success and Pivot in the body; run only affected tests locally (hosted CI is the full gate); stop at a green PR and comment "ready for coordinator"; never merge; never bypass a hook or leak gate; write a blocker as a PR or issue comment and stop.
+The prompt names: the tasks in order; claim each issue; one PR per issue with the issue's Hypothesis, Measurement, Success and Pivot in the body; run no test that the repo keeps on hosted CI (hosted CI is the full gate); never bypass a hook or leak gate; write a blocker as a PR or issue comment and stop. Then add who merges:
+
+- careerbrew with `work_plan_merge` at `worker`: "merge your own PR with step 4 of `skills/careerbrew-work-plan/SKILL.md`".
+- Any other case: "stop at a green PR, comment `ready for coordinator`, and never merge".
 
 Before launch, check that every file the prompt names exists on the base branch (`git ls-tree origin/main <path>`): a worker told to read a missing file stops and waits.
 
@@ -57,9 +65,38 @@ printf '%s\t%s\t%s\t%s\n' "$(date +%F)" <host> "<repo>#<N>" <state> >> "$f"
 
 ## 4. Review and merge
 
-- Watch each worker PR's checks with a real watch, not a status nudge. A red check: read its log, then send the worker the exact failing line (`orca` terminal send, or a PR comment).
-- A green PR: review the diff against its issue. Merge when the checks are green and the review is clean; otherwise comment what to change.
-- After a merge, write a `done` row for that host (step 3a), then give it its next ready task (step 2).
+Watch each PR's checks with a real watch, not a status nudge. On a red check, read its log first. The coordinator sends a worker the exact failing line (`orca` terminal send, or a PR comment).
+
+### A worker merges its own careerbrew PR
+
+Use this only in `fyodoriv/careerbrew`, and only while `work_plan_merge` is `worker`. In any other case stop at a green PR and comment `ready for coordinator`.
+
+`G` is the shared review gate, `$HOME/apps/tooling/agentbrew/revamp/pr-review.mjs`. Build no second one. The gate checks the review; it does not prove a full test run, so line 2 is yours to check.
+
+1. **Name yourself.** Put `Author session: <id>` on its own line in the PR body. `node "$G" session` prints the id. Without this line the gate cannot see that you reviewed your own work. When `session` prints no id (Kimi has none, and an old agentbrew checkout has no such command), do not merge: comment `ready for coordinator`.
+2. **Run the full gate.** Mark the PR ready. `local-gate` must be green on the exact head commit. A draft check, a list of suites, or a `native-cli` run started by hand without `suites=all` is a quick run and does not count. GitHub also refuses a merge to `main` without `local-gate`.
+3. **Get a fresh review.** Start a new agent on a cheap model, in its own session, never a helper inside your own chat. For example: `claude -p --model <cheap model id> "<review prompt>"`. It reads the issue and the diff of that exact commit, writes its findings to a file, and saves its own verdict:
+   `node "$G" record fyodoriv/careerbrew <PR> --head <sha> --verdict approve|changes --reviewer <model id> --findings <file> --review-id <id>`
+   Never run `record` for a reviewer. In an agent sandbox `gh` and `record` can fail on a certificate error: tell the reviewer to run those two outside the sandbox. A risky path needs two reviewers, each in its own session with its own review id. The gate counts only the ids, so starting two sessions is your part.
+4. **Answer a "no".** `changes` is a question, not a stop. Answer each finding with a fix or with evidence. The same reviewer looks again under the same review id. A fix is a new commit, so go back to line 2.
+5. **Check that nobody holds the merge.** Do not merge while one of these is true:
+   - `careerbrew config show --json` shows `work_plan_merge` as `coordinator`. The owner can set it while you work: stop and comment `ready for coordinator`.
+   - The change is in an open joint branch (`train/`), or the owner of an open one asks for it. It joins that branch; do not merge it alone.
+   - #2869 or #2873 is open and out of draft. The message board shows the start and the end.
+   - The change adds a command, an option or a web route, and main moved since your last full gate. Bring in main, then go back to line 2. Look at main again right before line 6: these merge one at a time.
+6. **Merge the reviewed commit.** `ready` prints its SHA, or the missing part. When it prints no SHA, do not merge.
+   `sha=$(node "$G" ready fyodoriv/careerbrew <PR>) && gh pr merge <PR> --repo fyodoriv/careerbrew --merge --match-head-commit "$sha"`
+7. **Check the start.** After the merge, update the installed checkout (`careerbrew day start --update-only --force --json`). Then `careerbrew day run`, `day check`, `day history` and `day render` must each exit 0, and a new chat must start on the new version: `claude -p "Run careerbrew day run --json and print its exit code"` prints 0. A sandbox that cannot write to the data folder makes them fail on a good merge too: exit 64 or 2 (`LESSONS.md`, 2026-12-28). After such a failure, run that one call again outside the sandbox, with the approval your host asks for. When you cannot leave the sandbox, do not revert: post the PR number on the message board and in a PR comment. The coordinator then runs the checks, and no worker merges before that. If one fails outside the sandbox, open the revert PR at once and say so on the message board. The revert goes through lines 1 to 6 like any change, and no worker merges anything else before it.
+8. **Say so.** Comment the merge commit on the issue. The coordinator writes the `done` row (step 3a) at its next pass.
+
+### The coordinator merges
+
+In every other repo, and in careerbrew while `work_plan_merge` is `coordinator`:
+
+- Get the fresh review of line 3, and check lines 2, 5 and 6. Merge when they hold; otherwise comment what to change.
+- In a repo with a merge train, the PR joins the train.
+
+After any merge, write a `done` row for that host (step 3a), then give it its next ready task (step 2).
 
 ## Quota, stalls and disagreements
 
@@ -81,7 +118,7 @@ printf '%s\t%s\t%s\t%s\n' "$(date +%F)" <host> "<repo>#<N>" <state> >> "$f"
 
 **Stall rule.** A worker with no new commit, PR update or message for 90 minutes gets one nudge. After 30 more minutes with no answer, stop the worker, write a `stopped` row (step 3a), and put its task back as ready.
 
-**Review round cap.** A PR gets at most two failed judge or review rounds. After the second failure, do one of these:
+**Review round cap.** A PR gets at most two failed judge or review rounds. A worker's answer to a finding, checked again by the same reviewer, is part of the same round. After the second failure, do one of these:
 
 - give the task to another host, or
 - add one ask to the owner's batched list in the next report.

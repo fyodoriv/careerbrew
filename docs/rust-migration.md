@@ -17858,3 +17858,8 @@ So does a check from another machine, and every check after the data folder move
 - **Success**: the older-program case and the other-machine case pass, and no command runs before the `yes`.
 - **Pivot**: if the repair needs more than about 150 changed lines, it gets its own issue.
 - **Anchor**: Beck 2002, test first.
+
+## Who merges a change of `/work plan` (#3165)
+
+The setting `work_plan_merge` is new and has no Python answer. It is `worker` by default; `coordinator` gives merging back to the session that runs the plan.
+The settings lists name it only after `config set` stored it.

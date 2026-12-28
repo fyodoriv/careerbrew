@@ -29,7 +29,29 @@ expect "$out" '"tracks": [{"id": "corporate-setup"' "the refused argument keeps 
 skill="$(cat "$ROOT/skills/careerbrew-work-plan/SKILL.md")"
 expect "$skill" "--agent kimi" "Kimi launches through Orca directly"
 expect "$skill" "orca agent list --json" "a worker counts as started only when Orca shows it working"
-expect "$skill" "Only the coordinator merges" "workers never merge"
+expect "$skill" "the worker merges its own PR" "a careerbrew worker merges its own change"
+expect "$skill" "only the coordinator merges" "workers never merge in another repo"
+expect "$skill" "Author session:" "the change names its author, so the gate can refuse a review of your own work"
+expect "$skill" "prints no id" "a worker with no session id leaves the merge to the coordinator"
+expect "$skill" "Use this only in \`fyodoriv/careerbrew\`" "the merge steps stop in another repo"
+expect "$skill" "The owner can set it while you work" "a running worker reads the setting again before it merges"
+expect "$skill" "a new chat must start on the new version" "a merge is proved by a new chat"
+expect "$skill" "When you cannot leave the sandbox" "a sandbox error never reverts a good merge"
+expect "$skill" "--match-head-commit" "a commit pushed after the review is never merged"
+expect "$skill" "is a quick run and does not count" "only a full gate on the exact commit counts"
+
+# 5. One setting gives merging back to the coordinator, and the day still opens with it.
+refute "$(cb config show --json)" "work_plan_merge" "without the setting the worker merges"
+cb config set work_plan_merge coordinator >/dev/null
+expect "$(cb config show --json)" '"work_plan_merge"' "the saved setting is listed"
+expect "$(CAREERBREW_WORK_ARGS="plan the revamp" cb day run --json)" '"tracks": [{"id": "plan"' "the plan track still runs with the setting"
+cb day check >/dev/null
+cb day history >/dev/null
+if cb config set work_plan_merge nobody >/dev/null 2>&1; then echo "FAIL: an unknown merger was saved" >&2; exit 1; fi
+cb config unset work_plan_merge >/dev/null
+refute "$(cb config show --json)" "work_plan_merge" "unset gives merging back to the worker"
+
+# 6. The receipt.
 expect "$skill" "~/.local/state/revamp/workers.tsv" "the coordinator writes the worker receipt that revamp story S25 reads"
 expect "$skill" "date\\thost\\ttask\\tstate" "the receipt header is date, host, task, state"
 expect "$skill" "the issue id only" "the task column holds an issue id, never a title"
