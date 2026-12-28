@@ -439,8 +439,17 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !day_file_ok(root, &day) {
         return None;
     }
+    // Checked before the handoff is saved, so that it is never recorded as done.
+    let stale = (project == super::coach_page::SESSION)
+        .then(|| super::coach_page::stale(root))
+        .flatten();
     let saved = match careerbrew_sessions::sessions::write_handoff_with_start(
-        root, target, &text, link, actual,
+        root,
+        target,
+        &text,
+        link,
+        actual,
+        stale.is_some(),
     ) {
         Ok(saved) => saved,
         Err(_) => return Some(workday_fail("could not save the session handoff", "US-106")),
@@ -456,19 +465,21 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         "work.session",
         vec![
             ("action", Canon::Str("handoff".into())),
-            ("status", Canon::Str("ok".into())),
+            (
+                "status",
+                Canon::Str(if stale.is_some() { "stale_page" } else { "ok" }.into()),
+            ),
         ],
     );
     let line = format!(
         "handoff written for session {id} (Project sessions in careerbrew day handoff show); end it: careerbrew work session end {id}\n"
     );
     let mut outcome = written(ctx, "work.session", started, line);
-    if project == super::coach_page::SESSION {
-        if let Some(reason) = super::coach_page::stale(&ctx.root) {
-            outcome.stderr =
-                format!("careerbrew: handoff saved, but the session is not done: {reason}\n");
-            outcome.code = 1;
-        }
+    if let Some(reason) = stale {
+        outcome.stderr = format!(
+            "careerbrew: handoff saved, but the session is not done: {reason}; then write the handoff again\n"
+        );
+        outcome.code = 1;
     }
     Some(outcome)
 }

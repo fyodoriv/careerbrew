@@ -266,13 +266,14 @@ pub fn handoff_cli(root: &Path, target: &str, handoff: &str, link: &str) -> Valu
     }
 }
 
-pub fn end_cli(root: &Path, target: &str, every: bool, as_json: bool) -> Value {
+/// `keep` names a project whose sessions `--all` leaves open.
+pub fn end_cli(root: &Path, target: &str, every: bool, as_json: bool, keep: Option<&str>) -> Value {
     if target.is_empty() == !every {
         return failure(&session_error(
             "end needs a session id (or its project) or --all",
         ));
     }
-    let result = sessions::end(root, target, every)
+    let result = sessions::end_except(root, target, every, keep)
         .map_err(|error| crate::error(error.class, error.message));
     let result = match result {
         Ok(result) => result,

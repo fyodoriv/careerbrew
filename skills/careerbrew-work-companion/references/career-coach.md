@@ -28,10 +28,16 @@ Check the message in its thread, then record it with `work note "<fact> <url>" -
 
 Publish the page from live data in the first turn.
 Publish it again after every pass that changes evidence or the top action.
-After each publish, run `careerbrew config set coach_published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)"`.
-The person sets `coach_page_id` and `coach_source_file` once; until then nothing is checked.
+After each publish, run `careerbrew config set coach_published_at "$(date -u +%Y-%m-%dT%H:%M:%SZ) <coach_page_id>"`.
+The time belongs to that page: a new `coach_page_id` makes it invalid.
+The person sets `coach_page_id` and `coach_source_file` once; with neither set, nothing is checked.
+With only one of them set, every coach handoff and end fails: set the other one, or clear both.
 `work session handoff` and `work session end` exit 1 and print the reason while the page is older than the last change.
-Publish, record the time, and run the command again.
+A change in the same second as the publish counts as later.
+A handoff saved over a stale page keeps its text, but the session is not done.
+Publish, record the time, and write the handoff again.
+Then end the session.
+`work session end --all` ends every other session and names the coach session that stays open.
 
 ## Judge pack
 
