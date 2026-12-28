@@ -68,8 +68,9 @@ fn settings_for_turn(store: &Store<'_>, interval: bool) -> Option<bool> {
             "work_start" | "work_end" => matches!(value, Canon::Str(at) if interval || clock(at)),
             "serve_port" => matches!(value, Canon::Int(_) | Canon::Str(_)),
             "watch_interval_s" => matches!(value, Canon::Int(_)),
-            "start_watch" | "start_web" | "watch_weekends" | "jobs_scan_daily"
-            | "metrics_share" | "telemetry" => matches!(value, Canon::Bool(_)),
+            "start_watch" | "start_web" | "watch_weekends" | "telemetry" => {
+                matches!(value, Canon::Bool(_))
+            }
             "web_server" => matches!(value, Canon::Str(v) if v == "python" || v == "native"),
             "telemetry_consent" => {
                 matches!(value, Canon::Str(v) if matches!(v.as_str(), "unset" | "yes" | "no"))
@@ -132,8 +133,8 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
             list(|i| matches!(i, Canon::Str(_)))
         }
         "work_days" | "standup_days" => list(|i| matches!(i, Canon::Int(_))),
-        "notify_events" => matches!(value, Canon::Bool(_)),
         "notify_backend" => matches!(value, Canon::Str(_)),
+        // Opt-in readers handle malformed values as off, even in interval turns.
         _ => true,
     }
 }

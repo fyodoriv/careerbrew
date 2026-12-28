@@ -283,6 +283,15 @@ impl Invocation {
     }
 
     pub fn run(self, env: &Env) -> Outcome {
+        let (mut outcome, warnings) =
+            careerbrew_vault::settings::with_repairs(|| self.execute(env));
+        if outcome.code != UNSUPPORTED {
+            outcome.stderr.push_str(&warnings);
+        }
+        outcome
+    }
+
+    fn execute(self, env: &Env) -> Outcome {
         careerbrew_day::meetings::forget_link();
         let outcome = match self.reply {
             Some(reply) => reply,

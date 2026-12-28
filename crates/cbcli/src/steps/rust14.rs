@@ -345,8 +345,9 @@ pub(super) fn watch_notify_readable(root: &Path) -> bool {
 
 /// `notify_events` is saved as true.
 pub(super) fn watch_notify_on(root: &Path) -> bool {
-    read_yaml(root, "settings.yaml")
-        .is_some_and(|settings| matches!(get(&settings, "notify_events"), Some(Canon::Bool(true))))
+    read_yaml(root, "settings.yaml").is_some_and(|settings| {
+        careerbrew_vault::settings::saved_opt_in("notify_events", get(&settings, "notify_events"))
+    })
 }
 
 /// `watch._notify_events`: `notify.run`, which records its own row.
@@ -371,9 +372,6 @@ fn notify_settings_ok(settings: &Canon) -> bool {
         .iter()
         .any(|key| get(settings, key).is_some() && int(get(settings, key)).is_none())
     {
-        return false;
-    }
-    if !matches!(get(settings, "notify_events"), None | Some(Canon::Bool(_))) {
         return false;
     }
     match get(settings, "notify_quiet_hours") {
@@ -1989,11 +1987,8 @@ fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
     if !notify_settings_ok(&settings) {
         return None;
     }
-    let enabled = match get(&settings, "notify_events") {
-        None => false,
-        Some(Canon::Bool(value)) => *value,
-        _ => return None,
-    };
+    let enabled =
+        careerbrew_vault::settings::saved_opt_in("notify_events", get(&settings, "notify_events"));
     let (kind, _, _) = careerbrew_live::notify::backend(root).ok()?;
     if !["none", "osascript", "alerter", "terminal-notifier"].contains(&kind.as_str()) {
         return None;

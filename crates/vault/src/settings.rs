@@ -17,6 +17,64 @@ pub struct View {
 
 thread_local! {
     static CURRENT: std::cell::RefCell<Option<View>> = const { std::cell::RefCell::new(None) };
+    static REPAIRS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A preflight and the action can both read the same switch. Keep only
+/// fixed key names, never the saved text, and isolate nested commands.
+pub fn with_repairs<T>(run: impl FnOnce() -> T) -> (T, String) {
+    struct Restore(Vec<&'static str>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            REPAIRS.set(std::mem::take(&mut self.0));
+        }
+    }
+    let _restore = Restore(REPAIRS.take());
+    let result = run();
+    let mut warnings = String::new();
+    for key in REPAIRS.take() {
+        warnings.push_str(&format!(
+            "{key} is off. To enable it, run careerbrew config set {key} true\n"
+        ));
+    }
+    (result, warnings)
+}
+
+/// Call only for a present switch. Missing switches default to off silently.
+pub fn opt_in(key: &'static str, boolean: Option<bool>) -> bool {
+    if let Some(value) = boolean {
+        return value;
+    }
+    REPAIRS.with_borrow_mut(|keys| {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    });
+    false
+}
+
+pub fn saved_opt_in(key: &'static str, value: Option<&Canon>) -> bool {
+    value.is_some_and(|v| {
+        opt_in(
+            key,
+            match v {
+                Canon::Bool(b) => Some(*b),
+                _ => None,
+            },
+        )
+    })
+}
+
+pub fn opt_in_key(key: &str) -> Option<&'static str> {
+    [
+        "metrics_share",
+        "notify_events",
+        "backup_icloud",
+        "live_open_links",
+        "jobs_scan_daily",
+    ]
+    .into_iter()
+    .find(|name| *name == key)
 }
 
 /// Limit the view to this call, including nested invocations and unwinding.
