@@ -169,3 +169,145 @@ fn local_add_stops_after_installing_the_folder_if_the_lock_write_fails() {
     );
     assert!(!lock.exists());
 }
+
+// Intentional differences from the recorded Python behavior (#3140).
+#[test]
+fn removal_keeps_the_source_and_git_history_under_out() {
+    let h = home();
+    restore(&h);
+    let source = h.data.join("out/plugin-source");
+    run_setup(
+        &h,
+        &[
+            "plugin",
+            "new",
+            "Synthetic",
+            "--dir",
+            source.to_str().unwrap(),
+            "--no-prompt",
+        ],
+    );
+    let ladder = source.join("ladders/synthetic-eng.yaml");
+    std::fs::write(&ladder, "id: edited\n").unwrap();
+    let git = |args: &[&str]| {
+        let result = std::process::Command::new("git")
+            .current_dir(&source)
+            .env_clear()
+            .env("HOME", &h.home)
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.com",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        result.stdout
+    };
+    git(&["add", "ladders"]);
+    git(&["commit", "-qm", "fixture"]);
+    let head = git(&["rev-parse", "HEAD"]);
+    std::fs::write(h.data.join("out/stale"), "old").unwrap();
+    run_setup(&h, &["plugin", "remove", "synthetic"]);
+    assert!(!h.data.join("out/stale").exists());
+    assert_eq!(std::fs::read_to_string(ladder).unwrap(), "id: edited\n");
+    assert_eq!(git(&["rev-parse", "HEAD"]), head);
+}
+
+#[test]
+fn scaffold_merges_a_setting_saved_while_it_waits() {
+    let h = home();
+    restore(&h);
+    std::fs::write(h.data.join(".plaintext"), "").unwrap();
+    let settings = h.data.join("settings.yaml");
+    std::fs::write(&settings, "run_pages: true\n").unwrap();
+    let lock = careerbrew_vault::lock::lock_path(&settings);
+    let writer = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, &h);
+    let child = cmd
+        .args(["plugin", "new", "Samplekit", "--no-prompt"])
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock);
+    std::fs::write(&settings, "run_pages: false\n").unwrap();
+    drop(writer);
+    let got = child.wait_with_output().unwrap();
+    assert!(waiting && got.status.success(), "{got:?}");
+    let text = std::fs::read_to_string(settings).unwrap();
+    assert!(
+        text.contains("run_pages: false") && text.contains("ladder: samplekit-eng"),
+        "{text}"
+    );
+}
+
+#[test]
+fn refresh_moves_the_old_install_instead_of_deleting_it_first() {
+    use std::io::Read;
+    use std::os::fd::FromRawFd;
+    let h = home();
+    restore(&h);
+    run_setup(&h, &["plugin", "new", "Samplekit", "--no-prompt"]);
+    let path = h.data.join("plugins/samplekit");
+    let name = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: name is a live C string. The file owns the new descriptor once.
+    let mut events = unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+        assert!(fd >= 0);
+        let file = std::fs::File::from_raw_fd(fd);
+        assert!(
+            libc::inotify_add_watch(fd, name.as_ptr(), libc::IN_MOVE_SELF | libc::IN_DELETE_SELF)
+                >= 0
+        );
+        file
+    };
+    run_setup(&h, &["plugin", "refresh"]);
+    // The first event on the old inode must be a move during the swap.
+    let mut event = [0; std::mem::size_of::<libc::inotify_event>()];
+    events.read_exact(&mut event).unwrap();
+    assert_eq!(
+        u32::from_ne_bytes(event[4..8].try_into().unwrap()) & libc::IN_MOVE_SELF,
+        libc::IN_MOVE_SELF
+    );
+    run_setup(&h, &["plugin", "verify"]);
+}
+
+#[test]
+fn purge_leaves_the_other_plugins_examples_verifiable() {
+    let h = home();
+    install_acme(&h, "", &[]);
+    restore(&h);
+    let beta = h.home.join("beta");
+    std::fs::create_dir(&beta).unwrap();
+    std::fs::write(
+        beta.join("careerbrew-plugin.yaml"),
+        "name: beta\nversion: '1'\n",
+    )
+    .unwrap();
+    let example = "{\"id\":\"example\"}\n";
+    std::fs::write(beta.join("examples.jsonl"), example).unwrap();
+    run_setup(&h, &["plugin", "add", beta.to_str().unwrap()]);
+    run_setup(&h, &["plugin", "remove", "acme", "--purge-data"]);
+    let installed = h.data.join("plugins/beta");
+    assert!(!installed.join(".examples.jsonl.lock").exists());
+    assert_eq!(
+        std::fs::read_to_string(installed.join("examples.jsonl")).unwrap(),
+        example
+    );
+    run_setup(&h, &["plugin", "verify"]);
+}
+
+#[test]
+fn removal_accepts_the_same_accented_home_as_creation() {
+    let mut h = home();
+    restore(&h);
+    h.home = h.home.join("José");
+    h.data = h.home.join(".careerbrew");
+    std::fs::create_dir_all(&h.data).unwrap();
+    std::fs::write(h.data.join(".plaintext"), "").unwrap();
+    run_setup(&h, &["plugin", "new", "Samplekit", "--no-prompt"]);
+    run_setup(&h, &["plugin", "remove", "samplekit", "--purge-data"]);
+    assert!(!h.data.join("plugins/samplekit").exists());
+}
