@@ -468,9 +468,9 @@ fn named_step(
     ctx: &careerbrew_teacher::Ctx,
     sid: &str,
     rows: &[Value],
-    opened: bool,
+    opened: Option<chrono::DateTime<chrono::FixedOffset>>,
 ) -> Option<Result<Value, String>> {
-    if opened {
+    if opened.is_some() {
         if let Some(step) = teacher::opened_item(ctx, sid, rows).ok()? {
             return Some(Ok(step));
         }
@@ -480,9 +480,17 @@ fn named_step(
     if id == sid {
         return Some(Ok(current));
     }
-    if opened && (current["card"]["mode"] == "review" || current["kind"] == "drill") {
-        if let Some(step) = teacher::interrupted_step(ctx, sid, rows).ok()? {
-            return Some(Ok(step));
+    // Only scheduled items depend on what was due at the start.
+    // Keep the current log so a second submission cannot reuse an id.
+    if let Some(began) = opened {
+        if !matches!(
+            sid.split(':').next()?,
+            "lesson" | "exercise" | "approve" | "mistake"
+        ) {
+            let then = careerbrew_tutor::as_of(began, || teacher::next_step(ctx)).ok()?;
+            if teacher::occurrence(rows, &then) == sid {
+                return Some(Ok(then));
+            }
         }
     }
     Some(Err(format!(
@@ -496,12 +504,15 @@ pub fn preflight(
     repo: &Path,
     public: &Path,
     sid: &str,
+    seconds: i64,
 ) -> Option<Result<Value, String>> {
     if empty_exercise_override() {
         return None;
     }
     let ctx = teacher_ctx(vault, repo.into(), public.into(), Box::new(ReadOnly));
-    named_step(&ctx, sid, &teacher::log(&ctx).ok()?, true)
+    let rows = teacher::log(&ctx).ok()?;
+    let (began, _) = careerbrew_teacher::study::started(&ctx, &rows, seconds);
+    named_step(&ctx, sid, &rows, Some(began))
 }
 
 /// A field that is missing or text.
@@ -664,7 +675,8 @@ fn checked(
             Input::Command(..) => true,
             Input::Web(sent, _) => sent["started"].is_string() || sent["id"].is_string(),
         };
-        let step = match named_step(&ctx, sid, &rows, opened)? {
+        let (began, paid) = careerbrew_teacher::study::started(&ctx, &rows, seconds);
+        let step = match named_step(&ctx, sid, &rows, opened.then_some(began))? {
             Ok(found) => found,
             Err(message) => {
                 return Some(Err((
@@ -676,7 +688,6 @@ fn checked(
                 )))
             }
         };
-        let paid = careerbrew_teacher::study::credit(&ctx, &rows, seconds);
         let result = match input {
             Input::Command(given, skip) => match teacher::result_for(&step, given, skip) {
                 Ok(result) => result,

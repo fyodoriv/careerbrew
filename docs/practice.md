@@ -76,7 +76,8 @@ The progress and the hours are the same as in Teach me on the web.
 `-` reads standard input, for one file.
 `--seconds` is the time you spent.
 A second submission of a used id saves nothing and earns no extra time.
-A card that falls due while you work does not refuse your step.
+If a card falls due while you work, you can still submit the step offered when you started, including a card check or a résumé task.
+An exercise marked for retry still waits three days, even when you supply its id.
 Agents pass your own answer and never answer for you.
 Only you approve an agent's request.
 

@@ -601,7 +601,7 @@ fn a_review_falling_due_does_not_cancel_an_open_validation() {
     home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
     home.write(
         "tutor/decks/mine.yaml",
-        "cards:\n- {id: check-one, question: Why jitter?, answer: Spread load., topic: systems}\n",
+        "cards:\n- {id: check-one, question: 'Why jitter?', answer: Spread load., topic: systems}\n",
     );
     let step = home.next(MONDAY);
     assert_eq!(step["id"], "validate:check-one", "{step}");

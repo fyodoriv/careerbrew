@@ -201,7 +201,11 @@ fn local_day(ctx: &Ctx, at: &Value) -> Result<NaiveDate> {
 }
 
 /// A different step limits credit without consuming the open item.
-pub fn credit(ctx: &Ctx, rows: &[Value], seconds: i64) -> i64 {
+pub fn started(
+    ctx: &Ctx,
+    rows: &[Value],
+    seconds: i64,
+) -> (chrono::DateTime<chrono::FixedOffset>, i64) {
     let now = careerbrew_tutor::now();
     let zone = teacher::zone(ctx);
     let midnight = now
@@ -222,7 +226,7 @@ pub fn credit(ctx: &Ctx, rows: &[Value], seconds: i64) -> i64 {
         .unwrap_or(now - Duration::days(1));
     let began = (now - Duration::seconds(seconds)).max(last).min(now);
     let paid = began.max(midnight).max(now - Duration::hours(2));
-    (now - paid).num_seconds()
+    (began, (now - paid).num_seconds())
 }
 
 fn today(ctx: &Ctx) -> NaiveDate {
@@ -314,12 +318,7 @@ pub fn teaches_ai(goal: &Value) -> bool {
 
 /// `_week_drill`: the drill of `day`'s week. A corporate machine never reads a
 /// plan and gets AI drills only.
-pub fn week_drill(
-    ctx: &Ctx,
-    goal: &Value,
-    day: Option<NaiveDate>,
-    open: Option<&str>,
-) -> Result<Option<Drill>> {
+pub fn week_drill(ctx: &Ctx, goal: &Value, day: Option<NaiveDate>) -> Result<Option<Drill>> {
     let today = day.unwrap_or_else(|| today(ctx));
     let corporate = corporate(ctx)?;
     let daily = corporate && teaches_ai(goal) && ai_exercises_done(ctx)?;
@@ -397,11 +396,7 @@ pub fn week_drill(
     let repeated = done
         .last()
         .is_some_and(|last| done.iter().filter(|id| *id == last).count() > 1);
-    let pick = if repeated || new.is_some_and(|id| Some(id.as_str()) == open) {
-        new.or(due)
-    } else {
-        due.or(new)
-    };
+    let pick = if repeated { new.or(due) } else { due.or(new) };
     Ok(pick.map(|id| Drill {
         item: items[id].clone(),
         why: if daily {
@@ -471,12 +466,7 @@ pub fn drill_step(ctx: &Ctx, drill: &Drill) -> Result<Value> {
 
 /// `_drill_waited`: that day's drill, when nothing is studied today and the
 /// last study day solved an exercise but had no room for it.
-pub fn drill_waited(
-    ctx: &Ctx,
-    goal: &Value,
-    budget: i64,
-    open: Option<&str>,
-) -> Result<Option<Drill>> {
+pub fn drill_waited(ctx: &Ctx, goal: &Value, budget: i64) -> Result<Option<Drill>> {
     let studied = |row: &Value| {
         matches!(
             text(field(row, "kind")).as_str(),
@@ -507,7 +497,7 @@ pub fn drill_waited(
     {
         return Ok(None);
     }
-    let drill = week_drill(ctx, goal, Some(last), open)?;
+    let drill = week_drill(ctx, goal, Some(last))?;
     Ok(drill.filter(|drill| spent + drill_minutes(&drill.item) > budget))
 }
 

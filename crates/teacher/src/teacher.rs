@@ -340,21 +340,10 @@ pub fn mistake_step(rep: &Value) -> Value {
 
 /// `next_step`: the single most useful thing to do now, worded for this machine.
 pub fn next_step(ctx: &Ctx) -> Result<Value> {
-    study::for_machine(ctx, next_any(ctx, None)?)
+    study::for_machine(ctx, next_any(ctx)?)
 }
 
-// A review can fall due while someone is answering a card or drill.
-// Keep the open item in front only if it still qualifies today.
-pub fn interrupted_step(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>> {
-    if !sid.starts_with("card:") && !sid.starts_with("drill:") {
-        return Ok(None);
-    }
-    let item = sid.split_once('#').map_or(sid, |(item, _)| item);
-    let step = study::for_machine(ctx, next_any(ctx, Some(item))?)?;
-    Ok((occurrence(rows, &step) == sid).then_some(step))
-}
-
-fn next_any(ctx: &Ctx, open: Option<&str>) -> Result<Value> {
+fn next_any(ctx: &Ctx) -> Result<Value> {
     let goal = goals::study_goal(ctx, None)?.unwrap_or(Value::Null);
     let has_goal = truthy(Some(&goal));
     let focus = goals::focus(ctx, if has_goal { Some(&goal) } else { None })?;
@@ -402,31 +391,21 @@ fn next_any(ctx: &Ctx, open: Option<&str>) -> Result<Value> {
             json!({"summary": summary(ctx)?}),
         ));
     }
-    let open_drill = open.and_then(|id| id.strip_prefix("drill:"));
-    if let Some(waited) = study::drill_waited(ctx, &goal, budget, open_drill)? {
+    if let Some(waited) = study::drill_waited(ctx, &goal, budget)? {
         return study::drill_step(ctx, &waited);
     }
-    let drill = study::week_drill(ctx, &goal, None, open_drill)?;
+    let drill = study::week_drill(ctx, &goal, None)?;
     let tags = study::work_tags(ctx)?;
     let topics = list_of(&focus, "card_topics");
-    let mut due = careerbrew_tutor::cards::queue_tagged(
+    let due = careerbrew_tutor::cards::queue_tagged(
         &ctx.root,
         &ctx.public,
         careerbrew_tutor::now(),
         None,
-        if open.is_some() && open_drill.is_none() {
-            usize::MAX
-        } else {
-            1
-        },
+        1,
         &topics,
         tags.as_ref(),
     )?;
-    if let Some(item) = open {
-        due.retain(|card| {
-            card["mode"] != "review" || item == format!("card:{}", text(field(card, "id")))
-        });
-    }
     let low = low_rated_kinds(ctx)?;
     // At work an AI goal stays on AI: its drills and cards follow the last
     // exercise, never interview puzzles.
@@ -651,6 +630,14 @@ fn unlocked_hints(ctx: &Ctx, ex: &Value) -> Result<(usize, Vec<Value>)> {
     Ok((tries, hints))
 }
 
+fn retry_ready(ctx: &Ctx, id: &str) -> Result<bool> {
+    let tries = seams::attempts(ctx, Some(id))?;
+    let cut = careerbrew_tutor::stamp_state(now_utc(&ctx.root) - Duration::days(RETRY_DAYS));
+    Ok(tries
+        .last()
+        .is_some_and(|last| crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut))
+}
+
 /// `_retry_due`: the first retry exercise whose last try is RETRY_DAYS old.
 fn retry_due(ctx: &Ctx, allowed: impl Fn(&Value) -> bool) -> Result<Option<Value>> {
     let st = seams::status(ctx)?;
@@ -658,11 +645,8 @@ fn retry_due(ctx: &Ctx, allowed: impl Fn(&Value) -> bool) -> Result<Option<Value
         .into_iter()
         .filter(|id| !seams::solved(&st, id))
         .collect::<Vec<_>>();
-    let cut = careerbrew_tutor::stamp_state(now_utc(&ctx.root) - Duration::days(RETRY_DAYS));
     for id in keep {
-        let tries = seams::attempts(ctx, Some(&id))?;
-        let Some(last) = tries.last() else { continue };
-        if crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut {
+        if retry_ready(ctx, &id)? {
             let ex = seams::get(ctx, &id)?;
             if !allowed(&ex) {
                 continue;
@@ -1138,6 +1122,9 @@ pub fn opened_item(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>
             let id = text(field(&ex, "id"));
             let retry = list_of(&state(ctx)?, "retry_later").contains(&id);
             let hints = if retry {
+                if seams::solved(&seams::status(ctx)?, &id) || !retry_ready(ctx, &id)? {
+                    return Ok(None);
+                }
                 vec![]
             } else {
                 unlocked_hints(ctx, &ex)?.1

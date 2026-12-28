@@ -22,6 +22,8 @@ Rust checks an open lesson or exercise against the catalog and the number of tim
 A different item can use the remaining daily budget or move the credit limit without invalidating the open answer.
 This intentionally differs from Python when an unrelated card spends the budget.
 A bare web submission without a timer or an id must still match the current step.
+For scheduled steps, both clients also accept the item that was current at the start, with its occurrence checked against the latest log.
+An exercise waiting for a retry must meet the same three-day delay in both selection and completion.
 Rust counts the hints unlocked on the current exercise even if the submitted list is empty.
 The recorded answers stay unchanged. The Rust replay checks for a refusal and unchanged records in those cases.
 An approval goes through the current decision check. An acknowledged mistake cannot be submitted again.
