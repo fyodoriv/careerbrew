@@ -2,13 +2,10 @@ name: day sync probe
 
 # #36: which `agentbrew sync` of the day start deploys a newly declared skill and
 # a command. The script runs the real agentbrew on synthetic items inside a
-# container with no network and no writable host path.
+# container with no network and no writable host path. Start it by hand:
+# `gh workflow run day-sync-probe.yml --ref <branch>`.
 
 on:
-  pull_request:
-    paths:
-      - scripts/day-sync-probe.sh
-      - .github/workflows/day-sync-probe.yml
   workflow_dispatch:
 
 permissions:
