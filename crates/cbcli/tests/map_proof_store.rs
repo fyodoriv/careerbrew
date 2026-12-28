@@ -1423,6 +1423,8 @@ fn a_pipe_with_no_grant_cannot_test_a_guess_with_an_old_id() {
 fn unreadable_snapshot_directory_stops_legacy_migration() {
     use std::os::unix::fs::PermissionsExt;
     let fx = open();
+    // An existing backup key avoids the separate scan before key creation.
+    fx.file("backup.key", "synthetic-backup-key\n");
     write_legacy(&fx);
     let before = stored(&fx);
     let dir = fx.0.data.join("work/proofs/snapshots");
