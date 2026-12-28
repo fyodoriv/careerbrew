@@ -558,7 +558,7 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
     };
     let id = session["id"].as_str()?;
     let reused = session["reused"].as_bool()?;
-    let always = match careerbrew_sessions::sessions::always_on(root, id, args.flag("always-on")) {
+    let always = match careerbrew_sessions::sessions::always_on(root, id, args.flag("always_on")) {
         Ok(always) => always,
         Err(error) => return refused_session(error.message),
     };

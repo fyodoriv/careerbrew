@@ -808,6 +808,11 @@ fn json_of(home: &Home, now: &str, line: &str) -> Value {
     serde_json::from_str(&at(home, now, line, 0)).unwrap()
 }
 
+/// One watch pass. The live feed has no source here, so it exits 1.
+fn pass_of(home: &Home, now: &str, line: &str) -> Value {
+    serde_json::from_str(&at(home, now, line, 1)).unwrap()
+}
+
 fn listed(home: &Home, now: &str) -> Vec<Value> {
     json_of(home, now, "work session list --json")["sessions"]
         .as_array()
@@ -1366,7 +1371,7 @@ fn the_watch_pass_hands_off_an_archived_session_and_then_ends_it() {
     );
 
     // #145: sess-a1 has a report, sess-b2 has none, sess-c3 is not archived.
-    let pass = json_of(
+    let pass = pass_of(
         &home,
         NINE,
         "day loop pass --archived sess-a1 --archived sess-b2 --json",
@@ -1400,7 +1405,7 @@ fn the_watch_pass_hands_off_an_archived_session_and_then_ends_it() {
     // The answer is a handoff; the next pass ends the session.
     on(&home, "work session handoff sess-b2 next:~merge", 0);
     says(
-        &on(&home, "day loop pass --archived sess-b2", 0),
+        &on(&home, "day loop pass --archived sess-b2", 1),
         &["session sess-b2 was archived: handoff saved, then ended"],
     );
     let asks = on(&home, "day question list", 0);
@@ -1452,16 +1457,16 @@ fn an_always_on_session_is_saved_listed_briefed_and_named_when_stuck() {
     says(&on(&home, "work session list", 0), &[", always-on"]);
 
     // Exactly two heartbeats is not stuck; one minute more is.
-    let quiet = json_of(&home, "2026-10-28T10:00:00", "day loop pass --json");
+    let quiet = pass_of(&home, "2026-10-28T10:00:00", "day loop pass --json");
     assert!(quiet.get("sessions").is_none(), "{quiet}");
-    let late = json_of(&home, "2026-10-28T10:01:00", "day loop pass --json");
+    let late = pass_of(&home, "2026-10-28T10:01:00", "day loop pass --json");
     assert_eq!(
         late["sessions"],
         json!([{"id": "sess-a1", "action": "stuck"}]),
         "{late}"
     );
     says(
-        &at(&home, "2026-10-28T10:02:00", "day loop pass", 0),
+        &at(&home, "2026-10-28T10:02:00", "day loop pass", 1),
         &["sess-a1 is always on and stuck", "send it one message"],
     );
     // A beat is a sign of life; careerbrew never restarts the session itself.
@@ -1471,7 +1476,7 @@ fn an_always_on_session_is_saved_listed_briefed_and_named_when_stuck() {
         "work agent event claude-code heartbeat --session sess-a1",
         0,
     );
-    let beat = json_of(&home, "2026-10-28T10:30:00", "day loop pass --json");
+    let beat = pass_of(&home, "2026-10-28T10:30:00", "day loop pass --json");
     assert!(beat.get("sessions").is_none(), "{beat}");
 }
 

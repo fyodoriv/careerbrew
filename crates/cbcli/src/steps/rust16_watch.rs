@@ -503,9 +503,9 @@ pub(super) fn run(
     };
     let archived = args.list("archived");
     let result = match action {
-        "pass" => prepared.pass(ctx, pin, true, &archived),
+        "pass" => prepared.pass(ctx, pin, true, archived),
         "catch-up" => watch::catch_up_at(root, schedule(root, pin), || {
-            prepared.pass(ctx, pin, false, &archived)
+            prepared.pass(ctx, pin, false, archived)
         }),
         "run" => {
             let mut first = Some(prepared);
@@ -515,7 +515,7 @@ pub(super) fn run(
                 |_| {
                     // Keep the first pass's calendar links from the readiness check.
                     if let Some(next) = first.take() {
-                        return next.pass(ctx, pin, false, &archived);
+                        return next.pass(ctx, pin, false, archived);
                     }
                     restore_now(pin);
                     let mut settings = zone_settings(root)
@@ -526,7 +526,7 @@ pub(super) fn run(
                     }
                     add_team_hours(ctx, &mut settings).ok_or_else(unavailable)?;
                     match prepare(ctx, &settings, pin) {
-                        Some(Ok(next)) => next.pass(ctx, pin, false, &archived),
+                        Some(Ok(next)) => next.pass(ctx, pin, false, archived),
                         Some(Err(_)) | None => Err(unavailable()),
                     }
                 },
