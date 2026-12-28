@@ -760,6 +760,7 @@ fn a_day_command_names_a_data_folder_it_cannot_write() {
     let other = run(&start);
     assert_eq!(other.0, Some(64), "{other:?}");
     assert!(other.2.contains("possible causes"), "{other:?}");
+    assert!(!other.2.contains(cause), "{other:?}");
     assert!(!left());
     // The folder opens again, so the plan works.
     mode(&lock, 0o600);
