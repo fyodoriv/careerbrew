@@ -187,9 +187,30 @@ pub(super) fn add(
     page.insert(last + 1, line);
 }
 
-/// Whether a line stands in a section whose text is the person's.
-pub(super) fn theirs(page: &[String], at: usize) -> bool {
-    over(page, at).0.is_some_and(|name| NOTES.contains(&name))
+/// Whether this step wrote the section of a `##` heading. A direction that has
+/// a new name since is known by its three parts.
+fn wrote_section(page: &[String], directions: Option<&[Direction]>, name: &str) -> bool {
+    if [LED, DONE].contains(&name) {
+        return true;
+    }
+    if directions.is_some_and(|own| name == OTHER || own.iter().any(|d| d.name == name)) {
+        return true;
+    }
+    let start = position(page, name).unwrap_or(0);
+    let body: Vec<&str> = page[start + 1..]
+        .iter()
+        .take_while(|line| !line.starts_with("## "))
+        .filter_map(|line| line.strip_prefix("### "))
+        .collect();
+    [LED, DONE, NEXT].iter().all(|part| body.contains(part))
+}
+
+/// Whether a line is the person's: it stands in "Notes", in "Action items", or
+/// under no heading that this step writes.
+pub(super) fn theirs(page: &[String], at: usize, own: Option<&[Direction]>) -> bool {
+    over(page, at)
+        .0
+        .is_none_or(|name| NOTES.contains(&name) || !wrote_section(page, own, name))
 }
 
 /// Make the planned lines of the page those of the last sent update. A line
@@ -211,7 +232,10 @@ pub(super) fn plan(
     let mut at = 0;
     while at < page.len() {
         let (name, part) = over(page, at);
-        if part == Some(NEXT) && page[at].starts_with(PLANNED) && !theirs(page, at) {
+        if part == Some(NEXT)
+            && page[at].starts_with(PLANNED)
+            && !theirs(page, at, Some(directions))
+        {
             let words = &page[at][PLANNED.len()..];
             if wrote.iter().any(|text| text == words) {
                 let row = wanted

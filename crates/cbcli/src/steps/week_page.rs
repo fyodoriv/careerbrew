@@ -182,9 +182,10 @@ fn put(
     text: &str,
 ) -> Option<bool> {
     let wanted = key(text);
-    // A line under "Notes" or "Action items" is the person's own.
+    // Only a line under a heading that this step writes can be its line.
     let old = (0..page.len()).find(|at| {
-        item(&page[*at]).is_some_and(|(_, t)| key(t) == wanted) && !directions::theirs(page, *at)
+        item(&page[*at]).is_some_and(|(_, t)| key(t) == wanted)
+            && !directions::theirs(page, *at, own)
     });
     let lower = text.to_lowercase();
     let status = proven(proofs, text)
