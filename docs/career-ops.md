@@ -422,6 +422,7 @@ career-ops's own providers read every board. `crates/web/src/profession/career_o
 - If the posting reader takes more than 10 minutes, the native check stops and suggests asking about fewer meanings. It saves no partial report.
 - The command and web page read enabled entries from both `tracked_companies` and `job_boards` in the scan’s `career-ops/portals.yml` and in `templates/portals.example.yml`.
   Each check counts followed boards first and then the additional example boards. A shared address or provider slug counts once.
+  If you disable a board in `portals.yml`, the check skips it even when the example list enables it.
   With no followed boards, Sources names the example list and explains that counts are a lower bound. An unreadable file stops the check and the error names the file.
   Use title phrases from real postings. A short occupation code such as `15-1252` selects `15-1252.00` when listed.
 - A tool can cover a skill. For example, a TypeScript user already has JavaScript. A range wider than 50 percentage points stays in the inputs table. The verdict explains which input varies most relative to its lower bound.

@@ -443,7 +443,7 @@ pub(super) fn reader_missing(ctx: &Context, repo: &Path) -> bool {
     pinned(ctx, repo).is_some_and(|(path, _)| !installed(&path))
 }
 
-fn enabled_boards(yaml: &str) -> Option<Vec<Value>> {
+fn board_rows(yaml: &str) -> Option<Vec<Value>> {
     let portals =
         careerbrew_setup::value::from_canon(&careerbrew_vault::json_yaml::yaml_read(yaml).ok()?);
     if portals.is_null() {
@@ -457,9 +457,7 @@ fn enabled_boards(yaml: &str) -> Option<Vec<Value>> {
         };
         for entry in rows.as_array()? {
             entry.as_object()?;
-            if entry["enabled"].as_bool().unwrap_or(true) {
-                entries.push(entry.clone());
-            }
+            entries.push(entry.clone());
         }
     }
     Some(entries)
@@ -499,7 +497,7 @@ fn posting_request(
     let mut entries = Vec::new();
     let mut seen = BTreeSet::new();
     let mut followed = 0;
-    for (path, file, optional) in [
+    for (path, file, personal) in [
         (root.join("career-ops/portals.yml"), "portals.yml", true),
         (
             home.join("templates/portals.example.yml"),
@@ -509,26 +507,36 @@ fn posting_request(
     ] {
         let yaml = match fs::read_to_string(path) {
             Ok(yaml) => yaml,
-            Err(error) if optional && error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) if personal && error.kind() == std::io::ErrorKind::NotFound => continue,
             Err(_) => {
                 return Err(refuse(format!(
                     "Could not read {file}. Check its permissions."
                 )))
             }
         };
-        let boards = enabled_boards(&yaml).ok_or_else(|| {
+        let boards = board_rows(&yaml).ok_or_else(|| {
             refuse(format!(
                 "Could not read {file}. Check the tracked_companies and job_boards lists."
             ))
         })?;
-        for board in boards {
+        let enabled = |board: &Value| board["enabled"].as_bool().unwrap_or(true);
+        if personal {
+            // Apply exclusions before either list, regardless of row order.
+            seen.extend(
+                boards
+                    .iter()
+                    .filter(|board| !enabled(board))
+                    .flat_map(board_keys),
+            );
+        }
+        for board in boards.into_iter().filter(enabled) {
             let keys = board_keys(&board);
             if !keys.iter().any(|key| seen.contains(key)) {
                 entries.push(board);
             }
             seen.extend(keys);
         }
-        if optional {
+        if personal {
             followed = entries.len();
         }
     }
