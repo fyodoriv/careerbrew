@@ -37,6 +37,26 @@ fn role_error(setup: &Setup, args: &[&str], label: &str) {
 }
 
 #[test]
+fn reveal_one_card_after_recall() {
+    strict(NOW);
+    // Native extension (#776). Python only reveals answers interactively.
+    let h = oracle::prepare_setup(&Setup {
+        id: "recall",
+        cli: &[],
+        files: &[PLAIN, TERMS, ("tutor/decks/mine.yaml",
+            "- id: recall1\n  topic: cs\n  question: First out?\n  answer: Oldest zebrafruit item\n")],
+    });
+    let run = |args: &[&str]| common::observe(&h, args, &common::Side::Native);
+    let next = run(&["cards", "next", "--json"]);
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&next.stdout).unwrap();
+    assert!(rows.iter().all(|row| row.get("answer").is_none()));
+    let answer = run(&["cards", "next", "--answer", "recall1"]);
+    assert_eq!(answer.code, Some(0));
+    assert!(answer.stdout.contains("Oldest") && !answer.stdout.contains("zebrafruit"));
+    assert_eq!(run(&["cards", "next", "--answer", "missing"]).code, Some(1));
+}
+
+#[test]
 fn cards_next_matches_python() {
     strict(NOW);
     // Route key: "cards.next".

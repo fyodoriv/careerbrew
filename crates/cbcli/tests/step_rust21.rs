@@ -833,6 +833,17 @@ fn owner_date_error_leaves_the_current_goal_alone() {
     );
     assert_eq!(got.code, Some(1));
     assert_eq!(got.stdout, "date must be a date like 2026-11-05\n");
+
+    // Intentional Python difference (#1928): reject the edit before archiving Review.
+    let got = common::observe(
+        &home,
+        &["goals", "set", "Expired", "--kind", "grow", "--date", "2020-01-01"],
+        &common::Side::Native,
+    );
+    assert_eq!(got.code, Some(1));
+    assert!(got.stdout.contains("2020-01-01") && got.stdout.contains("today"));
+    let kept = common::observe_current(&home, &["goals", "show"], &common::Side::Native);
+    assert!(kept.stdout.contains("Review") && !kept.stdout.contains("Expired"));
 }
 
 #[test]

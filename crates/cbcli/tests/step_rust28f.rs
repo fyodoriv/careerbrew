@@ -458,6 +458,23 @@ const LESSONS: (&str, &str) = (
 );
 
 #[test]
+fn empty_practice_has_no_score() {
+    strict(NOW);
+    let h = home("no-scores", &[ZONE, PLAIN]);
+    // Intentional Python difference (#769): an empty sample is not a failed attempt.
+    for name in ["drill-score", "card-retention"] {
+        let text = observe(&h, &["jobs", "metric", name], &Side::Native);
+        assert_eq!(text.code, Some(0));
+        assert_eq!(text.stdout.lines().last(), Some("no data yet"));
+        let out = observe(&h, &["jobs", "metric", name, "--json"], &Side::Native);
+        assert_eq!(out.code, Some(0));
+        let row: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(row.get("value"), Some(&serde_json::Value::Null));
+        assert_eq!(row["comparison"]["samples"], 0);
+    }
+}
+
+#[test]
 fn practice_history_matches_python() {
     strict(NOW);
     let h = home(

@@ -16,6 +16,14 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 Sections below that run `tests/unit/test_rust25_component.py` are history: that suite left the tree in #2276.
 Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_answers` suites of `crates/cbcli/tests`.
 
+## Practice, goals and focus (#769, #776, #1928, #1367)
+
+Hypothesis: Clear empty states and explicit edits prevent misleading answers and keep the PM box stable.
+Measurement: Hosted native-cli suites step_rust28f, step_rust20, step_rust21 and step_rust28c_calendar plus the US-64 Today picture test.
+Success: 5 of 5 cases red before and green after, with 0 px movement.
+Pivot: Revisit any of the 5 cases if 1 fails after the change.
+Anchor: https://web.dev/articles/cls and the interview drill skill's recall step.
+
 ## Explicit opt-ins (#2890)
 
 Python treated nonempty text, including `"false"`, as permission to export metrics, notify, open links or run daily job scans.
