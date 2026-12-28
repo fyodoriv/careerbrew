@@ -138,6 +138,7 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
         Some("exercises.list") => Some(("number", "--number", "text")),
         Some("day.start") => Some(("gate", "--gate", "flag")),
         Some("work.proofs.list") => Some(("check", "--check", "text")),
+        Some("work.proofs.view") => Some(("fill", "--fill", "flag")),
         _ => None,
     };
     if let Some((name, flag, kind)) = extra {

@@ -134,6 +134,23 @@ passes, so the judges still read each count.
 Two judges with fresh context are a step of the skill (`careerbrew-best-practices`, "Claim rules"), not of this
 command.
 
+## The row of one month
+
+A grading document has one row for each month. careerbrew drafts it and you paste it:
+
+```bash
+careerbrew work proofs view monthly --month 2026-11 --fill
+```
+
+- **Accomplishments**: the judged proofs that were done in the month (`shipped`, `merged`, or a closed ticket),
+  each with its link and label, then your notes of the month (`careerbrew work note`), each `(self-reported)`.
+- **Plan**: unfinished judged work, only for the current and the next month. A later month gets no row.
+- **Coverage**: how many claims have the link of a judged proof.
+- **Scores**: the row holds none and changes none.
+
+careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy
+sets `agent_may_read_business: true`.
+
 ## The manager's rating
 
 Save the latest rating with the same command as the proofs. The file has one `rating` mapping:

@@ -17136,6 +17136,7 @@ A home where no project has a level or a window gets the same output as before.
 This is new in Rust, so no recorded Python answer exists for it.
 
 - `work proofs list --check <file>` is a native-only option. It checks a draft and lists no proofs.
+- `work proofs view monthly --month YYYY-MM --fill` is a native-only option (#6). It drafts one month row of a grading document and lists no proofs.
 - `work proofs save` reads a `rating:` mapping as the manager's rating, not as a proof.
 - A promotion document starts with the saved rating. With no rating it is the same as before.
   The `claim_check` suite holds the rules.

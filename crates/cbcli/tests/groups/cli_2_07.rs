@@ -10,6 +10,8 @@ mod draft_judge_gate;
 mod honest_claims;
 #[path = "../lesson_save.rs"]
 mod lesson_save;
+#[path = "../month_row.rs"]
+mod month_row;
 #[path = "../project_levels.rs"]
 mod project_levels;
 #[path = "../skill_gaps.rs"]
