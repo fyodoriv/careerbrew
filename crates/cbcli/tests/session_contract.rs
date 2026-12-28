@@ -257,3 +257,17 @@ fn a_label_word_in_a_sentence_stays_in_the_status() {
         "Tests pass"
     );
 }
+
+#[test]
+fn the_shared_rules_hold_the_always_on_watch() {
+    for name in ["careerbrew-work-day", "careerbrew-indie"] {
+        let shared = block(name);
+        for phrase in [
+            "--always-on",
+            "one background watch with a heartbeat of 30 minutes",
+            "reject an always-on turn with no live watch id and heartbeat id",
+        ] {
+            assert!(shared.contains(phrase), "{name}: {phrase}");
+        }
+    }
+}
