@@ -1,6 +1,6 @@
 //! The leak check's own program (#3179): `privacy scan` and nothing else. It
 //! answers only a scan that finishes. For everything else (help, a wrong
-//! word, an unreadable input, `--show` with no terminal) it exits `FULL`
+//! word, `--show`, an unreadable input) it exits `FULL`
 //! before it prints, and `scan_cache.rs` runs `careerbrew-native`, so those
 //! texts and exit codes have one source.
 use careerbrew_setup::{entry, scan};
@@ -14,10 +14,9 @@ struct Words {
     files: Vec<String>,
     repo: Option<String>,
     staged: bool,
-    show: bool,
 }
 
-/// The exact forms only: anything else is the full program's to read.
+/// The exact forms only: anything else, `--show` too, is the full program's.
 fn words(args: &[String]) -> Option<Words> {
     let [privacy, verb, rest @ ..] = args else {
         return None;
@@ -34,7 +33,6 @@ fn words(args: &[String]) -> Option<Words> {
         };
         match (flag, value) {
             ("--staged", None) => out.staged = true,
-            ("--show", None) => out.show = true,
             ("--repo" | "--file", value) => {
                 let value = match value {
                     Some(value) => value,
@@ -86,7 +84,7 @@ fn run() -> Option<i32> {
             files: &words.files,
             repo: words.repo.as_deref(),
             staged: words.staged,
-            show: words.show,
+            show: false,
         };
         scan::run(&request, &root, &terms, ties).ok()
     });

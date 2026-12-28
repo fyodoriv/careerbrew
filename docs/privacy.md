@@ -215,14 +215,14 @@ Local `scripts/leak-check.sh` runs the scan in the invoking checkout.
 It first uses a current local build or a downloaded release accepted by
 `scripts/build-native.sh --check` when pinned Rust is unavailable.
 Neither needs a writable cache.
-Otherwise it tries the primary worktree's release, then up to three programs in
+Otherwise it tries up to three saved `careerbrew-scan` programs in
 `${XDG_CACHE_HOME:-~/.cache}/careerbrew/leak-check`.
+It never runs the full program of another checkout.
 Each needs a matching SHA-256 digest, a successful version probe and the same
 `scripts/build-native.sh --scan-key` as this checkout.
 The key covers the code of the setup, vault, policy and purevec crates, their
 manifests, the workspace manifest, Cargo.lock, toolchain and host.
 A change in `crates/cbcli` therefore builds nothing before a scan (#3179).
-An older release without a scan stamp cannot be shared across worktrees.
 The launcher removes temporary links and copies left by stopped processes.
 On a miss the local Rust launcher builds this checkout's `careerbrew-scan`.
 That program and `careerbrew privacy scan` call one implementation,

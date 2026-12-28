@@ -1,6 +1,7 @@
 //! Local privacy scan launcher. No Cargo dependencies on the warm path.
 //! It builds and saves `careerbrew-scan` (`crates/setup`), which answers only
-//! a scan that finishes; `careerbrew-native` answers the rest (#3179).
+//! a scan that finishes; `careerbrew-native` answers the rest (#3179), and
+//! only this checkout's: the saved key does not cover its command line.
 use std::env;
 use std::fs;
 use std::io::{self, Error};
@@ -31,12 +32,6 @@ fn stamp(path: &Path, key: &str) -> io::Result<String> {
             .stdin(fs::File::open(path)?),
     )?;
     Ok(format!("{key} {hash}\n"))
-}
-
-fn primary() -> Option<PathBuf> {
-    let list = output(Command::new("git").args(["worktree", "list", "--porcelain", "-z"])).ok()?;
-    let root = list.split('\0').next()?.strip_prefix("worktree ")?;
-    Some(Path::new(root).join("target/release/careerbrew-native"))
 }
 
 // Pin the checked inode until exec, even if another build replaces the original.
@@ -121,9 +116,6 @@ fn main() -> io::Result<()> {
     let cache = PathBuf::from(env::args_os().nth(1).unwrap());
     remove_abandoned(&cache)?;
     let before = key()?;
-    if let Some(program) = primary() {
-        let _ = run(&program, &before, &cache, &mut None);
-    }
     let program = cache.join(format!("{before}.bin"));
     let _ = run(&program, &before, &cache, &mut None);
 

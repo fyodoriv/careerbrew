@@ -347,47 +347,49 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         scan() { bash scripts/native.sh privacy scan --staged; }
         cache="$HOME/.cache/careerbrew/leak-check"
         touch "$cache/.run-99999999" "$cache/.build-99999999" "$cache/.run-$$"
-        start=$SECONDS
-        [ "$(scan)" = built ]
-        [ "$((SECONDS-start))" -lt 5 ]
+        # The full program of the main checkout never scans for this one (#3179).
+        [ "$(scan)" = "privacy scan --staged" ]
+        builds 2
         [ ! -e "$cache/.run-99999999" ]
         [ ! -e "$cache/.build-99999999" ]
         [ -e "$cache/.run-$$" ]
         echo edit >>crates/teacher/src/lib.rs
         echo edit >>crates/cbcli/src/lib.rs  # a command change builds nothing (#3179)
         start=$SECONDS
-        [ "$(scan)" = built ]
+        [ "$(scan)" = "privacy scan --staged" ]
         [ "$((SECONDS-start))" -lt 5 ]
-        builds 1
+        builds 2
         echo edit >>crates/setup/src/leak_check.rs
         [ "$(scan)" = "privacy scan --staged" ]
-        builds 2
+        builds 3
         rc=0; SCAN_STATUS=64 scan || rc=$?
         [ "$rc" = 64 ]
-        builds 2
+        builds 3
         cp "$HOME/checkout/$P" "$cache/$(build --scan-key).bin"
         [ "$(scan)" = "privacy scan --staged" ]
-        builds 3
+        builds 4
         for i in 1 2 3; do echo "$i" >>Cargo.lock; scan; done
-        builds 6
+        builds 7
         set -- "$cache"/*.bin
         [ "$#" = 3 ]
         git restore Cargo.lock crates/setup/src/leak_check.rs
-        echo damaged >>"$HOME/checkout/$P"
         [ "$(scan)" = "privacy scan --staged" ]
-        builds 7
+        builds 8  # the first saved program was one of the oldest
+        echo damaged >>"$cache/$(build --scan-key).bin"
+        [ "$(scan)" = "privacy scan --staged" ]
+        builds 9
         build_marker="$(scan)"
         [ "$build_marker" = "privacy scan --staged" ]
-        builds 7
+        builds 9
         touch "$HOME/bad-version" "$HOME/break-build"
         if scan; then exit 1; fi
-        builds 8
+        builds 10
         rm "$HOME/bad-version" "$HOME/break-build"
         [ "$(CI=true scan)" = hosted ]
-        builds 9
+        builds 11
         # An unfinished scan goes to the whole program.
         [ "$(SCAN_STATUS=75 scan)" = "$(printf 'privacy scan --staged\nhosted')" ]
-        builds 10
+        builds 12
         # A scan that waits builds nothing again, and does not wait for a scan.
         echo edit >>crates/setup/src/leak_check.rs
         touch "$HOME/slow"
@@ -402,7 +404,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         [ "$#" = 2 ]
         wait "$one"
         wait "$two"
-        builds 11
+        builds 13
     "#,
         true,
     );

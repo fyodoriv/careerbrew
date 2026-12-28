@@ -113,29 +113,30 @@ impl Home {
         self.command(program).args(args).output().unwrap()
     }
 
-    /// The last event row, without its time and length.
-    fn event(&self) -> serde_json::Value {
+    /// The number of event rows, and the last one without its time and length.
+    fn event(&self) -> (usize, serde_json::Value) {
         let rows = fs::read_to_string(self.path("data/logs/events.jsonl")).unwrap();
         let mut row: serde_json::Value =
             serde_json::from_str(rows.lines().last().unwrap()).unwrap();
         let fields = row.as_object_mut().unwrap();
         fields.remove("ts");
         fields.remove("ms");
-        row
+        (rows.lines().count(), row)
     }
 
     /// Both programs give one answer, and it holds no term.
     fn same(&self, scanner: &PathBuf, args: &[&str], code: i32) -> String {
         let args = [&["privacy", "scan"], args].concat();
         let whole = self.run(NATIVE, &args);
-        let row = self.event();
+        let (count, row) = self.event();
         let small = self.run(scanner, &args);
         assert_eq!(whole.status.code(), Some(code), "{args:?}: {whole:?}");
         assert_eq!(small.status.code(), Some(code), "{args:?}: {small:?}");
         let out = String::from_utf8_lossy(&small.stdout).into_owned();
         assert_eq!(out, String::from_utf8_lossy(&whole.stdout), "{args:?}");
         assert_eq!(small.stderr, whole.stderr, "{args:?}");
-        assert_eq!(self.event(), row, "{args:?}");
+        // A new row, the same as the whole program's.
+        assert_eq!(self.event(), (count + 1, row), "{args:?}");
         let lower = out.to_lowercase();
         assert!(!lower.contains("zqx"), "a term is printed for {args:?}");
         out
@@ -187,6 +188,11 @@ fn a_scan_that_cannot_finish_is_handed_over_and_fails() {
     }
     let missing = home.path("absent.md").display().to_string();
     home.handed_over(&scanner, &["--file", &missing]);
+    // The whole program alone prints a matched text, so it starts no scan
+    // that the small one has partly printed.
+    let draft = home.path("draft.md").display().to_string();
+    home.handed_over(&scanner, &["--show"]);
+    home.handed_over(&scanner, &["--show", "--file", &draft]);
     let whole = home.run(NATIVE, &["privacy", "scan", "--file", &missing]);
     assert!(!whole.status.success(), "{whole:?}");
     // A source of terms that cannot be read is never an empty list of terms.

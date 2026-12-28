@@ -17724,4 +17724,3 @@ that `careerbrew-native` also calls.
 Its terms, findings, text, exit codes and `cli.run` row are the same.
 Intentional differences: it sends no daily telemetry (the next command sends
 the queue), and it records no handover count.
-
