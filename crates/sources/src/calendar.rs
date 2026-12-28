@@ -834,6 +834,7 @@ fn span(event: &Component, tz: Tz) -> Result<(DateTime<Tz>, DateTime<Tz>, bool)>
 struct Facts {
     title: String,
     transparent: bool,
+    blocks_day: bool,
     personal: bool,
     led: bool,
 }
@@ -847,6 +848,15 @@ fn facts(event: &Component, me: &[String]) -> Facts {
         title: property_text(event, "SUMMARY").unwrap_or_default(),
         transparent: property_text(event, "TRANSP")
             .is_some_and(|value| value.eq_ignore_ascii_case("TRANSPARENT")),
+        // Outlook marks even tentative days opaque. Its status is more specific.
+        blocks_day: match property_text(event, "X-MICROSOFT-CDO-BUSYSTATUS") {
+            Some(status) => {
+                status.eq_ignore_ascii_case("BUSY") || status.eq_ignore_ascii_case("OOF")
+            }
+            None => {
+                property_text(event, "TRANSP").is_some_and(|v| v.eq_ignore_ascii_case("OPAQUE"))
+            }
+        },
         personal: property_text(event, "CLASS")
             .is_some_and(|value| value.eq_ignore_ascii_case("PRIVATE")),
         led: !me.is_empty() && me.iter().any(|address| address == organizer),
@@ -1130,7 +1140,11 @@ fn occurrences(
                 start,
                 end,
                 &text.title,
-                !whole_day && !text.transparent,
+                if whole_day {
+                    text.blocks_day
+                } else {
+                    !text.transparent
+                },
                 text.personal,
                 text.led,
                 recurring,
@@ -1331,8 +1345,11 @@ pub fn graph_calendar_window(
         .unwrap_or(&[])
     {
         let show = text(field(event, "showAs"));
-        let busy = !matches!(show.as_str(), "free" | "workingElsewhere")
-            && field(event, "isAllDay") != Some(&Value::Bool(true));
+        let busy = if field(event, "isAllDay") == Some(&Value::Bool(true)) {
+            matches!(show.as_str(), "oof" | "busy")
+        } else {
+            !matches!(show.as_str(), "free" | "workingElsewhere")
+        };
         let id = text(field(event, "id"));
         let start = graph_time(object_field(event, "start"), tz);
         let end = graph_time(object_field(event, "end"), tz);
@@ -1430,6 +1447,51 @@ mod tests {
         }
         let moved = format!("{second}\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:a\r\nRECURRENCE-ID:20261101T063000Z\r\nDTSTART:20261101T063500Z\r\nDURATION:PT15M");
         assert_eq!(events(&moved), [("06:35".to_owned(), "06:50".to_owned())]);
+    }
+
+    #[test]
+    fn outlook_status_takes_precedence_for_each_day_of_an_opaque_event() {
+        let tz = zone("UTC").unwrap();
+        for (status, busy) in [
+            ("TENTATIVE", false),
+            ("FREE", false),
+            ("BUSY", true),
+            ("OOF", true),
+            ("", true),
+        ] {
+            let property = if status.is_empty() {
+                String::new()
+            } else {
+                format!("X-MICROSOFT-CDO-BUSYSTATUS:{status}\r\n")
+            };
+            let source = format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART;VALUE=DATE:20261127\r\nDTEND;VALUE=DATE:20261201\r\nTRANSP:OPAQUE\r\n{property}END:VEVENT\r\nEND:VCALENDAR\r\n");
+            for date in 27..=30 {
+                let day = NaiveDate::from_ymd_opt(2026, 11, date).unwrap();
+                let rows = parse_ics(&source, day, tz, &[]).unwrap();
+                assert_eq!(rows[0].busy, busy, "{status} on {day}");
+            }
+        }
+    }
+
+    #[test]
+    fn graph_all_day_availability_differs_from_python_for_oof_and_busy() {
+        let day = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        for (show, busy) in [
+            ("oof", true),
+            ("busy", true),
+            ("free", false),
+            ("tentative", false),
+        ] {
+            let rows = graph_calendar(day, zone("UTC").unwrap(), "", &mut |_| {
+                Ok(serde_json::json!({"value":[{
+                    "id":"a","subject":"Away","isAllDay":true,"showAs":show,
+                    "start":{"dateTime":"2026-11-30T00:00:00","timeZone":"UTC"},
+                    "end":{"dateTime":"2026-12-01T00:00:00","timeZone":"UTC"}
+                }]}))
+            })
+            .unwrap();
+            assert_eq!(rows[0].busy, busy);
+        }
     }
 
     #[test]

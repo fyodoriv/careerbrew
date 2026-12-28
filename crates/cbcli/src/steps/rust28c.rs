@@ -14,7 +14,7 @@
 //! hours and days, the PM title, `pm_send_via` and `pm_email`, and the
 //! settings these commands never read), `metrics.jsonl` (the estimate
 //! ratios `calibration` reads), every day's plan, log and shown draft
-//! (yesterday's plan carries its tasks over), empty lock files, and the
+//! (the latest workday plan carries its tasks over), empty lock files, and the
 //! fields `work task` and `work done` write (`source`, `why`, `added_at`,
 //! an empty `links` list, `done_at`, `actual_h`).
 //!
@@ -222,26 +222,15 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let mut day_plan = DayPlan::new(wall);
     let today = day_plan.day.to_string();
-    // Only a local calendar can rule out a free window before a request.
-    // Otherwise prepare every saved block that a subscription could select.
-    let saved_focus =
-        name == "work.focus" && ctx.root.join(format!("day/plan-{today}.json")).exists();
+    let after_hours = name == "work.focus" && after_work_hours(ctx) == Some(true);
+    let saved_focus = name == "work.focus"
+        && !after_hours
+        && ctx.root.join(format!("day/plan-{today}.json")).exists();
     if saved_focus {
         day_plan.calendar_snapshot = careerbrew_day::loader::calendar(&ctx.root, &store, &day_plan);
     }
     let (page, story) = match name {
-        "work.focus"
-            if after_work_hours(ctx) == Some(true)
-                && (!saved_focus
-                    || day_plan.calendar_snapshot.as_ref().is_some_and(|calendar| {
-                        !matches!(
-                            plan::Planner::calendar_moment(calendar, day_plan.day.0, day_plan.now, 0),
-                            plan::Moment::Free(minutes) if minutes > 0
-                        )
-                    })) =>
-        {
-            (inputs::Page::FocusAfterHours, "US-88")
-        }
+        "work.focus" if after_hours => (inputs::Page::FocusAfterHours, "US-88"),
         "work.focus" => (inputs::Page::Focus, "US-88"),
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
@@ -283,9 +272,7 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
     if name == "day.send" {
-        let previous_workday = (1..=7)
-            .map(|offset| day.plus(-offset))
-            .find(|prior| cfg.inputs.workday(prior.0))?;
+        let previous_workday = Day(cfg.inputs.previous_workdays(day.0).next()?);
         let day = day.to_string();
         let prior = previous_workday.to_string();
         let locks = [
@@ -2047,7 +2034,6 @@ fn home(
             files: Files {
                 tasks: false,
                 metrics: false,
-                yesterday: false,
             },
             questions: Some(Vec::new()),
             study_ends: Vec::new(),
@@ -2062,9 +2048,7 @@ fn home(
     let mut kept = false;
     let mut tasks = false;
     let mut metrics = false;
-    let mut yesterday = false;
     let mut inbox = false;
-    let prior = day.plus(-1).to_string();
     for rel in files {
         // `walk` let in only the links a replan may write.
         let size = std::fs::metadata(root.join(&rel)).ok()?.len();
@@ -2102,9 +2086,6 @@ fn home(
             continue;
         }
         if day_file(&rel).is_some() {
-            if rel == format!("day/plan-{prior}.json") {
-                yesterday = true;
-            }
             continue;
         }
         if super::rust15::day_input(&rel) && !extra(&rel) {
@@ -2119,11 +2100,7 @@ fn home(
     };
     let home = Home {
         plan: Plan::Missing,
-        files: Files {
-            tasks,
-            metrics,
-            yesterday,
-        },
+        files: Files { tasks, metrics },
         questions,
         study_ends: Vec::new(),
         schedule_rows: Vec::new(),
@@ -2151,7 +2128,7 @@ fn missing_plan_reason(
     }
     let day = today.day.0;
     let mut window = if pending {
-        ((day + 1) * plan::DAY_US - today.now).div_euclid(60_000_000)
+        (plan::at(day, 0, planner.inputs.end_min) - today.now).div_euclid(60_000_000)
     } else {
         match planner.moment(day, today.now) {
             plan::Moment::Free(minutes) => minutes,
@@ -2792,6 +2769,10 @@ pub(super) fn next_step(
         }
     };
     let window = match planner.moment(today.day.0, today.now) {
+        plan::Moment::Away => {
+            noted();
+            return Some((report(format!("next: {}\n", plan::AWAY)), None));
+        }
         plan::Moment::Meeting => {
             noted();
             let line = "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n";
@@ -2903,15 +2884,18 @@ pub(super) fn next_step(
         let task = &planner.tasks[ranked.task];
         let id = task.id.as_str();
         let fallback = matches!(next, plan::NextTask::Fallback(_));
-        let reason = if fallback {
-            planner.fallback_reason(ranked)
-        } else if matches!(next, plan::NextTask::Urgent(_)) {
+        let reason = if fallback || matches!(next, plan::NextTask::Urgent(_)) {
             planner.reason(ranked)
         } else {
             match &home.plan {
                 Plan::Kept(ids, reasons) => {
                     let position = ids.iter().position(|task| task == id)?;
-                    reasons.get(position)?.clone()?
+                    let saved = reasons.get(position)?.as_ref()?;
+                    if saved.contains("closes promotion gap ;") {
+                        planner.reason(ranked)
+                    } else {
+                        saved.clone()
+                    }
                 }
                 Plan::Missing | Plan::Unusable => {
                     let (record, _) = parts.kept.as_ref()?;
@@ -3459,10 +3443,11 @@ fn day_log(
         .map(|n| day.plus(n))
         .find(workday)
         .unwrap_or(day.plus(1));
-    let prior = (1..=7)
-        .map(|n| day.plus(-n))
-        .find(workday)
-        .unwrap_or(day.plus(-1));
+    let prior = Day(planner
+        .inputs
+        .previous_workdays(day.0)
+        .next()
+        .unwrap_or(day.0 - 1));
     let week = planner.week(day.0, day_plan.now, tomorrow.0 - day.0 + 1);
     let days = &week[..];
     let held: Vec<usize> = days[..days.len() - 1].iter().flatten().copied().collect();
@@ -3775,7 +3760,7 @@ fn save_log(
         ctx,
         store,
         day_plan,
-        parts,
+        Some(parts),
         log,
         &meetings::Calendar::default(),
         &mut "",
@@ -3801,28 +3786,32 @@ fn save_core(
     ctx: &Ctx,
     store: &Store,
     day_plan: &DayPlan,
-    parts: &focus::Build,
+    parts: Option<&focus::Build>,
     log: &DayLog,
     calendar: &meetings::Calendar,
     why: &mut &'static str,
 ) -> Option<()> {
-    let mut focus_failed = "";
-    let focused = focus_writes(
-        ctx,
-        store,
-        day_plan,
-        calendar,
-        parts,
-        false,
-        true,
-        &mut focus_failed,
-    );
-    // As Python: a focus plan that cannot be saved drops the advice, not
-    // the log. Another session's plan still stops the save.
-    let text = match focused {
-        Some(()) => &log.text,
-        None if !focus_failed.is_empty() => &log.unadvised,
-        None => return None,
+    let text = if let Some(parts) = parts {
+        let mut focus_failed = "";
+        let focused = focus_writes(
+            ctx,
+            store,
+            day_plan,
+            calendar,
+            parts,
+            false,
+            true,
+            &mut focus_failed,
+        );
+        // As Python: a focus plan that cannot be saved drops the advice, not
+        // the log. Another session's plan still stops the save.
+        match focused {
+            Some(()) => &log.text,
+            None if !focus_failed.is_empty() => &log.unadvised,
+            None => return None,
+        }
+    } else {
+        &log.unadvised
     };
     store
         .write_text_if_changed(&ctx.root.join(format!("day/log-{}.md", day_plan.day)), text)
@@ -3843,7 +3832,7 @@ fn save_core(
 pub(crate) struct SavedLog {
     calendar: meetings::Calendar,
     day_plan: DayPlan,
-    parts: focus::Build,
+    parts: Option<focus::Build>,
     log: DayLog,
 }
 
@@ -3877,7 +3866,7 @@ impl SavedLog {
             ctx,
             &store_ctx.store(),
             &self.day_plan,
-            &self.parts,
+            self.parts.as_ref(),
             &self.log,
             &self.calendar,
             why,
@@ -3933,10 +3922,12 @@ pub(crate) fn prepare_save(
         home.questions.as_deref()?,
         &terms,
     );
+    // A watcher may collect on a day off without saving a work plan.
+    let plan_today = !watched || planner.inputs.workday(day_plan.day.0);
     Some(SavedLog {
         calendar: planner.inputs.calendar,
         day_plan,
-        parts,
+        parts: plan_today.then_some(parts),
         log,
     })
 }

@@ -128,12 +128,24 @@ function CompanyCard({ c }: { c: SwitchCompany }) {
   );
 }
 
+// A problem that starts with a job-switch file name is about that file, not the one shown (#709).
+function SwitchProblem({ file, problem }: { file: string; problem: string }) {
+  const own = /^job-switch-[^:]*\.json: /.test(problem);
+  return (
+    <p className="callout callout-warn">
+      {own ? "out/reports/" : `${file}: `}{problem}. {own && problem.includes(": the date in its name ")
+        ? "Rename or delete that file."
+        : <>Ask your agent to run the <code>careerbrew-company-shortlist</code> skill again.</>}
+    </p>
+  );
+}
+
 function SwitchCompanies({ s }: { s: JobSwitch }) {
   const n = s.counts;
   return (
     <>
       <p>{n.yes + n.region} companies can hire you remote in Canada ({n.yes} name Canada, {n.region} name a region that holds it). {n.ask} to ask first, {n.no} excluded.</p>
-      {s.problems.map((p, i) => <p key={i} className="callout callout-warn">{s.file}: {p}. Ask your agent to run the <code>careerbrew-company-shortlist</code> skill again.</p>)}
+      {s.problems.map((p, i) => <SwitchProblem key={i} file={s.file} problem={p} />)}
       {s.rule && (
         <details className="row-details">
           <summary>How goal fit is scored</summary>
@@ -260,9 +272,9 @@ function StudyPlan({ s, today }: { s: JobSwitch; today: string }) {
         <>
           <h3>What to study</h3>
           <DataTable>
-            <thead><tr><th>Gap</th><th>Resource</th><th>Cost</th><th>Time</th></tr></thead>
+            <thead><tr><th>Gap</th><th>Resource</th><th>Cost</th><th>Time</th><th>Date checked</th></tr></thead>
             <tbody>{(s.resources ?? []).map((r, i) => (
-              <tr key={i}><td>{r.gap}</td><td>{r.link ? <a href={r.link} rel="noreferrer noopener" target="_blank">{r.resource}</a> : r.resource}</td><td>{r.cost}</td><td>{r.hours}</td></tr>
+              <tr key={i}><td>{r.gap}</td><td>{r.link ? <a href={r.link} rel="noreferrer noopener" target="_blank">{r.resource}</a> : r.resource}</td><td>{r.cost}</td><td>{r.hours}</td><td>{r.checked ? friendlyDay(r.checked) : "not saved"}</td></tr>
             ))}</tbody>
           </DataTable>
         </>

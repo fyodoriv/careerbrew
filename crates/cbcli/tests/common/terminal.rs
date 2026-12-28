@@ -33,7 +33,9 @@ pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
         json!({"inputs":inputs,"python":result(&expected)})
     });
     assert_eq!(saved["inputs"], inputs, "{key}: stale terminal comparison");
-    let direct = observe_tty(h, args, &Side::Native);
+    let mut direct = observe_tty(h, args, &Side::Native);
+    // Intentional difference #101: Python printed no line for each source.
+    direct.stdout = common::without_source_counts(&direct.stdout);
     assert_ne!(direct.code, Some(64), "{label}: terminal regression");
     let mut expected = saved["python"].clone();
     if args == ["work", "focus"] {

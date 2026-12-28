@@ -491,6 +491,83 @@ fn nothing_private_is_sent() {
     assert_eq!(home.asked(), None);
 }
 
+fn followed_boards(home: &Home) {
+    let rows = (0..9)
+        .map(|n| format!("- {{name: Board {n}, provider: ashby, slug: board-{n}}}\n"))
+        .collect::<String>();
+    home.write(
+        "data/career-ops/portals.yml",
+        &format!("tracked_companies:\n{rows}- {{name: Disabled, careers_url: https://jobs.example.com/off/, enabled: false}}\njob_boards:\n- {{name: Old name, careers_url: https://jobs.example.com/shared/, enabled: false}}\n- {{name: Board 9, careers_url: https://jobs.example.com/shared/}}\n"),
+    );
+    home.write(
+        "checkout/templates/portals.example.yml",
+        "tracked_companies:\n- {name: Alias, careers_url: https://jobs.example.com/shared}\njob_boards:\n- {name: Sample board, provider: sample}\n- {name: Alias two, provider: ashby, slug: board-1}\n- {name: Enabled example, careers_url: https://jobs.example.com/off, enabled: true}\n",
+    );
+}
+
+fn check_board_request(home: &Home, report: &Value) {
+    let request: Value = serde_json::from_str(&home.asked().unwrap()).unwrap();
+    let entries = request["entries"].as_array().unwrap();
+    assert!(!entries
+        .iter()
+        .any(|entry| entry.to_string().contains("jobs.example.com/off")));
+    assert_eq!(entries.len(), 12);
+    for (n, entry) in entries[..9].iter().enumerate() {
+        assert_eq!(entry["slug"], format!("board-{n}"));
+    }
+    assert_eq!(entries[9]["name"], "Board 9");
+    assert_eq!(entries[10]["name"], "Sample board");
+    assert_eq!(entries[11]["provider"], "jobbankca");
+    assert!(report["sources"].to_string().contains("1 additional board"));
+    assert!(report["sources"]
+        .to_string()
+        .contains("10 boards you follow"));
+}
+
+fn web_reads_the_scan_list() {
+    let home = Home::new();
+    followed_boards(&home);
+    home.postings(many(10, job));
+    let page = home.post(&with(
+        question(),
+        "meanings",
+        json!(["AI engineer=ai engineer@15-2051"]),
+    ));
+    let report = home.saved(text_of(&page["report"]["id"]));
+    assert_eq!(report["question"]["meanings"][0]["soc"], "15-2051.00");
+    check_board_request(&home, &report);
+    assert_eq!(companies(&report, MEANING).len(), 10);
+    home.write("data/career-ops/portals.yml", "job_boards:\n- {name: Disabled, provider: sample, enabled: false}\n- {name: Sample board, provider: sample, enabled: false}\n");
+    let sources = home.check()["sources"].to_string();
+    assert!(
+        sources.contains("You follow no boards") && sources.contains("has 3 boards"),
+        "{sources}"
+    );
+    assert!(!home.asked().unwrap().contains("Sample board"));
+    home.write("data/career-ops/portals.yml", "tracked_companies: []\n");
+    assert!(home.check()["sources"]
+        .to_string()
+        .contains("portals.example.yml"));
+    assert!(home.asked().unwrap().contains("Sample board"));
+    for prefix in ["", "tracked_companies:\n"] {
+        home.write(
+            "data/career-ops/portals.yml",
+            &format!("{prefix}job_boards:\n- {{name: Followed, provider: sample}}\n"),
+        );
+        let report = home.check();
+        assert!(report["sources"].to_string().contains("1 board you follow"));
+        assert!(home.asked().unwrap().contains("Followed"));
+    }
+    let bad = Home::new();
+    bad.write("data/career-ops/portals.yml", "tracked_companies: [");
+    assert!(bad.refused(&question()).contains("portals.yml"));
+    assert!(bad.asked().is_none());
+    let unreadable = Home::new();
+    fs::create_dir_all(unreadable.path("data/career-ops/portals.yml")).unwrap();
+    assert!(unreadable.refused(&question()).contains("portals.yml"));
+    assert!(unreadable.asked().is_none());
+}
+
 fn companies_and_the_job_bank() {
     let home = Home::new();
     let report = home.check();
@@ -909,6 +986,60 @@ fn education_and_estimates() {
     assert_eq!(from(&report), "your 40 past applications");
     let rate = |key: &str| verdict(&report)["inputs"][key].as_f64().unwrap();
     assert!(rate("offer_rate_low") < 1.0 / 40.0 && 1.0 / 40.0 < rate("offer_rate_high"));
+}
+
+// Intentional differences from Python (#1292) on the same saved facts.
+fn wide_odds_and_implied_skills() {
+    for (jobs, applied, offers, reason) in [
+        (20, 20, 1, "past applications"),
+        (4, 200, 20, "how many openings"),
+        (20, 200, 20, "switching fields"),
+    ] {
+        check_wide_reason(jobs, applied, offers, reason);
+    }
+}
+
+fn check_wide_reason(jobs: u64, applied: usize, offers: usize, reason: &str) {
+    let home = Home::new();
+    home.postings(many(jobs, |n, company| {
+        if jobs == 4 {
+            with(job(n, company), "posted_ms", json!(1_797_724_800_000_u64))
+        } else {
+            job(n, company)
+        }
+    }));
+    let mut report = home.check();
+    report["private"]["skills"] = json!(["TypeScript", "React"]);
+    report["private"]["funnel"] =
+        json!({"applied":applied,"screen":offers*3,"onsite":offers*2,"offer":offers});
+    for row in report["rows"].as_array_mut().unwrap() {
+        row["tools"] = json!(["JavaScript", "Docker"]);
+    }
+    let id = text_of(&report["id"]);
+    home.write(
+        &format!("data/jobs/profession/{id}.json"),
+        &report.to_string(),
+    );
+    let saved = home.label_all(&report);
+    let page = home.view();
+    let web = &page["report"]["verdicts"][0];
+    assert!(web["estimate"].is_null());
+    let (code, output) = home.cli(&["jobs", "profession", "show", "--json"]);
+    assert_eq!(code, 0, "{output}");
+    let cli: Value = serde_json::from_str(&output).unwrap();
+    for seen in [verdict(&saved), verdict(&cli)] {
+        assert_eq!(seen["text"], web["text"]);
+        assert!(text_of(&seen["text"]).contains(reason), "{seen}");
+        assert!(!text_of(&seen["text"]).contains('%'));
+        assert!(!seen["gaps"].to_string().contains("JavaScript"));
+        assert!(seen["gaps"].to_string().contains("Docker"));
+        assert_eq!(seen["first_step"], web["first_step"]);
+        assert!(!text_of(&seen["first_step"]).contains("JavaScript"));
+        assert!(
+            seen["estimate"]["high"].as_f64().unwrap() - seen["estimate"]["low"].as_f64().unwrap()
+                > 0.5
+        );
+    }
 }
 
 fn ask_first_jobs() {
@@ -1372,6 +1503,7 @@ fn wrong_requests() {
 
 fn the_command_runs_the_whole_path() {
     let home = Home::new();
+    followed_boards(&home);
     let ok = |args: &[&str]| {
         let mut all = vec!["jobs", "profession"];
         all.extend(args);
@@ -1380,7 +1512,7 @@ fn the_command_runs_the_whole_path() {
         out
     };
     ok(&["set", "--set", "education=bachelor"]);
-    ok(&[
+    let output = ok(&[
         "check",
         "--from",
         "software developer",
@@ -1391,6 +1523,9 @@ fn the_command_runs_the_whole_path() {
         "--meaning",
         ASK,
     ]);
+    assert!(output.contains("10 boards you follow"), "{output}");
+    let checked: Value = serde_json::from_str(&ok(&["show", "--json"])).unwrap();
+    check_board_request(&home, &checked);
     let listed = ok(&["label"]);
     assert!(
         listed.contains(&format!("--rule {MEANING}: 0 of 2 rows labeled")),
@@ -1453,10 +1588,12 @@ fn the_profession_report_from_the_public_reads_to_the_verdict() {
     );
     nothing_private_is_sent();
     companies_and_the_job_bank();
+    web_reads_the_scan_list();
     verdicts_and_labels();
     concurrent_marks();
     pay_and_currency();
     education_and_estimates();
+    wide_odds_and_implied_skills();
     ask_first_jobs();
     sources_that_fail();
     sensitive_terms_and_the_saved_files();

@@ -2,10 +2,16 @@
 
 #[path = "../session_ask_complete.rs"]
 mod session_ask_complete;
+#[path = "../step_collect_101.rs"]
+mod step_collect_101;
+#[path = "../step_collect_1770.rs"]
+mod step_collect_1770;
 #[path = "../step_team_level.rs"]
 mod step_team_level;
 #[path = "../storage_contracts.rs"]
 mod storage_contracts;
+#[path = "../study_view.rs"]
+mod study_view;
 #[path = "../switch_guidance.rs"]
 mod switch_guidance;
 #[path = "../teach_fix.rs"]

@@ -461,6 +461,23 @@ pub fn write(
 /// `runs.MAX_NEXT`.
 pub const MAX_NEXT: usize = 12;
 
+/// Whether one meeting of the plan record covers its whole day.
+pub fn out_all_day(plan: &Value) -> bool {
+    let Some(day) = plan["day"].as_str() else {
+        return false;
+    };
+    let covers = |meeting: &Value| {
+        let start = meeting["start"].as_str().unwrap_or_default();
+        let end = meeting["end"].as_str().unwrap_or_default();
+        let starts = start.get(..10).is_some_and(|from| from < day)
+            || start.get(..16) == Some(format!("{day}T00:00").as_str());
+        starts && end.get(..10).is_some_and(|to| to > day)
+    };
+    plan["meetings"]
+        .as_array()
+        .is_some_and(|meetings| meetings.iter().any(covers))
+}
+
 /// `runs.day_plan` for the plan record the planner built. None refuses a
 /// record of another shape.
 pub fn day_plan(plan: &Value) -> Option<Run> {
@@ -523,6 +540,17 @@ pub fn day_plan(plan: &Value) -> Option<Run> {
             command: "careerbrew day next".into(),
             ..Item::default()
         });
+    }
+    if out_all_day(plan) {
+        next.insert(
+            0,
+            Item {
+                id: "away".into(),
+                label: crate::planner::AWAY.into(),
+                command: "careerbrew open --view week".into(),
+                ..Item::default()
+            },
+        );
     }
     for task in unplaced {
         let task = task.as_str()?;

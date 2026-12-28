@@ -1209,6 +1209,7 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 export function PracticeView() {
   const [tick, setTick] = useState(0);
   const q = useData(api.cards, [tick]);
+  const study = useData(api.study, [tick]);
   const [shown, setShown] = useState(false);
   const [started, setStarted] = useState(() => Date.now());
   const [note, setNote] = useState("");
@@ -1272,13 +1273,32 @@ export function PracticeView() {
             {err && <p className="error" role="alert">{withCode(err)}</p>}
           </Section>
           <Section title="Progress" block="progress">
+            <State q={study} label="your study numbers">
+              {(n) => n.reviews_total === 0 ? (
+                <Empty>{d.stats.total ? "No reviews yet. Answer the card to start your numbers." : <>No cards yet. Add one with <code>careerbrew cards add</code>.</>}</Empty>
+              ) : (
+                <div className="stats">
+                  <Stat label="Open question" value={n.open_question?.topic ?? "None"} sub={`${n.due_now} due now`} />
+                  <Stat label="Reviews this week" value={n.reviews_week} />
+                  <Stat label="Next topic" value={n.next_topic ?? "None"} />
+                </div>
+              )}
+            </State>
+            <details><summary>All numbers</summary>
             <div className="stats">
-              <Stat label="Due now" value={d.stats.due_now} />
               <Stat label="New" value={d.stats.new} sub={`of ${d.stats.total} cards`} />
               <Stat label="Reviewed today" value={d.stats.reviewed_today} />
               <Stat label="Retention" value={d.stats.retention_30d === null ? "—" : pct(d.stats.retention_30d)} sub={d.stats.retention_30d === null ? "no data yet" : "last 30 days"} />
             </div>
             <p className="muted small">Streak {d.stats.streak_days} d, {d.stats.new_per_day} new a day, leeches {d.stats.suspended.length}</p>
+            {study.data && (
+              <>
+                <p className="muted small">{study.data.minutes_per_study_day === null ? "No study time recorded this week." : `${study.data.minutes_per_study_day} minutes per study day this week.`}</p>
+                <ul className="rows" aria-label="Reviews by week">{study.data.weeks.map((w) => (
+                  <li key={w.from}><div className="row-head"><span>Week from {friendlyDay(w.from)}</span><strong>{w.reviews}</strong></div></li>
+                ))}</ul>
+              </>
+            )}
             {/* Two lines per topic: the narrow column stacked a five-row table block per topic (blind judge, 2026-10-22). */}
             <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
               <li key={t}>
@@ -1286,14 +1306,13 @@ export function PracticeView() {
                 <div className="muted">{r.total} cards · {r.new} new</div>
               </li>
             ))}</ul>
-            <details><summary>How this works</summary>
-              <ul className="list small">
-                <li>Recall before you reveal: answering from memory strengthens it more than re-reading.</li>
-                <li>Spaced repetition (FSRS) schedules each card just before you would forget it.</li>
-                <li>Topics are mixed, so you practise choosing the right approach.</li>
-                <li>A daily cap on new cards keeps the review load steady.</li>
-                <li>A card you fail 8 times is suspended as a leech: rewrite it smaller.</li>
-              </ul>
+            <ul className="list small" aria-label="How this works">
+              <li>Recall before you reveal: answering from memory strengthens it more than re-reading.</li>
+              <li>Spaced repetition (FSRS) schedules each card just before you would forget it.</li>
+              <li>Topics are mixed, so you practise choosing the right approach.</li>
+              <li>A daily cap on new cards keeps the review load steady.</li>
+              <li>A card you fail 8 times is suspended as a leech: rewrite it smaller.</li>
+            </ul>
             </details>
           </Section>
         </div>

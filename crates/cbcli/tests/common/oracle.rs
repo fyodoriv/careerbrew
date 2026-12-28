@@ -111,6 +111,9 @@ pub fn snapshot(
                 pending.push(path);
                 continue;
             }
+            if name == common::SOURCE_COUNTS_FILE {
+                continue;
+            }
             let item = if kind.is_symlink() {
                 json!([
                     "link",
@@ -131,6 +134,13 @@ pub fn snapshot(
                     };
                 let bytes = plain.as_deref().unwrap_or(&raw);
                 let content = match std::str::from_utf8(bytes) {
+                    Ok(text) if common::run_page_summary(&name) => {
+                        json!(mask(&name, normalize(&common::without_source_counts(text))))
+                    }
+                    Ok(text) if name.starts_with("day/plan-") => {
+                        // Generated setup plans also carry inferred names (#816).
+                        json!(mask(&name, normalize(&common::before_816(&name, text))))
+                    }
                     Ok(text) => json!(mask(&name, normalize(text))),
                     Err(_) => json!(bytes),
                 };
@@ -345,13 +355,94 @@ fn mark_used(key: &str) {
     }
 }
 
+/// #817 reuses the recorded no-carry control for the same Monday.
+#[allow(dead_code)]
+pub fn recorded_case(label: &str, args: &[&str]) -> Value {
+    read()["cases"]
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|case| case["label"] == label && case["args"] == json!(args))
+        .unwrap()
+        .clone()
+}
+
+/// #816: these synthetic tasks were untagged. Supply the exact expected
+/// name in the recorded output, keeping the original recordings intact.
+fn named_gaps(value: &mut Value) {
+    match value {
+        Value::Array(rows) => rows.iter_mut().for_each(named_gaps),
+        Value::Object(map) => map.values_mut().for_each(named_gaps),
+        Value::String(text) if text.contains("closes promotion gap ;") => {
+            let suite = suite();
+            let first = text.lines().next().unwrap_or_default();
+            *text = text
+                .split_inclusive('\n')
+                .map(|line| {
+                    let task = if line.starts_with("why:") {
+                        first
+                    } else {
+                        line
+                    };
+                    let gap = match suite {
+                        "step_day_plan_tasks" if task.contains("t001") => "quality",
+                        "step_day_plan_tasks" => "collaboration",
+                        "step_rust28c" | "rows_2088_component_answers" => "quality",
+                        "step_rust28c_calendar"
+                        | "step_rust28c_focus"
+                        | "step_rust28c_study"
+                        | "step_rust28c_gates" => {
+                            if task.contains("t002") {
+                                "design"
+                            } else if task.contains("t003") {
+                                "collaboration"
+                            } else if task.contains("t004") {
+                                "impact"
+                            } else {
+                                "delivery"
+                            }
+                        }
+                        "step_day_rows" | "step_rust29f_used" => "delivery",
+                        _ => return line.to_owned(),
+                    };
+                    line.replace(
+                        "closes promotion gap ;",
+                        &format!("closes promotion gap {gap};"),
+                    )
+                })
+                .collect();
+        }
+        _ => {}
+    }
+}
+
 fn lookup(key: &str, start: &str) -> Value {
-    let mut suite = read();
-    let case = suite["cases"]
+    let mut records = read();
+    let case = records["cases"]
         .get_mut(key)
         .unwrap_or_else(|| panic!("missing {key}, record again"));
     check_start(case, start, key);
     mark_used(key);
+    // #815: the evening meeting no longer extends the workday.
+    if suite() == "step_rust15" && case["label"] == "used plan and end" {
+        if let Some(text) = case["python"]["stdout"].as_str() {
+            case["python"]["stdout"] = json!(text.replace("(540 min free)", "(450 min free)"));
+        }
+    }
+    if let Some(stdout) = case.pointer_mut("/python/stdout") {
+        named_gaps(stdout);
+        if let Value::String(text) = stdout {
+            *text = common::mail_summary(text);
+        }
+    }
+    if matches!(
+        suite(),
+        "rows_2088_component_answers" | "step_day_plan_tasks"
+    ) {
+        if let Some(answer) = case.get_mut("answer") {
+            named_gaps(answer);
+        }
+    }
     case.take()
 }
 
@@ -463,6 +554,10 @@ fn isolated_setup(setup: &Setup) -> Home {
         .rand_bytes(random)
         .tempdir_in(root)
         .unwrap();
+    setup_in(setup, dir)
+}
+
+pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
     let mut home = common::prepare_step(setup, dir, |home, scenario| {
         if recording() {
             common::python_setup(home, scenario);
@@ -865,6 +960,24 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
     compare_live(home, args, must_serve, label).1
 }
 
+/// Intentional difference (#99): a wrong session id now also names the live
+/// sessions of today. `live` is that list; the record lacks it.
+#[allow(dead_code)]
+pub fn same_naming_live(home: &Home, args: &[&str], label: &str, live: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let mut case = replay_case(home, args, label);
+    let recorded = case["python"]["stdout"].as_str().unwrap();
+    let end = "shows them) (breaks";
+    assert_eq!(recorded.matches(end).count(), 1, "{label}: {recorded}");
+    let named = format!("shows them); live today: {live} (breaks");
+    case["python"]["stdout"] = json!(recorded.replace(end, &named));
+    let native = common::observe(home, args, &Side::Native);
+    compare(&case, &native, true, label);
+}
+
 /// Apply the same input and usage checks before a platform-specific comparison.
 pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     let key = next_case();
@@ -1041,6 +1154,20 @@ pub fn job_case_renamed(
     label: &str,
     renamed: &[(&str, &str)],
 ) {
+    job_case_undone(home, args, must_serve, label, renamed, &|_| {});
+}
+
+/// [`job_case_renamed`] with an intended difference that `undo` takes out of
+/// the native answer before the comparison.
+#[allow(dead_code)]
+pub fn job_case_undone(
+    home: &Home,
+    args: &[&str],
+    must_serve: bool,
+    label: &str,
+    renamed: &[(&str, &str)],
+    undo: &dyn Fn(&mut Observed),
+) {
     let key = next_case();
     let inputs = careerbrew_day::sha256_hex(&json!(portable_args(home, args)).to_string());
     let case = answer(&key, json!([start(home, args), label]), || {
@@ -1050,7 +1177,8 @@ pub fn job_case_renamed(
     });
     assert_eq!(case["inputs"], inputs, "{key}: stale job arguments");
     if !recording() {
-        let raw = common::observe(home, args, &Side::Native);
+        let mut raw = common::observe(home, args, &Side::Native);
+        undo(&mut raw);
         let mut native = job_output(raw.clone());
         if case["python"] != result(&native) {
             let mut before = raw;

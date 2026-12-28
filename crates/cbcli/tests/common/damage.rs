@@ -208,6 +208,50 @@ fn opened(key: &str, tree: BTreeMap<String, Node>) -> BTreeMap<String, Node> {
         .collect()
 }
 
+/// #673 intentional difference: the recorded answers hold plain proof names.
+/// Returns the opened tree with them, and each keyed name with its plain one.
+fn plain_proofs(
+    mut tree: BTreeMap<String, Node>,
+) -> (BTreeMap<String, Node>, Vec<(String, String)>) {
+    if !tree.keys().any(|name| name.ends_with("work/proofs/id.key")) {
+        return (tree, Vec::new());
+    }
+    tree.retain(|name, _| !name.ends_with("work/proofs/id.key"));
+    let text = |node: &Node| match node {
+        Node::File(bytes) => std::str::from_utf8(bytes)
+            .ok()
+            .map(|text| text.strip_prefix("sealed ").unwrap_or(text).to_owned()),
+        _ => None,
+    };
+    let mut rows = String::new();
+    let mut snapshots = Vec::new();
+    for (name, node) in &tree {
+        if name.ends_with("work/proofs/records.jsonl") {
+            rows = text(node).unwrap_or_default();
+        } else if name.contains("work/proofs/snapshots/") {
+            let stem = Path::new(name).file_stem().and_then(|stem| stem.to_str());
+            if let (Some(stem), Some(text)) = (stem, text(node)) {
+                snapshots.push((stem.to_owned(), text));
+            }
+        }
+    }
+    let names = common::plain_proof_names(&rows, &snapshots);
+    let tree = tree
+        .into_iter()
+        .map(|(name, node)| {
+            let node = match node {
+                Node::File(bytes) => Node::File(match String::from_utf8(bytes) {
+                    Ok(text) => common::with_plain_names(&text, &names).into_bytes(),
+                    Err(binary) => binary.into_bytes(),
+                }),
+                other => other,
+            };
+            (common::with_plain_names(&name, &names), node)
+        })
+        .collect();
+    (tree, names)
+}
+
 /// The first paths that the two trees hold differently.
 fn apart<T: PartialEq>(left: &BTreeMap<String, T>, right: &BTreeMap<String, T>) -> String {
     let names: BTreeSet<String> = left
@@ -660,7 +704,7 @@ fn changes(
     after: BTreeMap<String, Node>,
 ) -> BTreeMap<String, String> {
     let files = |tree| {
-        let mut files = opened(key, tree);
+        let (mut files, _) = plain_proofs(opened(key, tree));
         files.retain(|_, node| *node != Node::Folder);
         files
     };
@@ -699,9 +743,10 @@ fn answer(
     before: BTreeMap<String, Node>,
     after: BTreeMap<String, Node>,
 ) -> Answer {
+    let (_, names) = plain_proofs(opened(key, after.clone()));
     (
         got.code,
-        digest(home, &got.stdout),
+        digest(home, &common::with_plain_names(&got.stdout, &names)),
         digest(home, &serde_json::to_string(&events(got)).unwrap()),
         changes(home, key, before, after),
     )

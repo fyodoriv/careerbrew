@@ -135,7 +135,7 @@ fn events(home: &Home, since: usize) -> Vec<Value> {
 }
 
 /// The name and the plain text digest of every saved report.
-fn reports(home: &Home) -> Value {
+fn reports(home: &Home, changes: &[(String, String)]) -> Value {
     let keys = keys(home);
     let store = store(home, &keys);
     let mut out = Map::new();
@@ -145,12 +145,55 @@ fn reports(home: &Home) -> Value {
     {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "json") {
-            let text = store.read_text(&path, None, false).unwrap().unwrap();
+            let mut text = store.read_text(&path, None, false).unwrap().unwrap();
+            for (old, new) in changes {
+                assert!(text.contains(new));
+                text = text.replace(new, old);
+            }
             let name = path.file_name().unwrap().to_str().unwrap().to_owned();
             out.insert(name, json!(digest(text.as_bytes())));
         }
     }
     Value::Object(out)
+}
+
+// Intentional difference from Python (#1292). Only the two wide estimates
+// in the filled home move from the verdict to the inputs table.
+fn native_verdicts(want: &str, changes: &mut Vec<(String, String)>) -> String {
+    let mut expected = want.to_owned();
+    let page: Value = serde_json::from_str(want).unwrap();
+    let report = &page["report"];
+    for v in report["verdicts"].as_array().into_iter().flatten() {
+        let Some(range @ ("0% to 80%" | "0% to 100%")) = v["estimate"].as_str() else {
+            continue;
+        };
+        let name = str_of(&v["name"]);
+        let old = str_of(&v["text"]);
+        let new = format!("We cannot estimate your chance of an offer as {name} yet because your past applications give too little evidence about your offer rate.");
+        let inputs = report["tables"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["title"] == "The inputs behind each estimate")
+            .unwrap();
+        let row = inputs["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r[0] == name)
+            .unwrap();
+        let formula = str_of(&row[5]);
+        expected = expected
+            .replace(old, &new)
+            .replace(&format!("\"estimate\": \"{range}\""), "\"estimate\": null")
+            .replace(&format!("{range} (estimate)"), "Too uncertain")
+            .replace(
+                &format!("\"{formula}\""),
+                &format!("\"{formula} = {range}\""),
+            );
+        changes.push((old.to_owned(), new));
+    }
+    expected
 }
 
 fn replay(name: &str, now: &str, case: &Value) {
@@ -165,10 +208,11 @@ fn replay(name: &str, now: &str, case: &Value) {
             panic!("{at}: forwarded");
         };
         assert_eq!(json!(response.status), step["status"], "{at}");
+        let mut changes = Vec::new();
         match step.get("want") {
             Some(want) => assert_eq!(
                 std::str::from_utf8(&response.body),
-                Ok(str_of(want)),
+                Ok(native_verdicts(str_of(want), &mut changes).as_str()),
                 "{at}"
             ),
             None => assert_eq!(json!(digest(&response.body)), step["want_sha256"], "{at}"),
@@ -180,7 +224,7 @@ fn replay(name: &str, now: &str, case: &Value) {
         );
         assert_eq!(json!(events(&home, since)), step["events"], "{at}");
         if let Some(want) = step.get("reports") {
-            assert_eq!(&reports(&home), want, "{at}");
+            assert_eq!(&reports(&home, &changes), want, "{at}");
         }
     }
 }
