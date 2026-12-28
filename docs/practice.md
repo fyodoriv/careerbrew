@@ -19,6 +19,8 @@ Teach me brings a solved exercise back after four weeks.
 Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
 If a try fails, you can keep working on the same exercise with a new hint.
 When the editor reloads, Teach me restores unfinished work and hides drafts that match a previous passing answer.
+Another comment or blank line does not make a passed answer new.
+In a review, a draft shows only when you saved it after your last pass.
 A pass or skip ends that day's review.
 Each success extends the gap with the card scheduler.
 Showing the solution still starts a three-day retry.
@@ -112,6 +114,7 @@ The progress and the hours are the same as in Teach me on the web.
 `--seconds` is the time you spent.
 A second submission of a used id saves nothing and earns no extra time.
 If a card falls due while you work, you can still submit the step offered when you started, including a card check or a résumé task.
+For this, pass `--seconds`: the command finds your start time from it.
 An exercise marked for retry still waits three days, even when you supply its id.
 Agents pass your own answer and never answer for you.
 Only you approve an agent's request.

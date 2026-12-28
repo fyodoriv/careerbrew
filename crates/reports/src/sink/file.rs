@@ -74,11 +74,9 @@ fn append_through(
         None => create(&folder, name, body, write)?,
         Some(mut file) => {
             let length = drop_partial_line(&file)?;
-            if length == 0 {
-                // It holds nothing, and a new file replaces it.
-                unlinkat(&folder, name, AtFlags::empty()).map_err(|_| FAILED)?;
-                create(&folder, name, body, write)?;
-            } else if length.saturating_add(body.len() as u64) > max {
+            // An empty file is written in place: another program may fill it
+            // at any time, and the append keeps what it wrote.
+            if length > 0 && length.saturating_add(body.len() as u64) > max {
                 let mut rotated = name.to_os_string();
                 rotated.push(".1");
                 rename_new(&folder, name, &rotated).map_err(|error| {
@@ -133,9 +131,9 @@ fn create(
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| FAILED)?
         .as_nanos();
-    let mut temporary = OsString::from(".");
-    temporary.push(name);
-    temporary.push(format!(".{}.{stamp}.new", std::process::id()));
+    // Without `name`: a long one would not fit twice. The folder lock keeps
+    // one writer at a time.
+    let temporary = OsString::from(format!(".careerbrew.{}.{stamp}.new", std::process::id()));
     let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
     let mut file: std::fs::File = openat(folder, &temporary, flags, Mode::RUSR | Mode::WUSR)
         .map_err(|_| FAILED)?

@@ -217,7 +217,12 @@ fn confirm_only_the_previewed_slack_update() {
         }
         let saved = data.join("day/slack-preview.json");
         if change.starts_with("next day") {
-            run(text, true, change == "next day terminal", 0, 1);
+            let answer = run(text, true, change == "next day terminal", 0, 1);
+            // The answer names the day when the preview was of another one.
+            assert!(
+                answer.contains("update of 2026-12-01; your preview was of 2026-11-30"),
+                "{answer}"
+            );
             assert!(!saved.exists());
             continue;
         }

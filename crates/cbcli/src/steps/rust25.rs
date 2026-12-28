@@ -1857,17 +1857,23 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     };
     let key = Canon::Str(ident.into());
     let Some((_, stored)) = all.iter_mut().find(|(k, _)| *k == key) else {
-        files.touch("indie")?;
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
         return indie_error(&no_bet(ident));
     };
     if let Some(message) = lacking(stored) {
-        files.touch("indie")?;
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
         return indie_error(&message);
     }
     // What the baseline ran and was judged by.
     let inputs = ["measure", "path", "success", "pivot", "lower_is_better"];
     if baseline.is_some() && inputs.iter().any(|name| get(stored, name) != get(&b, name)) {
-        files.touch("indie")?;
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
         return indie_error(&format!("bet {ident} changed while its baseline ran, so nothing was saved: run careerbrew indie decide {ident} {decision} --yes again"));
     }
     if let Some(reading) = &baseline {

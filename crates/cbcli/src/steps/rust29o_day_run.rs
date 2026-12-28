@@ -453,6 +453,15 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
         .filter(|word| !word.is_empty())
         .collect();
     let first = words.first().copied().unwrap_or("");
+    // `/work ?` has no word, and still names none of the tracks.
+    let marks = lower
+        .split(py_space)
+        .find(|word| !word.is_empty() && *word != "--force");
+    let named = if first.is_empty() {
+        marks.unwrap_or("")
+    } else {
+        first
+    };
     // A word of `mode.arguments`, or a track's own id.
     let asked = ARGUMENTS
         .iter()
@@ -471,14 +480,14 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
             chosen = vec![(asked, format!("asked for: `/work {stripped}`"))];
             skipped = Vec::new();
         }
-    } else if !first.is_empty() && !passed {
+    } else if !named.is_empty() && !passed {
         // Nothing else starts in place of a word that names nothing.
         let known: Vec<&str> = TRACKS
             .iter()
             .map(|t| t.0)
             .filter(|id| !(corporate && PERSONAL_ONLY.contains(id)))
             .collect();
-        refused = format!("I do not know `{first}`; tracks: {}", known.join(", "));
+        refused = format!("I do not know `{named}`; tracks: {}", known.join(", "));
         skipped.extend(
             chosen
                 .drain(..)

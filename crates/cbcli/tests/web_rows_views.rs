@@ -311,6 +311,22 @@ fn the_coaching_views_and_writes_answer_with_no_python() {
 }
 
 #[test]
+fn a_damaged_draft_time_file_saves_nothing_and_says_so() {
+    let home = prepared();
+    std::fs::create_dir_all(home.data.join("teach/draft-times.json")).unwrap();
+    let server = start(&home, AT);
+    let draft = json!({"id": "contains-duplicate", "code": "x = 1\n"});
+    let reply = post(&server, "/api/teach/draft", &draft);
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    assert!(
+        reply.body.contains("the code is not saved"),
+        "{}",
+        reply.body
+    );
+    assert!(!home.data.join("teach/drafts.json").exists());
+}
+
+#[test]
 fn the_change_version_moves_with_each_kind_of_data_write() {
     let home = prepared();
     let server = start(&home, AT);
@@ -694,6 +710,47 @@ fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
     assert_ne!(next("2026-10-20T03:59Z")["exercise"]["order"], 16);
     assert_eq!(next("2026-10-20T04:00Z")["exercise"]["order"], 16);
     assert_eq!(next("2026-11-16T09:00")["exercise"]["order"], 16);
+}
+
+#[test]
+fn a_review_keeps_the_unfinished_code_after_a_reload() {
+    let home = prepared();
+    put(
+        &home,
+        "goals.yaml",
+        "queue:\n- id: g\n  kind: learn\n  title: Practice\n  topics: [sliding window]\n",
+    );
+    let passed = "def solve(s):\n    return len(set(s))";
+    let attempts = [
+        "longest-substring-without-repeating-characters",
+        "minimum-window-substring",
+    ]
+    .map(|id| {
+        json!({"exercise":id,"correct":true,"code":passed,"at":"2026-09-21T13:00:00+00:00"})
+            .to_string()
+    })
+    .join("\n");
+    put(&home, "tutor/exercise-attempts.jsonl", &attempts);
+    // A draft from before the save times stays hidden: it may be the old answer.
+    put(
+        &home,
+        "teach/drafts.json",
+        &json!({"minimum-window-substring":"half_done_before_the_pass"}).to_string(),
+    );
+    let server = start(&home, AT);
+    let starter = || read(&server, "/api/teach")["step"]["exercise"]["starter"].clone();
+    let catalog = starter();
+    assert!(catalog.as_str().unwrap().contains("pass"), "{catalog}");
+    let save = |code: &str| {
+        let draft = json!({"id":"minimum-window-substring","code":code});
+        assert_eq!(post(&server, "/api/teach/draft", &draft).status, 200);
+    };
+    let unfinished = "def solve(s):\n    seen = {}  # by letter";
+    save(unfinished);
+    assert_eq!(starter(), unfinished);
+    // A passed answer never shows, also with another comment or a blank line.
+    save("def solve(s):\n\n    # again\n    return len(set(s))  # done\n");
+    assert_eq!(starter(), catalog);
 }
 
 #[test]

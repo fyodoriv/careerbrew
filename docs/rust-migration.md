@@ -9739,7 +9739,7 @@ argument. Invalid UTF-8 still falls back. In `step_rust29o.rs`,
 replace the Python checks for #333, #395 and #437. The Python plan builder
 still serves fallback cases and supplies the comparison output.
 
-**`/work` argument, an intentional difference (#707).** Python ignored a track id such as `job-switch`, `work-day` or `corporate-setup`, and ran the machine's tracks for any unknown word. Rust runs or refuses the track the id names. An unknown first word starts no track and `mode.refused` names it; `--force` and the pass-through words keep the machine's tracks. The recorded answers stay as they are, because none of them uses such a word. The cases are in `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`.
+**`/work` argument, an intentional difference (#707).** Python ignored a track id such as `job-switch`, `work-day` or `corporate-setup`, and ran the machine's tracks for any unknown word. Rust runs or refuses the track the id names. An unknown first word starts no track and `mode.refused` names it; `--force` and the pass-through words keep the machine's tracks. An argument of punctuation only, such as `?`, starts no track too. The recorded answers stay as they are, because none of them uses such a word. The cases are in `map_policy_settings::a_track_id_runs_it_and_an_unknown_word_starts_nothing`.
 
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
@@ -13253,7 +13253,8 @@ When `day send` shows a Slack preview, it saves the channel and complete message
 A restricted run shows neither field and cannot replace the preview.
 Both command paths check the saved message before passing the shown channel to the web send decision.
 A mismatch or unreadable preview stops the send, including with `--again`.
-A preview applies only on its saved local day. A successful post clears it.
+A preview applies only on its saved local day. A successful post clears it, also a send from the web page.
+When the preview was of another day, the `--yes` answer names the day it sends and the day of the preview.
 A restricted confirmation that needs a fresh preview directs the owner to run the preview in a terminal.
 Without one, direct confirmation still works.
 The replay compares the original files and events. The Rust test checks the extra record and counts successful fake Slack posts separately.
@@ -17198,6 +17199,11 @@ Each case needs a native answer before Python leaves the program.
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+- #3037. In an exercise review, a draft saved after the last pass comes back after a reload. An older draft, and a pass with other comments or blank lines, give the starter code. Draft times are in `teach/draft-times.json`. A save that cannot read that file, or that fails at a write, answers 500 and says what is saved. It never hands over to Python after a write.
+
+## A past goal gets a new name: an intentional difference from Python (#2953)
+
+A saved goal with an id and a past date can change its title on the signed-in page. Its date stays.
 
 ## The watch pass closes archived sessions: an intentional difference from Python (#145)
 

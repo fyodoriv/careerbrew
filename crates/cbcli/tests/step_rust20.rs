@@ -2442,7 +2442,7 @@ fn cards_stats_uses_the_private_links() {
             PLAIN,
             (
                 "tutor/decks/mine.yaml",
-                "cards:\n- {id: m-1, question: 'What does a heap give you?', topic: heaps}\n",
+                "cards:\n- {id: m-1, question: 'What does a heap give you?', answer: Words, topic: heaps}\n",
             ),
         ],
     });
@@ -2455,7 +2455,13 @@ fn cards_stats_uses_the_private_links() {
         "with",
         &[("kb-000000000001", LINKED_QUESTION), other],
     );
-    assert_eq!(said(&home, &["cards", "stats"]), without);
+    let stats = said(&home, &["cards", "stats"]);
+    assert_eq!(stats, without);
+    // The study queue holds the same cards that the counts name.
+    let queue = said(&home, &["cards", "next", "--json", "--count", "10"]);
+    let queue: Vec<serde_json::Value> = serde_json::from_str(&queue).unwrap();
+    assert_eq!(queue.len(), 2, "{queue:?}");
+    assert!(stats.starts_with("cards 2  new 2  "), "{stats}");
 }
 
 /// A public card linked to a private one does not take its id's deck.
