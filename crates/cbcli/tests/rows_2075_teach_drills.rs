@@ -592,6 +592,60 @@ fn a_finished_step_cannot_be_resubmitted() {
 }
 
 #[test]
+fn a_review_falling_due_does_not_cancel_an_open_validation() {
+    let mut home = Home::ai(600);
+    home.grade_again(MONDAY);
+    let empty = home.path("no-exercises");
+    fs::create_dir(&empty).unwrap();
+    home.catalog = Some(empty);
+    home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
+    home.write(
+        "tutor/decks/mine.yaml",
+        "cards:\n- {id: check-one, question: Why jitter?, answer: Spread load., topic: systems}\n",
+    );
+    let step = home.next(MONDAY);
+    assert_eq!(step["id"], "validate:check-one", "{step}");
+    let later = "2027-01-04T09:40+00:00";
+    assert_eq!(home.next(later)["card"]["mode"], "review");
+    let args = [
+        "teach",
+        "complete",
+        "validate:check-one",
+        "--confirm",
+        "yes",
+        "--seconds",
+        "2400",
+    ];
+    let (code, said) = home.said(later, &args);
+    assert_eq!(code, Some(0), "{said}");
+    let rows = home.rows(LOG);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["outcome"], "keep");
+    assert_eq!(rows[0]["seconds"], 2400);
+    assert_eq!(home.said(later, &args).0, Some(2));
+    assert_eq!(home.rows(LOG), rows);
+}
+
+#[test]
+fn completing_by_id_cannot_bypass_the_retry_delay() {
+    let home = Home::goal("interview", 600);
+    home.write(
+        "teach/state.json",
+        r#"{"retry_later":["contains-duplicate"]}"#,
+    );
+    home.write("tutor/exercise-attempts.jsonl", r#"{"exercise":"contains-duplicate","at":"2027-01-03T09:00:00+00:00","correct":false,"score":0.0,"seconds":60}"#);
+    let args = ["teach", "complete", "exercise:contains-duplicate", "--skip"];
+    let (code, said) = home.said(MONDAY, &args);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("not the current step"), "{said}");
+    assert!(home.rows(LOG).is_empty());
+    let later = "2027-01-07T09:00+00:00";
+    assert_eq!(home.next(later)["id"], args[2]);
+    assert_eq!(home.said(later, &args).0, Some(0));
+    assert_eq!(home.rows(LOG).len(), 1);
+}
+
+#[test]
 fn a_review_falling_due_does_not_replace_an_open_area_card_or_drill() {
     for kind in ["card", "drill"] {
         let home = Home::ai(600);

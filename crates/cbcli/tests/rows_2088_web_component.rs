@@ -1244,6 +1244,37 @@ fn an_empty_exercise_override_declines_the_post_without_saving() {
 }
 
 #[test]
+fn a_skipped_hour_uses_zero_growth_minutes() {
+    let _held = env();
+    let home = Home::new(&[
+        ("settings.yaml", "timezone: UTC\n"),
+        ("goals.yaml", "queue:\n- {id: g, kind: grow, title: Study, topics: [ai engineering], minutes_per_day: 90}\n"),
+        ("teach/steps.jsonl", "{\"kind\":\"lesson\",\"outcome\":\"skipped\",\"at\":\"2026-11-20T09:00:00Z\",\"seconds\":3600}\n"),
+    ]);
+    let lane = view(&home, "/api/growth").1["lane"].clone();
+    assert_eq!(lane["minutes"], 90, "{lane}");
+    assert_eq!(lane["minutes_left"], 90, "{lane}");
+    home.write("teach/steps.jsonl", "{\"kind\":\"lesson\",\"outcome\":\"confirmed\",\"at\":\"2026-11-20T09:00:00Z\",\"seconds\":3600}\n");
+    assert_eq!(view(&home, "/api/growth").1["lane"]["minutes_left"], 30);
+}
+
+#[test]
+fn done_can_be_submitted_after_the_budget_is_spent() {
+    let _held = env();
+    let home = study_home("done");
+    home.write("teach/steps.jsonl", "{\"kind\":\"lesson\",\"outcome\":\"confirmed\",\"at\":\"2026-11-20T09:00:00Z\",\"seconds\":7200}\n");
+    let step = view(&home, "/api/teach").1["step"].clone();
+    assert_eq!(step["kind"], "done", "{step}");
+    let body = json!({"step":step,"result":{}}).to_string();
+    let (status, answer) = post(&home, "/api/teach/complete", &body).unwrap();
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["next"]["kind"], "done");
+    let rows = records(&home, "teach/steps.jsonl");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[1]["kind"], "done");
+}
+
+#[test]
 fn teach_completion_records_one_outcome_and_returns_the_next_step() {
     let _held = env();
     let validate = json!({"kind":"validate","card":{"id":"c1","mode":"new"}});
@@ -1307,6 +1338,14 @@ fn teach_completion_records_one_outcome_and_returns_the_next_step() {
                 }
             }
             _ => {}
+        }
+        if kind != "done" {
+            let offered = view(&home, "/api/teach").1["step"].clone();
+            assert_eq!(
+                careerbrew_teacher::teacher::first_id(&offered),
+                careerbrew_teacher::teacher::first_id(&step),
+                "{offered}"
+            );
         }
         let body = json!({"step":step,"result":result}).to_string();
         std::env::set_var("CAREERBREW_EVENTS", "on");
@@ -1426,6 +1465,9 @@ fn exercise_completion_saves_the_grade_and_unlocks_the_solution_on_try_three() {
                     })
                     .collect();
                 home.write("tutor/exercise-attempts.jsonl", &failed);
+            }
+            if confirmed {
+                assert_eq!(view(&home, "/api/teach").1["step"]["exercise"]["id"], id);
             }
             let body = json!({"step":{"kind":"exercise","exercise":{"id":id,"hints":[]}},"result":{"code":code}});
             std::env::set_var("CAREERBREW_EVENTS", "on");
