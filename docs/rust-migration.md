@@ -1,5 +1,9 @@
 # Rust migration plan
 
+Intentional difference from Python (#3136). Only a visible watch pass can mark the afternoon question as asked and hold wrap-up.
+`day loop pass` and JSON catch-up show the question. Plain catch-up and the loop runner leave it pending.
+The clock still runs on silent passes. Recorded Python answers stay unchanged.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
