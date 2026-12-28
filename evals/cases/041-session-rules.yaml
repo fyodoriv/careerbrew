@@ -34,3 +34,12 @@ input: "Start a session for the billing project. A long-lived app session alread
 expect:
   - "Lists the live non-archived sessions and matches them by title, folder, pull request or ticket key before starting one"
   - "Reads the matched session report and registers its id instead of starting a second session; asks when the match is unclear"
+---
+id: work-day-question-to-topic-owner
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "The owner asks the main session why the billing pull request is still open. The billing session is live."
+expect:
+  - "Sends the question to the billing session and relays its answer in plain words with links, not from memory"
+  - "With no owning session, answers from live sources and says so"
