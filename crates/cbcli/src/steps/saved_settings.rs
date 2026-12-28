@@ -270,7 +270,12 @@ pub(super) fn prepare(ctx: &Ctx, name: &str, args: &Parsed) -> Result<Option<Vie
         }
         // Source discovery tolerates invalid work_steps and retries next time.
         // It must see the original declaration but no scheduling restrictions.
-        if updating && key != "work_checkouts" {
+        let updates = [
+            "work_checkouts",
+            "day_branch_return",
+            "day_recommended_items",
+        ];
+        if updating && !updates.contains(&key.as_str()) {
             if key == "work_steps" {
                 values.push((field, value));
             } else {

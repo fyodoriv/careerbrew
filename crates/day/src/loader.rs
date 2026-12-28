@@ -240,6 +240,8 @@ const UNREAD: &[&str] = &[
     "work_step_timeout",
     "work_slow_percent",
     "work_checkouts",
+    "day_branch_return",
+    "day_recommended_items",
     "work_signin_probe",
 ];
 

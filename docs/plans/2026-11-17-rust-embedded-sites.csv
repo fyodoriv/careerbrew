@@ -203,3 +203,4 @@ embedded,tests/e2e/us-282-telemetry-sink.sh,"perl -MFcntl=:flock -e 'open(my $di
 agent-skill,skills/careerbrew-meeting-invite/SKILL.md,skills/careerbrew-meeting-invite/SKILL.md,rust-27
 agent-skill,skills/careerbrew-meeting-deck/SKILL.md,skills/careerbrew-meeting-deck/SKILL.md,rust-27
 embedded,skills/careerbrew-meeting-deck/references/deck.html,<script>,rust-27
+workflow-run,.github/workflows/day-sync-probe.yml,run: bash scripts/day-sync-probe.sh,rust-27
