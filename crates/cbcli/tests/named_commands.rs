@@ -61,6 +61,10 @@ fn every_command_a_text_names_exists() {
         }
         let text = std::fs::read_to_string(&path).unwrap();
         for (number, line) in text.lines().enumerate() {
+            // The program prints only the `refuse` rows; the others are history.
+            if name == "config/handover-ledger.csv" && !line.ends_with(",refuse,") {
+                continue;
+            }
             for words in named(line) {
                 seen += 1;
                 let Some(unknown) = unknown_word(&registry, &words) else {
