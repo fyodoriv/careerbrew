@@ -2,8 +2,8 @@
 //! (#1256): `server.week` and `focus.Build`, from `careerbrew_day`.
 //!
 //! The view returns None for any input it does not read as Python does, and
-//! the front then forwards the request. That includes a calendar that gives
-//! an error note: Python logs an event for it. Every input is checked before
+//! the front then forwards the request. Subscription failures stay in the
+//! plan so the reader can see the other calendars. Every input is checked before
 //! the first write (the `work/` and `day/` folders).
 
 use crate::json::{self, J};
@@ -420,6 +420,7 @@ pub(crate) fn load_at(
     day_plan.next_step = false;
     day_plan.calendar_notes = notes;
     day_plan.remote_calendars = true;
+    day_plan.calendar_read = careerbrew_day::meetings::CalendarRead::Web;
     day_plan.python_due = true;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
@@ -693,7 +694,21 @@ pub(crate) fn week(ctx: &Context, dist: &Path, days: i64) -> Option<J> {
     }
     // Python's carry-over lookup makes `day/`.
     work_views::make_dirs(ctx, &["work", "day"])?;
-    Some(json::obj(vec![("days", J::List(out))]))
+    let mut answer = vec![("days", J::List(out))];
+    // A failed subscription affects the whole week. Show its repair once.
+    let notes: Vec<_> = loaded
+        .planner
+        .inputs
+        .calendar
+        .errors_on(loaded.day_plan.day.0)
+        .iter()
+        .filter(|note| careerbrew_day::meetings::damage::is_subscription_note(note))
+        .map(json::s)
+        .collect();
+    if !notes.is_empty() {
+        answer.push(("calendar_errors", J::List(notes)));
+    }
+    Some(json::obj(answer))
 }
 
 #[cfg(test)]

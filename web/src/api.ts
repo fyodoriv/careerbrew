@@ -32,7 +32,7 @@ export interface FeedAsks { asks: FeedAsk[]; total: number; limit: number; event
 // The last day of a week plan says what was left: `unplaced` (no room in the days) and `too_big` (more than the focus time of any whole day).
 export interface TooBig { task: string; title?: string; minutes: number }
 export interface WeekDay { day: string; weekday: string; workday: boolean; meetings: Meeting[]; schedule: ScheduleItem[]; free_minutes: number; unplaced: string[]; unplaced_titles?: string[]; too_big?: TooBig[]; day_focus_minutes?: number; calendar_connected?: boolean }
-export interface Week { days: WeekDay[] }
+export interface Week { days: WeekDay[]; calendar_errors?: string[] }
 export interface TierRow { company: string; title: string; want: number; p_offer: number; ev: number; url: string; posting_id?: string; chosen?: boolean; expired?: boolean }
 export interface Strategy { phase?: string; readiness?: number; steps?: string[]; tiers?: Record<"dream" | "target" | "practice", TierRow[]>; skill_gaps?: [string, number][]; used_this_season?: string[] }
 export interface BoardJob { id: string; company: string; role: string; stage: string | null; want: number | null; salary: number | null; location: string[] | null; remote: string | null; url: string | null; reason_no: string | null; last_their_contact: string | null; created: string | null }

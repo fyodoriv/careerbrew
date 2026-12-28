@@ -329,6 +329,7 @@ pub(super) fn save_web<T>(
 ) -> Option<Option<(Saved, T)>> {
     let mut today = DayPlan::new(wall);
     today.remote_calendars = remote_calendars;
+    today.calendar_read = meetings::CalendarRead::Web;
     today.task_rows = preview.tasks.clone();
     today.feed_rows = preview.feed.clone();
     today.goal_queue = preview.goals.clone();

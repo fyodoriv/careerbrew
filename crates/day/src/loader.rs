@@ -936,7 +936,7 @@ pub fn planner_with_sources(
         Some(snapshot) => snapshot.clone(),
         None => calendar(root, store, day_plan)?,
     };
-    if !day_plan.calendar_notes && !inputs.calendar.only_reconnect_notes() {
+    if !day_plan.calendar_notes && !inputs.calendar.only_repair_notes() {
         return None;
     }
     inputs.growth = careerbrew_projects::growth::push_with_tasks(
@@ -1033,7 +1033,7 @@ pub struct DayPlan {
     /// The run also names stale project sources (`next_step`), which this
     /// port does not: refuse a project that has sources.
     pub next_step: bool,
-    /// False refuses a calendar that gives an error note before the planner,
+    /// False refuses notes without a known repair before the planner,
     /// whose gap reading makes the `work/` folder.
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.
