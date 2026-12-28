@@ -2137,6 +2137,9 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
         // `day end`'s records: only the commands that read them allow them.
         "end" | "wrapup" => opts.ended && value.is_object(),
         "pm_asked" => value.is_string(),
+        "goals" => value
+            .as_object()
+            .is_some_and(|lines| lines.values().all(Value::is_string)),
         "wrap_control" => value.as_object().is_some_and(|control| {
             control.iter().all(|(key, value)| match key.as_str() {
                 "at" => value

@@ -262,8 +262,9 @@ fn a_waiting_draft_needs_you_and_one_that_cannot_be_read_warns() {
     let home = home();
     home.write(
         "settings.yaml",
-        "timezone: Etc/UTC\nwork_steps: [/deploy]\nredaction_terms: [zephyrcorp]\n",
+        "timezone: Etc/UTC\nwork_steps: [/deploy]\n",
     );
+    home.write("sensitive-terms.txt", "zephyrcorp\n");
     let target = "https://example.com/zephyrcorp/thread";
     let reply = home.base.join("reply.txt");
     std::fs::write(&reply, "I will look.\n").unwrap();
