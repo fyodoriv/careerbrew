@@ -22,6 +22,8 @@ use crate::args::Parsed;
 use crate::handover::refuse;
 use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
+use careerbrew_setup::scan::pathlib_str;
+pub use careerbrew_setup::scan::say_text;
 use std::path::PathBuf;
 
 /// Test seam (#1835): the watcher's evidence source on the home of this
@@ -121,26 +123,6 @@ pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 fn saved_yaml(text: &str) -> Option<&str> {
     (!careerbrew_vault::json_yaml::stray_mark(text))
         .then(|| text.strip_prefix('\u{feff}').unwrap_or(text))
-}
-
-/// `str(Path(name))`: empty and `.` parts and a trailing slash are dropped.
-fn pathlib_str(name: &str) -> String {
-    let lead = if name.starts_with("//") && !name.starts_with("///") {
-        "//"
-    } else if name.starts_with('/') {
-        "/"
-    } else {
-        ""
-    };
-    let parts: Vec<&str> = name
-        .split('/')
-        .filter(|part| !part.is_empty() && *part != ".")
-        .collect();
-    if lead.is_empty() && parts.is_empty() {
-        ".".to_owned()
-    } else {
-        format!("{lead}{}", parts.join("/"))
-    }
 }
 
 /// Reject links, directories and special files before reading or locking a record.
@@ -454,16 +436,6 @@ pub fn said(mut out: Outcome, terms: &[String], how: Said) -> Option<Outcome> {
         Said::Unknown => crate::say(out.stdout, terms)?,
     };
     Some(out)
-}
-
-/// One `say` text as Python prints it: redacted, then a line break. For a
-/// handler that prints more than one text after a write, where a refusal
-/// would write twice.
-pub fn say_text(text: &str, terms: &[String]) -> String {
-    if terms.is_empty() {
-        return format!("{text}\n");
-    }
-    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
 }
 
 /// Terminal output when installed terms can overlap.

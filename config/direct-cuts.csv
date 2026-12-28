@@ -59,6 +59,7 @@ crates/live/src/lib.rs,1,popup subtitle and message hidden before shortening; di
 crates/live/src/notify.rs,3,popup texts are hidden before shortening
 crates/live/src/review.rs,0,review history stops at 100 full pages with an incomplete result error
 crates/live/src/synthetic.rs,1,cuts a list or number, not text
+crates/policy/src/approvals.rs,1,the approval id has a fixed length
 crates/policy/src/outputs.rs,4,this is the shared cut itself
 crates/projects/src/growth.rs,2,dates for parsing and comparison; idea reasons now use terms
 crates/projects/src/lib.rs,1,date parsing timestamps links and labels stay raw; promise titles use terms

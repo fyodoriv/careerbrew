@@ -17815,3 +17815,11 @@ Python reads the first page of Outlook mail and calendar, PagerDuty incidents, S
 The native readers follow the next page, up to 10 pages for each list, and a `note:` line names a list that is cut or not complete.
 A later page that fails keeps the rows read before it; Python fails the whole source when a later PagerDuty log page fails.
 Python keeps 20 links of an event and 500 characters of each address; the native analysis keeps every link whole.
+
+## The leak check's own program (#3179)
+
+`careerbrew-scan` (crate `setup`) runs a finished `privacy scan` with the code
+that `careerbrew-native` also calls.
+Its terms, findings, text, exit codes and `cli.run` row are the same.
+Intentional differences: it sends no daily telemetry (the next command sends
+the queue), and it records no handover count.

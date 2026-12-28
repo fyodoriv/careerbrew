@@ -23,13 +23,12 @@
 //! `privacy.scan_repo`), `--show` included: a matched text goes to
 //! `/dev/tty` only. A draft that cannot be read, another user's `~name` path
 //! and a missing data root go to Python. The handler writes nothing.
-use super::{pathlib_str, say_text, Ctx, Said};
+use super::{say_text, Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::handover::blame;
 use crate::registry::{self, Json};
 use crate::Outcome;
 use careerbrew_policy::access;
-use careerbrew_policy::canary::{leak_spans, Span};
 use careerbrew_policy::vectors::Out;
 use careerbrew_policy::Rules;
 
@@ -325,199 +324,32 @@ pub(super) fn draft_judge(args: &Parsed) -> Option<Outcome> {
     fail(&message, 1)
 }
 
-// ---------- privacy scan --file ----------
+// ---------- privacy scan ----------
 
-/// What one draft holds, as `privacy.scan_files` reads it.
-enum Draft {
-    UnderRoot,
-    NotText,
-    /// The text after Python's universal newlines.
-    Text(String),
-}
-
-/// The draft as Python's `read_text` gives it (universal newlines).
-fn draft_of(bytes: Vec<u8>) -> Draft {
-    match String::from_utf8(bytes) {
-        Ok(text) => Draft::Text(text.replace("\r\n", "\n").replace('\r', "\n")),
-        Err(_) => Draft::NotText,
-    }
-}
-
-/// `Path(name).expanduser()` for `~` and `~/`; None for another user's home.
-fn draft_name(name: &str, home: &str) -> Option<String> {
-    let plain = pathlib_str(name);
-    if !plain.starts_with('~') {
-        return Some(plain);
-    }
-    let rest = plain.strip_prefix('~')?;
-    (rest.is_empty() || rest.starts_with('/')).then(|| pathlib_str(&format!("{home}{rest}")))
-}
-
-/// Prints the report's lines as `cmd_privacy_scan` does. With `--show` each
-/// matched text goes to `/dev/tty` only, after its line.
-fn scan_answer(
-    ctx: &Ctx,
-    rows: Vec<(String, Option<String>)>,
-    hint: bool,
-    code: i32,
-    terms: &[String],
-    ties: bool,
-) -> Option<Outcome> {
-    use std::io::{IsTerminal as _, Write as _};
-    let mut out = String::new();
-    // On a terminal the two streams share the screen, so print in order.
-    let live = std::io::stdout().is_terminal();
-    for (line, secret) in rows {
-        let line = if ties {
-            careerbrew_policy::outputs::redact_union(&line, terms)
-        } else {
-            line
-        };
-        out.push_str(&say_text(&line, terms));
-        let Some(secret) = secret else {
-            continue;
-        };
-        if live {
-            print!("{out}");
-            std::io::stdout().flush().ok()?;
-            out.clear();
-        }
-        let sent = std::fs::OpenOptions::new()
-            .write(true)
-            .open("/dev/tty")
-            .and_then(|mut tty| tty.write_all(format!("{secret}\n").as_bytes()));
-        if sent.is_err() {
-            let message =
-                "--show prints to your own terminal only; run it there, not through an agent";
-            let mut failed = ctx.python_error("privacy.scan", "valueerror", message)?;
-            failed.stdout = out + &failed.stdout;
-            return Some(failed);
-        }
-    }
-    if hint {
-        out.push_str(&say_text(
-            "see each matched text yourself: add --show (prints the term; never paste it into chat or an issue)",
-            terms,
-        ));
-    }
-    served(out, code)
-}
-
+/// The scan itself is `careerbrew_setup::scan`, which the leak check's own
+/// program runs too (#3179). Only its stops are answered here.
 fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String], ties: bool) -> Option<Outcome> {
-    let files = args.list("files");
-    let show = args.flag("show");
-    let repo = args.text("repo").filter(|name| !name.is_empty());
-    if files.is_empty() {
-        let repo = match repo {
-            Some(name) => std::path::PathBuf::from(name),
-            None => super::rust28a::checkout_root()?,
-        };
-        let report = careerbrew_setup::leak_check::scan_repo(&repo, args.flag("staged"), terms);
-        let code = i32::from(!report.findings.is_empty());
-        let hint = !show && !report.spans.is_empty();
-        return scan_answer(ctx, report.shown(show), hint, code, terms, ties);
-    }
-    if args.flag("staged") || repo.is_some() {
-        return ctx.python_error(
-            "privacy.scan",
-            "valueerror",
-            "--file scans the files you name only; drop --staged and --repo",
-        );
-    }
-    // `Path.home()` and `paths.data_root()` as Python prints them.
-    let home = std::env::var("HOME").ok().filter(|home| !home.is_empty())?;
-    let home = pathlib_str(&home);
-    let plain_root = pathlib_str(ctx.root.to_str()?);
-    let root = std::fs::canonicalize(&ctx.root).ok()?;
-    let mut names = vec![root.to_str()?.to_owned(), plain_root];
-    let prefix = format!("{home}/");
-    let tilde: Vec<String> = names
-        .iter()
-        .filter(|name| name.starts_with(&prefix))
-        .map(|name| format!("~{}", &name[home.len()..]))
-        .collect();
-    names.extend(tilde);
-    // Every draft is read before anything prints, and the first missing one
-    // ends the run with no report.
-    let mut drafts = Vec::new();
-    for name in files {
-        let name = draft_name(name, &home)?;
-        match std::fs::metadata(&name) {
-            Ok(meta) if meta.is_file() => {}
-            Err(error)
-                if !matches!(
-                    error.kind(),
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-                ) =>
-            {
-                return blame("draft file cannot be opened")
-            }
-            _ => {
-                let message = format!("privacy scan: no such draft file: {name}");
-                return ctx.python_error("privacy.scan", "filenotfounderror", &message);
-            }
+    use careerbrew_setup::scan::{self, Stop};
+    let request = scan::Request {
+        files: args.list("files"),
+        repo: args.text("repo"),
+        staged: args.flag("staged"),
+        show: args.flag("show"),
+    };
+    match scan::run(&request, &ctx.root, terms, ties) {
+        Ok(answer) => served(answer.stdout, answer.code),
+        Err(Stop::Error {
+            class,
+            message,
+            printed,
+        }) => {
+            let mut failed = ctx.python_error("privacy.scan", class, &message)?;
+            failed.stdout = printed + &failed.stdout;
+            Some(failed)
         }
-        let real = std::fs::canonicalize(&name).ok()?;
-        let draft = if real.starts_with(&root) {
-            Draft::UnderRoot
-        } else {
-            draft_of(std::fs::read(&name).ok()?)
-        };
-        drafts.push((name, draft));
+        Err(Stop::Unopened) => blame("draft file cannot be opened"),
+        Err(Stop::Unread) => None,
     }
-    // `ScanReport`: the findings in order, and the term matches by
-    // (path, term id), each (line, how, match) once.
-    let mut findings: Vec<(&str, String)> = Vec::new();
-    let mut spans: Vec<(&str, Span)> = Vec::new();
-    let mut scanned = 0usize;
-    for (name, draft) in &drafts {
-        let name = name.as_str();
-        match draft {
-            Draft::UnderRoot => findings.push((name, "path-under-private".to_owned())),
-            Draft::NotText => findings.push((name, "not-text".to_owned())),
-            Draft::Text(text) => {
-                scanned += 1;
-                let text = careerbrew_policy::text::normalize(text);
-                for span in leak_spans(&text, terms) {
-                    let same = |row: &(&str, Span)| row.0 == name && row.1.term_id == span.term_id;
-                    if !spans.iter().any(same) {
-                        findings.push((name, span.term_id.clone()));
-                    }
-                    if !spans.iter().any(|row| same(row) && row.1 == span) {
-                        spans.push((name, span));
-                    }
-                }
-                if careerbrew_policy::names_private_path(&text) {
-                    findings.push((name, "mentions-private-path".to_owned()));
-                }
-                if names.iter().any(|n| text.contains(n.as_str())) {
-                    findings.push((name, "mentions-data-root".to_owned()));
-                }
-            }
-        }
-    }
-    let mut rows = Vec::new();
-    for (path, why) in &findings {
-        let mut matched = spans
-            .iter()
-            .filter(|(at, span)| at == path && span.term_id == *why)
-            .peekable();
-        if matched.peek().is_none() {
-            rows.push((format!("LEAK  {path}: {why}"), None));
-        }
-        for (_, span) in matched {
-            let secret = show.then(|| format!("      line {}: {}", span.line, span.matched));
-            let line = format!("LEAK  {path}:{}: {why} ({})", span.line, span.how);
-            rows.push((line, secret));
-        }
-    }
-    let total = format!(
-        "privacy scan: {scanned} file(s), {} finding(s)",
-        findings.len()
-    );
-    rows.push((total, None));
-    let code = i32::from(!findings.is_empty());
-    scan_answer(ctx, rows, !show && !spans.is_empty(), code, terms, ties)
 }
 
 // ---------- wave 10b: approvals request, data edit, secret set ----------
