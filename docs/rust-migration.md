@@ -9574,6 +9574,12 @@ it. The other five stay `python`, each for its own reason:
 A shared native git adapter with a fake-git fixture is still the way to serve
 these; it needs the parity harness to accept a per-test `PATH`.
 
+**Native-only start gate and merge rule (2026-12-28, #54, #106).** These are
+intentional differences from the frozen Python program: the `day start --gate`
+flag, and the settings `work_gate_root`, `work_gate_sync`,
+`work_gate_seconds` and `sessions_merge_own_approved`. The settings stay out
+of the default list, so the recorded `config` answers do not change.
+
 **rust-28b, `day.start --update-only` (2026-12-01, #452).** The update
 every active `/work` turn runs now runs in Rust
 (`crates/cbcli/src/steps/rust28b_start.rs`, cases in

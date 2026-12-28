@@ -118,7 +118,8 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "notify_daily_cap"
         | "notify_batch_minutes"
         | "notify_snooze_minutes"
-        | "questions_per_day" => number,
+        | "questions_per_day"
+        | "work_gate_seconds" => number,
         name if name.starts_with("time_baseline_") => number,
         "pm_report_title"
         | "checkup_artifact_url"
@@ -129,10 +130,14 @@ fn daily_setting(name: &str, value: &Canon) -> bool {
         | "outlook_client_id"
         | "outlook_tenant"
         | "notify_quiet_hours"
-        | "work_signin_probe" => {
+        | "work_signin_probe"
+        | "work_gate_root"
+        | "work_gate_sync" => {
             matches!(value, Canon::Str(_))
         }
-        "inbox_expire_done" | "project_memory_sync" => matches!(value, Canon::Bool(_)),
+        "inbox_expire_done" | "project_memory_sync" | "sessions_merge_own_approved" => {
+            matches!(value, Canon::Bool(_))
+        }
         "standup_me" | "work_checkouts" | "project_priority" => {
             list(|i| matches!(i, Canon::Str(_)))
         }

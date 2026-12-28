@@ -26,6 +26,9 @@
 //!   ending in `..`, a bash version that is not ASCII digits;
 //! - a plugin lock or unreadable redaction terms.
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
+#[path = "rust28b_day_gate.rs"]
+mod gate_part;
+pub(super) use gate_part::gate;
 #[path = "rust28b_day_rest.rs"]
 pub(crate) mod rest;
 #[path = "rust29o_day_run.rs"]

@@ -1364,6 +1364,20 @@ fn outside(key: &str, parser: &P, stored: Option<&Value>) -> String {
     }
 }
 
+/// Settings that only the Rust program knows. They stay out of `DEFAULTS`,
+/// so the listings and the "known:" names recorded from Python do not change:
+/// `config show` lists one only when it is saved.
+const NATIVE: &[(&str, P, &str)] = &[
+    ("work_gate_root", P::Text, "`day start --gate` fast-forwards the clean git checkouts in this folder and reports the others (empty: none)"),
+    ("work_gate_sync", P::Text, "the command `day start --gate` runs after the checkouts (empty: none)"),
+    ("work_gate_seconds", P::Int(1, 3600), "seconds each part of `day start --gate` may take (unset: 120)"),
+    ("sessions_merge_own_approved", P::Bool, "a project session merges its own pull request when it is approved, green, without open review threads and without conflicts (default: false)"),
+];
+
+fn native(key: &str) -> Option<&'static (&'static str, P, &'static str)> {
+    NATIVE.iter().find(|(name, ..)| *name == key)
+}
+
 /// Maps one `settings` vector.
 pub fn run(op: &str, input: &Value) -> Result<Value, String> {
     let map = stored(input)?;
@@ -1392,12 +1406,13 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
                         !(k["t"] == "str" && k["v"].as_str().is_some_and(|k| known(k).is_some()))
                     })
                     .map(|(k, v)| {
+                        let help = k["v"].as_str().and_then(native).map(|n| n.2);
                         row(
                             k.clone(),
                             v.clone(),
                             "settings.yaml",
                             json!({"t": "null"}),
-                            "not a known setting (kept as is)",
+                            help.unwrap_or("not a known setting (kept as is)"),
                         )
                     }),
             );
@@ -1416,17 +1431,20 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "set" => {
             let key = key()?;
             let raw = input["raw"].as_str().ok_or("no raw value")?;
-            let Some(r) = known(key) else {
+            let found = known(key)
+                .map(|r| r.parser)
+                .or_else(|| native(key).map(|n| &n.1));
+            let Some(parser) = found else {
                 let names: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
                 return Ok(raised(
                     "KeyError",
                     format!("unknown setting {key}; known: {}", names.join(", ")),
                 ));
             };
-            if matches!(r.parser, P::Delegated) {
+            if matches!(parser, P::Delegated) {
                 return Ok(json!({"refused": "delegated"}));
             }
-            let value = match parse(r.parser, raw) {
+            let value = match parse(parser, raw) {
                 Ok(value) => value,
                 Err(message) => return Ok(raised("ValueError", format!("{key}: {message}"))),
             };
