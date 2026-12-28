@@ -9687,7 +9687,14 @@ An ignored file that the default branch tracks keeps the branch too. The switch
 counts in `updated` and `changed_files`. With the setting on, a plugin without a
 tree digest hands over to Python before any switch, so no branch returns.
 `day_recommended_items "program=install command,…"` names each program that is
-not installed, with its command, and installs nothing. A crashed session's
+not installed, with its command. It installs nothing while
+`day_install_recommended` is off (the default). When it is on, each command of
+the owner's `settings.yaml` runs in turn through `/bin/sh`, within
+`work_gate_seconds` (unset: 120). The command and its result go to stderr and to
+the answer (`recommended_installs`). A failed or slow install does not fail the
+start. `work/install-tried.json` keeps the names tried today, so each runs at
+most once a day. A command with a comma needs a YAML list in `settings.yaml`,
+because `config set` splits at commas. A crashed session's
 claim needs no new step: it ends after `work_claim_minutes` (`work claim take`,
 `a_claim_expires_and_ends_with_its_session`).
 

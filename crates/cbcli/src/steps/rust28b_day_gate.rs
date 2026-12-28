@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
 /// The time limit of one part when `work_gate_seconds` is not set.
-const SECONDS: u64 = 120;
+pub(crate) const SECONDS: u64 = 120;
 
 /// The time `careerbrew --version` may take before the launcher is a problem.
 const LAUNCHER_SECONDS: u64 = 5;
@@ -125,7 +125,7 @@ fn checkouts(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
 /// own process group, so the time limit also stops what it started.
 /// A failure is how it ended and, after an exit code, its last output line.
 /// That line can hold a secret: only the sync step shows it.
-fn sync(command: &str, seconds: u64) -> Option<(String, Option<String>)> {
+pub(crate) fn sync(command: &str, seconds: u64) -> Option<(String, Option<String>)> {
     let could_not = || Some(("could not run".to_owned(), None));
     let mut shell = Command::new("/bin/sh");
     shell

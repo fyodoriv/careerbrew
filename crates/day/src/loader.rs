@@ -249,6 +249,7 @@ const UNREAD: &[&str] = &[
     "work_checkouts",
     "day_branch_return",
     "day_recommended_items",
+    "day_install_recommended",
     "work_signin_probe",
 ];
 
