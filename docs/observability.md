@@ -38,7 +38,8 @@ reading user data. Built in from the first commit, not added later.
 | `workday.morning` | `careerbrew day start` reran each item of the last handoff (US-106) | `items`, `closed`, `open` (counts) |
 | `workday.timeout` | `careerbrew day check` found a running step past its timeout (US-100) | `retry` (true: set back for its one retry; false: marked failed), `status`; never the step name |
 | `draft.fit` | `careerbrew draft fit` judged a reply draft (US-98) | `status` (the kind: `none`, `emoji`, `ack`, `stop`, `reply`), `stale`, `deploy_started` (true or false); never thread or draft text |
-| `draft.replace` | `careerbrew draft replace` saved a reply draft (US-98) | `status` (`ok`, `mismatch`, `not_cleared`, `busy`, `claimed`: another project session claimed the target, US-107), `chars` or `line` (counts only); never the target or the text |
+| `draft.judge` | `careerbrew draft judge --scores` gave a verdict (US-98, issue #223) | `status` (`pass`, `fail`); never scores, ids or text |
+| `draft.replace` | `careerbrew draft replace` saved a reply draft (US-98) | `status` (`ok`, `mismatch`, `not_cleared`, `busy`, `claimed`: another project session claimed the target, US-107, `unjudged`: an agent's text had no PASS record), `chars` or `line` (counts only); never the target or the text |
 | `telemetry.send` | each telemetry send (US-89) | `status`, `count`, `error` |
 | `careerbrew.install` | once per data folder, at the yes after setup (US-89): setup only saves the numbers locally (`careerbrew telemetry record-install`) | `duration_ms` (setup start to its end), `ok` (true: setup finished and the doctor passed), `tier` (`personal` or `corporate`), `story` |
 | `careerbrew.upgrade` | once when the careerbrew version changes, at the daily send after a yes (US-89); the first version seen is only the baseline | `from_version` (the old release version), `story`; the new one is `app_version` |

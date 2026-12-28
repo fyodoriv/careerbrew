@@ -86,9 +86,27 @@ A step that drafts a chat reply follows the content and save rules (issue #269):
 
 1. Read the thread to its newest message first. Write it to a temp JSON file (`{"messages": [{"ts", "text", "mine"}]}`) and run `careerbrew draft fit --thread <file> --draft <your draft file> --seen <ts of the newest message you read> --json`. It prints no thread text.
 2. Follow `kind`: `none` (your message is the newest: no reply), `emoji` (suggest the `emoji` reaction, no text draft), `ack` (a release started: use `text`, or keep your draft when `keep_draft` is true), `stop` (only when you passed `--major "<one line>"` for an issue that must stop the release), `reply` (write or keep your reply). When `stale` is true, re-read the newer messages and redraft.
-3. Save every draft with `careerbrew draft replace <target> --file <file>`. This saves only in careerbrew. Before a chat-tool save (the PM update too), list the drafts there; ask instead of replacing one this run did not write. Save, read it back, and run `careerbrew draft check --sent <file> --read-back <file>`. Exit 1 means the target holds other text: tell the user before anyone sends.
+3. Judge every draft first (the draft judge, below). Then save it with `careerbrew draft replace <target> --file <file>`. This saves only in careerbrew. Before a chat-tool save (the PM update too), list the drafts there; ask instead of replacing one this run did not write. Save only a judged text, read it back, and run `careerbrew draft check --sent <file> --read-back <file>`. Exit 1 means the target holds other text: tell the user before anyone sends.
 4. A step that writes drafts declares `uses: slack-draft:<target>`, so two such steps never run in one stage. A draft stays a draft until the user says send.
 5. Before a person sees a draft or a page, a fresh subagent with no context reads only that artifact and fails jargon, unexplained ids and a missing what or why. Fix and repeat; other judges still run.
+
+### Draft judge (issue #223)
+
+A fresh-context judge subagent reads the draft and the thread or channel. It gives each criterion a score from 1 to 5:
+
+| Name | What a 4 or 5 needs |
+|---|---|
+| `tag` | the person who must act is tagged with a real member id |
+| `ask` | one clear ask, with a deadline |
+| `facts` | every fact was checked live |
+| `voice` | the owner's voice, compared with messages the owner really sent; no softener opener such as "just wondering if maybe" |
+| `links` | every id is linked and named |
+| `value` | the message brings value and stays in scope |
+| `duplicate` | nobody already said or asked it |
+
+Then it runs `careerbrew draft judge --draft <file> --channel <id> --directory <channels.json> [--new-thread] --scores tag=5,ask=4,facts=5,voice=4,links=5,value=4,duplicate=5`. For a reply in an ordinary channel, the directory is `{"channels": [{"id": "<id>", "members": [...]}]}`, with no `owns` words.
+
+A score under 4 fails: the judge writes its new text to a file and adds `--rewrite <file>`. After a FAIL, revise the draft and use a fresh judge, never the one that failed it, until PASS. A PASS holds for that exact text only, so judge again after any edit. `draft replace` and `draft check` refuse an agent's text with no PASS. Show the owner only a text that passed. Never pass `--yes`: it is for the owner at a terminal.
 
 ### Access blockers (issue #314)
 
@@ -96,7 +114,7 @@ A message blocked on a missing permission, policy, role, or group is work to res
 
 1. Write the message to a file and run `careerbrew draft route --ask <file> --directory <channels.json> [--teammate <member id>] --json`. The directory lists each support channel (`id`, `owns` topic words, `members`) and its open `threads` (`channel`, `url`, `text`); build it from the chat tool's channel search.
 2. Follow `action`: `link` (an open thread already asks it: reply there or link it, never open a second one), `open` (draft the ask in the owning `channel`), `unknown` (no channel owns the topic: find the owning team, add it to the directory, run it again), `none` (not an access ask). `tag` says to tag the teammate in the thread (a member) or to draft a reply in the original thread that links the new one.
-3. Before any draft is saved, a fresh-context judge subagent reads the draft and the channel, and runs `careerbrew draft judge --draft <file> --channel <id> --directory <channels.json> [--new-thread]`. It fails a draft in a channel that does not own the topic, a new thread that duplicates an open one, and a mention of anyone not in the channel. Fix the draft and judge it again until it passes; only then `draft replace`. Never send.
+3. Before any draft is saved, run the draft judge above on it. Its command also fails a draft in a channel that does not own the topic, a new thread that duplicates an open one, and a mention of anyone not in the channel. After a fail, revise and use a fresh judge until it passes; only then `draft replace`. Never send.
 
 With an empty work_steps setting, add steps for every day with `careerbrew config set work_steps "/standup, /review-prs"`. Before adding an owner step, read `careerbrew config` and retain the existing `work_steps` entries; update the same entry if it is already present. `config set` replaces the list. With an empty list, an owner command with ordering can use `careerbrew config set work_steps '[{"step":"/standup","scope":["work"],"after":["/refresh"]}]'`. A company plugin adds its own under `work_steps:` in its manifest, with `after`, `scope`, `uses`, and `longRunning` to say what may run at once (docs/plugins.md, "Work steps").
 

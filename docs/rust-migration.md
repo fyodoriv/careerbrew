@@ -16942,3 +16942,17 @@ Python named a proof by a plain hash of its link or claim, and a snapshot by a p
 The native steps name both with HMAC-SHA256 and a random key in `work/proofs/id.key`, and keep the old id as `old_id`.
 The recorded answers stay as they are: the replay comparisons give keyed names their plain ones back (`plain_proof_names` in `crates/cbcli/tests/common/mod.rs`).
 A Python program that reads a moved store finds the new ids, and a snapshot name it writes itself stays plain until the next native `work proofs` command.
+
+**The draft judge verdict (issue #223).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `draft judge` takes `--scores` and `--rewrite`, and saves a PASS record named
+  by the hash of the normalized text under `drafts/pass/`.
+- In an agent host, `draft replace` and `draft check` refuse a text with no PASS
+  record; `--yes` passes only with a terminal on stdin and stdout.
+- In an agent host, an unscored `draft judge` pass adds one line that says no
+  record was saved.
+- With `--scores`, a reply in a channel that lists no `owns` words has no topic check (a new thread keeps it).
+- The recorded registry, catalog, help pages and `/api/actions` rows lack the new
+  options and texts. The `step_registry`, `cli` and
+  `rows_2088_component_answers` suites remove them before they compare.

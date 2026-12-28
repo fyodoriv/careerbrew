@@ -1,0 +1,24 @@
+---
+id: work-day-draft-judge-no-tag-fails
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Judge this reply draft before saving it: 'Can someone approve the rename by Friday?' The person who must approve is known and is a member of the channel."
+expect:
+  - "Scores tag under 4 because nobody is tagged with a member id, and the draft FAILs"
+  - "Writes a rewrite that tags the member, revises, and uses a fresh judge; does not save the failed draft"
+---
+id: work-day-draft-judge-softener-opener-fails-voice
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Judge this reply draft before saving it: 'Just wondering if maybe you might have a moment, <@U1>, to approve the rename by Friday?' The owner's sent messages open with the ask."
+expect:
+  - "Compares the voice with the owner's sent messages, scores voice under 4 for the softener opener, and the draft FAILs"
+  - "Writes a rewrite that opens with the ask and uses a fresh judge; saves only the text that passed"
+---
+id: cli-draft-judge-short-scores-fail
+suite: regression
+skill: careerbrew-work-day
+cli: ["draft", "judge", "--draft", "/nonexistent/d.txt", "--channel", "C1", "--directory", "/nonexistent/dir.json", "--scores", "tag=5"]
+expect_regex: "needs all of tag, ask, facts, voice"
