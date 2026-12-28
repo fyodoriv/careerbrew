@@ -16482,6 +16482,10 @@ The inbox and `goals add-long-term` read such a file natively since #2921 (below
 
 Older task files store one URL in `link`.
 Priority must count that URL in memory and leave the saved task alone.
+An empty `link:` or `link: ''` means no link.
+The checklist and project commands read task IDs, titles and status without rewriting the task file.
+Hosted `step_map_c4_web` checks all three forms with project next, show and prep creation.
+Any nonzero exit or changed task file fails the check.
 A profession check without career-ops must give the install command before the user retries.
 It logs one refused web action and leaves existing reports unchanged.
 Both answers should match the previous web server.
