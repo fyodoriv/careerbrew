@@ -23,12 +23,19 @@ function Elapsed({ since }: { since: string }) {
 
 function CodeEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const leave = useRef(false); // Escape was the last key: the next Tab leaves the editor (WCAG 2.1.2)
   return (
+    <>
     <textarea
       ref={ref} className="code-editor" aria-label="Your solution" spellCheck={false} value={value}
+      aria-describedby="code-editor-keys"
       onChange={(e) => onChange(e.target.value)}
+      onBlur={() => { leave.current = false; }}
       onKeyDown={(e) => {
-        if (e.key !== "Tab") return;
+        if (e.key === "Shift") return; // Escape, then Shift+Tab, goes back
+        const out = leave.current;
+        leave.current = e.key === "Escape";
+        if (e.key !== "Tab" || out) return;
         e.preventDefault(); // Tab indents, like an editor
         const el = e.currentTarget;
         const { selectionStart: a, selectionEnd: b } = el;
@@ -36,6 +43,8 @@ function CodeEditor({ value, onChange }: { value: string; onChange: (v: string) 
         requestAnimationFrame(() => { if (ref.current) ref.current.selectionStart = ref.current.selectionEnd = a + 4; });
       }}
     />
+    <p id="code-editor-keys" className="muted small">Tab indents. To leave the editor, press Escape, then Tab.</p>
+    </>
   );
 }
 
