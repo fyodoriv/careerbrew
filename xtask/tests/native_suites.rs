@@ -266,3 +266,127 @@ fn a_bad_pull_request_line_fails_and_runs_nothing_from_the_text() {
     }
     assert!(!repo.join("ran").exists());
 }
+
+#[test]
+fn run_finds_the_group_of_a_suite_and_refuses_a_name_that_tests_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path();
+    let text = fs::read_to_string(root().join("scripts/native-suites.sh")).unwrap();
+    write(repo, "scripts/native-suites.sh", &text);
+    write(repo, "crates/cbcli/tests/alone.rs", "");
+    write(repo, "crates/cbcli/tests/grouped.rs", "mod oracle;\n");
+    write(
+        repo,
+        "crates/cbcli/tests/groups/replay_01.rs",
+        "#![allow(clippy::duplicate_mod)]\n\n#[path = \"../grouped.rs\"]\nmod grouped;\n",
+    );
+    write(
+        repo,
+        "crates/cbcli/Cargo.toml",
+        "# native-cli-1\n[[test]]\nname = \"alone\"\npath = \"tests/alone.rs\"\n\n\
+         # native-cli-replay\n[[test]]\nname = \"replay_01\"\npath = \"tests/groups/replay_01.rs\"\n",
+    );
+    // This stand-in writes down its arguments. It passes no test for `none`.
+    write(
+        repo,
+        "bin/cargo",
+        "#!/usr/bin/env bash\necho \"$*\" >> calls.txt\n\
+         [[ $* == *none ]] && count=0 || count=2\necho \"test result: ok. $count passed\"\n",
+    );
+    fs::set_permissions(
+        repo.join("bin/cargo"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let path = format!(
+        "{}:{}",
+        repo.join("bin").display(),
+        std::env::var("PATH").unwrap()
+    );
+    let run = |names: &[&str]| {
+        let _ = fs::remove_file(repo.join("calls.txt"));
+        let out = Command::new("bash")
+            .args(["scripts/native-suites.sh", "run"])
+            .args(names)
+            .current_dir(repo)
+            .env("PATH", &path)
+            .output()
+            .unwrap();
+        let calls = fs::read_to_string(repo.join("calls.txt")).unwrap_or_default();
+        (out.status.code(), calls)
+    };
+    let call = |rest: &str| format!("test --locked -p careerbrew-cli --test {rest}\n");
+    assert_eq!(
+        run(&["alone", "grouped", "grouped::a_case", "alone::a_case"]),
+        (
+            Some(0),
+            [
+                "alone --",
+                "replay_01 -- grouped::",
+                "replay_01 -- grouped::a_case",
+                "alone -- a_case"
+            ]
+            .map(call)
+            .concat()
+        )
+    );
+    assert_eq!(run(&["grouped::none", "alone"]).0, Some(1));
+    assert_eq!(run(&["replay_01"]), (Some(2), String::new()));
+    assert_eq!(run(&[]), (Some(2), String::new()));
+}
+
+/// A suite can move into a group. A story that still names it as a target then
+/// fails late, in the slow browser part, so this test names it early.
+#[test]
+fn every_story_names_a_real_suite() {
+    let manifest = fs::read_to_string(root().join("crates/cbcli/Cargo.toml")).unwrap();
+    let mut lines = manifest.lines();
+    let mut targets = Vec::new();
+    while let Some(line) = lines.next() {
+        if line == "[[test]]" {
+            let name = lines.next().unwrap();
+            targets.push(name.split('"').nth(1).unwrap().to_owned());
+        }
+    }
+    let word = |text: &str| -> String {
+        text.trim_start_matches(['"', '\''])
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect()
+    };
+    let (mut wrong, mut named) = (Vec::new(), 0);
+    for entry in fs::read_dir(root().join("tests/e2e")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|kind| kind != "sh") {
+            continue;
+        }
+        let story = path.file_name().unwrap().to_string_lossy().into_owned();
+        for command in fs::read_to_string(&path)
+            .unwrap()
+            .split(['\n', ';', '&', '|'])
+        {
+            if command.contains("-p careerbrew-cli") {
+                for name in command.split("--test ").skip(1).map(word) {
+                    named += 1;
+                    if !targets.contains(&name) {
+                        wrong.push(format!("{story}: no test target {name}"));
+                    }
+                }
+            }
+            if let Some((_, suites)) = command.split_once("native-suites.sh run ") {
+                for name in suites.split(' ').take_while(|name| *name != "2>").map(word) {
+                    if name.is_empty() || name == "2" {
+                        break;
+                    }
+                    named += 1;
+                    let file = root().join(format!("crates/cbcli/tests/{name}.rs"));
+                    if !file.is_file() {
+                        wrong.push(format!("{story}: no suite {name}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(named > 20, "only {named} suites found");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
