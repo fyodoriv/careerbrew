@@ -4,6 +4,8 @@
 mod draft_judge_gate;
 #[path = "../honest_claims.rs"]
 mod honest_claims;
+#[path = "../lesson_save.rs"]
+mod lesson_save;
 #[path = "../skill_gaps.rs"]
 mod skill_gaps;
 #[path = "../step_pending_handoffs.rs"]

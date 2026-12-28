@@ -17082,6 +17082,14 @@ No recorded Python answer holds such a line, so the answers stay as they are.
 Intentional differences from Python: `day send` also gives the `shared-only`, `standup-left-out`, `vague-tomorrow` and `format-*` hints.
 `pm_standup_draft` is a native setting, off by default; Python does not read it.
 
+**Saving a run lesson (issue #1205).** New in Rust, with no Python twin.
+These answers differ on purpose:
+
+- `day handoff add lessons <text> --skill <name>` saves a dated lesson.
+- A personal checkout that can push gets it in `skills/careerbrew-<name>/LESSONS.md`; a pull-only or corporate checkout gets it in `lessons/<name>.md` in the private store.
+- The recorded registry, help page and `/api/actions` row lack `--skill`.
+  The `step_registry`, `cli` and `rows_2088_component_answers` suites remove it before they compare.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.

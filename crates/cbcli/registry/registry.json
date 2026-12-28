@@ -8604,6 +8604,16 @@
      "many": false,
      "help": "show: ids, sections, and links for an agent (text only when business data may show)",
      "default": null
+    },
+    {
+     "name": "skill",
+     "flag": "--skill",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
+     "default": ""
     }
    ],
    "ui": true,
@@ -11084,7 +11094,7 @@
   "day results": "usage: careerbrew day results [-h] [--date DATE] [--show]\n\noptions:\n  -h, --help   show this help message and exit\n  --date DATE\n  --show\n",
   "day plan": "usage: careerbrew day plan [-h] [--date DATE]\n\noptions:\n  -h, --help   show this help message and exit\n  --date DATE\n",
   "day next": "usage: careerbrew day next [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "day handoff": "usage: careerbrew day handoff [-h] [--link LINK] [--today] [--json]\n                              {show,add,done} [section] [text]\n\npositional arguments:\n  {show,add,done}\n  section          add: calendar, prs, waiting, questions, promises,\n                   unverified, lessons, or gotchas; done: the item id\n  text             add: the item, short (ids and links, no message bodies)\n\noptions:\n  -h, --help       show this help message and exit\n  --link LINK      add: a link to the thing\n  --today          show: today's handoff so far instead of the one for this\n                   morning\n  --json           show: ids, sections, and links for an agent (text only when\n                   business data may show)\n",
+  "day handoff": "usage: careerbrew day handoff [-h] [--link LINK] [--today] [--json]\n                              [--skill SKILL]\n                              {show,add,done} [section] [text]\n\npositional arguments:\n  {show,add,done}\n  section          add: calendar, prs, waiting, questions, promises,\n                   unverified, lessons, or gotchas; done: the item id\n  text             add: the item, short (ids and links, no message bodies)\n\noptions:\n  -h, --help       show this help message and exit\n  --link LINK      add: a link to the thing\n  --today          show: today's handoff so far instead of the one for this\n                   morning\n  --json           show: ids, sections, and links for an agent (text only when\n                   business data may show)\n  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n",
   "day run": "usage: careerbrew day run [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the plan for an agent (row text only when business data may\n              show)\n",
   "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n",
   "day check": "usage: careerbrew day check [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the steps it set back for a retry or marked failed, for an agent\n",

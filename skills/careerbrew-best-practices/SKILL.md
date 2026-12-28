@@ -14,7 +14,7 @@ Load this first. Every other skill builds on it.
 5. **Measure.** Prefer a number from `careerbrew review` over an opinion. When a metric says PIVOT, propose the pivot action.
 6. **Shared first.** Before company-specific advice, check what loops share: `careerbrew interview-patterns`.
 7. **career-ops first.** Before you build or change a job-search feature (scan, score, CV, tracker, interview prep, outreach), check `config/career-ops.yaml`. If career-ops has the feature, run it through careerbrew (`careerbrew ops run` with the feature's script name, or `careerbrew ops mode` with its mode name) and add only what it lacks. Record every add-on (a schedule, a loop step, a trigger) as an `extra:` note on that feature, even when its code lives elsewhere. Write new code in Rust under `crates/career/src/` only for a feature the file does not map; then say so and quote the closest feature keys you checked (for example `"mode:tracker"`). `careerbrew ops coverage` must stay at 0 unmapped.
-8. **Iterate (end of every skill).** Append one dated line to the skill's `LESSONS.md`: what worked, what failed, and why. If the skill should behave differently next time, add or update a case in `evals/cases/` and change the skill text.
+8. **Iterate (end of every skill).** Save one line, what worked, what failed, and why, with `careerbrew day handoff add lessons "<line>" --skill <name>` (`<name>` without `careerbrew-`). It writes the skill's `LESSONS.md`, or your private store on a pull-only or corporate checkout. Never append by hand. If the skill should behave differently next time, add or update a case in `evals/cases/` and change the skill text.
 
 ## Claim rules
 
@@ -52,4 +52,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append to `skills/careerbrew-best-practices/LESSONS.md` when a rule above was missing or wrong, and propose the rule change to the user.
+When a rule above was missing or wrong, save a lesson as rule 8 says, and propose the rule change to the user.

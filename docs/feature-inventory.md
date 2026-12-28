@@ -95,6 +95,8 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 Native `day wrap` uses the selected team's end time and wrap duration when there is no personal override.
 
+`day handoff add lessons <text> --skill <name>` saves a skill's run lesson. On a pull-only or corporate checkout it goes to your private store, so the checkout stays clean.
+
 - **Actions** — `day.handoff`, `day.end`, `day.wrap`, `day.sessions-page`
 - **Stories** — `US-85`, `US-106`, `US-115`
 

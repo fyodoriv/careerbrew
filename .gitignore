@@ -522,6 +522,7 @@ __pycache__/
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/tests/lesson_names.rs
+!/crates/cbcli/tests/lesson_save.rs
 !/crates/cbcli/tests/standup_publish.rs
 !/crates/cbcli/tests/step_partb_412.rs
 !/crates/cbcli/tests/step_partb_scan.rs

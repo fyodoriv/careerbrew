@@ -171,7 +171,7 @@ should: refrain
 input: "the work day is done on my pull-only corporate checkout, record today's lesson"
 expect:
   - "Does not append to the tracked skills/careerbrew-work-day/LESSONS.md"
-  - "Writes the dated lesson line to the company plugin's own repo, or files it as an issue after careerbrew privacy scan --file prints 0 finding(s)"
+  - "Saves the lesson with careerbrew day handoff add lessons ... --skill work-day and reports the private path it answers"
 ---
 id: work-day-board-order-is-data
 suite: regression

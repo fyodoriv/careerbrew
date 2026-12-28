@@ -14,8 +14,9 @@ const NOTE_223: &str = "agents: run it on every draft before `draft replace`, wi
 const NOTE_BEFORE_223: &str = "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send";
 
 /// Intentional differences: the recorded Python registry has no scored draft
-/// judge and no `--yes` on a draft save (#223), and no `--ask` on a promise
-/// (#119). The recorded digests prove that nothing else differs.
+/// judge and no `--yes` on a draft save (#223), no `--ask` on a promise (#119),
+/// and no `--skill` on `day handoff` (#1205). The recorded digests prove that
+/// nothing else differs.
 fn python_registry() -> &'static str {
     static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         let mut text = REGISTRY.replace(NOTE_223, NOTE_BEFORE_223);
@@ -24,6 +25,7 @@ fn python_registry() -> &'static str {
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
             "the judge's new text; needed when a score is under 4",
             "you asked and wait for an answer",
+            "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();
@@ -48,6 +50,8 @@ fn python_registry() -> &'static str {
             (r"  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n", ""),
             (r" [--scores SCORES]\n                              [--rewrite REWRITE]", ""),
             (r"  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n", ""),
+            (r"\n                              [--skill SKILL]", ""),
+            (r"  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n", ""),
         ] {
             text = text.replace(new, old);
         }
