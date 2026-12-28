@@ -1,5 +1,10 @@
 # Rust migration plan
 
+Intentional differences from Python (#3137). Recorded answers stay unchanged.
+
+- After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
+  Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
