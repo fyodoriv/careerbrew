@@ -1,4 +1,4 @@
-//! The next morning starts where the evening ended (#32): day start
+//! The next morning starts where the evening ended (#32, #48): day start
 //! lists the pending sessions of the last work day first, and
 //! `work session handoff <id> template` fills the handoff sections from what
 //! the session saved. Synthetic homes only.
@@ -159,4 +159,58 @@ fn a_session_archived_without_a_handoff_is_named_at_day_start() {
     std::fs::write(folder.join("local_a1.json"), record.to_string()).unwrap();
     let out = start_text(&h);
     assert!(out.contains("handoff missing: session local_a1"), "{out}");
+}
+
+#[test]
+fn the_template_fills_sections_from_the_session_and_leaves_out_empty_ones() {
+    let h = home("");
+    open(&h, FRI, "alpha", "s-alpha");
+    h.ok(FRI, &["work", "session", "handoff", "s-alpha", NEXT]);
+    h.ok(
+        FRI,
+        &[
+            "work",
+            "session",
+            "ask",
+            "s-alpha",
+            "SYNTHETIC-ASK",
+            "--recheck",
+            "https://example.com/thread",
+        ],
+    );
+    let done = json!({"at": FRI, "agent": "claude", "run": "s-alpha", "status": "done",
+        "title": "SYNTHETIC-DONE", "url": "https://example.com/pr/1", "project": "alpha"});
+    let other = json!({"at": FRI, "agent": "claude", "run": "someone-else", "status": "done",
+        "title": "SYNTHETIC-OTHER", "url": "", "project": "alpha"});
+    h.write("work/agents/events.jsonl", &format!("{done}\n{other}\n"));
+    let before = h.read("work/sessions.json");
+    let (code, out) = h.tty(
+        FRI,
+        &[],
+        &["work", "session", "handoff", "s-alpha", "template"],
+    );
+    assert_eq!(code, 0, "{out}");
+    for want in [
+        "## First next step",
+        NEXT,
+        "## Done with links",
+        "SYNTHETIC-DONE https://example.com/pr/1",
+        "## User asks with draft links",
+        "SYNTHETIC-ASK https://example.com/thread",
+    ] {
+        assert!(out.contains(want), "{want}: {out}");
+    }
+    for absent in ["## Gotchas", "## Waiting on", "SYNTHETIC-OTHER"] {
+        assert!(!out.contains(absent), "{absent}: {out}");
+    }
+    assert_eq!(h.read("work/sessions.json"), before, "it saves nothing");
+}
+
+#[test]
+fn an_agent_gets_no_template_text() {
+    let h = home("");
+    open(&h, FRI, "alpha", "s-alpha");
+    h.ok(FRI, &["work", "session", "handoff", "s-alpha", NEXT]);
+    let (code, out, err) = h.run(FRI, &["work", "session", "handoff", "s-alpha", "template"]);
+    assert!(!format!("{out}{err}").contains(NEXT), "{code} {out}{err}");
 }

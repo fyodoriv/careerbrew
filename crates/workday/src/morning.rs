@@ -79,3 +79,94 @@ pub fn carried(root: &Path, today: NaiveDate) -> Result<Vec<Pending>> {
     out.reverse();
     Ok(out)
 }
+
+/// The handoff sections (#48), each filled from what the session already
+/// saved. `target` is a session id, or a project for its newest session. An
+/// empty section is left out. None: no such session. It saves nothing.
+pub fn template(root: &Path, target: &str, today: NaiveDate) -> Result<Option<String>> {
+    let store = sessions::load(root)?;
+    let rows = store["sessions"].as_array().map_or(&[][..], Vec::as_slice);
+    let newest = |key: &str| {
+        rows.iter()
+            .rev()
+            .find(|row| text(field(row, key)) == target)
+    };
+    let Some(row) = newest("id").or_else(|| newest("project")) else {
+        return Ok(None);
+    };
+    let (id, project) = (text(field(row, "id")), text(field(row, "project")));
+
+    let projects = careerbrew_projects::projects::load(root)?;
+    let title = field(&projects, &project).map_or_else(String::new, |p| text(field(p, "title")));
+    let goal = if title == project {
+        String::new()
+    } else {
+        title
+    };
+
+    let mut owned: Vec<String> = store["claims"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|claim| text(field(claim, "session")) == id)
+        .map(|claim| text(field(claim, "resource")))
+        .collect();
+    owned.push(text(field(row, "handoff_link")));
+
+    let done = careerbrew_sessions::read_jsonl(root, "work/agents/events.jsonl")?
+        .iter()
+        .filter(|e| text(field(e, "run")) == id && text(field(e, "status")) == "done")
+        .map(|e| joined(&text(field(e, "title")), &text(field(e, "url"))))
+        .collect();
+
+    let step = format!("session:{id}");
+    let asks = crate::questions::open_records(root, today)?
+        .iter()
+        .filter(|q| text(field(q, "step")) == step)
+        .map(|q| joined(&text(field(q, "text")), &text(field(q, "recheck"))))
+        .collect();
+
+    let record = text(field(row, "record_id"));
+    let loops = careerbrew_sessions::read_json(root, "day/loops.json", serde_json::json!({}))?;
+    let watches = loops["loops"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|w| {
+            !record.is_empty()
+                && text(field(w, "session_record")) == record
+                && text(field(w, "stopped")).is_empty()
+        })
+        .map(|w| text(field(w, "step")))
+        .collect();
+
+    let sections: [(&str, Vec<String>); 6] = [
+        ("Goal and promise", vec![goal]),
+        ("Owned work", owned),
+        ("Done with links", done),
+        ("First next step", vec![text(field(row, "handoff"))]),
+        ("User asks with draft links", asks),
+        ("Watches to re-arm", watches),
+    ];
+    let mut out = format!("# Handoff: {project} ({id})\n");
+    for (heading, lines) in sections {
+        let mut seen = BTreeSet::new();
+        let lines: Vec<String> = lines
+            .into_iter()
+            .filter(|line| !line.is_empty() && seen.insert(line.clone()))
+            .collect();
+        if lines.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("\n## {heading}\n\n"));
+        for line in lines {
+            out.push_str(&format!("- {line}\n"));
+        }
+    }
+    Ok(Some(out))
+}
+
+/// A saved title and its link; either may be empty.
+fn joined(title: &str, link: &str) -> String {
+    format!("{title} {link}").trim().to_owned()
+}

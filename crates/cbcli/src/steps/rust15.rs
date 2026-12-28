@@ -179,6 +179,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "day.active" => one(day_active(args, ctx)?),
         "work.session.pr-state" => one(session_pr_state(args, ctx)?),
+        "work.session.handoff" if args.text("text") == Some("template") => {
+            super::said(session_template(args, ctx, &terms)?, &terms, Said::Lines)
+        }
         "work.session.handoff" => one(handoff(args, ctx, started)?),
         "work.session.open" => {
             let outcome = session_open(args, ctx)?;
@@ -336,6 +339,31 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
                 .iter()
                 .all(|item| string(item, "id").is_some_and(|id| !id.is_empty()))
         })
+}
+
+/// `work session handoff <id> template` (#48): the sections filled from what
+/// the session saved. It saves nothing.
+fn session_template(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    let target = args.text("id")?;
+    if business_hidden(ctx) {
+        return refused_session(
+            "the handoff sections hold business text, hidden from agents here: run this command in your terminal".into(),
+        );
+    }
+    if !super::unowned::utf8_stdout() {
+        return None;
+    }
+    let today = careerbrew_workday::today();
+    let filled = careerbrew_workday::morning::template(&ctx.root, target, today).ok()?;
+    let Some(stdout) = filled else {
+        return refused_session(no_session(&hidden_target(target, terms))?);
+    };
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
