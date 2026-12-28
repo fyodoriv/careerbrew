@@ -215,7 +215,10 @@ impl Clock {
             None => Some(self.at - Duration::days(days)),
             Some(zone) => {
                 let wall = self.at.naive_local() - Duration::days(days);
-                Some(zone.from_local_datetime(&wall).earliest()?.fixed_offset())
+                // Use the pre-transition offset in a gap, then normalize
+                // the instant to the first valid hour with the same minutes.
+                let at = careerbrew_career::when::attach(wall, zone);
+                Some(at.with_timezone(&zone).fixed_offset())
             }
         }
     }
@@ -640,9 +643,13 @@ mod promo_review_tests {
         assert_eq!(metrics[1], ("gap_closure", Some(Num::Float(0.0))));
     }
 
+    /// #3133 Keep Python's cutoff instant but show a valid local hour.
     #[test]
     fn review_resolves_the_missing_hour_six_days_ago() {
         let clock = toronto("2027-03-20T02:30:00-04:00");
-        assert_eq!(clock.minus_days(6), aware("2027-03-14T03:30:00-04:00"));
+        assert_eq!(
+            clock.minus_days(6).unwrap().to_rfc3339(),
+            "2027-03-14T03:30:00-04:00"
+        );
     }
 }

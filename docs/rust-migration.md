@@ -13,6 +13,10 @@ The weekly review uses the configured ladder and level for both coverage values 
 Previewing staff no longer changes senior progress. When no row matches the target, the review
 can still use older rows without either label. It never compares those rows with labeled scores.
 
+When the review cutoff falls in a missing hour, Rust uses the offset before the clock change
+and shows the resulting instant in local time. In Toronto, March 14, 2027 at 02:30 becomes 03:30.
+The instant agrees with Python. Fixed-offset clocks keep their original arithmetic.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
