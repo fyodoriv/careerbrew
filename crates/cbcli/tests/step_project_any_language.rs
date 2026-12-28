@@ -50,3 +50,21 @@ fn an_outline_keeps_a_filled_document() {
         assert_eq!(read(&home, &file), filled, "{command}");
     }
 }
+
+#[test]
+fn add_expands_a_memory_path_as_memory_does() {
+    let home = empty_home("add-memory-path");
+    std::fs::create_dir_all(home.home.join("notes")).unwrap();
+    let cases = [
+        ("alpha", "./synthetic-notes.md"),
+        ("beta", "~/synthetic-notes.md"),
+        ("gamma", "~/notes/"),
+    ];
+    for (name, path) in cases {
+        ok(&home, &["work", "project", "add", name, "--memory", path]);
+    }
+    let saved = read(&home, "work/projects.yaml");
+    assert!(saved.contains("./synthetic-notes.md"), "{saved}");
+    assert!(saved.contains("~/synthetic-notes.md"), "{saved}");
+    assert!(home.home.join("notes/gamma-research-log.md").is_file());
+}

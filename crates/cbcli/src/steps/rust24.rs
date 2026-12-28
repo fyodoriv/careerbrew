@@ -3010,7 +3010,7 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
     let folder = path.ends_with('/') || Path::new(path).is_dir();
     // `Path` writes `./notes` as `notes`.
     let path = match path.strip_prefix("./") {
-        Some(rest) if folder && !rest.is_empty() => rest,
+        Some(rest) if !rest.is_empty() => rest,
         _ => path,
     };
     let typed = match path.strip_suffix('/') {
@@ -4885,8 +4885,18 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => None,
         None => Some(typed.to_owned()),
     };
-    let index = expanded.and_then(|path| index_refusal(name, typed, &path));
-    let memory = memory_target(&ctx.root, name, typed);
+    let index = expanded
+        .as_deref()
+        .and_then(|path| index_refusal(name, typed, path));
+    // As `work project memory`: read the expanded path, keep a file as typed.
+    let memory = expanded
+        .and_then(|path| memory_target(&ctx.root, name, &path))
+        .map(|mut memory| {
+            if memory.log.is_none() {
+                memory.value = typed.to_owned();
+            }
+            memory
+        });
     super::rust16::pin_clock(&ctx.root)?;
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
