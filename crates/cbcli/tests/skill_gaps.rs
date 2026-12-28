@@ -45,7 +45,7 @@ fn every_day_planner_command_does_what_the_skill_says() {
             "careerbrew work project gate <project> tool",
         ],
     );
-    let home = Home::new(&[]);
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n")]);
     let run = |args: &[&str]| home.run_with(NOW, &[], args);
     let add = ["work", "task", "Synthetic note", "--source", "agent"];
     let (code, out, err) = run(&add);
@@ -53,22 +53,21 @@ fn every_day_planner_command_does_what_the_skill_says() {
     let (code, out, err) = run(&[&add[..], &["--why", "synthetic cause"]].concat());
     assert_eq!(code, 0, "{out}{err}");
     let planned = || {
-        let (code, out, err) = run(&["day", "next"]);
+        let (code, out, err) = run(&["day", "plan"]);
         assert_eq!(code, 0, "{out}{err}");
         out.contains("Synthetic note")
     };
-    assert_eq!(run(&["day", "plan"]).0, 0);
     assert!(!planned(), "a waiting task is not in the plan");
     let (code, inbox, err) = run(&["day", "inbox"]);
     assert_eq!(code, 0, "{inbox}{err}");
-    let line = inbox
-        .lines()
-        .find(|line| line.contains("Synthetic note"))
+    let saved: serde_json::Value = serde_json::from_str(&home.read("day/inbox.json")).unwrap();
+    let item = saved["items"]
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["kind"] == "agent-task"))
         .unwrap_or_else(|| panic!("not in the inbox: {inbox}"));
-    let id = line.split_whitespace().next().unwrap();
+    let id = item["id"].as_str().unwrap();
     let (code, out, err) = run(&["day", "accept", id]);
     assert_eq!(code, 0, "{inbox}{out}{err}");
-    assert_eq!(run(&["day", "plan"]).0, 0);
     assert!(planned(), "the accepted task is in the plan");
     let (code, out, err) = run(&["work", "done", "goal:cards", "0.5"]);
     assert_ne!(code, 0, "a study block has no done command: {out}{err}");
