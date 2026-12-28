@@ -481,9 +481,15 @@ impl NextTask {
 /// `planner.PREP_WINDOW_MIN`.
 const PREP_WINDOW_MIN: i64 = 10;
 
+/// Why a day has no tasks, on every surface.
+pub const AWAY: &str =
+    "You are out all day: your calendar has an all-day busy or out-of-office event.";
+
 /// What the calendar says about this moment (`next_step`'s first checks).
 #[derive(Clone, Copy)]
 pub enum Moment {
+    /// One calendar event covers the whole day.
+    Away,
     Meeting,
     /// A meeting starts in this many minutes.
     Prepare(i64),
@@ -1339,6 +1345,11 @@ impl Planner {
         let end = at(day, 0, end_min);
         if now >= end {
             return Moment::Free(0);
+        }
+        let (first, next_day) = (at(day, 0, 0), at(day + 1, 0, 0));
+        let mut events = calendar.day(day).iter();
+        if events.any(|e| e.start <= first && e.end >= next_day) {
+            return Moment::Away;
         }
         let upcoming = || {
             calendar

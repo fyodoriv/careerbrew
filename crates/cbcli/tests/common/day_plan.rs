@@ -102,6 +102,36 @@ fn damaged_older_plan_does_not_hide_the_last_valid_plan() {
 }
 
 #[test]
+fn a_day_out_of_office_says_why_and_suggests_nothing() {
+    let day = "DTSTART;VALUE=DATE:20261130\nDTEND;VALUE=DATE:20261201\nTRANSP:OPAQUE";
+    let h = home();
+    calendar(&h, &format!("{day}\nX-MICROSOFT-CDO-BUSYSTATUS:OOF"));
+    let planned = run(&h, "2026-11-30T09:00:00", &["day", "plan"]);
+    assert!(planned.contains("You are out all day"), "{planned}");
+    let next = run(&h, "2026-11-30T09:00:00", &["day", "next"]);
+    assert!(next.starts_with("next: You are out all day"), "{next}");
+}
+
+/// A birthday, a holiday calendar and a reminder keep the day free.
+#[test]
+fn birthdays_holidays_and_reminders_stay_free() {
+    for mark in [
+        "TRANSP:TRANSPARENT\nCATEGORIES:BIRTHDAY",
+        "TRANSP:OPAQUE\nX-MICROSOFT-CDO-BUSYSTATUS:FREE\nCATEGORIES:HOLIDAY",
+        "DESCRIPTION:Reminder",
+    ] {
+        let h = home();
+        calendar(
+            &h,
+            &format!("DTSTART;VALUE=DATE:20261130\nDTEND;VALUE=DATE:20261201\n{mark}"),
+        );
+        let plan = monday(&h);
+        assert_eq!(plan["free_minutes"], 510, "{mark}");
+        assert!(!plan["schedule"].as_array().unwrap().is_empty(), "{mark}");
+    }
+}
+
+#[test]
 fn only_busy_dates_block_the_day() {
     for (status, blocked) in [
         ("TRANSP:OPAQUE", true),

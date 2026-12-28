@@ -4433,6 +4433,9 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             "plan for {day}: {meetings} meeting(s), {} free min, {} focus min, estimates x{}\n",
             data["free_minutes"], data["focus_minutes"], data["calibration"]
         );
+        if careerbrew_day::page::out_all_day(&data) {
+            line.push_str(&format!("  {}\n", careerbrew_day::planner::AWAY));
+        }
         for item in data["schedule"].as_array()? {
             let start = item["start"].as_str()?.get(11..16)?;
             let end = item["end"].as_str()?.get(11..16)?;

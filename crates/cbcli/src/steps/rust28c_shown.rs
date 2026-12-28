@@ -84,6 +84,7 @@ fn right_now(
     let day = day_plan.day.0;
     let pair = |title: String, why: &str| Some((title, why.to_string()));
     let window = match planner.moment(day, day_plan.now) {
+        plan::Moment::Away => return pair(plan::AWAY.into(), plan::AWAY),
         plan::Moment::Meeting => return pair(
             "You are in a meeting. Afterwards, log any decision with `careerbrew work note`".into(),
             "You are in a meeting until it ends; the best use is to capture decisions while fresh.",
