@@ -780,15 +780,6 @@ impl Conn {
             if low.contains("postmortem") || low.contains("incident") {
                 tags = &["ownership"];
             }
-            let id = fmt(need(file, "id")?)?;
-            let at = scalar(
-                file.get("createdTime")
-                    .unwrap_or(&Value::String(String::new())),
-            )?;
-            let url = scalar(
-                file.get("webViewLink")
-                    .unwrap_or(&Value::String(String::new())),
-            )?;
             out.push(Canon::Map(item(
                 "gdocs",
                 &id,
