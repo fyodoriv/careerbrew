@@ -28,7 +28,7 @@ Intentional differences from Python in the native CLI
 
 - With zero samples, `jobs metric drill-score` and `card-retention` print `no data yet` and return JSON null for value. A measured zero stays numeric. Weekly JSON keeps its numeric values and sample counts. Pivot checks require observations.
 - `cards next --answer ID` reveals one answer without grading. The ordinary queue still hides answers.
-- `goals set` rejects dates before the local day before it changes history.
+- `goals set` rejects dates earlier than today in the configured time zone. The upcoming goal and queue stay unchanged.
 - With an empty `work_days` list, `work focus` explains how to set a day and exits with code 1 without writing a plan.
 
 ## Explicit opt-ins (#2890)

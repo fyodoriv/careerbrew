@@ -833,8 +833,23 @@ fn owner_date_error_leaves_the_current_goal_alone() {
     );
     assert_eq!(got.code, Some(1));
     assert_eq!(got.stdout, "date must be a date like 2026-11-05\n");
+}
 
-    // Intentional Python difference (#1928): reject the edit before archiving Review.
+#[test]
+fn past_date_preserves_the_current_goal() {
+    strict(NOW);
+    // Intentional Python difference (#1928): reject the edit before archiving the current goal.
+    let mut home = prepare_setup(&Setup {
+        id: "owner-past-date",
+        cli: &[],
+        files: &[PLAIN, ("goals.yaml", QUEUE)],
+    });
+    common::mark_test_owner(&home.data);
+    common::keep(&home);
+    common::with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    let before = common::observe(&home, &["goals", "show"], &common::Side::Native);
+    assert_eq!(before.code, Some(0));
+    assert!(before.stdout.contains("upcoming: Learn graphs [learn]"));
     let got = common::observe(
         &home,
         &[
@@ -851,7 +866,8 @@ fn owner_date_error_leaves_the_current_goal_alone() {
     assert_eq!(got.code, Some(1));
     assert!(got.stdout.contains("2020-01-01") && got.stdout.contains("today"));
     let kept = common::observe_current(&home, &["goals", "show"], &common::Side::Native);
-    assert!(kept.stdout.contains("Review") && !kept.stdout.contains("Expired"));
+    assert_eq!(kept.code, Some(0));
+    assert_eq!(kept.stdout, before.stdout);
 }
 
 #[test]
