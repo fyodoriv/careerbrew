@@ -252,7 +252,9 @@ fn fake_pagerduty(
             }
             let head = String::from_utf8_lossy(&head);
             let line = head.lines().next().unwrap_or_default().to_owned();
-            let (status, body) = if line.starts_with("GET /users/me ") {
+            let (status, body) = if head.contains("token=synth-rotated") {
+                ("401 Unauthorized", "{}")
+            } else if line.starts_with("GET /users/me ") {
                 ("200 OK", r#"{"user": {"id": "PSYNTH1"}}"#)
             } else {
                 (status, on_calls)
@@ -295,7 +297,7 @@ const SCHEDULED: &str = r#"{"oncalls": [{"schedule": {"id": "SSYNTH1"}}], "more"
 const STANDING: &str = r#"{"oncalls": [{"schedule": null}], "more": false}"#;
 
 #[test]
-fn the_built_in_pagerduty_check_reads_the_schedule_once_per_cache_time() {
+fn pagerduty_reads_the_environment_token_on_each_check() {
     for (body, runs) in [(SCHEDULED, true), (STANDING, false)] {
         let (api, seen) = fake_pagerduty("200 OK", body);
         let h = pagerduty_home(&api);
@@ -308,9 +310,16 @@ fn the_built_in_pagerduty_check_reads_the_schedule_once_per_cache_time() {
             "{asked:?}"
         );
         assert_eq!(paged(&h, "2026-10-28T09:04:00+00:00"), want);
-        assert_eq!(seen.lock().unwrap().len(), 2, "cached");
+        assert_eq!(seen.lock().unwrap().len(), 4, "fresh schedule");
+        let (_, out, _) = h.run_with(
+            NOW,
+            &[("SYNTH_PD_TOKEN", "synth-rotated")],
+            &["day", "run", "--json"],
+        );
+        let got: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(got["skipped"][0]["why"], UNREADABLE);
         assert_eq!(paged(&h, "2026-10-28T09:05:00+00:00"), want);
-        assert_eq!(seen.lock().unwrap().len(), 4, "read again");
+        assert_eq!(seen.lock().unwrap().len(), 7, "read again");
     }
 }
 
