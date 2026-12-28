@@ -78,7 +78,7 @@ crates/voice/src/bin/eval-cases.rs,2,test tool that reads public eval files
 crates/voice/src/frozen.rs,1,cuts a skill file hash
 crates/voice/src/http.rs,1,cuts request bytes to the stated length
 crates/voice/src/judge.rs,1,verdict parser has no error result see 2936
-crates/web/src/actions_run.rs,1,both ends of output hidden before shortening
+crates/web/src/actions_run.rs,1,web view keeps private terms (US-138)
 crates/web/src/acts.rs,1,tag values stay raw for matching
 crates/web/src/focus_views.rs,2,cuts a list or number, not text
 crates/web/src/jobs_views.rs,2,a fixed file error and company ids
