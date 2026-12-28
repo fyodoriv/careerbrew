@@ -47,5 +47,9 @@ for t in tests/e2e/us-*; do
   [ -z "$id" ] || grep -q "$id" "$t" || { echo "check-docs: $t does not name its story $id"; fail=1; }
 done
 
+if [ -f AGENTS.md ] && [ "$(wc -c < AGENTS.md)" -ge 10000 ]; then
+  echo "check-docs: AGENTS.md is 10000 bytes or more: move text into docs/ and leave one line with a link"
+  fail=1
+fi
 [ "$fail" = 0 ] && echo "check-docs: docs match the code"
 exit "$fail"
