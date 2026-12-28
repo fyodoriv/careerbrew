@@ -49,6 +49,6 @@ describe("Work day view", () => {
     await vi.advanceTimersByTimeAsync(50_000);
     expect(reads()).toBe(first);
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(reads()).toBe(first + 1);
+    await waitFor(() => expect(reads()).toBe(first + 1));
   });
 });
