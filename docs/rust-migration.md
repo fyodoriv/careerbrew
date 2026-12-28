@@ -16994,6 +16994,7 @@ These answers differ on purpose:
 A `work promise add` line that ends with `?` is a sent ask, not a promise.
 The record carries `ask` and, for a Slack message link, `thread` and the send time.
 The handoff lists open asks under "Waiting on others", `draft replace` names the open ask of the thread, and a reply in the thread closes it.
+The handoff hides private terms in the ask text, in the JSON form too.
 The stats and outcomes of promises leave asks out.
 No recorded Python answer holds such a line, so the answers stay as they are.
 `crates/cbcli/tests/step_asks.rs` holds the native answers.

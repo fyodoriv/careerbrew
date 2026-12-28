@@ -3708,13 +3708,23 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
 }
 
 /// The open asks as `waiting` items, after every other item.
-fn with_live_asks(mut items: Vec<Canon>, root: &Path, show: bool) -> Option<Vec<Canon>> {
+fn with_live_asks(
+    mut items: Vec<Canon>,
+    root: &Path,
+    show: bool,
+    terms: &[String],
+) -> Option<Vec<Canon>> {
     let every = careerbrew_projects::projects::load(root).ok()?;
     for item in careerbrew_projects::asks::handoff_items(&every, show, careerbrew_projects::today())
     {
         let mut pairs = Vec::new();
         for key in ["id", "section", "text", "live", "link"] {
             match &item[key] {
+                // Chat text: the JSON form hides private terms too (#119).
+                Value::String(text) if key == "text" => {
+                    let shown = careerbrew_policy::outputs::redact(text, terms);
+                    pairs.push((ckey(key), ckey(&shown)));
+                }
                 Value::String(text) => pairs.push((ckey(key), ckey(text))),
                 Value::Bool(flag) => pairs.push((ckey(key), Canon::Bool(*flag))),
                 _ => {}
@@ -3963,7 +3973,8 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         handoff_latest_before(&store, root, &today)?
     };
     let promises = live_promises(root, show)?;
-    let items = with_live_asks(with_live_promises(items, &promises), root, show)?;
+    let items = with_live_promises(items, &promises);
+    let items = with_live_asks(items, root, show, &ctx.say_terms()?)?;
     let day = day.or_else(|| (!items.is_empty()).then(|| today.clone()));
     checked_days(root)?;
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())
