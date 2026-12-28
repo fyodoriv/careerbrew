@@ -99,3 +99,25 @@ fn a_blocker_is_posted_once_and_only_where_the_owner_allows_it() {
         ],
     );
 }
+
+#[test]
+fn thread_help_stays_on_the_ask_and_the_judge_checks_it() {
+    for skill in ["careerbrew-work-companion", "careerbrew-live-feed"] {
+        holds(
+            &format!("skills/{skill}/SKILL.md"),
+            &[
+                "check that the user understands the core problem",
+                "Answer only the ask",
+                "Draft only when the user asks, or someone asks the user directly",
+                "Stop once an owner takes the work over",
+            ],
+        );
+    }
+    holds(
+        "skills/careerbrew-work-day/SKILL.md",
+        &[
+            "the user can explain each sentence",
+            "answers the question asked, with no unrequested research",
+        ],
+    );
+}

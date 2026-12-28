@@ -25,6 +25,8 @@ Standup: when the user asks what to say at standup, run `careerbrew work standup
 
 Adding a task for the user: `careerbrew work task "<title>" --why "<what prompted it>" [--link <url>]...`. Pass one `--link` per thing the task needs (the file, the ticket, the channel to post in), each a full `https://` URL; `LABEL=URL` names it (`--link "post in #team=https://..."`). The web app shows each as a link, and the URLs in `--why` too. It waits in the user's inbox until they accept it; never pass `--source user`.
 
+**Thread help** (#59): before any research or draft, check that the user understands the core problem. Answer only the ask; offer an extra in one line. Draft only when the user asks, or someone asks the user directly. Stop once an owner takes the work over.
+
 Daily loop:
 1. `careerbrew work collect`. If evidence is older than 7 days, ask about invisible work (reviews, mentoring, incidents) and record it with `work note`.
 2. `careerbrew work plan --hours <h>`. Propose the top task and say why: deadline, impact, or the promotion gap it closes.

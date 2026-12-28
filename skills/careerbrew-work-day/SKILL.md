@@ -98,10 +98,10 @@ A fresh-context judge subagent reads the draft and the thread or channel. It giv
 |---|---|
 | `tag` | the person who must act is tagged with a real member id |
 | `ask` | one clear ask, with a deadline |
-| `facts` | every fact was checked live |
+| `facts` | every fact was checked live, and the user can explain each sentence: no fact, term or claim they have not seen |
 | `voice` | the owner's voice, compared with messages the owner really sent; no softener opener such as "just wondering if maybe" |
 | `links` | every id is linked and named |
-| `value` | the message brings value and stays in scope |
+| `value` | the message brings value and answers the question asked, with no unrequested research |
 | `duplicate` | nobody already said or asked it |
 
 Then it runs `careerbrew draft judge --draft <file> --channel <id> --directory <channels.json> [--new-thread] --scores tag=5,ask=4,facts=5,voice=4,links=5,value=4,duplicate=5`. For a reply in an ordinary channel, the directory is `{"channels": [{"id": "<id>", "members": [...]}]}`, with no `owns` words.
