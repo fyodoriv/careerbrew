@@ -596,18 +596,38 @@ fn tomorrow_leaves_out_what_today_still_holds_until_work_ends() {
 #[test]
 fn history_sums_only_live_ask_counts_in_range() {
     // Intentional Python difference (#55): measured days include numeric ask totals.
-    common::strict_here(FRIDAY);
+    common::strict_here("2026-10-17T16:00:00+00:00");
     let h = home("live-ask-history", false, &[]);
     let log = h.data.join("logs/events.jsonl");
     std::fs::create_dir_all(log.parent().unwrap()).unwrap();
     let row = json!({"event":"work.live.listen","ts":"2026-10-16T10:00:00Z",
         "operator_pointed_asks":1,"already_tracked_asks":1});
-    std::fs::write(log, format!("{row}\n{row}\n")).unwrap();
-    let output = common::native_command(&h, &["day", "history", "--days", "1", "--json"])
+    let mut zero = row.clone();
+    zero["ts"] = json!("2026-10-17T10:00:00Z");
+    zero["operator_pointed_asks"] = json!(0);
+    zero["already_tracked_asks"] = json!(0);
+    let mut data = format!("{row}\n").into_bytes();
+    data.extend_from_slice(b"\xff\n");
+    data.extend_from_slice(format!("{row}\n{zero}\n").as_bytes());
+    std::fs::write(log, data).unwrap();
+    let output = common::native_command(&h, &["day", "history", "--days", "2", "--json"])
         .output()
         .unwrap();
     assert!(output.status.success());
     let view: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(view["days"].as_array().unwrap().len(), 1);
+    assert_eq!(view["days"][0]["day"], "2026-10-16");
+    assert_eq!(view["days"][0]["asks_only"], true);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("incomplete"));
+    let result = common::native_command(&h, &["day", "history", "--days", "2"])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let text = String::from_utf8(result.stdout).unwrap();
+    assert!(text.contains("2026-10-16  asks only"));
+    assert!(text.contains("2 operator-pointed asks, 2 already tracked"));
+    assert!(text.contains("0 day(s)"));
+    assert!(!text.contains("2026-10-17  "));
     assert_eq!(view["days"][0]["operator_pointed_asks"], 2);
     assert_eq!(view["days"][0]["already_tracked_asks"], 2);
 }
