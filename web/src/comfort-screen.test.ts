@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { withComfortScreens } from "../e2e/comfort-screen";
+import { openScreens, withComfortScreens } from "../e2e/comfort-screen";
 
 function ownedContext() {
   const page = {} as Page;
@@ -17,6 +17,20 @@ function borrowedBrowser(contexts: BrowserContext[]) {
   for (const context of contexts) newContext.mockResolvedValueOnce(context);
   return { browser: { newContext, contexts: enumerate, close } as unknown as Browser, newContext, enumerate, close, foreignClose };
 }
+
+test("a failed opening waits for late screens before cleanup", async () => {
+  const late = ownedContext();
+  const owner = borrowedBrowser([]);
+  const failure = new Error("synthetic opening failure");
+  owner.newContext.mockRejectedValueOnce(failure).mockImplementationOnce(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return late.context;
+  });
+  await expect(withComfortScreens(owner.browser, {}, async (screen) => {
+    await openScreens(2, () => screen({}));
+  })).rejects.toBe(failure);
+  expect(late.close).toHaveBeenCalledTimes(1);
+});
 
 test("comfort scope closes only its own contexts and preserves options", async () => {
   const first = ownedContext(), second = ownedContext();

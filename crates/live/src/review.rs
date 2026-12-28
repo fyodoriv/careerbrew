@@ -11,6 +11,8 @@ use std::path::Path;
 pub const MIN_PEOPLE: usize = 2;
 pub const RECENT_PRS: usize = 20;
 pub const SHOW_PATHS: usize = 4;
+/// Pages of 100 rows that one list is read for.
+pub const PAGES: usize = 10;
 pub const CODEOWNERS: &[&str] = &[".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"];
 const CHAT_WIDE: &[&str] = &["here", "channel", "everyone", "all"];
 
@@ -129,6 +131,34 @@ fn open(root: &Path, url: &str) -> Result<(Value, String, Value, ReviewRead)> {
 /// Bound requests even if the server repeats a full page indefinitely.
 pub const MAX_REVIEW_PAGES: usize = 100;
 
+/// The rows of up to [`PAGES`] pages of `url`, and whether the last page read
+/// was full, so more rows can exist.
+fn pages(reader: &ReviewRead, url: &str) -> Result<(Vec<Value>, bool)> {
+    let mut all = Vec::new();
+    for page in 1..=PAGES {
+        let mut next = format!("{url}?per_page=100");
+        if page > 1 {
+            next.push_str(&format!("&page={page}"));
+        }
+        let rows = reader.get(&next)?.as_array().cloned().unwrap_or_default();
+        let full = rows.len() == 100;
+        all.extend(rows);
+        if !full {
+            return Ok((all, false));
+        }
+    }
+    Ok((all, true))
+}
+
+/// What the owner's review of a pull request says now.
+#[derive(Default)]
+pub struct MyReview {
+    /// `approved`, `commented` or `changes`; `None` before one is posted.
+    pub result: Option<String>,
+    /// The pull request is closed or merged.
+    pub closed: bool,
+}
+
 /// The result of the review that the connector's user posted on `url` after
 /// `since`: `approved`, `commented` or `changes`. `None` before one is posted.
 /// A later comment does not replace an approval or a change request.
@@ -136,15 +166,15 @@ pub fn my_review(
     root: &Path,
     url: &str,
     since: chrono::DateTime<chrono::FixedOffset>,
-) -> Result<Option<String>> {
-    let (reference, repo_api, _, reader) = open(root, url)?;
+) -> Result<MyReview> {
+    let (reference, repo_api, pr, reader) = open(root, url)?;
     let api = repo_api
         .rsplit_once("/repos/")
         .map_or(repo_api.as_str(), |(api, _)| api);
     let me = text(field(&reader.get(&format!("{api}/user"))?, "login"));
     let number = reference["number"].as_i64().unwrap_or_default();
-    let mut reviews = Vec::new();
     // GitHub lists the oldest first, so the latest can be on a later page.
+    let mut reviews = Vec::new();
     for page in 1..=MAX_REVIEW_PAGES {
         let mut next = format!("{repo_api}/pulls/{number}/reviews?per_page=100");
         if page > 1 {
@@ -176,7 +206,7 @@ pub fn my_review(
             return Err(review_error("GitHub review history is incomplete"));
         }
     }
-    Ok(reviews
+    let result = reviews
         .iter()
         .filter_map(|row| {
             let at = careerbrew_vault::clock::aware_at(&text(row.get("submitted_at")))?;
@@ -189,7 +219,11 @@ pub fn my_review(
             (at > since).then(|| (at, result.to_owned()))
         })
         .max_by_key(|(at, result)| (result != "commented", *at))
-        .map(|(_, result)| result))
+        .map(|(_, result)| result);
+    Ok(MyReview {
+        result,
+        closed: text(field(&pr, "state")) == "closed",
+    })
 }
 
 fn optional(result: careerbrew_sources::Result<Value>) -> Result<Option<Value>> {
@@ -612,9 +646,10 @@ pub fn pick(
     out
 }
 
-fn what(paths: &[String], all_files: &[String]) -> String {
+fn what(paths: &[String], all_files: &[String], cut: bool) -> String {
     let all = all_files.iter().collect::<BTreeSet<_>>();
-    if paths.is_empty() || paths.iter().collect::<BTreeSet<_>>().is_superset(&all) {
+    // A person with every file that was read does not own the files past a cut.
+    if paths.is_empty() || (!cut && paths.iter().collect::<BTreeSet<_>>().is_superset(&all)) {
         return "the whole change".into();
     }
     let shown = paths
@@ -643,14 +678,14 @@ pub fn build(root: &Path, url: &str, extra: &[String]) -> Result<Value> {
     };
     let author = text(field(&pr, "user").and_then(|user| field(user, "login")));
     let number = reference["number"].as_i64().unwrap_or_default();
-    let files = reader
-        .get(&format!("{repo_api}/pulls/{number}/files?per_page=100"))?
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+    let (rows, full) = pages(&reader, &format!("{repo_api}/pulls/{number}/files"))?;
+    let files = rows
         .iter()
         .map(|row| text(field(row, "filename")))
         .collect::<Vec<_>>();
+    let files_cut = field(&pr, "changed_files")
+        .and_then(Value::as_u64)
+        .map_or(full, |count| count > files.len() as u64);
     let required = required_approvals_from(&repo_api, &base, &fetch)?;
     let needed = (required["count"].as_i64().unwrap_or_default() as usize).max(MIN_PEOPLE);
     let rules = codeowners(&repo_api, &base, &fetch)?;
@@ -720,10 +755,17 @@ pub fn build(root: &Path, url: &str, extra: &[String]) -> Result<Value> {
                     .flatten()
                     .map(|value| text(Some(value)))
                     .collect::<Vec<_>>(),
-                &files
+                &files,
+                files_cut
             )
         )
     }));
+    if files_cut {
+        lines.push(format!(
+            "The file list is cut after {} files: owners of the other files can be missing.",
+            files.len()
+        ));
+    }
     if !groups.is_empty() {
         lines.push(format!(
             "FYI, not counted toward approvals: {}",
@@ -761,6 +803,7 @@ pub fn build(root: &Path, url: &str, extra: &[String]) -> Result<Value> {
         "people": people,
         "groups": groups.into_iter().collect::<Vec<_>>(),
         "files": files.len(),
+        "files_cut": files_cut,
         "text": text_,
         "author": author,
     }))

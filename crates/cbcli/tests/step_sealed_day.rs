@@ -157,10 +157,11 @@ fn later_page_matches_python() {
     fs::write(snap.join(format!("{id}.json")), row).unwrap();
     fs::write(snap.join(format!("{id}.html")), "old\n").unwrap();
     oracle::assert_same(&h, &["day", "plan"], true, PLAN);
-    // A summary Python would order another way: refused before any write.
+    // A write number saved as text counts, and the plan is served (#3071).
     let row = r#"{"at":"","run":"day-plan","seq":"3"}"#;
     fs::write(snap.join(format!("{id}.json")), row).unwrap();
-    assert_untouched(&h, &["day", "plan"], "an odd run summary");
+    let got = common::observe(&h, &["day", "plan"], &Side::Native);
+    assert_eq!(got.code, Some(0), "an odd run summary: {}", got.stdout);
 }
 
 /// Every row kind, a slow step, both ask kinds and more than 12 next

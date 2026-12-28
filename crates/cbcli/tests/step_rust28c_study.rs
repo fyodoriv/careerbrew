@@ -246,6 +246,36 @@ fn study_blocks_follow_the_gates() {
     // Work from 01:00, across the hour that the clock skips.
     strict("2027-03-14T00:30:00");
     no_block_in_the_missing_hour();
+    // Setting work_days would select the full planner even without tasks.
+    const SHORT: &[(&str, &str)] = &[
+        PLAIN,
+        (
+            "settings.yaml",
+            "run_pages: false\ntimezone: America/Toronto\nwork_start: '01:00'\n",
+        ),
+    ];
+    const FULL: &[(&str, &str)] = &[PLAIN, NIGHT, TASKS];
+    for (pin, minutes) in [("2027-03-14T00:30:00", 930), ("2027-11-07T00:30:00", 990)] {
+        strict(pin);
+        for (files, command, expected) in [
+            (FULL, "plan", format!("{minutes} free min")),
+            (FULL, "next", format!("{minutes} min free")),
+            (SHORT, "plan", format!("{minutes} free min")),
+        ] {
+            let home = prepare_setup(&Setup {
+                id: "clock-window",
+                cli: &[],
+                files,
+            });
+            let answer = observe(&home, &["day", command], &Side::Native);
+            assert_eq!(answer.code, Some(0), "{pin} {command}");
+            assert!(
+                answer.stdout.contains(&expected),
+                "{pin} {command}: {}",
+                answer.stdout
+            );
+        }
+    }
 }
 
 /// Intentional difference (#3059): the hour that the clock skips is not free
@@ -278,6 +308,12 @@ fn no_block_in_the_missing_hour() {
                 said = said.replace(python, native);
             }
             case["python"]["stdout"] = said.into();
+        } else if args == &["day", "next"] {
+            // Intentional difference (#3121). Python included the half hour
+            // before work and the missing hour in this window.
+            let said = case["python"]["stdout"].as_str().unwrap();
+            assert_eq!(said.matches("(1020 min free)").count(), 1);
+            case["python"]["stdout"] = said.replace("(1020 min free)", "(930 min free)").into();
         }
         compare(&case, &observe(&home, args, &Side::Native), true, ID);
         // The same plan as the digest above, in clear text.

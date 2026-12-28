@@ -1744,7 +1744,8 @@ fn only_active_projects_and_permitted_watch_fields_reach_the_pipe() {
         let (seen, _) = compare_live(&home, args, true, "restricted watch list");
         assert_eq!(seen.code, Some(0));
         assert!(!seen.stdout.contains("Private"));
-        let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+        let answer: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+        let rows = answer["projects"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
         let row = &rows[0];
         assert_eq!(row["name"], "demo");
@@ -1770,7 +1771,8 @@ fn inactive_watch_list_leaves_the_active_project_out() {
     let inactive = ["work", "project", "list", "--status", "inactive", "--json"];
     let (seen, _) = compare_live(&home, &inactive, true, "inactive projects");
     assert_eq!(seen.code, Some(0));
-    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    let answer: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    let rows = answer["projects"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["name"], "waiting");
 }
@@ -1793,7 +1795,8 @@ fn the_watch_list_preserves_prep_gates() {
     let args = ["work", "project", "list", "--json"];
     let (seen, _) = compare_live(&home, &args, true, "prep gates on a pipe");
     assert_eq!(seen.code, Some(0), "{seen:?}");
-    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    let answer: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    let rows = answer["projects"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["name"], "demo");
     let prep = &rows[0]["prep"];
@@ -1839,7 +1842,8 @@ fn plugin_watch_list_uses_readers_host_policy_and_redaction_on_a_pipe() {
     assert_eq!(seen.code, Some(0));
     assert!(!seen.stdout.contains("Private"));
     assert!(!seen.stdout.contains("rehearsal"));
-    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    let answer: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    let rows = answer["projects"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     let sources = &rows[0]["sources"];
     assert_eq!(sources[0]["reader"], "agent");
@@ -4017,6 +4021,8 @@ fn same_env(
     if must_serve {
         assert_ne!(direct.code, Some(64), "{label}: {args:?} refused natively");
     }
+    let mut saved = saved;
+    common::named_json_list(args, &mut saved["python"]["stdout"]);
     oracle::compare(&saved, &direct, must_serve, label)
 }
 
@@ -4654,7 +4660,10 @@ fn lines_are_redacted_as_say_does() {
             &["work", "project", "list"],
             "no [REDACTED]s yet: careerbrew work [REDACTED] add <name>\n",
         ),
-        (&["work", "project", "list", "--json"], "[]\n"),
+        (
+            &["work", "project", "list", "--json"],
+            "{\"projects\": []}\n",
+        ),
         (
             &["work", "project", "add", "alpha", "--stale-after", "0"],
             "error: [REDACTED] must look like 7d or 2w, not '0'\n",
@@ -6751,7 +6760,7 @@ fn project_text_outside_ascii_matches_python() {
     let seen = observe_current(&home, &list, &Side::Native);
     assert_eq!(seen.code, Some(0), "{seen:?}");
     let rows: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
-    assert_eq!(rows[0]["group"], "équipe 東京", "{seen:?}");
+    assert_eq!(rows["projects"][0]["group"], "équipe 東京", "{seen:?}");
 }
 
 /// #2767: an update whose write receipt fails is saved once and never goes to

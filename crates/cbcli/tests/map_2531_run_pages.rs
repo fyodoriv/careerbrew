@@ -1139,6 +1139,8 @@ fn the_checkup_line_says_off_when_a_plugin_names_another_sink() {
         said.starts_with("telemetry: off (a plugin telemetry sink is set"),
         "{said}"
     );
+    // Delivery to a company sink is built (#117), so no line promises it.
+    assert!(!said.contains("pull request"), "{said}");
     home.write("plugins.lock.json", "{");
     let said = brief(&home, None);
     assert!(

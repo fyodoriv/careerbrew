@@ -44,4 +44,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append one dated line to `skills/careerbrew-project-push/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill, `crates/memory/src/research.rs` (`changes`), and a case in `evals/cases/`.
+Save one line, what worked, what failed, and why, with `careerbrew day handoff add lessons "<line>" --skill project-push`. Never append to `LESSONS.md` by hand. If the behavior should change, update this skill, `crates/memory/src/research.rs` (`changes`), and a case in `evals/cases/`.

@@ -114,6 +114,25 @@ fn error_without_added_options(message: &str, added: &[&str]) -> String {
     format!("{head} could match {}", kept.join(", "))
 }
 
+/// A new option can make a short form ambiguous (`--g`: `--group` or the new
+/// `--goal`). Python knew one match, so give the same words with that one.
+fn with_the_one_old_option(message: &str, rest: &[String], added: &[&str]) -> Option<Vec<String>> {
+    let (short, _) = message
+        .strip_prefix("ambiguous option: ")?
+        .split_once(" could match ")?;
+    let short = short.split('=').next()?;
+    let kept = error_without_added_options(message, added);
+    let (_, old) = kept.split_once(" could match ")?;
+    if old.is_empty() || old.contains(", ") {
+        return None;
+    }
+    let long = |word: &String| match word.strip_prefix(short) {
+        Some(end) if end.is_empty() || end.starts_with('=') => format!("{old}{end}"),
+        _ => word.clone(),
+    };
+    Some(rest.iter().map(long).collect())
+}
+
 fn help_without_added_options(help: &str, added: &[&str]) -> Option<String> {
     let (usage, body) = help.split_once("\n\n")?;
     let usage = usage_without_added_options(usage, added);
@@ -372,7 +391,13 @@ fn every_command_reads_its_arguments_as_argparse_does() {
     let mut counts = [0usize; 3];
     for ((name, rest, names), index) in cases.iter().zip(indexes) {
         let want = &answers[index.as_u64().unwrap() as usize];
-        let got = read(&reg, name, rest).unwrap();
+        let mut got = read(&reg, name, rest).unwrap();
+        if let Read::Error(message) = &got {
+            let options = added.get(name).map_or(&[][..], Vec::as_slice);
+            if let Some(rest) = with_the_one_old_option(message, rest, options) {
+                got = read(&reg, name, &rest).unwrap();
+            }
+        }
         let agrees = match &got {
             Read::Parsed(parsed) => {
                 counts[0] += 1;
@@ -393,6 +418,10 @@ fn every_command_reads_its_arguments_as_argparse_does() {
                     // Check native additions (#776, #1309) before comparing Python help.
                     // Intentional difference (#27): the new `day start --fix` help.
                     let repaired;
+                    // #3053: the block of native options is below the page.
+                    let help = help
+                        .find("\nnative options:\n")
+                        .map_or(help, |end| &help[..end]);
                     let help = if *name == "day.start" {
                         repaired = common::recorded_repair_help(help);
                         repaired.as_str()

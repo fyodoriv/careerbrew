@@ -9,7 +9,24 @@ Intentional differences from Python (#3137). Recorded answers stay unchanged.
 - The GitHub search limit applies to pull requests. Evidence and chat read review 1,001 on page eleven.
   After 100 full pages, collection warns if it has no match and the chat reader returns an incomplete-history error.
 - When a verdict returns, chat confirms the wanted reaction on that message instead of retrying its removal.
+  If the add fails, the next cycle retries confirmation while the verdict still wants that reaction.
   A pending removal identifies a reaction careerbrew added. Manual reactions and earlier messages keep their own handling.
+
+Intentional difference from Python (#3136). Only a visible watch pass can mark the afternoon question as asked and hold wrap-up.
+`day loop pass` and JSON catch-up show the question. Plain catch-up and the loop runner leave it pending.
+The clock still runs on silent passes. Recorded Python answers stay unchanged.
+
+Intentional difference from Python (#57). Rust wraps these `--json` lists in objects.
+`actions` uses `actions`. Both `cards next` and `cards explain-queue` use `cards`.
+`learn replay list` uses `replays`, `report list` uses `reports`, and `signals` uses `signals`.
+`work project list` uses `projects` and `work team list` uses `members`.
+The row bytes stay the same, including redactions. Empty results contain an empty array.
+Existing objects such as `cards next --answer` keep their shapes.
+`POST /api/actions/<name>` keeps its response fields, but its `output` text follows the CLI.
+Until Python leaves (#2767), rollback to Python still returns bare lists.
+`crates/cbcli/tests/common/mod.rs` maps the recorded pipe and terminal answers at replay time.
+The Python recordings stay unchanged. The registry test excludes the text input `work feed analyze --json`.
+Multi-command flows check the card and project keys before comparing each array with the recorded bytes.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
@@ -1302,13 +1319,23 @@ These are intentional differences from Python:
 
 - The launcher of a checkout without `pyproject.toml` never starts `uv`; with no program it prints one line.
 - `day watch on` and `start` stop a Python watcher and start the native one, where Python answered `already running`.
-- `plugin list` and `checkup` name plugin files that use the Python form; with none the output is unchanged.
+- `plugin list` and `checkup` recognize conditional imports in inline Python commands and ignore module names in trailing import comments. A quoted `#` keeps the rest of the command visible. They name plugin files that use the Python form; with none the output is unchanged.
 - The doctor reports an old `.venv` as a note when the program answers and Python mode was not chosen.
   It says the folder can go only when `src/careerbrew` has no `.py` file; until then the day watcher can still need it.
 - A `start` whose old watcher did not stop lists the watcher as a blocker, not as done.
 
 A machine that skips this release keeps the old launcher and the old daily update, which stops at `uv sync` before it installs a new launcher.
 So the removal waits until every known machine has taken this release.
+
+## Live part repairs (#3099)
+
+These are intentional differences from Python:
+
+- Quiet hours are read as numbers, so `19:00-8:00` equals `19:00-08:00`.
+  `notify check` accepts both.
+- A review ask ends when its pull request closes, its message is deleted, or 30 days after the ask.
+- A review draft reads all changed files, up to 1,000. Above that it says the list is cut.
+- `status-sheet --help` and wrong arguments answer without reading the input.
 
 ## Contents
 
@@ -5196,6 +5223,7 @@ It hands over before any write when it cannot read one of these lists.
 With `--no-refresh`, a bad `day/watch.json` or an inbox item with no kind instead stops it where Python stops.
 A watcher that cannot start is refused before any write with the same fix as with pages on, and so is a `day/web.json` that cannot be read (#2531).
 It still hands over for an unreadable `day/web-token.json`, because Python makes a new token there.
+Intentional difference from Python (#3064). An authenticated ping requires the expected user-owned loopback listener running `serve`, including on retries. A saved process ID alone cannot authorize a link.
 It redacts each line with the sensitive terms, as Python's `say` does; the terms are read before the first write.
 A start in a home in daily use also no longer stops at its research step when the clock is not pinned.
 The read of the inbox before the writes had pinned the clock in a form that the step refuses.
@@ -9516,6 +9544,9 @@ seams),
 by the Python handler: `GET /api/drill` (FSRS mastery of every drill item),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
 re-plans the day; ported since, see "Goal saves" below).
+A reopened Practice view waits for outstanding grade requests on the same browser page.
+Within one Rust web server, a reopened Practice queue waits for a review already
+being handled and its cache clear (#3129).
 `POST /api/cards/<id>/review` was on this list; #1073
 ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
@@ -9644,7 +9675,10 @@ these; it needs the parity harness to accept a per-test `PATH`.
 intentional differences from the frozen Python program: the `day start --gate`
 flag, and the settings `work_gate_root`, `work_gate_sync`,
 `work_gate_seconds` and `sessions_merge_own_approved`. The settings stay out
-of the default list, so the recorded `config` answers do not change.
+of the default list, so the recorded `config` answers do not change. The
+gate health check, the setting `work_gate_status` and the `fixes` key of
+`day run --json` (only when that day's fixes file exists) are native only
+too.
 
 **rust-28b, `day.start --update-only` (2026-12-01, #452).** The update
 every active `/work` turn runs now runs in Rust
@@ -9684,7 +9718,15 @@ An ignored file that the default branch tracks keeps the branch too. The switch
 counts in `updated` and `changed_files`. With the setting on, a plugin without a
 tree digest hands over to Python before any switch, so no branch returns.
 `day_recommended_items "program=install command,…"` names each program that is
-not installed, with its command, and installs nothing. A crashed session's
+not installed, with its command. It installs nothing while
+`day_install_recommended` is off (the default). When it is on, each command of
+the owner's `settings.yaml` runs in turn through `/bin/sh`, within
+`work_gate_seconds` (unset: 120). The command and its result go to stderr and to
+the answer (`recommended_installs`). A failed or slow install does not fail the
+start. The final missing list reflects all installers, even if a later one
+supplied an earlier program. `work/install-tried.json` keeps the names tried today, so each runs at
+most once a day. A command with a comma needs a YAML list in `settings.yaml`,
+because `config set` splits at commas. A crashed session's
 claim needs no new step: it ends after `work_claim_minutes` (`work claim take`,
 `a_claim_expires_and_ends_with_its_session`).
 
@@ -16868,6 +16910,9 @@ The terminal and JSON diagnostics also hide complete matches.
 
 Rust intentionally differs from Python in two cases.
 `__board` hides sensitive terms in the finished reply even when every post fits.
+For #3136, native `day start --update-only` keeps the selected team when discovering checkouts from work steps.
+The team gate matches `day run`. This intentional difference leaves recorded Python answers unchanged.
+
 `update` and `day start --update-only` replace a checkout path with its label before hiding terms and shortening the repair line to 200 characters.
 The native `board` and `step_map_update` tests cover these cases without changing recorded answers.
 
@@ -17217,7 +17262,13 @@ These answers differ on purpose:
 `work project set` takes `--focus focus|background|none`, and `--window-before` with `--window-days` (#21). The recorded Python command has neither, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
 A home where no project has a level or a window gets the same output as before.
 
+## Web connector names (#3129)
+
+The Rust label response spells PagerDuty correctly and labels single-word fields and options on the Connect form. Command arguments keep their original IDs.
+
 ## Claim check and manager rating (#7, #9)
+
+Rust checks both the quantity and month in `3 November reports`. Only a short list of counted nouns triggers that rule. `3 November across all regions` retains the day.
 
 This is new in Rust, so no recorded Python answer exists for it.
 
@@ -17253,6 +17304,13 @@ New in Rust, with no Python form and no recorded answer:
 
 - `work proofs list` takes `--week-page`.
 - The `one_to_one_week_page` setting is off. The settings listing names it only after `config set` stored it.
+
+## One-to-one prep page (#6)
+
+New in Rust, with no Python form and no recorded answer:
+
+- `work proofs list` takes `--prep`. The `--help` text of the command has one more line.
+- The `one_to_one_prep` setting is off. The settings listing names it only after `config set` stored it.
 
 ## Intentional project notes differences from Python (#3023)
 
@@ -17295,9 +17353,11 @@ The row takes it as `url` when `url`, `webLink` and `link` are absent; Python ga
 
 - `work review-ask waiting` lists the waiting reviews; no Python answer exists. It is an argument value, so the action catalog does not change.
 - The settings `review_teams`, `review_scope`, `review_all_prs` and `live_review_queue` are new. The settings lists name one only after `config set` stored it.
+- `review_skip_unless_asked` is new and listed the same way. A draft that names the user is listed, and an empty `review_scope` prints a `scope not set` line.
 
 ## Intentional practice differences from Python
 
+- #3130. Teach locks the draft folder before reading either file and releases it after both writes. Saves from two tabs keep each exercise's code and save time. For the same exercise, the last save still wins. The file formats and recorded Python answers stay the same.
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
 - #3037. In an exercise review, a draft saved after the last pass comes back after a reload. An older draft, and a pass with other comments or blank lines, give the starter code. Draft times are in `teach/draft-times.json`. A save that cannot read that file, or that fails at a write, answers 500 and says what is saved. It never hands over to Python after a write.
@@ -17318,6 +17378,12 @@ It saves a handoff for each open session that was archived in the app, and then 
 The pass JSON adds `sessions` (ids and actions) only when it touched one.
 `work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
 
+## Goals saves name the list they were built on (#3079)
+
+An intentional difference from the Python handler: `POST /api/goals` takes `seen`, the queue or long-term list the page showed.
+It answers 409 and writes nothing when the saved list is different.
+A request without `seen` is not checked.
+
 **Crucial documents (issue #33).** New in Rust, with no Python twin.
 These answers differ on purpose:
 
@@ -17333,6 +17399,7 @@ Intentional differences from Python in `work session handoff` and `work session 
 - A contract is two different labels, or a label at the start of a line. One label word inside a sentence leaves the text as it is. A value ends at the next label.
 - A contract handoff over a limit is refused with that limit: 200 characters for the day item, 1,000 for the whole text.
 - The work-day contract of `day run` asks for the title `<emoji> <project>: <goal>` and for the contract lines in the handoff. The recorded answers and `work/sessions.py` keep the two old phrases, and the tests map them.
+- `work session open` prints the goal contract lines (#40), and `--json` adds `goal_contract`. A saved brief needs `/goal` and an objective at the start of a line or sentence to avoid a warning on stderr. A reminder to add the goal still warns. Rust checks line breaks before flattening a handoff. When flattening changes the result, the session record carries the decision into the next opening brief and its reuses. A colon in an objective such as `/goal README: add steps` is valid. Nothing is refused, and the tests drop both from the recorded answers.
 - The day's handoff item holds the text before the first contract line of such a contract. The session record and the next brief hold the whole text, up to 1,000 characters. Python refused a text over 200.
 
 ## Career coach page check (#199)
@@ -17420,6 +17487,7 @@ Two answers differ from Python on purpose:
 
 - A day command places no block in the hour that does not exist, and counts that hour as not free.
   Python places a block there.
+  For shifts across a clock change, `day next` and the empty plan use the work blocks of `day plan` (#3121). Python counted 1020 minutes from 00:30 instead of 930 from 01:00 in the spring case.
   The web views keep Python's answer.
 - A block in the hour that comes twice is placed once, at the first of the two hours.
 
@@ -17510,3 +17578,51 @@ The cases are in `crates/cbcli/tests/step_project_any_language.rs` and in `rust2
 - `day loop pass` and `catch-up` ask for at least `work_loop_min_seconds` (default 600); Python's floor was 60. `day loop run` keeps 60. The text then names the setting in place of `1.2 x the median pass`, and `day loop status` shows the wait the last pass asked for.
 - `day start` ends or archives the loop records of earlier days and prints one line (`earlier_loops` in JSON). Python left them listed. A live `day loop run` holds a shared lock on the `day` folder, so its record stays.
 - The setting `work_loop_min_seconds` is new. `config list` names it only after `config set` stored it.
+
+## A small input mistake names its reason: an intentional difference from Python (#3100)
+
+Python answered each of these with a traceback, a general line or an import.
+The command now ends with one line and exit 2:
+
+- A `--rows` row with a field of the wrong kind is named by its number, from a pipe and from a file.
+  A number, true or false, list or mapping as a title, status, owner or URL is saved as its text, as Python saves it; a date there is still left unread.
+- `work gaps` and `work plan` answer an unknown `--ladder` or `--level` as `ladder levels` does.
+- `day log --date` with a word such as `yesterday` shows the date form.
+- A ladder file that lacks a part is named by `ladder list`, `ladder levels`, `work gaps` and `work plan`.
+
+`ladder import` refuses only a real anchor, alias or tag.
+A `*`, `&` or `!` in quoted text, block text or a comment is content, as in PyYAML.
+
+## Six small review leftovers: intentional differences from Python (#3053)
+
+`teach next`, `work proofs list`, `work proofs view` and `day start` print one `native options:` block below the recorded help text.
+`work claim take` and `work session pr-state` name the live session when they refuse a session id that is not open.
+`work proofs view monthly --fill` uses its saved list only on the local day it was read; it is still the fallback of a failed read.
+A handoff status keeps a label word that stands inside a sentence.
+
+## One ordinary file or title does not stop the planner: a repair Python does not have (#3071)
+
+`day send` and `day pm-grade` take a task list with any title, link or extra field through the saved day's draft.
+A report record that is empty, cut or otherwise not whole is skipped and left as it is.
+The report files are written through a temporary file and a rename.
+A new report never takes the name of a file that is there, and a write number saved as text counts.
+A dated file in `day/` with more after its date, such as `log-2026-12-27 2.md`, is a sync copy, and no day command reads it.
+The day walkers open only the folders with day input, ignore a link in any other place, and follow a linked `settings.yaml`.
+
+## A PostHog host in a plugin is a readiness finding (#117)
+
+On a corporate machine `machine ready` adds one failed row that Python does not have when a plugin names a PostHog host in `allowed_hosts`, and `checkup` counts it.
+The message for a set company sink no longer says that delivery comes later, because it is built.
+
+## On-call schedule and work scope: intentional differences from Python (#35)
+
+With `env:` tokens Rust reads the schedule on each check.
+`check: pagerduty` in `oncall.yaml` is built in, the setting `work_scope` is new, and the `sessions` text of `day run` ends the contract with its work scope sentence.
+The native PagerDuty check intentionally differs from Python (#3136).
+For plugin connectors, a rewrite of the plugin lock expires the cached answer even if the connector stays in the same row.
+User connectors still use their own file times. Recorded Python answers stay unchanged.
+
+## Closed tickets of a grading month (#8)
+
+The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
+- `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.

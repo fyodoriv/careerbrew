@@ -157,6 +157,49 @@ Run `careerbrew work proofs list --week-page` once a day, before you send the da
 - A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
 - Ratings and predictions are never changed. Nothing is written to a shared document.
 
+### Directions of the period
+
+The page can follow your directions, sorted by career priority.
+Write them with `careerbrew data edit work/one-to-one/directions.yaml`:
+
+```yaml
+- name: Synthetic reliability      # the heading on the page
+  projects: [synthetic-importer]   # a line that names one of these belongs here
+  words: [retry]                   # without projects and words, the name is used
+```
+
+careerbrew reads this file and never writes or sorts it. Change the order only after a 1:1 agrees on a new one.
+Without the file the page is as above. With it:
+
+- Each direction gets "How I led", "Done" and "Next", in the order of the file. A week page that already exists keeps the order of its sections.
+- A line belongs to the first direction whose word it names, as a whole word, in any letter case. The rest go under "Other".
+- "Next" holds the lines under Tomorrow, Next and Plan of the last sent update, marked `[next]`. A newer update replaces them. Blockers are left out.
+- A week with a record in the [one-to-one log](#predict-a-one-to-one) gets "Notes" and "Action items" headings. careerbrew never changes the text under them.
+- `work/one-to-one/index.md` links each week page, newest first. careerbrew only adds missing links, so your lines and notes beside a link stay.
+- Lines under "Notes" and "Action items" are never moved, changed or removed.
+
+## Prep page of the one-to-one
+
+Off by default: `careerbrew config set one_to_one_prep true`.
+Run `careerbrew work proofs list --prep` before the meeting.
+It saves one screen to `work/one-to-one/prep-<today>.md` in your data folder, with these parts in order:
+
+1. The manager's rating, or a line that none is saved.
+2. The next meeting whose title says 1:1, from your calendar (28 days ahead).
+   The clock of your data folder's time zone decides: a meeting that runs now is still the next one.
+3. The judged proofs that ended on or after the day of the last meeting that has ended (at most 35 days back; without one, the last 14 days), each with its status label.
+4. The top 3 gaps to your target ladder level.
+5. Up to 5 proposed priorities from your open tasks, and questions to ask.
+6. Sourced claims of all claims for last month and this month. A month with no source says "uncovered".
+
+A source that is missing is named on the page.
+A task list that cannot be read is not shown as an empty one.
+You can write on the page: a later run on the same day keeps every line the program did not write, in its part of the page.
+To know those lines, the step saves its own text to `prep-<today>.written.md` next to the page.
+The coverage uses the evidence log and the lists an earlier month row saved; the step asks no source but your calendar.
+In your own terminal the page is printed. An agent's pipe gets counts only, unless the plugin policy lets the agent read business data.
+Nothing is written to a shared document.
+
 ## Check a draft
 
 ```bash
@@ -171,13 +214,18 @@ has that label), or `failing`. It is also marked `led` or `executed`: `led` need
 | Rule | The line fails when |
 |---|---|
 | `no-source` | it has no judged proof and no label |
-| `period` | a date, or "in <month>", is outside the date of its proof |
+| `period` | a month or date it names is outside the merge or close date of its source (of the linked sources only, when the line links some); with none collected, outside the date of its proof |
+| `message-date` | it has a Slack permalink, and a month or date it names is not the day of that message (or of a merge or close of another link in the line) |
 | `ticket-title` | a ticket key beside a pull request link is not in the collected title of that pull request |
 | `shipped-no-record` | it says shipped, fixed or released and no proof is `shipped` or a closed ticket |
 | `count-scope` | a number is not in the `metric` of its proof, or the line does not name the metric's `scope` word for word |
 | `led-no-people` | it says "led" and the evidence does not show it |
 | `claim-not-done` | the proof store says the work is not done |
 | `over-rating` | it says more than the manager's rating (words such as "strong" or "exceeded", or "led" on an area rated below) |
+
+Merge and close dates come from the collected evidence and the month lists. A message's time is read from its
+permalink, with no network, as a day in the `timezone` setting (else the system zone). Words such as "yesterday" are
+not checked.
 
 The answer has line numbers and rule names only, so an agent can run it. The exit code is 1 when a claim fails.
 The scope test reads words only: a line that names the scope and also widens it ("for other teams, company-wide")
@@ -203,9 +251,13 @@ careerbrew work proofs view monthly --month 2026-11 --fill
   Every link of a proof is looked at, and the newest merge or close date decides the month.
   A time is read in your time zone as it was at that time.
   Collected items with no judged proof are listed below the row and are not part of it.
+- **Closed tickets** (off by default): `careerbrew config set proofs_fetch_tickets true` makes `--fill` also ask each
+  `jira` source for your closed tickets of the same days. It keeps the `jql` of the source and adds the days.
+  Chat threads are not fetched: the Slack connector cannot ask for the dates of one month, and `--fill` says so.
 - **A month with no source**: the row says so, and what you add is `(self-reported)`.
-- The `gh` list is kept in `private/work/proofs/months/<month>.json` and used again for 24 hours,
-  or longer when `gh` fails. A change of a `gh` source (author, limit or host) drops it.
+- The `gh` list is kept in `private/work/proofs/months/<month>.json`, the tickets in `<month>-tickets.json` beside it.
+  Each list is used again on the day it was fetched, and longer when the fetch fails (`--fill` then warns).
+  A change of a source (`gh`: author, limit or host; `jira`: address, email or `jql`) drops its list.
 - **Scores**: the row holds none and changes none.
 
 careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy

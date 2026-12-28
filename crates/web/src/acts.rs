@@ -830,6 +830,13 @@ fn teach_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     }
     let store = ctx.store();
     let path = sub(&ctx.root, "teach/drafts.json")?;
+    // Both maps cover every exercise. Hold one lock across both replacements.
+    let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&path) else {
+        return Some(Err((
+            500,
+            "the draft folder could not be locked: keep your code and save again".into(),
+        )));
+    };
     let mut drafts = match store.read_json(&path, Canon::Map(Vec::new()), true).ok()? {
         Canon::Map(pairs) if keys_unique(&pairs) => pairs,
         other if !truthy(&other) => Vec::new(),

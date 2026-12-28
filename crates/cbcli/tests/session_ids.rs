@@ -131,6 +131,15 @@ fn no_open_session_names_the_live_sessions() {
     for args in [
         &["work", "session", "handoff", "wrong-id", "Synthetic status"][..],
         &["work", "session", "end", "wrong-id"][..],
+        &["work", "session", "pr-state", "wrong-id", "ready"][..],
+        &[
+            "work",
+            "claim",
+            "take",
+            "browser:sso",
+            "--session",
+            "wrong-id",
+        ][..],
     ] {
         let (code, out, _) = run_as(temp.path(), &[], args);
         assert_eq!(code, 2, "{out}");

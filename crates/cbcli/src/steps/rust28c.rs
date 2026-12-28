@@ -440,13 +440,21 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
     }
-    // The short draft below prints no impact record and grades only the
-    // built-in ladder at `senior`; the saved day's does both.
-    // Only the saved day's draft follows the standup board.
+    // The short draft below takes only plain titles (`plain_tasks`), prints no
+    // impact record and grades only the built-in ladder at `senior`; the saved
+    // day's draft does all of these. Only it follows the standup board.
+    let odd_tasks =
+        (sender || grading) && home.files.tasks && plain_tasks(&ctx.root) == Some(false);
     if impact
-        || (sender && (other_target || careerbrew_day::pm_hints::draft_follows_standup(&ctx.root)))
+        || (sender
+            && (odd_tasks
+                || other_target
+                || careerbrew_day::pm_hints::draft_follows_standup(&ctx.root)))
     {
         return send_saved_day(args, ctx, cfg, &terms, started);
+    }
+    if odd_tasks {
+        return grade_saved_day(args, ctx, owner, cfg, &terms);
     }
     let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();
     if pending_calendar {
@@ -1564,8 +1572,8 @@ fn planner_with_sources(
     plain: bool,
 ) -> Option<(plan::Planner, Option<Canon>)> {
     inputs.skips = Some(careerbrew_tutor::local_zone(&ctx.root));
-    if home.files.tasks && plain {
-        plain_tasks(&ctx.root)?;
+    if home.files.tasks && plain && !plain_tasks(&ctx.root)? {
+        return None;
     }
     let repo = super::rust21::repo();
     let at = careerbrew_teacher::now_local(&ctx.root);
@@ -3410,8 +3418,9 @@ pub(super) fn folder_as_record(dir: &Path) -> bool {
         )
 }
 
-/// Every regular file under `dir`, relative to `root`; None on a symlink
-/// or an unreadable folder. With `linked_folders`, `work` and `day` may
+/// Every regular file in the folders with day input (`day_folder`), relative
+/// to `root`; None on a link in the place of an input or an unreadable folder.
+/// A linked `settings.yaml` is followed. With `linked_folders`, `work` and `day` may
 /// link to a folder that does not hold the data root.
 fn walk(
     root: &Path,
@@ -3434,9 +3443,10 @@ fn walk(
         let mut meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
-            // `changes` and `prep` hold no day input, so a bare start reads a
-            // linked one as Python does: a replan writes through it.
-            let folder = matches!(rel, "changes" | "prep") && path.is_dir();
+            if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel) {
+                continue;
+            }
+            let settings = rel == "settings.yaml" && path.is_file();
             let kept = linked_folders
                 && matches!(rel, "work" | "day")
                 && path.is_dir()
@@ -3444,7 +3454,7 @@ fn walk(
                     .canonicalize()
                     .ok()?
                     .starts_with(path.canonicalize().ok()?);
-            if folder || kept || (replan && super::rust16::linked_output(rel)) {
+            if settings || kept || (replan && super::rust16::linked_output(rel)) {
                 // Python reads a link to a file not there yet as no file.
                 if super::rust25::links_to_new_file(&path) {
                     continue;
@@ -3457,7 +3467,7 @@ fn walk(
             if super::rust15::day_input(rel) && folder_as_record(&path) {
                 return None;
             }
-            if !skip_plugins || path != root.join("plugins") {
+            if super::rust15::day_folder(rel) && (!skip_plugins || rel != "plugins") {
                 walk(root, &path, out, skip_plugins, replan, linked_folders)?;
             }
         } else if meta.is_file() {
@@ -3827,16 +3837,18 @@ fn holds_impact(store: &Store, root: &Path) -> bool {
     })
 }
 
-/// Refuses (None) a task list this port could draft differently: a task
-/// with a field the planner does not read (links, a source, an impact
-/// record), or an open task whose title is not plain words.
-fn plain_tasks(root: &Path) -> Option<()> {
+/// Whether the short draft can name every task: none has a field the planner
+/// does not read (links, a source, an impact record), and each open title is
+/// plain words. None: the task list cannot be read.
+fn plain_tasks(root: &Path) -> Option<bool> {
     for t in careerbrew_projects::priorities::load(root).ok()? {
         let obj = t.as_object()?;
         let open = obj.get("status").is_none_or(|s| s.as_str() == Some("open"));
-        plain_task(obj, open)?;
+        if plain_task(obj, open).is_none() {
+            return Some(false);
+        }
     }
-    Some(())
+    Some(true)
 }
 
 /// One task of `plain_tasks`; `open` when its title reaches the draft.
