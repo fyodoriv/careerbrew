@@ -86,7 +86,7 @@ pub(super) mod daylog;
 mod daylog_web;
 #[path = "rust28c_inputs.rs"]
 mod inputs;
-pub(super) use inputs::{goals_queue_reads, stray_mark, DayCommand};
+pub(super) use inputs::{goals_queue_reads, start_damage, stray_mark, DayCommand};
 
 #[path = "rust28c_inbox_web.rs"]
 mod inbox_web;
@@ -1464,6 +1464,13 @@ fn work_days(ctx: &Ctx, store: &Store) -> Option<[bool; 7]> {
 pub(super) fn day_input_stop(ctx: &Ctx, day: &str, command: DayCommand) -> Option<Option<Outcome>> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
+    if matches!(command, DayCommand::Plan | DayCommand::End) {
+        if let Some(problem) = inputs::check_damage(&store, &ctx.root, day).or_else(|| {
+            inputs::saved_block_damage(&store, &ctx.root, day, command == DayCommand::Plan)
+        }) {
+            return Some(Some(damaged_stop(problem)));
+        }
+    }
     if command != DayCommand::NextAfterHours {
         if let Some(stop) = damaged_day(&store, &ctx.root, command) {
             return Some(Some(stop));
@@ -1502,6 +1509,14 @@ pub(super) fn damaged_day(store: &Store, root: &Path, command: DayCommand) -> Op
     }
     if !log {
         return None;
+    }
+    if command == DayCommand::Log {
+        let day = wall_day(report_wall(root)?);
+        if let Some(problem) = inputs::check_damage(store, root, &day)
+            .or_else(|| inputs::saved_block_damage(store, root, &day, false))
+        {
+            return Some(damaged_stop(problem));
+        }
     }
     damaged_loop(store, root)
 }

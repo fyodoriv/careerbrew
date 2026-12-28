@@ -87,6 +87,16 @@ fn damaged_history_is_not_a_new_check() {
 }
 
 #[test]
+fn start_refuses_damaged_links_before_saving_the_log() {
+    strict(NOW);
+    let h = damaged(
+        "work/tasks.yaml",
+        "tasks:\n- {id: t001, title: sample, links: [[]]}\n",
+    );
+    assert_damage(&h, &["start", "--no-refresh", "--no-web", "--no-watch"], "error: work/tasks.yaml, item 1, key links: invalid links (fix: restore it from a backup). Nothing was changed.");
+}
+
+#[test]
 fn day_plan_and_next_stop_on_a_numeric_calendar_owner() {
     strict(NOW);
     let text = "calendars:\n- {kind: ics, path: ~/sample.ics, me: 7}\n";

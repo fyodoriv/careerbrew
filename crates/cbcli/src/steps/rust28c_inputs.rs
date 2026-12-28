@@ -34,6 +34,82 @@ pub(super) fn watch_damage(store: &Store<'_>, root: &Path, today: &str) -> Optio
     page_damage(store, root, today, Some(Page::Focus), true)
 }
 
+/// A bad history would make a completed check look like it never ran.
+/// Plugin checks may inherit their interval and new checks have no runs.
+pub(super) fn check_damage(store: &Store<'_>, root: &Path, day: &str) -> Option<String> {
+    use careerbrew_projects::checks::{next_day, FILE};
+    let path = root.join(FILE);
+    if !path.exists() {
+        return None;
+    }
+    let today = day.parse::<NaiveDate>().ok()?;
+    let file = store.read_yaml(&path, Canon::Null, false).ok();
+    let Some(Canon::List(rows)) = file.as_ref().and_then(|doc| get(doc, "checks")) else {
+        return Some(input_problem(store, root, FILE, &["checks"], 1, "checks"));
+    };
+    for (i, row) in rows.iter().enumerate() {
+        let bad = |key: &str| {
+            Some(input_problem(
+                store,
+                root,
+                FILE,
+                &["checks", &i.to_string(), key],
+                i + 1,
+                key,
+            ))
+        };
+        if !matches!(get(row, "name"), Some(Canon::Str(name)) if !name.trim().is_empty()) {
+            return bad("name");
+        }
+        if let Some(runs) = get(row, "runs") {
+            let Canon::List(history) = runs else {
+                return bad("runs");
+            };
+            if history.iter().any(|run| !matches!(get(run, "at"), Some(Canon::Str(at) | Canon::Date(at)) if at.parse::<NaiveDate>().is_ok())) {
+                return bad("runs");
+            }
+        }
+        if let Some(every) = get(row, "every") {
+            if !matches!(every, Canon::Str(interval) if next_day(today, interval).is_some()) {
+                return bad("every");
+            }
+        }
+    }
+    None
+}
+
+/// Legacy task lists have no time blocks. A timed block needs its reason
+/// when building a log. Replanning compares the carry flag as a boolean.
+pub(super) fn saved_block_damage(
+    store: &Store<'_>,
+    root: &Path,
+    day: &str,
+    planning: bool,
+) -> Option<String> {
+    if planning {
+        return plan_damage(store, root, day, false);
+    }
+    let record = format!("day/plan-{day}.json");
+    let plan = store
+        .read_json(&root.join(record), Canon::Null, false)
+        .ok()?;
+    let Canon::List(rows) = get(&plan, "schedule")? else {
+        return None;
+    };
+    let index = rows
+        .iter()
+        .position(|row| get(row, "start").is_some() && get(row, "reason").is_none())?;
+    Some(missing_reason(store, root, day, index))
+}
+
+pub(in crate::steps) fn start_damage(store: &Store<'_>, root: &Path, day: &str) -> Option<String> {
+    let log = format!("day/log-{day}.md");
+    if store.read_text(&root.join(&log), None, false).is_err() {
+        return Some(input_problem(store, root, &log, &[], 1, "log"));
+    }
+    watch_damage(store, root, day).or_else(|| saved_block_damage(store, root, day, false))
+}
+
 fn page_damage(
     store: &Store<'_>,
     root: &Path,
@@ -185,6 +261,11 @@ fn page_damage(
         return None;
     }
     if matches!(page, Some(Page::Grade | Page::Send)) {
+        if let Some(message) = check_damage(store, root, today)
+            .or_else(|| saved_block_damage(store, root, today, false))
+        {
+            return Some(message);
+        }
         // PM promises read session listings, including their claims and
         // open questions. Focus does not read this store.
         let sessions = "work/sessions.json";

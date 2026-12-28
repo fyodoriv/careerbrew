@@ -474,6 +474,14 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         args.accept(&["no_refresh", "no_watch", "no_web"]);
         return Some(stop);
     }
+    if args.flag("no_refresh") {
+        use crate::steps::rust28c;
+        let day = rust28c::wall_day(rust28c::wall_now(ctx)?);
+        if let Some(message) = rust28c::start_damage(&store, &root, &day) {
+            args.accept(&["no_watch", "no_web"]);
+            return Some(rust28c::damaged_stop(message));
+        }
+    }
     let problem = if args.flag("no_refresh") {
         careerbrew_web::watch_input::plugin_problem(&vault)
     } else {

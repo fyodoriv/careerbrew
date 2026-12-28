@@ -791,7 +791,7 @@ How the two sides are compared:
 - Run 52043153761 at `a5be2e341` replaced the unstable `checkup` and `day end` answers. The Git source uses a relative path and fixed commit dates. The PM timestamp is normalized only when it matches the saved file's write minute.
 - Run 52048978636 at `9f450b078` isolates the day commands from the runner's Git checkout and points each learning manifest at its own worker's repository.
 - Replay checks the native company action, sealed event and prep marks from #2430 before comparing the older spelling and action. A damaged direct-cycle receipt may return its named repair only with the expected error event and no write.
-- The first replay exposed differences for a missing schedule reason, a numeric carry flag, an empty mapping as a deadline and a large proof round. The exact outcomes stay in `known.csv` under #2217, #1995 and #2073. A changed or resolved difference fails the matching shard.
+- The first replay exposed differences for a missing schedule reason, a numeric carry flag, an empty mapping as a deadline and a large proof round. The latter two stay in `known.csv` under #1995 and #2073. A changed or resolved difference fails the matching shard.
 - `broken_inputs/answers.json` holds the read lists and answers from the recording shards. The lookup includes the case, relative path and a digest of the arguments, damage kind, seal flag and payload. A missing answer fails before the comparison.
 - Replay compares exit status and SHA-256 digests of normalized stdout, events and each changed file. It checks deletions too. The read lists include native probes. Replay still probes other files for new dependencies.
 - When Rust answers, its events must be those of Python.
@@ -842,9 +842,7 @@ Where Python may or may not read a record, the command hands over before its fir
   A plan that it cannot use goes to Python.
 - A calendar with an address and a numeric `me` goes to Python, which fetches it first.
 - Bad links on a closed task go to Python.
-- A day log that `day pm-grade` cannot read goes to Python; a linked log is read.
-- One case differs: for a day log that is not UTF-8, native can answer `day pm-grade` itself.
-  It exits with 2, as Python does, in other words (a `known.csv` row of #2217).
+- A day log that is not UTF-8 stops `day pm-grade` before it writes (#2217).
 
 Because of these hand-overs, the port row of this family stays open.
 A ladder or target level that cannot be used leaves its three horizons empty, each with the reason, as in Python.
@@ -8447,8 +8445,13 @@ accepts the file. Settings reads keep their existing behavior.
 `plugin add` checks when it applies defaults or a company sink revokes a saved
 yes. The setup component checks before applying nonempty plugin defaults.
 Corporate `telemetry on` checks before changing a saved no.
-The settings-write audit remains open (#2201): `plugin refresh`, `plugin update`
-and `split-plugin-evidence` still rewrite settings without this check.
+`plugin refresh` and `plugin update` check the incoming manifest before
+replacement. A settings refusal stops the entire refresh before installation.
+Both implementations of `machine split-plugin-evidence` check the source
+before moving evidence if the reinstall would rewrite settings.
+Dry runs and installs without a settings edit can proceed.
+The settings check shares the character rules of `plain_document` and keeps
+the settings reader's exceptions for valid tabs, including trailing tabs.
 
 PyYAML 6.0.3 supplied 200 strings in both a list and a scalar field with
 `sort_keys=False, allow_unicode=True`. All 400 dumps matched. The pinned
@@ -15131,6 +15134,16 @@ Stops that the damaged-file suite found (#2217):
 - `day pm-grade` and `day send` stop on a row of `day/pm-edits.jsonl` that is not a mapping (exit 1, as Python).
 - `day history` stops on a folder in place of the previous workday's sent update (exit 1, as Python).
 - Python may save the day log before it fails; native stops before its first write.
+
+Intentional differences from the recorded answers (#2217):
+
+- A broken check history stops planning before it can label a completed check as new.
+  Use intervals such as `1w`. The recorded sample uses `weekly`, which the check writer rejects.
+  A valid new check with no runs still appears in the plan.
+- Planning refuses a numeric carry flag. Log writers refuse a timed block missing its reason.
+- Startup without refresh checks the saved log, links, goals and evidence before saving.
+  The repair names the file and line or item without printing the saved value.
+  The replay checks the original answers and accepts a named refusal with no writes.
 
 ## Stories run the native program (#2246)
 

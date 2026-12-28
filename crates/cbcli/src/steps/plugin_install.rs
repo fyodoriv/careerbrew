@@ -1246,6 +1246,9 @@ pub(super) fn serve_refresh(
     if let Some(message) = source_refusal(store, Path::new(source), None, &installed.plugins) {
         return ctx.python_error("plugin.refresh", "pluginerror", &message);
     }
+    if let Err(message) = add_settings_preflight(ctx, store, Path::new(source))? {
+        return Some(super::rust05::settings_refusal(message));
+    }
     if manifest_name(store, Path::new(source))? != name {
         return serve_renamed(ctx, store, name, source, allow_exec, installed);
     }
@@ -1376,6 +1379,9 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             if refused.is_some() {
                 break;
             }
+            if let Err(message) = add_settings_preflight(ctx, &store, Path::new(local))? {
+                return Some(super::rust05::settings_refusal(message));
+            }
             let same = manifest_name(&store, Path::new(local))? == name;
             prepare_source(
                 ctx,
@@ -1401,7 +1407,10 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             };
             match super::plugin_git::prepare_refresh(ctx, &store, source, allowed, old, release)? {
                 Ok(plan) => plan,
-                Err(message) => {
+                Err(super::plugin_git::RefreshError::Settings(message)) => {
+                    return Some(super::rust05::settings_refusal(message));
+                }
+                Err(super::plugin_git::RefreshError::Checkout(message)) => {
                     refused = Some(message);
                     break;
                 }
