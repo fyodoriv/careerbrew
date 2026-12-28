@@ -72,6 +72,36 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
 }
 
 fn same(home: &Home, args: &[&str], label: &str) {
+    // Intentional difference #1317. The recorded one-offer search has
+    // identical numbers. Only the comparison and metric units changed.
+    if !oracle::recording()
+        && matches!(label, "saved funnel" | "saved funnel week")
+        && matches!(
+            args,
+            ["jobs", "metric", "hours-per-offer", "--json"] | ["jobs", "week", "--json"]
+        )
+    {
+        let mut case = oracle::replay_case(home, args, label);
+        let direct = observe(home, args, &Side::Native);
+        let stdout = &mut case["python"]["stdout"];
+        let old = stdout.as_str().unwrap();
+        let expected = if args[1] == "week" {
+            old.replacen(
+                "\"target\": 78.0\n  },\n  \"hours-total\"",
+                "\"target\": 78.0,\n   \"unit\": \"hours per offer\"\n  },\n  \"hours-total\"",
+                1,
+            )
+        } else {
+            old.replace(
+                "\"target\": 78.0}",
+                "\"target\": 78.0, \"unit\": \"hours per offer\"}",
+            )
+            .replace("\"unit\": \"hours\"", "\"unit\": \"hours per offer\"")
+        };
+        *stdout = expected.into();
+        oracle::compare(&case, &direct, true, label);
+        return;
+    }
     assert_same(home, args, true, label);
 }
 
