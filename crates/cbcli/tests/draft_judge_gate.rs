@@ -99,6 +99,18 @@ fn everything_under(dir: &Path, out: &mut Vec<u8>) {
     }
 }
 
+/// The bytes of the saved drafts, without the PASS records.
+fn saved_drafts(home: &Home) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut saved: Vec<_> = std::fs::read_dir(home.data().join("drafts"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == "txt"))
+        .map(|path| (path.clone(), std::fs::read(path).unwrap()))
+        .collect();
+    saved.sort();
+    saved
+}
+
 fn refused(got: (i32, String)) {
     assert_eq!(got.0, 1, "{}", got.1);
     assert!(got.1.contains("has no PASS record"), "{}", got.1);
@@ -124,6 +136,9 @@ fn an_agent_saves_only_the_exact_judged_text() {
     );
     assert_eq!(code, 0, "{out}");
 
+    let saved = saved_drafts(&home);
+    assert!(!saved.is_empty());
+
     let edited = home.file("edited.txt", "<@U1> can you approve it by Monday?\n");
     refused(home.replace(true, &edited));
     refused(home.run(
@@ -135,6 +150,8 @@ fn an_agent_saves_only_the_exact_judged_text() {
         true,
         &["draft", "replace", TARGET, "--file", &edited, "--yes"],
     ));
+    // The approved draft is still the saved one.
+    assert_eq!(saved_drafts(&home), saved);
 
     let mut stored = Vec::new();
     everything_under(&home.data(), &mut stored);
@@ -220,5 +237,15 @@ fn a_pass_without_scores_saves_nothing() {
     let (code, out) = home.judge(&good, &[]);
     assert_eq!(code, 0, "{out}");
     assert!(out.contains("no PASS record without --scores"), "{out}");
+    refused(home.replace(true, &good));
+}
+
+#[test]
+fn a_new_thread_needs_a_channel_that_owns_the_topic() {
+    let home = Home::new();
+    let good = home.file("good.txt", GOOD);
+    let (code, out) = home.judge(&good, &["--new-thread", "--scores", PASS]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("does not own the draft's topic"), "{out}");
     refused(home.replace(true, &good));
 }

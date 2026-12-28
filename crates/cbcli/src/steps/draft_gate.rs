@@ -174,7 +174,8 @@ fn scored(args: &Parsed, ctx: &Ctx, scores: &str) -> Option<Outcome> {
     };
     // A reply in an ordinary channel: a channel that lists no `owns` words is
     // not a support channel, so there is no topic for it to own.
-    if owns_nothing(&directory, channel) {
+    // A new thread keeps the check: the duplicate search needs the topic.
+    if !new_thread && owns_nothing(&directory, channel) {
         let topic = format!("channel {channel} does not own the draft's topic");
         fails.retain(|fail| *fail != topic);
     }

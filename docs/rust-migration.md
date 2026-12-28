@@ -16808,7 +16808,7 @@ These answers differ on purpose:
   record; `--yes` passes only with a terminal on stdin and stdout.
 - In an agent host, an unscored `draft judge` pass adds one line that says no
   record was saved.
-- With `--scores`, a channel that lists no `owns` words has no topic check.
+- With `--scores`, a reply in a channel that lists no `owns` words has no topic check (a new thread keeps it).
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
