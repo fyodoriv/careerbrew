@@ -3,6 +3,8 @@
 //! tests assert. Every repository here is a temporary one with a local bare
 //! remote.
 mod common;
+#[path = "common/day_checkout.rs"]
+mod day_checkout;
 #[allow(dead_code)]
 use common::*;
 use serde_json::{json, Value};
@@ -85,6 +87,25 @@ fn ok(h: &Home, args: &[&str]) -> Observed {
 
 fn parsed(text: &str) -> Value {
     serde_json::from_str(text.trim()).unwrap_or_else(|why| panic!("{why}: {text}"))
+}
+
+#[test]
+fn day_start_leaves_the_source_checkout_at_the_tested_commit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let (bare, source) = remote_with_clone(&root, "source");
+    day_checkout::copy_inputs(&repo(), &source);
+    let before = git(&source, &["rev-parse", "HEAD"]);
+    let mut h = home("map-260-source", "timezone: Etc/UTC\n");
+    day_checkout::use_checkout(&mut h, &source);
+
+    let other = clone(&root, &bare, "other");
+    commit(&other, "later.txt");
+    git(&other, &["push", "-q", "origin", "main"]);
+    assert_ne!(git(&other, &["rev-parse", "HEAD"]), before);
+    let out = ok(&h, &["day", "start"]);
+    assert_eq!(git(&source, &["rev-parse", "HEAD"]), before);
+    assert!(out.stdout.contains("0 fast-forwarded"), "{out:?}");
 }
 
 #[test]

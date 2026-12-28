@@ -1436,6 +1436,25 @@ fn metrics(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
 }
 
 #[test]
+fn numeric_ids_keep_their_slots_without_hiding_dates() {
+    let home = oracle::prepare_setup(&Setup {
+        id: "numeric-ids",
+        cli: &[],
+        files: &[],
+    });
+    let mut seen = Vec::new();
+    let text = r#"{"machine_id": "9424124653285668", "id":"agent-task-20261020", "date":20261020}"#;
+    assert_eq!(
+        mask(text, &home, &mut seen),
+        r#"{"machine_id": "<id0>", "id":"agent-task-<id1>", "date":20261020}"#
+    );
+    assert_eq!(
+        mask("agent-task-20261020", &home, &mut seen),
+        "agent-task-<id1>"
+    );
+}
+
+#[test]
 fn weekly_numbers() {
     let weekly = "metrics weekly";
     same(metrics(
