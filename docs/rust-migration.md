@@ -20,6 +20,7 @@ Its web cases now run in the `rows_2088_web_component` and `rows_2088_component_
 
 Rust intentionally refuses a web submission for an item that was neither current at the start nor current at submission.
 The old Python handler accepted arbitrary steps, including an exercise before its lesson.
+Rust counts the hints unlocked on the current exercise even if the submitted list is empty.
 The recorded answers stay unchanged. The Rust replay checks for a refusal and unchanged records in those cases.
 For a stale approval or drill, the current-step message comes before result validation.
 Repeated web items carry the same numbered id as the command, so an old tab cannot submit the next occurrence.

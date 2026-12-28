@@ -1332,7 +1332,9 @@ fn exercise_completion_saves_the_grade_and_unlocks_the_solution_on_try_three() {
             assert_eq!(row["code"], code);
             assert_eq!(row["total"], 5);
             assert_eq!(row["first"], prior == 0);
-            assert_eq!(row["hints"], 0);
+            // Intentional difference (#1454). The current step supplies
+            // the unlocked hints even if the form sends an empty list.
+            assert_eq!(row["hints"], prior);
             for grade in [row, &answer["result"]["grade"]] {
                 assert_eq!(grade["correct"], problem.is_none(), "{answer}");
                 assert_eq!(grade["passed"], passed, "{answer}");
