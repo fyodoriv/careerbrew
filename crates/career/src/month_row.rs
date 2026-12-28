@@ -1,11 +1,12 @@
-//! One month's row of a grading document (issue #6): the judged proofs of the
-//! month and the user's own notes. Every line has a link or says
+//! One month's row of a grading document (issues #6 and #8): the judged proofs
+//! of the month and the user's own notes. Every line has a link or says
 //! `(self-reported)`, so `work proofs list --check` reads it. The row holds no
 //! score, and careerbrew writes it nowhere.
 
 use crate::claims;
 use chrono::{Months, NaiveDate};
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The days of a `YYYY-MM` month.
 #[derive(Clone, Copy)]
@@ -73,6 +74,24 @@ pub struct Row {
     /// The claims with the link of a judged proof.
     pub sourced: usize,
     pub claims: usize,
+    /// The month has a collected item or a sourced accomplishment.
+    pub covered: bool,
+    /// The links of the sourced claims, as `link` writes them.
+    pub links: BTreeSet<String>,
+}
+
+/// What the sources say of a month, beside the proof records.
+#[derive(Default)]
+pub struct Sources {
+    /// The merge or close day of a link: it decides the month of its work.
+    pub done: BTreeMap<String, NaiveDate>,
+    /// A source list of this month holds at least one item.
+    pub listed: bool,
+}
+
+/// A link without its trailing slash or punctuation.
+pub fn link(url: &str) -> String {
+    url.trim_end_matches(['/', '.', ',', ';', ')']).to_owned()
 }
 
 fn one_line(text: &str) -> String {
@@ -92,12 +111,15 @@ fn retired(row: &Value) -> bool {
     }
 }
 
-/// The row of `month` from the proof records and the notes of that month.
-pub fn row(month: Month, when: When, records: &[Value], notes: &[Note]) -> Row {
+/// The row of `month` from the proof records, the notes of that month and what
+/// its sources say.
+pub fn row(month: Month, when: When, records: &[Value], notes: &[Note], sources: &Sources) -> Row {
     let proofs = claims::judged(records);
     let mut done = Vec::new();
     let mut plan = Vec::new();
     let mut sourced = 0;
+    let mut listed = sources.listed;
+    let mut links = BTreeSet::new();
     // A plan holds the work still open since this month.
     let since = match when {
         When::Next => month.first.checked_sub_months(Months::new(1)),
@@ -121,12 +143,15 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note]) -> Row {
         let pull = url.is_some_and(|u| u.contains("/pull/") || u.contains("/merge_requests/"));
         // A closed pull request merged nothing; a closed ticket is done.
         let finished = matches!(status, "shipped" | "merged") || (status == "closed" && !pull);
-        let Some(end) = day(&record["end"]) else {
+        let merged = url.and_then(|url| sources.done.get(&link(url)));
+        let Some(end) = merged.copied().or_else(|| day(&record["end"])) else {
             continue;
         };
         let list = if finished && when != When::Next && month.holds(end) {
             &mut done
         } else if !finished
+            // Merged work is not a plan, whatever an old proof says.
+            && merged.is_none()
             && status != "closed"
             && when != When::Past
             && end >= since
@@ -139,6 +164,9 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note]) -> Row {
         if claim.is_empty() {
             continue;
         }
+        if let Some(url) = url {
+            links.insert(link(url));
+        }
         list.push(match url {
             Some(url) => {
                 sourced += 1;
@@ -147,6 +175,8 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note]) -> Row {
             None => format!("- {claim} (self-reported)"),
         });
     }
+    // A sourced accomplishment is a source of the month too.
+    listed |= done.iter().any(|line| !line.ends_with("(self-reported)"));
     if when != When::Next {
         for note in notes {
             let mut line = format!("- {}", one_line(&note.title));
@@ -161,6 +191,9 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note]) -> Row {
         "# Grading row {}\n## Coverage: {sourced} of {claims} claims sourced\n",
         month.name()
     );
+    if !listed && when != When::Next {
+        text.push_str("## No source for this month: what you add is self-reported\n");
+    }
     for (title, lines) in [("Accomplishments", done), ("Plan", plan)] {
         if !lines.is_empty() {
             text.push_str(&format!("## {title}\n{}\n", lines.join("\n")));
@@ -174,5 +207,7 @@ pub fn row(month: Month, when: When, records: &[Value], notes: &[Note]) -> Row {
         text,
         sourced,
         claims,
+        covered: listed,
+        links,
     }
 }

@@ -146,6 +146,13 @@ careerbrew work proofs view monthly --month 2026-11 --fill
   each with its link and label, then your notes of the month (`careerbrew work note`), each `(self-reported)`.
 - **Plan**: unfinished judged work, only for the current and the next month. A later month gets no row.
 - **Coverage**: how many claims have the link of a judged proof.
+- **Sources first**: before a past or current month, careerbrew asks `gh` for the pull requests each `gh` source
+  merged in it, and reads the closed tickets and threads that `work collect` saved.
+  Work counts in the month of its merge or close date, not of its proof date.
+  Collected items with no judged proof are listed below the row and are not part of it.
+- **A month with no source**: the row says so, and what you add is `(self-reported)`.
+- The `gh` list is kept in `private/work/proofs/months/<month>.json` and used again for 24 hours,
+  or longer when `gh` fails.
 - **Scores**: the row holds none and changes none.
 
 careerbrew writes the row nowhere and sends nothing. An agent's pipe sees the two counts only, unless a plugin policy

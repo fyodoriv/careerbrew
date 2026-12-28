@@ -1,5 +1,5 @@
-//! Issue #6: `work proofs view monthly --fill` drafts one month's row of a
-//! grading document. New in Rust, so no recorded Python answer exists.
+//! Issues #6 and #8: `work proofs view monthly --fill` drafts one month's row
+//! of a grading document from its collected sources. New in Rust, so no recorded Python answer exists.
 //! Synthetic people and companies only.
 
 use std::path::Path;
@@ -18,7 +18,10 @@ fn run(home: &Path, owner: bool, args: &[&str]) -> (Option<i32>, String) {
     command
         .args(args)
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
+        .env(
+            "PATH",
+            format!("{}:/usr/bin:/bin", home.join("bin").display()),
+        )
         .env("HOME", home)
         .env("CAREERBREW_HOME", home.join("data"))
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
@@ -51,8 +54,44 @@ const PROOFS: &str = r#"[
   "verdict":"pass"}
 ]"#;
 
+/// A `gh` that logs its arguments and runs `body`.
+fn gh(home: &Path, body: &str) {
+    let bin = home.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let text = home.join("gh.txt");
+    let log = home.join("gh.log");
+    std::fs::write(
+        &text,
+        format!("#!/bin/sh\necho \"$@\" >>'{}'\n{body}\n", log.display()),
+    )
+    .unwrap();
+    // Another process writes the script, or Linux may say "Text file busy".
+    let done = Command::new("/usr/bin/install")
+        .args(["-m", "755"])
+        .args([&text, &bin.join("gh")])
+        .status()
+        .unwrap();
+    assert!(done.success());
+}
+
+fn calls(home: &Path) -> Vec<String> {
+    std::fs::read_to_string(home.join("gh.log"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Two pull requests merged in November and one on the last day of October.
+const MERGED: &str = r#"cat <<'END'
+[{"title":"synthetic importer","url":"https://example.com/pull/1","closedAt":"2026-11-10T09:00:00Z"},
+ {"title":"synthetic unjudged","url":"https://example.com/pull/9","closedAt":"2026-11-03T09:00:00Z"},
+ {"title":"synthetic late","url":"https://example.com/pull/4","closedAt":"2026-10-31T09:00:00Z"}]
+END"#;
+
 fn home() -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
+    gh(temp.path(), "echo '[]'");
     put(temp.path(), ".plaintext", "");
     put(
         temp.path(),
@@ -162,4 +201,114 @@ fn fill_needs_the_monthly_view_and_a_month() {
         assert_eq!(code, Some(2), "{said}");
         assert!(said.contains("--fill needs"), "{said}");
     }
+}
+
+/// The home with a `gh` source and a proof dated a day after its merge.
+fn sourced(body: &str) -> tempfile::TempDir {
+    let temp = home();
+    put(temp.path(), "work/sources.yaml", "sources:\n- kind: gh\n");
+    let file = temp.path().join("late.json");
+    let late = r#",
+ {"claim":"synthetic late fix","date":"2026-11-01","status":"merged","role":"executed",
+  "url":"https://example.com/pull/4","fetched_at":"2026-11-01","snapshot":"synthetic",
+  "verdict":"pass"}
+]"#;
+    std::fs::write(&file, PROOFS.replace("\n]", late)).unwrap();
+    let (code, said) = run(
+        temp.path(),
+        false,
+        &["work", "proofs", "save", "--file", file.to_str().unwrap()],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    gh(temp.path(), body);
+    temp
+}
+
+#[test]
+fn work_counts_in_the_month_of_its_merge() {
+    let temp = sourced(MERGED);
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!said.contains("late fix"), "merged in October: {said}");
+    assert!(
+        said.contains("- pull request: synthetic unjudged, https://example.com/pull/9"),
+        "{said}"
+    );
+    assert!(
+        said.contains("## Coverage: 2 of 3 claims sourced"),
+        "{said}"
+    );
+    let (code, said) = fill(temp.path(), true, "2026-10");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("synthetic late fix"), "{said}");
+    let first = &calls(temp.path())[0];
+    assert!(
+        first.contains("--merged-at 2026-09-30..2026-12-01"),
+        "{first}"
+    );
+}
+
+#[test]
+fn a_list_is_used_again_for_a_day_and_kept_when_gh_fails() {
+    let temp = sourced(MERGED);
+    fill(temp.path(), true, "2026-11");
+    gh(temp.path(), "exit 1");
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(calls(temp.path()).len(), 1, "{said}");
+    assert!(said.contains("synthetic unjudged"), "{said}");
+    let (code, said) = fill(temp.path(), true, "2026-10");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("warning: a pull request list"), "{said}");
+}
+
+#[test]
+fn a_month_with_no_source_says_self_reported() {
+    let temp = home();
+    put(
+        temp.path(),
+        "work/evidence.jsonl",
+        "{\"at\":\"2026-09-12T09:00:00+00:00\",\"kind\":\"note\",\"title\":\"helped a new teammate\"}\n",
+    );
+    let (code, said) = fill(temp.path(), true, "2026-09");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("## No source for this month"), "{said}");
+    assert!(
+        said.contains("## Coverage: 0 of 1 claims sourced"),
+        "{said}"
+    );
+    for line in said.lines().filter(|line| line.starts_with("- ")) {
+        assert!(line.ends_with("(self-reported)"), "{said}");
+    }
+}
+
+#[test]
+fn tickets_and_threads_of_the_month_are_collected() {
+    let temp = home();
+    put(
+        temp.path(),
+        "work/evidence.jsonl",
+        concat!(
+            "{\"at\":\"2026-11-05T09:00:00.000+0000\",\"kind\":\"jira\",\"title\":\"ACME-5 done\",\"url\":\"https://example.com/browse/ACME-5\"}\n",
+            "{\"at\":\"\",\"kind\":\"jira\",\"title\":\"ACME-6 open\",\"url\":\"https://example.com/browse/ACME-6\"}\n",
+            "{\"at\":\"2026-11-06T09:00:00+00:00\",\"kind\":\"slack\",\"title\":\"synthetic thread\",\"url\":\"https://example.com/thread/1\"}\n",
+        ),
+    );
+    let (code, said) = fill(temp.path(), true, "2026-11");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("- ticket: ACME-5 done"), "{said}");
+    assert!(said.contains("- thread: synthetic thread"), "{said}");
+    assert!(!said.contains("ACME-6"), "{said}");
+    let args = [
+        "work", "proofs", "view", "monthly", "--month", "2026-11", "--fill", "--json",
+    ];
+    let (code, said) = run(temp.path(), true, &args);
+    assert_eq!(code, Some(0), "{said}");
+    let data: serde_json::Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(
+        data["coverage"],
+        serde_json::json!({"sourced":2,"claims":2}),
+        "{said}"
+    );
+    assert_eq!(data["not_judged"], 2, "{said}");
 }

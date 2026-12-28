@@ -1,15 +1,19 @@
-//! `work proofs view monthly --month YYYY-MM --fill` (issue #6): the draft of
-//! one month's row of a grading document. New in Rust. It reads the proof
-//! store and the user's notes, changes no score and writes to no document.
+//! `work proofs view monthly --month YYYY-MM --fill` (issues #6 and #8): the
+//! draft of one month's row of a grading document. New in Rust. Before the
+//! row it collects the month's merged pull requests, closed tickets and
+//! threads. It changes no score and writes to no document.
 
 use super::rust16::out;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
-use careerbrew_career::month_row::{self, Month, Note, When};
+use careerbrew_career::month_row::{self, link, Month, Note, Sources, When};
+use careerbrew_policy::outputs::cut;
 use careerbrew_setup::value::from_canon;
+use careerbrew_vault::clock::aware_at;
 use careerbrew_vault::store::Store;
-use chrono::{DateTime, FixedOffset, NaiveDate};
+use chrono::{DateTime, Duration, FixedOffset, Months, NaiveDate};
 use serde_json::{json, Value};
+use std::process::{Command, Stdio};
 
 fn fail(message: &str) -> Outcome {
     out(format!("error: {message} (breaks US-129)\n"), 2)
@@ -29,12 +33,10 @@ fn rows(store: &Store, ctx: &Ctx, name: &str) -> Option<Vec<Value>> {
     Some(rows.iter().map(from_canon).collect())
 }
 
-/// The day of a stamp in the user's zone: RFC 3339, Jira's `+0000`, or a date.
+/// The day of a stamp in the user's zone: an ISO time, Jira's `+0000` too, or a date.
 fn local_day(text: &str, zone: FixedOffset) -> Option<NaiveDate> {
-    DateTime::parse_from_rfc3339(text)
-        .or_else(|_| DateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f%z"))
+    aware_at(text)
         .map(|at| at.with_timezone(&zone).date_naive())
-        .ok()
         .or_else(|| text.parse().ok())
 }
 
@@ -61,6 +63,129 @@ fn notes(evidence: &[Value], month: Month, zone: FixedOffset) -> Vec<Note> {
             })
         })
         .collect()
+}
+
+/// One merged pull request, closed ticket or thread.
+struct Item {
+    kind: &'static str,
+    title: String,
+    url: String,
+    day: NaiveDate,
+}
+
+impl Item {
+    fn read(row: &Value, kind: &'static str, at: &str, zone: FixedOffset) -> Option<Self> {
+        Some(Self {
+            kind,
+            title: row["title"].as_str().unwrap_or("").to_owned(),
+            url: link(row["url"].as_str().filter(|url| !url.is_empty())?),
+            day: local_day(row[at].as_str()?, zone)?,
+        })
+    }
+}
+
+/// The closed tickets, merged pull requests and threads `work collect` saved.
+fn saved_items(evidence: &[Value], zone: FixedOffset) -> Vec<Item> {
+    evidence
+        .iter()
+        .filter_map(|row| match row["kind"].as_str()? {
+            "jira" => Item::read(row, "ticket", "at", zone),
+            "github" => Item::read(row, "pull request", "merged_at", zone),
+            "slack" => Item::read(row, "thread", "at", zone),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The pull requests each `gh` source merged in these days. `Err` is a list
+/// that is not complete.
+fn gh_items(
+    ctx: &Ctx,
+    store: &Store,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Option<(Vec<Value>, Vec<&'static str>)> {
+    use super::rust14::get;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let sources = super::rust28b2_collect::evidence_sources(&ctx.root, store, &plugins)?;
+    let mut rows = Vec::new();
+    let mut errors = Vec::new();
+    for (origin, item) in &sources {
+        if !matches!(get(item, "kind"), Some(careerbrew_vault::canon::Canon::Str(kind)) if kind == "gh")
+        {
+            continue;
+        }
+        let Some(source) = super::rust28b2_collect::source(item, origin) else {
+            errors.push("a gh source is not valid (fix: `careerbrew config`)");
+            continue;
+        };
+        let mut command = Command::new("gh");
+        command
+            .args(["search", "prs", "--author", &source.author])
+            .args(["--merged-at", &format!("{from}..{to}")])
+            .args(["--limit", &source.limit, "--json", "title,url,closedAt"])
+            .stdin(Stdio::null());
+        if let Some(host) = &source.host {
+            command.env("GH_HOST", host);
+        }
+        let list = command
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .and_then(|out| serde_json::from_slice::<Vec<Value>>(&out.stdout).ok());
+        let Some(list) = list else {
+            errors.push("a pull request list could not be fetched (fix: run `gh auth status`)");
+            continue;
+        };
+        if source.limit.parse() == Ok(list.len()) {
+            errors.push("a pull request list reached its `limit` and may be cut off");
+        }
+        rows.extend(list);
+    }
+    Some((rows, errors))
+}
+
+/// The merged pull requests around the month. The list of the last 24 hours
+/// is used again; a fetch that fails leaves the saved list.
+fn merged(
+    ctx: &Ctx,
+    store: &Store,
+    month: Month,
+    now: DateTime<FixedOffset>,
+) -> Option<(Vec<Item>, Vec<&'static str>)> {
+    let path = ctx
+        .root
+        .join(format!("work/proofs/months/{}.json", month.name()));
+    let saved: Option<Value> = store
+        .read_text(&path, None, false)
+        .ok()?
+        .and_then(|text| serde_json::from_str(&text).ok());
+    let items = |rows: &[Value]| {
+        rows.iter()
+            .filter_map(|row| Item::read(row, "pull request", "closedAt", *now.offset()))
+            .collect::<Vec<_>>()
+    };
+    let kept = saved.as_ref().and_then(|saved| saved["sources"].as_array());
+    let fresh = saved
+        .as_ref()
+        .and_then(|saved| aware_at(saved["fetched_at"].as_str()?))
+        .is_some_and(|at| (Duration::zero()..Duration::hours(24)).contains(&(now - at)));
+    if let (true, Some(rows)) = (fresh, kept) {
+        return Some((items(rows), Vec::new()));
+    }
+    // From the month before: a proof dated in this month may have merged then.
+    let from = month.first.checked_sub_months(Months::new(1))?.pred_opt()?;
+    let (rows, errors) = gh_items(ctx, store, from, month.last.succ_opt()?)?;
+    if !errors.is_empty() {
+        let rows = kept.map_or(rows.as_slice(), Vec::as_slice);
+        return Some((items(rows), errors));
+    }
+    if !rows.is_empty() {
+        std::fs::create_dir_all(path.parent()?).ok()?;
+        let text = json!({"fetched_at":now.to_rfc3339(),"sources":rows}).to_string();
+        store.write_text(&path, &text).ok()?;
+    }
+    Some((items(&rows), errors))
 }
 
 pub(super) fn fill(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
@@ -92,29 +217,76 @@ fn answer(
         return Some(fail("the evidence log work/evidence.jsonl cannot be read"));
     };
     let notes = notes(&evidence, month, *now.offset());
-    let row = month_row::row(month, when, &records, &notes);
-    let text = if show {
-        crate::say(row.text, terms)?
-    } else {
-        String::new()
+    let mut items = saved_items(&evidence, *now.offset());
+    let mut errors = Vec::new();
+    if when != When::Next {
+        let Some((pulls, failed)) = merged(ctx, store, month, now) else {
+            return Some(fail("the sources of the month cannot be read"));
+        };
+        items.extend(pulls);
+        errors = failed;
+    }
+    let sources = Sources {
+        done: items
+            .iter()
+            .filter(|item| item.kind != "thread")
+            .map(|item| (item.url.clone(), item.day))
+            .collect(),
+        listed: items.iter().any(|item| month.holds(item.day)),
     };
+    let row = month_row::row(month, when, &records, &notes, &sources);
+    // Collected work of the month that no line of the row has.
+    let mut seen = row.links.clone();
+    let rest: Vec<&Item> = items
+        .iter()
+        .filter(|item| month.holds(item.day) && seen.insert(item.url.clone()))
+        .collect();
     event(ctx);
+    let mut text = String::new();
+    let mut listed = Vec::new();
+    if show {
+        text = crate::say(row.text, terms)?;
+        for item in &rest {
+            let title = cut(&item.title, 200, terms);
+            listed.push(json!({"kind":item.kind,"title":title,"url":item.url}));
+        }
+    }
     if args.flag("json") {
-        let data =
-            json!({"month":month.name(),"sourced":row.sourced,"claims":row.claims,"row":text});
+        let data = json!({
+            "month": month.name(),
+            "coverage": {"sourced": row.sourced, "claims": row.claims},
+            "covered": row.covered,
+            "row": text,
+            "not_judged": rest.len(),
+            "collected": listed,
+            "errors": errors,
+        });
         return Some(out(format!("{data}\n"), 0));
     }
-    Some(out(
-        if show {
-            text
+    if !show {
+        let source = if row.covered {
+            ""
         } else {
-            format!(
-                "month {}: {} of {} claims sourced (the row prints only in your own terminal or the web app)\n",
-                month.name(),
-                row.sourced,
-                row.claims
-            )
-        },
-        0,
-    ))
+            ", no source for this month"
+        };
+        text = format!(
+            "month {}: {} of {} claims sourced, {} collected items not judged{source} (the row prints only in your own terminal or the web app)\n",
+            month.name(),
+            row.sourced,
+            row.claims,
+            rest.len(),
+        );
+    }
+    if !listed.is_empty() {
+        text.push_str("\nCollected, not judged (not part of the row):\n");
+        for item in &listed {
+            let field = |name: &str| item[name].as_str().unwrap_or("").to_owned();
+            let (kind, title, url) = (field("kind"), field("title"), field("url"));
+            text.push_str(&format!("- {kind}: {title}, {url}\n"));
+        }
+    }
+    for error in errors {
+        text.push_str(&format!("warning: {error}\n"));
+    }
+    Some(out(text, 0))
 }
