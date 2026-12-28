@@ -6,6 +6,10 @@ This intentionally differs from timing Python. Growing integers and decimal form
 The O(n) slope limit stays at 1.5. Exact counts have no small-time exemption.
 Recomputing every prefix gives the same answer but fails the growth check. Learner timings and recorded answers stay unchanged.
 
+The growth slope is an intentional difference from Python (#431, #3026).
+Rust fits the lowest of each size's `runs`; `tutor/exercises.py` fits their median (`ms`).
+Both read one practice runner, which now times the sizes in turns. The rows keep their shape.
+
 The new-user overlap fixture keeps the recorded short and long terms (#1827).
 Its temporary directory uses hexadecimal digits at the recorded path length.
 Twenty deliberately colliding names exercise the path and whole-term redaction together. Each test directory must have only hexadecimal digits after `step-`.

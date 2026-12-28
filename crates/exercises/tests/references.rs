@@ -530,6 +530,47 @@ fn growth_is_fitted_from_three_sizes_and_noise_stays_in_its_class() {
     assert!(!accepts("O(n)", quadratic));
 }
 
+/// One exercise's decision on fixed timings: per size, the median and the lowest run.
+fn accepts(id: &str, sizes: Value, rows: [(f64, f64); 3]) -> bool {
+    let mut ex = exercise(id);
+    ex["scale"]["sizes"] = sizes;
+    let sizes = decide::scale_sizes(&[
+        ex["scale"]["sizes"][0].as_i64().unwrap(),
+        ex["scale"]["sizes"][1].as_i64().unwrap(),
+    ]);
+    let rows: Vec<_> = sizes
+        .iter()
+        .zip(rows)
+        .map(|(n, (median, lowest))| {
+            serde_json::json!({"n": n, "ms": median,
+                "runs": [median, median, lowest, median, median]})
+        })
+        .collect();
+    decide::complexity(ex.get("scale"), &rows).unwrap()["ok"] == true
+}
+
+/// #3026: a busy runner slowed most runs of the smallest size of a quadratic
+/// solution, and the medians gave slope 1.56 under the limit of 1.6.
+#[test]
+fn a_slow_small_size_does_not_hide_quadratic_growth() {
+    assert!(!accepts(
+        "last-stone-weight",
+        serde_json::json!([1000, 10000]),
+        [(13.8, 5.0), (50.0, 50.0), (500.0, 500.0)],
+    ));
+}
+
+/// #431: the same noise on the largest size rejected an O(n) solution, with
+/// slope 1.74 from the medians.
+#[test]
+fn a_slow_large_size_does_not_reject_linear_growth() {
+    assert!(accepts(
+        "longest-consecutive-sequence",
+        serde_json::json!([2000, 200000]),
+        [(1.0, 1.0), (10.0, 10.0), (3020.0, 100.0)],
+    ));
+}
+
 /// The naive answer scans the whole list for the two heaviest stones in every
 /// round. Small sizes keep the real run short; the slope is still near 2.
 #[test]

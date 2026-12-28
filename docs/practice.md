@@ -251,7 +251,10 @@ The native exercise reference runner covers only the classic curriculum, so `car
 Practice runs your own Python: the checkout's `.venv`, else `python3` from `PATH`.
 With neither, the command says to install Python 3.
 The runner program is `crates/exercises/src/harness.txt`; Python reads the same file.
-The growth estimate uses the median of five CPU timings at each input size.
+The growth estimate uses the lowest of five CPU timings at each input size: a busy machine only adds time.
+The runner times each size once, then each size again, so a slow spell reaches all sizes and not one.
+A scaling row still shows the median as `ms`, and all timings as `runs`.
+A count of executed lines cannot replace the timings: it does not see the work inside `max()`, `list.remove()` or `in`.
 A failed scaling run now names the observed failure: wall timeout, signal exit,
 nonzero exit, malformed result, scale execution error, or numeric growth rejection.
 The diagnostic includes the test/scale stage, observed exit code or signal, and
