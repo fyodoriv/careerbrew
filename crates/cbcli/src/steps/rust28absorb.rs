@@ -328,6 +328,7 @@ fn sources_of(record: &Canon) -> Option<&Vec<Canon>> {
 
 /// `research.absorb` for any ref but a task: `add_source` when it is new,
 /// then the reference note, or (reading off) `check` with "ref only".
+#[allow(clippy::too_many_arguments)]
 fn add_and_check(
     mut every: Vec<(String, Canon)>,
     name: &str,

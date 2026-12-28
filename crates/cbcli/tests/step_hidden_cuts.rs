@@ -165,7 +165,15 @@ fn an_old_task_link_holds_no_part_of_a_term() {
         "tasks:\n- id: t001\n  title: Synthetic old task\n  status: open\n  source: user\n  link: {link}\n"
     );
     let home = home(&[("work/tasks.yaml", &tasks)]);
-    let args = ["work", "task", "Synthetic new task", "--source", "agent"];
+    let args = [
+        "work",
+        "task",
+        "Synthetic new task",
+        "--source",
+        "agent",
+        "--why",
+        "Synthetic reason",
+    ];
     let ran = run(&home, &args);
     let saved = home.read("work/tasks.yaml");
     // The whole file: YAML folds a long link over two lines.
@@ -268,7 +276,13 @@ fn an_absorbed_pull_request_title_holds_no_part_of_a_term() {
         let url = "https://github.com/acme/billing/pull/41";
         let ran = home.run_with(NOW, &envs, &["work", "project", "absorb", "billing", url]);
         reached(&home, &ran, "work/notes.md");
-        no_part(&home, &ran, &[]);
+        // A note line shorter than its cut keeps the whole term, as saved
+        // data does. Only a part of it shows a cut before the hiding.
+        let notes = home.read("work/notes.md");
+        for text in [notes, ran.1.clone(), ran.2.clone()] {
+            let rest = text.to_lowercase().replace("zorblatt", "");
+            assert!(!rest.contains("zorb"), "{text}");
+        }
     }
 }
 
@@ -284,10 +298,19 @@ fn saved_row_names_hold_no_part_of_a_term() {
     let home = home(&[]);
     let name = across(120);
     let row = json!({"title": "Synthetic row", "status": "In progress", "project": name,
-        "aliases": [name], "repos": [name], "keys": [name]});
+        "aliases": [name], "repos": [name]});
     let rows = standup_rows(&home, &row);
     let args = ["work", "standup", "--rows", &rows];
     hidden_in(&home, &args, "work/standup.json", &[]);
+}
+
+/// A key that is not a ticket key is echoed cut at 40.
+#[test]
+fn a_refused_row_key_shows_no_part_of_a_term() {
+    let home = home(&[]);
+    let row = json!({"title": "Synthetic row", "status": "In progress", "keys": [across(40)]});
+    let rows = standup_rows(&home, &row);
+    hidden_in(&home, &["work", "standup", "--rows", &rows], "", &[]);
 }
 
 /// A row an older version saved with the plain cut still takes its note.
