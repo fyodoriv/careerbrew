@@ -9839,8 +9839,8 @@ evidence rows (`feed.evidence_items`), `\r\n` tool output, Python's
 header, a `gh` killed by a signal, and stored rows with one id twice.
 Python still runs: a connector source (Jira, Slack, Google Docs, Zoom and
 the rest need an HTTPS client and the secret readers), a plugin (its
-sources, policy and `command` runs), a `..` notes path, a notes file
-outside the data folder that is not UTF-8, a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
+sources, policy and `command` runs), a notes path or file in
+"Project notes cases that still need Python (#3023)", a non-UTF-8 or non-JSON tool answer, and a stored row this port does not
 write back the same way (a float that would be written, a number in a
 version field, a raw line-end character).
 
@@ -17020,9 +17020,28 @@ These answers differ on purpose:
   `step_rust28b2` compares it as data.
 - A notes path that starts with `~user` gives one `error:` line with the fix, and exit 1.
   The sources are still saved.
-  Python read the password database, and for an unknown user wrote a folder of that name.
+  Python expanded the path of a real account and wrote the note there.
+  For an unknown account, Python's `Path.expanduser` raised `RuntimeError`.
 - A note added to a file in the data folder goes after the text that is in the file at write time.
   An edit saved during the run stays, and the next run imports it.
+
+### Project notes cases that still need Python (#3023)
+
+Each case needs a native answer before Python leaves the program.
+
+- `work collect` hands over for these notes paths:
+  a path with a `..` part, a path that starts with `./`, a `~/` path with no `HOME`,
+  a destination that is not a regular file,
+  and a file outside the data folder that is not UTF-8.
+- `work collect` also hands over when `work/memory-sync.json` cannot be read.
+- After a plugin command or a connector request, `work collect` cannot hand over.
+  A later refusal gives exit 2 and `collection could not finish after an external operation`.
+- `work project memory sync` hands over for a `~user` notes path,
+  a `memory` value that is not text, a destination that is not a regular file,
+  an unreadable file in the data folder, and an unreadable `work/memory-sync.json`.
+- `work project absorb` hands over for a `~user` notes path,
+  a destination that is not a regular file,
+  and a missing parent folder outside the data folder.
 
 ## Intentional practice differences from Python
 

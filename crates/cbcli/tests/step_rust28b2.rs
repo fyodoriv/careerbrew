@@ -10,7 +10,7 @@ pub mod seed;
 use seed::prepare_setup;
 #[path = "common/terminal.rs"]
 mod terminal;
-use terminal::assert_same_tty;
+use terminal::{assert_same_tty, observe_tty};
 
 use common::*;
 
@@ -1169,8 +1169,8 @@ fn work_collect_on_a_terminal_with_projects() {
     assert_same_tty(&h, &["work", "collect"], "terminal, a note it cannot write");
 
     // A `~user/` notes path: one clear error with the next step, no file
-    // for it, and the sources are still saved (#3023). Python instead wrote
-    // a folder named `~synth-user` when the user is unknown.
+    // for it, and the sources are still saved (#3023). Python expanded a real
+    // account's path and raised `RuntimeError` for an unknown one.
     let mut h = home(
         "rust28p-collect-tty-user",
         &[
@@ -1226,42 +1226,6 @@ fn work_collect_writes_project_notes_on_a_terminal() {
     no_python(&mut h);
     assert_same_tty(&h, &["work", "collect"], "terminal, pages off");
 
-    // An owner edit careerbrew has not read yet goes into the projects file
-    // first, then the new notes are added after it (#3023).
-    const OWNER: &str = "# Synth\n\nstatus: on hold\ntrackers: PROJ-7\nchannels: #synth-eng\n- design: https://example.test/synth/design\n";
-    let mut h = home(
-        "rust28p-collect-notes-owner",
-        &[ZONE, PLAIN, GH_SOURCE, NOTES_PROJECT],
-    );
-    add_data(&h, "notes/synth.md", OWNER);
-    let calls = h.home.join("gh-calls");
-    let tool = format!("printf 'call\\n' >> '{}'\n{}", calls.display(), gh(PRS, 0));
-    fake_tools(&mut h, &[("gh", &tool)]);
-    no_python(&mut h);
-    let got = common::native_terminal(&h, &["work", "collect"]);
-    assert_eq!(got.code, Some(0), "{got:?}");
-    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "call\n");
-    let notes = std::fs::read_to_string(h.data.join("notes/synth.md")).unwrap();
-    assert!(notes.starts_with(OWNER), "{notes}");
-    assert!(notes.contains("Design review of latency"), "{notes}");
-    // Recorded from Python's `memory_sync.sync_in` for this file and clock.
-    // Compared as data: the native writer orders the keys another way.
-    let entry = |kind: &str, reference: &str| serde_json::json!({"kind": kind, "ref": reference, "checked_at": null, "status": ""});
-    assert_eq!(
-        careerbrew_setup::value::yaml_read(
-            &std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap()
-        )
-        .unwrap()["projects"],
-        serde_json::json!({"synth": {"memory": "notes/synth.md", "sources": [
-            {"kind": "repo", "ref": "synth/repo"},
-            entry("tracker", "PROJ-7"),
-            entry("chat", "#synth-eng"),
-            entry("url", "https://example.test/synth/design"),
-            {"kind": "memory", "ref": "notes/synth.md",
-             "checked_at": "2026-11-20T09:00:00+00:00", "status": "on hold"},
-        ]}})
-    );
-
     // A second run: the first (Python) run's notes and state are kept, and
     // both sides find nothing new to write.
     let mut h = home(
@@ -1282,6 +1246,73 @@ fn work_collect_writes_project_notes_on_a_terminal() {
         }
     }
     assert_same_tty(&h, &["work", "collect"], "terminal, a second run");
+}
+
+/// An owner edit careerbrew has not read yet goes into the projects file first,
+/// then the new notes are added after it (#3023). The answer is Python's
+/// recorded one. Intentional difference: the native writer orders the keys of
+/// the projects file another way, so that file is compared as data.
+#[test]
+fn work_collect_imports_an_unread_note_edit() {
+    strict(NOW);
+    const OWNER: &str = "# Synth\n\nstatus: on hold\ntrackers: PROJ-7\nchannels: #synth-eng\n- design: https://example.test/synth/design\n";
+    const ARGS: [&str; 2] = ["work", "collect"];
+    let mut h = home(
+        "rust28p-collect-notes-owner",
+        &[ZONE, PLAIN, GH_SOURCE, NOTES_PROJECT],
+    );
+    add_data(&h, "notes/synth.md", OWNER);
+    let calls = h.home.join("gh-calls");
+    let tool = format!("printf 'call\\n' >> '{}'\n{}", calls.display(), gh(PRS, 0));
+    fake_tools(&mut h, &[("gh", &tool)]);
+    no_python(&mut h);
+    let read = |rel: &str| std::fs::read_to_string(h.data.join(rel)).unwrap();
+    let projects = || careerbrew_setup::value::yaml_read(&read("work/projects.yaml")).unwrap();
+    // What a run showed and left: the projects file as data, the note file as text.
+    let left = |seen: &Observed| {
+        let mut value = oracle::result(seen);
+        value["files"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|line| !line.as_str().unwrap().starts_with("work/projects.yaml "));
+        value["projects"] = projects();
+        value["notes"] = read("notes/synth.md").into();
+        value
+    };
+
+    let key = oracle::next_case();
+    let python = oracle::answer(&key, oracle::start(&h, &ARGS), || {
+        left(&observe_tty(&h, &ARGS, &Side::Python))
+    });
+    let mut got = common::native_terminal(&h, &ARGS);
+    // Intentional difference #101: Python printed no line for each source.
+    got.stdout = common::without_source_counts(&got.stdout);
+    assert_eq!(left(&got), python, "an unread note edit");
+
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "call\n");
+    let (data, notes) = (projects(), read("notes/synth.md"));
+    assert!(notes.starts_with(OWNER), "{notes}");
+    assert!(notes.contains("Design review of latency"), "{notes}");
+    let entry = |kind: &str, reference: &str| serde_json::json!({"kind": kind, "ref": reference, "checked_at": null, "status": ""});
+    assert_eq!(
+        data["projects"],
+        serde_json::json!({"synth": {"memory": "notes/synth.md", "sources": [
+            {"kind": "repo", "ref": "synth/repo"},
+            entry("tracker", "PROJ-7"),
+            entry("chat", "#synth-eng"),
+            entry("url", "https://example.test/synth/design"),
+            {"kind": "memory", "ref": "notes/synth.md",
+             "checked_at": "2026-11-20T09:00:00+00:00", "status": "on hold"},
+        ]}})
+    );
+
+    // The next sync, on what the first one left: nothing is imported or written twice.
+    let second = common::terminal_current(&h, &ARGS);
+    assert_eq!(second.code, Some(0), "{second:?}");
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), "call\ncall\n");
+    assert_eq!(projects(), data);
+    assert_eq!(read("notes/synth.md"), notes);
 }
 
 /// Work feed rows: two marked as evidence (one a PagerDuty page), one
