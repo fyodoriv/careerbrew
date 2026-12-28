@@ -17278,3 +17278,9 @@ Python writes its old copy back.
 
 A file that another command saved while the editor was open is not overwritten.
 Python compares only the projects and bets files.
+
+## A stopped day end is finished: an intentional difference from Python (#3061)
+
+The claim of an end keeps the process id until the end is complete.
+The next `day end` takes over a claim whose process is gone and writes the missing parts.
+Python answers that the day already ended.

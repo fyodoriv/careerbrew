@@ -307,6 +307,10 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
         .cloned()
         .unwrap_or_default();
     merged.extend(value.as_object()?.clone());
+    // A finished end drops the process id of its claim.
+    if merged.get("pid").is_some_and(Value::is_null) {
+        merged.remove("pid");
+    }
     let mut document = Map::new();
     document.insert("rows".into(), json!([]));
     document.insert("handled".into(), json!({}));
@@ -315,6 +319,43 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     document.insert(key.into(), Value::Object(merged));
     careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
     Some(true)
+}
+
+/// The process that claimed `end` and has not finished it yet.
+fn claim_pid(record: &Value) -> Option<libc::pid_t> {
+    let pid = record.get("end")?.get("pid")?.as_u64()?;
+    libc::pid_t::try_from(pid).ok().filter(|pid| *pid > 0)
+}
+
+fn runs(pid: libc::pid_t) -> bool {
+    // SAFETY: signal 0 sends nothing; it only asks whether the process exists.
+    let found = unsafe { libc::kill(pid, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH)
+}
+
+fn own_pid() -> Option<libc::pid_t> {
+    libc::pid_t::try_from(std::process::id()).ok()
+}
+
+/// True when an end claimed the day and its process stopped before it
+/// finished. The claim then moves to this process, so one run finishes it.
+pub(super) fn take_over(root: &Path, day: &str) -> bool {
+    let name = format!("work-{day}.json");
+    let rel = format!("day/{name}");
+    let stopped = |record: &Value| claim_pid(record).is_some_and(|pid| !runs(pid));
+    let read = || careerbrew_workday::read_json(root, &rel, json!({})).ok();
+    // Look first: a finished day takes no lock.
+    if !read().is_some_and(|record| stopped(&record)) {
+        return false;
+    }
+    let Some(_lock) = lock_beside(root, "day", &name) else {
+        return false;
+    };
+    let Some(mut record) = read().filter(|record| stopped(record)) else {
+        return false;
+    };
+    record["end"]["pid"] = json!(std::process::id());
+    careerbrew_workday::write_json(root, &rel, &record).is_ok()
 }
 
 /// What the checks leave for the rest of the run.
@@ -673,8 +714,17 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     // The owner's end claims the day before it loads the calendar, as Python
     // does: a run that loses asks no calendar and refreshes no sign-in.
     if let EndBy::Owner(taken, _) = by {
-        match put(root, &iso, "end", json!({"at": at, "by": "owner"}), true) {
+        let claim = json!({"at": at, "by": "owner", "pid": std::process::id()});
+        match put(root, &iso, "end", claim, true) {
             Some(true) => {}
+            // `take_over` moved a stopped end's claim to this run.
+            Some(false)
+                if careerbrew_workday::read_json(
+                    root,
+                    &format!("day/work-{iso}.json"),
+                    json!({}),
+                )
+                .is_ok_and(|record| claim_pid(&record) == own_pid()) => {}
             Some(false) => {
                 taken.set(true);
                 return None;
@@ -716,7 +766,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
         // A second pass finds `end` and leaves it.
         if let EndBy::Clock(schedule, _) = by {
             match careerbrew_workexec::end::claim_clock_end(root, schedule) {
-                Ok(true) => {}
+                Ok(true) => {
+                    let claim = json!({"pid": std::process::id()});
+                    put(root, &iso, "end", claim, false)?;
+                }
                 Err(_) => return None,
                 Ok(false) => {
                     // A hold or a moved wrap can also reject the claim.
@@ -832,6 +885,7 @@ fn finish(
         "handoff": {"prs": prs, "questions": questions, "other": other},
         "loops": {"stopped": stopped.len(), "running": running.len()},
         "page": shown_page,
+        "pid": null,
     });
     put(root, iso, "end", rec, false)?;
     let count = |key: &str| Canon::Int(outcomes[key].as_u64().unwrap_or(0).into());

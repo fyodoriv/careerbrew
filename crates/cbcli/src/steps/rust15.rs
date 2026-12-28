@@ -4101,6 +4101,7 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut data = data?;
     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
     if get(&data, "end").is_none_or(|value| matches!(value, Canon::Map(items) if items.is_empty()))
+        || end_first::take_over(root, &day.to_string())
     {
         // An ended day never reads the edits again, so only a first end stops.
         if let Some(stop) = end_first::pm_edit_stop(root)? {

@@ -8,7 +8,7 @@ use careerbrew_vault::lock::with_lock;
 use port_home::Home;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const NOW: &str = "2026-12-01T17:00:00+00:00";
 const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -57,4 +57,40 @@ fn a_personal_mark_keeps_the_evidence_that_arrives_meanwhile() {
     let kept = home.read("work/evidence.jsonl");
     assert!(kept.contains("CANARY two"), "{kept}");
     assert!(!kept.contains("CANARY one"), "{kept}");
+}
+
+#[test]
+fn the_next_run_finishes_a_day_end_that_stopped_half_way() {
+    let work = "day/work-2026-12-01.json";
+    let home = Home::new(&[SETTINGS, (work, "{\"day\": \"2026-12-01\"}")]);
+    let end = |home: &Home| {
+        let day: serde_json::Value = serde_json::from_str(&home.read(work)).unwrap();
+        day["end"].clone()
+    };
+    let lock = |day: &str| home.data.join(format!("day/handoff-2026-12-{day}.json"));
+    // The first run claims the end, then waits for the handoff and is killed.
+    with_lock(&lock("01"), || {
+        with_lock(&lock("02"), || {
+            let mut command = home.command(NOW, &[], &["day", "end"]);
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+            let mut child = command.spawn().unwrap();
+            let started = Instant::now();
+            while end(&home).is_null() {
+                assert!(started.elapsed() < Duration::from_secs(60), "no claim");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            std::thread::sleep(WAIT);
+            child.kill().unwrap();
+            child.wait().unwrap();
+        })
+        .unwrap();
+    })
+    .unwrap();
+    assert!(end(&home)["handoff"].is_null(), "{}", end(&home));
+    let said = home.ok(NOW, &["day", "end"]);
+    assert!(!said.contains("already ended"), "{said}");
+    let done = end(&home);
+    assert!(done["handoff"].is_object(), "{done}");
+    assert!(done["pid"].is_null(), "{done}");
+    assert!(home.ok(NOW, &["day", "end"]).contains("already ended"));
 }
