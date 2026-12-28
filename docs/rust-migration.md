@@ -15140,11 +15140,12 @@ Intentional differences from the recorded answers (#2217):
 - A broken check history stops planning before it can label a completed check as new.
   Use intervals such as `1w`. The recorded sample uses `weekly`, which the check writer rejects.
   A valid new check with no runs still appears in the plan.
-  An empty or comment-only check file means there are no checks, as in the check writer.
+  `day plan`, `day log` and `day end` treat an empty or comment-only check file as no checks, as in the check writer.
 - Planning refuses a numeric carry flag. Log writers refuse a timed block missing its reason.
   When rebuilding a dated log, the command checks the plan for the requested date.
   It checks loop records even when it cannot resolve the local time.
 - Startup without refresh checks the saved log, links, goals and evidence before saving.
+  Text startup gives the specific list repair before any general planner diagnostic.
   It uses the day reader to reject malformed topic lists and out-of-range study minutes.
   The repair names the file and line or item without printing the saved value.
   The replay checks the original answers and accepts a named refusal with no writes.
