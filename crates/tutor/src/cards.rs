@@ -529,6 +529,30 @@ fn review_day(root: &Path, value: &Value) -> Option<NaiveDate> {
         .map(|at| day(root, at))
 }
 
+/// Split before interleaving or applying the daily cap. Due cards never enter this queue.
+pub fn order_new<T>(
+    fresh: Vec<T>,
+    topics: &[String],
+    topic: impl Fn(&T) -> String,
+    tags: impl Fn(&T) -> Vec<String>,
+    interleave: impl Fn(Vec<T>) -> Vec<T>,
+) -> Vec<T> {
+    if topics.is_empty() {
+        return interleave(fresh);
+    }
+    let wanted = topics
+        .iter()
+        .map(|topic| casefold(topic))
+        .collect::<BTreeSet<_>>();
+    let (focused, rest) = fresh.into_iter().partition(|card| {
+        wanted.contains(&casefold(&topic(card)))
+            || tags(card).iter().any(|tag| wanted.contains(&casefold(tag)))
+    });
+    let mut ordered = interleave(focused);
+    ordered.extend(interleave(rest));
+    ordered
+}
+
 pub fn queue(
     root: &Path,
     public_dir: &Path,
@@ -595,34 +619,15 @@ pub fn queue_tagged(
             card
         })
         .collect::<Vec<_>>();
-    let wanted = topics
-        .iter()
-        .map(|topic| casefold(topic))
-        .collect::<BTreeSet<_>>();
-    let on_goal = fresh
-        .iter()
-        .filter(|card| {
-            wanted.contains(&casefold(&text(field(card, "topic"))))
-                || strings(field(card, "tags"))
-                    .iter()
-                    .any(|tag| wanted.contains(&casefold(tag)))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let goal_ids = on_goal
-        .iter()
-        .map(|card| text(field(card, "id")))
-        .collect::<BTreeSet<_>>();
-    let rest = fresh
-        .iter()
-        .filter(|card| !goal_ids.contains(&text(field(card, "id"))))
-        .cloned()
-        .collect::<Vec<_>>();
-    let new_rows = interleave(&on_goal)
-        .into_iter()
-        .chain(interleave(&rest))
-        .take(slots)
-        .collect::<Vec<_>>();
+    let new_rows = order_new(
+        fresh,
+        topics,
+        |card| text(field(card, "topic")),
+        |card| strings(field(card, "tags")),
+        |group| interleave(&group),
+    )
+    .into_iter()
+    .take(slots);
     let rows = due_rows.into_iter().chain(new_rows).take(limit).collect();
     explain_queue(root, &public, rows)
 }

@@ -10,6 +10,18 @@ The new-user overlap fixture keeps the recorded short and long terms (#1827).
 Its temporary directory uses hexadecimal digits at the recorded path length.
 Twenty deliberately colliding names exercise the path and whole-term redaction together. Each test directory must have only hexadecimal digits after `step-`.
 
+## Mail scan that read nothing (#809)
+
+- **Hypothesis**: Counting the accounts read stops a failed scan from looking like an empty inbox.
+- **Measurement**: `a_mail_scan_says_how_many_accounts_it_read` in the `native-cli` part.
+- **Success**: With 2 failing accounts the summary says `0 of 2` and the first line names the failure.
+- **Pivot**: Exit non-zero if 1 or more agent reports still call a failed scan empty.
+- **Anchor**: issue #809.
+
+Rust intentionally differs from the recorded Python answers.
+The summary says `from K of N account(s)`, and a scan that read no account prints `mail scan FAILED` first.
+The exit code stays 0, because scripts run `mail scan` under `set -e`.
+
 ## Day planner corrections (#815–819)
 
 - **Hypothesis**: Respecting work hours, saved workdays, calendar availability and ranked gaps prevents five misleading day answers.
@@ -27,6 +39,7 @@ The recordings stay unchanged.
 - **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday. Accepting a goal uses the same lookup. A damaged plan from yesterday still stops planning. The search skips damaged plans from two to seven days ago.
   Goal acceptance checks the schedule and carry-over before saving the queue. Unrelated delivery settings do not block acceptance. With no configured workdays setting, the default week is Monday through Friday. Retrying an accepted proposal leaves the queue unchanged.
 - **#818** All-day Outlook events block each covered day when marked busy or out of office. An explicit free or tentative status takes precedence over `TRANSP:OPAQUE`. Without a busy status, an ICS event needs `TRANSP:OPAQUE` to block a day.
+  When one busy event covers the whole day, `day plan`, `day next`, Focus, the plan page and Today say that you are out all day, not that you are in a meeting.
 - **#819** The watcher collects during its usual weekday window, even with `work_days: []`. It also collects on configured weekend workdays or with `watch_weekends` enabled. On days off it skips plan and suggestion notices. An empty workweek skips the log that needs a next workday. An explicit `--interval` ignores `watch_weekends`.
   With no workday configured, `start` hands over before opening a run or collecting sources. This also applies to `start --no-refresh`, which would otherwise show tomorrow as the next workday.
 
@@ -37,6 +50,14 @@ The evening Outlook fixture has 450 free minutes instead of 540.
 The Monday focus fixture ignores Sunday's plan, even with study time and gates.
 In the four-day week fixture, Friday focus picks Wednesday's unfinished review and the next week starts with the migration.
 An empty Thursday plan restores the recorded PM output.
+
+For #27, Rust help, Actions and mismatch advice disclose that an approved repair can replace a different credential with the gh login. Tests account for that exact wording change against the unchanged Python recordings. For #55, dates with only positive ask counts carry `asks_only: true` and do not increase workday totals. A damaged event line warns on stderr and leaves later counts readable.
+
+Rust adds two counts to `work.live.listen` and measured days in `day history` (#55). This intentionally extends the recorded Python output. Days without samples retain their old shape.
+
+For #27, Rust intentionally extends the Python repair to confirmed credential mismatches. Empty values still need no credential lookup. Unknown values never trigger an edit.
+
+The Rust deployment doctor intentionally differs from the Python recording for #23. A known CLI login prompt prints `warn` and exits successfully if no other check failed. Combined checks carry the warning after the shell doctor’s required `ok` prefix.
 
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
@@ -124,6 +145,10 @@ Intentional differences from Python in the native CLI and web app
 - The web save path also rejects new past dates, including direct requests to replace the upcoming goal. Existing expired entries can stay in the queue.
 - A drill baseline can say `no data yet` until the first measurement. A bet that reads this line explains the missing sample and saves no reading.
 - Numeric YAML card answers are shown as text.
+- `work session open` refuses the bare id `local_`. A saved row with that id blocks nothing, and the open prints how to close it. `work session end --all` leaves it unless it has a handoff (#49).
+- `work session open` writes a note to stderr when the id is not the calling agent's session id and exactly one valid caller id is known. It still accepts the id (#99).
+- "no open session" from `work session handoff` and `work session end` also lists the live session ids (#99).
+- `work project set --quiet-until <date>` and `work project show` print the quiet date (#125).
 
 ### Review checks for #2953
 
@@ -16996,3 +17021,8 @@ These answers differ on purpose:
 - A personal checkout that can push gets it in `skills/careerbrew-<name>/LESSONS.md`; a pull-only or corporate checkout gets it in `lessons/<name>.md` in the private store.
 - The recorded registry, help page and `/api/actions` row lack `--skill`.
   The `step_registry`, `cli` and `rows_2088_component_answers` suites remove it before they compare.
+
+## Intentional practice differences from Python
+
+- #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
+- #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
