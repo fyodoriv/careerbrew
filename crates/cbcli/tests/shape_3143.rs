@@ -217,3 +217,17 @@ fn priority_show_keeps_the_links_beside_a_damaged_row() {
     assert!(shown.contains("work/evidence.jsonl"), "{shown}");
     assert!(shown.contains("item 2"), "{shown}");
 }
+
+#[test]
+fn learn_list_says_it_cannot_count_the_due_cards() {
+    let home = Home::project();
+    let later = "2027-01-20T09:00:00+00:00";
+
+    let shown = closed(&home.root.join("learn/alpha/srs/decks"), 0o100, || {
+        home.ok(later, &["learn", "list"])
+    });
+
+    let Some(shown) = shown else { return };
+    assert!(shown.contains("cards due not counted"), "{shown}");
+    assert!(shown.contains("srs/decks"), "{shown}");
+}
