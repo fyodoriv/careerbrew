@@ -38,7 +38,8 @@ reading user data. Built in from the first commit, not added later.
 | `workday.morning` | `careerbrew day start` reran each item of the last handoff (US-106) | `items`, `closed`, `open` (counts) |
 | `workday.timeout` | `careerbrew day check` found a running step past its timeout (US-100) | `retry` (true: set back for its one retry; false: marked failed), `status`; never the step name |
 | `draft.fit` | `careerbrew draft fit` judged a reply draft (US-98) | `status` (the kind: `none`, `emoji`, `ack`, `stop`, `reply`), `stale`, `deploy_started` (true or false); never thread or draft text |
-| `draft.replace` | `careerbrew draft replace` saved a reply draft (US-98) | `status` (`ok`, `mismatch`, `not_cleared`, `busy`, `claimed`: another project session claimed the target, US-107), `chars` or `line` (counts only); never the target or the text |
+| `draft.judge` | `careerbrew draft judge --scores` gave a verdict (US-98, issue #223) | `status` (`pass`, `fail`); never scores, ids or text |
+| `draft.replace` | `careerbrew draft replace` saved a reply draft (US-98) | `status` (`ok`, `mismatch`, `not_cleared`, `busy`, `claimed`: another project session claimed the target, US-107, `unjudged`: an agent's text had no PASS record), `chars` or `line` (counts only); never the target or the text |
 | `telemetry.send` | each telemetry send (US-89) | `status`, `count`, `error` |
 | `careerbrew.install` | once per data folder, at the yes after setup (US-89): setup only saves the numbers locally (`careerbrew telemetry record-install`) | `duration_ms` (setup start to its end), `ok` (true: setup finished and the doctor passed), `tier` (`personal` or `corporate`), `story` |
 | `careerbrew.upgrade` | once when the careerbrew version changes, at the daily send after a yes (US-89); the first version seen is only the baseline | `from_version` (the old release version), `story`; the new one is `app_version` |
@@ -80,7 +81,7 @@ reading user data. Built in from the first commit, not added later.
 | `work.claim` | a project session took, renewed, or released a claim, or found it held (`careerbrew work claim`, US-107) | `status` (`taken`, `renewed`, `held`, `released`, `none`), `minutes`; never the resource or the session |
 | `work.feed.cycle` | an explicit direct batch ended (`work feed cycle`); `stored` counts physical stored sources, while `not_stored` counts required completion-coverage gaps, including unknown clocks; `status` is `gap` when coverage fails | `status`, `required`, `stored`, `not_stored` (counts), `story` |
 | `work.feed.transcript` | tool replies stored from an agent session transcript (issue #234); `status` is `gap` when a mapped source stored nothing | `status`, `new`, `updated`, `skipped`, `errors`, `gaps` (a count), `story` |
-| `work.live.listen` | a live cycle did the follow-up work for its new events (issue #266, US-101): drafts, link research, review notes, project updates | `status`, `events`, `needs_you` (counts), `story` |
+| `work.live.listen` | a live cycle did the follow-up work for its new events (issue #266, US-101): drafts, link research, review notes, project updates | `status`, `events`, `needs_you`, `operator_pointed_asks`, `already_tracked_asks` (counts), `story` |
 | `work.live.start`, `work.live.stop`, `work.live.cycle`, `work.live.error` | the live feed started (issue #267) or stopped; one cycle closed (`status` is `failed` when required acquisition is missing, invalid, unknown or stale; unchanged fresh validated replies do not count as a new store); one source's adapter failed | `status`, `sources`, `required`, `was_running`, `not_stored` (a count), `stored`, `source_kind`, `error`, `story` |
 | `work.standup`, `work.standup.rows` | the standup report was built and its page written; a plugin or agent passed the rows | `status`, `rows` (rows shown; for `.rows`, rows passed), `hidden` (rows with no update), `actions`, `on_rows`, `groups`, `gated`, `passed`, `failed` (rows that passed or failed the proof check, issue #271) |
 | `work.standup.notes` | an agent passed talking points, extra actions, or proofs for the current standup window (issues #229, #271) | `status`, `talk` (talking points kept), `extra` (extra actions kept), `gated` (proofs were passed: rows are gated on them), `proofs` (rows with a proof check) |
@@ -114,7 +115,7 @@ reading user data. Built in from the first commit, not added later.
 | `notify.check` | a notification check (each watcher cycle, or `notify check`) | `status` (`sent`, `scheduled`, `not_sent`, `quiet`, `cap`, `batch`, `off`, `ok`: nothing new to pop up), `source_kind` (the notifier: `alerter`, `terminal-notifier`, `osascript`, `none`), `new`, `sent`, `batched`, `held`, `capped`; for detached alerter, `sent` means the presenter was scheduled, not that display was confirmed |
 | `notify.act` | the owner acted on a notification | `status` (`read`, `accept`, `dismiss`, `snooze`, `open`), `source_kind` (`popup`, `ui`, `cli`) |
 | `notify.remind` | a one-off reminder pop-up showed (the work day's wrap-up, US-106) | `status`, `source_kind` |
-| `notify.error` | the notifier failed, a click came after the item was decided elsewhere, or a clicked Open did not open the web app (`error`: `weblaunch`) | `source_kind`, `error`, `story` |
+| `notify.error` | the notifier failed, a click came after the item was decided elsewhere, or a clicked Open did not open the web app (`error`: `weblaunch`, also in shared counts) | `source_kind`, `error`, `story` |
 | `metrics.weekly`, `metrics.weekly.skip` | the opt-in weekly metrics file was written, or one metric could not be measured | `status`, `items`, `source_kind`, `error` |
 | `day.pm.send` | the PM update was posted to Slack | `status`, `source_kind` |
 | `day.pm.draft` | the owner saved (or reset) the day's PM update; `status: refused` when a save or send named a PR or ticket key outside a link (issue #227) | `status`, `edited`, `unlinked` (count of lines) |
@@ -154,6 +155,7 @@ Setup records its outcome locally only when this checkout has a native release p
 If the program is missing or fails, setup keeps its own exit code. The recorder never tries a virtual environment or another checkout's launcher.
 
 The event log is also the source of field telemetry. The default adapter sends allowlisted fields to PostHog EU on eligible personal machines. A company plugin can send the same usage counts through the native Splunk HEC sender (US-282). See the [company log sink contract](plugins.md#company-log-sink).
+A plugin can also name a [local file](plugins.md#local-file-sink) (#1823). Nothing is sent over the network then.
 The HEC sender reports the HTTP status even when redirect policy rejects the destination or an error body ends early.
 It never forwards the POST to a redirect destination or prints the server's error text.
 When a redirect is blocked, the transport retains both the HTTP status and the local policy reason.

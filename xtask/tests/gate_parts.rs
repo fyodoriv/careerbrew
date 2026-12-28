@@ -800,10 +800,13 @@ fn each_os_has_one_required_check_name_that_waits_for_all_its_parts() {
     assert_eq!(words(&macos["needs"]), ["macos", "transport-repeat"]);
     assert!(text(&linux["if"]).contains("always()"));
     assert!(text(&macos["if"]).contains("!cancelled()"));
-    for job in [linux, macos] {
+    for (job, verdict) in [
+        (linux, "= success ]"),
+        (macos, "scripts/nightly-verdict.sh"),
+    ] {
         assert!(list(&job["steps"])
             .iter()
-            .any(|s| s["run"].as_str().unwrap_or("").contains("= success ]")));
+            .any(|s| s["run"].as_str().unwrap_or("").contains(verdict)));
     }
     for name in ["linux", "linux-rust"] {
         let condition = text(&ci["jobs"][name]["if"]);
@@ -1768,7 +1771,7 @@ fn a_wrong_cli_share_fails_before_any_test() {
     write(&repo.join("Cargo.toml"), "");
     executable(
         &repo.join("cargo"),
-        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+        "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
     );
     for share in ["0/2", "3/2", "2", "1/2 "] {
         let status = gate_command(&repo)
@@ -1802,7 +1805,7 @@ fn a_share_skips_exactly_the_suites_the_replay_job_runs() {
     write(&repo.join("Cargo.toml"), "");
     executable(
         &repo.join("cargo"),
-        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+        "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
     );
     let share = |repo: &Path| {
         gate_command(repo)
@@ -2181,7 +2184,7 @@ fn a_short_run_tests_only_the_named_programs() {
     }
     executable(
         &repo.join("cargo"),
-        "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+        "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
     );
     for (named, passes) in [("parity cli", true), ("parity typo", false)] {
         let _ = fs::remove_file(repo.join("ran"));
@@ -2407,6 +2410,17 @@ fn lines(path: &Path) -> Vec<String> {
 
 #[test]
 fn parallel_rust_parts_run_each_cargo_selection_once() {
+    let gate = workflow("gate-part.yml");
+    let install = named_step(
+        &gate["jobs"]["part"],
+        "name",
+        "Install nextest (pinned release, checked SHA-256)",
+    );
+    for group in ["xtask-new-user", "new-user", "workspace-rest"] {
+        assert!(text(&install["if"]).contains(&format!("inputs.rust_group == '{group}'")));
+    }
+    assert!(text(&install["env"]["ASSET"]).contains("universal-apple-darwin"));
+    assert!(text(&install["run"]).contains("shasum -a 256 -c -"));
     for os in OSES {
         let (file, names) = part_jobs(os);
         let flow = workflow(file);
@@ -2424,7 +2438,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         with_suites(&repo, &[("step_a", "mod oracle;\n")]);
         executable(
             &repo.join("cargo"),
-            "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+            "#!/bin/sh\ncase \"$1 $2\" in \"test \"*|\"nextest run\") echo \"$*\" >> ran ;; esac\n",
         );
         let rust: Vec<Yaml> = parts(os)
             .into_iter()
@@ -2461,8 +2475,12 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         } else {
             vec![
                 "test -p careerbrew-xtask --no-fail-fast -- --exact --skip server_is_ready_only_when_listening_even_if_web_build_is_missing --skip occupied_port_never_announces_readiness --skip the_policy_tables_keep_the_recorded_bytes --skip feedback_destination_matches_the_live_package_and_author --skip the_console_script_prints_its_checkout_from_another_directory",
-                "test --workspace --exclude careerbrew-xtask --no-fail-fast -- --skip new_user",
-                "test --workspace --exclude careerbrew-xtask --no-fail-fast -- new_user",
+                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast -- --skip new_user",
+                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast -- new_user",
+                "nextest run -p careerbrew-cli --no-fail-fast -E test(~new_user)",
+                "nextest run -p careerbrew-cli --no-fail-fast -E not test(~new_user)",
+                "test --doc -p careerbrew-cli -- new_user",
+                "test --doc -p careerbrew-cli -- --skip new_user",
             ]
         };
         expected.sort_unstable();
@@ -2470,6 +2488,122 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         ran.sort();
         assert_eq!(ran, expected, "{os}");
     }
+}
+
+/// One Mac night lists every failure of the `native` part (#2004).
+#[test]
+fn a_failed_xtask_group_does_not_hide_the_new_user_tests() {
+    for broken in [
+        "test -p careerbrew-xtask ",
+        "nextest run -p careerbrew-cli ",
+    ] {
+        let (_temp, repo) = check_repo();
+        write(&repo.join("Cargo.toml"), "");
+        with_suites(&repo, &[("step_a", "mod oracle;\n")]);
+        executable(
+            &repo.join("cargo"),
+            &format!(
+                "#!/bin/sh\necho \"$*\" >> ran\ncase \"$*\" in \"{broken}\"*) exit 1 ;; esac\n"
+            ),
+        );
+        let status = gate_command(&repo)
+            .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+            .env("CHECK_STEPS", "rust-test")
+            .env("CHECK_EVALS", "0")
+            .env("RUST_TEST_GROUP", "xtask-new-user")
+            .status()
+            .unwrap();
+        assert!(!status.success(), "{broken}");
+        let ran = lines(&repo.join("ran")).join("\n");
+        for command in [
+            "test -p careerbrew-xtask ",
+            "nextest run -p careerbrew-cli ",
+        ] {
+            assert!(ran.contains(command), "{broken}: {ran}");
+        }
+    }
+}
+
+/// The Mac night says why it failed: a part, or no free Mac (#2191).
+#[test]
+fn the_nightly_verdict_names_each_outcome() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    executable(
+        &dir.join("gh"),
+        "#!/bin/sh\necho \"$*\" >> asked\ncat jobs.json\n",
+    );
+    let job = |name: &str, conclusion: &str, runner: u64| serde_json::json!({"name": name, "conclusion": conclusion, "runner_id": runner});
+    let verdict = |full: &str, repeats: &str, jobs: &str| {
+        write(&dir.join("jobs.json"), jobs);
+        let out = Command::new(root().join("scripts/nightly-verdict.sh"))
+            .current_dir(dir)
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), env::var("PATH").unwrap()),
+            )
+            .env("FULL", full)
+            .env("REPEATS", repeats)
+            .env("GITHUB_REPOSITORY", "example/repo")
+            .env("GITHUB_RUN_ID", "7")
+            .env("GITHUB_RUN_ATTEMPT", "2")
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let night = |jobs: &[Value]| serde_json::json!({ "jobs": jobs }).to_string();
+    // The verdict job itself is still running and is not a part.
+    let own = serde_json::json!({"name": "nightly (macos-15)", "conclusion": null, "runner_id": 9});
+
+    assert_eq!(
+        verdict("success", "success", "not read"),
+        (Some(0), "Every part passed.\n".into())
+    );
+    assert!(!dir.join("asked").exists());
+
+    let failed = night(&[
+        job("native (macos-15) / part", "failure", 1),
+        job("e2e-1 (macos-15) / part", "cancelled", 2),
+        job("checks (macos-15) / part", "success", 3),
+        own.clone(),
+    ]);
+    assert_eq!(
+        verdict("failure", "success", &failed),
+        (Some(1), "A part failed: native, e2e-1.\n".into())
+    );
+    assert_eq!(
+        lines(&dir.join("asked")),
+        ["api repos/example/repo/actions/runs/7/attempts/2/jobs?per_page=100"]
+    );
+
+    // As run 51802410598: the cancelled parts never got a runner.
+    let abandoned = night(&[
+        job("native (macos-15) / part", "success", 1),
+        job("checks (macos-15) / part", "cancelled", 0),
+        job("e2e-2 (macos-15) / part", "cancelled", 0),
+        own,
+    ]);
+    assert_eq!(
+        verdict("cancelled", "success", &abandoned),
+        (
+            Some(1),
+            "No free Mac: checks, e2e-2 never started.\n".into()
+        )
+    );
+
+    // The parts passed and only the repeats failed.
+    let repeated = night(&[
+        job("native (macos-15) / part", "success", 1),
+        job("transport repeat (macos-15)", "failure", 2),
+    ]);
+    assert_eq!(
+        verdict("success", "failure", &repeated),
+        (Some(1), "A part failed: transport repeat.\n".into())
+    );
+
+    let (code, out) = verdict("failure", "success", "");
+    assert_eq!(code, Some(1));
+    assert!(out.contains("the job list does not say which"), "{out}");
 }
 
 #[test]

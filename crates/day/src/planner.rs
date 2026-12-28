@@ -17,7 +17,7 @@
 //! string.
 //!
 //! Since rust-28l the caller passes `Inputs`: the work hours and days of
-//! `settings.yaml`, yesterday's planned task ids (`load_carry`) and the
+//! `settings.yaml`, prior planned task ids (`load_carry`) and the
 //! `estimate_ratio` rows of `metrics.jsonl` (`load_ratios`; `calibration`
 //! with no projects: a task's source ratio, else everyone's).
 use crate::meetings::Calendar;
@@ -62,7 +62,7 @@ pub struct Inputs {
     pub end_min: i64,
     /// `work_days`, Monday first.
     pub days: [bool; 7],
-    /// `planner._carry(day)`: the task ids yesterday's plan holds.
+    /// Task ids from the latest workday plan in the past week.
     pub carry: BTreeSet<String>,
     /// `load_ratios`.
     pub ratios: Vec<Ratio>,
@@ -131,7 +131,7 @@ pub fn load_gates_in(
     now: i64,
     projects: Option<&Value>,
 ) -> Option<Vec<Gate>> {
-    let next = (1..8).map(|n| day + n).find(|&d| inputs.workday(d));
+    let next = workdays(|n| day + n, |&d| inputs.workday(d)).next();
     let last = if inputs.workday(day) {
         next.unwrap_or(day + 1)
     } else {
@@ -333,12 +333,14 @@ fn work(block: &Canon) -> Option<(Vec<(&str, &Canon)>, i64)> {
     Some((fields, (at("end")? - at("start")?).num_seconds()))
 }
 
+pub const DEFAULT_WORK_DAYS: [bool; 7] = [true, true, true, true, true, false, false];
+
 impl Default for Inputs {
     fn default() -> Self {
         Inputs {
             start_min: 9 * 60,
             end_min: 17 * 60 + 30,
-            days: [true, true, true, true, true, false, false],
+            days: DEFAULT_WORK_DAYS,
             carry: BTreeSet::new(),
             ratios: Vec::new(),
             gates: BTreeMap::new(),
@@ -351,6 +353,20 @@ impl Default for Inputs {
     }
 }
 
+/// Look at most a week ahead or back, excluding the starting date.
+pub(crate) fn workdays<T>(
+    date: impl Fn(i64) -> T,
+    is_workday: impl Fn(&T) -> bool,
+) -> impl Iterator<Item = T> {
+    (1..=7).map(date).filter(is_workday)
+}
+
+/// Test the configured Monday-first week for a day since the epoch.
+pub fn is_workday(days: &[bool; 7], day: i64) -> bool {
+    let wd = usize::try_from((day + 3).rem_euclid(7)).unwrap_or(0);
+    days[wd]
+}
+
 impl Inputs {
     /// The ladder that supplies promotion signals for this plan.
     pub fn promotion_target(&self) -> (&str, &str) {
@@ -361,10 +377,30 @@ impl Inputs {
             })
     }
 
+    /// Apply a Monday-based work week, including an explicit empty list.
+    pub fn set_work_days(&mut self, value: &Canon) -> Option<()> {
+        let Canon::List(items) = value else {
+            return None;
+        };
+        let mut days = [false; 7];
+        for item in items {
+            let Canon::Int(n) = item else {
+                return None;
+            };
+            *days.get_mut(n.to_string().parse::<usize>().ok()?)? = true;
+        }
+        self.days = days;
+        Some(())
+    }
+
+    /// Workdays in the preceding week, most recent first.
+    pub fn previous_workdays(&self, day: i64) -> impl Iterator<Item = i64> + '_ {
+        workdays(move |n| day - n, |&d| self.workday(d))
+    }
+
     /// `planner.is_workday(day)`.
     pub fn workday(&self, day: i64) -> bool {
-        let wd = usize::try_from((day + 3).rem_euclid(7)).unwrap_or(0);
-        self.days[wd]
+        is_workday(&self.days, day)
     }
 }
 
@@ -405,6 +441,10 @@ pub struct Ranked {
     pub task: usize,
     score: f64,
     promo_bonus: f64,
+    gaps: Vec<String>,
+    ladder_dims: Vec<String>,
+    growth_area: Option<String>,
+    growth_bonus: f64,
     project: Option<ProjectRank>,
 }
 
@@ -415,7 +455,7 @@ pub struct Parts<'a> {
     pub impact: f64,
     /// The stored urgency, without the 3 a near due date adds.
     pub urgency: f64,
-    /// The stored competencies.
+    /// Explicit competencies or the inferred gaps that earned the bonus.
     pub competencies: &'a [String],
 }
 
@@ -444,9 +484,15 @@ impl NextTask {
 /// `planner.PREP_WINDOW_MIN`.
 const PREP_WINDOW_MIN: i64 = 10;
 
+/// Why a day has no tasks, on every surface.
+pub const AWAY: &str =
+    "You are out all day: your calendar has an all-day busy or out-of-office event.";
+
 /// What the calendar says about this moment (`next_step`'s first checks).
 #[derive(Clone, Copy)]
 pub enum Moment {
+    /// One calendar event covers the whole day.
+    Away,
     Meeting,
     /// A meeting starts in this many minutes.
     Prepare(i64),
@@ -471,7 +517,6 @@ pub struct Planner {
     pub tasks: Vec<Task>,
     /// Open tasks, best first.
     pub ranked: Vec<Ranked>,
-    gp: BTreeMap<String, f64>,
     pub inputs: Inputs,
 }
 
@@ -995,7 +1040,8 @@ impl Planner {
                 t.competencies.iter().cloned(),
                 inputs.growth.is_some(),
             );
-            let dims: Vec<String> = if tags.is_empty() {
+            let inferred = tags.is_empty();
+            let dims: Vec<String> = if inferred {
                 careerbrew_career::ladder_grade::dims_of(&t.title, Some(ladder))
                     .ok()?
                     .into_iter()
@@ -1004,10 +1050,14 @@ impl Planner {
             } else {
                 tags
             };
+            let growth_area = inputs
+                .growth
+                .as_ref()
+                .and_then(|push| push.area(&t.title, &t.competencies));
             let grown = inputs
                 .growth
                 .as_ref()
-                .filter(|push| push.area(&t.title, &t.competencies).is_some())
+                .filter(|_| growth_area.is_some())
                 .map_or(0.0, |push| push.bonus);
             let ladder = |dims: &[String]| {
                 let best = dims
@@ -1017,14 +1067,14 @@ impl Planner {
                         Some(acc.map_or(v, |a| a.max(v)))
                     })
                     .unwrap_or(0.0);
-                3.0 * best / top
+                (3.0 * best / top, best)
             };
-            let bonus = ladder(&dims);
+            let (bonus, priority) = ladder(&dims);
             // The goal drops `ai-*` tags; the goal-off score keeps them.
             let own = if t.competencies.is_empty() {
                 bonus
             } else {
-                ladder(&t.competencies)
+                ladder(&t.competencies).0
             };
             let project = if inputs.project_priority.is_empty() {
                 None
@@ -1054,7 +1104,18 @@ impl Planner {
             ranked.push(Ranked {
                 task: i,
                 score: careerbrew_projects::python_round(s, 2),
+                growth_area,
+                growth_bonus: grown,
                 promo_bonus: careerbrew_projects::python_round(bonus, 2),
+                gaps: dims
+                    .iter()
+                    .filter(|c| {
+                        !c.trim().is_empty()
+                            && gp.get(*c).is_some_and(|p| !inferred || *p >= priority)
+                    })
+                    .cloned()
+                    .collect(),
+                ladder_dims: dims,
                 project,
             });
         }
@@ -1065,6 +1126,14 @@ impl Planner {
             .collect::<Vec<_>>();
         let scores = careerbrew_projects::growth::capped(&seen);
         for (r, score) in ranked.iter_mut().zip(scores) {
+            // A due task can cap the growth lift after ranking.
+            if score != r.score {
+                let size = tasks[r.task].est.max(0.25);
+                r.growth_bonus = careerbrew_projects::python_round(
+                    r.growth_bonus + (score - r.score) * size.sqrt(),
+                    2,
+                );
+            }
             r.score = score;
         }
         ranked.sort_by(|a, b| {
@@ -1075,7 +1144,6 @@ impl Planner {
         Some(Planner {
             tasks,
             ranked,
-            gp,
             inputs,
         })
     }
@@ -1138,15 +1206,6 @@ impl Planner {
 
     /// `planner._reason(t, gp)`.
     pub fn reason(&self, r: &Ranked) -> String {
-        self.reason_text(r, true)
-    }
-
-    /// The fallback calls `_reason(t, {})`, with no named promotion gaps.
-    pub fn fallback_reason(&self, r: &Ranked) -> String {
-        self.reason_text(r, false)
-    }
-
-    fn reason_text(&self, r: &Ranked, include_gaps: bool) -> String {
         let t = &self.tasks[r.task];
         let mut bits = Vec::new();
         if let Some(due) = &t.due {
@@ -1160,14 +1219,8 @@ impl Planner {
                 self.inputs.project_priority.len()
             ));
         }
-        if r.promo_bonus != 0.0 {
-            let gaps: Vec<&str> = t
-                .competencies
-                .iter()
-                .filter(|c| include_gaps && self.gp.contains_key(c.as_str()))
-                .map(String::as_str)
-                .collect();
-            bits.push(format!("closes promotion gap {}", gaps.join(",")));
+        if r.promo_bonus != 0.0 && !r.gaps.is_empty() {
+            bits.push(format!("closes promotion gap {}", r.gaps.join(",")));
         }
         bits.push(format!("impact {}", t.impact));
         bits.join("; ")
@@ -1182,7 +1235,11 @@ impl Planner {
             bonus: r.promo_bonus,
             impact: t.impact_n,
             urgency: t.urgency,
-            competencies: &t.competencies,
+            competencies: if t.competencies.is_empty() {
+                &r.gaps
+            } else {
+                &t.competencies
+            },
         }
     }
 
@@ -1304,7 +1361,21 @@ impl Planner {
 
     /// Decide if a saved schedule is read using only local calendar inputs.
     pub fn calendar_moment(calendar: &Calendar, day: i64, now: i64, end_min: i64) -> Moment {
-        let upcoming = || calendar.day(day).iter().filter(|e| e.end > now);
+        let end = at(day, 0, end_min);
+        if now >= end {
+            return Moment::Free(0);
+        }
+        let (first, next_day) = (at(day, 0, 0), at(day + 1, 0, 0));
+        let mut events = calendar.day(day).iter();
+        if events.any(|e| e.start <= first && e.end >= next_day) {
+            return Moment::Away;
+        }
+        let upcoming = || {
+            calendar
+                .day(day)
+                .iter()
+                .filter(|e| e.end > now && e.start < end)
+        };
         if upcoming().any(|e| e.start <= now) {
             return Moment::Meeting;
         }
@@ -1314,7 +1385,7 @@ impl Planner {
                 Moment::Prepare((start - now).div_euclid(MIN_US))
             }
             _ => {
-                let end = next.unwrap_or_else(|| at(day, 0, end_min));
+                let end = next.unwrap_or(end);
                 Moment::Free((end - now).div_euclid(MIN_US))
             }
         }
@@ -1322,7 +1393,7 @@ impl Planner {
 
     pub fn build(&self, day: i64, now: i64) -> Built {
         let blocks = free_blocks(&self.inputs, day, Some(now));
-        // Yesterday's planned tasks first, then rank order (a stable sort).
+        // Carry unfinished work first, preserving rank order within each group.
         let mut order: Vec<usize> = (0..self.ranked.len()).collect();
         order.sort_by_key(|&ri| !self.carried(ri));
         self.place(blocks, self.gates(day), &order)
@@ -1344,10 +1415,15 @@ impl Planner {
             .collect()
     }
 
+    fn carry_day(&self, day: i64, days: i64) -> Option<i64> {
+        (day..day + days.min(7)).find(|&d| self.inputs.workday(d))
+    }
+
     /// `plan_week(day, days, now)`: each day's placed blocks. Gates take
     /// room on workdays only.
     pub fn week_built(&self, day: i64, now: i64, days: i64) -> Vec<Built> {
         let mut remaining: Vec<usize> = (0..self.ranked.len()).collect();
+        let carry_day = self.carry_day(day, days);
         let mut out = Vec::new();
         for i in 0..days {
             let d = day + i;
@@ -1362,7 +1438,7 @@ impl Planner {
                 Vec::new()
             };
             let mut order = remaining.clone();
-            if i == 0 && !self.inputs.carry.is_empty() {
+            if Some(d) == carry_day && !self.inputs.carry.is_empty() {
                 order.sort_by_key(|&ri| !self.carried(ri));
             }
             let gates = if workday { self.gates(d) } else { &[] };
@@ -1635,44 +1711,29 @@ impl Planner {
     pub fn why(&self, ri: usize, day: i64) -> String {
         let r = &self.ranked[ri];
         let t = &self.tasks[r.task];
-        let g = careerbrew_projects::python_g;
-        let days = t.due.as_deref().and_then(|due| saved_due_days(due, day));
-        let soon = days.filter(|&d| d <= 2);
-        let urgency = match soon {
-            Some(d) => format!("urgency {} + 3 because it is {}", g(t.urgency), due_text(d)),
-            None => format!("urgency {}", g(t.urgency)),
-        };
-        let mut bonus = if r.promo_bonus == 0.0 {
-            String::new()
-        } else {
-            format!(
-                " + promotion bonus {} for {}",
-                g(r.promo_bonus),
-                t.competencies.join(", ")
-            )
-        };
-        if let Some(project) = &r.project {
-            bonus.push_str(&format!(
-                " + project bonus {} for {} (priority {} of {})",
-                g(project.bonus),
-                project.name,
-                project.rank,
-                self.inputs.project_priority.len()
-            ));
+        let project = r.project.as_ref();
+        careerbrew_projects::focus::Rank {
+            score: r.score,
+            impact: t.impact_n,
+            urgency: t.urgency,
+            due: t.due.as_deref().and_then(|due| saved_due_days(due, day)),
+            size: t.est.max(0.25),
+            promotion: r.promo_bonus,
+            dimensions: &r.ladder_dims,
+            project: project.map_or("", |p| p.name.as_str()),
+            project_bonus: project.map_or(0.0, |p| p.bonus),
+            project_rank: project.map_or(0, |p| p.rank),
+            projects: self.inputs.project_priority.len(),
+            growth: r.growth_bonus,
+            area: r.growth_area.as_deref().unwrap_or_default(),
         }
-        format!(
-            "score {} = (impact {} + {urgency}{bonus}) / sqrt({}h); rank {} of {} open tasks by value per hour",
-            careerbrew_career::py::float_repr(r.score),
-            g(t.impact_n),
-            g(t.est.max(0.25)),
-            ri + 1,
-            self.ranked.len()
-        )
+        .explain(ri + 1, self.ranked.len())
     }
 
     pub fn plan_week(&self, day: i64, now: i64, days: i64) -> Week {
         let mut remaining: BTreeSet<usize> = (0..self.ranked.len()).collect();
         let mut day_focus = 0;
+        let carry_day = self.carry_day(day, days);
         let mut out = Vec::new();
         for (d, built) in (day..).zip(self.week_built(day, now, days)) {
             let workday = self.inputs.workday(d);
@@ -1687,7 +1748,7 @@ impl Planner {
             for &(ri, _, _) in &built.schedule {
                 remaining.remove(&ri);
             }
-            let items = self.items(d, &built, d == day);
+            let items = self.items(d, &built, Some(d) == carry_day);
             out.push(WeekDay {
                 day: d,
                 workday,
@@ -1737,7 +1798,6 @@ pub fn iso_day(day: i64) -> String {
 mod calibration_tests {
     use super::{tasks_from_rows, Inputs, Planner, Ratio};
     use serde_json::json;
-    use std::collections::BTreeMap;
 
     fn ratio(task: &str, value: f64, source: &str) -> Ratio {
         Ratio {
@@ -1773,7 +1833,6 @@ mod calibration_tests {
         let planner = Planner {
             tasks: tasks_from_rows(&rows).unwrap(),
             ranked: Vec::new(),
-            gp: BTreeMap::new(),
             inputs,
         };
         // The project's three rows, the user's eight, the agent's three, and
@@ -1789,8 +1848,6 @@ mod week_tests {
     use super::{at, tasks_from_rows, Inputs, Planner, Ranked, Week};
     use chrono::NaiveDate;
     use serde_json::json;
-    use std::collections::BTreeMap;
-
     fn day(day: u32) -> i64 {
         let date = NaiveDate::from_ymd_opt(2026, 10, day).unwrap();
         (date - NaiveDate::default()).num_days()
@@ -1810,12 +1867,24 @@ mod week_tests {
                     task,
                     score: 0.0,
                     promo_bonus: 0.0,
+                    gaps: Vec::new(),
+                    ladder_dims: Vec::new(),
+                    growth_area: None,
+                    growth_bonus: 0.0,
                     project: None,
                 })
                 .collect(),
-            gp: BTreeMap::new(),
             inputs,
         }
+    }
+
+    #[test]
+    fn a_negative_growth_adjustment_is_a_limit() {
+        let mut plan = planner(&[1.0], Inputs::default());
+        plan.ranked[0].growth_bonus = -0.5;
+        plan.ranked[0].score = 5.5;
+        let why = plan.why(0, day(23));
+        assert!(why.contains("growth limit -0.5"), "{why}");
     }
 
     fn placed(week: &Week) -> Vec<&str> {

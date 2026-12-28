@@ -36,6 +36,16 @@ pub trait RecheckProvider {
     /// `deadline` is the number of seconds that are left for the check.
     fn review_pr(&self, root: &Path, url: &str, deadline: Option<f64>) -> Result<(String, String)>;
     fn may_run(&self, root: &Path, source: &str) -> Result<bool>;
+    /// The state of a plain pull request link: the PR's own, and the owner's
+    /// review that the question asks for. None: the agent checks the link.
+    fn link_pr(
+        &self,
+        _root: &Path,
+        _question: &Value,
+        _deadline: Option<f64>,
+    ) -> Result<Option<(String, String)>> {
+        Ok(None)
+    }
 }
 
 pub struct LocalRechecks;
@@ -493,7 +503,7 @@ pub fn run_verify(command: &str) -> Result<(bool, String)> {
         }
     };
     let timed_out = child
-        .wait_timeout(StdDuration::from_secs(VERIFY_SECONDS))?
+        .wait_timeout(crate::wait_limit(StdDuration::from_secs(VERIFY_SECONDS)))?
         .is_none();
     if timed_out {
         child.kill()?;
@@ -524,14 +534,22 @@ pub fn check_one(
     let recheck = text(field(question, "recheck"));
     match kind(&recheck).as_str() {
         "none" => Ok(("open".into(), "no recheck: close it by hand".into())),
-        "url" => Ok((
-            "agent".into(),
-            "an agent checks the link, then closes the item when it is done".into(),
-        )),
+        "url" => {
+            let source = text(field(question, "source"));
+            if !source.starts_with("plugin:") || provider.may_run(root, &source)? {
+                if let Some(found) = provider.link_pr(root, question, deadline)? {
+                    return Ok(found);
+                }
+            }
+            Ok((
+                "agent".into(),
+                "an agent checks the link, then closes the item when it is done".into(),
+            ))
+        }
         "signin" => {
             let settings = crate::read_yaml(root, "settings.yaml", json!({}))?;
             let command = text(field(&settings, "work_signin_probe"));
-            if command.is_empty() {
+            if command.trim().is_empty() {
                 return Ok(("unknown".into(), "no work_signin_probe set".into()));
             }
             let (ok, why) = provider.signin(root, &command)?;
@@ -651,7 +669,10 @@ pub fn recheck_records(
         }
         let (state, why) = check_one(root, &question, provider, None)?;
         if state == "closed" {
-            let is_review = kind(&text(field(&question, "recheck"))) == "review-pr";
+            // A GitHub read takes time: the answer closes only the question
+            // that it was read for.
+            let checked = kind(&text(field(&question, "recheck")));
+            let is_review = checked == "review-pr" || checked == "url";
             let expected = if is_review { Some(&question) } else { None };
             let question_day = crate::day(&text(field(&question, "day")))?;
             let closed = close(

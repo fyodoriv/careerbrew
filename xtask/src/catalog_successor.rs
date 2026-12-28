@@ -466,15 +466,24 @@ fn revision(repo: &Path, reference: &str) -> Option<String> {
         .then(|| String::from_utf8_lossy(&done.stdout).trim().to_owned())
 }
 
-/// The chain on main, the branch's own successor and the shared base, with
-/// a merge from main open and only the chain file in conflict.
-fn branch_inputs(repo: &Path) -> Result<(Vec<Reference>, Reference, Reference), String> {
-    let upstream = revision(repo, "refs/remotes/origin/main")
-        .or_else(|| revision(repo, "refs/heads/main"))
-        .ok_or("fetch main before rebuilding")?;
+/// The chain on the target (`onto`, else main), the branch's own successor and
+/// the shared base, with a merge from the target open and only the chain file in conflict.
+fn branch_inputs(
+    repo: &Path,
+    onto: Option<&str>,
+) -> Result<(Vec<Reference>, Reference, Reference), String> {
+    let upstream = match onto {
+        Some(onto) => revision(repo, &format!("{onto}^{{commit}}"))
+            .ok_or_else(|| format!("no commit at the base ref {onto}"))?,
+        None => revision(repo, "refs/remotes/origin/main")
+            .or_else(|| revision(repo, "refs/heads/main"))
+            .ok_or("fetch main before rebuilding")?,
+    };
     let merge = revision(repo, "MERGE_HEAD");
     if merge.as_ref().is_some_and(|merge| *merge != upstream) {
-        return Err("the in-progress merge must come from the current main revision".into());
+        return Err(
+            "the in-progress merge must come from main, or from the ref that --base names".into(),
+        );
     }
     let ancestor = git(repo, &["merge-base", "HEAD", &upstream])?;
     let chain_at = |commit: &str| read_chain(&git(repo, &["show", &format!("{commit}:{CHAIN}")])?);
@@ -485,13 +494,15 @@ fn branch_inputs(repo: &Path) -> Result<(Vec<Reference>, Reference, Reference), 
         || main.len() <= base.len()
         || main[main.len() - base.len()..] != base[..]
     {
-        return Err("expected one committed branch successor and newer successors on main".into());
+        return Err(
+            "expected one committed branch successor and newer successors on the base".into(),
+        );
     }
     if main
         .iter()
         .any(|reference| reference.name == branch[0].name)
     {
-        return Err("main already uses this successor name".into());
+        return Err("the base already uses this successor name".into());
     }
     if merge.is_none() {
         if !git(repo, &["status", "--porcelain"])?.is_empty() {
@@ -504,7 +515,7 @@ fn branch_inputs(repo: &Path) -> Result<(Vec<Reference>, Reference, Reference), 
             .status()
             .map_err(|error| format!("git: {error}"))?;
         if !matches!(status.code(), Some(0 | 1)) || revision(repo, "MERGE_HEAD") != Some(upstream) {
-            return Err("could not start the merge from main".into());
+            return Err("could not start the merge from the base".into());
         }
     }
     let unresolved = git(repo, &["diff", "--name-only", "--diff-filter=U"])?;
@@ -598,9 +609,14 @@ fn python_sources(folder: &Path) -> usize {
     count
 }
 
-fn generate(repo: &Path, name: Option<&str>, rebase: bool) -> Result<String, String> {
+fn generate(
+    repo: &Path,
+    name: Option<&str>,
+    rebase: bool,
+    onto: Option<&str>,
+) -> Result<String, String> {
     let (chain, branch) = if rebase {
-        let (main, feature, base) = branch_inputs(repo)?;
+        let (main, feature, base) = branch_inputs(repo, onto)?;
         (main, Some((feature, base)))
     } else {
         let text =
@@ -711,13 +727,18 @@ fn generate(repo: &Path, name: Option<&str>, rebase: bool) -> Result<String, Str
 
 /// Runs the command in `repo`. One run at a time holds a lock on the
 /// fixture folder. Returns the line to print, or the error text.
-pub fn run(repo: &Path, name: Option<&str>, rebase: bool) -> Result<String, String> {
+pub fn run(
+    repo: &Path,
+    name: Option<&str>,
+    rebase: bool,
+    onto: Option<&str>,
+) -> Result<String, String> {
     let folder = fs::File::open(repo.join(FIXTURES)).map_err(|error| error.to_string())?;
     // SAFETY: `folder` is an open descriptor for the whole call.
     if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         return Err(std::io::Error::last_os_error().to_string());
     }
-    generate(repo, name, rebase)
+    generate(repo, name, rebase, onto)
 }
 
 #[cfg(test)]
@@ -894,9 +915,20 @@ mod tests {
         assert!(same(&parse(&fs::read(after).unwrap()).unwrap(), &expected));
     }
 
-    /// Runs the real command across two synthetic catalog branches.
     #[test]
     fn a_parallel_catalog_merge_rebuilds_the_branch_pair() {
+        rebuild_across(None);
+    }
+
+    /// A stack is rebuilt on a train branch while main has not moved (#1801).
+    #[test]
+    fn a_train_branch_can_be_the_base_of_the_rebuild() {
+        rebuild_across(Some("train"));
+    }
+
+    /// Runs the real command across two synthetic catalog branches. The other
+    /// successor is on `main`, or on the branch `base` names.
+    fn rebuild_across(base: Option<&str>) {
         let source = repo_root();
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().join("checkout");
@@ -922,35 +954,46 @@ mod tests {
         ok(&root, &["add", "."]);
         ok(&root, &["commit", "-m", "base catalog"]);
         let initial_chain = fs::read(root.join(CHAIN)).unwrap();
-        assert!(run(&root, Some("../escape"), false).is_err());
+        assert!(run(&root, Some("../escape"), false, None).is_err());
         assert_eq!(fs::read(root.join(CHAIN)).unwrap(), initial_chain);
         let frozen = bytes(&pair(&root, &first.name));
         ok(&root, &["switch", "-c", "feature"]);
         update_row(&root, false, Some("synthetic feature action"));
-        run(&root, Some("feature"), false).unwrap();
+        run(&root, Some("feature"), false, None).unwrap();
         // A second run with the same name is refused: the chain has it.
-        assert!(run(&root, Some("feature"), false).is_err());
+        assert!(run(&root, Some("feature"), false, None).is_err());
         ok(&root, &["add", "."]);
         ok(&root, &["commit", "-m", "feature catalog"]);
         ok(&root, &["switch", "main"]);
+        if let Some(train) = base {
+            ok(&root, &["switch", "-c", train]);
+        }
         update_row(&root, true, Some("synthetic main action"));
-        run(&root, Some("upstream"), false).unwrap();
+        run(&root, Some("upstream"), false, None).unwrap();
         ok(&root, &["add", "."]);
         ok(&root, &["commit", "-m", "main catalog"]);
         let upstream = bytes(&pair(&root, "upstream"));
         ok(&root, &["switch", "feature"]);
-        let merge = git(&root, &["merge", "--no-commit", "main"]);
-        assert_eq!(merge.status.code(), Some(1));
-        let unresolved = ok(&root, &["diff", "--name-only", "--diff-filter=U"]);
-        assert_eq!(unresolved.lines().collect::<Vec<_>>(), [CHAIN]);
+        if base.is_none() {
+            let merge = git(&root, &["merge", "--no-commit", "main"]);
+            assert_eq!(merge.status.code(), Some(1));
+            let unresolved = ok(&root, &["diff", "--name-only", "--diff-filter=U"]);
+            assert_eq!(unresolved.lines().collect::<Vec<_>>(), [CHAIN]);
+        } else {
+            // main has no newer successor, and a missing ref starts no merge.
+            assert!(run(&root, None, true, None).is_err());
+            let error = run(&root, None, true, Some("absent")).unwrap_err();
+            assert!(error.contains("absent"), "{error}");
+            assert!(revision(&root, "MERGE_HEAD").is_none());
+        }
         // An edited feature pair must survive a refusal.
         let [new_actions, new_http] = pair(&root, "feature");
         let saved = fs::read(&new_actions).unwrap();
         fs::write(&new_actions, b"pending synthetic edit").unwrap();
-        assert!(run(&root, None, true).is_err());
+        assert!(run(&root, None, true, base).is_err());
         assert_eq!(fs::read(&new_actions).unwrap(), b"pending synthetic edit");
         fs::write(&new_actions, saved).unwrap();
-        let line = run(&root, None, true).unwrap();
+        let line = run(&root, None, true, base).unwrap();
         assert!(line.contains("predecessor upstream"), "{line}");
         assert!(ok(&root, &["diff", "--name-only", "--diff-filter=U"]).is_empty());
         assert!(ok(&root, &["diff", "--name-only"]).is_empty());

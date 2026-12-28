@@ -182,20 +182,14 @@ fn prepare(
             reviews = Some(rust15::ReviewAsks::prepare(ctx)?);
         }
     }
-    let work_days = match settings.get("work_days") {
-        None => vec![0, 1, 2, 3, 4],
-        Some(days) => days
-            .as_array()?
-            .iter()
-            .map(Value::as_u64)
-            .collect::<Option<Vec<_>>>()?,
-    };
-    use chrono::Datelike;
-    let prior = (1..=7)
-        .filter_map(|n| day.checked_sub_days(chrono::Days::new(n)))
-        .find(|d| work_days.contains(&u64::from(d.weekday().num_days_from_monday())))
-        .or_else(|| day.pred_opt())?
-        .to_string();
+    let mut inputs = careerbrew_day::planner::Inputs::default();
+    if let Some(days) = settings.get("work_days") {
+        inputs.set_work_days(&careerbrew_setup::value::to_canon(days))?;
+    }
+    let today = (day - chrono::NaiveDate::default()).num_days();
+    let prior = careerbrew_day::planner::iso_day(
+        inputs.previous_workdays(today).next().unwrap_or(today - 1),
+    );
     // Last: this check can refresh a sign-in, so nothing after it may hand over.
     let links = Links::default();
     if also_ends {

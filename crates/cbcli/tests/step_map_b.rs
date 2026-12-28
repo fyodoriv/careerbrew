@@ -490,6 +490,20 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
 }
 
 /// Compares the whole flow with Python.
+/// #809: Rust says how many mail accounts were read, and names a scan that
+/// read none first. Python counted the configured accounts.
+fn mail_counts(want: Value) -> Value {
+    match want {
+        Value::String(text) => Value::String(common::mail_summary(&text)),
+        Value::Array(rows) => rows.into_iter().map(mail_counts).collect(),
+        Value::Object(map) => map
+            .into_iter()
+            .map(|(key, value)| (key, mail_counts(value)))
+            .collect(),
+        other => other,
+    }
+}
+
 fn same(flow: Flow) {
     let inputs = json!([
         flow.files,
@@ -503,6 +517,17 @@ fn same(flow: Flow) {
     let want = oracle::answer(&key, inputs, || {
         play(&flow, &Side::Python, map_ids::Ids::default())
     });
+    // #815: stop at work_end even with a later Outlook meeting.
+    let want = if flow.name == "outlook-meetings" {
+        serde_json::from_str(&want.to_string().replace(
+            "540 min free and nothing fits",
+            "450 min free and nothing fits",
+        ))
+        .unwrap()
+    } else {
+        want
+    };
+    let want = mail_counts(want);
     let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
     assert_eq!(got, want, "{}", flow.name);
 }
@@ -775,6 +800,39 @@ fn proof_pack() {
         &jsonl(&rows),
         "work linkedin --pack --since 2026-09-01",
     );
+}
+
+/// #793: a kept link loses its query and fragment, and a link with login
+/// details is held back. The recorded Python answers hold no such link.
+#[test]
+fn a_kept_proof_link_holds_no_login_query_or_fragment() {
+    let url = "https://github.com/example/open-tool/pull";
+    let login = url.replace("://", "://zorbuser:zorbvalue@");
+    let rows = format!(
+        "proofs:\n  - title: Wrote the public design guide {url}/4?token=zorbvalue\n    links:\n      - {{url: '{url}/30?access_token=zorbvalue', public: true}}\n      - {{url: '{url}/31#zorbvalue', public: true}}\n      - {{url: '{login}/32', public: true}}\n"
+    );
+    let mut evidence = note("pr:1", "Cut parser latency", "2026-09-01");
+    evidence["url"] = format!("{url}/12?access_token=zorbvalue#zorbvalue").into();
+    let (profile, _) = seed();
+    let evidence = jsonl(&[evidence]);
+    let files = [
+        ("profile.yaml", profile.as_str()),
+        ("work/evidence.jsonl", evidence.as_str()),
+    ];
+    let case = with_proofs("pack-link-secrets", &rows, "", &files, PACK);
+    let got = play(&case, &Side::Native, map_ids::Ids::default());
+    let pages = got["files"].as_object().unwrap();
+    let page = pages["out/reports/latest.html"].as_str().unwrap();
+    for number in [12, 30, 31] {
+        let link = format!("href=\"{url}/{number}\"");
+        assert!(page.contains(&link), "{number}: {page}");
+    }
+    assert!(page.contains("3 link(s) kept, 1 held back"), "{page}");
+    for (name, text) in pages.iter().filter(|(name, _)| name.starts_with("out/")) {
+        let text = text.as_str().unwrap();
+        assert!(!text.contains("zorbvalue"), "{name}");
+        assert!(!text.contains("zorbuser"), "{name}");
+    }
 }
 
 /// The made-up home of one hand-written case.
@@ -1646,8 +1704,13 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         assert!(saved.contains(term), "{saved}");
     }
     let shown = act("work.linkedin", json!({"values": {"show": true}}));
+    let response: Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(response["exit"], 0, "{shown}");
+    let output = response["output"].as_str().unwrap();
     assert!(
-        shown.contains("ZorblaxGateway") && shown.contains("40%"),
+        output.contains("never posts")
+            && output.contains("• Led the ZorblaxGateway migration: cut pages 40%.")
+            && output.contains("may be internal names: ZorblaxGateway"),
         "{shown}"
     );
     let saved = act(
@@ -2516,7 +2579,8 @@ fn the_host_document_is_checked_strictly() {
             "{says}: {code:?} {out}"
         );
     }
-    let (_, out) = day_page(&home, &[], &with("title", WATCHED.repeat(20).into()));
+    let (code, out) = day_page(&home, &[], &with("title", WATCHED.repeat(20).into()));
+    assert_eq!(code, Some(2));
     assert!(!out.contains(WATCHED), "{out}");
 }
 

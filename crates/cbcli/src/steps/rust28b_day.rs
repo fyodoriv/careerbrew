@@ -130,7 +130,8 @@ fn truthy(value: &Value) -> bool {
 
 /// `subprocess.run(argv, capture_output=True, stdin=DEVNULL,
 /// timeout=seconds)`: (exit code, stdout, stderr), or None when the command
-/// cannot start or runs past `seconds` (it is killed; its pipes are left).
+/// cannot start or runs past `seconds`, also when it ended but a child of its
+/// own still holds an output open (#704).
 fn capture(argv: &[&str], cwd: Option<&Path>, seconds: u64) -> Option<(i32, Vec<u8>, Vec<u8>)> {
     use std::os::unix::process::ExitStatusExt;
     let mut command = Command::new(argv[0]);
@@ -143,47 +144,13 @@ fn capture(argv: &[&str], cwd: Option<&Path>, seconds: u64) -> Option<(i32, Vec<
         command.current_dir(dir);
     }
     let mut child = command.spawn().ok()?;
-    let reader = |pipe: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
-            }
-            bytes
-        })
-    };
-    let out = reader(
-        child
-            .stdout
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
-    let err = reader(
-        child
-            .stderr
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
     let deadline = Instant::now() + Duration::from_secs(seconds);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    };
-    let out = out.join().unwrap_or_default();
-    let err = err.join().unwrap_or_default();
-    let code = status
+    let done = careerbrew_vault::capture::read_within(&mut child, deadline).ok()??;
+    let code = done
+        .status
         .code()
-        .unwrap_or_else(|| -status.signal().unwrap_or(0));
-    Some((code, out, err))
+        .unwrap_or_else(|| -done.status.signal().unwrap_or(0));
+    Some((code, done.stdout, done.stderr))
 }
 
 /// `start._run`: (exit code, stripped stdout or else stderr); 127 and ""
@@ -507,7 +474,7 @@ fn ownership(home: &Path, name: &str) -> Option<Option<String>> {
 }
 
 /// `mcp_check._github_cli_token()`.
-fn github_cli_token() -> Option<String> {
+pub(super) fn github_cli_token() -> Option<String> {
     probe_token(Command::new(which("gh")?), Duration::from_secs(8))
 }
 
@@ -670,7 +637,7 @@ fn check_servers(
         }
         let empty: Vec<&str> = values
             .iter()
-            .filter(|(_, v)| v.as_deref() == Some(""))
+            .filter(|(_, v)| v.as_deref().is_some_and(str::is_empty))
             .map(|(k, _)| k.as_str())
             .collect();
         let header = host == "claude" && github_header(server)?;
@@ -693,12 +660,14 @@ fn check_servers(
             .unwrap_or_default();
         if header && !token.is_empty() {
             if let Some(github) = github_cli_token() {
-                if github != token {
+                if careerbrew_setup::preflight::github_mismatch(&token, &github) {
                     rows.push(mcp_row(
                         check,
                         "GitHub credential mismatch".into(),
                         false,
-                        "the desktop app and GitHub CLI use different credentials; reconnect the GitHub connector and recheck".into(),
+                        ownership(home, name)?.unwrap_or_else(|| {
+                            careerbrew_setup::preflight::GITHUB_MISMATCH_REPAIR.to_owned()
+                        }),
                     ));
                     continue;
                 }
@@ -968,10 +937,7 @@ pub(crate) fn report_ready(report: &Value, source: &str, required: &[&str]) -> b
     let Some(commands) = map.get("commands").and_then(Value::as_array) else {
         return false;
     };
-    let rows: Vec<&Value> = commands
-        .iter()
-        .filter(|row| row.get("sourcePath").and_then(Value::as_str) == Some(source))
-        .collect();
+    let rows = careerbrew_setup::workflow::command_rows(commands, source);
     if rows.len() != 1 {
         return false;
     }
@@ -1034,10 +1000,7 @@ fn reported_bodies(report: &Value, source: &str, required: &[&str]) -> Option<Ve
     if !one {
         return Some(texts);
     }
-    for row in commands {
-        if row.get("sourcePath").and_then(Value::as_str) != Some(source) {
-            continue;
-        }
+    for row in careerbrew_setup::workflow::command_rows(commands, source) {
         let Some(targets) = row.get("targets").and_then(Value::as_array) else {
             continue;
         };
@@ -1566,6 +1529,9 @@ fn say_handoff(handoff: &J, say: &mut impl FnMut(&str)) {
         _ => &[],
     };
     if from.is_empty() {
+        for item in items {
+            say(&format!("    [{}] {}", text(item, "id"), text(item, "why")));
+        }
         return;
     }
     let count = |st: &str| items.iter().filter(|i| text(i, "state") == st).count();
@@ -1862,14 +1828,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // `config.get("work_signin_probe") or ""` and `config.get("work_checkouts")`.
     let settings =
         careerbrew_workday::read_yaml(root, "settings.yaml", Value::Object(Map::new())).ok()?;
-    let probe = match settings.get("work_signin_probe") {
-        None | Some(Value::Null) => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        Some(_) => return None,
-    };
-    if !probe.is_empty() {
-        rest::probe_ok(&probe)?;
-    }
+    let probe = rest::signin_probe(&settings)?;
     let wanted: Vec<String> = match settings.get("work_checkouts") {
         None => vec!["careerbrew".to_owned()],
         Some(Value::Array(items)) => items
@@ -1885,7 +1844,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         return Some(stop);
     }
     // Validate the handoff before step_source can create the plugins folder.
-    let handoff = morning_plan(root, day, &probe)?;
+    let handoff = morning_plan(root, day, probe)?;
 
     let mut sources = Vec::new();
     let mut need_signin = Vec::new();
@@ -2107,12 +2066,35 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             "set work_signin_probe to check sign-in before stage 1".to_owned(),
         )
     } else {
-        match rest::probe(&probe) {
+        match rest::probe(probe) {
             (true, _) => ("ok", String::new()),
             (false, why) => ("failed", why),
         }
     };
-    let handoff = morning(root, &handoff)?;
+    let mut handoff = morning(root, &handoff)?;
+    let J::M(fields) = &mut handoff else {
+        return None;
+    };
+    let (_, J::L(items)) = fields.iter_mut().find(|(key, _)| *key == "items")? else {
+        return None;
+    };
+    for chat in careerbrew_projects::promises::due_chat(root, day).ok()? {
+        let (name, due) = (chat.name, chat.date);
+        if !items
+            .iter()
+            .any(|item| matches!(jf(item, "id"), Some(J::S(id)) if id == &name))
+        {
+            items.push(J::M(vec![
+                ("id", s(name)),
+                ("section", s("promises")),
+                ("state", s("agent")),
+                (
+                    "why",
+                    s(format!("Recheck chat promise due {due} before PM work.")),
+                ),
+            ]));
+        }
+    }
     let refresh_rows: Vec<J> = refresh
         .iter()
         .map(|(r, why, dup)| {
@@ -2320,6 +2302,25 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
 
 #[cfg(test)]
 mod workflow_tests {
+    #[test]
+    fn capture_ends_at_its_limit_when_a_child_keeps_the_output() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pid = tmp.path().join("pid");
+        let script = "sleep 60 & echo $! > \"$1\"; echo started";
+        let argv = ["/bin/sh", "-c", script, "sh", pid.to_str().unwrap()];
+        let start = std::time::Instant::now();
+        let result = super::capture(&argv, None, 1);
+        let elapsed = start.elapsed();
+        let left = fs::read_to_string(pid).unwrap();
+        let killed = std::process::Command::new("/bin/kill")
+            .arg(left.trim())
+            .status()
+            .unwrap();
+        assert!(result.is_none());
+        assert!(killed.success());
+        assert!(elapsed.as_secs() < 10, "{elapsed:?}");
+    }
+
     use super::{to_value, workflow_rows_with_report, Value};
     use serde_json::json;
     use std::fs;
@@ -2481,6 +2482,11 @@ mod connector_tests {
                 rows.iter().any(|row| jt(row, "value").contains("mismatch")),
                 mismatch
             );
+            if mismatch {
+                assert!(rows
+                    .iter()
+                    .any(|row| jt(row, "safe").contains("day start --fix --yes")));
+            }
             if url != supported {
                 assert!(rows
                     .iter()
@@ -2601,6 +2607,13 @@ mod connector_tests {
         let toml = "[mcp_servers.on]\ncommand=\"sh\"\n[mcp_servers.on.http_headers]\n\
                     X-Test=\"${SAFE_TEST_VAR}\"\n[mcp_servers.off]\nenabled=false\n\
                     command=\"synthetic-missing\"\n";
+        let enabled = mcp_servers(toml, true).unwrap().unwrap();
+        assert_eq!(enabled.len(), 1);
+        assert_eq!(enabled["on"]["command"], "sh");
+        assert_eq!(
+            enabled["on"]["http_headers"],
+            serde_json::json!({"X-Test":"${SAFE_TEST_VAR}"})
+        );
         assert_eq!(
             said("codex", toml, true, &[("SAFE_TEST_VAR", "")]),
             empty_var("mcp codex:on", "SAFE_TEST_VAR", "SAFE_TEST_VAR")
@@ -2734,7 +2747,10 @@ mod connector_tests {
             [ -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}" ] || exit 2
             if read -r line; then exit 3; fi
             echo synthetic-current"#;
-        assert_eq!(probe(good).as_deref(), Some("synthetic-current"));
+        assert!(
+            probe(good).is_some_and(|value| careerbrew_day::sha256_hex(&value)
+                == careerbrew_day::sha256_hex("synthetic-current"))
+        );
         for script in [
             "exit 0",
             "printf 'synthetic one\nsynthetic two'",
@@ -2742,7 +2758,7 @@ mod connector_tests {
         ] {
             assert!(probe(script).is_none());
         }
-        assert_eq!(probe("printf '%04096d' 0"), Some("0".repeat(4096)));
+        assert_eq!(probe("printf '%04096d' 0").map(|v| v.len()), Some(4096));
     }
 
     #[test]

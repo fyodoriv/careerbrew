@@ -143,23 +143,53 @@ fn team_home(id: &'static str, teams: &'static str) -> common::Home {
     })
 }
 
-/// A team file that turned invalid after install: both commands name the
-/// plugin and the fix on stderr, with no Python (#2128).
+/// A team file that turned invalid after install. Both commands share an
+/// intentional difference from Python (#2128). Name the file and line instead of the manifest.
 #[test]
 fn a_damaged_team_file_is_refused_with_the_fix() {
     strict("2026-11-20T09:00:00");
-    let home = team_home("damaged-team-file", "team-a: []\n");
+    let home = team_home("damaged-team-file", "team-a: {}\n");
+    fs::write(
+        home.data.join("plugins/example-plugin/teams.yaml"),
+        "other: {}\nteam-a: []\n",
+    )
+    .unwrap();
     for args in [&["settings", "team", "team-a"][..], &["config", "show"]] {
         let got = piped(&home, args, false);
         let stderr = String::from_utf8_lossy(&got.stderr);
         assert_eq!(got.status.code(), Some(1), "{args:?}");
         assert!(got.stdout.is_empty(), "{args:?}");
-        assert!(
-            stderr.starts_with("error: installed plugin example-plugin has an invalid manifest: "),
-            "{args:?} {stderr}"
+        assert_eq!(stderr, "error: plugins/example-plugin/teams.yaml, line 2: invalid team_settings mapping (fix: restore the team file from a backup). Nothing was changed.\n", "{args:?}");
+        assert!(!home.data.join("settings.yaml").exists());
+        let log = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+        let errors = log
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .filter(|row| row["event"] == "cli.error" && row["command"] == args[0])
+            .collect::<Vec<_>>();
+        assert_eq!(errors.len(), 1, "{args:?}");
+        assert_eq!(errors[0]["error"], "pluginerror");
+        assert_eq!(
+            fs::read_to_string(home.data.join("plugins/example-plugin/teams.yaml")).unwrap(),
+            "other: {}\nteam-a: []\n"
         );
-        assert!(stderr.contains("(fix: "), "{args:?}");
     }
+}
+
+#[test]
+fn missing_team_file_has_no_invented_line_and_hides_sensitive_names() {
+    strict("2026-11-20T09:00:00");
+    let home = team_home("missing-team-file", "team-a: {}\n");
+    fs::remove_file(home.data.join("plugins/example-plugin/teams.yaml")).unwrap();
+    fs::write(home.data.join("sensitive-terms.txt"), "example-plugin\n").unwrap();
+    let got = piped(&home, &["config", "show"], false);
+    let stderr = String::from_utf8_lossy(&got.stderr);
+    assert_eq!(got.status.code(), Some(1));
+    assert!(!stderr.contains("example-plugin"), "{stderr}");
+    assert!(
+        stderr.contains("/teams.yaml: cannot read team_settings (fix:"),
+        "{stderr}"
+    );
 }
 
 /// #2128: a merge key in a team file means what it means to PyYAML.

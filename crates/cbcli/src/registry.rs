@@ -265,7 +265,7 @@ impl Registry {
             .and_then(Json::as_array)
             .ok_or("registry has no rows")?
             .to_vec();
-        let help = match root.get("help") {
+        let mut help = match root.get("help") {
             Some(Json::Object(pairs)) => pairs
                 .iter()
                 .map(|(k, v)| {
@@ -276,6 +276,13 @@ impl Registry {
                 .collect::<Result<Vec<_>, _>>()?,
             _ => return Err("registry has no help".into()),
         };
+        // Native-only reveal. Keep the generated Python registry unchanged.
+        if let Some((_, page)) = help.iter_mut().find(|(path, _)| path == "cards next") {
+            page.push_str("  --answer ID    show the answer and any explanation after recall\n");
+        }
+        if let Some((_, page)) = help.iter_mut().find(|(path, _)| path == "exercises list") {
+            page.push_str("  --number N    open one exercise without its solution\n");
+        }
         let exclusive = root
             .get("exclusive")
             .ok_or("missing CLI option groups")?

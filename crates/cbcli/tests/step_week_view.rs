@@ -473,11 +473,21 @@ fn python(script: &str, vars: &[(&str, String)], args: &[&str]) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
+// #816: only the export and pairing tasks have inferred bonuses.
+// The synthetic review carries an explicit design tag.
+fn recorded_digest(text: &str) -> String {
+    sha256_hex(
+        &text
+            .replace("closes promotion gap delivery;", "closes promotion gap ;")
+            .replace("closes promotion gap ownership;", "closes promotion gap ;"),
+    )
+}
+
 /// The plan that `case` saved under `top`, as a digest.
 fn plan(case: &Case, top: &Path) -> Option<String> {
     let day = &case.pin[..10];
     let text = fs::read_to_string(top.join(format!("data/day/plan-{day}.json")));
-    text.ok().map(|text| sha256_hex(&text))
+    text.ok().map(|text| recorded_digest(&text))
 }
 
 /// The made-up home that every case starts from, as signed input.
@@ -591,6 +601,25 @@ fn get(state: &State, target: &str) -> Option<(String, String)> {
     }
 }
 
+// Intentional difference #1562. Python's recorded hashes have blank names
+// for the untagged export and alerts tasks. Keep the explicit design tag.
+fn recorded_body_hash(body: &str) -> String {
+    assert!(
+        !body.contains(" for ) / sqrt("),
+        "missing bonus name: {body}"
+    );
+    let legacy = body
+        .replace(
+            "promotion bonus 3 for delivery) / sqrt(3h)",
+            "promotion bonus 3 for ) / sqrt(3h)",
+        )
+        .replace(
+            "promotion bonus 1 for ownership) / sqrt(0.5h)",
+            "promotion bonus 1 for ) / sqrt(0.5h)",
+        );
+    recorded_digest(&legacy)
+}
+
 fn check(case: &Case, paths: &[&str]) {
     let name = case.name;
     let dir = tempfile::tempdir().unwrap();
@@ -634,7 +663,7 @@ fn check(case: &Case, paths: &[&str]) {
         assert_eq!(mark, "miss", "{name} {path}");
         let want = want.next().and_then(Value::as_str);
         assert_eq!(
-            Some(sha256_hex(&body).as_str()),
+            Some(recorded_body_hash(&body).as_str()),
             want,
             "{name} {path}: {body}"
         );
@@ -795,7 +824,7 @@ fn day_plan_rows_match_python() {
                 };
                 let rows = plan_rows(&data);
                 grow_log(&data);
-                format!("{rows} {}", sha256_hex(&body))
+                format!("{rows} {}", recorded_body_hash(&body))
             })
             .collect();
         assert_eq!(got, want, "{steps:?}");
@@ -947,7 +976,7 @@ fn outlook_refresh_clears_the_saved_reconnect_flag() {
     let state = front(&vars(&case, &ours));
     let python = theirs("outlook-refresh", &case, false, VIEWS, &[TODAY]);
     let (_, actual) = get(&state, TODAY).expect("the device refresh stays native");
-    assert_eq!(python["out"], json!([sha256_hex(&actual)]), "{actual}");
+    assert_eq!(python["out"], json!([recorded_digest(&actual)]), "{actual}");
     let receipt = serde_json::from_str::<Value>(
         &fs::read_to_string(ours.join("data/work/outlook-auth.json")).unwrap(),
     )

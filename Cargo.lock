@@ -234,6 +234,7 @@ dependencies = [
  "careerbrew-workexec",
  "chrono",
  "chrono-tz",
+ "hmac",
  "htmlize",
  "libc",
  "proc-macro2",
@@ -242,6 +243,7 @@ dependencies = [
  "rpassword",
  "rustls",
  "serde_json",
+ "sha2",
  "shlex",
  "syn 2.0.119",
  "tempfile",
@@ -307,6 +309,7 @@ dependencies = [
 name = "careerbrew-exercises"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-vault",
  "hashlink",
  "libc",
  "num-bigint",
@@ -372,6 +375,7 @@ name = "careerbrew-live"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-day",
  "careerbrew-feed",
  "careerbrew-memory",
  "careerbrew-policy",
@@ -458,6 +462,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -483,6 +488,7 @@ dependencies = [
 name = "careerbrew-setup"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-policy",
  "careerbrew-purevec",
  "careerbrew-vault",
  "crc32fast",

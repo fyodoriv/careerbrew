@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+careerbrew-day = { path = "../day" }
 careerbrew-feed = { path = "../feed" }
 careerbrew-memory = { path = "../memory" }
 careerbrew-policy = { path = "../policy" }

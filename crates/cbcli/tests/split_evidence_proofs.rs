@@ -135,6 +135,40 @@ fn row(before: u8, after: u8, verb: &str, sources: u8, connectors: u8) -> String
 }
 
 #[test]
+fn reinstall_checks_settings_before_refresh_or_move() {
+    for args in [
+        &["plugin", "refresh"],
+        &["machine", "split-plugin-evidence"],
+    ] {
+        let home = Home::new();
+        home.plugin(&[REPO_A], &[]);
+        let source = home.source().join("careerbrew-plugin.yaml");
+        let manifest = fs::read_to_string(&source).unwrap();
+        fs::write(
+            &source,
+            format!("{manifest}settings_defaults: {{target_level: staff}}\n"),
+        )
+        .unwrap();
+        let settings = home.data().join("settings.yaml");
+        let text = "timezone: UTC\n\t\n";
+        fs::write(&settings, text).unwrap();
+        let lock = home.data().join("plugins.lock.json");
+        let before = fs::read(&lock).unwrap();
+        let evidence = home.source().join("evidence.yaml");
+        let original = fs::read(&evidence).unwrap();
+        let out = home.run(args, 2);
+        assert!(out.contains("settings.yaml line 2 has a tab"), "{out}");
+        assert_eq!(fs::read(&lock).unwrap(), before);
+        assert_eq!(fs::read(&evidence).unwrap(), original);
+        assert_eq!(fs::read_to_string(&settings).unwrap(), text);
+        home.no_private_files();
+        fs::write(&source, manifest).unwrap();
+        home.run(args, 0);
+        assert_eq!(fs::read_to_string(settings).unwrap(), text);
+    }
+}
+
+#[test]
 fn moves_per_person_entries_as_they_are_and_keeps_shared_ones() {
     let home = Home::new();
     let mine = home.data().join("work/connectors.yaml");

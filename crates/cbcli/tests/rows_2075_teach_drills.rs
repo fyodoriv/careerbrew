@@ -446,7 +446,7 @@ fn a_long_step_is_recognised_and_only_part_of_it_is_credited() {
 }
 
 #[test]
-fn a_long_claim_cannot_finish_a_step_after_todays_time_is_spent() {
+fn an_unrelated_card_limits_credit_without_consuming_the_open_lesson() {
     let home = Home::ai(10);
     let id = text(&home.next(MONDAY)["id"]);
     home.row("card", "x", "2027-01-04T08:00:00+00:00", 600);
@@ -460,9 +460,12 @@ fn a_long_claim_cannot_finish_a_step_after_todays_time_is_spent() {
         "86400",
     ];
     let (code, said) = home.said(MONDAY, &args);
-    assert_eq!(code, Some(2), "{said}");
-    assert!(said.contains("is not the current step"), "{said}");
-    assert_eq!(home.rows(LOG).len(), 1);
+    // Intentional difference from Python (#1454). A card changes the
+    // remaining budget, but only this lesson can consume its occurrence.
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(home.last_seconds(), 3600);
+    assert_eq!(home.said(MONDAY, &args).0, Some(2));
+    assert_eq!(home.rows(LOG).len(), 2);
 }
 
 #[test]
@@ -589,6 +592,105 @@ fn a_finished_step_cannot_be_resubmitted() {
 }
 
 #[test]
+fn a_review_falling_due_does_not_cancel_an_open_validation() {
+    let mut home = Home::ai(600);
+    home.grade_again(MONDAY);
+    let empty = home.path("no-exercises");
+    fs::create_dir(&empty).unwrap();
+    home.catalog = Some(empty);
+    home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
+    home.write(
+        "tutor/decks/mine.yaml",
+        "cards:\n- {id: check-one, question: 'Why jitter?', answer: Spread load., topic: systems}\n",
+    );
+    let step = home.next(MONDAY);
+    assert_eq!(step["id"], "validate:check-one", "{step}");
+    let later = "2027-01-04T09:40+00:00";
+    assert_eq!(home.next(later)["card"]["mode"], "review");
+    let args = [
+        "teach",
+        "complete",
+        "validate:check-one",
+        "--confirm",
+        "yes",
+        "--seconds",
+        "2400",
+    ];
+    let (code, said) = home.said(later, &args);
+    assert_eq!(code, Some(0), "{said}");
+    let rows = home.rows(LOG);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["outcome"], "keep");
+    assert_eq!(rows[0]["seconds"], 2400);
+    assert_eq!(home.said(later, &args).0, Some(2));
+    assert_eq!(home.rows(LOG), rows);
+}
+
+#[test]
+fn completing_by_id_cannot_bypass_the_retry_delay() {
+    let home = Home::goal("interview", 600);
+    home.write(
+        "teach/state.json",
+        r#"{"retry_later":["contains-duplicate"]}"#,
+    );
+    home.write("tutor/exercise-attempts.jsonl", r#"{"exercise":"contains-duplicate","at":"2027-01-03T09:00:00+00:00","correct":false,"score":0.0,"seconds":60}"#);
+    let args = [
+        "teach",
+        "complete",
+        "exercise:contains-duplicate",
+        "--skip",
+        "--seconds",
+        "0",
+    ];
+    let (code, said) = home.said(MONDAY, &args);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(said.contains("not the current step"), "{said}");
+    assert!(home.rows(LOG).is_empty());
+    let later = "2027-01-07T09:00+00:00";
+    assert_eq!(home.next(later)["id"], args[2]);
+    let (code, said) = home.said(later, &args);
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(home.rows(LOG).len(), 1);
+}
+
+#[test]
+fn a_review_falling_due_does_not_replace_an_open_area_card_or_drill() {
+    for kind in ["card", "drill"] {
+        let home = Home::ai(600);
+        home.confirm(&patterns());
+        home.grade_again(MONDAY);
+        let home = home.corporate();
+        if kind == "drill" {
+            home.write("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n");
+        }
+        home.write(LOG, "{\"kind\":\"exercise\",\"outcome\":\"pass\",\"ref\":\"x\",\"at\":\"2027-01-04T09:00:00Z\",\"seconds\":60}\n");
+        let open = home.next(MONDAY);
+        assert_eq!(open["kind"], kind, "{open}");
+        let later = "2027-01-04T09:40+00:00";
+        let due = home.next(later);
+        assert_eq!(due["card"]["mode"], "review", "{due}");
+        assert_ne!(open["id"], due["id"]);
+        home.finish(later, &open, 2400);
+        let saved = home.rows(LOG);
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[1]["ref"], open[kind]["id"]);
+        assert_eq!(saved[1]["seconds"], 2400);
+        let args = [
+            "teach",
+            "complete",
+            open["id"].as_str().unwrap(),
+            "--skip",
+            "--seconds",
+            "0",
+        ];
+        let (code, said) = home.said(later, &args);
+        assert_eq!(code, Some(2), "{said}");
+        assert!(said.contains("not the current step"), "{said}");
+        assert_eq!(home.rows(LOG), saved);
+    }
+}
+
+#[test]
 fn a_card_that_falls_due_while_you_work_does_not_refuse_the_step() {
     let home = Home::ai(600);
     home.finish(MONDAY, &home.next(MONDAY), 60);
@@ -616,7 +718,7 @@ fn a_lesson_finished_with_its_time_opens_the_exercise() {
 }
 
 /// `POST /api/teach/complete` on the native front, for a step done right.
-fn post(home: &Home, now: &str, mut step: Value) {
+fn post(home: &Home, now: &str, mut step: Value, seconds: i64) -> (u16, String) {
     let root = home.dir.path();
     for (name, value) in [
         ("HOME", root.as_os_str()),
@@ -642,7 +744,7 @@ fn post(home: &Home, now: &str, mut step: Value) {
         "card" => json!({"rating": "easy"}),
         _ => json!({"code": solution(&step)}),
     };
-    let started = chrono::Utc::now() - chrono::Duration::seconds(600);
+    let started = chrono::Utc::now() - chrono::Duration::seconds(seconds);
     step["started"] = json!(started.to_rfc3339_opts(chrono::SecondsFormat::Micros, false));
     let body = json!({"step": step, "result": result}).to_string();
     let request = Request {
@@ -657,11 +759,9 @@ fn post(home: &Home, now: &str, mut step: Value) {
         http09: false,
     };
     match state.handle(&request, body.as_bytes()) {
-        Outcome::Answer(response) => assert_eq!(
+        Outcome::Answer(response) => (
             response.status,
-            200,
-            "{}",
-            String::from_utf8_lossy(&response.body)
+            String::from_utf8_lossy(&response.body).into_owned(),
         ),
         Outcome::Forward(why) => panic!("the front forwards: {why}"),
     }
@@ -671,6 +771,29 @@ fn post(home: &Home, now: &str, mut step: Value) {
 /// once through `teach complete`. The one test here that sets the process env.
 #[test]
 fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
+    // Intentional difference from Python (#1454). The web checks the same
+    // lock, credit and occurrence as the command, even without a CLI id.
+    let home = Home::ai(600);
+    let mut lesson = home.next(MONDAY);
+    lesson.as_object_mut().unwrap().remove("id");
+    let lock = careerbrew_vault::lock::acquire_exact(&home.path(".teach-complete.lock")).unwrap();
+    let since = std::time::Instant::now();
+    let (status, body) = post(&home, MONDAY, lesson.clone(), 9000);
+    assert_eq!(status, 409, "{body}");
+    assert!(
+        body.contains("try again") && since.elapsed().as_secs() < 7,
+        "{body}"
+    );
+    assert!(!home.path(LOG).exists());
+    drop(lock);
+    let (status, body) = post(&home, MONDAY, lesson.clone(), 9000);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(home.last_seconds(), 7200);
+    let (status, body) = post(&home, MONDAY, lesson, 9000);
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("current step"), "{body}");
+    assert_eq!(home.rows(LOG).len(), 1);
+
     let run = |web: bool| {
         let home = Home::ai(600);
         let mut kinds = Vec::new();
@@ -679,7 +802,8 @@ fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
             let step = home.next(&now);
             kinds.push(text(&step["kind"]));
             if web {
-                post(&home, &now, step);
+                let (status, body) = post(&home, &now, step, 600);
+                assert_eq!(status, 200, "{body}");
             } else {
                 home.finish(&now, &step, 600);
             }
@@ -695,4 +819,31 @@ fn the_command_and_the_web_route_end_in_the_same_step_with_the_same_hours() {
     assert_eq!(by_web.0, ["lesson", "exercise", "card"]);
     assert_eq!(by_command, by_web);
     assert_eq!(by_command.2, Some(0.5));
+}
+
+#[test]
+fn legacy_skips_and_invalid_dates_do_not_spend_the_budget() {
+    let home = Home::ai(30);
+    let skipped = json!({"kind":"lesson","ref":"old","outcome":"skipped",
+        "seconds":3600,"at":"2027-01-04T08:55:00Z"});
+    home.write(LOG, &format!("{skipped}\n"));
+    assert_eq!(home.hours(MONDAY), Some(0.0));
+    let mut invalid = skipped.clone();
+    invalid["at"] = json!("bad-date");
+    let mut missing = skipped.clone();
+    missing.as_object_mut().unwrap().remove("at");
+    home.write(LOG, &format!("{skipped}\n{invalid}\n{missing}\n"));
+    let lesson = home.next(MONDAY);
+    assert_eq!(lesson["kind"], "lesson");
+    home.finish(MONDAY, &lesson, 9000);
+    assert_eq!(home.last_seconds(), 300);
+}
+
+#[test]
+fn a_day_that_starts_at_one_credits_only_the_elapsed_half_hour() {
+    let home = Home::ai(600);
+    home.write("settings.yaml", "timezone: America/Sao_Paulo\n");
+    let now = "2018-11-04T01:30:00-02:00";
+    home.finish(now, &home.next(now), 9000);
+    assert_eq!(home.last_seconds(), 1800);
 }

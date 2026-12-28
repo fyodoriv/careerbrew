@@ -9,7 +9,26 @@ careerbrew has two ways to practise:
 
 Both use spaced repetition. Cards come from your own decks (`careerbrew cards add`) and from imports (the Notion import fills the `notion` deck).
 
+## Revisit a coding exercise
+
+Run `careerbrew exercises list --number 016`, or open `/exercises` on your signed-in local web server and enter 016.
+Both show the prompt and starter without a saved answer or solution.
+Use the exercise ID with `careerbrew exercises submit` to check your attempt.
+
+Teach me brings a solved exercise back after four weeks.
+Each local day, it offers at most one solved exercise, the hardest one due on your goal's track.
+If a try fails, you can keep working on the same exercise with a new hint.
+When the editor reloads, Teach me restores unfinished work and hides drafts that match a previous passing answer.
+A pass or skip ends that day's review.
+Each success extends the gap with the card scheduler.
+Showing the solution still starts a three-day retry.
+
 ## How a session works
+
+Practice and `careerbrew cards next` keep due reviews first.
+For new cards, the teacher checks the current goal's topics against card topics and tags.
+Matching cards come first, then the rest fill any open slots.
+Without goal topics, the usual rotation stays the same.
 
 1. Open **Practice** (or run `careerbrew cards review`).
 2. Read the question and answer it from memory, out loud or on paper.
@@ -18,6 +37,10 @@ Both use spaced repetition. Cards come from your own decks (`careerbrew cards ad
 5. The next card appears. Due reviews come first, then new cards.
 
 When two reviews overlap, the second waits for the first to save its schedule and log entry. The web app, CLI and Python share a lock on the folder that holds `card-state.json`. Each project deck has its own folder.
+
+The **Progress** card shows three numbers: the topic of the open question, the reviews of the last 7 days and the next topic.
+**All numbers** opens the rest, with the reviews of the last 4 weeks and the minutes per study day.
+The page reads them from `/api/study`, which only reads your stored cards and reviews.
 
 ## The practices behind it
 
@@ -52,9 +75,18 @@ A lesson asks you to explain the pattern in your own words before **I understand
 
 `careerbrew teach next --json` gives the current step and its `id`.
 `careerbrew teach complete <id> ... --seconds N` finishes it, so a whole session can happen in a chat.
-The time counts only back to the last saved step, the start of today, and 2 hours.
+Teach me and the command save one step at a time per data folder.
+You can finish an open lesson or exercise even if another tab skips an approval or repeated mistake.
+If a review falls due while you answer a card or drill, you can still finish that item once while it remains eligible.
+Only finishing or skipping that same lesson or exercise makes its id expire.
+You can still open Teach me while another tab saves.
+If saving stays busy for 5 seconds, wait a moment and try again.
+If another tab finished the step, Teach me shows the refusal and loads the current step automatically.
+In the command, ask for the next step.
+Time counts back at most 2 hours, to the last step with a valid timestamp, or to the first valid local time today, whichever is most recent.
 The command records that exact credit. Time spent processing the answer adds no credit.
-A skipped step earns no time, and a skipped lesson comes back tomorrow.
+A skipped step earns no time, even if an older log recorded seconds for it.
+A skipped lesson comes back tomorrow.
 On a corporate machine, only the cards of the AI areas show.
 The progress and the hours are the same as in Teach me on the web.
 
@@ -67,8 +99,9 @@ The progress and the hours are the same as in Teach me on the web.
 
 `-` reads standard input, for one file.
 `--seconds` is the time you spent.
-An id that is no longer current is refused and nothing is written.
-A card that falls due while you work does not refuse your step.
+A second submission of a used id saves nothing and earns no extra time.
+If a card falls due while you work, you can still submit the step offered when you started, including a card check or a résumé task.
+An exercise marked for retry still waits three days, even when you supply its id.
 Agents pass your own answer and never answer for you.
 Only you approve an agent's request.
 
@@ -268,7 +301,7 @@ unresearched target as a shared default loop.
 
 We expect one review per confirmed voice grade, at least a day before a good
 drill repeats, and the same readiness in progress and history. The JSON rubric
-must support grading with spaced IDs. Run `cargo test --locked -p careerbrew-cli --test port_drill_focus`
+must support grading with spaced IDs. Run `scripts/native-suites.sh run port_drill_focus`
 in CI. Revisit the scheduler or topic selection on any failure.
 See the staff loop above and issues #771, #772, #774 and #775.
 

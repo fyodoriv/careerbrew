@@ -5,7 +5,6 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use oracle::assert_same;
 #[path = "common/seed.rs"]
 pub mod seed;
 use seed::prepare_setup;
@@ -33,6 +32,29 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
     } else {
         h
     }
+}
+
+/// Python listed `commands/work.md` for both sides (#739). It now belongs to
+/// the work side only, so the indie sources in a recorded peer answer drop it.
+fn assert_same(h: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
+    if !args.starts_with(&["peer", "status"]) {
+        return oracle::assert_same(h, args, must_serve, label);
+    }
+    let mut case = oracle::replay_case(h, args, label);
+    // A profile hides terms, so the recorded text has two spellings. The
+    // space after the skill keeps the work side's `-day` path.
+    let recorded = case["python"]
+        .to_string()
+        .replace(
+            "commands/work.md skills/careerbrew-indie ",
+            "skills/careerbrew-indie ",
+        )
+        .replace(
+            "commands/[REDACTED].md skills/careerbrew-[REDACTED] ",
+            "skills/careerbrew-[REDACTED] ",
+        );
+    case["python"] = serde_json::from_str(&recorded).unwrap();
+    oracle::compare(&case, &observe(h, args, &Side::Native), must_serve, label)
 }
 
 /// A fake git whose `log` prints `log` and whose `rev-parse` prints a commit

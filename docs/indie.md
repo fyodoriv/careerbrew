@@ -113,9 +113,10 @@ You type both. Every command prints only a percentage of the target, so an agent
 
 ## the indie and work-day tracks of `/work` improve each other
 
-Both tracks use the same command file, `commands/work.md`, when checking for peer changes. The indie track is the founder: bold, it counts outcomes per agent-hour. The work-day track is the operator: careful, it counts failed and blocked steps. Each keeps numbered lessons in its skill's `LESSONS.md`.
+The indie track is the founder: bold, it counts outcomes per agent-hour. The work-day track is the operator: careful, it counts failed and blocked steps. Each keeps numbered lessons in its skill's `LESSONS.md`.
 
 - `careerbrew peer status --for indie` lists the work-day lessons that the indie track has no verdict on, and the work-day source commits since its last review. `--for work` does the reverse.
+Each file has one owner: `commands/work.md` and `skills/careerbrew-work-day/` are the work side's; the indie track's steps live in `skills/careerbrew-indie/track.md`.
 - `careerbrew peer experiment --side indie --start "<change>" --metric hours_per_outcome --lesson L-work-4` starts a trial. One trial per side at a time.
 - After 3 days or more, `careerbrew peer experiment --side indie --close` compares the metric with its 14-day baseline: `KEEP` or `REVERT` needs a 10% move, less is `NEUTRAL`, no number is `NO-DATA`. It prints the line to add to `LESSONS.md`.
 

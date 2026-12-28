@@ -70,7 +70,9 @@ fn only_an_eligible_due_task_overtakes_the_saved_plan() {
         let want = if takes_over {
             format!("next: Work on t002 now (330 min free).\nwhy: due {due}; impact 5\n")
         } else {
-            "next: Work on t001 now (330 min free).\nwhy: closes promotion gap ; impact 3\n".into()
+            // #816 repairs the empty reason in the saved Python plan.
+            "next: Work on t001 now (330 min free).\nwhy: closes promotion gap quality; impact 3\n"
+                .into()
         };
         assert_eq!(
             out.status.code(),

@@ -956,6 +956,11 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     for name in reinstall {
         let plugin = state.plugins.iter().find(|plugin| plugin.name == name)?;
         let source = plugin.entry.get("local_path")?.as_str()?;
+        if let Err(message) =
+            super::plugin_install::add_settings_preflight(ctx, &store, Path::new(source))?
+        {
+            return Some(super::rust05::settings_refusal(message));
+        }
         let first = plugin.entry.get("first_installed_at")?.as_str()?;
         let allow_exec = plugin.entry.get("exec_allowed")?.as_bool()?;
         let others = super::plugin_install::InstalledState {

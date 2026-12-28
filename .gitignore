@@ -95,6 +95,7 @@ __pycache__/
 !/crates/career/src/clock.rs
 !/crates/career/src/profession.rs
 !/crates/career/src/profession_rules.rs
+!/crates/career/src/profession_skills.tsv
 !/crates/career/src/stored.rs
 !/crates/career/src/strategy.rs
 !/crates/career/tests/
@@ -216,6 +217,7 @@ __pycache__/
 !/crates/vault/src/atomic.rs
 !/crates/vault/src/lock.rs
 !/crates/vault/src/canon.rs
+!/crates/vault/src/capture.rs
 !/crates/vault/src/json_yaml.rs
 !/crates/vault/src/damaged.rs
 !/crates/vault/src/store.rs
@@ -239,6 +241,7 @@ __pycache__/
 !/crates/vault/src/bin/
 !/crates/vault/tests/
 /crates/vault/tests/*
+!/crates/vault/tests/capture.rs
 !/crates/vault/tests/map_component.rs
 !/crates/vault/tests/quiet_panic.rs
 !/crates/vault/tests/saved_time.rs
@@ -303,6 +306,7 @@ __pycache__/
 !/crates/cbcli/src/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
+!/crates/cbcli/src/checkup_runs.rs
 !/crates/cbcli/src/interrupt.rs
 !/crates/cbcli/src/linkedin_mcp.rs
 !/crates/cbcli/src/main.rs
@@ -327,8 +331,12 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/test_switches.rs
+!/crates/cbcli/tests/groups/
+/crates/cbcli/tests/groups/*
+!/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/day_damaged.rs
+!/crates/cbcli/tests/session_ids.rs
 !/crates/cbcli/tests/map_signal_rules.rs
 !/crates/cbcli/tests/map_c_send_cards.rs
 !/crates/cbcli/tests/map_pm_sent_learn.rs
@@ -375,6 +383,7 @@ __pycache__/
 !/crates/cbcli/tests/rows_2088_work_lanes.rs
 !/crates/cbcli/tests/rows_teacher.rs
 !/crates/cbcli/tests/rows_watch_idle.rs
+!/crates/cbcli/tests/draft_judge_gate.rs
 !/crates/cbcli/tests/exercise_growth_rows.rs
 !/crates/cbcli/tests/learn_rows.rs
 !/crates/cbcli/tests/ops_rows.rs
@@ -482,6 +491,7 @@ __pycache__/
 !/crates/cbcli/tests/interview_focus.rs
 !/crates/cbcli/tests/sealing_boundary.rs
 !/crates/cbcli/tests/strategy_contracts.rs
+!/crates/cbcli/tests/study_view.rs
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/watch_loop.rs
@@ -844,6 +854,7 @@ __pycache__/
 !/crates/cbcli/tests/ready_program.rs
 !/crates/vault/src/checkout.rs
 !/docs/plans/rust-inventory.d/2251-ready-program.csv
+!/docs/plans/rust-inventory.d/cli-groups-2289.csv
 !/crates/cbcli/tests/map_proof_store.rs
 !/crates/cbcli/tests/web_sign_in.rs
 !/crates/cbcli/tests/web_actions.rs
@@ -852,3 +863,4 @@ __pycache__/
 
 !/crates/cbcli/tests/group_usage.rs
 !/crates/cbcli/tests/cli_orders.rs
+!/crates/cbcli/tests/session_ask_complete.rs

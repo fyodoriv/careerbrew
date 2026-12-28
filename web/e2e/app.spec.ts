@@ -31,7 +31,7 @@ const views = [
   { name: "Command center", heading: "Target and timeline", text: /Next 3 actions/ },
   { name: "Job hunt", heading: "Season strategy", text: /Dream companies/ },
   { name: "Interviews", heading: /Shared patterns across \d+ companies/, text: /Typical order/ },
-  { name: "Practice", heading: "Progress", text: /Due now/ },
+  { name: "Practice", heading: "Progress", text: /due now|No reviews yet/ },
   { name: "Library", heading: /Pages \(\d+\)/, text: /How to/ },
   { name: "Work", heading: /Promotion case/, text: /What is missing/ },
   { name: "Review", heading: "Outcome metrics", text: /estimate_ratio/ },
@@ -156,7 +156,20 @@ test("Practice: recall, reveal, grade with keys, and the next card appears", asy
   await expect(page.locator(".flashcard .question")).not.toHaveText(first);
   await page.getByRole("button", { name: "Show answer (Space)" }).click();
   await page.getByRole("button", { name: "1 Again" }).click();
+  await page.getByText("All numbers", { exact: true }).click();
   await expect(page.getByRole("group", { name: "Reviewed today" })).toContainText("2");
+});
+
+test("Practice: three study numbers first, the rest behind All numbers", async ({ page }) => {
+  await page.getByRole("link", { name: "Practice", exact: true }).click();
+  await page.getByRole("button", { name: "Show answer (Space)" }).click();
+  await page.getByRole("button", { name: "3 Good" }).click();
+  await expect(page.getByRole("status")).toContainText("Next review");
+  for (const name of ["Open question", "Reviews this week", "Next topic"]) await expect(page.getByRole("group", { name })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Reviews by week" })).toBeHidden();
+  await page.getByText("All numbers", { exact: true }).click();
+  await expect(page.getByRole("list", { name: "Reviews by week" }).getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("list", { name: "Cards by topic" })).toBeVisible();
 });
 
 test("Practice renders a UTC review on its Pacific day", async ({ browser, baseURL }) => {
@@ -416,6 +429,7 @@ test("Teach me: runs a whole flashcard session, one card per step", async ({ pag
 });
 
 test("Goals: only the owner sets them, and the day re-plans at once", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   await clearGoals(page);
   await page.getByRole("link", { name: "Goals", exact: true }).click();
   await page.getByLabel("Goal kind").selectOption("learn");
@@ -428,11 +442,24 @@ test("Goals: only the owner sets them, and the day re-plans at once", async ({ p
   await page.getByRole("button", { name: "Add a goal" }).click();
   await page.getByLabel("Goal kind").selectOption("promotion");
   await page.getByLabel("Goal title").fill("Promotion packet");
+  const date = page.getByLabel("Goal date");
+  await expect(date).toHaveAttribute("min", TODAY);
+  await date.fill(addDays(TODAY, -1));
+  expect(await date.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
   await page.getByLabel("Goal date").fill(addDays(TODAY, 1));  // still ahead, so it drives the day
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText('now follow "Promotion packet"');
   await expect(page.getByText("Promotion: close one gap").first()).toBeVisible();
+  // The date has passed since the last visit. Changing only minutes must still submit.
+  await page.clock.setFixedTime(new Date(`${addDays(TODAY, 2)}T12:00:00`));
   await page.getByRole("button", { name: "Edit Promotion packet" }).click();
+  await expect(date).not.toHaveAttribute("min");
+  await page.getByLabel("Minutes a day").fill("45");
+  await page.getByRole("button", { name: "Save and re-plan" }).click();
+  await expect(date).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit Promotion packet" }).click();
+  await expect(date).toHaveValue(addDays(TODAY, 1));
+  await expect(page.getByLabel("Minutes a day")).toHaveValue("45");
   await page.getByLabel("Goal date").fill("");
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText('now follow "Learn hashing"');

@@ -98,6 +98,7 @@ fn show(
     let verdicts: String = report
         .verdicts
         .iter()
+        .chain(report.board_source.iter())
         .map(|line| say_text(line, terms))
         .collect();
     let mut page = page(&report)?;
@@ -159,33 +160,10 @@ fn label(
     rule: &str,
     letters: &str,
 ) -> Option<Result<String, String>> {
-    let report = match profession::load(&ctx.root, vault, reference)? {
-        Loaded::Report(report) => report,
-        Loaded::Refused(message) => return Some(Err(message)),
-    };
-    let Some(sample) = report.samples.iter().find(|s| s.rule == rule) else {
-        let rules: Vec<&str> = report.samples.iter().map(|s| s.rule.as_str()).collect();
-        return Some(Err(format!("rule must be one of: {}", rules.join(", "))));
-    };
-    let count = sample.rows.len();
-    if letters.chars().count() != count || letters.chars().any(|c| !"rw-".contains(c)) {
-        return Some(Err(format!(
-            "give {count} letters for {rule}: r (right), w (wrong) or - (not read)"
-        )));
-    }
-    let marks: BTreeMap<String, String> = sample
-        .rows
-        .iter()
-        .zip(letters.chars())
-        .map(|(row, letter)| (row.id.clone(), letter.to_string()))
-        .collect();
-    // Two rows with one id would share a mark.
-    if marks.len() != count {
-        return None;
-    }
-    match profession::mark(&ctx.root, vault, &report.id, rule, &marks)? {
+    match profession::label(&ctx.root, vault, reference, rule, letters)? {
         Marked::Refused(message) => Some(Err(message)),
         Marked::Saved {
+            id,
             rows,
             meanings,
             checked,
@@ -204,7 +182,7 @@ fn label(
                     ("rules", number(rules)),
                 ],
             );
-            Some(Ok(report.id))
+            Some(Ok(id))
         }
     }
 }

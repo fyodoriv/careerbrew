@@ -273,11 +273,9 @@ fn the_coaching_views_and_writes_answer_with_no_python() {
         "a goal change plans the day again: {}",
         saved.body
     );
-    let done = if kind == "lesson" {
-        json!({"step": teach["step"], "result": {"confirmed": true}})
-    } else {
-        json!({"step": {"kind": "mistake", "mistake": {"at": "x", "tip": "t"}}, "result": {}})
-    };
+    // The goal change may replace the step. Finish the one offered now.
+    let current = read(&server, "/api/teach");
+    let done = json!({"step": current["step"], "result": {"skip": true}});
     let complete = post(&server, "/api/teach/complete", &done);
     assert_eq!(complete.status, 200, "{}", complete.body);
     assert!(complete.json().get("next").is_some(), "{}", complete.body);
@@ -606,4 +604,180 @@ fn damaged_inputs_stay_private_and_unchanged_on_reads_and_writes() {
         }
         assert_eq!(std::fs::read_to_string(home.data.join(file)).unwrap(), text);
     }
+}
+
+// Intentional difference from Python: US-46 can reopen a solved exercise.
+#[test]
+fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
+    let home = prepared();
+    put(
+        &home,
+        "goals.yaml",
+        "queue:\n- id: g\n  kind: learn\n  title: Practice\n  topics: [sliding window]\n",
+    );
+    let passed_code = "return previous_solution";
+    let save_draft = |code: &str| {
+        put(
+            &home,
+            "teach/drafts.json",
+            &json!({"minimum-window-substring":code}).to_string(),
+        )
+    };
+    save_draft(passed_code);
+    let attempts = [
+        "longest-substring-without-repeating-characters",
+        "minimum-window-substring",
+    ]
+    .map(|id| {
+        json!({"exercise":id,"correct":true,"code":passed_code,"at":"2026-09-21T13:00Z"})
+            .to_string()
+    })
+    .join("\n");
+    put(&home, "tutor/exercise-attempts.jsonl", &attempts);
+    let next = |now| {
+        serde_json::from_str::<Value>(&cli(&home, now, &["teach", "next", "--json"])).unwrap()
+    };
+    assert_ne!(next("2026-10-18T09:00")["kind"], "exercise");
+    let due = next(AT);
+    assert_eq!(due["exercise"]["order"], 19, "{due}");
+    assert_eq!(due["exercise"]["hints"], json!([]));
+    assert!(due["exercise"].get("solution").is_none());
+    let server = start(&home, AT);
+    let page = get(&server, "/exercises?number=016");
+    assert_eq!(page.status, 200, "{}", page.body);
+    for prompt in [
+        page.body,
+        cli(&home, AT, &["exercises", "list", "--number", "016"]),
+    ] {
+        assert!(prompt.contains("length_of_longest_substring"), "{prompt}");
+        assert!(!prompt.contains("last[c]") && !prompt.contains("Grow a window"));
+    }
+    let skipped = json!({"kind":"exercise","outcome":"skipped","ref":"minimum-window-substring","at":"2026-10-19T13:00:00+00:00","seconds":0});
+    put(&home, "teach/steps.jsonl", &format!("{skipped}\n"));
+    assert_ne!(next(AT)["retry"], true);
+    put(&home, "teach/steps.jsonl", "");
+    let failed =
+        json!({"exercise":"minimum-window-substring","correct":false,"at":"2026-10-19T13:00Z"});
+    put(
+        &home,
+        "tutor/exercise-attempts.jsonl",
+        &format!("{attempts}\n{failed}\n"),
+    );
+    let retry = next(AT);
+    assert_eq!(retry["exercise"]["order"], 19);
+    assert_eq!(retry["attempts"], 1);
+    assert_eq!(retry["exercise"]["hints"].as_array().unwrap().len(), 1);
+    assert!(retry["exercise"].get("solution").is_none());
+    // A terminal failure leaves the old editor draft in place.
+    let starter = &due["exercise"]["starter"];
+    assert!(starter.as_str().unwrap().contains("pass"));
+    assert_eq!(&retry["exercise"]["starter"], starter);
+    assert_eq!(
+        &read(&server, "/api/teach")["step"]["exercise"]["starter"],
+        starter
+    );
+    let unfinished = "return current_guess";
+    save_draft(unfinished);
+    assert_eq!(next(AT)["exercise"]["starter"], unfinished);
+    assert_eq!(
+        read(&server, "/api/teach")["step"]["exercise"]["starter"],
+        unfinished
+    );
+
+    let second = json!({"exercise":"minimum-window-substring","correct":true,"at":"2026-10-19T13:00:00+00:00"});
+    put(
+        &home,
+        "tutor/exercise-attempts.jsonl",
+        &format!("{attempts}\n{second}\n"),
+    );
+    // No second review before midnight in the learner's time zone.
+    assert_ne!(next("2026-10-20T03:59Z")["exercise"]["order"], 16);
+    assert_eq!(next("2026-10-20T04:00Z")["exercise"]["order"], 16);
+    assert_eq!(next("2026-11-16T09:00")["exercise"]["order"], 16);
+}
+
+#[test]
+fn solved_reviews_stay_on_the_goal_track() {
+    let home = prepared();
+    for (topic, id) in [
+        ("sliding window", "parse-jsonl-log"),
+        ("ai engineering", "minimum-window-substring"),
+        ("graphs", "minimum-window-substring"),
+    ] {
+        put(
+            &home,
+            "goals.yaml",
+            &format!("queue:\n- id: g\n  kind: learn\n  title: Practice\n  topics: [{topic}]\n"),
+        );
+        let solved = json!({"exercise":id,"correct":true,"at":"2026-09-01T13:00Z"});
+        put(
+            &home,
+            "tutor/exercise-attempts.jsonl",
+            &format!("{solved}\n"),
+        );
+        let next: Value =
+            serde_json::from_str(&cli(&home, AT, &["teach", "next", "--json"])).unwrap();
+        assert_ne!(next["exercise"]["id"], id, "{topic}: {next}");
+    }
+}
+
+fn practice_home() -> Home {
+    let mut home = prepared();
+    let public = home.home.join("empty-deck");
+    std::fs::create_dir_all(&public).unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_PUBLIC_CARDS",
+        public.to_str().unwrap(),
+    );
+    let mut deck = String::from("cards:\n- {id: due, topic: other, question: Review, answer: First}\n- {id: extra, topic: algorithms, question: Extra, answer: Later}\n");
+    for n in 0..20 {
+        deck.push_str(&format!("- {{id: goal{n:02}, topic: ai engineering, question: Question {n}, answer: Example}}\n"));
+    }
+    put(&home, "tutor/decks/mine.yaml", &deck);
+    put(
+        &home,
+        "tutor/card-state.json",
+        r#"{"due":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-10-18T10:00:00+00:00","last_review":"2026-10-16T10:00:00+00:00"}}"#,
+    );
+    home
+}
+
+// Intentional difference from Python: both queues follow the study goal.
+fn check_practice_order(get_queue: impl Fn(&Home) -> Value) {
+    let home = practice_home();
+    let original = get_queue(&home);
+    assert_eq!(original[0]["id"], "due");
+    assert_eq!(original[1]["id"], "goal00");
+    assert_eq!(original[2]["id"], "extra");
+    put(
+        &home,
+        "goals.yaml",
+        "queue:\n- id: g\n  kind: job-search\n  title: Study\n  topics: [ai engineering]\n",
+    );
+    let queue = get_queue(&home);
+    assert_eq!(queue[0], original[0]);
+    assert_eq!(queue.as_array().unwrap().len(), 21);
+    assert!(queue.as_array().unwrap()[1..]
+        .iter()
+        .all(|row| row["topic"] == "ai engineering" && row["mode"] == "new"));
+    put(&home, "goals.yaml", "queue: []\n");
+    assert_eq!(get_queue(&home), original);
+}
+
+#[test]
+fn practice_page_orders_new_cards_by_goal() {
+    check_practice_order(|home| read(&start(home, AT), "/api/cards")["queue"].clone());
+}
+
+#[test]
+fn cards_next_orders_new_cards_by_goal() {
+    check_practice_order(|home| {
+        serde_json::from_str(&cli(
+            home,
+            AT,
+            &["cards", "next", "--count", "21", "--json"],
+        ))
+        .unwrap()
+    });
 }

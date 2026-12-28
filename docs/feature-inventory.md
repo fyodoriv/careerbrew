@@ -83,7 +83,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
 - **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
-- Plugin checkups read and record local history with `checkup-runs`.
+- Plugin checkups read and record local history with `careerbrew checkup-runs`.
 - **Skills** — `careerbrew-corporate-plugin`, `careerbrew-corporate-setup`
 
 <a name="handoff"></a>
@@ -139,7 +139,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
-Native promise scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
+Native promise scan recognizes owner plans, team commitments and short replies. A scope clarification in the same thread updates the open promise. The day plan puts overdue and current-week chat promises before PM promises. The scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
 
 - **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
 - **Stories** — `US-99`
@@ -154,6 +154,8 @@ If saved PM records are unreadable, restore them before recording what you sent 
 **Setup (3/5)** — Projects, ladder and evidence improve the draft.
 
 Native PM send and PM grade use a saved edit when one exists. PM grade can build its draft from the supported saved calendar, project and evidence records used by the day log. Slack send checks for earlier attempts under the send lock. The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
+
+Slack confirmation stops if the destination or message differs from the latest visible CLI preview for that day. A successful post clears the preview.
 
 The send command uses the selected team's PM settings and saved draft. On a terminal or under a plugin grant, it shows the lines behind content checks. The send command checks the feed and sent-state locks before rebuilding the log. A blocked lock leaves the current log and send records untouched. PM reference checks use the same word boundaries for pasted Unicode text as the Python command.
 
@@ -205,6 +207,8 @@ fetched notes in the project's memory or the nearest parent's memory.
 
 <a name="collect"></a>
 ### Work evidence and day watcher
+
+`day history` sums manual asks by local day from the event log. The target is zero. A new reply request must name a thread and use the `manual` source or the `operator-pointed` tag. Each live cycle counts a thread once and separately counts matches in the watcher’s prior follow-ups. Only the counts enter the log. A day without work steps appears only for a positive count. It is labeled “asks only” and excluded from the workday total.
 
 **Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
 On a permitted terminal, `day results --show` lists titles in chronological order with local times. Undated rows come first.
@@ -434,6 +438,7 @@ After practice, `drill progress` can build the readiness chart from saved attemp
 - The job-switch skill uses the local Rust helper `switch-report` to check each week and render the ranked stage board. Before saving, the same helper names practice gaps, lines that send you to your employer, and job-search words in text for work.
 
 - The native Job hunt view reads and labels saved profession reports in Rust. A new check starts one child for public sources and stages both the settings and the report before saving them.
+- The profession check combines the job scan’s boards with the public examples and counts each board once. It recognizes skills covered by other tools and explains wide ranges in the verdict.
 
 <a name="notice"></a>
 ### Actionable notifications
@@ -544,6 +549,8 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — Practice deck. Publishing needs a public-content check.
 
+- Practice and `cards next` put goal topics first among new cards, after due reviews.
+- After recall, use `cards next --answer ID` to reveal one answer without grading.
 - **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
 - **Web views** — `practice`
 - **Stories** — `US-39`, `US-44`
@@ -553,6 +560,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 ### Goals, teacher and learning feedback
 
 **Learning · Rank 36.** Goals, Teach me, `careerbrew teach next`. [Workflow guide](practice.md).
+Teach me shows the current step when another tab already saved the answer.
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
@@ -578,7 +586,7 @@ and hyphens, up to 64 characters in total.
 <a name="exercises"></a>
 ### Coding exercises
 
-**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
+**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises list --number 016` (web `/exercises`), spaced retries in Teach me, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
 
 **Setup (3/5)** — Language tools and exercise files.
 

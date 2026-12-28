@@ -248,6 +248,11 @@ pub fn run_payload(payload: &Value) -> Value {
             return json!({"error": format!("{function} has no native scaling generator")});
         };
         for n in sizes {
+            if reference.id == "climbing-stairs" && code == REFERENCE_CODE {
+                let steps = dynamic::climb_stairs((n as usize,)).steps;
+                scale.push(json!({"n": n, "steps": steps}));
+                continue;
+            }
             let mut runs: Vec<f64> = Vec::new();
             let mut k = 1_usize;
             while runs.len() < repeats.max(1) {

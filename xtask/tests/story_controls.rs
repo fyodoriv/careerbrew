@@ -401,6 +401,55 @@ fn a_story_with_a_built_health_helper_starts_it_without_cargo() {
     assert_eq!((out.trim(), err.trim()), ("built", "cargo-ran"));
 }
 
+/// The same wait hit the seed of the two US-59 servers (#2025).
+#[test]
+fn a_story_with_a_built_pm_seed_starts_it_without_cargo() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let ready = dir.join("ready made/seed");
+    stub(&ready, r#"echo "ready-made $*""#);
+    stub(&dir.join("fake/cargo"), "echo cargo-ran >&2");
+    stub(&dir.join("built/debug/pm-cut-seed"), r#"echo "built $*""#);
+    let line = Regex::new(r"command: '([^'\n]*pm-cut-seed[^'\n]*)' \+ port,").unwrap();
+    for name in ["pm-cut", "pm-layout"] {
+        let config =
+            fs::read_to_string(root().join(format!("web/playwright.{name}.config.ts"))).unwrap();
+        let server = line
+            .captures(&config)
+            .unwrap_or_else(|| panic!("{name} starts pm-cut-seed"))[1]
+            .to_owned();
+        let start = |seed: Option<&Path>| {
+            let mut cmd = command(dir, "/bin/sh");
+            cmd.current_dir(root().join("web"))
+                .args(["-c", &format!("{server}8123")])
+                .env(
+                    "PATH",
+                    format!("{}:/usr/bin:/bin", dir.join("fake").display()),
+                )
+                .env("CARGO_TARGET_DIR", dir.join("built"));
+            if let Some(seed) = seed {
+                cmd.env("CAREERBREW_PM_CUT_SEED_BIN", seed);
+            }
+            run(&mut cmd, 60, 0)
+        };
+        let (out, err) = start(Some(&ready));
+        assert_eq!((out.trim(), err.trim()), ("ready-made 8123", ""), "{name}");
+        // a direct `npx playwright test` still builds the seed itself
+        let (out, err) = start(None);
+        assert_eq!(
+            (out.trim(), err.trim()),
+            ("built 8123", "cargo-ran"),
+            "{name}"
+        );
+    }
+    let story = fs::read_to_string(root().join("tests/e2e/us-59-pm-update.sh")).unwrap();
+    let built = story
+        .find(r#"CAREERBREW_PM_CUT_SEED_BIN="$(built_tool careerbrew-day pm-cut-seed)""#)
+        .expect("US-59 builds the seed");
+    let served = story.find("--config playwright.pm-cut.config.ts").unwrap();
+    assert!(built < served, "the build comes before Playwright");
+}
+
 fn cache_entries(dir: &Path, entries: &mut Vec<PathBuf>) {
     for file in fs::read_dir(dir).unwrap() {
         let file = file.unwrap();

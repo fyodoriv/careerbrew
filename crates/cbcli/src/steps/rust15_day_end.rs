@@ -593,7 +593,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
     let sources = super::super::rust28b2_collect::evidence_sources(root, &store, &plan.installed)?;
     let is_kind = |source: &Canon, wanted| matches!(super::get(source, "kind"), Some(Canon::Str(kind)) if kind == wanted);
     let slack_source = sources.iter().any(|(_, source)| is_kind(source, "slack"));
-    let mut claim_failed = false;
+    let mut already_ended = false;
     let mut checked = false;
     let failed = || {
         crate::steps::said(
@@ -622,18 +622,18 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
                 return None;
             }
             // The wrap-up is the first write of the run.
-            EndBy::Clock(_, Some(first)) if !first() => {
-                claim_failed = true;
-                return None;
-            }
+            EndBy::Clock(_, Some(first)) if !first() => return None,
             _ => {}
         }
         // A second pass finds `end` and leaves it.
         if let EndBy::Clock(schedule, _) = by {
             match careerbrew_workexec::end::claim_clock_end(root, schedule) {
                 Ok(true) => {}
-                Ok(false) | Err(_) => {
-                    claim_failed = true;
+                Err(_) => return None,
+                Ok(false) => {
+                    // A hold or a moved wrap can also reject the claim.
+                    already_ended =
+                        matches!(careerbrew_workexec::end::phase(root, schedule), Ok("ended"));
                     return None;
                 }
             }
@@ -697,8 +697,8 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by: EndBy, links: Links) -> O
             failed()
         };
     }
-    if claim_failed {
-        return failed();
+    if already_ended {
+        return Some(out(String::new(), 0));
     }
     let Some(Some((_, Some(ready)))) = saved else {
         return failed();
@@ -819,8 +819,14 @@ fn finish(
             business_hidden(ctx),
             &plan.steps,
         )?;
+        let mut missing = String::new();
+        let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
+        if !unsaved.is_empty() {
+            let ids: Vec<String> = unsaved.iter().map(|id| quoted(id)).collect();
+            missing = format!(", \"handoff_missing\": [{}]", ids.join(", "));
+        }
         let text = format!(
-            "{{\"at\": {}, \"by\": \"owner\", \"handoff\": {{\"prs\": {prs}, \"questions\": {questions}, \"other\": {other}}}, \"page\": {}, \"dashboard\": {}, \"pm\": {{\"edited\": {edited}, \"lines\": {lines}, \"checks\": {checks}, \"unlinked\": {unlinked}, \"updated_at\": {}}}, \"loops\": {loops}}}\n",
+            "{{\"at\": {}, \"by\": \"owner\", \"handoff\": {{\"prs\": {prs}, \"questions\": {questions}, \"other\": {other}}}, \"page\": {}, \"dashboard\": {}, \"pm\": {{\"edited\": {edited}, \"lines\": {lines}, \"checks\": {checks}, \"unlinked\": {unlinked}, \"updated_at\": {}}}, \"loops\": {loops}{missing}}}\n",
             quoted(at),
             quoted(&shown_page),
             quoted(DASHBOARD),
@@ -829,7 +835,9 @@ fn finish(
         return Some(out(text, status));
     }
     let hidden = business_hidden(ctx);
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let report = EndText {
+        unsaved: &unsaved,
         edited,
         lines,
         checks,
@@ -850,6 +858,8 @@ fn finish(
 }
 
 struct EndText<'a> {
+    /// Ids of sessions archived in the app without a handoff (#60).
+    unsaved: &'a [String],
     edited: bool,
     lines: usize,
     checks: usize,
@@ -860,6 +870,7 @@ struct EndText<'a> {
 }
 
 pub(super) fn ended_text(
+    root: &std::path::Path,
     end: &Canon,
     running: &[Value],
     hidden: bool,
@@ -881,7 +892,9 @@ pub(super) fn ended_text(
     } else {
         [0; 3]
     };
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let report = EndText {
+        unsaved: &unsaved,
         edited,
         lines: count(pm, "lines")?,
         checks: count(pm, "checks")?,
@@ -909,6 +922,7 @@ fn end_text(
     terms: &[String],
 ) -> Option<Outcome> {
     let EndText {
+        unsaved,
         edited,
         lines,
         checks,
@@ -932,6 +946,12 @@ fn end_text(
     said.push(format!(
         "  handoff for tomorrow: {prs} open PR(s), {questions} open question(s), {other} other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today"
     ));
+    for id in unsaved {
+        said.push(format!(
+            "  {}",
+            careerbrew_sessions::sessions::rebuild_line(id)
+        ));
+    }
     let names = super::super::rust28b::day::run::end_loop_labels(running, hidden, steps);
     for lp in stopped {
         said.push(format!(

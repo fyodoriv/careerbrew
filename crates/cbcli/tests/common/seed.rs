@@ -1,7 +1,7 @@
 //! Capture only synthetic setup state for commands the native CLI still refuses.
 //! Never record a home key. Re-seal each text file with the new home's key.
-use crate::common::{self, Home, Setup};
-use crate::oracle::{answer, next_case, recording};
+use super::common::{self, Home, Setup};
+use super::oracle::{answer, next_case, recording};
 use careerbrew_vault::store::Store;
 use serde_json::{json, Value};
 use std::process::Command;
@@ -47,7 +47,7 @@ pub fn prepare_setup(setup: &Setup) -> Home {
         files: setup.files,
         cli: &[],
     };
-    let mut h = crate::oracle::prepare_setup(&empty);
+    let mut h = super::oracle::prepare_setup(&empty);
     h.fixture = serde_json::to_string(&(setup.id, setup.files, setup.cli)).unwrap();
     if !setup.cli.is_empty() {
         let signature = json!(setup.cli);
@@ -149,7 +149,7 @@ fn signature(h: &Home, store: &Store, args: Value) -> (Value, Value) {
 #[test]
 #[should_panic(expected = "stale setup")]
 fn a_one_byte_fixture_edit_invalidates_setup() {
-    let h = crate::oracle::prepare_setup(&Setup {
+    let h = super::oracle::prepare_setup(&Setup {
         id: "seed-change",
         cli: &[],
         files: &[(".plaintext", ""), ("fixture.txt", "a")],
@@ -172,7 +172,7 @@ pub fn seed(h: &Home, args: Value, build: impl FnOnce()) {
     let (signature, initial) = signature(h, &store, args);
     let saved = answer(
         &key,
-        json!([crate::oracle::start(h, &[]), signature]),
+        json!([super::oracle::start(h, &[]), signature]),
         || {
             build();
             let mut files = json!({});

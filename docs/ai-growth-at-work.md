@@ -11,7 +11,7 @@ cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/inst
 
 The first time on this machine? Follow [the corporate machine guide](corporate-machine.md) instead, then come back.
 
-The last check can say `FAIL claude CLI installed; local auth: needs login`.
+The last check can say `ok    warn  claude CLI installed; local auth: needs login`.
 Sign in with `claude` if you use Claude Code there. If you use only Codex, that line does not stop `/work`.
 
 Agree the study time with your manager first. Lessons use paid time.

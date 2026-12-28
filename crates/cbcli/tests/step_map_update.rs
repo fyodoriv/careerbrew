@@ -229,3 +229,163 @@ fn a_refreshed_plugin_changes_the_steps_of_the_plan() {
         .collect();
     assert_eq!(names, ["/new-step"]);
 }
+
+#[test]
+fn repairs_after_plugin_refresh_use_new_terms_and_hide_overlaps() {
+    strict(NOW);
+    let mut h = home("map-update-terms", "current", MARK);
+    std::fs::create_dir_all(h.home.join(".claude")).unwrap();
+    fake_tools(
+        &mut h,
+        &[
+            (
+                "uv",
+                r#"case "$*" in *"plugin refresh")
+printf 'Zorblatt\nabc def\ndef ghi\n' > "$CAREERBREW_HOME/sensitive-terms.txt"
+;; esac"#,
+            ),
+            (
+                "agentbrew",
+                r#"printf '%0195d Zorblatt\n' 0
+echo 'abc def ghi'
+exit 1"#,
+            ),
+        ],
+    );
+    let mut command = std::process::Command::new(BIN);
+    base(&mut command, &h);
+    let out = command
+        .args(["day", "start", "--update-only"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        text.contains("0000") && text.contains("[REDACTED]"),
+        "{text}"
+    );
+    assert!(
+        !["Zorb", "abc", "ghi"]
+            .iter()
+            .any(|part| text.contains(part)),
+        "{text}"
+    );
+}
+
+/// Intentional difference from Python (#2963). Label the whole checkout even
+/// when the 200-character cut falls inside a sensitive directory name.
+#[test]
+fn failed_repair_labels_the_checkout_before_hiding_terms() {
+    strict(NOW);
+    let mut h = home("map-update-path", "current", MARK);
+    std::fs::create_dir_all(h.home.join("canary-root/Zorblatt/tail")).unwrap();
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_checkouts: [careerbrew, ~/canary-root/Zorblatt/tail]\n",
+    )
+    .unwrap();
+    std::fs::write(h.data.join("sensitive-terms.txt"), "Zorblatt\n").unwrap();
+    let git = format!("case \"$2\" in */canary-root/*) FAKE_TOP=$2 ;; esac\n{GIT}");
+    fake_tools(
+        &mut h,
+        &[
+            ("git", &git),
+            (
+                "uv",
+                r#"printf '%0182d %s\n' 0 "$HOME/canary-root/Zorblatt/tail"
+echo 'retry Zorblatt'
+exit 2"#,
+            ),
+        ],
+    );
+    for args in [UPDATE, &UPDATE[..3]] {
+        let mut command = std::process::Command::new(BIN);
+        base(&mut command, &h);
+        let out = command.args(args).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(1), "{text}");
+        assert!(
+            text.contains("0000 setting") && text.contains("retry [REDACTED]"),
+            "{text}"
+        );
+        assert!(
+            !["canary-root", "Zorb", "/tail"]
+                .iter()
+                .any(|part| text.contains(part)),
+            "{text}"
+        );
+    }
+}
+
+/// The last repair can change the profile after the plugin terms were read.
+/// Intentional difference from Python: even the failing step's cut uses the new terms.
+#[test]
+fn repair_output_uses_terms_installed_by_the_failing_step() {
+    strict(NOW);
+    for (tool, script) in [
+        (
+            "agentbrew",
+            r#"printf 'sensitive: [Zorblatt]\n' > "$CAREERBREW_HOME/profile.yaml"
+echo 'late diagnostic Zorblatt'
+printf '%0195d Zorblatt\n' 0
+exit 1"#,
+        ),
+        (
+            "uv",
+            r#"case "$*" in *"plugin refresh")
+echo Zorblatt > "$CAREERBREW_HOME/sensitive-terms.txt"
+echo 'late diagnostic Zorblatt'
+printf '%0195d Zorblatt\n' 0
+exit 1
+;; esac"#,
+        ),
+    ] {
+        let mut h = home("map-update-late", "current", MARK);
+        std::fs::create_dir_all(h.home.join(".claude")).unwrap();
+        fake_tools(&mut h, &[(tool, script)]);
+        let mut command = std::process::Command::new(BIN);
+        base(&mut command, &h);
+        let args = if tool == "uv" { UPDATE } else { &UPDATE[..3] };
+        let out = command.args(args).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            text.contains("late diagnostic [REDACTED]"),
+            "{tool}: {text}"
+        );
+        assert!(
+            text.contains("0000") && !text.contains("Zorb"),
+            "{tool}: {text}"
+        );
+    }
+}
+
+#[test]
+fn unreadable_final_terms_suppress_all_repair_details() {
+    strict(NOW);
+    let mut h = home("map-update-unreadable", "current", MARK);
+    std::fs::create_dir_all(h.home.join(".claude")).unwrap();
+    fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            r#"/bin/mkdir "$CAREERBREW_HOME/sensitive-terms.txt"
+echo 'diagnostic-canary'
+exit 1"#,
+        )],
+    );
+    let mut command = std::process::Command::new(BIN);
+    base(&mut command, &h);
+    let out = command.args(UPDATE).output().unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        !out.status.success() && text.contains("sensitive-terms.txt") && text.contains("fix:"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("diagnostic-canary") && !text.contains("repairs"),
+        "{text}"
+    );
+}

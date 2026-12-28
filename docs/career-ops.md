@@ -239,6 +239,21 @@ factors. Weekly hours use the prior search's hours per week, your planned
 pace and the weekly cap. The percentage comparison starts on day seven.
 Two consecutive completed weeks over the cap trigger the pace warning.
 
+Before the first offer, `jobs metric hours-per-offer --json` and `jobs week`
+show hours so far and the whole-search limits used by the warnings.
+For a 300-hour baseline, the usual pivot is 150 hours even if the previous
+search produced two offers. The hours so far are a lower bound and
+`change_pct` is null.
+
+After the first offer, divide current hours by current offers.
+When the saved baseline funnel has offers, divide the prior search hours,
+target and pivot by that saved count. For example, 300 hours for two
+offers and 150 hours for one offer both cost 150 hours per offer (0% change).
+Without a saved offer count above zero, the three limits stay unchanged.
+Read `comparison` in the metric or `comparisons.hours-per-offer` in the week.
+The saved plan, the JSON `baseline` block, `hours-total` and the no-offer
+warnings still use whole-search hours.
+
 Starting in week six, the report checks the following ratios. These are
 review thresholds for this plan. Funnel baselines come from the previous
 search. Practice baselines use the 14 days (drills) or 30 days (cards)
@@ -391,6 +406,9 @@ careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-
 
 ## Raw postings for the profession-switch report
 
+The Job hunt page and `careerbrew jobs profession label` take turns saving sample marks.
+If the report folder stays busy for two seconds, wait a moment and try the save again.
+
 `careerbrew jobs profession check` (US-131) needs the postings themselves, not career-ops's scores.
 career-ops's own providers read every board. `crates/web/src/profession/career_ops_postings.mjs` calls them and adds only what career-ops v1.41.0 leaves out:
 
@@ -402,7 +420,12 @@ career-ops's own providers read every board. `crates/web/src/profession/career_o
 | Job Bank Canada resets career-ops's custom TLS connection, and the reader drops the salary | One plain `fetch` for that fixed host. career-ops still builds the URL, waits 5 seconds and parses the feed |
 
 - If the posting reader takes more than 10 minutes, the native check stops and suggests asking about fewer meanings. It saves no partial report.
-- The board list is career-ops's public `templates/portals.example.yml`, never your own `portals.yml`.
+- The command and web page read enabled entries from both `tracked_companies` and `job_boards` in the scan’s `career-ops/portals.yml` and in `templates/portals.example.yml`.
+  Each check counts followed boards first and then the additional example boards. A shared address or provider slug counts once.
+  If you disable a board in `portals.yml`, the check skips it even when the example list enables it.
+  With no followed boards, Sources names the example list and explains that counts are a lower bound. An unreadable file stops the check and the error names the file.
+  Use title phrases from real postings. A short occupation code such as `15-1252` selects `15-1252.00` when listed.
+- A tool can cover a skill. For example, a TypeScript user already has JavaScript. A range wider than 50 percentage points stays in the inputs table. The verdict explains which input varies most relative to its lower bound.
 - When a career-ops release closes a gap, delete that part of the bridge.
 - Sources and terms: O*NET 31.1 (CC BY 4.0, credit and "modified" note), Bank of Canada rates (named as the source), Job Bank Canada (non-commercial use, 5-second crawl delay), Hacker News (no republishing, so posts stay in the private report). Each report saves this list.
 

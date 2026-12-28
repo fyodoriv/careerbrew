@@ -293,6 +293,19 @@ fn accepting_an_attached_source_matches_python() {
     compare_decision(&record, &case);
 }
 
+// #816: the untagged review tasks in these plans earn collaboration.
+// Compare the full saved text without changing the Python recordings.
+fn review_files(case: &Value) -> Value {
+    let mut files = case["files"].clone();
+    if let Some(plan) = files.get_mut("day/plan-2026-11-20.json") {
+        *plan = Value::String(plan.as_str().unwrap().replace(
+            "closes promotion gap ;",
+            "closes promotion gap collaboration;",
+        ));
+    }
+    files
+}
+
 fn compare_decision(record: &Value, case: &Value) {
     let home = Home::new(record, "plain");
     let route = case["route"].as_str().unwrap();
@@ -308,7 +321,7 @@ fn compare_decision(record: &Value, case: &Value) {
     let (status, answer) = served(&home.post(route, &body));
     assert_eq!(json!(status), case["status"], "{route}");
     assert_eq!(answer, case["answer"].as_str().unwrap(), "{route}");
-    assert_eq!(home.files(), case["files"], "{route}");
+    assert_eq!(home.files(), review_files(case), "{route}");
     assert_eq!(home.events(), case["events"], "{route}");
 }
 
@@ -372,7 +385,7 @@ fn an_open_priority_bracket_is_literal_during_acceptance() {
     let (status, answer) = served(&home.post(case["path"].as_str().unwrap(), &case["body"]));
     assert_eq!(json!(status), case["status"]);
     assert_eq!(answer, case["answer"].as_str().unwrap());
-    let mut expected_files = case["files"].clone();
+    let mut expected_files = review_files(case);
     expected_files["settings.yaml"] = settings.into();
     assert_eq!(home.files(), expected_files);
     assert_eq!(home.events(), case["events"]);

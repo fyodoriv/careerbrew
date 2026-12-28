@@ -227,7 +227,13 @@ pub fn bump<K: PartialEq>(counts: &mut Vec<(K, i64)>, key: K) {
     }
 }
 
-/// `interview.patterns(0.4)`.
+/// A step belongs to the typical order, and so to the default loop, when more
+/// than half of the sourced companies use it (#784).
+pub fn used_by_most(count: usize, companies: usize) -> bool {
+    count * 2 > companies
+}
+
+/// The patterns of the sourced loops.
 pub fn patterns(vault: &Context, base: &Path) -> Option<Patterns> {
     let cs = companies(vault, base)?;
     let n = cs.len().max(1);
@@ -277,7 +283,7 @@ pub fn patterns(vault: &Context, base: &Path) -> Option<Patterns> {
     };
     let mut typical: Vec<(String, f64)> = ranked
         .iter()
-        .filter(|(_, count)| *count as f64 / n as f64 >= 0.4)
+        .filter(|(_, count)| used_by_most(*count as usize, n))
         .map(|(step, _)| (step.clone(), median(step)))
         .collect();
     typical.sort_by(|a, b| a.1.total_cmp(&b.1));

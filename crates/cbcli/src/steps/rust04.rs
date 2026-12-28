@@ -67,7 +67,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             routed if args.flag("json") && routed.code == 0 => Some(routed),
             routed => one(routed),
         },
-        "draft.judge" => one(draft_judge(args)?),
+        "draft.judge" => one(super::draft_gate::judge(args, ctx)?),
         "privacy.scan" => privacy_scan(args, ctx, &terms, ties),
         "approvals.request" => approvals_request(args, ctx, &terms),
         "data.edit" => one(data_edit(args, ctx)?),
@@ -200,7 +200,7 @@ fn to_out(value: &Json) -> Option<Out> {
 }
 
 /// `access.load`: the validated directory, or the `AccessError` message.
-fn load(path: &str) -> Option<Result<Out, String>> {
+pub(super) fn load(path: &str) -> Option<Result<Out, String>> {
     if !plain_path(path) {
         return None;
     }
@@ -303,7 +303,7 @@ fn draft_route(args: &Parsed) -> Option<Outcome> {
 
 // ---------- draft judge ----------
 
-fn draft_judge(args: &Parsed) -> Option<Outcome> {
+pub(super) fn draft_judge(args: &Parsed) -> Option<Outcome> {
     let draft = args.text("draft")?;
     let channel = args.text("channel")?;
     let path = args.text("directory")?;

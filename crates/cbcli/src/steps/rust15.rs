@@ -377,7 +377,16 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
-        let message = no_session(&hidden_target(target, &terms))?;
+        let mut message = no_session(&hidden_target(target, &terms))?;
+        if let Ok(state) = careerbrew_sessions::sessions::load(root) {
+            let hint = careerbrew_sessions::sessions::live_hint(
+                &state,
+                target,
+                &careerbrew_sessions::app::calling(),
+                ctx.business_visibility()?,
+            );
+            message.push_str(&careerbrew_policy::outputs::redact(&hint, &terms));
+        }
         return store_error(root, message);
     }
     if !root.join("work/sessions.json").exists()
@@ -484,8 +493,16 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !printable(raw) && !raw.is_empty() {
         return None;
     }
-    if raw.is_empty() || careerbrew_sessions::sessions::check_id(raw).is_ok() {
+    if raw.is_empty() {
         return open_known_project(args, ctx, project, raw);
+    }
+    match careerbrew_sessions::sessions::check_id(raw) {
+        Ok(_) => return open_known_project(args, ctx, project, raw),
+        // #49: the bare prefix has its own line; Python accepted it.
+        Err(error) if raw.trim() == careerbrew_sessions::sessions::EMPTY_ID => {
+            return refused_session(error.message)
+        }
+        Err(_) => {}
     }
     // Python prints repr() of at most 40 characters. Printable ASCII
     // needs only the chosen quote and backslash escaped.
@@ -576,7 +593,35 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
             stdout.push_str(&format!("project handoff: {brief}\n"));
         }
     }
-    Some(out(stdout, 0))
+    let mut answer = out(stdout, 0);
+    answer.stderr = open_notes(ctx, project, args.text("id").unwrap_or("").trim())?;
+    Some(answer)
+}
+
+/// Notes beside an open that worked: an old row with the empty id (#49), and
+/// an id that is not the calling session's (#99). Neither refuses.
+fn open_notes(ctx: &Ctx, project: &str, typed: &str) -> Option<String> {
+    use careerbrew_sessions::sessions::{load, EMPTY_ID};
+    let mut notes = String::new();
+    let empty = load(&ctx.root).is_ok_and(|state| {
+        state["sessions"].as_array().is_some_and(|rows| {
+            rows.iter()
+                .any(|row| row["id"] == EMPTY_ID && row["project"] == project && row["ended"] == "")
+        })
+    });
+    if empty {
+        notes.push_str("note: an old session with the empty id local_ is still saved for this project; it blocks nothing. Close it: careerbrew work session handoff local_ \"<status and next step>\", then careerbrew work session end local_\n");
+    }
+    if typed.is_empty() {
+        return Some(notes);
+    }
+    let own = careerbrew_sessions::app::calling();
+    if let Some(right) = own.first().filter(|_| !own.iter().any(|id| id == typed)) {
+        notes.push_str(&format!("note: {typed} is not the id of this session, which is {right}. If you are not registering another session, close this one (careerbrew work session handoff {typed} \"<status>\", then careerbrew work session end {typed}) and open with {right}\n"));
+    }
+    // The session is already saved: a missing term list must not refuse now.
+    let terms = ctx.say_terms().unwrap_or_default();
+    Some(careerbrew_policy::outputs::redact(&notes, &terms))
 }
 
 fn ask_clock() -> Option<(String, String)> {
@@ -2002,24 +2047,16 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     )
 }
 
-/// Each step `plan.build` declares here, in run order: its name and where it
-/// comes from. None where this home's plan is Python's (#1995).
-pub(super) fn declared_steps(ctx: &Ctx) -> Option<Vec<(String, String)>> {
-    let opts = Opts {
-        team: true,
-        names_only: true,
-        ..day_opts()
-    };
-    plan_with(ctx, opts)?
-        .steps
-        .iter()
-        .map(|step| {
-            Some((
-                step["step"].as_str()?.to_owned(),
-                step["from"].as_str()?.to_owned(),
-            ))
-        })
-        .collect()
+/// The plan that supplies both the step labels and the PM lock date for history.
+pub(super) fn history_plan(ctx: &Ctx) -> Option<Plan> {
+    plan_with(
+        ctx,
+        Opts {
+            team: true,
+            names_only: true,
+            ..day_opts()
+        },
+    )
 }
 
 fn writable_plan(ctx: &Ctx, team: bool, question_sources: bool) -> Option<Plan> {
@@ -2135,6 +2172,8 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && (end_first::end_file_ok(rel) || end_first::configured_file(rel)))
+            // The owner's end checks this history before building the log.
+            || (opts.ending && !opts.clock_end && rel == careerbrew_projects::checks::FILE)
             || (opts.clock_end && end_first::clock_loop_file(rel))
             || (opts.sessions && session_file_ok(rel))
             || (opts.used && used_day_file(rel))
@@ -2287,7 +2326,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .iter()
         .map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
         .collect::<Option<Vec<_>>>()?;
-    let prior = careerbrew_day::promises::view::previous_workday(day, &|date| {
+    let prior = careerbrew_day::promises::view::sent_day(root, day, &|date| {
         work_days.contains(&weekday(date))
     });
     Some(Ok(Plan {
@@ -3339,12 +3378,7 @@ fn review_file(rel: &str) -> bool {
 }
 
 fn probe_preflight(settings: &Value) -> Option<()> {
-    match settings.get("work_signin_probe") {
-        None | Some(Value::Null) => Some(()),
-        Some(Value::String(probe)) if probe.is_empty() => Some(()),
-        Some(Value::String(probe)) => super::rust28b::day::rest::probe_ok(probe),
-        _ => None,
-    }
+    super::rust28b::day::rest::signin_probe(settings).map(|_| ())
 }
 
 fn ask_provider(
@@ -3390,6 +3424,7 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         (questions::open_records(root, day).ok()?, None)
     };
     let mut has_reviews = false;
+    let mut has_links = false;
     for q in &open {
         if show {
             super::rust16::question_text(q)?;
@@ -3404,18 +3439,22 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
             "command" => super::rust28b::day::rest::probe_ok(recheck)?,
             "signin" => probe_preflight(&settings)?,
             "review-pr" => has_reviews = true,
+            "url" => has_links = true,
             _ => {}
         }
     }
     if !ordinary_home && !has_reviews {
         return None;
     }
-    let reviews;
-    let provider: &dyn questions::RecheckProvider = if has_reviews {
-        reviews = reviews::Reviews::prepare(ctx)?;
-        &reviews
-    } else {
-        &super::rust28b::day::rest::StartRechecks
+    // A link needs GitHub only to close early: without it the agent looks.
+    let reviews = match has_reviews || has_links {
+        true => reviews::Reviews::prepare(ctx),
+        false => None,
+    };
+    let provider: &dyn questions::RecheckProvider = match &reviews {
+        Some(reviews) => reviews,
+        None if has_reviews => return None,
+        None => &super::rust28b::day::rest::StartRechecks,
     };
     let failed = || workday_fail("could not recheck the saved questions", "US-104");
     let Ok(got) = questions::recheck_records(root, day, provider, open) else {
@@ -3914,21 +3953,28 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let loops = careerbrew_workexec::watch::status(root).ok()?;
     let running = loops["running"].as_array()?;
     let status = i32::from(!running.is_empty());
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let answer = if args.flag("json") {
-        let json = super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps)?;
+        let json =
+            super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps, &unsaved)?;
         Some(out(json, status))
     } else if running.is_empty() {
-        Some(out(
-            say_text(
-                &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
+        let mut said = say_text(
+            &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
+            terms,
+        );
+        for id in &unsaved {
+            said.push_str(&say_text(
+                &careerbrew_sessions::sessions::rebuild_line(id),
                 terms,
-            ),
-            0,
-        ))
+            ));
+        }
+        Some(out(said, 0))
     } else if get(end, "pm").is_none() {
         None
     } else {
         Some(end_first::ended_text(
+            root,
             end,
             running,
             hidden,

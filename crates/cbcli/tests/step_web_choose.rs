@@ -550,9 +550,14 @@ fn saved_measurement_commands_match_python() {
         panic!("the saved study measurements handed over");
     };
     assert_eq!(answer.status, 200);
-    assert_eq!(
-        std::str::from_utf8(&answer.body).unwrap(),
-        case["answer"].as_str().unwrap()
+    // Only Rust shows the date a resource was checked (#768).
+    let link = r#""link": "https://example.com/book""#;
+    let recorded = case["answer"].as_str().unwrap();
+    assert!(recorded.contains(&format!("{link}}}")));
+    let want = recorded.replace(
+        &format!("{link}}}"),
+        &format!(r#"{link}, "checked": null}}"#),
     );
+    assert_eq!(std::str::from_utf8(&answer.body).unwrap(), want);
     assert_eq!(files(&home), before);
 }

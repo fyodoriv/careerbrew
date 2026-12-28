@@ -376,7 +376,10 @@ fn check_team_schedule() {
     let (_, answer) = cached(&state, "/api/week?days=2");
     assert_eq!(
         answer,
-        include_str!("fixtures/web_team_week.json").trim_end()
+        // #816: both ladders infer design from the title.
+        include_str!("fixtures/web_team_week.json")
+            .trim_end()
+            .replace("closes promotion gap ;", "closes promotion gap design;")
     );
     for (name, value) in files {
         assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), value);
@@ -445,7 +448,11 @@ fn check_replacement_ladder(fixture: &serde_json::Value) {
     let (_, answer) = cached(&state, "/api/week?days=2");
     assert_eq!(
         answer,
-        fixture["answer"].as_str().unwrap(),
+        // #816: both ladders infer design from the title.
+        fixture["answer"]
+            .as_str()
+            .unwrap()
+            .replace("closes promotion gap ;", "closes promotion gap design;"),
         "{}",
         fixture["name"]
     );
@@ -599,6 +606,28 @@ fn check_focus_plans() {
             "projects:\n  billing: {tasks: [t003]}\n",
         ),
     ];
+    // #817: a weekend cannot consume Friday's unfinished task.
+    for now in ["2026-11-21T09:00", "2026-11-22T09:00", "2026-11-23T09:00"] {
+        let _carry = planned_home(
+            &[
+                ("work/tasks.yaml", three),
+                (
+                    "day/plan-2026-11-20.json",
+                    r#"{"schedule":[{"task":"t002"}]}"#,
+                ),
+            ],
+            now,
+        );
+        let week = focus_response("/api/week?days=7");
+        let monday = week["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["day"] == "2026-11-23")
+            .unwrap();
+        assert_eq!(monday["schedule"][0]["task"], "t002");
+        assert_eq!(monday["schedule"][0]["carry_over"], true);
+    }
     let home = planned_home(&files, "2026-11-23T09:00");
     let tomorrow = view("tomorrow");
     assert_eq!(tomorrow["day"], "2026-11-24", "{tomorrow}");
@@ -807,6 +836,37 @@ fn check_full_focus() {
     );
 }
 
+/// A pin with its own offset on a clock-change day, from before the change:
+/// the working hours have the other offset, so the view is not Rust's
+/// (#2190). The same wall time without an offset, and a pin with the offset of
+/// the working hours, are served.
+fn check_clock_change_day() {
+    let files = [
+        ("settings.yaml", "timezone: America/Toronto\n"),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- {id: t001, title: Synthetic, estimate_h: 1}\n",
+        ),
+    ];
+    for (pin, served) in [
+        ("2026-11-01T00:30:00-04:00", false),
+        ("2026-11-01T00:30", true),
+        ("2026-11-01T09:00:00-05:00", true),
+        ("2027-03-14T00:30:00-05:00", false),
+        ("2027-03-14T00:30", true),
+        ("2027-03-14T09:00:00-04:00", true),
+    ] {
+        let _home = planned_home(&files, pin);
+        let ctx = Context::from_env().unwrap();
+        let dist = repo().join("web/dist");
+        let state = State::new(ctx, 8765, Some("synthetic".into()), dist);
+        match get(&state, "/api/focus/today") {
+            Outcome::Answer(answer) => assert!(served && answer.status == 200, "{pin}"),
+            _ => assert!(!served, "{pin} was forwarded"),
+        }
+    }
+}
+
 fn check_tomorrow_schedule(tomorrow: &serde_json::Value) {
     let week = focus_response("/api/week?days=7");
     let day = week["days"]
@@ -980,6 +1040,7 @@ fn the_focus_blocks_answer_as_python() {
     check_saved_plan_does_not_forward();
     check_focus_plans();
     check_full_focus();
+    check_clock_change_day();
     // The planted files are read: without them these lines cannot appear.
     for seen in ["alpha", "1 of ", "tied with", "plugin", "acme-eng"] {
         assert!(bodies.contains(seen), "{seen}: {bodies}");

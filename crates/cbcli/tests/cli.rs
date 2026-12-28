@@ -127,6 +127,40 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
+/// Intentional difference (#223): `draft` has a scored judge and a `--yes` that
+/// the recorded Python pages do not know.
+fn before_223(page: &str) -> String {
+    if !page.starts_with("usage: careerbrew draft ") {
+        return page.to_owned();
+    }
+    [
+        (
+            "judge a draft before it is saved: the channel, the\n                        mentions and seven scores; exit 1 on a failure\n",
+            "check a draft's channel before it is saved: the owning\n                        channel, no duplicate thread, every mention a member;\n                        exit 1 on a failure\n",
+        ),
+        (" [--yes]\n                                [--json]\n", " [--json]\n"),
+        (
+            "  --yes              save without a PASS record; works for a person at a\n                     terminal only\n",
+            "",
+        ),
+        ("--read-back READ_BACK [--yes]\n", "--read-back READ_BACK\n"),
+        (
+            "  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n",
+            "",
+        ),
+        (
+            " [--scores SCORES]\n                              [--rewrite REWRITE]",
+            "",
+        ),
+        (
+            "  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n",
+            "",
+        ),
+    ]
+    .iter()
+    .fold(page.to_owned(), |page, (new, old)| page.replace(new, old))
+}
+
 #[test]
 fn native_help_matches_every_pinned_parser_page() {
     use careerbrew_cli::{events::Caps, registry::Registry, run, Env};
@@ -152,7 +186,30 @@ fn native_help_matches_every_pinned_parser_page() {
     );
     let mut expected = String::new();
     for (path, page) in &reg.help {
-        expected.push_str(page);
+        // Intentional native help additions (#776, #1309). Check the exact suffix.
+        if path == "cards next" {
+            expected.push_str(
+                page.strip_suffix(
+                    "  --answer ID    show the answer and any explanation after recall\n",
+                )
+                .unwrap(),
+            );
+        } else if path == "exercises list" {
+            expected.push_str(
+                page.strip_suffix("  --number N    open one exercise without its solution\n")
+                    .unwrap(),
+            );
+        } else {
+            if path == "day start" {
+                // Intentional Python difference #27: disclose both repair cases.
+                assert!(page
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .contains("empty or differs from the gh login"));
+            }
+            expected.push_str(&common::recorded_repair_help(&before_223(page)));
+        }
         let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
         for flag in ["--he", "--hel", "--help", "-h"] {
             argv.push(flag.into());
@@ -194,7 +251,7 @@ fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
         assert!(actual.stderr.is_empty());
         assert_eq!(text(&actual.stdout), page);
     }
-    let expected: String = pages.iter().map(|(_, page)| page.as_str()).collect();
+    let expected: String = pages.iter().map(|(_, page)| before_223(page)).collect();
     assert_eq!(out, expected);
     for (key, value) in [
         ("COLUMNS", "120"),
@@ -496,7 +553,7 @@ fn bare_commands_report_every_required_argument_like_argparse() {
         let got = cmd.args(name.split('.')).output().unwrap();
         assert_eq!(code, 2, "{name}");
         assert_eq!(got.status.code(), Some(code), "{name}");
-        assert_eq!(text(&got.stderr), stderr, "{name}");
+        assert_eq!(before_223(text(&got.stderr)), stderr, "{name}");
         assert!(got.stdout.is_empty(), "{name}");
     }
     for (args, columns) in [

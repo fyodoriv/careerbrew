@@ -462,24 +462,134 @@ fn every_known_row_names_a_command_and_an_issue() {
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
 fn fixed_saved_inputs_match_the_matrix() {
+    check_saved_input("work.feed.pull", "plugins.lock.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_watch_matches_the_matrix() {
+    check_saved_input("day.watch", "day/watch.json");
+}
+
+// #2694: even a clean turn differs from the recorded Python events and
+// cycle statistics. Check the intentional native refusal before any write.
+fn damaged_turn(file: &str, raw: &str, key: &str, problem: &str) {
+    common::strict_here(NOW);
+    let h = home_with(&[("day/watch.json", WATCH), (file, raw)], false);
+    common::assert_damage(
+        &h,
+        &["day", "watch", "once"],
+        &format!("error: {file}, item 1, key {key}: {problem} (fix: restore it from a backup). Nothing was changed."),
+    );
+}
+
+#[test]
+fn watch_once_checks_mail_cursor() {
+    damaged_turn(
+        "day/cursors.json",
+        r#"{"mail":{"last_good":"29.11.2026"}}"#,
+        "last_good",
+        "last_good must be an ISO timestamp",
+    );
+}
+
+#[test]
+fn watch_once_checks_results() {
+    damaged_turn(
+        "day/2026-12-03.jsonl",
+        "{}",
+        "id",
+        "missing or invalid result id",
+    );
+}
+
+#[test]
+fn watch_once_checks_notifications() {
+    damaged_turn(
+        "day/notifications.json",
+        r#"{"items":[{"id":"x","key":"y","refs":[3]}]}"#,
+        "refs",
+        "invalid notification refs",
+    );
+}
+
+#[test]
+fn watch_once_checks_plan() {
+    damaged_turn(
+        "day/plan-2026-12-03.json",
+        "{}",
+        "schedule",
+        "schedule must be a list",
+    );
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_calendars_match_the_matrix() {
+    check_saved_input("start", "day/calendars.yaml");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_measures_match_the_matrix() {
+    check_saved_input("indie.run", "indie/measures.jsonl");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_direct_cycle_matches_the_matrix() {
+    check_saved_input("work.live.status", "work/feed/direct-cycle.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_direct_cycle_receipt_matches_the_matrix() {
+    check_saved_input("work.live.status receipt", "work/feed/direct-cycle.json");
+}
+
+// #2217 intentional difference: refuse damaged records before saving
+// even when the recorded run continued or wrote a partial log.
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_plan_inputs_match_the_matrix() {
+    check_saved_input("day.plan", "work/checks.yaml");
+    check_saved_input("day.plan", "telemetry-hec.json");
+    check_saved_input("day.plan", "day/plan-2026-12-03.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_report_inputs_match_the_matrix() {
+    check_saved_input("day.pm-grade", "work/checks.yaml");
+    check_saved_input("day.pm-grade", "day/plan-2026-12-03.json");
+    check_saved_input("day.send", "work/checks.yaml");
+    check_saved_input("day.send", "day/plan-2026-12-03.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_day_plans_match_the_matrix() {
+    check_saved_input("day.log", "day/plan-2026-12-03.json");
+    check_saved_input("day.end", "day/plan-2026-12-03.json");
+    check_saved_input("start", "day/plan-2026-12-03.json");
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the damaged copies run on Linux")]
+fn saved_start_inputs_match_the_matrix() {
+    check_saved_input("start", "day/log-2026-12-03.md");
+    check_saved_input("start", "goals.yaml");
+    check_saved_input("start", "work/evidence.jsonl");
+}
+
+fn check_saved_input(command: &str, file: &str) {
     common::strict(NOW);
-    let mut found = Vec::new();
-    for (command, file) in [
-        ("work.feed.pull", "plugins.lock.json"),
-        ("day.watch", "day/watch.json"),
-        ("start", "day/calendars.yaml"),
-        ("indie.run", "indie/measures.jsonl"),
-        ("work.live.status", "work/feed/direct-cycle.json"),
-        ("work.live.status receipt", "work/feed/direct-cycle.json"),
-    ] {
-        let case = named(command);
-        let home = home_of(case);
-        found.extend(
-            damage::differences_for_file(&home, case, file)
-                .iter()
-                .map(Difference::row),
-        );
-    }
+    let case = named(command);
+    let home = home_of(case);
+    let found: Vec<_> = damage::differences_for_file(&home, case, file)
+        .iter()
+        .map(Difference::row)
+        .collect();
     assert!(
         found.is_empty(),
         "saved input differences:\n{}",

@@ -375,6 +375,9 @@ pub fn public(row: &Value) -> Value {
             .and_then(Value::as_array)
             .map_or(0, Vec::len)),
     );
+    if row.get("handoff_missing").is_some() {
+        out.insert("handoff_missing".into(), json!(true));
+    }
     Value::Object(out)
 }
 
@@ -440,6 +443,7 @@ pub fn listing_rows(
     keep: chrono::NaiveDate,
     include_ended: bool,
 ) -> Result<Vec<Value>> {
+    let archived = careerbrew_sessions::app::archived();
     let mut out = Vec::new();
     for session in sessions.iter().rev() {
         let ended = !text(field(session, "ended")).is_empty();
@@ -488,6 +492,9 @@ pub fn listing_rows(
         {
             row["pr_state"] = json!(state);
         }
+        if sessions::handoff_missing(session, &archived) {
+            row["handoff_missing"] = json!(true);
+        }
         row["attention"] = json!(attention(&row));
         out.push(row);
     }
@@ -511,7 +518,9 @@ fn session_line(row: &Value, show: bool) -> String {
     } else {
         "no event yet".into()
     };
-    let handoff = if field(row, "has_handoff")
+    let handoff = if field(row, "handoff_missing").is_some() {
+        "MISSING (archived in the app): rebuild the plan from its transcript"
+    } else if field(row, "has_handoff")
         .and_then(Value::as_bool)
         .unwrap_or(false)
     {

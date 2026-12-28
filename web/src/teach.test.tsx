@@ -52,6 +52,22 @@ async function showCachedThenHoldFresh(view: () => ReactElement, path: string, c
 const freshArrived = () => waitFor(() => expect(screen.queryByText(/^Updated /)).toBeNull());
 
 describe("Goals keeps typed text across the cached-to-fresh swap", () => {
+  it("lets the owner change minutes on an expired goal but rejects a different past date", async () => {
+    const expired = { ...goal("Study trees"), date: "2001-01-01" };
+    const s = server({ "/api/goals": goals([expired]) });
+    render(<GoalsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Study trees" }));
+    const date = screen.getByLabelText("Goal date");
+    expect(date).toBeValid();
+    fireEvent.change(date, { target: { value: "2001-01-02" } });
+    expect(date).toBeInvalid();
+    fireEvent.change(date, { target: { value: expired.date } });
+    fireEvent.change(screen.getByLabelText("Minutes a day"), { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and re-plan" }));
+    await screen.findByText(/^Saved\./);
+    expect(s.posts[0].queue).toEqual([expect.objectContaining({ date: expired.date, minutes_per_day: 45 })]);
+  });
+
   it("keeps a title typed into the cached form, and the save sends it", async () => {
     const s = await showCachedThenHoldFresh(() => <GoalsView />, "/api/goals", goals([]), goals([]), "New goal");
     fireEvent.change(screen.getByLabelText("Goal title"), { target: { value: "Practice" } });

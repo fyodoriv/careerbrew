@@ -441,7 +441,7 @@ fn judge_text(base: &Path) -> Result<Value> {
     ];
     let parsed = replies
         .iter()
-        .map(|r| verdict_pair(&judge::parse_verdict(r)))
+        .map(|r| verdict_pair(&judge::parse_with_terms(r, &[])))
         .collect::<Vec<_>>();
     let v = Verdict::new;
     let case_verdicts = json!([
@@ -1301,7 +1301,7 @@ fn judge_repr(_base: &Path) -> Result<Value> {
     ];
     let parsed = replies
         .iter()
-        .map(|reply| verdict_pair(&judge::parse_verdict(reply)))
+        .map(|reply| verdict_pair(&judge::parse_with_terms(reply, &[])))
         .collect::<Vec<_>>();
     Ok(json!({"parsed": parsed}))
 }

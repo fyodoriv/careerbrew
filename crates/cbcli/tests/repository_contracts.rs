@@ -156,6 +156,7 @@ fn reservation_matches_the_single_local_route() {
 /// (#1681): plain `json` sends them into the pipe, and the filter drops them.
 #[test]
 fn scripts_that_read_cargo_json_keep_compile_errors_visible() {
+    cli_suites_have_explicit_targets();
     let scripts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
     let plain = Regex::new(r"--message-format[= ]json([^-\w]|$)").expect("pattern");
     let hidden: Vec<String> = std::fs::read_dir(scripts)
@@ -191,11 +192,19 @@ fn one_file_reads_the_pinned_clock() {
         }
     }
     fn reads_the_clock(text: &str) -> bool {
-        Regex::new(r#"\bvar(_os)?\(\s*"CAREERBREW_NOW""#)
+        // The name itself, or a `VAR` constant by any path (#2190).
+        Regex::new(r#"\bvar(_os)?\(\s*&?\s*("CAREERBREW_NOW"|(\w+::)*VAR\b)"#)
             .unwrap()
             .is_match(text)
     }
     assert!(reads_the_clock("std::env::var(\n    \"CAREERBREW_NOW\")"));
+    assert!(reads_the_clock(
+        "std::env::var(careerbrew_vault::clock::VAR)"
+    ));
+    assert!(reads_the_clock("env::var_os(&clock::VAR)"));
+    assert!(reads_the_clock("std::env::var(VAR)"));
+    assert!(!reads_the_clock("std::env::var(VAR_OF_ANOTHER)"));
+    assert!(!reads_the_clock("command.env(clock::VAR, now)"));
     assert!(!reads_the_clock(
         "std::env::set_var(\"CAREERBREW_NOW\", now)"
     ));
@@ -209,8 +218,52 @@ fn one_file_reads_the_pinned_clock() {
             walk(&source, &mut found);
         }
     }
-    assert!(
-        found.is_empty(),
-        "read the clock through careerbrew_vault::clock, not in {found:?}"
+    let reader = crates.join("vault/src/clock.rs").display().to_string();
+    assert_eq!(
+        found,
+        [reader],
+        "read the clock through careerbrew_vault::clock only"
     );
+}
+
+fn cli_suites_have_explicit_targets() {
+    let manifest = include_str!("../Cargo.toml");
+    assert!(manifest.contains("autotests = false"));
+    assert!(manifest.contains("[[test]]"));
+
+    // Exercise the same inventory the two hosted shares use. A new test
+    // outside the manifest must fail even when all listed targets build.
+    let dir = tempfile::tempdir().unwrap();
+    let cli = dir.path().join("crates/cbcli");
+    let tests = cli.join("tests");
+    std::fs::create_dir_all(tests.join("groups")).unwrap();
+    std::fs::write(
+        cli.join("Cargo.toml"),
+        "# native-cli-1\n[[test]]\nname = \"demo\"\npath = \"tests/groups/demo.rs\"\n",
+    )
+    .unwrap();
+    std::fs::write(tests.join("listed.rs"), "").unwrap();
+    std::fs::write(
+        tests.join("groups/demo.rs"),
+        "#![allow(clippy::duplicate_mod)]\n\n#[path = \"../listed.rs\"]\npub mod listed;\n",
+    )
+    .unwrap();
+    let routes = || {
+        std::process::Command::new("bash")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../scripts/native-suites.sh"
+            ))
+            .arg("routes")
+            .current_dir(dir.path())
+            .output()
+            .unwrap()
+    };
+    let listed = routes();
+    assert!(listed.status.success(), "{listed:?}");
+    assert_eq!(listed.stdout, b"listed demo native-cli-1\n");
+    std::fs::write(tests.join("forgotten.rs"), "").unwrap();
+    let missing = routes();
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("forgotten"));
 }

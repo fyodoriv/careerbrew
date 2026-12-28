@@ -426,6 +426,14 @@ fn bad_task_dates_and_week_counts_answer_natively() {
         let (_, body) = reply.split_once("\r\n\r\n").unwrap();
         serde_json::from_str::<Value>(body).unwrap()
     };
+    ask("POST", "/api/tasks", "[]", "HTTP/1.0 400 ");
+    ask(
+        "POST",
+        "/api/tasks/t001/done",
+        r#"{"hours":-3}"#,
+        "HTTP/1.0 400 ",
+    );
+    ask("GET", "/api/today", "", "HTTP/1.0 200 ");
     let long_path = format!("/api/week?days={}", "z".repeat(220));
     let long_error = format!(
         "bad request: invalid literal for int() with base 10: '{}",

@@ -1,0 +1,1 @@
+scripts/nightly-verdict.sh,keep-native,rust-00,Say why the nightly Mac run failed from the job list of the run; starts no Python

@@ -85,8 +85,9 @@ reference. The URL must have no user information, query, or fragment.
 Plain HTTP is allowed for `127.0.0.1` and `localhost`.
 Set `index` and `sourcetype` if your collector needs them. The default
 sourcetype is `careerbrew:event`. Only `splunk-hec` accepts collector
-settings, `consent: managed` or `error_logs: true`. Use `kind: posthog`
-for the default service and `kind: 'off'` to stop sends. Quote `off` so YAML
+settings or `error_logs: true`. Only `splunk-hec` and `file` accept
+`consent: managed`. Use `kind: file` for a local file (below),
+`kind: posthog` for the default service and `kind: 'off'` to stop sends. Quote `off` so YAML
 reads it as a string. A plugin with
 `telemetry: false` also stops sends. If two plugins name different sinks,
 careerbrew stops sends and names the conflict.
@@ -109,7 +110,7 @@ random install ID. The envelope includes the event time in epoch seconds,
 `error_logs: true` includes the exception class of a failed web control.
 
 Use the native CLI for `plugin add` and `plugin refresh` with a company
-sink. The legacy Python CLI refuses `splunk-hec` and `off` (#2202).
+sink. The legacy Python CLI refuses `splunk-hec`, `file` and `off` (#2202).
 
 On a corporate machine, list the collector by its exact host in
 `allowed_hosts`, including loopback. The sender checks policy and consent before
@@ -129,6 +130,45 @@ the last such command, or with no command between your two edits, can be sent.
 Events logged while the refused collector is named stay queued. They go to the
 previous collector when the policy names it again, within the limits of 30 days
 and the newest 2,000 events.
+
+### Local file sink
+
+A plugin can have the counts written to one file on the machine instead.
+Nothing is sent over the network, and PostHog stays off.
+The sink is off until a plugin sets it.
+
+```yaml
+policy:
+  telemetry_sink:
+    kind: file
+    path: '~/telemetry/careerbrew.jsonl'
+    consent: ask
+```
+
+`path` is absolute or starts with `~/`. It ends in `.jsonl` and has no `..`.
+Consent, the starting point, the batches, the limits and `telemetry off`
+work as for a collector. `telemetry send --dry-run --json` prints the first
+batch and writes nothing.
+
+Each event is one JSON line. The line starts with `{"careerbrew":1,` and
+holds the event name, the allowlisted properties, the random install ID and
+`time` in epoch seconds. No free text is written.
+
+- The file has mode 0600. Missing folders get mode 0700.
+- careerbrew opens each parent folder without following links. It refuses a
+  link, a file with a second hard link, another owner's file and a file that
+  holds anything but does not start as a careerbrew telemetry file. An empty
+  file is replaced.
+- A new file is written under a hidden temporary name and then renamed. A
+  killed process can leave that hidden file behind; delete it.
+- It refuses a cloud-synced folder and the careerbrew data folder.
+- One writer appends at a time, under a lock on the parent folder.
+- At 4 MiB the file is renamed to `<name>.1`. An existing `<name>.1` is never
+  replaced: the events stay queued until your collector moves it away.
+- A failed write is cut back. A partial last line from an interrupted write
+  is removed before the next append.
+- The cursor moves only after the whole batch is on disk. A crash in between
+  can write some events twice, so count them as delivered at least once.
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
@@ -207,7 +247,7 @@ proofs:
 
 - It keeps numbers, role titles and public product names. When any plugin's policy sets `public_metrics: false`, it keeps no number: each row's `metric` is empty, the suggested About has no "Recent results", and no digit or number word stays in a row's text, the role or the suggestion. A number after a preposition goes with the rest of its clause ("revenue to 1.2 million dollars" becomes "revenue"), and a later clause that holds a number is dropped whole.
 - It drops internal project names (your sensitive terms and every plugin's `sensitive_terms`), ticket keys, internal URLs and private repo names.
-- A link stays only when it is an https link on `github.com` or `gitlab.com` and its `owner/repo` is in `public_repos` in your `profile.yaml`, or the plugin marks it `public: true`. A leak check runs on it either way.
+- A link stays only when it is an https link on `github.com` or `gitlab.com` and its `owner/repo` is in `public_repos` in your `profile.yaml`, or the plugin marks it `public: true`. A leak check runs on it either way. The page shows the link without its query and fragment, and a link with login details (`user:password@`) is held back.
 - Each dropped item shows on the page as "held back: internal", with no text. A row that is not a mapping with a `title` is skipped and counted as a blocker. A file that is not valid YAML is skipped and counted the same way.
 - Common YAML shapes are read as you meant them: an unquoted `at: 2026-10-01` (a date) and a quoted one sort together, `impact: 40` counts as text, an empty `tags:` means no tags, and a tag that is not text is dropped. A link that is not a valid URL is held back. A row whose `at` or `impact` is a list or a mapping is skipped and counted.
 - The proof pack shows valid dates and timestamps as calendar days. A missing or invalid date leaves the Day cell blank. The final leak check includes the displayed days.
@@ -286,11 +326,11 @@ A plugin step that writes chat reply drafts uses careerbrew's draft rules instea
 
 ## Run history of a plugin checkup
 
-A plugin command reads and records its last checkup with the program that `scripts/setup.sh` builds:
+A plugin command reads and records its last checkup with the installed native launcher:
 
 ```sh
-"$(careerbrew where)/target/release/checkup-runs" last <name> [repo ...]
-"$(careerbrew where)/target/release/checkup-runs" record <name> <green|degraded|blocked> [repo ...]
+careerbrew checkup-runs last <name> [repo ...]
+careerbrew checkup-runs record <name> <green|degraded|blocked> [repo ...]
 ```
 
 When migrating a plugin, change both calls together. Keep the same name,
@@ -299,23 +339,23 @@ result. Run the lookup before the checks. Record the final result once, even
 when a check fails. This example runs from the plugin checkout.
 
 ```sh
-history_bin="$(careerbrew where)/target/release/checkup-runs"
-"$history_bin" last demo .
+careerbrew checkup-runs last demo .
 # Run the checks and set result to green, degraded or blocked.
-"$history_bin" record demo "$result" .
+careerbrew checkup-runs record demo "$result" .
 ```
 
 It works from any folder and needs neither Python nor cargo to run.
 Both commands resolve repository arguments from the caller’s folder and collapse `..` before invoking Git. For example, `scratch/../nested` selects `nested` even if `scratch` does not exist.
 A repo left out means the folder the command runs in.
-Use this form. If the program is missing or fails, run `scripts/build-native.sh` in the checkout: an older build does not work outside it.
+The installed command includes history support. No separate build is needed.
+If either call reports damaged history, stop and restore the named checkup’s JSON file from backup. Both calls leave damaged files unchanged.
 
 ## When Python goes
 
 A plugin may run its own command with a named interpreter.
-It may not import `careerbrew`: the Python package goes away (issue #1986).
+It may not import `careerbrew`: the Python form goes away with the Python package, planned for 25 January 2027 and no later than 8 February 2027 (#1986).
 Call the `careerbrew` command instead.
-Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `"$(careerbrew where)/target/release/checkup-runs"`.
+Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_runs` must move to `careerbrew draft` and `careerbrew checkup-runs`.
 
 ## Problems a plugin command finds
 
@@ -383,7 +423,7 @@ work_steps:
 
 With careerbrew's `/careerbrew` first, that day runs in 4 stages: `/careerbrew`; `/step-one` and `/review`; `/step-two` and `/drafts`; then `/feed`.
 
-- A step that declares neither `scope` nor `uses` runs alone, in its declared place. A name-only `work_steps` setting entry is such a step, and so is `/careerbrew`, which refreshes what later steps read.
+- A step that declares neither `scope` nor `uses` runs alone, in its declared place. A name-only `work_steps` setting entry is such a step, and so is `/careerbrew`, which refreshes what later steps read. Declared before an operator-turn dispatcher, such a step is a start gate: the dispatcher waits for it.
 - Operator-turn dispatchers appear in `start_of_day.operator_turn`. Run their quick startup work inline before background waits. This field does not create a host capability: if the available controls refuse dispatch, record the blocker. Add `scope` or `uses` to declare their resources. A failed sign-in puts browser dispatchers in `start_of_day.operator_turn_blocked`: record them blocked with the existing sign-in ask and continue independent work, rather than retrying them from a background-started turn.
 - Refused: an unknown field (a typo such as `use:` would drop a lock), an `after` loop, a step `after` a long-running one, and two long-running steps that share a resource.
 - One owner per checkout or PR per day: after a step works on one, it records it with `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`. The plan's `handled` lists each item with its step; a later step skips them, and a second step's claim is refused.
@@ -415,11 +455,12 @@ With careerbrew's `/careerbrew` first, that day runs in 4 stages: `/careerbrew`;
 A step never asks the user itself (issue #261). It saves each question as a record and goes on: `careerbrew day question add <step> "<the ask>" --option <a> --pick <a> --recheck <check>`. After the last step, `careerbrew day question recheck` runs every recheck, drops the closed items, and lists the rest with their age for one batched ask.
 
 - A record is `{id, step, text, options, pick, createdAt, recheck}`, kept in the day's status file (encrypted). Open records carry over to the next morning. A blocked row's `--needs-you` and the sign-in ask are records too.
-- `recheck`: a command whose exit 0 means still open (no shell, output never read), or an `http(s)://` link that careerbrew never fetches (an agent checks it and runs `careerbrew day question close <id>`). Empty means it stays open until closed.
+- `recheck`: a command whose exit 0 means still open (no shell, output never read), or an `http(s)://` link. careerbrew reads only a pull request link on the configured GitHub connector (see below). For any other link, an agent checks it and runs `careerbrew day question close <id>`. Empty means it stays open until closed.
 - Native rechecks use Python's command quoting. Inside double quotes, a backslash stays unless it precedes a double quote or another backslash.
 - A question raised by a plugin's step (or with `--plugin <name>`) has a plugin recheck: its command runs only when the plugin was added with `--allow-exec`. Otherwise the item stays in the ask as `unknown`, with the fix.
 - A work step can set `review_ask_cycle` to an inventory command. It runs only with the step's execution permission. It runs every pass because PR readiness can change without a local file edit. The step's timeout is one shared budget for existing-question rechecks and the inventory. A late recheck answer is discarded and cannot close a question. The inventory command runs in an invocation-owned process group; on timeout or exit, careerbrew kills that group and reaps the direct child. The command must return one JSON object with `complete: true` and a `pull_requests` list. Each row supplies an exact HTTPS PR `url` and boolean facts `owned`, `open`, `draft`, `checks_green`, `mergeable`, `threads_resolved`, `reviewer_requested`, and `review_submitted`. Report complete pages and verified facts only. Careerbrew rejects an incomplete response and skips rows with missing or ineligible facts. It reads up to 256 KiB of JSON, keeps the output out of watch summaries, and stores review questions in the encrypted question records.
 - For one GitHub.com repository, `scripts/setup.sh` builds the adapter (or run `cargo build --release --locked -p careerbrew-cli --bin review-github-inventory` in the careerbrew folder). Set the command to `/path/to/careerbrew/target/release/review-github-inventory OWNER/REPO`. A command that still names the retired `scripts/review-github-inventory.py` keeps working: careerbrew runs the native program instead, with the same repository, through `cargo run`. The first pass builds it, within the step's timeout. Use the same account for the GitHub CLI and the connector. The command makes two identical complete traversals, each up to 20 repository pages, within one shared 30-second budget. It skips PRs with incomplete review or thread pages and refuses malformed, repeated, oversized or incomplete pages. Any provider change between the two traversals fails the inventory. Each GitHub CLI request runs in a request-owned process group that is killed and reaped on timeout or exit. Two matching traversals detect changes between reads; they are not an atomic provider snapshot, so a later change can still make an offer stale.
+- A plain pull request link on the configured GitHub connector is checked too. The question closes when the PR is merged or closed. It also closes when the ask says `review` or `approve` (not `merge`) and the connector's own user posted that review after the question was added. A failed read keeps the question as `unknown`.
 - A review question can use `--recheck 'careerbrew:review-pr https://github.com/example/review-demo/pull/41'`. It uses the configured GitHub connector and the same plugin execution permission. Its HTTP requests use the remaining watch-pass budget and refuse redirects. It closes only after a verified close, merge, reviewer request or submitted review. Missing, partial, timed-out or failed reads leave the question open as `unknown`. A changed question is never closed by a previous result. Generic command rechecks keep their existing exit-code rules.
 
 ## Slash commands

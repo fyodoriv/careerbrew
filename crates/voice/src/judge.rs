@@ -47,12 +47,8 @@ pub fn unthink(value: &str) -> String {
     text::strip(&think().replace_all(value, "")).to_owned()
 }
 
-fn collapse(value: &str) -> String {
-    text::split(value)
-        .join(" ")
-        .chars()
-        .take(300)
-        .collect::<String>()
+fn collapse(value: &str, terms: &[String]) -> String {
+    careerbrew_policy::outputs::cut(&text::split(value).join(" "), 300, terms)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -240,7 +236,15 @@ fn write_resolved(
     publish(temporary, &target)
 }
 
-pub fn parse_verdict(reply: &str) -> Verdict {
+fn verdict_terms() -> Result<Vec<String>> {
+    careerbrew_setup::redaction::terms_from_env().map_err(Error::value)
+}
+
+pub fn parse_verdict(reply: &str) -> Result<Verdict> {
+    Ok(parse_with_terms(reply, &verdict_terms()?))
+}
+
+pub(crate) fn parse_with_terms(reply: &str, terms: &[String]) -> Verdict {
     let body = unthink(reply);
     if let (Some(start), Some(end)) = (body.find('{'), body.rfind('}')) {
         if start < end {
@@ -256,14 +260,14 @@ pub fn parse_verdict(reply: &str) -> Verdict {
                 };
                 let verdict = text::strip(&get("verdict")).to_uppercase();
                 if VERDICTS.contains(&verdict.as_str()) {
-                    return Verdict::new(&verdict, &collapse(&get("evidence")));
+                    return Verdict::new(&verdict, &collapse(&get("evidence"), terms));
                 }
             }
         }
     }
     let word = regex::Regex::new(r"\b(PASS|FAIL|UNKNOWN)\b").expect("valid pattern");
     if let Some(found) = word.captures(&body) {
-        return Verdict::new(&found[1], &collapse(&body));
+        return Verdict::new(&found[1], &collapse(&body, terms));
     }
     Verdict::new("UNKNOWN", "the judge gave no verdict")
 }
@@ -569,15 +573,23 @@ impl Judge {
     }
 
     pub fn grade(&mut self, case: &Value, answer: &str) -> Result<Vec<Verdict>> {
+        self.grade_with_terms(case, answer, &verdict_terms()?)
+    }
+
+    fn grade_with_terms(
+        &mut self,
+        case: &Value,
+        answer: &str,
+        terms: &[String],
+    ) -> Result<Vec<Verdict>> {
         let route = self.judge_route.clone();
         let mut out = Vec::new();
         for criterion in criteria(case) {
             let messages = judge_messages(case, &criterion, answer)?;
-            out.push(parse_verdict(&self.call(
-                &route,
-                &messages,
-                JUDGE_TOKENS,
-            )?));
+            out.push(parse_with_terms(
+                &self.call(&route, &messages, JUDGE_TOKENS)?,
+                terms,
+            ));
         }
         Ok(out)
     }
@@ -816,6 +828,15 @@ impl Agreement {
 }
 
 pub fn agreement(judge: &mut Judge, labels: &[Label], cases: &[Value]) -> Result<Agreement> {
+    agreement_with_terms(judge, labels, cases, &verdict_terms()?)
+}
+
+fn agreement_with_terms(
+    judge: &mut Judge,
+    labels: &[Label],
+    cases: &[Value],
+    terms: &[String],
+) -> Result<Agreement> {
     let llm = llm_cases(cases);
     let mut out = Agreement::default();
     for row in labels {
@@ -827,7 +848,7 @@ pub fn agreement(judge: &mut Judge, labels: &[Label], cases: &[Value]) -> Result
             out.stale.push(case_id);
             continue;
         }
-        let verdicts = judge.grade(case, &label_text(row, "answer"))?;
+        let verdicts = judge.grade_with_terms(case, &label_text(row, "answer"), terms)?;
         out.rows.push((
             case_id,
             label_text(row, "label"),
@@ -876,11 +897,12 @@ pub fn run(
     progress: &mut dyn FnMut(String),
 ) -> Result<(Vec<String>, Vec<String>)> {
     let todo = llm_cases(cases);
+    let terms = verdict_terms()?;
     let mut judged = Vec::new();
     for (i, case) in todo.iter().enumerate() {
         let before = judge.calls;
         let answer = judge.answer(case)?;
-        let verdicts = judge.grade(case, &answer)?;
+        let verdicts = judge.grade_with_terms(case, &answer, &terms)?;
         judged.push((case.clone(), verdicts));
         if judge.calls > before {
             progress(format!(
@@ -891,7 +913,7 @@ pub fn run(
             ));
         }
     }
-    let a = agreement(judge, labels, cases)?;
+    let a = agreement_with_terms(judge, labels, cases, &terms)?;
     let count = |kind: &str| {
         judged
             .iter()

@@ -16,6 +16,10 @@ pub const CONTRACT: &str = "Project sessions: the main /work session runs only t
 
 const PATH: &str = "work/sessions.json";
 
+/// The app's id prefix with nothing after it: an unset variable in
+/// `--id local_$ID`. Saved rows with this id never block a project (#49).
+pub const EMPTY_ID: &str = "local_";
+
 pub fn root() -> Result<PathBuf> {
     crate::root()
 }
@@ -26,6 +30,9 @@ pub fn path(root: &Path) -> PathBuf {
 
 pub fn check_id(value: &str) -> Result<String> {
     let value = value.trim();
+    if value == EMPTY_ID {
+        return Err(error("SessionError", "session id \"local_\" is only the prefix, the id after it is empty: pass local_<id>, the agent tool's own session id"));
+    }
     if !Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
         .expect("session id")
         .is_match(value)
@@ -250,9 +257,58 @@ pub fn find<'a>(state: &'a Value, target: &str, open_only: bool) -> Option<&'a V
     project_match
 }
 
+/// What to add to "no open session": the live session of the target's
+/// project when an ended record names it, else the caller's own live session
+/// (`own` holds its ids), else every live session. `names` adds the projects.
+pub fn live_hint(state: &Value, target: &str, own: &[String], names: bool) -> String {
+    let day = today();
+    let rows: Vec<&Value> = state["sessions"].as_array().into_iter().flatten().collect();
+    let live: Vec<&Value> = rows
+        .iter()
+        .copied()
+        // Only well formed ids are printed; the empty id is not one.
+        .filter(|row| {
+            session_state(row, day) == "live" && check_id(&text(field(row, "id"))).is_ok()
+        })
+        .collect();
+    let shown = |row: &Value| {
+        let id = text(field(row, "id"));
+        if names {
+            format!("{id} ({})", text(field(row, "project")))
+        } else {
+            id
+        }
+    };
+    let ended = rows
+        .iter()
+        .rev()
+        .find(|row| text(field(row, "id")) == target);
+    if let Some(row) = ended.and_then(|ended| {
+        live.iter().rev().find(|row| {
+            field(row, "project") == field(ended, "project")
+                && field(row, "project_incarnation") == field(ended, "project_incarnation")
+        })
+    }) {
+        return format!("; the live session of its project is {}", shown(row));
+    }
+    if let Some(row) = live
+        .iter()
+        .rev()
+        .find(|row| own.contains(&text(field(row, "id"))))
+    {
+        return format!("; this session's open session is {}", shown(row));
+    }
+    if live.is_empty() {
+        return String::new();
+    }
+    let all: Vec<String> = live.iter().map(|row| shown(row)).collect();
+    format!("; live today: {}", all.join(", "))
+}
+
 fn must<'a>(state: &'a Value, target: &str) -> Result<&'a Value> {
     find(state, target, true).ok_or_else(|| {
-        error("SessionError", format!("no open session {target:?}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"))
+        let hint = live_hint(state, target, &crate::app::calling(), false);
+        error("SessionError", format!("no open session {target:?}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them){hint}"))
     })
 }
 
@@ -454,6 +510,7 @@ fn open_with(
                     .flatten()
                     .find(|session| {
                         text(field(session, "project")) == project
+                            && text(field(session, "id")) != EMPTY_ID
                             && session_state(session, day) == "live"
                             && text(field(session, "project_incarnation")) != incarnation
                     })
@@ -467,6 +524,7 @@ fn open_with(
                 .rev()
                 .find(|session| {
                     text(field(session, "project")) == project
+                        && text(field(session, "id")) != EMPTY_ID
                         && session_state(session, day) == "live"
                 })
                 .cloned();
@@ -497,7 +555,10 @@ fn open_with(
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter(|session| session_state(session, day) == "live")
+                    .filter(|session| {
+                        session_state(session, day) == "live"
+                            && text(field(session, "id")) != EMPTY_ID
+                    })
                     .count() as i64;
                 if live_count >= cap {
                     return Err(error("SessionError", format!("{live_count} of {cap} sessions are live (work_session_cap): end one first (careerbrew work session handoff <id> \"<text>\", then careerbrew work session end <id>), or raise the cap: careerbrew config set work_session_cap <n>")));
@@ -926,6 +987,30 @@ pub fn request_wrap(root: &Path, request_id: &str) -> Result<Vec<String>> {
     })
 }
 
+/// An open session with no handoff that the owner archived in the app (#60).
+pub fn handoff_missing(session: &Value, archived: &std::collections::BTreeSet<String>) -> bool {
+    text(field(session, "ended")).is_empty()
+        && text(field(session, "handoff")).is_empty()
+        && archived.contains(&text(field(session, "id")))
+}
+
+/// The ids of those sessions.
+pub fn unsaved(root: &Path) -> Result<Vec<String>> {
+    let archived = crate::app::archived();
+    Ok(load(root)?["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|session| handoff_missing(session, &archived))
+        .map(|session| text(field(session, "id")))
+        .collect())
+}
+
+/// What the wrap-up says about one of them. It names the id only.
+pub fn rebuild_line(id: &str) -> String {
+    format!("handoff missing: session {id} was archived in the app without one; rebuild its plan from the session transcript, then careerbrew work session handoff {id} \"<where it stands; the next step>\"")
+}
+
 /// `work.sessions.sweep`, the start of a day (issue #47): archive each
 /// earlier-day session that wrote its handoff and may not still run, and name
 /// the other earlier-day ones. Returns the ended ids, then the stale ids.
@@ -1007,6 +1092,8 @@ pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
                 .into_iter()
                 .flatten()
                 .filter(|row| text(field(row, "ended")).is_empty())
+                // #49: a saved empty id never holds up `--all`; `end local_` still works.
+                .filter(|row| text(field(row, "id")) != EMPTY_ID || fresh_handoff(row))
                 .cloned()
                 .collect::<Vec<_>>()
         } else {

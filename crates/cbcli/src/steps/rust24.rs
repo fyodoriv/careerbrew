@@ -3391,7 +3391,13 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(Change::Save {
             yaml: save_yaml(&every)?,
-            out: format!("{name}: parent {parent}, links {links}, group {group}\n"),
+            out: format!(
+                "{name}: parent {parent}, links {links}, group {group}{}\n",
+                quiet
+                    .filter(|_| generation.is_some())
+                    .map(|day| format!(", quiet until {day}"))
+                    .unwrap_or_default()
+            ),
             event: Some(vec![("action", quoted("set")), ("status", quoted("ok"))]),
         })
     })
@@ -5306,6 +5312,11 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let title = owner_text(record, "title")?;
         if !title.is_empty() {
             out.push_str(&format!("  title: {title}\n"));
+        }
+    }
+    if let Some(Canon::Str(day)) = get(record, "quiet_until") {
+        if !day.is_empty() && printable(day) {
+            out.push_str(&format!("  quiet until {day}\n"));
         }
     }
     for (key, value) in [("group", &group), ("parent", &parent)] {
@@ -8558,9 +8569,7 @@ fn review_logged(store: &Store, root: &Path, active: &[ReviewBet]) -> Option<Vec
 /// `indie._adapter_hours`: Some(None) where Python reads no data, None
 /// where it would raise or the answer is of another shape.
 fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
-    use std::io::Read;
     use std::process::{Command, Stdio};
-    use wait_timeout::ChildExt;
     if days <= 0 {
         return Some(Some(0.0));
     }
@@ -8583,23 +8592,11 @@ fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
     let Ok(mut child) = spawned else {
         return Some(None);
     };
-    let mut pipe = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        pipe.read_to_end(&mut out).map(|_| out)
-    });
-    if child
-        .wait_timeout(std::time::Duration::from_secs(60))
-        .ok()?
-        .is_none()
-    {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Some(None);
-    }
-    let Ok(Ok(out)) = reader.join() else {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let Ok(Some(done)) = careerbrew_vault::capture::read_within(&mut child, deadline) else {
         return Some(None);
     };
+    let out = done.stdout;
     let Ok(text) = String::from_utf8(out) else {
         return Some(None);
     };

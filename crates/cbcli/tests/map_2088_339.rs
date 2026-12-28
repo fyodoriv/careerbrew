@@ -268,7 +268,13 @@ fn yesterdays_ending_does_not_block_and_an_ending_during_the_claim_is_named() {
         "day/loops.json",
         json!({"ended": "2026-11-01T17:30+00:00", "next_at": "2026-11-02T08:50:00+00:00"}),
     );
-    assert_eq!(ran(home.root(), "ok"), "ran");
+    let mut calls = 0;
+    let result = watch::catch_up_with(home.root(), || {
+        calls += 1;
+        Ok(json!({"status":"ok"}))
+    });
+    assert_eq!(status(result), "ran");
+    assert_eq!(calls, 1);
     home.late("2026-11-02T08:51:00+00:00");
     assert_eq!(ran(home.root(), "ended"), "ended");
 }
@@ -290,7 +296,9 @@ fn overlapping(root: &Path, later: &str) -> (String, Value) {
         clock(later);
         let second = not_due(root);
         release.send(()).unwrap();
-        (second, first.join().unwrap().unwrap())
+        let result = first.join().unwrap().unwrap();
+        assert!(started.try_recv().is_err(), "only one dispatch");
+        (second, result)
     })
 }
 

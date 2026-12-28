@@ -1,0 +1,2 @@
+crates/cbcli/tests/study_view.rs,keep-native,rust-00,the study numbers of the Practice page (#539)
+crates/cbcli/src/steps/proof_ids.rs,keep-native,rust-00,keyed proof ids and snapshot names (#673)

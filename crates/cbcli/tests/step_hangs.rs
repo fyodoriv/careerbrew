@@ -2,6 +2,8 @@
 //! and `open` over a listener lookup that fails or hangs (#2323).
 //! All data is made up. No Python runs.
 
+#[path = "port_home/deadline.rs"]
+mod deadline;
 mod port_home;
 
 use port_home::{Home, BIN};
@@ -128,10 +130,13 @@ fn slow_github(
 
 /// Three review questions on a step with a 1-minute budget. `github` delays the
 /// pull request reads; with `op` the token is in `op`, which takes its first
-/// number of seconds twice and then its second. The first two rechecks end
-/// 16 s before the budget does, and the budget must cut the third one short, as
-/// Python does. The pass must end within `limit` seconds.
+/// number of seconds twice and then its second. The first two rechecks use
+/// four seconds of the scaled six-second budget. The third must be cut short.
 fn the_cycle_ends_within_the_budget(github: [Duration; 2], op: Option<[u64; 2]>, limit: u64) {
+    deadline::in_child(&["day", "loop", "pass", "--json"], |budget| {
+        assert_eq!(budget, Duration::from_secs(60));
+        budget / 10
+    });
     let certs = tempfile::tempdir().unwrap();
     let pulls = Arc::new(AtomicUsize::new(0));
     let api = slow_github(test_tls(certs.path()), github, pulls.clone());
@@ -175,32 +180,39 @@ fn the_cycle_ends_within_the_budget(github: [Duration; 2], op: Option<[u64; 2]>,
             ),
         );
     }
-    let out = home.base.join("pass.json");
-    let mut command = native(
-        &home,
-        "2026-11-04T15:00:00+00:00",
-        &["day", "loop", "pass", "--json"],
-    );
+    let mut command = deadline::command(native(&home, "2026-11-04T15:00:00+00:00", &[]));
     command
         .env("PATH", format!("{}:/usr/bin:/bin:/usr/sbin", bin.display()))
         .env("SSL_CERT_FILE", certs.path().join("ca.pem"))
         .env("NO_PROXY", "*")
         .env("FIXTURE_REVIEW_AUTH", concat!("SYNTHETIC", "-HANG-2321"))
-        .stdout(fs::File::create(&out).unwrap())
+        .stdout(Stdio::null())
         .stderr(Stdio::null());
     let started = Instant::now();
     let mut pass = Kill(command.spawn().unwrap());
 
-    let ended = pass.wait(Duration::from_secs(150));
+    let ended = pass.wait(Duration::from_secs(15));
     let took = started.elapsed();
 
     assert!(ended.is_some(), "the pass did not end");
-    let said = fs::read_to_string(&out).unwrap();
+    let (_, said, _) = deadline::result(&home);
     let result: Value = serde_json::from_str(&said).unwrap_or_else(|_| panic!("{said}"));
     assert_eq!(result["steps"][0]["step"], "/owner-review", "{said}");
     assert_eq!(result["steps"][0]["result"], "failed", "{said}");
     assert!(!listed.exists(), "the listing ran after the deadline");
     assert!(pulls.load(Ordering::SeqCst) >= 2, "the slow reads began");
+    let third = if op.is_some() {
+        fs::read_to_string(home.base.join("op.calls"))
+            .unwrap()
+            .lines()
+            .count()
+    } else {
+        pulls.load(Ordering::SeqCst)
+    };
+    assert_eq!(
+        third, 3,
+        "the last slow read must start before the deadline"
+    );
     assert!(
         took < Duration::from_secs(limit),
         "a 60 s budget took {took:?}"
@@ -214,17 +226,17 @@ fn program(path: &Path, script: &str) {
 }
 
 /// #2321: a slow read gets only the time that is left. Without that, the third
-/// read ends at its own 30 s limit, 74 s after the start.
+/// read would run for another 20 seconds.
 #[test]
 fn the_review_cycle_ends_within_the_step_budget_over_a_slow_github() {
-    let github = [22, 45].map(Duration::from_secs);
-    the_cycle_ends_within_the_budget(github, None, 70);
+    let github = [2, 20].map(Duration::from_secs);
+    the_cycle_ends_within_the_budget(github, None, 10);
 }
 
 /// #2321: so does a slow token tool.
 #[test]
 fn the_review_cycle_ends_within_the_step_budget_over_a_slow_token_tool() {
-    the_cycle_ends_within_the_budget([Duration::ZERO; 2], Some([22, 90]), 72);
+    the_cycle_ends_within_the_budget([Duration::ZERO; 2], Some([2, 20]), 10);
 }
 
 /// Kills `pid` when its command line holds `want`. macOS has no `/proc`.

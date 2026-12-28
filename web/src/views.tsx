@@ -8,7 +8,7 @@ import { About } from "./about";
 import { AgentActivity } from "./agents";
 import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
-import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
+import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { TaskLinks, TaskWhy } from "./links";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
@@ -57,7 +57,7 @@ export function DataTable({ children }: { children: ReactNode }) {
 // "Loading <label>…", with the seconds once it takes 3 s or more. When it fails: an error with its fix and a
 // Retry button, and the rest of the page stays. With the last answer cached: that answer at once, marked
 // "Updated hh:mm", while the fresh one loads.
-export function State<T>({ q, label, compact, children }: { q: Loadable<T>; label: string; compact?: boolean; children: (d: T) => ReactNode }) {
+export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
     if (q.error && !q.loading) return <BlockError label={label} error={q.error} retry={q.reload} />;
     return <Loading label={label} compact={compact} />;
@@ -65,16 +65,22 @@ export function State<T>({ q, label, compact, children }: { q: Loadable<T>; labe
   return (
     <>
       {q.error && !q.loading && <BlockError label={label} error={q.error} retry={q.reload} />}
-      <CachedNote q={q} />
+      <CachedNote q={q} reserve={reserveNote} />
       {children(q.data)}
     </>
   );
 }
 
 // "Updated hh:mm" while a block shows its cached answer: refreshing, or not refreshed when that failed.
-export function CachedNote({ q }: { q: Pick<Loadable<unknown>, "cached" | "loading"> }) {
-  if (!q.cached) return null;
-  return <p className="muted small updated">Updated {clock(q.cached.at)} · {q.loading ? (q.cached.stale ? "new data, refreshing…" : "refreshing…") : "not refreshed"}</p>;
+export function CachedNote({ q, reserve }: { q: Pick<Loadable<unknown>, "cached" | "loading">; reserve?: boolean }) {
+  // Preserve line wrapping only for a block that opened from cache.
+  const [initial] = useState(q.cached);
+  const stamp = q.cached ?? (reserve ? initial : null);
+  if (!stamp) return null;
+  const status = q.cached && !q.loading ? "not refreshed" : stamp.stale ? "new data, refreshing…" : "refreshing…";
+  const message = `Updated ${clock(stamp.at)} · ${status}`;
+  if (!q.cached) return <p aria-hidden="true" className="muted small" data-note-space={message} />;
+  return <p className="muted small updated">{message}</p>;
 }
 
 function clock(ms: number): string {
@@ -219,7 +225,7 @@ function useFocusBlock(id: string) {
 export function DashboardView() {
   return (
     <>
-      <PmCopyBar />
+      <DashboardCopyBar />
       <FirstRun />
       <div className="stack" data-block="horizons">
         <p className="muted small">The most efficient thing to do at each horizon, with the numbers behind it.</p>
@@ -565,7 +571,7 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
   if (hideEmpty && !q.error && !q.data?.projects?.length && !removed && !act.busy) return null; // also while loading: no skeleton that may vanish
   return (
     <Section title="Active now" block="active-now" action={<a className="small" href="#/actions/work.priority.set">Rank a project</a>}>
-      <State q={q} label="your ranked projects">
+      <State q={q} label="your ranked projects" reserveNote>
         {(d) => d.projects?.length ? (
           <ol className="rows active-now">
             {d.projects.map((p, i) => (
@@ -602,7 +608,7 @@ export function TodayView() {
   const day = useDayLog();
   return (
     <div className="stack">
-      <PmCopyBar />
+      <PmCopyBar log={day.log} />
       <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
       <ActiveNow onChange={q.reload} hideEmpty />
       <PmUpdate log={day.log} />
@@ -1203,6 +1209,7 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 export function PracticeView() {
   const [tick, setTick] = useState(0);
   const q = useData(api.cards, [tick]);
+  const study = useData(api.study, [tick]);
   const [shown, setShown] = useState(false);
   const [started, setStarted] = useState(() => Date.now());
   const [note, setNote] = useState("");
@@ -1266,13 +1273,32 @@ export function PracticeView() {
             {err && <p className="error" role="alert">{withCode(err)}</p>}
           </Section>
           <Section title="Progress" block="progress">
+            <State q={study} label="your study numbers">
+              {(n) => n.reviews_total === 0 ? (
+                <Empty>{d.stats.total ? "No reviews yet. Answer the card to start your numbers." : <>No cards yet. Add one with <code>careerbrew cards add</code>.</>}</Empty>
+              ) : (
+                <div className="stats">
+                  <Stat label="Open question" value={n.open_question?.topic ?? "None"} sub={`${n.due_now} due now`} />
+                  <Stat label="Reviews this week" value={n.reviews_week} />
+                  <Stat label="Next topic" value={n.next_topic ?? "None"} />
+                </div>
+              )}
+            </State>
+            <details><summary>All numbers</summary>
             <div className="stats">
-              <Stat label="Due now" value={d.stats.due_now} />
               <Stat label="New" value={d.stats.new} sub={`of ${d.stats.total} cards`} />
               <Stat label="Reviewed today" value={d.stats.reviewed_today} />
               <Stat label="Retention" value={d.stats.retention_30d === null ? "—" : pct(d.stats.retention_30d)} sub={d.stats.retention_30d === null ? "no data yet" : "last 30 days"} />
             </div>
             <p className="muted small">Streak {d.stats.streak_days} d, {d.stats.new_per_day} new a day, leeches {d.stats.suspended.length}</p>
+            {study.data && (
+              <>
+                <p className="muted small">{study.data.minutes_per_study_day === null ? "No study time recorded this week." : `${study.data.minutes_per_study_day} minutes per study day this week.`}</p>
+                <ul className="rows" aria-label="Reviews by week">{study.data.weeks.map((w) => (
+                  <li key={w.from}><div className="row-head"><span>Week from {friendlyDay(w.from)}</span><strong>{w.reviews}</strong></div></li>
+                ))}</ul>
+              </>
+            )}
             {/* Two lines per topic: the narrow column stacked a five-row table block per topic (blind judge, 2026-10-22). */}
             <ul className="rows topics" aria-label="Cards by topic">{Object.entries(d.stats.by_topic).sort((a, b) => b[1].total - a[1].total).slice(0, 15).map(([t, r]) => (
               <li key={t}>
@@ -1280,14 +1306,13 @@ export function PracticeView() {
                 <div className="muted">{r.total} cards · {r.new} new</div>
               </li>
             ))}</ul>
-            <details><summary>How this works</summary>
-              <ul className="list small">
-                <li>Recall before you reveal: answering from memory strengthens it more than re-reading.</li>
-                <li>Spaced repetition (FSRS) schedules each card just before you would forget it.</li>
-                <li>Topics are mixed, so you practise choosing the right approach.</li>
-                <li>A daily cap on new cards keeps the review load steady.</li>
-                <li>A card you fail 8 times is suspended as a leech: rewrite it smaller.</li>
-              </ul>
+            <ul className="list small" aria-label="How this works">
+              <li>Recall before you reveal: answering from memory strengthens it more than re-reading.</li>
+              <li>Spaced repetition (FSRS) schedules each card just before you would forget it.</li>
+              <li>Topics are mixed, so you practise choosing the right approach.</li>
+              <li>A daily cap on new cards keeps the review load steady.</li>
+              <li>A card you fail 8 times is suspended as a leech: rewrite it smaller.</li>
+            </ul>
             </details>
           </Section>
         </div>

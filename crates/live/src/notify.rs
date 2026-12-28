@@ -1661,19 +1661,16 @@ fn mark_launched(root: &Path, popup_id: &str, claim: &str) -> Result<()> {
 
 fn output_with_timeout(mut child: Child, seconds: u64) -> Result<Output> {
     let deadline = Instant::now() + Duration::from_secs(seconds);
-    loop {
-        if let Some(_status) = child.try_wait()? {
-            return child.wait_with_output().map_err(Into::into);
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(crate::error(
-                "TimeoutExpired",
-                "notifier exceeded its bound",
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(10));
+    match careerbrew_vault::capture::read_within(&mut child, deadline)? {
+        Some(done) => Ok(Output {
+            status: done.status,
+            stdout: done.stdout,
+            stderr: done.stderr,
+        }),
+        None => Err(crate::error(
+            "TimeoutExpired",
+            "notifier exceeded its bound",
+        )),
     }
 }
 
@@ -1838,23 +1835,48 @@ pub fn start_presenter(root: &Path, popup_id: &str, helper: &Path) -> Result<boo
     Ok(false)
 }
 
-/// The click is applied but the web app did not open. One pop-up says so and
-/// gives the retry command. It ignores quiet hours, because the owner just
-/// clicked. It has no action buttons, so it cannot repeat the action.
-fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
-    emit(
-        root,
-        "notify.error",
-        vec![
-            ("source_kind", Canon::Str("alerter".into())),
-            ("error", Canon::Str("WebLaunch".into())),
-            ("story", Canon::Str("us-62".into())),
-        ],
-    )?;
-    let id = if target.is_empty() {
-        String::new()
+/// Set by a terminal-notifier click command: the notifier's path. It marks a
+/// `notify open` that has no terminal to print to.
+pub const CLICK_ENV: &str = "CAREERBREW_NOTIFY_CLICK";
+
+/// The click did not open the web app. One pop-up says so and gives the retry
+/// command. It ignores quiet hours, because the owner just clicked. It has no
+/// click action, so it cannot repeat the action. Its group names the target, so
+/// it replaces only an earlier explanation for the same one.
+pub fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
+    let kind = Path::new(exe)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(exe)
+        .to_owned();
+    let error = |class: &str| {
+        emit(
+            root,
+            "notify.error",
+            vec![
+                ("source_kind", Canon::Str(kind.clone())),
+                ("error", Canon::Str(class.into())),
+                ("story", Canon::Str("us-62".into())),
+            ],
+        )
+    };
+    // A log that cannot be written does not stop the pop-up.
+    let logged = error("WebLaunch");
+    let group = format!(
+        "careerbrew-open-error-{}",
+        target.to_owned().pipe_empty("list")
+    );
+    // terminal-notifier has neither option.
+    let closing: &[&str] = if kind == "alerter" {
+        &["-closeLabel", "Close", "-timeout", "600"]
     } else {
-        format!(" {target}")
+        &[]
+    };
+    // A reminder is not in the saved list, so its text promises nothing.
+    let (saved, id) = if target.is_empty() {
+        ("", String::new())
+    } else {
+        ("Your notification is saved. ", format!(" {target}"))
     };
     use std::os::unix::process::CommandExt;
     let shown = Command::new(exe)
@@ -1866,10 +1888,10 @@ fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
         ])
         .arg("-message")
         .arg(format!(
-            "Your notification is saved. To try again, run: careerbrew notify open{id}"
+            "{saved}To try again, run: careerbrew notify open{id}"
         ))
-        .args(["-group", "careerbrew-open-error"])
-        .args(["-closeLabel", "Close", "-timeout", "600"])
+        .args(closing)
+        .args(["-group", &group])
         // alerter waits: its own process, so the caller never waits.
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -1877,17 +1899,9 @@ fn report_open_failure(root: &Path, exe: &str, target: &str) -> Result<()> {
         .process_group(0)
         .spawn();
     if shown.is_err() {
-        emit(
-            root,
-            "notify.error",
-            vec![
-                ("source_kind", Canon::Str("alerter".into())),
-                ("error", Canon::Str("OSError".into())),
-                ("story", Canon::Str("us-62".into())),
-            ],
-        )?;
+        error("OSError")?;
     }
-    Ok(())
+    logged
 }
 
 /// The text of an `osascript` pop-up: redacted, at most 180 characters.
@@ -1949,13 +1963,13 @@ fn notifier_args(popup: &Value, exe: &str) -> Vec<String> {
     } else if kind == "terminal-notifier" {
         args.extend([
             "-execute".into(),
-            click_command(&text(field(popup, "target"))),
+            click_command(&text(field(popup, "target")), exe),
         ]);
     }
     args
 }
 
-fn click_command(nid: &str) -> String {
+fn click_command(nid: &str, notifier: &str) -> String {
     let executable = std::env::current_exe()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| "live-component".into());
@@ -1965,6 +1979,11 @@ fn click_command(nid: &str) -> String {
             parts.push(format!("{key}={value}"));
         }
     }
+    // A click has a short PATH, so the notifier's full path goes with it.
+    let notifier = std::path::absolute(notifier)
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| notifier.to_owned());
+    parts.push(format!("{CLICK_ENV}={notifier}"));
     parts.extend([executable, "notify".into(), "open".into()]);
     if !nid.is_empty() {
         parts.push(nid.into());
@@ -2024,7 +2043,7 @@ pub fn remind(
             .map_err(|_| "OSError")
     } else {
         let command = if kind == "terminal-notifier" {
-            args.extend(["-execute".to_owned(), click_command("")]);
+            args.extend(["-execute".to_owned(), click_command("", &exe)]);
             Some((exe.as_str(), args))
         } else if cfg!(target_os = "macos")
             && std::env::var("CAREERBREW_NOTIFY").map_or(true, |value| value != "off")
@@ -2744,6 +2763,17 @@ fn inbox_decide_checked(
     goal_ui: bool,
     cli: bool,
 ) -> Result<()> {
+    // Resolve the schedule before even creating the inbox lock. Recheck
+    // the proposal under the lock before appending anything to the queue.
+    let goal = if goal_ui
+        && inbox_load(root)?
+            .iter()
+            .any(|item| item["id"] == item_id && item["kind"] == "goal" && item["status"] == "open")
+    {
+        Some(goal_schedule(root, now())?)
+    } else {
+        None
+    };
     inbox_locked(root, || {
         let mut items = inbox_load(root)?;
         let Some(index) = items
@@ -2780,9 +2810,18 @@ fn inbox_decide_checked(
         if action == "accept" {
             match kind.as_str() {
                 "goal" => {
-                    if !goal_ui {
+                    let Some(schedule) = goal else {
                         return Err(notify_error("goal suggestions are approved in the web app only (careerbrew, then the Today view)"));
-                    }
+                    };
+                    let mut goals = read_yaml(root, "goals.yaml", json!({"queue": []}))?;
+                    goals["queue"]
+                        .as_array_mut()
+                        .ok_or_else(|| crate::error("ValueError", "invalid goal queue"))?
+                        .push(clean_goal(&data));
+                    crate::write_yaml(root, "goals.yaml", &goals)?;
+                    replan_goal(root, schedule)?;
+                    std::fs::create_dir_all(root.join("tutor"))?;
+                    std::fs::create_dir_all(root.join("work"))?;
                 }
                 "feed-task" if cli => {
                     let event = text(field(&data, "event"));
@@ -3035,14 +3074,67 @@ fn scheduled_plan_row(row: &Value, placed: &PlanBlock, carry_over: bool) -> Valu
     answer
 }
 
-fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
+struct GoalSchedule {
+    now: DateTime<FixedOffset>,
+    start: DateTime<FixedOffset>,
+    end: DateTime<FixedOffset>,
+    carry: BTreeSet<String>,
+}
+
+fn goal_schedule(root: &Path, now: DateTime<FixedOffset>) -> Result<GoalSchedule> {
+    use careerbrew_setup::value::to_canon;
+
+    // Delivery settings do not affect goal acceptance. Read only the
+    // schedule, retaining the planner's default week when none is set.
+    let context = crate::context()?;
+    let settings = crate::settings(root)?;
+    let mut inputs = careerbrew_day::planner::Inputs::default();
+    let days = match settings.get("work_days") {
+        Some(value) => Some(to_canon(value)),
+        None => {
+            let selected = settings.get("selected_team").map(to_canon);
+            careerbrew_setup::team_settings::layers(&context, selected.as_ref(), false)
+                .ok()
+                .and_then(|mut layers| layers.remove("work_days").map(|(days, _)| days))
+        }
+    };
+    if let Some(days) = days {
+        inputs
+            .set_work_days(&days)
+            .ok_or_else(|| crate::error("ValueError", "invalid goal schedule workdays"))?;
+    }
+    let day = now.date_naive().to_string();
+    let at = |key, default: &str| {
+        let clock = field(&settings, key)
+            .map(|value| text(Some(value)))
+            .unwrap_or_else(|| default.to_owned());
+        plan_at(&day, &clock)
+    };
+    let start = at("work_start", "09:00")?;
+    let end = at("work_end", "17:30")?;
+    let date = careerbrew_day::loader::Day((now.date_naive() - NaiveDate::default()).num_days());
+    let carry = careerbrew_day::loader::prior_tasks(&context.store(), root, date, &inputs)
+        .ok_or_else(|| crate::error("ValueError", "invalid goal schedule carry-over"))?;
+    Ok(GoalSchedule {
+        now,
+        start,
+        end,
+        carry,
+    })
+}
+
+fn replan_goal(root: &Path, schedule: GoalSchedule) -> Result<()> {
+    let GoalSchedule {
+        now,
+        start,
+        end,
+        carry,
+    } = schedule;
     let day_date = now.date_naive();
     let day = day_date.format("%Y-%m-%d").to_string();
     let path = format!("day/plan-{day}.json");
     let existing = read_json(root, &path, json!({}))?;
     let existing_empty = existing.as_object().is_none_or(Map::is_empty);
-    let start = plan_at(&day, &setting_text(root, "work_start", "09:00")?)?;
-    let end = plan_at(&day, &setting_text(root, "work_end", "17:30")?)?;
     let elapsed = TimeDelta::seconds(i64::from(now.second()))
         + TimeDelta::nanoseconds(i64::from(now.nanosecond()));
     let remaining_start = if elapsed.is_zero() {
@@ -3088,20 +3180,6 @@ fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
             unplaced.push(text(field(&goal, "task")));
         }
     }
-    let yesterday = day_date
-        .pred_opt()
-        .ok_or_else(|| crate::error("ValueError", "invalid goal schedule carry-over"))?;
-    let previous = read_json(
-        root,
-        &format!("day/plan-{}.json", yesterday.format("%Y-%m-%d")),
-        json!({}),
-    )?;
-    let carry = previous["schedule"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|row| text(field(row, "task")))
-        .collect::<BTreeSet<_>>();
     let mut ranked = careerbrew_projects::priorities::rank(root, day_date)?;
     ranked.sort_by_key(|task| !carry.contains(&text(field(task, "id"))));
     for mut task in ranked {
@@ -3157,27 +3235,6 @@ fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
 }
 
 pub fn inbox_decide_ui(root: &Path, item_id: &str) -> Result<()> {
-    let kind = inbox_load(root)?
-        .into_iter()
-        .find(|item| text(field(item, "id")) == item_id)
-        .map(|item| text(field(&item, "kind")))
-        .unwrap_or_default();
-    if kind == "goal" {
-        let data = inbox_load(root)?
-            .into_iter()
-            .find(|item| text(field(item, "id")) == item_id)
-            .and_then(|item| field(&item, "data").cloned())
-            .unwrap_or_else(|| json!({}));
-        let mut goals = read_yaml(root, "goals.yaml", json!({"queue": []}))?;
-        goals["queue"]
-            .as_array_mut()
-            .expect("goal queue")
-            .push(clean_goal(&data));
-        crate::write_yaml(root, "goals.yaml", &goals)?;
-        replan_goal(root, now())?;
-        std::fs::create_dir_all(root.join("tutor"))?;
-        std::fs::create_dir_all(root.join("work"))?;
-    }
     inbox_decide(root, item_id, "accept", true)
 }
 
@@ -3190,6 +3247,92 @@ mod snooze_tests {
     use super::*;
 
     static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn goal_acceptance_ignores_unrelated_delivery_settings_and_rejects_retries() {
+        let _environment = ENVIRONMENT.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::create_dir_all(root.join("work")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("settings.yaml"), "pm_send_via: teams\n").unwrap();
+        let inbox = r#"{"items":[{"id":"offer","type":"proposal","kind":"goal","status":"open","data":{"id":"g1","kind":"learn","title":"Synthetic graphs"}}]}"#;
+        std::fs::write(root.join("day/inbox.json"), inbox).unwrap();
+        let previous =
+            ["CAREERBREW_HOME", "CAREERBREW_NOW"].map(|key| (key, std::env::var_os(key)));
+        std::env::set_var("CAREERBREW_HOME", root);
+        // A damaged plan from yesterday must fail before saving the goal.
+        std::env::set_var("CAREERBREW_NOW", "2026-12-01T09:00:00+00:00");
+        let damaged = root.join("day/plan-2026-11-30.json");
+        std::fs::write(&damaged, "{").unwrap();
+        let failed = inbox_decide_ui(root, "offer");
+        let saved_early = root.join("goals.yaml").exists();
+        let before = inbox_load(root);
+        std::fs::remove_file(damaged).unwrap();
+        std::env::set_var("CAREERBREW_NOW", "2026-11-30T09:00:00+00:00");
+        let accept = inbox_decide_ui(root, "offer");
+        let items = inbox_load(root);
+        let retry = inbox_decide_ui(root, "offer");
+        let goals = goals_load(root);
+        for (key, value) in previous {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
+        assert!(failed.is_err());
+        assert!(!saved_early);
+        assert_eq!(before.unwrap()[0]["status"], "open");
+        accept.unwrap();
+        assert_eq!(items.unwrap()[0]["status"], "accepted");
+        assert!(retry.is_err());
+        let goals = goals.unwrap();
+        assert_eq!(goals["queue"].as_array().unwrap().len(), 1);
+        assert_eq!(goals["queue"][0]["id"], "g1");
+    }
+
+    #[test]
+    fn monday_goal_replan_keeps_fridays_unfinished_task() {
+        let _environment = ENVIRONMENT.lock().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::create_dir_all(root.join("work")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(root.join("work/tasks.yaml"), "tasks:\n- {id: t001, title: Write a design doc, impact: 5, estimate_h: 1}\n- {id: t002, title: B, impact: 1, estimate_h: 1}\n").unwrap();
+        std::fs::write(
+            root.join("day/plan-2026-11-27.json"),
+            r#"{"schedule":[{"task":"t002"}]}"#,
+        )
+        .unwrap();
+        let previous = std::env::var_os("CAREERBREW_HOME");
+        std::env::set_var("CAREERBREW_HOME", root);
+        let result = goal_schedule(
+            root,
+            chrono::Utc
+                .with_ymd_and_hms(2026, 11, 30, 9, 0, 0)
+                .unwrap()
+                .fixed_offset(),
+        )
+        .and_then(|schedule| replan_goal(root, schedule));
+        match previous {
+            Some(value) => std::env::set_var("CAREERBREW_HOME", value),
+            None => std::env::remove_var("CAREERBREW_HOME"),
+        }
+        result.unwrap();
+        let plan: Value =
+            serde_json::from_slice(&std::fs::read(root.join("day/plan-2026-11-30.json")).unwrap())
+                .unwrap();
+        let first = plan["schedule"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["goal"] != true)
+            .unwrap();
+        assert_eq!(first["task"], "t002");
+        assert_eq!(first["carry_over"], true);
+    }
 
     /// The caller of `check_idle` may hand over only before the lock.
     #[test]

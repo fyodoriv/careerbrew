@@ -180,6 +180,11 @@ impl Home {
         for (name, value) in self.environment() {
             std::env::set_var(name, value);
         }
+        Self::request(method, body)
+    }
+
+    // Concurrent requests share the environment installed by the initial check.
+    fn request(method: &str, body: &str) -> (u16, Value) {
         let state = State::new(
             Context::from_env().unwrap(),
             4173,
@@ -489,6 +494,83 @@ fn nothing_private_is_sent() {
     assert_eq!(home.asked(), None);
 }
 
+fn followed_boards(home: &Home) {
+    let rows = (0..9)
+        .map(|n| format!("- {{name: Board {n}, provider: ashby, slug: board-{n}}}\n"))
+        .collect::<String>();
+    home.write(
+        "data/career-ops/portals.yml",
+        &format!("tracked_companies:\n{rows}- {{name: Disabled, careers_url: https://jobs.example.com/off/, enabled: false}}\njob_boards:\n- {{name: Old name, careers_url: https://jobs.example.com/shared/, enabled: false}}\n- {{name: Board 9, careers_url: https://jobs.example.com/shared/}}\n"),
+    );
+    home.write(
+        "checkout/templates/portals.example.yml",
+        "tracked_companies:\n- {name: Alias, careers_url: https://jobs.example.com/shared}\njob_boards:\n- {name: Sample board, provider: sample}\n- {name: Alias two, provider: ashby, slug: board-1}\n- {name: Enabled example, careers_url: https://jobs.example.com/off, enabled: true}\n",
+    );
+}
+
+fn check_board_request(home: &Home, report: &Value) {
+    let request: Value = serde_json::from_str(&home.asked().unwrap()).unwrap();
+    let entries = request["entries"].as_array().unwrap();
+    assert!(!entries
+        .iter()
+        .any(|entry| entry.to_string().contains("jobs.example.com/off")));
+    assert_eq!(entries.len(), 12);
+    for (n, entry) in entries[..9].iter().enumerate() {
+        assert_eq!(entry["slug"], format!("board-{n}"));
+    }
+    assert_eq!(entries[9]["name"], "Board 9");
+    assert_eq!(entries[10]["name"], "Sample board");
+    assert_eq!(entries[11]["provider"], "jobbankca");
+    assert!(report["sources"].to_string().contains("1 additional board"));
+    assert!(report["sources"]
+        .to_string()
+        .contains("10 boards you follow"));
+}
+
+fn web_reads_the_scan_list() {
+    let home = Home::new();
+    followed_boards(&home);
+    home.postings(many(10, job));
+    let page = home.post(&with(
+        question(),
+        "meanings",
+        json!(["AI engineer=ai engineer@15-2051"]),
+    ));
+    let report = home.saved(text_of(&page["report"]["id"]));
+    assert_eq!(report["question"]["meanings"][0]["soc"], "15-2051.00");
+    check_board_request(&home, &report);
+    assert_eq!(companies(&report, MEANING).len(), 10);
+    home.write("data/career-ops/portals.yml", "job_boards:\n- {name: Disabled, provider: sample, enabled: false}\n- {name: Sample board, provider: sample, enabled: false}\n");
+    let sources = home.check()["sources"].to_string();
+    assert!(
+        sources.contains("You follow no boards") && sources.contains("has 3 boards"),
+        "{sources}"
+    );
+    assert!(!home.asked().unwrap().contains("Sample board"));
+    home.write("data/career-ops/portals.yml", "tracked_companies: []\n");
+    assert!(home.check()["sources"]
+        .to_string()
+        .contains("portals.example.yml"));
+    assert!(home.asked().unwrap().contains("Sample board"));
+    for prefix in ["", "tracked_companies:\n"] {
+        home.write(
+            "data/career-ops/portals.yml",
+            &format!("{prefix}job_boards:\n- {{name: Followed, provider: sample}}\n"),
+        );
+        let report = home.check();
+        assert!(report["sources"].to_string().contains("1 board you follow"));
+        assert!(home.asked().unwrap().contains("Followed"));
+    }
+    let bad = Home::new();
+    bad.write("data/career-ops/portals.yml", "tracked_companies: [");
+    assert!(bad.refused(&question()).contains("portals.yml"));
+    assert!(bad.asked().is_none());
+    let unreadable = Home::new();
+    fs::create_dir_all(unreadable.path("data/career-ops/portals.yml")).unwrap();
+    assert!(unreadable.refused(&question()).contains("portals.yml"));
+    assert!(unreadable.asked().is_none());
+}
+
 fn companies_and_the_job_bank() {
     let home = Home::new();
     let report = home.check();
@@ -564,6 +646,86 @@ fn verdicts_and_labels() {
     let text = text_of(&verdict(&report)["text"]);
     assert!(text.contains("the education you have now"), "{text}");
     assert!(text.contains("your floor"), "{text}");
+}
+
+fn concurrent_marks() {
+    use std::time::{Duration, Instant};
+
+    let home = Home::new();
+    let report = home.check();
+    let id = text_of(&report["id"]);
+    let pay = &report["samples"]["pay"];
+    let web = |index: usize, letter: &str| {
+        let row = text_of(&pay[index]["id"]);
+        json!({"action":"label", "rule":"pay", "marks":{(row):letter}})
+    };
+    let command = |letters: &str| {
+        home.cli(&[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            MEANING,
+            "--labels",
+            letters,
+        ])
+    };
+    let hold = || fs::File::open(home.path("data/jobs/profession")).unwrap();
+
+    // Intentional difference from Python. Both writers must refuse a busy
+    // report without changing it, even if no other writer completes a save.
+    let guard = hold();
+    guard.lock().unwrap();
+    let start = Instant::now();
+    assert!(home.refused(&web(0, "w")).contains("try again"));
+    assert!(start.elapsed() < Duration::from_secs(5));
+    let start = Instant::now();
+    let (code, output) = command("rr");
+    assert_ne!(code, 0);
+    assert!(output.contains("try again"), "{output}");
+    assert!(start.elapsed() < Duration::from_secs(5));
+    assert_eq!(home.saved(id), report);
+    drop(guard);
+
+    // Queue both writers behind the same lock. Alternate the expected
+    // labels so an old value cannot satisfy the next round.
+    let race = |body: Value, other: &dyn Fn()| {
+        let guard = hold();
+        guard.lock().unwrap();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| Home::request("POST", &body.to_string()));
+            let release = scope.spawn(move || {
+                std::thread::sleep(Duration::from_millis(25));
+                drop(guard);
+            });
+            other();
+            release.join().unwrap();
+            assert_eq!(first.join().unwrap().0, 200);
+        });
+    };
+    for round in 0..100 {
+        let (letter, letters, expected) = if round % 2 == 0 {
+            ("r", "rr", "right")
+        } else {
+            ("w", "ww", "wrong")
+        };
+        race(web(0, letter), &|| {
+            let (code, output) = command(letters);
+            assert_eq!(code, 0, "{output}");
+        });
+        let saved = home.saved(id);
+        let samples = &saved["samples"];
+        assert_eq!(samples["pay"][0]["label"], expected, "round {round}");
+        for index in 0..2 {
+            assert_eq!(samples[MEANING][index]["label"], expected, "round {round}");
+        }
+    }
+    race(web(0, "r"), &|| {
+        assert_eq!(Home::request("POST", &web(1, "w").to_string()).0, 200);
+    });
+    let saved = home.saved(id);
+    assert_eq!(saved["samples"]["pay"][0]["label"], "right");
+    assert_eq!(saved["samples"]["pay"][1]["label"], "wrong");
 }
 
 fn pay_and_currency() {
@@ -827,6 +989,60 @@ fn education_and_estimates() {
     assert_eq!(from(&report), "your 40 past applications");
     let rate = |key: &str| verdict(&report)["inputs"][key].as_f64().unwrap();
     assert!(rate("offer_rate_low") < 1.0 / 40.0 && 1.0 / 40.0 < rate("offer_rate_high"));
+}
+
+// Intentional differences from Python (#1292) on the same saved facts.
+fn wide_odds_and_implied_skills() {
+    for (jobs, applied, offers, reason) in [
+        (20, 20, 1, "past applications"),
+        (4, 200, 20, "how many openings"),
+        (20, 200, 20, "switching fields"),
+    ] {
+        check_wide_reason(jobs, applied, offers, reason);
+    }
+}
+
+fn check_wide_reason(jobs: u64, applied: usize, offers: usize, reason: &str) {
+    let home = Home::new();
+    home.postings(many(jobs, |n, company| {
+        if jobs == 4 {
+            with(job(n, company), "posted_ms", json!(1_797_724_800_000_u64))
+        } else {
+            job(n, company)
+        }
+    }));
+    let mut report = home.check();
+    report["private"]["skills"] = json!(["TypeScript", "React"]);
+    report["private"]["funnel"] =
+        json!({"applied":applied,"screen":offers*3,"onsite":offers*2,"offer":offers});
+    for row in report["rows"].as_array_mut().unwrap() {
+        row["tools"] = json!(["JavaScript", "Docker"]);
+    }
+    let id = text_of(&report["id"]);
+    home.write(
+        &format!("data/jobs/profession/{id}.json"),
+        &report.to_string(),
+    );
+    let saved = home.label_all(&report);
+    let page = home.view();
+    let web = &page["report"]["verdicts"][0];
+    assert!(web["estimate"].is_null());
+    let (code, output) = home.cli(&["jobs", "profession", "show", "--json"]);
+    assert_eq!(code, 0, "{output}");
+    let cli: Value = serde_json::from_str(&output).unwrap();
+    for seen in [verdict(&saved), verdict(&cli)] {
+        assert_eq!(seen["text"], web["text"]);
+        assert!(text_of(&seen["text"]).contains(reason), "{seen}");
+        assert!(!text_of(&seen["text"]).contains('%'));
+        assert!(!seen["gaps"].to_string().contains("JavaScript"));
+        assert!(seen["gaps"].to_string().contains("Docker"));
+        assert_eq!(seen["first_step"], web["first_step"]);
+        assert!(!text_of(&seen["first_step"]).contains("JavaScript"));
+        assert!(
+            seen["estimate"]["high"].as_f64().unwrap() - seen["estimate"]["low"].as_f64().unwrap()
+                > 0.5
+        );
+    }
 }
 
 fn ask_first_jobs() {
@@ -1290,6 +1506,7 @@ fn wrong_requests() {
 
 fn the_command_runs_the_whole_path() {
     let home = Home::new();
+    followed_boards(&home);
     let ok = |args: &[&str]| {
         let mut all = vec!["jobs", "profession"];
         all.extend(args);
@@ -1298,7 +1515,7 @@ fn the_command_runs_the_whole_path() {
         out
     };
     ok(&["set", "--set", "education=bachelor"]);
-    ok(&[
+    let output = ok(&[
         "check",
         "--from",
         "software developer",
@@ -1309,6 +1526,9 @@ fn the_command_runs_the_whole_path() {
         "--meaning",
         ASK,
     ]);
+    assert!(output.contains("10 boards you follow"), "{output}");
+    let checked: Value = serde_json::from_str(&ok(&["show", "--json"])).unwrap();
+    check_board_request(&home, &checked);
     let listed = ok(&["label"]);
     assert!(
         listed.contains(&format!("--rule {MEANING}: 0 of 2 rows labeled")),
@@ -1371,9 +1591,12 @@ fn the_profession_report_from_the_public_reads_to_the_verdict() {
     );
     nothing_private_is_sent();
     companies_and_the_job_bank();
+    web_reads_the_scan_list();
     verdicts_and_labels();
+    concurrent_marks();
     pay_and_currency();
     education_and_estimates();
+    wide_odds_and_implied_skills();
     ask_first_jobs();
     sources_that_fail();
     sensitive_terms_and_the_saved_files();
@@ -1497,5 +1720,93 @@ fn public_wire(home: &mut Home, private: &[&str], mine: Value) {
             !all.contains(&word.to_lowercase()),
             "private field reached a public request"
         );
+    }
+}
+
+// #1223: small misreads. The native answer differs from the Python one on
+// purpose: see docs/rust-migration.md.
+
+#[test]
+fn a_label_string_may_start_with_an_unmarked_row() {
+    let home = Home::new();
+    // Three rows or more: a bare `--` stays the end-of-options marker.
+    home.postings(many(9, job));
+    let report = home.check();
+    let rows = report["samples"][MEANING].as_array().unwrap().len();
+    assert!(rows > 2, "{rows} rows");
+    // Python's argparse read `-r...` as an option and refused it.
+    for first in ["-", "--"] {
+        let letters = format!("{first}{}", "r".repeat(rows - first.len()));
+        let (code, said) = home.cli(&[
+            "jobs",
+            "profession",
+            "label",
+            "--rule",
+            MEANING,
+            "--labels",
+            &letters,
+        ]);
+        assert_eq!(code, 0, "{letters}: {said}");
+    }
+}
+
+#[test]
+fn a_cleared_label_does_not_return_from_an_older_report() {
+    let mut home = Home::new();
+    let report = home.check();
+    let id = report["samples"][MEANING][0]["id"].clone();
+    let mark = |home: &Home, report: &Value, letter: &str| {
+        let marks: serde_json::Map<_, _> = [(id.as_str().unwrap().to_owned(), json!(letter))]
+            .into_iter()
+            .collect();
+        home.post(&json!({"action": "label", "id": report["id"], "rule": MEANING, "marks": marks}));
+    };
+    let label_of = |report: &Value| {
+        let rows = report["samples"][MEANING].as_array().unwrap();
+        rows.iter().find(|row| row["id"] == id).unwrap()["label"].clone()
+    };
+    mark(&home, &report, "r");
+    home.now = "2026-12-22T10:00".to_owned();
+    let second = home.check();
+    assert_eq!(label_of(&second), "right");
+    mark(&home, &second, "-");
+    home.now = "2026-12-23T10:00".to_owned();
+    // Python copied the label of the first day back.
+    assert_eq!(label_of(&home.check()), "");
+}
+
+#[test]
+fn a_reply_where_most_boards_failed_is_not_kept_for_a_day() {
+    let home = Home::new();
+    let failed = |name: &str| json!({"name": name, "provider": "ashby", "read": 0, "error": "503"});
+    home.reply(
+        json!([
+            {"name": "Quiet Board", "provider": "ashby", "read": 0, "error": ""},
+            failed("Broken One"),
+            failed("Broken Two"),
+        ]),
+        vec![],
+    );
+    assert!(home.post(&cached_question())["report"]["id"].is_string());
+    home.postings(usual());
+    // The outage is over. Python answered from the empty reply until the next day.
+    let page = home.post(&cached_question());
+    let report = home.saved(page["report"]["id"].as_str().unwrap());
+    assert!(!report["rows"].as_array().unwrap().is_empty(), "{report}");
+}
+
+#[test]
+fn wrong_pay_rows_do_not_advise_other_job_titles() {
+    let home = Home::new();
+    home.postings(many(10, |n, company| paid(n, company, 150_000)));
+    home.inputs("pay_floor: 100000\ncurrency: CAD\n");
+    let report = home.check();
+    let labeled = home.label(&report, "pay", &[0, 1, 2, 3, 4, 5]);
+    // The answer after a mark, and the answer of a new check.
+    for report in [labeled, home.check()] {
+        let text = text_of(&verdict(&report)["text"]).to_owned();
+        assert!(text.contains("wrong for pay."), "{text}");
+        assert!(text.contains("Other job titles do not fix this"), "{text}");
+        assert!(!text.contains("Change the job titles"), "{text}");
     }
 }

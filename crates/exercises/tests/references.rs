@@ -194,6 +194,37 @@ fn last_stone_weight_tolerates_one_slow_endpoint_but_rejects_quadratic_growth() 
 }
 
 #[test]
+fn stairs_growth_is_independent_of_a_slow_endpoint() {
+    let ex = exercise("climbing-stairs");
+    let out = runner::run(&language(), &ex, reference::REFERENCE_CODE, true).unwrap();
+    assert_answers(&ex, &out);
+    let mut rows = out["scale"].as_array().unwrap().clone();
+    assert_eq!(rows.len(), 3);
+    // Reproduce the reported 1.93 timing slope and increase the load.
+    for load in 1..=20 {
+        for row in &mut rows {
+            let n = row["n"].as_u64().unwrap();
+            let slowdown = if n == 20_000 { load as f64 } else { 1.0 };
+            row["ms"] = ((n as f64 / 2000.0).powf(1.93) * slowdown).into();
+        }
+        let cx = decide::complexity(ex.get("scale"), &rows).unwrap();
+        assert_eq!(cx["ok"], true, "{cx}");
+        assert_eq!(cx["slope"], 1.0);
+        for row in &rows {
+            assert_eq!(row["steps"], row["n"].as_u64().unwrap() - 1);
+        }
+    }
+    // The same slow timings must still fail for uninstrumented solutions.
+    for row in &mut rows {
+        row.as_object_mut().unwrap().remove("steps");
+    }
+    assert_eq!(
+        decide::complexity(ex.get("scale"), &rows).unwrap()["ok"],
+        false
+    );
+}
+
+#[test]
 fn every_native_reference_passes_its_exercise_content_check() {
     let catalog = catalog();
     let exercises: Vec<_> = reference::all()
@@ -209,30 +240,13 @@ fn every_native_reference_passes_its_exercise_content_check() {
         })
         .collect();
 
-    for batch in 1..=10 {
-        let queue = std::sync::Mutex::new(exercises.iter());
-        std::thread::scope(|scope| {
-            // Each worker starts fresh limited children for tests and scaling.
-            let queue = &queue;
-            for _ in 0..8 {
-                scope.spawn(move || loop {
-                    let Some(ex) = queue.lock().unwrap().next() else {
-                        break;
-                    };
-                    let problems = runner::validate(&language(), ex).unwrap();
-                    assert!(
-                        problems.is_empty(),
-                        "batch {batch}, {}: {problems:?}",
-                        ex["id"]
-                    );
-                    if batch == 1 {
-                        let out =
-                            runner::run(&language(), ex, reference::REFERENCE_CODE, false).unwrap();
-                        assert_answers(ex, &out);
-                    }
-                });
-            }
-        });
+    // One at a time: the check times each reference, and children that run
+    // side by side share the runner's caches and change the growth it sees.
+    for ex in &exercises {
+        let problems = runner::validate(&language(), ex).unwrap();
+        assert!(problems.is_empty(), "{}: {problems:?}", ex["id"]);
+        let out = runner::run(&language(), ex, reference::REFERENCE_CODE, false).unwrap();
+        assert_answers(ex, &out);
     }
 }
 
