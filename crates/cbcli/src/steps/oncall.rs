@@ -58,7 +58,7 @@ pub(super) fn pagerduty(
         })?;
     // An environment reference can change between invocations without a file edit.
     if matches!(get(&connector, "token"), Some(Canon::Str(s)) if s.starts_with("env:")) {
-        let mut conn = super::rust29b_connectors::Conn::new()?;
+        let mut conn = super::rust29b_connectors::Conn::new(root)?;
         crate::handover::program_started();
         return conn.on_call(&connector).ok();
     }
