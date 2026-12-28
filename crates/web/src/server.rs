@@ -324,6 +324,8 @@ pub struct State {
     /// wrote `web.view`. Server-instance scope: it lives and dies with this
     /// `State`, like the Python handler's module set in its own process.
     pub views_seen: Mutex<HashSet<(String, String)>>,
+    // This server instance orders Practice reads against grade writes.
+    practice: Mutex<()>,
 }
 
 /// `telemetry.VIEW_ROUTES`: the web app's views by route name.
@@ -543,6 +545,7 @@ impl State {
             on_demand: OnceLock::new(),
             practice_runner: None,
             views_seen: Mutex::new(HashSet::new()),
+            practice: Mutex::new(()),
         }
     }
 
@@ -1197,6 +1200,12 @@ impl State {
         );
     }
 
+    fn practice_gate(&self, method: &str, path: &str) -> Option<&Mutex<()>> {
+        let review =
+            method == "POST" && path.starts_with("/api/cards/") && path.ends_with("/review");
+        (review || (method == "GET" && path == "/api/cards")).then_some(&self.practice)
+    }
+
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
         careerbrew_day::meetings::forget_link();
@@ -1778,6 +1787,10 @@ pub fn serve_one(state: &State, stream: TcpStream) {
         let _ = stream.shutdown(Shutdown::Both);
         return;
     }
+    // Hold through cache invalidation, including a forwarded review.
+    let _practice = state
+        .practice_gate(&req.method, req.path())
+        .map(|gate| gate.lock().unwrap_or_else(|err| err.into_inner()));
     match state.handle(&req, &body) {
         Outcome::Answer(response) => {
             let _ = write_answer(&mut stream, &response, req.http09);
@@ -2125,6 +2138,22 @@ mod tests {
             Some("synthetic".into()),
             PathBuf::from("web/dist"),
         );
+
+        // A reopened Practice queue must wait for a review and its cache clear.
+        let review = state.practice_gate("POST", "/api/cards/c1/review").unwrap();
+        assert!(state
+            .practice_gate("GET", "/api/cards")
+            .unwrap()
+            .try_lock()
+            .is_ok());
+        let writing = review.lock().unwrap();
+        assert!(state
+            .practice_gate("GET", "/api/cards")
+            .unwrap()
+            .try_lock()
+            .is_err());
+        assert!(state.practice_gate("GET", "/api/study").is_none());
+        drop(writing);
 
         // A stand-in Python handler that accepts every forwarded request.
         let python = TcpListener::bind("127.0.0.1:0").unwrap();

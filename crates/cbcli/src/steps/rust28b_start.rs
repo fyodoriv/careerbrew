@@ -419,6 +419,8 @@ fn install_missing(
         });
         !found
     });
+    // A later installer can supply an earlier missing program.
+    missing.retain(|(name, _)| which(name).is_none());
     done
 }
 

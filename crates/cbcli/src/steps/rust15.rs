@@ -689,7 +689,12 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
     }
     let mut answer = out(stdout, 0);
     answer.stderr = open_notes(ctx, project, args.text("id").unwrap_or("").trim())?;
-    if show && !brief.is_empty() && !has_goal_line(brief) {
+    if show
+        && !brief.is_empty()
+        && !session["opening_goal"]
+            .as_bool()
+            .unwrap_or_else(|| has_goal_line(brief))
+    {
         answer.stderr.push_str("warning: this brief has no `/goal` line. Put line 1 of the goal contract above it before you send it.\n");
     }
     if show

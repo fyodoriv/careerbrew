@@ -56,6 +56,12 @@ pub(super) fn pagerduty(
             get(source, "kind")
                 .is_some_and(|kind| matches!(kind, Canon::Str(kind) if kind == "pagerduty"))
         })?;
+    // An environment reference can change between invocations without a file edit.
+    if matches!(get(&connector, "token"), Some(Canon::Str(s)) if s.starts_with("env:")) {
+        let mut conn = super::rust29b_connectors::Conn::new()?;
+        crate::handover::program_started();
+        return conn.on_call(&connector).ok();
+    }
     let mark = mark(root, &origin, row);
     if let Some(known) = cached(root, now, &mark) {
         return Some(known);

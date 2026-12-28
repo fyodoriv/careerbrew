@@ -234,7 +234,21 @@ browser_story() {
   CAREERBREW_STORY_DATA_BIN="$(dirname "$CAREERBREW_WEB_SEED_BIN")/story-data"
   export CAREERBREW_WEB_SEED_BIN CAREERBREW_STORY_DATA_BIN
   # The Next step server of web/playwright.config.ts runs these two, beside the seed.
-  (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component -p careerbrew-cli --bin careerbrew-native) >&2 || fail "the native web programs did not build"
+  local debug
+  debug="$(dirname "$CAREERBREW_WEB_SEED_BIN")"
+  if [ -x "$NATIVE" ] && (cd "$ROOT" && CAREERBREW_NATIVE_BIN="$NATIVE" bash scripts/build-native.sh --check-source); then
+    echo "browser story: using current release CLI" >&2
+    (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component) >&2 || fail "the web front did not build"
+    # Both programs look beside their own executable. Keep this story's links out of Cargo's output.
+    local bin="$SCRATCH/web-bin" file
+    mkdir -p "$bin"
+    for file in "$debug/web-seed" "$debug/web-component" "$NATIVE" "$NATIVE.key"; do
+      ln "$file" "$bin/" 2>/dev/null || cp "$file" "$bin/"
+    done
+    CAREERBREW_WEB_SEED_BIN="$bin/web-seed"
+  else
+    (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-web --bin web-component -p careerbrew-cli --bin careerbrew-native) >&2 || fail "the native web programs did not build"
+  fi
   # Build the health helper here: Playwright gives a server 180 s, and another story's build can hold cargo longer (#2003).
   CAREERBREW_LIVE_HEALTH_BIN="$(xtask_tool live-health-fixture)"
   export CAREERBREW_LIVE_HEALTH_BIN

@@ -35,7 +35,10 @@ const ID_FIELDS: [&str; 20] = [
 ];
 
 /// Words the plain rule would spell wrong.
-const WORDS: [(&str, &str); 4] = [
+const WORDS: [(&str, &str); 7] = [
+    ("github", "GitHub"),
+    ("gdocs", "Google Docs"),
+    ("pagerduty", "PagerDuty"),
     ("tasks-md", "TASKS.md"),
     ("github-issues", "GitHub issues"),
     ("gh", "GitHub"),
@@ -114,8 +117,14 @@ fn id_shaped(text: &str) -> bool {
 
 /// Adds `<field>_label` next to each id, at any depth. A label the view already sent wins.
 pub fn add(value: &mut J) {
+    add_fields(value, false);
+}
+
+fn add_fields(value: &mut J, connector_arg: bool) {
     match value {
-        J::List(items) => items.iter_mut().for_each(add),
+        J::List(items) => items
+            .iter_mut()
+            .for_each(|item| add_fields(item, connector_arg)),
         J::Obj(fields) => {
             // A project id is what a person types in commands: its words never come from the word list.
             let project = fields.iter().any(|(k, _)| k == "path_exists");
@@ -124,10 +133,16 @@ pub fn add(value: &mut J) {
                 k == "key"
                     && matches!(v, J::Str(key) if setting_type(key).is_some() && !has_choices(key))
             });
+            let connector = fields
+                .iter()
+                .any(|(k, v)| k == "args" && matches!(v, J::List(_)))
+                && fields
+                    .iter()
+                    .any(|(k, v)| k == "name" && matches!(v, J::Str(name) if name == "connect"));
             let mut at = 0;
             while at < fields.len() {
                 let (key, item) = &mut fields[at];
-                add(item);
+                add_fields(item, connector && key == "args");
                 let words = match item {
                     J::Str(_) if free_value && key == "value" => None,
                     J::Str(id) if project && key == "id" && id_shaped(id) => {
@@ -136,13 +151,27 @@ pub fn add(value: &mut J) {
                     J::Str(id)
                         if id_shaped(id)
                             && (ID_FIELDS.contains(&key.as_str())
-                                || (key == "name" && id.contains(['.', '_']))) =>
+                                || (key == "name"
+                                    && (connector
+                                        || connector_arg
+                                        || id.contains(['.', '_'])))) =>
                     {
                         Some((format!("{key}_label"), J::Str(label(id))))
                     }
                     J::Str(reason) if key == "reason" => {
                         reason_words(reason).map(|words| (format!("{key}_label"), J::Str(words)))
                     }
+                    J::List(ids) if connector_arg && key == "choices" => Some((
+                        "choices_labels".to_owned(),
+                        J::Obj(
+                            ids.iter()
+                                .filter_map(|value| match value {
+                                    J::Str(id) => Some((id.clone(), J::Str(label(id)))),
+                                    _ => None,
+                                })
+                                .collect(),
+                        ),
+                    )),
                     // A map keyed by id: the words come as a second map.
                     J::Obj(entries) if ID_MAPS.contains(&key.as_str()) => Some((
                         format!("{key}_labels"),
@@ -216,6 +245,20 @@ mod tests {
     fn an_id_reads_as_words() {
         assert_eq!(label("work.feed_sync"), "Work feed sync");
         assert_eq!(label("ci"), "CI");
+        assert_eq!(label("pagerduty"), "PagerDuty");
+        let mut form = crate::reads::parse(
+            r#"{"name":"connect","args":[{"name":"kind","choices":["pagerduty"]},{"name":"base_url"},{"name":"api"}]}"#,
+        )
+        .unwrap();
+        add(&mut form);
+        let form = json::dumps(&form);
+        assert!(form.contains(r#""choices_labels": {"pagerduty": "PagerDuty"}"#));
+        for word in ["Connect", "Kind", "Base URL", "API"] {
+            assert!(
+                form.contains(&format!(r#""name_label": "{word}""#)),
+                "{form}"
+            );
+        }
         assert_eq!(label("work.pm-update"), "Work PM update");
         assert_eq!(label("tasks-md"), "TASKS.md");
         let mut plan = crate::reads::parse(
