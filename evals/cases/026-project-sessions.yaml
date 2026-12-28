@@ -164,3 +164,12 @@ input: "The main session started a billing project session and got its id back. 
 expect:
   - "Runs careerbrew work session open billing --id <the id the start tool returned> once, from the main session"
   - "Tells the new session in its brief that it is already registered, and says a repeat open with the same id exits 0 as reused"
+---
+id: work-day-finished-session-asks-to-wrap-up
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "You are the billing project session. Every item is merged and verified."
+expect:
+  - "Saves one 'Wrap up?' ask and asks it only once, and keeps the session attached"
+  - "On yes: runs the wrap-up skill, files what it learned, writes its handoff, then asks to be archived, with the title marker taken from `attention`"

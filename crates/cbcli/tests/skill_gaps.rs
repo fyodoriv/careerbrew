@@ -73,3 +73,16 @@ fn every_day_planner_command_does_what_the_skill_says() {
     let (code, out, err) = run(&["work", "done", "goal:cards", "0.5"]);
     assert_ne!(code, 0, "a study block has no done command: {out}{err}");
 }
+
+#[test]
+fn a_finished_session_asks_once_to_wrap_up() {
+    for skill in ["careerbrew-work-day", "careerbrew-indie"] {
+        holds(
+            &format!("skills/{skill}/SKILL.md"),
+            &[
+                "Never detach a session to sort it",
+                "It then saves one \"Wrap up?\" ask",
+            ],
+        );
+    }
+}
