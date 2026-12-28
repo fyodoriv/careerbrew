@@ -16934,3 +16934,11 @@ These are intentional differences from the answers recorded from Python.
 - **Success**: 4 of 4 points of the issue have a passing test.
 - **Pivot**: if 1 or more bet commands wait more than 5 seconds for the lock, move the slow work outside it.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Keyed proof ids and snapshot names (#673)
+
+An intentional difference from Python.
+Python named a proof by a plain hash of its link or claim, and a snapshot by a plain hash of its text, so both could be guessed.
+The native steps name both with HMAC-SHA256 and a random key in `work/proofs/id.key`, and keep the old id as `old_id`.
+The recorded answers stay as they are: the replay comparisons give keyed names their plain ones back (`plain_proof_names` in `crates/cbcli/tests/common/mod.rs`).
+A Python program that reads a moved store finds the new ids, and a snapshot name it writes itself stays plain until the next native `work proofs` command.
