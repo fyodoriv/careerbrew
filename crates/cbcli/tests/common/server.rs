@@ -1,6 +1,6 @@
 //! Local stand-ins for a watcher holding its lock and an HTTP health endpoint.
 //! Each child exits with its temporary home or after a bounded lifetime.
-use crate::common::Home;
+use super::common::Home;
 use std::{
     fs,
     io::{Read, Write},
@@ -51,9 +51,12 @@ pub fn launcher(h: &Home) -> PathBuf {
         return script;
     }
     std::os::unix::fs::symlink(std::env::current_exe().unwrap(), runner).unwrap();
+    // libtest omits the crate name but keeps the enclosing suite module.
+    let (_, module) = module_path!().split_once("::").unwrap();
     fs::write(
         &script,
-        r#"#!/bin/sh
+        format!(
+            r#"#!/bin/sh
 case "$*" in
   "-m careerbrew.day.watch") export STEP_CHILD=watch ;;
   "-m careerbrew serve --port "*)
@@ -64,8 +67,9 @@ case "$*" in
     export STEP_CHILD="$3" ;;
   *) exit 97 ;;
 esac
-exec "${0%/*}/fixture-tests" --exact server::run_child
+exec "${{0%/*}}/fixture-tests" --exact {module}::run_child
 "#,
+        ),
     )
     .unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();

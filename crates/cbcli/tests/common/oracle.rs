@@ -1,6 +1,6 @@
 //! Recorded parity for opted-in step suites. Only the pinned recorder runs
 //! the Python and console comparisons. Normal runs exercise the real CLI.
-use crate::common::{self, Home, Observed, Setup, Side};
+use super::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
@@ -43,10 +43,15 @@ fn replay_accepts_only_reviewed_revisions() {
 thread_local!(static CALL: Cell<usize> = const { Cell::new(0) });
 static WRITE: Mutex<()> = Mutex::new(());
 
+// The parent of oracle is the file suite, with or without a group above it.
+fn suite() -> &'static str {
+    module_path!().rsplit("::").nth(1).unwrap()
+}
+
 fn file() -> PathBuf {
     common::repo()
         .join("crates/cbcli/tests/common/oracle")
-        .join(format!("{}.json", env!("CARGO_CRATE_NAME")))
+        .join(format!("{}.json", suite()))
 }
 
 pub fn recording() -> bool {
@@ -785,6 +790,10 @@ pub fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
 pub fn next_case() -> String {
     let thread = std::thread::current();
     let name = thread.name().expect("named test");
+    let name = name
+        .strip_prefix(suite())
+        .and_then(|rest| rest.strip_prefix("::"))
+        .unwrap_or(name);
     let n = CALL.with(|count| count.replace(count.get() + 1));
     format!("{name}#{n}")
 }

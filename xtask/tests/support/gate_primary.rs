@@ -50,7 +50,15 @@ const VECTORS: &[Vector] = &[
         "clippy --workspace --all-targets --locked --offline -- -D warnings",
         "lint",
     ),
-    ("cargo", "test --all", "unit"),
+    ("cargo", "nextest --version", "runner"),
+    ("cargo", "build --workspace --bins", "build"),
+    ("cargo", "test --workspace --exclude careerbrew-cli", "unit"),
+    (
+        "cargo",
+        "nextest run -p careerbrew-cli --no-fail-fast",
+        "cli",
+    ),
+    ("cargo", "test --doc -p careerbrew-cli", "cli-doc"),
     ("cargo", "test --workspace --locked --offline", "unit"),
     (
         "cargo",
