@@ -173,7 +173,7 @@ export interface IndieBoard {
 
 // Issues #1 and #2: the work day that `day update` writes. `sections` is the page order.
 export interface WorkDayStep { step: string; status: string; summary: string; needs_you: string; link: string; started: string; ended: string; next: string; seconds: number | null }
-export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; sections: { id: string; title: string }[]; needs_you: { step: string; text: string; link: string; age: string }[]; steps: WorkDayStep[] }
+export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; refresh_in_seconds: number | null; sections: { id: string; title: string }[]; needs_you: { step: string; text: string; link: string; age: string }[]; steps: WorkDayStep[] }
 export interface Promises { promises: PromiseRow[]; steps: Record<string, string> }
 export interface ChecklistStep { id: string; title: string; why: string; view: string; command: string; done: boolean }
 export interface Checklist { steps: ChecklistStep[]; done: number; total: number; hidden: boolean; show: boolean }

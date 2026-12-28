@@ -20,6 +20,11 @@ fn saved(home: &Home) -> Value {
     serde_json::from_str(&home.read(FILE)).unwrap()
 }
 
+fn step<'a>(report: &'a Value, name: &str) -> &'a Value {
+    let steps = report["steps"].as_array().unwrap();
+    steps.iter().find(|step| step["step"] == name).unwrap()
+}
+
 fn view(home: &Home, now: &str) -> Value {
     let (status, body) = home.get(now, "/api/workday").expect("answered natively");
     assert_eq!(status, 200, "{body}");
@@ -47,10 +52,16 @@ fn a_skipped_step_needs_its_reason_and_the_file_has_its_version() {
     assert_eq!(document["version"], json!(1));
     assert_eq!(document["updated_at"], json!(NINE));
     let report = view(&home, NINE);
-    let step = &report["steps"][0];
-    assert_eq!(step["step"], json!("/deploy"));
-    assert_eq!(step["status"], json!("skipped"));
-    assert_eq!(step["summary"], json!("release freeze"));
+    // The planned steps in plan order, the untouched ones waiting.
+    assert_eq!(
+        column(&report["steps"], "step"),
+        ["/careerbrew", "/standup", "/deploy"]
+    );
+    assert_eq!(
+        column(&report["steps"], "status"),
+        ["waiting", "waiting", "skipped"]
+    );
+    assert_eq!(step(&report, "/deploy")["summary"], json!("release freeze"));
     assert_eq!(report["needs_you"], json!([]));
 }
 
@@ -70,9 +81,13 @@ fn the_view_has_one_section_order_and_old_runs_turn_stale() {
             "updates"
         ]
     );
-    assert_eq!(report["steps"][0]["status"], json!("running"));
+    assert_eq!(step(&report, "/standup")["status"], json!("running"));
     assert_eq!(report["stale_after_minutes"], json!(30));
-    assert_eq!(view(&home, TEN)["steps"][0]["status"], json!("stale"));
+    // Look again when the run turns stale, then at midnight.
+    assert_eq!(report["refresh_in_seconds"], json!(30 * 60 + 1));
+    let later = view(&home, TEN);
+    assert_eq!(step(&later, "/standup")["status"], json!("stale"));
+    assert_eq!(later["refresh_in_seconds"], json!(14 * 60 * 60 + 1));
 }
 
 #[test]
@@ -104,7 +119,7 @@ fn a_file_without_a_version_loads_and_a_newer_one_is_refused() {
     );
     let report = view(&home, NINE);
     assert_eq!(report["version"], Value::Null);
-    assert_eq!(report["steps"][0]["status"], json!("done"));
+    assert_eq!(step(&report, "/standup")["status"], json!("done"));
 
     home.write(FILE, r#"{"day":"2026-10-28","version":2,"rows":[]}"#);
     let (status, body) = home.get(NINE, "/api/workday").unwrap();
@@ -122,5 +137,105 @@ fn a_clock_without_an_offset_reads_the_day_that_was_written() {
     home.ok(nine, &["day", "update", "/standup", "--status", "done"]);
     let report = view(&home, nine);
     assert_eq!(report["day"], json!("2026-10-28"));
-    assert_eq!(report["steps"][0]["status"], json!("done"));
+    assert_eq!(step(&report, "/standup")["status"], json!("done"));
+}
+
+#[test]
+fn the_page_and_day_update_read_one_day_across_utc_midnight() {
+    // At any moment one of these zones is on another date than UTC.
+    for zone in ["Etc/GMT-14", "Etc/GMT+12"] {
+        let home = Home::new(&[(
+            "settings.yaml",
+            &format!("timezone: {zone}\nwork_steps: [/deploy]\n"),
+        )]);
+        home.ok("", &["day", "update", "/deploy", "--skip", "freeze"]);
+        let report = view(&home, "");
+        assert_eq!(
+            step(&report, "/deploy")["status"],
+            json!("skipped"),
+            "{zone}: {report}"
+        );
+    }
+}
+
+#[test]
+fn a_closed_question_stays_closed() {
+    let home = home();
+    let ask = "approve the draft";
+    let blocked = [
+        "day",
+        "update",
+        "/deploy",
+        "--status",
+        "blocked",
+        "--needs-you",
+        ask,
+    ];
+    home.ok(NINE, &blocked);
+    let ident = saved(&home)["questions"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    home.ok(NINE, &["day", "question", "close", &ident]);
+    assert_eq!(view(&home, NINE)["needs_you"], json!([]));
+    // A new block asks again.
+    home.ok(NINE, &blocked);
+    assert_eq!(column(&view(&home, NINE)["needs_you"], "text"), [ask]);
+}
+
+#[test]
+fn an_older_skip_does_not_close_a_newer_question() {
+    let home = home();
+    home.ok(
+        NINE,
+        &[
+            "day",
+            "update",
+            "/deploy",
+            "--status",
+            "blocked",
+            "--needs-you",
+            "approve the draft",
+        ],
+    );
+    home.front(NINE);
+    let older = json!({"step": "/deploy", "status": "skipped", "needs_you": ""});
+    let day = "2026-10-28".parse().unwrap();
+    careerbrew_workday::questions::from_row(&home.data, &older, day, false).unwrap();
+    assert_eq!(saved(&home)["questions"][0]["closed"], Value::Null);
+    // The skip that is still the row closes it.
+    home.ok(NINE, &["day", "update", "/deploy", "--skip", "freeze"]);
+    assert!(saved(&home)["questions"][0]["closed"].is_string());
+}
+
+#[test]
+fn a_skip_with_status_done_runs_no_verify() {
+    let home = home();
+    let marker = home.base.join("verified");
+    home.write(
+        "settings.yaml",
+        &format!(
+            "timezone: Etc/UTC\nwork_steps:\n  - step: /deploy\n    verify: /usr/bin/touch {}\n",
+            marker.display()
+        ),
+    );
+    let done = ["day", "update", "/deploy", "--status", "done"];
+    let (code, out, err) = home.run(NINE, &[&done[..], &["--skip", "x"]].concat());
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(!marker.exists(), "the verify ran: {out}{err}");
+    home.ok(NINE, &done);
+    assert!(marker.exists());
+}
+
+#[test]
+fn a_wrap_move_stamps_the_file_and_refuses_a_newer_one() {
+    let home = home();
+    home.ok(NINE, &["day", "wrap", "--hold"]);
+    assert_eq!(saved(&home)["version"], json!(1));
+    assert_eq!(saved(&home)["updated_at"], json!(NINE));
+    let newer = r#"{"day":"2026-10-28","version":2}"#;
+    home.write(FILE, newer);
+    let (code, out, err) = home.run(NINE, &["day", "wrap", "--hold"]);
+    assert_ne!(code, 0, "{out}{err}");
+    assert_eq!(home.read(FILE), newer);
 }

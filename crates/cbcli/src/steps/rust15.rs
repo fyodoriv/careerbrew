@@ -2944,7 +2944,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             "US-100",
         ));
     }
-    let proof = if let (Some("done"), Some((step, command))) = (status, proof) {
+    let proof = if let (Some("done"), None, Some((step, command))) = (status, skip, proof) {
         let origin = step["from"].as_str()?;
         if !careerbrew_workexec::gate::may_run(root, origin).ok()? {
             if plan_locks(root, &plan).is_none() {

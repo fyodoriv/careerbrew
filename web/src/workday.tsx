@@ -159,6 +159,13 @@ function Updates() {
 // and the commands of each feature write. `careerbrew day render` still writes the static page as an export.
 export function WorkDayView() {
   const q = useData(api.workday, [], { live: true });
+  const { data, reload } = q;
+  // A step turns stale and the day ends with no write, so the server says when to look again.
+  useEffect(() => {
+    if (!data?.refresh_in_seconds) return;
+    const timer = window.setInterval(reload, Math.max(60, data.refresh_in_seconds) * 1000);
+    return () => window.clearInterval(timer);
+  }, [data, reload]);
   return (
     <State q={q} label="your work day">
       {(day) => {
