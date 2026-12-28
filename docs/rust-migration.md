@@ -1291,7 +1291,7 @@ These are intentional differences from Python:
 
 - The launcher of a checkout without `pyproject.toml` never starts `uv`; with no program it prints one line.
 - `day watch on` and `start` stop a Python watcher and start the native one, where Python answered `already running`.
-- `plugin list` and `checkup` name plugin files that use the Python form; with none the output is unchanged.
+- `plugin list` and `checkup` recognize conditional imports in inline Python commands and ignore module names in trailing import comments. They name plugin files that use the Python form; with none the output is unchanged.
 - The doctor reports an old `.venv` as a note when the program answers and Python mode was not chosen.
   It says the folder can go only when `src/careerbrew` has no `.py` file; until then the day watcher can still need it.
 - A `start` whose old watcher did not stop lists the watcher as a blocker, not as done.

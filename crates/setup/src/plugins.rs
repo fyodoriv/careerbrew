@@ -1815,15 +1815,22 @@ fn imports_careerbrew(statement: &str) -> bool {
 /// What replaces the Python form on one line, or None when it has none (#3062).
 fn python_form_line(line: &str) -> Option<&'static str> {
     let line = line.trim_start();
-    let statements = line.split(';').any(imports_careerbrew);
+    let code = line.split('#').next().unwrap_or_default();
+    let statements = code.split(';').any(imports_careerbrew);
     // An inline command: the code sits between quotes.
     let inline = line.contains("python")
-        && (line.split(['"', '\'', '`', ';']).any(imports_careerbrew)
-            || line.split("-m careerbrew").skip(1).any(|rest| {
-                rest.chars()
-                    .next()
-                    .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
-            }));
+        && (code.split(['"', '\'', '`', ';']).any(|statement| {
+            imports_careerbrew(statement)
+                || statement
+                    .trim_start()
+                    .strip_prefix("if ")
+                    .and_then(|condition| condition.split_once(':'))
+                    .is_some_and(|(_, body)| imports_careerbrew(body))
+        }) || line.split("-m careerbrew").skip(1).any(|rest| {
+            rest.chars()
+                .next()
+                .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
+        }));
     if !(statements || inline) {
         return None;
     }
