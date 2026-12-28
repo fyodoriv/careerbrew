@@ -41,7 +41,7 @@ fn older_than_limit(at: &str, now: DateTime<FixedOffset>) -> bool {
 /// None when the settings or a plugin give no plan: the saved rows then stand
 /// alone.
 fn planned(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
-    use careerbrew_workday::{read_json, read_yaml, stages, steps};
+    use careerbrew_workday::{gate, read_json, read_yaml, stages, steps};
     let settings = read_yaml(root, "settings.yaml", value!({})).ok()?;
     let sets: Vec<(String, Value)> = careerbrew_setup::plugins::installed()
         .ok()?
@@ -63,6 +63,9 @@ fn planned(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
         .cloned()
         .unwrap_or_else(|| value!(30));
     let found = steps::declared(root, &configured, &sets, timeout).ok()?;
+    // As `day update` does: a step of another team is not part of the day.
+    let team = settings.get("selected_team").and_then(Value::as_str);
+    let found = gate::for_team(found, team.unwrap_or_default());
     // A failed sign-in probe moves the browser steps last.
     let data = read_json(root, &format!("day/work-{day}.json"), value!({})).ok()?;
     let mut late = BTreeSet::new();
