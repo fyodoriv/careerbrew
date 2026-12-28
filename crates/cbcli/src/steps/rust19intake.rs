@@ -105,7 +105,14 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         let mut records = Vec::new();
         for (index, item) in items.iter().enumerate() {
-            if let Some(record) = record(item, args, &now) {
+            if let Some(mut record) = record(item, args, &now) {
+                // A repeated save with an automatic timestamp is not a fresh judgment.
+                if item
+                    .get("judged_at")
+                    .is_some_and(|v| !v.is_null() && v != "")
+                {
+                    record["explicit_judgment"] = json!(true);
+                }
                 records.push(record);
                 continue;
             }
@@ -1593,9 +1600,16 @@ fn merge_record(row: &mut Value, new: &Value, now: &str) -> Option<bool> {
     let pinned = corrected_fields(row)?;
     let unjudged = row["verdict"].as_str()? == "unjudged";
     let judged = new["judged_at"].as_str()?;
-    let newer = !judged.is_empty()
-        && (unjudged
-            || instant(judged)? >= instant(row.get("judged_at").map_or(Some(""), Value::as_str)?)?);
+    let order = if judged.is_empty() {
+        std::cmp::Ordering::Less
+    } else if unjudged {
+        std::cmp::Ordering::Greater
+    } else {
+        instant(judged)?.cmp(&instant(
+            row.get("judged_at").map_or(Some(""), Value::as_str)?,
+        )?)
+    };
+    let newer = !order.is_lt();
     let rewrites = newer || unjudged;
     let reclaims = rewrites
         && !pinned.contains("claim")
@@ -1641,7 +1655,11 @@ fn merge_record(row: &mut Value, new: &Value, now: &str) -> Option<bool> {
             }
         }
     }
-    if newer && (new["verdict"] != row["verdict"] || new["round"] != row["round"]) {
+    if newer
+        && (new["verdict"] != row["verdict"]
+            || new["round"] != row["round"]
+            || (new["explicit_judgment"] == true && order.is_gt()))
+    {
         changes.push(json!({"at":now,"kind":"verdict","old":{
             "verdict":row["verdict"],"round":row.get("round")?,"judged_at":row.get("judged_at").cloned().unwrap_or_else(|| json!(""))
         }}));
@@ -1690,6 +1708,7 @@ fn fold_records(
             }
             index
         } else {
+            new.as_object_mut()?.remove("explicit_judgment");
             let id = ids.id(&key);
             new["key"] = json!(key);
             new["id"] = json!(id);
