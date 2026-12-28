@@ -709,7 +709,7 @@ pub fn draft_in(
     let history = careerbrew_feed::read_jsonl(root, pm_learn::HISTORY)?;
     let learned = pm_learn::rules(root, Some(&history))?;
     let (raw, notes) = build_in(root, d, ranked, is_workday, staged)?;
-    let raw = pm_hints::arrange(root, day, raw);
+    let raw = pm_hints::arrange(root, day, ranked, raw);
     let draft = learned_lines(root, &raw, ranked, Some(&learned))?.join("\n");
     let edit = format!("day/pm-{day}.md");
     let saved = store_read_text(root, &edit)?.filter(|saved| !saved.is_empty());

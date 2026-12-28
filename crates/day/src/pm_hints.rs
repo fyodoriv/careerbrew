@@ -274,16 +274,24 @@ fn format_checks(text: &str) -> Vec<Check> {
 }
 
 /// With `pm_standup_draft` on, the draft follows the standup board: one line
-/// per own project or item in board order, then the other recorded work.
+/// per own project or item, by `project_priority` (`ranked`) and then board
+/// order, then the other recorded work.
 /// A recorded line is kept as it is. A first-person line with the board
 /// status stands in for an item with no recorded work.
-pub fn arrange(root: &Path, day: &str, lines: Vec<String>) -> Vec<String> {
+pub fn arrange(root: &Path, day: &str, ranked: &[Value], lines: Vec<String>) -> Vec<String> {
     let on = read_map_yaml(&root.join("settings.yaml"))
         .is_some_and(|settings| settings.get("pm_standup_draft") == Some(&Value::Bool(true)));
     if !on {
         return lines;
     }
-    let items = own_items(root, day);
+    let mut items = own_items(root, day);
+    items.sort_by_key(|item| {
+        let project = casefold_full(&item.project);
+        ranked
+            .iter()
+            .position(|entry| casefold_full(&text_of(entry, "name")) == project)
+            .unwrap_or(ranked.len())
+    });
     if items.is_empty() {
         return lines;
     }

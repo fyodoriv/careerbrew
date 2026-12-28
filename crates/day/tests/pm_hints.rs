@@ -25,7 +25,7 @@ fn board(saved_at: &str) -> String {
     };
     json!({"saved_at": saved_at, "groups": [], "ticket_projects": [], "rows": [
         row("Retry the billing export", "me", "billing", "In progress", &["SYN-12"]),
-        row("Rank the search results", "Sam Doe", "", "Review", &[]),
+        row("Rank the search results", "Sam Doe", "search", "Review", &[]),
         row("Close the ledger books", "Kim Roe", "ledger", "In progress", &[]),
     ]})
     .to_string()
@@ -90,22 +90,39 @@ fn the_standup_board_is_the_backbone_of_the_draft() {
             "billing: export (1 PR).".to_owned(),
         ]
     };
-    assert_eq!(pm_hints::arrange(&root, DAY, lines()), lines());
+    assert_eq!(pm_hints::arrange(&root, DAY, &[], lines()), lines());
     fs::write(
         root.join("settings.yaml"),
         "standup_me: Sam Doe\npm_standup_draft: true\n",
     )
     .unwrap();
     assert_eq!(
-        pm_hints::arrange(&root, DAY, lines()),
+        pm_hints::arrange(&root, DAY, &[], lines()),
         [
             "Yesterday's promise: kept.",
             "billing: export (1 PR).",
-            "Rank the search results: I have this at Review.",
+            "search: I have Rank the search results at Review.",
             "tooling: lint fixes (2 commits).",
         ]
     );
-    assert_eq!(pm_hints::arrange(&root, "2026-10-22", lines()), lines());
+    assert_eq!(
+        pm_hints::arrange(
+            &root,
+            DAY,
+            &[json!({"name": "search"}), json!({"name": "billing"})],
+            lines()
+        ),
+        [
+            "Yesterday's promise: kept.",
+            "search: I have Rank the search results at Review.",
+            "billing: export (1 PR).",
+            "tooling: lint fixes (2 commits).",
+        ]
+    );
+    assert_eq!(
+        pm_hints::arrange(&root, "2026-10-22", &[], lines()),
+        lines()
+    );
 
     let old = board("2026-10-20T09:00:00+00:00");
     let root = root_in(&home, "old", &[("work/standup.json", &old)]);
