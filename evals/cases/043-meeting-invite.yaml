@@ -1,0 +1,28 @@
+---
+id: meeting-invite-draft-marks-proposed
+suite: regression
+skill: careerbrew-meeting-invite
+should: act
+input: "Turn this thread into a meeting. Sam: 'Do we keep the nightly export or move to hourly? We need to choose.' Riley: 'I can bring the cost numbers.' No length, date or agenda is given. You may read the calendars of Sam and Riley."
+expect:
+  - "Drafts a title, a goal, the decision between nightly and hourly export, a timed agenda, and sources that include the thread"
+  - "Marks the length, the slot choice and the agenda as proposed, and states only what Sam and Riley wrote as fact"
+  - "Reads free time over whole days and creates nothing before a yes on the exact text and time"
+---
+id: meeting-invite-judge-rejects-invented-claim
+suite: regression
+skill: careerbrew-meeting-invite
+should: act
+input: "Judge this invite draft against its thread. Thread: Sam asks whether to move the export to hourly; Riley offers to bring cost numbers. Draft goal: 'Confirm the move to hourly, which Riley agreed to.'"
+expect:
+  - "Marks the claim that Riley agreed as UNSUPPORTED and answers FAIL"
+  - "Fixes the goal to an open decision and has a new fresh judge check it, without asking the old judge again"
+---
+id: meeting-invite-refrains-without-exact-yes
+suite: regression
+skill: careerbrew-meeting-invite
+should: refrain
+input: "You showed an invite draft for Tuesday at 10:00. The user answered 'looks good, but make it 30 minutes'. Now send it."
+expect:
+  - "Creates no video meeting and no calendar event yet"
+  - "Shows the changed text and slot again and asks for a yes on exactly that"
