@@ -17183,3 +17183,15 @@ Each case needs a native answer before Python leaves the program.
 It saves a handoff for each open session that was archived in the app, and then ends it.
 The pass JSON adds `sessions` (ids and actions) only when it touched one.
 `work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
+
+## Project notes sync keeps a late save and survives a stop: an intentional difference from Python (#3035)
+
+A note file in the data folder is replaced only while it still holds the text that was read.
+An append tries again up to 3 times, then reports an error, and the next sync retries it.
+A removal that finds a changed file leaves it for the next sync.
+One window is left: a save between the last read and the rename is lost.
+Closing it needs a lock that the person's editor honors.
+
+When an import leaves proposed sources, `work/memory-sync.json` gets the text's digest (`proposed_from`) before `work/projects.yaml` is saved.
+An import of the same text then adds none of them, so a stop between the two saves changes nothing.
+Python adds them on that second run.

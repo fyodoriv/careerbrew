@@ -892,3 +892,52 @@ fn an_edit_between_the_read_and_the_write_is_kept() {
         assert!(memory_sync::unread_edit(&root, memory).unwrap(), "{memory}");
     }
 }
+
+/// #3035: the person saves a data-folder notes file after it was read again
+/// and before it is replaced. No line of theirs is lost.
+#[test]
+fn a_save_just_before_the_replace_is_kept() {
+    let fx = billing();
+    let root = fx.home.data.clone();
+    let file = root.join("notes/billing.md");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "# billing\n").unwrap();
+    let mut saved = false;
+    memory_sync::append_file_with(&root, &file, "# billing\n", "- one\n", || {
+        if !saved {
+            saved = true;
+            std::fs::write(&file, "# billing\n- owner\n")?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(saved);
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "# billing\n- owner\n- one\n"
+    );
+}
+
+/// #3035: a stop after the projects are saved and before the file hash is
+/// recorded. The next run imports the same text and adds no proposed source.
+#[test]
+fn a_stop_during_the_import_adds_no_proposed_source() {
+    let fx = billing();
+    let links: String = (1..=21)
+        .map(|n| format!("https://github.com/acme/repo-{n}\n"))
+        .collect();
+    fx.append(&links);
+    fx.read();
+    let proposed = fx.project("billing")["proposed"].clone();
+    assert_eq!(proposed.as_array().map(Vec::len), Some(1), "{proposed}");
+    let sources = fx.sources("billing");
+    let record = "work/memory-sync.json";
+    let mut state = careerbrew_memory::read_json(fx.root(), record, json!({})).unwrap();
+    for file in state["files"].as_object_mut().unwrap().values_mut() {
+        file.as_object_mut().unwrap().remove("hash");
+    }
+    careerbrew_memory::write_json(fx.root(), record, &state).unwrap();
+    assert_eq!(fx.read()["sources"], 0);
+    assert_eq!(fx.sources("billing"), sources);
+    assert_eq!(fx.project("billing")["proposed"], proposed);
+}

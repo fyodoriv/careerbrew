@@ -324,6 +324,27 @@ impl<'a> Store<'a> {
         self.replace_text(path, text, seal)
     }
 
+    /// [`Store::write_text`] that asks `unchanged` once the new file is
+    /// staged, just before the rename. `false` leaves the old file.
+    pub fn write_text_checked(
+        &self,
+        path: &Path,
+        text: &str,
+        unchanged: impl FnOnce() -> bool,
+    ) -> Result<bool, StoreError> {
+        let seal = self.seal_replacement(path);
+        let key = if seal { Some(self.key(true)?) } else { None };
+        let bytes = atomic::encode(key.as_deref(), seal, text)?;
+        let staged = atomic::stage_bytes(path, &bytes, 0o666, |_| Ok(()))?;
+        if !unchanged() {
+            return Ok(false);
+        }
+        crate::write_mark::mark();
+        std::fs::rename(&staged.0, path)?;
+        trace_write(path)?;
+        Ok(true)
+    }
+
     fn replace_text(&self, path: &Path, text: &str, seal: bool) -> Result<(), StoreError> {
         let key = if seal { Some(self.key(true)?) } else { None };
         let bytes = atomic::encode(key.as_deref(), seal, text)?;
