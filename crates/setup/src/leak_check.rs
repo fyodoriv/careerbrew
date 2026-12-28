@@ -1807,6 +1807,7 @@ mod tests {
             "zqxcanary zqxcanary zqxc4nary",
             &terms,
             "working",
+            &mut || false,
         );
         let spans = r.spans.values().next().unwrap();
         // Equal (line, how, text) spans collapse; a differing text stays.
