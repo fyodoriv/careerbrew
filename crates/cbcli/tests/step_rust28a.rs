@@ -1425,42 +1425,20 @@ fn open_replaces_an_untracked_careerbrew_server() {
 /// in Python: the start asks again and waits longer.
 #[test]
 fn open_waits_for_a_slow_tracked_server() {
-    use std::io::{Read, Write};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = held.local_addr().unwrap().port();
-    let pings = std::sync::Arc::new(AtomicUsize::new(0));
-    let seen = pings.clone();
-    std::thread::spawn(move || {
-        for stream in held.incoming() {
-            let Ok(mut stream) = stream else {
-                continue;
-            };
-            let first = seen.fetch_add(1, Ordering::SeqCst) == 0;
-            std::thread::spawn(move || {
-                let _ = stream.read(&mut [0u8; 4096]);
-                if first {
-                    // No answer: wait until the client gives up.
-                    let _ = stream.read(&mut [0u8; 4096]);
-                    return;
-                }
-                let _ =
-                    stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
-            });
-        }
-    });
-    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
-    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
-    let mut h = rust_home("rust28a-slow", files);
-    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let port = free_port();
+    let h = upgrade_home("rust28a-slow", port);
     let browser = fake_browser(&h.home);
-    let state = format!(
-        "{{\"build\": \"{}\", \"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
-        this_build(),
-        std::process::id()
+    let mut cmd = Command::new(server::launcher(&h));
+    base(&mut cmd, &h);
+    cmd.args(["serve", "--port", &port.to_string()])
+        .env("STEP_SLOW_SERVER", "1");
+    let slow = Child(cmd.spawn().unwrap());
+    let state = save_server(
+        &h,
+        slow.0.id(),
+        port,
+        &format!(r#""build":"{}", "#, this_build()),
     );
-    std::fs::create_dir_all(h.data.join("day")).unwrap();
-    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
     let out = run(&h, &browser, &["open"], true);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     assert_eq!(out.links.len(), 1);
@@ -1470,7 +1448,34 @@ fn open_waits_for_a_slow_tracked_server() {
     );
     // Before the start: the unanswered ping and the longer one. Under the
     // lock: one more.
-    assert_eq!(pings.load(Ordering::SeqCst), 3);
+    assert_eq!(lines(&h.data.join("pings")).len(), 3);
+}
+
+/// Intentional difference from Python (#3064). An unrelated listener never
+/// receives the stored request value, even when its pid matches the record.
+#[test]
+fn open_and_start_keep_the_token_from_an_unverified_listener() {
+    for args in [&["open"][..], &["start", "--no-watch", "--no-refresh"][..]] {
+        let port = free_port();
+        let mut h = upgrade_home("rust28a-unverified", port);
+        h.env.retain(|(key, _)| key != "CAREERBREW_NATIVE_REPO");
+        let browser = fake_browser(&h.home);
+        let mut cmd = Command::new(server::launcher(&h));
+        base(&mut cmd, &h);
+        cmd.args(["serve", "--port", &port.to_string()])
+            .env("STEP_RECORD_REQUEST", "1");
+        let mut other = Child(cmd.spawn().unwrap());
+        save_server(
+            &h,
+            other.0.id(),
+            port,
+            &format!(r#""build":"{}", "#, this_build()),
+        );
+        let out = run(&h, &browser, args, true);
+        assert!(!h.data.join("received-token").exists(), "{}", args[0]);
+        assert!(out.links.is_empty());
+        assert!(other.0.try_wait().unwrap().is_none());
+    }
 }
 
 /// A tracked server that never answers is stopped and replaced.
@@ -2562,7 +2567,12 @@ fn open_replaces_an_old_server_with_the_named_front() {
         std::fs::create_dir_all(&empty).unwrap();
         with_env(&mut h, "CAREERBREW_NATIVE_REPO", empty.to_str().unwrap());
         let (code, said, errors) = opened(&h, &browser);
-        assert_eq!(code, Some(0), "{name}: {said}{errors}");
+        // Only a recognized serve command can be reused once the setting is gone.
+        assert_eq!(
+            code == Some(0),
+            name == "web-component",
+            "{name}: {said}{errors}"
+        );
         assert_eq!(tracked_pid(&h.data), second, "{name}");
     }
 }
@@ -2737,9 +2747,9 @@ fn open_stops_only_the_process_that_holds_the_answering_address() {
         let state = format!("{{{kind}\"pid\": {}, \"port\": {port}}}", stale.0.id());
         std::fs::write(&web, &state).unwrap();
         let (code, said, errors) = opened(&h, &browser);
-        assert_eq!(code, Some(0), "{id}: {said}{errors}");
-        let link = format!("http://127.0.0.1:{port}/#/today&token=synthetic-rust-token-0123456789");
-        assert_eq!(lines(&browser.1), [link], "{id}");
+        // Intentional difference from Python (#3064): no link without proof.
+        assert_ne!(code, Some(0), "{id}: {said}{errors}");
+        assert!(lines(&browser.1).is_empty(), "{id}");
         assert!(answering.0.try_wait().unwrap().is_none(), "{id}");
         assert!(stale.0.try_wait().unwrap().is_none(), "{id}");
         assert_eq!(std::fs::read_to_string(&web).unwrap(), state, "{id}");
@@ -2775,7 +2785,7 @@ fn open_does_not_signal_a_server_that_left_during_the_trial() {
     let port = free_port();
     let mut old = Child(
         Command::new("/usr/bin/perl")
-            .args(["-e", LEAVER, &port.to_string()])
+            .args(["-e", LEAVER, &port.to_string(), "careerbrew", "serve"])
             .spawn()
             .unwrap(),
     );
@@ -3185,6 +3195,20 @@ fn open_never_signals_a_saved_pid_that_is_another_program() {
     assert!(other.0.try_wait().unwrap().is_none(), "it was signalled");
     let saved = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
     assert_eq!(saved, state);
+
+    // A different free port remains usable without touching the old holder.
+    let fresh = free_port();
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        format!("serve_port: {fresh}\n"),
+    )
+    .unwrap();
+    let _server = RustServer(h.data.clone(), fresh);
+    let moved = run(&h, &browser, &["open"], true);
+    assert_eq!(moved.code, Some(0), "{}", moved.stdout);
+    assert_eq!(moved.links.len(), 1);
+    assert!(moved.links[0].starts_with(&format!("http://127.0.0.1:{fresh}/")));
+    assert!(other.0.try_wait().unwrap().is_none());
 }
 
 /// Two builds started one after the other end with the newer one, and the

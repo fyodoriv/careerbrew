@@ -312,6 +312,26 @@ fn action_rows(
             "duplicate {id}"
         );
     }
+    if reference.is_none() && mode != "naive" {
+        // Intentional difference from Python (#3064). Check the complete
+        // missing-site refusal against the cross-site control before
+        // projecting the old successful reply for the recorded comparison.
+        let missing = "session-restore-no-site";
+        let cross = "session-restore-cross-site";
+        let ok = "session-restore-ok";
+        assert_eq!(rows[missing], rows[cross].replace(cross, missing));
+        rows.insert(missing.into(), rows[ok].replace(ok, missing));
+
+        // Only normalize the value. Compare every cookie attribute as before.
+        let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
+        let token = fixture["seed"]["token"]["token"].as_str().unwrap();
+        let line = rows.get_mut("session-set-ok").unwrap();
+        let (_, rest) = line.split_once("careerbrew-<port>=").unwrap();
+        let value = rest.split_once(';').unwrap().0;
+        assert!(value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(!line.contains(token));
+        *line = line.replacen(value, token, 1);
+    }
     rows
 }
 

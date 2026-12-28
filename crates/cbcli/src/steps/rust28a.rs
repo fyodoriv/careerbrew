@@ -558,6 +558,19 @@ fn running_url(
     let answers = stored
         .as_ref()
         .filter(|tok| sport != 0 && tracked_answers(sport, spid, tok));
+    if answers.is_none()
+        && i64::from(sport) == port
+        && sport != 0
+        && spid > 0
+        && answering_pids(sport).is_some_and(|pids| pids.contains(&spid))
+        && !runs_serve(spid)
+        && !runs_named_front(spid)
+    {
+        *failed = Some(format!(
+            "the saved web server (pid {spid}, port {sport}) cannot be proven yours, so it keeps running (fix: check serve_port)"
+        ));
+        return None;
+    }
     // A server an older version started is replaced (#1499, #1952).
     let kind = field(&state, "kind");
     let other = answers.is_some() && other_server(kind, field(&state, "build"), sport, spid);
@@ -810,7 +823,7 @@ fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
     let started = started_at(pid)?;
     let ours =
         user_listeners(port, &[pid])?.contains(&pid) && (runs_serve(pid) || runs_named_front(pid));
-    if !(ours && answering_pids(port)?.contains(&pid) && ping(port, tok, 10)) {
+    if !(ours && answering_pids(port)?.contains(&pid) && ping(port, pid, tok, 10)) {
         return None;
     }
     for signal in ["-TERM", "-KILL"] {
@@ -830,7 +843,7 @@ fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
 /// The tracked server's ping. A busy machine can make it slow: while its pid
 /// still listens, wait as long as Python does, so open tabs keep their server.
 pub(super) fn tracked_answers(port: u16, pid: i64, tok: &str) -> bool {
-    ping(port, tok, 2) || (pid != 0 && listening_pids(port).contains(&pid) && ping(port, tok, 10))
+    pid > 0 && (ping(port, pid, tok, 2) || ping(port, pid, tok, 10))
 }
 
 /// True when the server a start launches answers on a spare port. The trial
@@ -917,7 +930,7 @@ fn answers_in_time(child: &mut std::process::Child, port: u16, tok: &str) -> boo
         if matches!(child.try_wait(), Ok(Some(_))) {
             return false;
         }
-        if ping(port, tok, 1) {
+        if ping(port, i64::from(child.id()), tok, 1) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -1120,7 +1133,7 @@ fn runs_serve(pid: i64) -> bool {
 
 /// The answer every careerbrew server gives a ping with no token.
 fn answers_as_careerbrew(port: u16) -> bool {
-    exchange(port, "", 2)
+    exchange(port, None, 2)
         .is_some_and(|(code, body)| code == "401" && body.contains("missing or wrong token"))
 }
 
@@ -1212,8 +1225,12 @@ fn listening_pids(port: u16) -> Vec<i64> {
 }
 
 fn lsof_pids(select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
+    listener_pids("lsof", select, budget)
+}
+
+fn listener_pids(program: &str, select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
     budget.lookup(Instant::now, |limit| {
-        let mut command = Command::new("lsof");
+        let mut command = Command::new(program);
         command.args(["-nP", "-t"]).args(select).arg("-sTCP:LISTEN");
         let (status, out) = careerbrew_sources::transport::quiet_tool(command, limit)?;
         if status.code() == Some(1) && out.is_empty() {
@@ -1264,8 +1281,8 @@ fn serve_port(vault: &Context) -> Option<i64> {
 }
 
 /// `server._ping`: GET /api/ping with the token answers 200 and `{"ok": true}`.
-fn ping(port: u16, tok: &str, secs: u64) -> bool {
-    exchange(port, tok, secs).is_some_and(|(code, body)| {
+fn ping(port: u16, pid: i64, tok: &str, secs: u64) -> bool {
+    exchange(port, Some((pid, tok)), secs).is_some_and(|(code, body)| {
         code.starts_with('2')
             && body
                 .split_whitespace()
@@ -1275,13 +1292,43 @@ fn ping(port: u16, tok: &str, secs: u64) -> bool {
 }
 
 /// One `GET /api/ping`: the status code and the body.
-fn exchange(port: u16, tok: &str, secs: u64) -> Option<(String, String)> {
+fn exchange(port: u16, credentials: Option<(i64, &str)>, secs: u64) -> Option<(String, String)> {
     let end = Instant::now() + Duration::from_secs(secs);
     let Ok(mut stream) = TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_secs(secs),
     ) else {
         return None;
+    };
+    // Prove the listener on every connection before writing any credentials.
+    // Match the user, process and IPv4 address in one lsof snapshot.
+    let tok = if let Some((pid, token)) = credentials {
+        // SAFETY: getuid has no preconditions.
+        let user = unsafe { libc::getuid() }.to_string();
+        // Authentication must not depend on which tools are on PATH.
+        let program = if cfg!(target_os = "macos") {
+            "/usr/sbin/lsof"
+        } else {
+            "/usr/bin/lsof"
+        };
+        let owners = listener_pids(
+            program,
+            &[
+                "-a",
+                "-u",
+                &user,
+                "-p",
+                &pid.to_string(),
+                &format!("-i4TCP@127.0.0.1:{port}"),
+            ],
+            PROCESS_LOOKUP,
+        )?;
+        if owners != [pid] || !(runs_serve(pid) || runs_named_front(pid)) {
+            return None;
+        }
+        token
+    } else {
+        ""
     };
     stream
         .set_write_timeout(Some(end.checked_duration_since(Instant::now())?))

@@ -359,6 +359,7 @@ pub fn run_all() -> Result<String, String> {
             .filter(|t| !t.is_empty()),
         root.join(DIST),
     ));
+    let session = state.session_value(&token);
     std::thread::spawn(move || server::run(listener, state));
     let mut out = String::new();
     for case in fx["cases"].as_array().into_iter().flatten() {
@@ -370,7 +371,14 @@ pub fn run_all() -> Result<String, String> {
         let offset = log_size(&root);
         let opened_at = browser_log_size(&root);
         let eof = case["eof"].as_bool().unwrap_or(false);
-        let raw = send_request(port, &request_bytes(case, port, &token), eof);
+        // Intentional difference from Python (#3064): these synthetic
+        // requests carry the browser session value, not the API credential.
+        let value = if text(case, "id").starts_with("session-restore-") {
+            &session
+        } else {
+            &token
+        };
+        let raw = send_request(port, &request_bytes(case, port, value), eof);
         let files = take_after(&ctx, case);
         clear_setup(&root, &setup);
         let raw = raw.map_err(|_| "a case request failed")?;

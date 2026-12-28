@@ -416,7 +416,13 @@ fn prefix_for(command: &str, key: &str) -> &'static str {
     }
 }
 
-fn set_one(h: &Home, command: &str, key: &str, value: &str, port: u16) -> Option<std::fs::File> {
+fn set_one(
+    h: &Home,
+    command: &str,
+    key: &str,
+    value: &str,
+    (port, pid): (u16, u32),
+) -> Option<std::fs::File> {
     use std::fs;
     restore(h);
     let mut prefix = prefix_for(command, key);
@@ -445,7 +451,10 @@ fn set_one(h: &Home, command: &str, key: &str, value: &str, port: u16) -> Option
             fs::write(day.join("web-token.json"), refresh::TOKEN).unwrap();
             fs::write(
                 day.join("web.json"),
-                format!(r#"{{"pid":1,"port":{port},"kind":"native"}}"#),
+                format!(
+                    r#"{{"pid":{pid},"port":{port},"kind":"native","build":"fixture-{}"}}"#,
+                    u128::MAX
+                ),
             )
             .unwrap();
         }
@@ -483,7 +492,8 @@ fn saved_setting_reader_table() {
         files: &[(".plaintext", "")],
     });
     day_home::day_tools(&mut h);
-    let port = refresh::fake_web();
+    let peer = refresh::fake_web();
+    let port = (peer.port, peer.pid());
     let mut fixtures = vec![];
     for &(command, keys) in READERS {
         for key in keys.split_whitespace() {
