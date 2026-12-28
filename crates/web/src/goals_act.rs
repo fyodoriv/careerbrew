@@ -372,9 +372,10 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
         // The form submits the whole queue. An existing goal can expire between visits.
         let retained = !body.contains_key("upcoming")
             && data.queue.iter().any(|saved| {
-                ["id", "title", "date"]
-                    .iter()
-                    .all(|key| text_of(saved, key) == goal.get(*key).and_then(Value::as_str))
+                let same = |key| text_of(saved, key) == goal.get(key).and_then(Value::as_str);
+                // A goal with an id may get a new name.
+                let known = goal.get("id").and_then(Value::as_str).is_some();
+                same("date") && same(if known { "id" } else { "title" })
             });
         if !retained {
             return Some(Err((400, format!("{date} is in the past. Your goals are unchanged. Choose today ({today}) or a later date."))));
