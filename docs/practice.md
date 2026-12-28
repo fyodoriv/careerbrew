@@ -22,6 +22,11 @@ Showing the solution still starts a three-day retry.
 
 ## How a session works
 
+Practice and `careerbrew cards next` keep due reviews first.
+For new cards, the teacher checks the current goal's topics against card topics and tags.
+Matching cards come first, then the rest fill any open slots.
+Without goal topics, the usual rotation stays the same.
+
 1. Open **Practice** (or run `careerbrew cards review`).
 2. Read the question and answer it from memory, out loud or on paper.
 3. Press Space to see the answer.

@@ -648,3 +648,64 @@ fn numbered_exercise_hides_the_solution_and_reviews_space_out() {
     );
     assert_eq!(next("2026-11-16T09:00")["exercise"]["order"], 16);
 }
+
+fn practice_home() -> Home {
+    let mut home = prepared();
+    let public = home.home.join("empty-deck");
+    std::fs::create_dir_all(&public).unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_PUBLIC_CARDS",
+        public.to_str().unwrap(),
+    );
+    let mut deck = String::from("cards:\n- {id: due, topic: other, question: Review, answer: First}\n- {id: extra, topic: algorithms, question: Extra, answer: Later}\n");
+    for n in 0..20 {
+        deck.push_str(&format!("- {{id: goal{n:02}, topic: ai engineering, question: Question {n}, answer: Example}}\n"));
+    }
+    put(&home, "tutor/decks/mine.yaml", &deck);
+    put(
+        &home,
+        "tutor/card-state.json",
+        r#"{"due":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-10-18T10:00:00+00:00","last_review":"2026-10-16T10:00:00+00:00"}}"#,
+    );
+    home
+}
+
+// Intentional difference from Python: both queues follow the study goal.
+fn check_practice_order(get_queue: impl Fn(&Home) -> Value) {
+    let home = practice_home();
+    let original = get_queue(&home);
+    assert_eq!(original[0]["id"], "due");
+    assert_eq!(original[1]["id"], "goal00");
+    assert_eq!(original[2]["id"], "extra");
+    put(
+        &home,
+        "goals.yaml",
+        "queue:\n- id: g\n  kind: job-search\n  title: Study\n  topics: [ai engineering]\n",
+    );
+    let queue = get_queue(&home);
+    assert_eq!(queue[0], original[0]);
+    assert_eq!(queue.as_array().unwrap().len(), 21);
+    assert!(queue.as_array().unwrap()[1..]
+        .iter()
+        .all(|row| row["topic"] == "ai engineering" && row["mode"] == "new"));
+    put(&home, "goals.yaml", "queue: []\n");
+    assert_eq!(get_queue(&home), original);
+}
+
+#[test]
+fn practice_page_orders_new_cards_by_goal() {
+    check_practice_order(|home| read(&start(home, AT), "/api/cards")["queue"].clone());
+}
+
+#[test]
+fn cards_next_orders_new_cards_by_goal() {
+    check_practice_order(|home| {
+        serde_json::from_str(&cli(
+            home,
+            AT,
+            &["cards", "next", "--count", "21", "--json"],
+        ))
+        .unwrap()
+    });
+}

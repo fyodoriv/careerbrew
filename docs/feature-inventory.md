@@ -546,6 +546,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 **Setup (2/5)** — Practice deck. Publishing needs a public-content check.
 
+- Practice and `cards next` put goal topics first among new cards, after due reviews.
 - After recall, use `cards next --answer ID` to reveal one answer without grading.
 - **Actions** — `cards.review`, `cards.next`, `cards.grade`, `cards.add`, `cards.stats`, `cards.unsuspend`, `cards.explain-queue`, `cards.publish`, `cards.public-check`
 - **Web views** — `practice`

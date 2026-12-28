@@ -1552,7 +1552,7 @@ impl<'a> Explanations<'a> {
 }
 
 /// `cards.queue(limit=30)`.
-fn queue(ctx: &Context, d: &Deck, public: &[Canon]) -> Option<J> {
+fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option<J> {
     let mut due = d
         .cards
         .ids
@@ -1578,10 +1578,20 @@ fn queue(ctx: &Context, d: &Deck, public: &[Canon]) -> Option<J> {
         .cloned()
         .collect::<Vec<_>>();
     fresh.sort();
-    let new_ids = interleave(fresh, &d.cards)
-        .into_iter()
-        .take(slots)
-        .collect::<Vec<_>>();
+    let new_ids = careerbrew_tutor::cards::order_new(
+        fresh,
+        topics,
+        |id| d.cards.topic(id).to_owned(),
+        |id| {
+            get_pair(&d.cards.by_id[id], "tags")
+                .and_then(texts)
+                .unwrap_or_default()
+        },
+        |group| interleave(group, &d.cards),
+    )
+    .into_iter()
+    .take(slots)
+    .collect::<Vec<_>>();
     let explain = Explanations::new(ctx, public)?;
     let mut rows = Vec::new();
     let picked = due_ids
@@ -1731,7 +1741,8 @@ fn stats(d: &Deck) -> Option<J> {
 fn cards_view(ctx: &Context, dist: &Path) -> Option<J> {
     let public = public_cards(dist)?;
     let d = deck(ctx, &public)?;
-    let queue = queue(ctx, &d, &public)?;
+    let topics = crate::teach_view::practice_topics(ctx, repo(dist)?, public_dir(dist)?)?;
+    let queue = queue(ctx, &d, &public, &topics)?;
     let stats = stats(&d)?;
     Some(json::obj(vec![("queue", queue), ("stats", stats)]))
 }

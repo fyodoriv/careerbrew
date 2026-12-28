@@ -16802,3 +16802,4 @@ All child output reads with a time limit use `careerbrew_vault::capture::read_wi
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
+- #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
