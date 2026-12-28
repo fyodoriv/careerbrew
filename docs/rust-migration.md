@@ -2194,6 +2194,8 @@ cargo xtask catalog-successor --rebase
 ```
 
 The command starts a merge from the fetched main and leaves it open for review.
+To rebuild a stack on another branch, such as a merge train, name it: `cargo xtask catalog-successor --rebase --base <ref>`.
+The ref must hold newer successors than the branch. Give the same `--base` when you rerun after a conflict.
 If feature files conflict, resolve the source edits, regenerate the registry and stage those resolutions.
 Leave the catalog chain conflicted, then rerun the same command. It rebuilds and stages only the branch's
 reference pair and the merged chain. Review the staged changes before committing the merge.
