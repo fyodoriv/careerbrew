@@ -163,3 +163,86 @@ fn project_set_and_show_name_the_quiet_date() {
     assert!(!set("none").contains("quiet until"));
     assert!(!ok(temp.path(), &show).contains("quiet until"));
 }
+
+#[test]
+fn end_all_leaves_a_saved_empty_id_and_an_explicit_end_closes_it() {
+    let temp = home();
+    save_empty_row(temp.path());
+    ok(temp.path(), &open("alpha", "local_1a2b"));
+    ok(
+        temp.path(),
+        &[
+            "work",
+            "session",
+            "handoff",
+            "local_1a2b",
+            "Synthetic status",
+        ],
+    );
+    let all = ["work", "session", "end", "--all"];
+    let out = ok(temp.path(), &all);
+    assert!(out.contains("ended local_1a2b"), "{out}");
+    ok(
+        temp.path(),
+        &["work", "session", "handoff", "local_", "Synthetic status"],
+    );
+    assert!(ok(temp.path(), &all).contains("ended local_:"));
+}
+
+#[test]
+fn an_unclear_or_malformed_caller_id_is_never_named() {
+    let temp = home();
+    let two = [
+        ("CLAUDE_CODE_SESSION_ID", "cli-1"),
+        ("CODEX_THREAD_ID", "cli-2"),
+    ];
+    let (code, _, err) = run_as(temp.path(), &two, &open("alpha", "scratch-9"));
+    assert_eq!((code, err.as_str()), (0, ""));
+    let bad = [(
+        "CLAUDE_CODE_SESSION_ID",
+        "synthetic private words\nsecond line",
+    )];
+    let (code, _, err) = run_as(temp.path(), &bad, &open("beta", "scratch-8"));
+    assert_eq!((code, err.as_str()), (0, ""));
+}
+
+#[test]
+fn a_malformed_app_id_is_not_printed() {
+    let temp = home();
+    let folder = temp
+        .path()
+        .join("Library/Application Support/Claude/claude-code-sessions/account/org");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("local_bad.json"),
+        json!({"sessionId": "synthetic private\nwords", "cliSessionId": "cli-1"}).to_string(),
+    )
+    .unwrap();
+    let caller = [("CLAUDE_CODE_SESSION_ID", "cli-1")];
+    let (code, _, err) = run_as(temp.path(), &caller, &open("alpha", "scratch-9"));
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("which is cli-1."), "{err}");
+    assert!(!err.contains("synthetic private"), "{err}");
+}
+
+#[test]
+fn a_session_of_an_older_project_with_the_name_is_not_its_replacement() {
+    let temp = home();
+    ok(temp.path(), &open("alpha", "sess-a"));
+    ok(
+        temp.path(),
+        &["work", "session", "handoff", "sess-a", "Synthetic status"],
+    );
+    ok(temp.path(), &["work", "session", "end", "sess-a"]);
+    ok(temp.path(), &open("alpha", "sess-b"));
+    let path = temp.path().join("data/work/sessions.json");
+    let mut state: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    for row in state["sessions"].as_array_mut().unwrap() {
+        if row["id"] == "sess-a" {
+            row["project_incarnation"] = json!("older-project");
+        }
+    }
+    fs::write(&path, state.to_string()).unwrap();
+    let (_, out, _) = run_as(temp.path(), &[], &["work", "session", "end", "sess-a"]);
+    assert!(out.contains("; live today: sess-b"), "{out}");
+}

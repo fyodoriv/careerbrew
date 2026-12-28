@@ -266,7 +266,10 @@ pub fn live_hint(state: &Value, target: &str, own: &[String], names: bool) -> St
     let live: Vec<&Value> = rows
         .iter()
         .copied()
-        .filter(|row| session_state(row, day) == "live" && text(field(row, "id")) != EMPTY_ID)
+        // Only well formed ids are printed; the empty id is not one.
+        .filter(|row| {
+            session_state(row, day) == "live" && check_id(&text(field(row, "id"))).is_ok()
+        })
         .collect();
     let shown = |row: &Value| {
         let id = text(field(row, "id"));
@@ -281,9 +284,10 @@ pub fn live_hint(state: &Value, target: &str, own: &[String], names: bool) -> St
         .rev()
         .find(|row| text(field(row, "id")) == target);
     if let Some(row) = ended.and_then(|ended| {
-        live.iter()
-            .rev()
-            .find(|row| field(row, "project") == field(ended, "project"))
+        live.iter().rev().find(|row| {
+            field(row, "project") == field(ended, "project")
+                && field(row, "project_incarnation") == field(ended, "project_incarnation")
+        })
     }) {
         return format!("; the live session of its project is {}", shown(row));
     }
@@ -1088,6 +1092,8 @@ pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
                 .into_iter()
                 .flatten()
                 .filter(|row| text(field(row, "ended")).is_empty())
+                // #49: a saved empty id never holds up `--all`; `end local_` still works.
+                .filter(|row| text(field(row, "id")) != EMPTY_ID || fresh_handoff(row))
                 .cloned()
                 .collect::<Vec<_>>()
         } else {

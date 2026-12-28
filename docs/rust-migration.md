@@ -86,8 +86,8 @@ Intentional differences from Python in the native CLI and web app
 - The web save path also rejects new past dates, including direct requests to replace the upcoming goal. Existing expired entries can stay in the queue.
 - A drill baseline can say `no data yet` until the first measurement. A bet that reads this line explains the missing sample and saves no reading.
 - Numeric YAML card answers are shown as text.
-- `work session open` refuses the bare id `local_`. A saved row with that id blocks nothing, and the open prints how to close it (#49).
-- `work session open` writes a note to stderr when the id is not the calling agent's session id. It still accepts the id (#99).
+- `work session open` refuses the bare id `local_`. A saved row with that id blocks nothing, and the open prints how to close it. `work session end --all` leaves it unless it has a handoff (#49).
+- `work session open` writes a note to stderr when the id is not the calling agent's session id and exactly one valid caller id is known. It still accepts the id (#99).
 - "no open session" from `work session handoff` and `work session end` also lists the live session ids (#99).
 - `work project set --quiet-until <date>` and `work project show` print the quiet date (#125).
 

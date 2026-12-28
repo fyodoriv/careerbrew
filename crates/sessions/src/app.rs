@@ -27,32 +27,30 @@ const CALLER: [&str; 3] = [
 ];
 
 /// The ids of the calling session, the one to use first: the app's `local_`
-/// id when a record names this session, then the agent tool's own ids.
-/// None outside an agent session.
+/// id when a record names this session, then the agent tool's own id.
+/// Empty unless exactly one valid id is known: a nested agent inherits the
+/// variables of its parent, and a wrong name is worse than none.
 pub fn calling() -> Vec<String> {
-    let mut ids: Vec<String> = CALLER
+    let valid = |id: &str| crate::sessions::check_id(id).is_ok_and(|checked| checked == id);
+    let env: BTreeSet<String> = CALLER
         .iter()
         .filter_map(|name| std::env::var(name).ok())
-        .filter(|id| !id.is_empty())
+        .filter(|id| valid(id))
         .collect();
-    if ids.is_empty() {
-        return ids;
+    let Some(cli) = env.first().filter(|_| env.len() == 1) else {
+        return Vec::new();
+    };
+    let apps: BTreeSet<String> = records()
+        .iter()
+        .filter_map(|file| parse(file))
+        .filter(|record| record["cliSessionId"].as_str() == Some(cli.as_str()))
+        .filter_map(|record| record["sessionId"].as_str().map(str::to_owned))
+        .filter(|id| valid(id))
+        .collect();
+    if apps.len() > 1 {
+        return Vec::new();
     }
-    let app = records().iter().find_map(|file| {
-        let record = parse(file)?;
-        let cli = record["cliSessionId"].as_str()?;
-        if !ids.iter().any(|id| id == cli) {
-            return None;
-        }
-        record["sessionId"]
-            .as_str()
-            .filter(|id| !id.is_empty())
-            .map(str::to_owned)
-    });
-    if let Some(app) = app {
-        ids.insert(0, app);
-    }
-    ids
+    apps.into_iter().chain([cli.clone()]).collect()
 }
 
 fn records() -> Vec<PathBuf> {
