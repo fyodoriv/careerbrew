@@ -595,7 +595,7 @@ fn judge_one(ctx: &Ctx, ident: &str, terms: &[String]) -> Result<Round, Stop> {
     let ledger = Ledger::read(ctx).ok_or(Stop::Damaged(BAD_GAINS))?;
     let damaged = || Stop::Damaged(BAD_GAINS);
     let missing = || Stop::Gain(format!("no gain {ident} (careerbrew career gains)"));
-    let (_, mut gain) = find(&ledger.rows, ident).ok_or_else(missing)?;
+    let (_, gain) = find(&ledger.rows, ident).ok_or_else(missing)?;
     let state = word(&gain, "state").ok_or_else(damaged)?.to_owned();
     let Some(Canon::List(rounds)) = get(&gain, "rounds") else {
         return Err(damaged());
