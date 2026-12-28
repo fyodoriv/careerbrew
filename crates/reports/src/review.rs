@@ -578,3 +578,47 @@ pub fn upkeep(r: &Reader, clock: &Clock) -> Option<Metrics> {
     out.push(("evidence_freshness_days", freshness));
     Some(out)
 }
+
+#[cfg(test)]
+mod promo_review_tests {
+    use super::*;
+
+    fn toronto(stamp: &str) -> Clock {
+        let local = chrono_tz::America::Toronto;
+        Clock {
+            at: aware(stamp).unwrap(),
+            zone: Some(local),
+            local,
+        }
+    }
+
+    /// #3133 intentional difference from Python. A preview must not
+    /// replace the current target or its baseline.
+    #[test]
+    fn review_compares_only_the_configured_promotion_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = Reader {
+            store: Store::new(dir.path(), false, &|_| unreachable!()),
+            root: dir.path().to_owned(),
+        };
+        std::fs::write(
+            r.path("settings.yaml"),
+            "ladder: engineering\ntarget_level: senior\n",
+        )
+        .unwrap();
+        std::fs::write(r.path("metrics.jsonl"), r#"{"metric":"promo_coverage","at":"2026-12-01T12:00:00Z","ladder":"engineering","level":"senior","value":0.9}
+{"metric":"promo_coverage","at":"2026-12-02T12:00:00Z","ladder":"other","level":"senior","value":0.4}
+{"metric":"promo_coverage","at":"2026-12-10T12:00:00Z","ladder":"engineering","level":"senior","value":0.9}
+{"metric":"promo_coverage","at":"2026-12-10T13:00:00Z","ladder":"engineering","level":"staff","value":0.3}
+"#).unwrap();
+        let metrics = upkeep(&r, &toronto("2026-12-10T10:00:00-05:00")).unwrap();
+        assert_eq!(metrics[0], ("promo_coverage", Some(Num::Float(0.9))));
+        assert_eq!(metrics[1], ("gap_closure", Some(Num::Float(0.0))));
+    }
+
+    #[test]
+    fn review_resolves_the_missing_hour_six_days_ago() {
+        let clock = toronto("2027-03-20T02:30:00-04:00");
+        assert_eq!(clock.minus_days(6), aware("2027-03-14T03:30:00-04:00"));
+    }
+}
