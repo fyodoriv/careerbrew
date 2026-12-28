@@ -31,7 +31,7 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
         description: Test names for record-steps or short native-cli, oracle-drivers for the pinned fixture recorders, or story names for short e2e
@@ -311,8 +311,8 @@ jobs:
             rust_group: cli-nextest
             shard: 2/2
             skip_release: true
+          # Use the job name for standalone dispatches. Full gates select every row.
           - name: native-cli-census
-            select: native-cli
             steps: rust-test
             rust_group: cli-census
             skip_release: true

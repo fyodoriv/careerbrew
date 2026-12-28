@@ -34,12 +34,7 @@ const HEAVY: [&str; 9] = [
     "xtask",
 ];
 /// The jobs that one `part=native-cli` dispatch starts without `suites`.
-const NATIVE_CLI: [&str; 4] = [
-    "native-cli-1",
-    "native-cli-2",
-    "native-cli-replay",
-    "native-cli-census",
-];
+const NATIVE_CLI: [&str; 3] = ["native-cli-1", "native-cli-2", "native-cli-replay"];
 /// The full damaged-file suite: the schedule of `main` and `part=broken-inputs` only.
 const BROKEN_INPUTS: [&str; 6] = [
     "broken-inputs-1",
@@ -826,7 +821,7 @@ fn each_os_has_one_required_check_name_that_waits_for_all_its_parts() {
             .collect()
     };
     assert_eq!(names("linux"), set(&["checks", "e2e-1", "e2e-2"]));
-    let mut rust = set(&["native", "xtask"]);
+    let mut rust = set(&["native", "native-cli-census", "xtask"]);
     rust.extend(set(&NATIVE_CLI));
     assert_eq!(names("linux-rust"), rust);
     assert_eq!(names("broken-inputs"), set(&BROKEN_INPUTS));
@@ -1301,7 +1296,7 @@ fn ready_for_review_starts_the_whole_gate() {
 }
 
 #[test]
-fn the_full_damaged_file_suite_runs_on_the_schedule_and_by_hand_only() {
+fn full_gates_include_the_settings_census_and_nightly_adds_damaged_files() {
     let mut nightly = set(&HEAVY);
     nightly.extend(set(&BROKEN_INPUTS));
     assert_eq!(
@@ -1337,6 +1332,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
         "e2e",
         "native",
         "native-cli",
+        "native-cli-census",
         "broken-inputs",
         "xtask",
         "restic",
@@ -1555,12 +1551,7 @@ fn a_short_native_cli_run_starts_one_job() {
     for whole in ["", "all"] {
         assert_eq!(
             started(whole),
-            [
-                "native-cli-replay",
-                "native-cli-1",
-                "native-cli-2",
-                "native-cli-census"
-            ],
+            ["native-cli-replay", "native-cli-1", "native-cli-2"],
             "{whole}"
         );
     }
@@ -2028,10 +2019,22 @@ fn a_gate_that_runs_a_cli_share_also_runs_the_replay_job() {
                 &json!({"inputs": inputs, "matrix": {"part": named(name)}}),
             ))
         };
-        for share in ["native-cli-1", "native-cli-2", "native-cli-census"] {
+        for share in ["native-cli-1", "native-cli-2"] {
             assert_eq!(runs(share), runs("native-cli-replay"), "{inputs}");
         }
     }
+    // The old select override pulled the census into a manual CLI run (#2940).
+    let manual = |part: &Value| {
+        truthy(&expr(
+            selected,
+            &json!({"inputs": {"part": "native-cli", "suites": ""}, "matrix": {"part": part}}),
+        ))
+    };
+    let census = named("native-cli-census");
+    let mut old = census.clone();
+    old["select"] = json!("native-cli");
+    assert!(manual(&old));
+    assert!(!manual(census));
     assert_eq!(named("native-cli-replay")["rust_group"], "cli-replay");
     assert_eq!(named("native-cli-census")["rust_group"], "cli-census");
 }
