@@ -477,6 +477,29 @@ fn every_action_without_a_value_or_confirm_runs_from_the_web_app() {
 }
 
 #[test]
+fn saving_a_job_search_plan_keeps_the_day_actions_available() {
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let empty = json!({"values": {}});
+    let (code, before) = ran(&server, "work.focus", empty.clone());
+    assert_eq!(code, 0, "{before}");
+    let start = json!({"values": {"start": "2026-10-05"}});
+    let (code, output) = ran(&server, "jobs.plan", start);
+    assert_eq!(code, 0, "{output}");
+    let path = home.data.join("jobs/search-plan.json");
+    let saved = std::fs::read(&path).unwrap();
+    for name in ["work.focus", "day.pm-grade"] {
+        let (code, output) = ran(&server, name, empty.clone());
+        assert_eq!(code, 0, "{name}: {output}");
+    }
+    let send = json!({"values": {}, "confirm": true});
+    let (code, output) = ran(&server, "day.send", send);
+    assert_eq!(code, 2, "{output}");
+    assert!(output.contains("careerbrew config set pm_slack"), "{output}");
+    assert_eq!(std::fs::read(path).unwrap(), saved);
+}
+
+#[test]
 fn confirming_an_empty_indie_form_only_shows_progress() {
     let home = action_home("");
     let server = serve(&home, NOW);

@@ -16504,6 +16504,17 @@ The next-step action should link that task to a project without changing the tas
 - **Pivot**: Investigate any 1 panic, write or recording mismatch before changing more handlers.
 - **Anchor**: The unread argument guard in [#1846](https://github.com/fyodoriv/careerbrew/issues/1846).
 
+## Day actions after saving a job search plan (#2767)
+
+`jobs plan` saves `jobs/search-plan.json`.
+Focus, PM grade and PM send do not use this file.
+
+- **Hypothesis**: Ignoring this saved plan in the day input check keeps all three actions available.
+- **Measurement**: Hosted `native-cli` runs `web_actions::saving_a_job_search_plan_keeps_the_day_actions_available`.
+- **Success**: 2 successful reads, 1 destination setup message and 0 changes to the saved plan.
+- **Pivot**: If 1 action still fails, check which other input it reads before allowing more files.
+- **Anchor**: The saved plan in [#2767](https://github.com/fyodoriv/careerbrew/issues/2767) and `rust28f::plan`.
+
 ## Dated long-term goals in the inbox and add-long-term (#2921)
 
 | Saved `by` in `goals.yaml` | Native answer |
