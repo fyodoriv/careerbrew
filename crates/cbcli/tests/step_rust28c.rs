@@ -1654,10 +1654,10 @@ fn a_home_with_tasks_is_served_for_work_focus() {
         true,
         "rust28c-tasks-kept"
     ));
-    // A title with a word a content check reads ("estimate") goes to Python
-    // for the PM grade and send.
+    // A title with a word a content check reads ("estimate") is served for the
+    // PM grade and send too (#3071).
     for args in &FORMS[1..] {
-        assert!(!assert_same(&home, args, false, "rust28c-tasks-kept"));
+        assert!(assert_same(&home, args, true, "rust28c-tasks-kept"));
     }
 
     // Values this port could read differently go to Python.

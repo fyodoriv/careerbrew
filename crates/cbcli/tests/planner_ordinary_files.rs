@@ -69,6 +69,15 @@ fn same_as_control(
     (odd, said)
 }
 
+fn allow_business_reads(home: &Path) {
+    let dir = home.join("policy-plugin");
+    std::fs::create_dir_all(&dir).unwrap();
+    let manifest = "name: test-policy\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic policy.\npolicy:\n  agent_may_read_business: true\n";
+    std::fs::write(dir.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    let (code, said) = run(home, &["plugin", "add", dir.to_str().unwrap()]);
+    assert_eq!(code, Some(0), "plugin add: {said}");
+}
+
 #[test]
 fn a_real_task_title_link_or_field_reaches_the_draft_and_the_grade() {
     for (title, extra) in [
@@ -81,9 +90,12 @@ fn a_real_task_title_link_or_field_reaches_the_draft_and_the_grade() {
         let tasks =
             format!("tasks:\n- {{id: t1, title: '{title}', status: open, estimate_h: 1{extra}}}\n");
         let add = |home: &Path| put(home, "work/tasks.yaml", &tasks);
-        let (_home, said) = same_as_control(NO_PAGES, &["day", "send"], &add);
-        assert!(said.contains(title), "{title}{extra}: {said}");
         same_as_control(NO_PAGES, &["day", "pm-grade"], &add);
+        let (odd, _) = same_as_control(NO_PAGES, &["day", "send"], &add);
+        // A piped run shows no draft text unless the policy allows it.
+        allow_business_reads(odd.path());
+        let (_, said) = run(odd.path(), &["day", "send"]);
+        assert!(said.contains(title), "{title}{extra}: {said}");
     }
 }
 
