@@ -17177,6 +17177,11 @@ Each case needs a native answer before Python leaves the program.
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+- #3037. In an exercise review, a draft saved after the last pass comes back after a reload. An older draft, and a pass with other comments or blank lines, give the starter code. Draft times are in `teach/draft-times.json`.
+
+## A past goal gets a new name: an intentional difference from Python (#2953)
+
+A saved goal with an id and a past date can change its title on the signed-in page. Its date stays.
 
 ## The watch pass closes archived sessions: an intentional difference from Python (#145)
 
