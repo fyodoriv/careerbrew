@@ -339,6 +339,7 @@ export function TeachView() {
 
 function Improvements() {
   const q = useData(api.improvements);
+  if (!q.data && q.error) return <State q={q} label="what the teacher noticed">{() => null}</State>;
   if (!q.data?.improvements.length) return null;
   return (
     <details><summary>What the teacher noticed ({q.data.improvements.length})</summary>
@@ -522,6 +523,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
       </Section>
       <div className="stack">
         {growth.data && <Growth report={growth.data} corporate={overview.data?.role === "corporate"} fill={fillGrowth} />}
+        {!growth.data && growth.error && <State q={growth} label="Growing into AI engineering">{() => null}</State>}
         <Section title="Long-term goals" block="long-term">
           <ul className="rows">{lt.map((x, i) => <li key={x.text}><div className="row-head"><span>{x.text}{x.by ? <span className="muted small"> · by {x.by}</span> : null}</span><button type="button" disabled={ltAct.busy} onClick={() => void saveLt(lt.filter((_, j) => j !== i))}>Remove</button></div></li>)}</ul>
           {lt.length === 0 && <Empty>Only you set these. Add the outcomes you are working toward.</Empty>}

@@ -126,14 +126,19 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   useEffect(() => { box.current = body; }, [body]);
   useEffect(() => { stored.current = pm.body; }, [pm.body]);
   const saving = useRef<Promise<void>>(Promise.resolve());
-  const save = (text: string) => saving.current = saving.current.then(async () => {
+  const waiting = useRef(0); // saves asked for and not yet answered
+  const write = async (text: string) => {
     if (text === stored.current && !(pm.edited && text === "")) return;
     const r = await act.run(() => api.savePmDraft(day, text));
     if (!r) return;
     stored.current = text;
     // An empty save resets to the draft, so the box holds the draft then.
-    if (box.current === text || (text === "" && box.current === (pm.draft ?? pm.body))) setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
-  });
+    if (waiting.current === 1 && (box.current === text || (text === "" && box.current === (pm.draft ?? pm.body)))) setSaved(r.edited ? "Your edits are saved for this day." : "Back to the generated draft.");
+  };
+  const save = (text: string) => {
+    waiting.current += 1;
+    return saving.current = saving.current.then(() => write(text)).finally(() => { waiting.current -= 1; });
+  };
   // A short pause in typing saves too: a reload while the box has the focus fires no blur. An empty box waits for
   // the blur, so clearing it to type again does not reset it to the draft.
   const pause = useRef<number | undefined>(undefined);
@@ -577,22 +582,18 @@ export function DayLog({ log }: { log: Loadable<DayLogView> }) {
 // The kept logs of earlier days, last on Today.
 export function EarlierDays({ log }: { log: Loadable<DayLogView> }) {
   const [day, setDay] = useState("");
-  const [text, setText] = useState<string | null>(null);
-  const act = useAct();
-  const pick = async (d: string) => {
-    setDay(d);
-    setText(null);
-    if (d) { const r = await act.run(() => api.daylogFor(d)); if (r) setText(r.markdown); }
-  };
+  // useData drops the answer of an earlier choice; the text shows only under the day it belongs to.
+  const q = useData(async () => (day ? api.daylogFor(day) : null), [day]);
+  const text = q.data?.day === day ? q.data.markdown : null;
   const days = log.data?.history ?? [];
   if (days.length < 2) return null;
   return (
     <Section title="Earlier days" block="earlier-days">
-      <label className="field">Day <select aria-label="Earlier day" value={day} onChange={(e) => pick(e.target.value)}>
+      <label className="field">Day <select aria-label="Earlier day" value={day} onChange={(e) => setDay(e.target.value)}>
         <option value="">Choose…</option>
         {days.slice(1).map((d) => <option key={d} value={d}>{d}</option>)}
       </select></label>
-      <ActStatus act={act} label="Loading…" />
+      <ActStatus act={{ busy: q.loading && !!day, error: q.loading || !day ? null : q.error }} label="Loading…" />
       {text && <pre className="page">{text}</pre>}
     </Section>
   );

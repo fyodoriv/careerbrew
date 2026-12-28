@@ -1254,15 +1254,21 @@ export function PracticeView() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const card = q.data?.queue[0];
+  // The queue shown when the last grade went in: nothing grades or opens until a newer one replaces it.
+  const latest = useRef(q.data);
+  useEffect(() => { latest.current = q.data; }, [q.data]);
+  const [graded, setGraded] = useState<typeof q.data>(null);
+  const held = busy || (graded !== null && graded === q.data);
 
   const grade = async (rating: Rating) => {
-    if (!card || busy) return; // one grade per card, even on a double key press
+    if (!card || held) return; // one grade per card, even on a double key press
     setBusy(true);
     setErr(null);
     try {
       const r = await api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
       setShown(false);
+      setGraded(latest.current);
       setStarted(Date.now());
       setTick((t) => t + 1);
     } catch (e) {
@@ -1275,7 +1281,7 @@ export function PracticeView() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const key = cardKey(e);
-      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); setShown(true); return; }
+      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); if (!held) setShown(true); return; }
       const g = GRADES.find((x) => x.key === key);
       if (shown && g) void grade(g.rating);
     };
@@ -1296,12 +1302,12 @@ export function PracticeView() {
                     <pre className="answer">{card.answer}</pre>
                     {card.explanation && <details className="explain"><summary>Explanation: how it works, an example, common mistakes</summary><Markdown text={card.explanation} />{card.explanation_id && <ReportProblem key={card.explanation_id} id={card.explanation_id} />}</details>}
                     <p className="muted small">How well did you recall it?</p>
-                    <div className="grades">{GRADES.map((g) => <button key={g.rating} className={`grade grade-${g.rating}`} disabled={busy} onClick={() => void grade(g.rating)}><kbd>{g.key}</kbd> {g.label}</button>)}</div>
+                    <div className="grades">{GRADES.map((g) => <button key={g.rating} className={`grade grade-${g.rating}`} disabled={held} onClick={() => void grade(g.rating)}><kbd>{g.key}</kbd> {g.label}</button>)}</div>
                   </>
                 ) : (
                   <>
                     <p className="muted small">Answer from memory first, out loud or on paper.</p>
-                    <button className="primary reveal" aria-label="Show answer (Space)" onClick={() => setShown(true)}>Show answer <kbd>Space</kbd></button>
+                    <button className="primary reveal" aria-label="Show answer (Space)" disabled={held} onClick={() => setShown(true)}>Show answer <kbd>Space</kbd></button>
                   </>
                 )}
               </div>
