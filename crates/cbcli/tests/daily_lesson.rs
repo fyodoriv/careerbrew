@@ -107,7 +107,13 @@ impl Home {
 
 fn assert_no_job_talk(lesson: &Value) {
     let text = lesson.to_string().to_lowercase();
-    for word in ["interview", "recruiter", "job search", "job hunt", "sample co"] {
+    for word in [
+        "interview",
+        "recruiter",
+        "job search",
+        "job hunt",
+        "sample co",
+    ] {
         assert!(!text.contains(word), "{word}: {lesson}");
     }
 }
@@ -213,6 +219,8 @@ fn reminder_home(events: bool, quiet: &str) -> (Home, PathBuf) {
         "{ON}notify_events: {events}\nnotify_backend: terminal-notifier\nnotify_quiet_hours: {quiet}\n"
     ));
     home.own_card();
+    // A new home's watcher is off, and an off watcher runs no turn.
+    home.write("day/watch.json", "{\"state\": \"on\"}");
     let notes = home.notifier();
     (home, notes)
 }
