@@ -235,7 +235,12 @@ thread_local! {
 /// #816: compare the recorded bytes after undoing only the inferred
 /// gap names in these synthetic plans. Explicit tags already had names.
 pub fn before_816(rel: &str, text: &str) -> String {
-    if env!("CARGO_CRATE_NAME") == "step_day_plan_tasks" && rel.starts_with("out/reports/") {
+    if std::env::var_os("CAREERBREW_STEP_RECORD").is_some() {
+        return text.to_owned();
+    }
+    let report = rel.starts_with("out/reports/day-plan-")
+        || matches!(rel, "out/reports/latest.html" | "out/reports/latest.json");
+    if env!("CARGO_CRATE_NAME") == "step_day_plan_tasks" && report {
         return text
             .replace("closes promotion gap quality;", "closes promotion gap ;")
             .replace(
@@ -243,7 +248,7 @@ pub fn before_816(rel: &str, text: &str) -> String {
                 "closes promotion gap ;",
             );
     }
-    if env!("CARGO_CRATE_NAME") == "step_rust29f_used" && rel.starts_with("out/reports/") {
+    if env!("CARGO_CRATE_NAME") == "step_rust29f_used" && report {
         return text.replace("closes promotion gap delivery;", "closes promotion gap ;");
     }
     let mut original = text.to_owned();
@@ -258,65 +263,85 @@ pub fn before_816(rel: &str, text: &str) -> String {
         let Some(title) = row["title"].as_str() else {
             continue;
         };
-        let gap = match title {
-            "Ship the synthetic billing export"
-                if matches!(
-                    suite,
-                    "step_rust28c"
-                        | "step_rust28l"
-                        | "step_focus_terminal"
-                        | "step_rust29g"
-                        | "step_rust29g_live"
-                ) =>
-            {
-                continue
+        // The same title can be tagged in another suite. Only these
+        // fixture pairs produced an empty name in the Python answer.
+        let gap = match (suite, title) {
+            ("step_day_plan_tasks", "Synthetic refactor" | "Synthetic refactor in café")
+            | ("step_rust28c", "Synthetic refactor")
+            | ("step_rust28l", "Small synthetic fix")
+            | ("step_web_accept_titles", "fix PROJ-123 login timeout")
+            | ("rows_2088_component_answers", "beta fix")
+            | ("step_map_day_log", "Fix the flaky checkout test") => "quality",
+            (
+                "step_day_plan_tasks",
+                "Synthetic\nzeta review" | "Synthetic zeta review" | "Synthetic review",
+            )
+            | ("rust16_live" | "step_rust16" | "step_rust30", "Add vector search to the docs")
+            | (
+                "step_rust28c_calendar" | "step_rust28c_focus" | "step_focus_terminal",
+                "Review the synthetic change",
+            )
+            | (
+                "step_rust28c" | "step_rust28l" | "step_rust29g" | "step_rust29g_live",
+                "Review the synthetic teammate's change",
+            )
+            | ("step_web_goals", "Review PROJECTZEBRA") => "collaboration",
+            ("step_rust28c", "Synthetic design")
+            | ("step_map_day_log", "Write the queue design doc")
+            | ("step_focus_terminal", "Write a design doc for the synthetic café cache")
+            | (
+                "step_rust28c"
+                | "step_rust28c_calendar"
+                | "step_rust28c_focus"
+                | "step_rust28c_gates"
+                | "step_rust28c_study"
+                | "step_rust28h"
+                | "step_rust28l",
+                "Write a design doc for the synthetic cache",
+            ) => "design",
+            (
+                "step_rust28c"
+                | "step_rust28c_calendar"
+                | "step_rust28c_focus"
+                | "step_rust28l"
+                | "step_focus_terminal",
+                "Migrate the synthetic queue",
+            ) => "impact",
+            ("step_rust28c" | "step_rust28h", "Mentor a synthetic teammate on code review") => {
+                "leadership,collaboration"
             }
-            "Small synthetic fix" if suite == "step_rust28c" => continue,
-            "Ship the synthetic billing export"
-            | "Ship the parser cleanup"
-            | "Ship the synthetic feature"
-            | "Ship the synthetic export"
-            | "Ship the sample export"
-            | "Ship the synthetic summary"
-            | "Ship the synthetic note"
-            | "Ship zorble\nquix"
-            | "ship the new page 🚀" => "delivery",
-            t if t.starts_with("Ship  the Globexum parser")
-                || t.starts_with("Ship the synthetic report") =>
-            {
-                "delivery"
-            }
-            "Fix the flaky checkout test"
-            | "Synthetic refactor"
-            | "Synthetic refactor in café"
-            | "Small synthetic fix"
-            | "fix PROJ-123 login timeout"
-            | "beta fix" => "quality",
-            "Synthetic design"
-            | "Write the queue design doc"
-            | "Write a design doc for the synthetic cache"
-            | "Write a design doc for the synthetic café cache" => "design",
-            "Migrate the synthetic queue" => "impact",
-            "Add vector search to the docs"
-            | "Synthetic\nzeta review"
-            | "Synthetic zeta review"
-            | "Synthetic review"
-            | "Review the synthetic change"
-            | "Review the synthetic teammate's change"
-            | "Review PROJECTZEBRA" => "collaboration",
-            "Ship the Quibblefrost design" => "delivery",
-            "Mentor a synthetic teammate on code review" => "leadership,collaboration",
+            (
+                "step_day_rows"
+                | "step_rust28c_calendar"
+                | "step_rust28c_focus"
+                | "step_rust28c_gates"
+                | "step_rust28c_study"
+                | "step_rust28h",
+                "Ship the synthetic billing export",
+            )
+            | (
+                "step_rust29f_changes" | "step_rust29f_used" | "step_start_terms",
+                "Ship the parser cleanup",
+            )
+            | ("step_replan", "Ship the synthetic feature")
+            | ("step_rust25" | "step_focus_terminal", "Ship the synthetic export")
+            | ("step_start_day_records" | "step_start_terms", "Ship the sample export")
+            | ("step_handover_2171", "Ship the synthetic summary" | "Ship the synthetic note")
+            | ("step_focus_terminal", "Ship zorble\nquix")
+            | ("step_web_accept_titles", "ship the new page 🚀")
+            | ("step_web_goals", "Ship the Quibblefrost design") => "delivery",
+            ("step_rust29f_used", t) if t.starts_with("Ship  the Globexum parser") => "delivery",
+            ("step_handover_2171", t) if t.starts_with("Ship the synthetic report") => "delivery",
             _ => continue,
         };
-        if row["reason"]
-            .as_str()
-            .is_some_and(|s| s.contains(&format!("closes promotion gap {gap};")))
-        {
-            original = original.replacen(
+        if let Some(reason) = row["reason"].as_str() {
+            let blank = reason.replace(
                 &format!("closes promotion gap {gap};"),
                 "closes promotion gap ;",
-                1,
             );
+            if blank != reason {
+                original = original.replacen(reason, &blank, 1);
+            }
         }
     }
     original

@@ -3088,20 +3088,13 @@ fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
             unplaced.push(text(field(&goal, "task")));
         }
     }
-    let yesterday = day_date
-        .pred_opt()
+    let context = crate::context()?;
+    let store = context.store();
+    let cfg = careerbrew_day::loader::web_planner_settings(&store, root)
+        .ok_or_else(|| crate::error("ValueError", "invalid goal schedule settings"))?;
+    let date = careerbrew_day::loader::Day((day_date - chrono::NaiveDate::default()).num_days());
+    let carry = careerbrew_day::loader::prior_tasks(&store, root, date, &cfg.inputs)
         .ok_or_else(|| crate::error("ValueError", "invalid goal schedule carry-over"))?;
-    let previous = read_json(
-        root,
-        &format!("day/plan-{}.json", yesterday.format("%Y-%m-%d")),
-        json!({}),
-    )?;
-    let carry = previous["schedule"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|row| text(field(row, "task")))
-        .collect::<BTreeSet<_>>();
     let mut ranked = careerbrew_projects::priorities::rank(root, day_date)?;
     ranked.sort_by_key(|task| !carry.contains(&text(field(task, "id"))));
     for mut task in ranked {

@@ -427,6 +427,12 @@ pub(in crate::steps) fn save_for_watch_why(
     why: &mut &'static str,
     snapshot: Option<&meetings::Calendar>,
 ) -> Option<bool> {
+    // The log needs a next workday. An empty week still allows collection
+    // and inbox updates, so skip only this step in both preflight and save.
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if super::work_days(ctx, &context.store()) == Some([false; 7]) {
+        return Some(true);
+    }
     let mut checked = false;
     let check = |_: &Saved| {
         checked = true;

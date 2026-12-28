@@ -362,7 +362,12 @@ fn named_gaps(value: &mut Value) {
     match value {
         Value::Array(rows) => rows.iter_mut().for_each(named_gaps),
         Value::Object(map) => map.values_mut().for_each(named_gaps),
-        Value::String(text) if text.contains("promotion bonus ") => {
+        Value::String(text)
+            if matches!(
+                env!("CARGO_CRATE_NAME"),
+                "step_focus_terminal" | "rows_2088_component_answers"
+            ) && text.contains("promotion bonus ") =>
+        {
             // #816: these focus scores are for review, migration, design,
             // shipment and a fix respectively. Keep every number unchanged.
             *text = text

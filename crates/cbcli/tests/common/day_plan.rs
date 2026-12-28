@@ -63,6 +63,15 @@ fn untagged_task_names_its_scored_gap() {
 }
 
 #[test]
+fn unrelated_replay_keeps_named_gaps_for_the_same_title() {
+    let text = r#"{"schedule":[{"title":"Synthetic refactor","reason":"closes promotion gap quality; impact 3"}]}"#;
+    assert_eq!(
+        super::common::before_816("day/plan-2026-11-30.json", text),
+        text
+    );
+}
+
+#[test]
 fn latest_work_plan_within_seven_days_wins() {
     for (date, carry) in [("27", true), ("23", true), ("20", false)] {
         let h = home();

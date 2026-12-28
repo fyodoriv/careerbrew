@@ -848,10 +848,15 @@ fn facts(event: &Component, me: &[String]) -> Facts {
         title: property_text(event, "SUMMARY").unwrap_or_default(),
         transparent: property_text(event, "TRANSP")
             .is_some_and(|value| value.eq_ignore_ascii_case("TRANSPARENT")),
-        blocks_day: property_text(event, "TRANSP")
-            .is_some_and(|v| v.eq_ignore_ascii_case("OPAQUE"))
-            || property_text(event, "X-MICROSOFT-CDO-BUSYSTATUS")
-                .is_some_and(|v| v.eq_ignore_ascii_case("OOF")),
+        // Outlook marks even tentative days opaque. Its status is more specific.
+        blocks_day: match property_text(event, "X-MICROSOFT-CDO-BUSYSTATUS") {
+            Some(status) => {
+                status.eq_ignore_ascii_case("BUSY") || status.eq_ignore_ascii_case("OOF")
+            }
+            None => {
+                property_text(event, "TRANSP").is_some_and(|v| v.eq_ignore_ascii_case("OPAQUE"))
+            }
+        },
         personal: property_text(event, "CLASS")
             .is_some_and(|value| value.eq_ignore_ascii_case("PRIVATE")),
         led: !me.is_empty() && me.iter().any(|address| address == organizer),
@@ -1135,7 +1140,11 @@ fn occurrences(
                 start,
                 end,
                 &text.title,
-                !text.transparent && (!whole_day || text.blocks_day),
+                if whole_day {
+                    text.blocks_day
+                } else {
+                    !text.transparent
+                },
                 text.personal,
                 text.led,
                 recurring,

@@ -95,7 +95,13 @@ pub fn in_work_hours(
     weekends: bool,
     schedule: &crate::planner::Inputs,
 ) -> Option<bool> {
-    if !weekends && !schedule.workday((now.date() - NaiveDate::default()).num_days()) {
+    // Weekday collection continues on days off. A configured weekend
+    // workday collects too, even without the weekend override.
+    let day = (now.date() - NaiveDate::default()).num_days();
+    if !weekends
+        && !schedule.workday(day)
+        && !crate::planner::is_workday(&crate::planner::DEFAULT_WORK_DAYS, day)
+    {
         return Some(false);
     }
     let at = |text: &str| {

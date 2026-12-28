@@ -11,11 +11,11 @@
 Rust intentionally differs from the recorded Python answers in five places.
 The recordings stay unchanged.
 
-- **#815** Day Next and Focus stop at `work_end`. An evening meeting cannot extend a task window or cause an after-hours suggestion.
+- **#815** Day Next and Focus stop at `work_end`. An evening meeting cannot extend a task window or cause an after-hours suggestion. A meeting at or after work end gives no “prepare” line. On a blocked day, Day Next says “You are in a meeting”.
 - **#816** The plan, reports and fallback suggestions name the promotion gap that earned the bonus. A title can supply the gap. Day Next repairs a blank gap in a saved reason when it displays the task.
-- **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday.
-- **#818** An explicitly opaque all-day ICS event or an Outlook all-day event marked busy or out of office blocks work. Transparent events and ordinary all-day reminders leave the day open.
-- **#819** The watcher uses `work_days`. With `watch_weekends` enabled it can still collect on a day off without saving a work plan or sending plan and suggestion notices.
+- **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday. Accepting a goal uses the same lookup. A damaged plan from yesterday still stops planning. The search skips damaged plans from two to seven days ago.
+- **#818** All-day Outlook events block each covered day when marked busy or out of office. An explicit free or tentative status takes precedence over `TRANSP:OPAQUE`. Without a busy status, an ICS event needs `TRANSP:OPAQUE` to block a day.
+- **#819** The watcher collects during its usual weekday window, even with `work_days: []`. It also collects on configured weekend workdays or with `watch_weekends` enabled. On days off it skips plan and suggestion notices. An empty workweek skips the log that needs a next workday. An explicit `--interval` ignores `watch_weekends`.
 
 The synthetic cases in `watch_loop`, `step_web_focus` and the calendar parser check these differences.
 Replay checks the old plan digests after accounting for the inferred gap names in synthetic records.

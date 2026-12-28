@@ -333,12 +333,14 @@ fn work(block: &Canon) -> Option<(Vec<(&str, &Canon)>, i64)> {
     Some((fields, (at("end")? - at("start")?).num_seconds()))
 }
 
+pub const DEFAULT_WORK_DAYS: [bool; 7] = [true, true, true, true, true, false, false];
+
 impl Default for Inputs {
     fn default() -> Self {
         Inputs {
             start_min: 9 * 60,
             end_min: 17 * 60 + 30,
-            days: [true, true, true, true, true, false, false],
+            days: DEFAULT_WORK_DAYS,
             carry: BTreeSet::new(),
             ratios: Vec::new(),
             gates: BTreeMap::new(),

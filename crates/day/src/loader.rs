@@ -440,7 +440,12 @@ pub fn prior_tasks(
     for prior in inputs.previous_workdays(day.0) {
         let path = root.join(format!("day/plan-{}.json", Day(prior)));
         if path.try_exists().ok()? {
-            return plan::load_carry(store, &path);
+            let tasks = plan::load_carry(store, &path);
+            // Preserve yesterday's error handling. An older damaged plan
+            // must not prevent a fresh plan or hide an earlier valid one.
+            if tasks.is_some() || prior == day.0 - 1 {
+                return tasks;
+            }
         }
     }
     Some(Default::default())
