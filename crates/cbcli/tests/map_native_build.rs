@@ -242,6 +242,8 @@ fn the_guides_give_the_same_time_limit() {
 /// repairs still run, and that a failure is retried, is proven in step_rust28b.rs.
 #[test]
 fn the_daily_refresh_rebuilds_or_says_which_rust_it_found() {
+    // The CLI sets the data folder at entry. A folder with no term list cuts plainly.
+    std::env::set_var("CAREERBREW_HOME", "/no/such/careerbrew-home");
     for (old, pulled) in [(false, "build; pull"), (true, "build; pull; old_rust")] {
         let temp = shell(pulled);
         let mut argv = vec!["/usr/bin/env".to_owned(), "-i".to_owned()];

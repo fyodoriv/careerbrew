@@ -325,7 +325,7 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
                 if !command.is_match(bullet) {
                     problems.push(format!(
                         "How it runs: name the command each step ran, in backticks: {}",
-                        careerbrew_setup::redaction::cut_hidden_or_reason(&bullet, 60)
+                        careerbrew_setup::redaction::cut_hidden_or_reason(bullet, 60)
                     ));
                 }
             }
@@ -335,7 +335,7 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
                 if !bullet.to_lowercase().contains("who:") {
                     problems.push(format!(
                         "Current state: each open question names who can answer (Who: ...): {}",
-                        careerbrew_setup::redaction::cut_hidden_or_reason(&bullet, 60)
+                        careerbrew_setup::redaction::cut_hidden_or_reason(bullet, 60)
                     ));
                 }
             }
