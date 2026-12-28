@@ -17507,3 +17507,5 @@ These are intentional differences from Python.
 - Regular refresh uses the same Git protection as the gate. If an incoming
   file would overwrite an ignored local file, Git stops and start reports
   local changes. Nonconflicting updates still fast-forward.
+- A manual `h-` question with no linked record stays open until the user
+  marks it done. Linked questions still follow their saved record.

@@ -1637,7 +1637,14 @@ fn morning(root: &Path, plan: &Morning) -> Option<J> {
     for item in &plan.items {
         let id = item.get("id").and_then(Value::as_str)?;
         let section = item.get("section").and_then(Value::as_str)?;
-        let (state, why) = if section == "questions" {
+        // Hand-added h- items have no question record. Older linked items
+        // may use their own question id instead of a separate field.
+        let manual = section == "questions"
+            && id.starts_with("h-")
+            && opt_text(item, "question")?.is_empty();
+        let (state, why) = if manual {
+            ("open".to_owned(), "no recheck: close it by hand".to_owned())
+        } else if section == "questions" {
             let key = opt_text(item, "question")?;
             let key = if key.is_empty() { id } else { key.as_str() };
             let live = plan
