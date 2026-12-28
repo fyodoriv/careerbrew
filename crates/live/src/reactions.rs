@@ -188,8 +188,14 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
             }
             added.retain(|name| name.as_str() == Some(wanted));
         }
+        let mut restoring = false;
         remove.retain(|old| {
             let (at, name) = (text(old.get("ts")), text(old.get("name")));
+            if at == ts && wanted.as_deref() == Some(name.as_str()) {
+                // A failed removal may have reached chat. Confirm with add.
+                restoring = true;
+                return false;
+            }
             match client.remove(&channel, &at, &name) {
                 Ok(()) => {
                     done.push(format!("removed {name}"));
@@ -206,16 +212,23 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
         let mut theirs = list(&entry, "theirs");
         if let Some(wanted) = wanted {
             let wanted_value = json!(wanted);
+            if restoring {
+                theirs.retain(|name| name != &wanted_value);
+            }
             if !added.contains(&wanted_value) && !theirs.contains(&wanted_value) {
                 match client.add(&channel, &ts, &wanted) {
                     Ok(true) => {
                         done.push(format!("added {wanted}"));
                         added.push(wanted_value);
                     }
-                    // The owner put it there, so it is never removed.
+                    // Only a pending removal proves this existing reaction was ours.
+                    Ok(false) if restoring => added.push(wanted_value),
                     Ok(false) => theirs.push(wanted_value),
                     Err(error) if error == GONE => gone = true,
                     Err(error) => {
+                        if restoring {
+                            remove.push(json!({"ts": ts, "name": wanted}));
+                        }
                         failed = Some(error);
                         retry = true;
                     }

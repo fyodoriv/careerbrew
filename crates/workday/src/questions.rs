@@ -267,8 +267,23 @@ pub fn sweep(
     provider: &dyn RecheckProvider,
     skip: &[String],
 ) -> Swept {
+    sweep_until(root, day, provider, skip, sweep_deadline())
+}
+
+/// Start one allowance for the handoff and the remaining questions.
+pub fn sweep_deadline() -> Instant {
+    Instant::now() + crate::wait_limit(StdDuration::from_secs(SWEEP_SECONDS))
+}
+
+/// Check the remaining questions with the time left after the handoff.
+pub fn sweep_until(
+    root: &Path,
+    day: NaiveDate,
+    provider: &dyn RecheckProvider,
+    skip: &[String],
+    until: Instant,
+) -> Swept {
     let mut swept = Swept::default();
-    let until = Instant::now() + crate::wait_limit(StdDuration::from_secs(SWEEP_SECONDS));
     let today = day.format("%Y-%m-%d").to_string();
     for question in open_records(root, day).unwrap_or_default() {
         let id = text(field(&question, "id"));
@@ -281,12 +296,7 @@ pub fn sweep(
         {
             continue;
         }
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            swept.unchecked.push(id);
-            continue;
-        }
-        let Ok((state, why)) = check_within(root, &question, provider, None, Some(left)) else {
+        let Ok((state, why)) = check_until(root, &question, provider, until) else {
             continue;
         };
         if why == NOT_CHECKED {
@@ -496,7 +506,55 @@ fn find(root: &Path, ident: &str, day: NaiveDate) -> Result<Option<(NaiveDate, V
     Ok(None)
 }
 
+/// A replacement belongs to today's row. Copy a carried ask forward so a
+/// late writer for yesterday cannot change today's question. The newest
+/// record with this ID wins in listed_from, even after it is closed.
+pub(crate) fn replace_open(
+    root: &Path,
+    day: NaiveDate,
+    row: &Value,
+    document: &mut Value,
+) -> Result<bool> {
+    let ask = row["needs_you"].as_str().unwrap_or_default();
+    let id = row_id(&text(field(row, "step")));
+    let Some((home, mut question)) = find(root, &id, day)? else {
+        return Ok(false);
+    };
+    if question["closed"] != "" || question["text"] == ask {
+        return Ok(false);
+    }
+    if ask.is_empty() {
+        question["closed"] = json!("the row no longer waits on you");
+        question["closedAt"] = json!(stamp());
+    } else {
+        question["text"] = json!(ask);
+    }
+    if home == day {
+        if let Some(old) = document["questions"]
+            .as_array_mut()
+            .and_then(|qs| qs.iter_mut().rev().find(|q| q["id"] == id))
+        {
+            *old = question;
+        }
+    } else if let Some(qs) = document["questions"].as_array_mut() {
+        qs.push(question);
+    } else {
+        document["questions"] = json!([question]);
+    }
+    Ok(ask.is_empty())
+}
+
 pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result<Value> {
+    save_record(root, record, day, reopen, false)
+}
+
+fn save_record(
+    root: &Path,
+    record: &Value,
+    day: NaiveDate,
+    reopen: bool,
+    row_ask: bool,
+) -> Result<Value> {
     let ident = text(field(record, "id"));
     let found = find(root, &ident, day)?;
     if let Some((found_day, old)) = &found {
@@ -514,7 +572,17 @@ pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result
         .map(|(day, _)| *day)
         .unwrap_or(day);
     let mut added = true;
-    let got = change(root, home, |have| {
+    let replace = |have: &mut Vec<Value>| {
+        // A newer update may have committed between the row and this call.
+        // Check while holding today's lock, including for a carried question.
+        if row_ask
+            && !crate::status::stored(root, day)?
+                .get(&text(field(record, "step")))
+                .is_some_and(|row| row["needs_you"] == record["text"])
+        {
+            added = false;
+            return Ok(record.clone());
+        }
         for question in have.iter_mut() {
             if text(field(question, "id")) == ident && text(field(question, "closed")).is_empty() {
                 let created = field(question, "createdAt")
@@ -532,7 +600,12 @@ pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result
         have.retain(|question| text(field(question, "id")) != ident);
         have.push(record.clone());
         Ok(record.clone())
-    })?;
+    };
+    let got = if row_ask && home != day {
+        crate::status::with_day_lock(root, day, || change(root, home, replace))?
+    } else {
+        change(root, home, replace)?
+    };
     // Only a saved question approves its command: a refused add leaves no mark.
     trust(root, &text(field(record, "recheck")));
     if added {
@@ -645,7 +718,7 @@ pub fn from_row(root: &Path, row: &Value, day: NaiveDate, reopen: bool) -> Resul
     let needs_you = text(field(row, "needs_you"));
     if !needs_you.is_empty() {
         let record = record(&step, &needs_you, None, "", "", "row", &ident, None)?;
-        save(root, &record, day, reopen)?;
+        save_record(root, &record, day, reopen, true)?;
     } else {
         close_for_row(root, row, day)?;
     }
@@ -662,12 +735,15 @@ fn close_for_row(root: &Path, row: &Value, day: NaiveDate) -> Result<()> {
     for current in days(day) {
         let close = || {
             change(root, current, |have| {
-                let Some(question) = have.iter_mut().find(|question| {
-                    text(field(question, "id")) == ident
-                        && text(field(question, "closed")).is_empty()
-                }) else {
+                let Some(question) = have
+                    .iter_mut()
+                    .find(|question| text(field(question, "id")) == ident)
+                else {
                     return Ok(Some(false));
                 };
+                if !text(field(question, "closed")).is_empty() {
+                    return Ok(None);
+                }
                 let same = crate::status::stored(root, day)?
                     .get(&step)
                     .is_some_and(|saved| {
@@ -758,6 +834,23 @@ pub fn check_one(
     check_within(root, question, provider, deadline, None)
 }
 
+/// Leave a question open without starting another command once time runs out.
+pub fn check_until(
+    root: &Path,
+    question: &Value,
+    provider: &dyn RecheckProvider,
+    until: Instant,
+) -> Result<(String, String)> {
+    let left = until.saturating_duration_since(Instant::now());
+    check_within(
+        root,
+        question,
+        provider,
+        Some(left.as_secs_f64()),
+        Some(left),
+    )
+}
+
 /// `check_one`, where `left` is the time that a sweep still has for a command.
 fn check_within(
     root: &Path,
@@ -769,11 +862,12 @@ fn check_within(
     let full = StdDuration::from_secs(VERIFY_SECONDS);
     let cut = left.filter(|left| *left < full);
     let recheck = text(field(question, "recheck"));
+    let expired = left.is_some_and(|remaining| remaining.is_zero());
     match kind(&recheck).as_str() {
         "none" => Ok(("open".into(), "no recheck: close it by hand".into())),
         "url" => {
             let source = text(field(question, "source"));
-            if !source.starts_with("plugin:") || provider.may_run(root, &source)? {
+            if !expired && (!source.starts_with("plugin:") || provider.may_run(root, &source)?) {
                 if let Some(found) = provider.link_pr(root, question, deadline)? {
                     return Ok(found);
                 }
@@ -783,6 +877,7 @@ fn check_within(
                 "an agent checks the link, then closes the item when it is done".into(),
             ))
         }
+        _ if expired => Ok(("unknown".into(), NOT_CHECKED.into())),
         "signin" => {
             let settings = crate::read_yaml(root, "settings.yaml", json!({}))?;
             let command = text(field(&settings, "work_signin_probe"));

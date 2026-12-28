@@ -187,7 +187,7 @@ fn last_day(root: &Path, today: NaiveDate) -> std::io::Result<Option<NaiveDate>>
 }
 
 /// The items of the handoff of `day`, one line each. None: it does not read.
-fn handoff(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
+fn handoff(root: &Path, day: NaiveDate, hidden: bool) -> Option<Vec<String>> {
     let rel = format!("day/handoff-{day}.json");
     let stored = careerbrew_workday::read_json(root, &rel, Value::Object(Map::new())).ok()?;
     let Some(items) = stored.get("items") else {
@@ -199,6 +199,9 @@ fn handoff(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
             .as_array()?
             .iter()
             .map(|item| {
+                if hidden {
+                    return format!("[{}]", text(item, "id"));
+                }
                 let link = text(item, "link");
                 let link = if link.is_empty() {
                     link
@@ -295,7 +298,7 @@ pub(crate) fn gate(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(None) => lines.push("  last work day: none saved yet".to_owned()),
         Ok(Some(last)) => {
             day = Some(last.to_string());
-            match handoff(root, last) {
+            match handoff(root, last, crate::steps::rust16::business_hidden(ctx)) {
                 Some(found) => items = found,
                 None => problems.push(format!("recall: the handoff of {last} does not read")),
             }

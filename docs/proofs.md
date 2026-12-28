@@ -45,6 +45,8 @@ A save never makes a duplicate:
 - A re-save of the same key merges: new sources are added, a newer fetch replaces the older snapshot of the same URL,
   and the newest verdict is kept. An `unjudged` re-save, or an older judgment, adds sources only: it never replaces a
   verdict or a field that a judge passed.
+  The save summary counts older judgments it ignored. JSON includes `older_judgments_ignored` when this count is positive.
+  Dates such as `20261110` and `2026-11-10` count as midnight UTC. Times without an offset use UTC too.
 - The same claim saved with one more or one fewer source lands on the same record, when it shares a source URL with
   it. The same words about other sources only are another proof, also when each proof has several sources.
   A record's current claim wins over a claim that was corrected away. When two records still match and neither has
@@ -214,7 +216,7 @@ has that label), or `failing`. It is also marked `led` or `executed`: `led` need
 | Rule | The line fails when |
 |---|---|
 | `no-source` | it has no judged proof and no label |
-| `period` | a month or date it names is outside the merge or close date of its source (of the linked sources only, when the line links some); with none collected, outside the date of its proof |
+| `period` | the date does not match a cited merge or close date. The proof window applies only when no such date is known |
 | `message-date` | it has a Slack permalink, and a month or date it names is not the day of that message (or of a merge or close of another link in the line) |
 | `ticket-title` | a ticket key beside a pull request link is not in the collected title of that pull request |
 | `shipped-no-record` | it says shipped, fixed or released and no proof is `shipped` or a closed ticket |
@@ -223,7 +225,9 @@ has that label), or `failing`. It is also marked `led` or `executed`: `led` need
 | `claim-not-done` | the proof store says the work is not done |
 | `over-rating` | it says more than the manager's rating (words such as "strong" or "exceeded", or "led" on an area rated below) |
 
-Merge and close dates come from the collected evidence and the month lists. A message's time is read from its
+When a line cites only some sources of a proof, only those sources supply dates.
+Monthly lists supply dates and titles in filename order. Later months win for duplicate links. The evidence log takes priority.
+A message's time is read from its
 permalink, with no network, as a day in the `timezone` setting (else the system zone). Words such as "yesterday" are
 not checked.
 

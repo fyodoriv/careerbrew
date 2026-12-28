@@ -602,9 +602,9 @@ fn save(
     let Some(Canon::List(companies)) = field(reply, "companies") else {
         return Ok(());
     };
-    let dir = ctx.root.join("jobs");
-    std::fs::create_dir_all(&dir).map_err(|_| NOT_SAVED)?;
-    let path = dir.join("pay-bands.json");
+    let path = bands_path(ctx);
+    // Serialize the merge across processes, including the read before replacement.
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).map_err(|_| NOT_SAVED)?;
     let (saved, held_file) = read_bands(vault, ctx, &[])
         .and_then(Result::ok)
         .ok_or(NOT_SAVED)?;

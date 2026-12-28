@@ -180,9 +180,10 @@ fn checkup_saves_the_good_source_beside_an_unreachable_one() {
 #[test]
 fn github_reads_every_page_of_pull_requests_and_reviews() {
     let (api, asked) = serve(|line, own| {
-        let mine = r#"{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}"#;
+        let mine = r#"{"user":{"login":"synth"},"state":"APPROVED","submitted_at":"2026-10-20T08:00:00Z"}"#;
         let other = r#"{"user":{"login":"other"},"submitted_at":"2026-10-20T08:00:00Z"}"#;
-        if line.contains("/pulls/7/reviews") && page_of(line) == 1 {
+        // Intentional difference from Python (#3137): review 1,001 counts.
+        if line.contains("/pulls/7/reviews") && page_of(line) <= 10 {
             ok(&format!("[{}]", vec![other; 100].join(",")))
         } else if line.contains("/reviews") {
             ok(&format!("[{mine}]"))
@@ -288,6 +289,44 @@ fn unavailable() -> String {
 }
 
 const CUT_BY_503: &str = "is not complete: HTTP Error 503: Service Unavailable";
+
+#[test]
+fn pagerduty_keeps_a_hundred_acknowledgements_before_a_503() {
+    // Intentional difference from Python (#3137): preserve page one.
+    let (api, _) = serve(|line, _| {
+        if line.contains("/users/me") {
+            return ok(r#"{"user":{"id":"U1"}}"#);
+        }
+        if !line.contains("offset=0") {
+            return unavailable();
+        }
+        let entries: Vec<_> = (0..100)
+            .map(|id| {
+                serde_json::json!({
+                    "id":format!("ack-{id}"), "type":"acknowledge_log_entry",
+                    "agent":{"id":"U1"}, "created_at":"2026-10-20T08:00:00Z",
+                    "incident":{"summary":format!("Synthetic incident {id}")}
+                })
+            })
+            .collect();
+        ok(&serde_json::json!({"log_entries":entries,"more":true}).to_string())
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    home.write(
+        "work/sources.yaml",
+        &format!("sources:\n- {{kind: pagerduty, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
+    );
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("evidence: 100 new"), "{out}{err}");
+    assert!(
+        out.contains(&format!(
+            "note: pagerduty: the list of log entries {CUT_BY_503}"
+        )),
+        "{out}"
+    );
+    assert_eq!(home.read("work/evidence.jsonl").lines().count(), 100);
+}
 
 #[test]
 fn github_keeps_the_pages_read_before_a_failed_one() {

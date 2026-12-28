@@ -1,5 +1,26 @@
 # Rust migration plan
 
+Intentional differences from Python (#3137). Recorded answers stay unchanged.
+
+- After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
+  Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
+- If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.
+  Feed pulls keep the same actions and print a note. Live reads report partial status in the connector event.
+  A failed first request still reports a source error.
+- The GitHub search limit applies to pull requests. Evidence and chat read review 1,001 on page eleven.
+  After 100 full pages, collection warns if it has no match and the chat reader returns an incomplete-history error.
+- When a verdict returns, chat confirms the wanted reaction on that message instead of retrying its removal.
+  If the add fails, the next cycle retries confirmation while the verdict still wants that reaction.
+  A pending removal identifies a reaction careerbrew added. Manual reactions and earlier messages keep their own handling.
+
+Intentional difference from Python (#3132). A legacy proof migration stops before storing a key or moving files if the snapshot directory or an entry cannot be read. Restore read access and retry. A new store can still start without a snapshot directory.
+
+The Rust draft checker (#3132) uses cached ticket close dates and source titles when no evidence log entry exists. Log values take priority. Later monthly files win for duplicate links. The proof window applies only when no relevant source has a merge or close date.
+
+Intentional difference from Python (#3132). Proof merges compare calendar dates at midnight UTC and keep the original date text. Compact dates and offset-free times use the same UTC rule. Times with offsets still compare by instant. The save summary counts ignored older judgments.
+
+Intentional difference from Python (#3132). A later explicit judgment advances the saved time even when the verdict and round stay the same. Replaying an unchanged proof with an automatic time still writes nothing.
+
 Intentional difference from Python (#3136). Only a visible watch pass can mark the afternoon question as asked and hold wrap-up.
 `day loop pass` and JSON catch-up show the question. Plain catch-up and the loop runner leave it pending.
 The clock still runs on silent passes. Recorded Python answers stay unchanged.
@@ -15,6 +36,58 @@ Until Python leaves (#2767), rollback to Python still returns bare lists.
 `crates/cbcli/tests/common/mod.rs` maps the recorded pipe and terminal answers at replay time.
 The Python recordings stay unchanged. The registry test excludes the text input `work feed analyze --json`.
 Multi-command flows check the card and project keys before comparing each array with the recorded bytes.
+
+## Work day consistency (#3131, #3135)
+
+### Reruns and question closure (#3151)
+
+- **Hypothesis**: Keeping a finished result with the day preserves it across a rerun without counting an interrupted completion. Clearing an ask in that write closes it even if the command stops.
+- **Measurement**: `gh workflow run ci.yml --ref fix/day-consistency-3131 -f part=native-cli -f suites=step_work_day_view`
+- **Success**: Both rerun transitions (2 of 2) preserve the prior result, the saved replacement matches the page, and 0 open questions remain after clearing the ask.
+- **Pivot**: Revisit the day record if 1 interrupted update contributes a false completion or 1 slow-step median disagrees.
+- **Anchor**: [Review of #3151](https://github.com/fyodoriv/careerbrew/pull/3151), Beck 2002.
+
+When a finished step restarts, the day file keeps its previous status and duration under `last_finished` for that step.
+The CLI and slow-step calculation use that result until the next finish. A first attempt has no previous result.
+Clearing a row's ask closes its question in the same write. The synthetic tests check the saved question and the page separately.
+
+### Original cases
+
+Intentional difference from Python (#3135). A day update replaces an open question for the row in the same day file write.
+A late question writer checks the saved ask under the day lock. The history index follows the day commit.
+`day history` uses the committed status and time for each available row and keeps archived entries without a day file.
+The synthetic cases in `step_work_day_view` cover both interruption orders. Recorded answers stay unchanged.
+
+Intentional differences from Python (#3131). Work day uses the current row for a replacement question.
+Goal status lines keep all characters after whitespace normalization.
+When a draft check cannot read the feed, the page asks the owner to verify delivery and omits the unsent badge.
+Readable drafts keep their normal action. The CLI receipt format stays unchanged.
+The live version includes the metadata of the root `goals.yaml` file so the first goal refreshes an open page.
+
+- **Hypothesis**: Using the committed day as the source of truth prevents obsolete questions and false completions. Work day should also preserve goal text, notice goal writes and flag uncertain delivery.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_work_day_view` on the topic branch, with synthetic interruptions and a delayed writer.
+- **Success**: Both 2 of 2 consistency cases and 4 Rust cases of the 6 Work day cases pass. The PM editor and local date grouping need TypeScript.
+- **Pivot**: Split any single repair above 150 changed lines. Revisit the design if 1 existing case regresses.
+- **Anchor**: Beck 2002, Test-Driven Development. See [the day writes](https://github.com/fyodoriv/careerbrew/issues/3135).
+
+## Promotion documents and weekly reviews (#3133)
+
+Intentional differences from Python. The recorded answers stay unchanged.
+`work promo` names the linked or unwritable document or chart before asking the model.
+Remove the link before retrying. A hard link could otherwise overwrite a task list.
+Both `work promo` and `changes` publish completed documents by rename and use local evidence dates.
+An interrupted write leaves the previous file intact. Replacements keep existing access permissions.
+New files use the normal creation mask. A replan keeps a valid symbolic link and replaces its target.
+The two files and the coverage row are separate writes.
+For example, July 1 at 03:30 UTC is June 30 in Toronto. Scoring still uses the original timestamp.
+
+The weekly review uses the configured ladder and level for both coverage values and the chart.
+Previewing staff no longer changes senior progress. Older rows without labels supply the baseline
+until the first score for the configured target. Later unlabeled scores cannot replace it.
+
+When the review cutoff falls in a missing hour, Rust uses the offset before the clock change
+and shows the resulting instant in local time. In Toronto, March 14, 2027 at 02:30 becomes 03:30.
+The instant agrees with Python. Fixed-offset clocks keep their original arithmetic.
 
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
@@ -17459,7 +17532,7 @@ Python answers that the day already ended.
 
 ## Synced and damaged days (#3138, intentional differences from Python)
 
-- A row update reads rows and handled items together. If either changes while the update waits for history, the command stops. Read the day again and retry.
+- A row update reads rows and handled items together and checks them again before saving the day. If they changed, read the day again and retry. The day is saved before history. If sync replaces the day while history waits for its lock, the history write leaves the synced day untouched.
 - A question without an ID stays in the file when you close another question. It still stays out of the list. A live stamp also keeps questions that arrive while it waits for the day lock.
 - A missing version still means an old day. A malformed version stops the write so you can restore the file before retrying.
 - A process ID without a handoff marks an unfinished end. Another Mac can reuse that ID. The clock and owner take the same local lock before claiming the end and hold it through the handoff and final write. They check the claim under the day file lock. The empty `logs/.day-end.lock` stays for the next run. Other saves can still lock the home directory. This coordinates local writers only.
@@ -17621,3 +17694,32 @@ User connectors still use their own file times. Recorded Python answers stay unc
 
 The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
 - `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.
+
+## Day start safeguards (#3134)
+
+These are intentional differences from Python.
+
+- Regular refresh uses the same Git protection as the gate. If an incoming
+  file would overwrite an ignored local file, Git stops and start reports
+  local changes. Nonconflicting updates still fast-forward.
+- A manual `h-` question with no linked record stays open until the user
+  marks it done. Linked questions still follow their saved record.
+- The morning gate shows only handoff IDs and counts when business text
+  is hidden. The owner can still read the full handoff at a terminal.
+- Morning carryover matches the project creation ID as well as the name.
+  A recreated project cannot inherit the old session. Legacy pairs with
+  neither ID still match.
+- Handoff rechecks and the remaining open questions share one 20-second
+  allowance per start. An unfinished check leaves its question open.
+  Day end still starts its own allowance.
+
+The Git doubles for checkouts without ignored files accept both merge
+forms. Replay normalizes only that dual case pattern to the recorded
+spelling. It still checks the body of the case. The real Git collision
+test in `day_start_gate` covers the difference.
+
+Unlike Python, `day handoff done <id>` checks today and then the newest
+earlier handoff containing that ID. It locks and rereads the selected file.
+Tracked promises keep their existing close path. When the morning budget
+expires, questions without a check stay open and plain links go to the
+agent without a provider call.

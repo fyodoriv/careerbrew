@@ -118,7 +118,7 @@ const WORK: &str = "day/work-2026-12-01.json";
 // Intentional differences from Python (#3138). Never drop a synced or damaged record.
 #[cfg(target_os = "linux")]
 #[test]
-fn update_keeps_a_day_synced_while_waiting_for_history() {
+fn history_save_leaves_the_synced_day_untouched() {
     let home = Home::new(&[(
         "settings.yaml",
         "timezone: Etc/UTC\nwork_steps: [/deploy, /standup]\n",
@@ -137,29 +137,17 @@ fn update_keeps_a_day_synced_while_waiting_for_history() {
             &child,
             &careerbrew_vault::lock::lock_path(&history)
         ));
+        // The day is committed before the archive writer takes its lock.
+        let committed: serde_json::Value = serde_json::from_str(&home.read(WORK)).unwrap();
+        assert_eq!(committed["rows"][0]["step"], "/deploy");
+        assert_eq!(committed["rows"][0]["status"], "done");
         home.write(WORK, incoming);
         child
     })
     .unwrap();
     let result = child.wait_with_output().unwrap();
-    let saved = home.read(WORK);
-    if result.status.success() {
-        let day: serde_json::Value = serde_json::from_str(&saved).unwrap();
-        assert_eq!(day["handled"]["checkout:sample"], "/standup");
-        for step in ["/standup", "/deploy"] {
-            assert!(
-                day["rows"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|row| row["step"] == step && row["status"] == "done"),
-                "{day}"
-            );
-        }
-    } else {
-        assert_eq!(saved, incoming);
-        assert!(format!("{result:?}").contains("changed"), "{result:?}");
-    }
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(home.read(WORK), incoming);
 }
 
 #[test]

@@ -93,7 +93,7 @@ pub(super) struct Event {
 
 pub(super) struct Pages {
     /// None with `run_pages` off: the command prints its step lines instead.
-    folder: Option<(PathBuf, Vec<Summary>)>,
+    folder: Option<PathBuf>,
 }
 
 /// Reads the `run_pages` setting and the kept pages. None refuses, also for
@@ -122,9 +122,9 @@ pub(super) fn open_for_any_team(ctx: &Ctx) -> Option<Pages> {
     {
         return None;
     }
-    let kept = summaries(&folder)?;
+    summaries(&folder)?;
     Some(Pages {
-        folder: Some((folder, kept)),
+        folder: Some(folder),
     })
 }
 
@@ -150,13 +150,17 @@ impl Pages {
     }
 
     pub(super) fn finish(self, run: &Run, terms: &[String]) -> Option<Finished> {
-        let Some((folder, kept)) = self.folder else {
+        let Some(folder) = self.folder else {
             return Some(Finished {
                 stdout: String::new(),
                 event: None,
             });
         };
         std::fs::create_dir_all(&folder).ok()?;
+        // The lock of the day report: one writer at a time names its page from
+        // the kept ones and writes it (#3139).
+        let lock = careerbrew_vault::lock::acquire_parent(&folder.join("latest.json")).ok()?;
+        let kept = summaries(&folder)?;
         let now = careerbrew_feed::now();
         let at = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
         let when = format!(
@@ -175,6 +179,7 @@ impl Pages {
         std::fs::write(folder.join("latest.html"), &html).ok()?;
         std::fs::write(folder.join("latest.json"), &data).ok()?;
         prune(&folder, &kept, run.run);
+        drop(lock);
         let first = run
             .next
             .first()
