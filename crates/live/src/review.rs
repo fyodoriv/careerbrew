@@ -25,8 +25,7 @@ pub fn parse_url(url: &str) -> Result<Value> {
             careerbrew_policy::outputs::cut(
                 url,
                 80,
-                &careerbrew_setup::redaction::terms_for_print(&crate::root()?)
-                    .map_err(review_error)?
+                &careerbrew_setup::redaction::terms_from_env().map_err(review_error)?
             )
         )));
     };

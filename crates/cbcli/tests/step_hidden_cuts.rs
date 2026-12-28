@@ -61,6 +61,13 @@ fn saved_text_and_diagnostics_hide_fragments_but_keep_keys() {
     );
     let resolved =
         careerbrew_workday::steps::resolve("/standup", std::slice::from_ref(&home.data)).unwrap();
+    home.write(
+        "commands/standup.md",
+        "---\ndescription: Keep Zorblatt. Then stop.\n---\n",
+    );
+    let short =
+        careerbrew_workday::steps::resolve("/standup", std::slice::from_ref(&home.data)).unwrap();
+    assert_eq!(short["description"], "Keep Zorblatt.");
     let mut invalid = event.clone();
     invalid["source"] = json!(across(40));
     let mut leaks = Vec::new();

@@ -68,8 +68,7 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
             careerbrew_policy::approvals::py_repr(&careerbrew_policy::outputs::cut(
                 &name,
                 40,
-                &careerbrew_setup::redaction::terms_for_print(&crate::root()?)
-                    .map_err(live_error)?
+                &careerbrew_setup::redaction::terms_from_env().map_err(live_error)?
             ))
         )));
     }
@@ -741,6 +740,7 @@ fn file_stamp(path: &Path) -> Result<Vec<u64>> {
 
 #[allow(clippy::type_complexity)]
 fn read_inbox(
+    terms: &[String],
     source: &Value,
     seen: Option<&str>,
 ) -> Result<(Option<Vec<Value>>, Option<String>, usize, Option<f64>)> {
@@ -777,7 +777,7 @@ fn read_inbox(
         let mut items = Vec::new();
         let mut skipped = 0;
         for object in candidates(&data) {
-            if let Some(event) = transcript::event(&object, &source_name)? {
+            if let Some(event) = transcript::event(&object, &source_name, terms)? {
                 items.push(event);
             } else {
                 skipped += 1;
@@ -1145,6 +1145,7 @@ pub fn cycle_with_publish(
     components: &impl ComponentProvider,
     publish: impl FnOnce(&mut Value, &[Value]) -> Value,
 ) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(live_error)?;
     let _lock = CycleLock::new(root)?;
     let mut state = state(root)?;
     if !truthy(field(&state, "running")) {
@@ -1169,7 +1170,8 @@ pub fn cycle_with_publish(
                     .unwrap_or_else(|| json!({}));
                 let seen = (text(field(&binding, "identity")) == identity(root, source)?)
                     .then(|| text(field(&binding, "fingerprint")));
-                let (items, fingerprint, skipped, stamp) = read_inbox(source, seen.as_deref())?;
+                let (items, fingerprint, skipped, stamp) =
+                    read_inbox(&terms, source, seen.as_deref())?;
                 row["fingerprint"] = fingerprint.clone().map(Value::from).unwrap_or(Value::Null);
                 row["unchanged"] = json!(items.is_none() && fingerprint.is_some());
                 row["skipped"] = json!(skipped);
@@ -1193,36 +1195,31 @@ pub fn cycle_with_publish(
                 let got = if items.is_empty() {
                     json!({"new": 0, "updated": 0})
                 } else {
-                    feed::ingest(
+                    feed::ingest_with_terms(
                         root,
                         &items,
                         &text(field(source, "origin")),
                         &text(field(source, "kind")),
                         &[],
                         components,
+                        &terms,
                     )?
                 };
                 row["new"] = got["new"].clone();
                 row["updated"] = got["updated"].clone();
                 row["stored"] = json!(true);
-                stored_ids.extend(
-                    items
-                        .iter()
-                        .map(|item| feed::clean(item, "event").map(|row| text(field(&row, "id"))))
-                        .collect::<Result<Vec<_>>>()?,
-                );
-                row["cursor"] = json!(items
-                    .iter()
-                    .map(|item| feed::clean(item, "event").map(|row| text(field(&row, "at"))))
-                    .collect::<Result<Vec<_>>>()?
-                    .into_iter()
-                    .max()
-                    .unwrap_or_default());
+                let mut cursor = String::new();
+                for item in &items {
+                    let cleaned = feed::clean_with_terms(item, "event", &terms)?;
+                    stored_ids.push(text(field(&cleaned, "id")));
+                    cursor = cursor.max(text(field(&cleaned, "at")));
+                }
+                row["cursor"] = json!(cursor);
             }
             Ok(())
         })();
         if let Err(error) = attempt {
-            row["error"] = json!(crate::redact(root, &error.message)?);
+            row["error"] = json!(careerbrew_policy::redact(&error.message, &terms));
             row["error_kind"] = json!(error.class);
             emit(
                 root,

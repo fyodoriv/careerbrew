@@ -380,8 +380,7 @@ fn resolve_public(
 }
 
 pub fn read_url(url: &str) -> Result<String> {
-    let terms =
-        careerbrew_setup::redaction::terms_for_print(&crate::root()?).map_err(FeedError::value)?;
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(FeedError::value)?;
     read_url_with_terms(url, &terms)
 }
 

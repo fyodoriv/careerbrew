@@ -730,12 +730,23 @@ fn set_union(value: &mut Value, key: &str, item: String) {
 
 /// `complete`: record a finished step and return the message and the next step.
 pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
+    complete_with_credit(ctx, step, result, None)
+}
+
+/// Python's optional seconds argument carries the CLI credit. The web timer
+/// measures elapsed time only when no credit was supplied.
+pub fn complete_with_credit(
+    ctx: &Ctx,
+    step: &Value,
+    result: &Value,
+    credit: Option<i64>,
+) -> Result<Value> {
     let kind = text(field(step, "kind"));
     // A skipped step earns no time.
     let seconds = if truthy(field(result, "skip")) {
         0
     } else {
-        started_seconds(step)
+        credit.unwrap_or_else(|| started_seconds(step))
     };
     let mut s = state(ctx)?;
     let (mut message, mut outcome) = (String::new(), "done".to_owned());

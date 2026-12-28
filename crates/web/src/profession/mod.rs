@@ -53,9 +53,7 @@ fn bad_input(message: &str, post: bool) -> Failure {
 }
 
 fn server_error(message: &str) -> Failure {
-    let terms = careerbrew_setup::context()
-        .map_err(|err| err.message)
-        .and_then(|ctx| careerbrew_setup::redaction::terms_for_print(&ctx.root));
+    let terms = careerbrew_setup::redaction::terms_from_env();
     let message = match terms {
         Ok(terms) => {
             careerbrew_policy::outputs::cut(&format!("server error: {message}"), 300, &terms)

@@ -1204,11 +1204,8 @@ fn teach_complete(
         Ok(result) => result,
         Err(error) => return refused(&error.message),
     };
-    let mut step = current.step.clone();
-    step["started"] = serde_json::json!((chrono::Utc::now() - chrono::Duration::seconds(seconds))
-        .to_rfc3339_opts(chrono::SecondsFormat::Micros, false));
-    let body = serde_json::json!({"step": step, "result": result});
-    let done = careerbrew_web::teach_view::complete(vault, repo, public, &body);
+    let body = serde_json::json!({"step": current.step, "result": result});
+    let done = careerbrew_web::teach_view::complete(vault, repo, public, &body, seconds);
     let mut done = match done {
         Some(Ok(done)) => done,
         Some(Err((_, message))) => return refused(&message),

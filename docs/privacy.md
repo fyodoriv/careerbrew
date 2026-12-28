@@ -205,7 +205,10 @@ careerbrew blocks these from every exit:
 
 Read the data folder’s terms before shortening a title, note, summary or error.
 Use `careerbrew_policy::outputs::cut` on the full value.
-When selecting lines or keeping both ends, hide terms before splitting the text.
+For command output only, hide terms before selecting lines or keeping both ends.
+When saving a transcript title, keep the original first line for matching.
+Hide a term only if the character limit would split it.
+Read the terms once per file or live cycle and reuse them for all events.
 Report a term read failure as an error. Never store the error as a note.
 Keep original identifiers, links, labels and matching inputs.
 For example, the day log matches tickets against the raw title prefix and displays the protected title.

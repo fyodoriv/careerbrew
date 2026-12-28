@@ -107,8 +107,7 @@ fn object<'a>(value: &'a Value, key: &str) -> &'a Value {
 }
 
 pub fn github(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
-    let terms = careerbrew_setup::redaction::terms_for_print(&crate::context()?.root)
-        .map_err(SourceError::value)?;
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let api = if text(field(cfg, "api")).is_empty() {
         "https://api.github.com".to_owned()
     } else {
@@ -213,8 +212,7 @@ fn jira_issue(terms: &[String], issue: &Value, base: &str, origin: &str) -> Valu
 }
 
 pub fn jira(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
-    let terms = careerbrew_setup::redaction::terms_for_print(&crate::context()?.root)
-        .map_err(SourceError::value)?;
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let base = text(field(cfg, "base_url"))
         .trim_end_matches('/')
         .to_owned();
@@ -253,8 +251,7 @@ pub fn jira(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
 }
 
 pub fn slack(cfg: &Value, origin: &str, fetch: Fetch, personal: bool) -> Result<Vec<Value>> {
-    let terms = careerbrew_setup::redaction::terms_for_print(&crate::context()?.root)
-        .map_err(SourceError::value)?;
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let _token = resolve(&text(field(cfg, "token")))?;
     let query = if text(field(cfg, "query")).is_empty() {
         "thanks OR kudos OR shoutout to:me".to_owned()
@@ -304,8 +301,7 @@ pub fn slack(cfg: &Value, origin: &str, fetch: Fetch, personal: bool) -> Result<
 }
 
 pub fn gdocs(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
-    let terms = careerbrew_setup::redaction::terms_for_print(&crate::context()?.root)
-        .map_err(SourceError::value)?;
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let _token = resolve(&text(field(cfg, "token")))?;
     let query = "'me' in owners and mimeType='application/vnd.google-apps.document' and modifiedTime > '2025-10-19T10:00:00'";
     let data = fetch(&format!("https://www.googleapis.com/drive/v3/files?q={}&fields=files(id,name,createdTime,webViewLink)&pageSize=200", urlencode(query)))?;
@@ -355,8 +351,7 @@ pub fn meeting_tags(topic: &str) -> &'static [&'static str] {
 }
 
 pub fn zoom(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
-    let terms = careerbrew_setup::redaction::terms_for_print(&crate::context()?.root)
-        .map_err(SourceError::value)?;
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let _token = resolve(&text(field(cfg, "token")))?;
     let data = fetch("https://api.zoom.us/v2/users/me/meetings?type=previous_meetings&page_size=300&from=2025-10-19")?;
     Ok(rows(&data, "meetings")
@@ -378,8 +373,7 @@ pub fn zoom(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
 }
 
 pub fn outlook(cfg: &Value, origin: &str, fetch: Fetch) -> Result<Vec<Value>> {
-    let terms = careerbrew_setup::redaction::terms_for_print(&crate::context()?.root)
-        .map_err(SourceError::value)?;
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(SourceError::value)?;
     let _token = resolve(&text(field(cfg, "token")))?;
     let api = if text(field(cfg, "api")).is_empty() {
         GRAPH_API.to_owned()

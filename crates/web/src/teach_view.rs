@@ -540,10 +540,15 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
     })
 }
 
-/// `POST /api/teach/complete`. None, before any write, hands the request to
-/// Python. A failure after that is an error answer: a step is never run twice.
-pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -> Option<Answer> {
-    complete_with_practice(vault, repo, public, body, None)
+/// Complete a CLI step using the seconds already capped under the command lock.
+pub fn complete(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+    body: &Value,
+    credit: i64,
+) -> Option<Answer> {
+    complete_with_practice(vault, repo, public, body, None, Some(credit))
 }
 
 pub(crate) fn complete_with_practice(
@@ -552,6 +557,7 @@ pub(crate) fn complete_with_practice(
     public: PathBuf,
     body: &Value,
     practice: Option<PracticeRunnerFactory>,
+    credit: Option<i64>,
 ) -> Option<Answer> {
     let (step, result) = (&body["step"], &body["result"]);
     if !step.is_object() || !result.is_object() {
@@ -582,7 +588,7 @@ pub(crate) fn complete_with_practice(
     if !ready(&ctx, step, result)? {
         return None;
     }
-    let done = match teacher::complete(&ctx, step, result) {
+    let done = match teacher::complete_with_credit(&ctx, step, result, credit) {
         Ok(done) => done,
         // The runner fails before the first write.
         Err(error) if error.class == "RuntimeError" => return None,

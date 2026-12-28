@@ -881,6 +881,7 @@ fn meeting_rows(
 ) -> Option<(Vec<serde_json::Value>, Vec<String>)> {
     let root = ctx.root.as_path();
     let now = crate::steps::rust18::py_now(ctx)?;
+    let terms = ctx.say_terms()?;
     let ended: Vec<_> = events
         .into_iter()
         .filter(|event| event.busy && event.end <= now)
@@ -926,7 +927,7 @@ fn meeting_rows(
             Some(row) => Some(row["marked"].as_bool()?),
             None => None,
         };
-        let probe = careerbrew_feed::feed::clean(&probe, "event").ok()?;
+        let probe = careerbrew_feed::feed::clean_with_terms(&probe, "event", &terms).ok()?;
         let read = careerbrew_feed::feed::analyze(&probe, &rules, "user", mark, &roster);
         let mut row = serde_json::json!({
             "id": id, "at": end, "kind": "meeting",

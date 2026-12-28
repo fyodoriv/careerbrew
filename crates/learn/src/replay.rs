@@ -24,7 +24,7 @@ fn git(repo: &Path, args: &[&str], check: bool) -> Result<String> {
         .output()?;
     if check && !out.status.success() {
         let shown = args.iter().take(2).copied().collect::<Vec<_>>().join(" ");
-        let terms = careerbrew_setup::redaction::terms_for_print(&crate::root()?)
+        let terms = careerbrew_setup::redaction::terms_from_env()
             .map_err(|message| error("ValueError", message))?;
         let stderr = String::from_utf8_lossy(&out.stderr);
         let message =
@@ -281,7 +281,7 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
     }
     let combined =
         String::from_utf8_lossy(&stdout).into_owned() + &String::from_utf8_lossy(&stderr);
-    let terms = careerbrew_setup::redaction::terms_for_print(&crate::root()?)
+    let terms = careerbrew_setup::redaction::terms_from_env()
         .map_err(|message| error("ValueError", message))?;
     let hidden = careerbrew_policy::outputs::redact_union(&combined, &terms);
     let last = careerbrew_policy::text::strip(&hidden)

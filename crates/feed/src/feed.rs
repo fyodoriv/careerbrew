@@ -87,8 +87,7 @@ fn valid_source(source: &str) -> bool {
 pub fn source_name(value: &str) -> Result<String> {
     let source = careerbrew_policy::text::lower(careerbrew_policy::text::strip(value));
     if !valid_source(&source) {
-        let terms = careerbrew_setup::redaction::terms_for_print(&crate::root()?)
-            .map_err(FeedError::value)?;
+        let terms = careerbrew_setup::redaction::terms_from_env().map_err(FeedError::value)?;
         let shown = careerbrew_policy::outputs::cut(&source, 40, &terms);
         return Err(FeedError::feed(format!(
             "source {} must be a short lowercase name such as slack or jira",
@@ -187,6 +186,10 @@ pub fn keep_cut(settings: &Value) -> Option<String> {
 }
 
 pub fn utc(value: &Value) -> Result<String> {
+    utc_with_terms(value, None)
+}
+
+pub(crate) fn utc_with_terms(value: &Value, terms: Option<&[String]>) -> Result<String> {
     let raw = text(Some(value)).trim().replace("Z", "+00:00");
     // A naive time is local.
     let parsed = careerbrew_vault::clock::parse(&raw)
@@ -200,25 +203,30 @@ pub fn utc(value: &Value) -> Result<String> {
     if let Some(value) = parsed {
         return Ok(value.format("%Y-%m-%dT%H:%M:%SZ").to_string());
     }
-    let terms =
-        careerbrew_setup::redaction::terms_for_print(&crate::root()?).map_err(FeedError::value)?;
+    let loaded;
+    let terms = match terms {
+        Some(terms) => terms,
+        None => {
+            loaded = careerbrew_setup::redaction::terms_from_env().map_err(FeedError::value)?;
+            &loaded
+        }
+    };
     Err(FeedError::feed(format!(
         "at {} is not an ISO time such as 2026-10-21T14:03:00Z",
         careerbrew_policy::approvals::py_repr(&careerbrew_policy::outputs::cut(
             &text(Some(value)),
             40,
-            &terms
+            terms
         ))
     )))
 }
 
 pub fn clean(item: &Value, where_: &str) -> Result<Value> {
-    let terms =
-        careerbrew_setup::redaction::terms_for_print(&crate::root()?).map_err(FeedError::value)?;
+    let terms = careerbrew_setup::redaction::terms_from_env().map_err(FeedError::value)?;
     clean_with_terms(item, where_, &terms)
 }
 
-pub(crate) fn clean_with_terms(item: &Value, where_: &str, terms: &[String]) -> Result<Value> {
+pub fn clean_with_terms(item: &Value, where_: &str, terms: &[String]) -> Result<Value> {
     let Some(object) = item.as_object() else {
         return Err(FeedError::feed(format!(
             "{where_}: an event is a JSON object with id, at, title (and source, kind, actor)"
@@ -283,7 +291,7 @@ pub(crate) fn clean_with_terms(item: &Value, where_: &str, terms: &[String]) -> 
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
-    let at = utc(object.get("at").unwrap_or(&Value::Null))?;
+    let at = utc_with_terms(object.get("at").unwrap_or(&Value::Null), Some(terms))?;
     Ok(json!({
         "id": short(object.get("id").unwrap_or(&Value::Null), 200),
         "source": source,
@@ -986,13 +994,34 @@ pub fn ingest(
     sources: &[String],
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(FeedError::value)?;
+    ingest_with_terms(
+        root,
+        items,
+        origin,
+        source_kind,
+        sources,
+        components,
+        &terms,
+    )
+}
+
+/// Reuse the terms already loaded for a transcript or live cycle.
+pub fn ingest_with_terms(
+    root: &Path,
+    items: &[Value],
+    origin: &str,
+    source_kind: &str,
+    sources: &[String],
+    components: &dyn ComponentProvider,
+    terms: &[String],
+) -> Result<Value> {
     let rule_list = rules(root)?;
     let team_rows = roster(root)?;
-    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(FeedError::value)?;
     let cleaned = items
         .iter()
         .enumerate()
-        .map(|(index, item)| clean_with_terms(item, &format!("event {}", index + 1), &terms))
+        .map(|(index, item)| clean_with_terms(item, &format!("event {}", index + 1), terms))
         .collect::<Result<Vec<_>>>()?;
     let mut stored_now = cleaned
         .iter()
@@ -1334,8 +1363,6 @@ pub fn raw_events(data: &Value, source: &str) -> Result<Option<(Vec<Value>, usiz
         {
             continue;
         }
-        let terms = careerbrew_setup::redaction::terms_for_print(&crate::root()?)
-            .map_err(FeedError::value)?;
         let source = source_name(if source.is_empty() { default } else { source })?;
         let mut out = Vec::new();
         let mut skipped = 0usize;
@@ -1349,8 +1376,9 @@ pub fn raw_events(data: &Value, source: &str) -> Result<Option<(Vec<Value>, usiz
                     _ => message(object, &source),
                 }
             };
+            // Validation discards the cleaned copy. Ingest cuts the original with terms.
             let valid = !text(field(&event, "id")).is_empty()
-                && clean_with_terms(&event, "event", &terms).is_ok();
+                && clean_with_terms(&event, "event", &[]).is_ok();
             if valid {
                 out.push(event);
             } else {
@@ -1431,13 +1459,14 @@ fn add_lines_inner(
                 }
             }
         }
-        let mut result = ingest(
+        let mut result = ingest_with_terms(
             root,
             &events,
             &origin,
             if plugin.is_empty() { "user" } else { "plugin" },
             &[source],
             components,
+            terms,
         )?;
         result["skipped"] = json!(skipped);
         return Ok(result);
@@ -1469,13 +1498,14 @@ fn add_lines_inner(
             "no events in the input (fix: one JSON object per line with id, at, and title)",
         ));
     }
-    let mut result = ingest(
+    let mut result = ingest_with_terms(
         root,
         &items,
         &origin,
         if plugin.is_empty() { "user" } else { "plugin" },
         &[],
         components,
+        terms,
     )?;
     result["skipped"] = json!(0);
     Ok(result)
