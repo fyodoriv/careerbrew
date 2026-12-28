@@ -361,10 +361,9 @@ fn every_story_names_a_real_suite() {
             continue;
         }
         let story = path.file_name().unwrap().to_string_lossy().into_owned();
-        for command in fs::read_to_string(&path)
-            .unwrap()
-            .split(['\n', ';', '&', '|'])
-        {
+        // A list of suites can go on in the next line.
+        let text = fs::read_to_string(&path).unwrap().replace("\\\n", " ");
+        for command in text.split(['\n', ';', '&', '|']) {
             if command.contains("-p careerbrew-cli") {
                 for name in command.split("--test ").skip(1).map(word) {
                     named += 1;
@@ -374,7 +373,11 @@ fn every_story_names_a_real_suite() {
                 }
             }
             if let Some((_, suites)) = command.split_once("native-suites.sh run ") {
-                for name in suites.split(' ').take_while(|name| *name != "2>").map(word) {
+                for name in suites
+                    .split_whitespace()
+                    .take_while(|name| *name != "2>")
+                    .map(word)
+                {
                     if name.is_empty() || name == "2" {
                         break;
                     }
