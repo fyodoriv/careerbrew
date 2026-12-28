@@ -539,7 +539,12 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .text("text")
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body);
-            let checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            let mut checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            checks.extend(careerbrew_day::pm_hints::for_day(
+                &ctx.root,
+                &day.to_string(),
+                text,
+            ));
             let refs = careerbrew_day::pm_checks::unlinked_lines(text, &[]);
             let why = if !yes && via == "slack" {
                 let mut notes = std::collections::BTreeMap::new();
@@ -947,7 +952,8 @@ fn send_saved_day(
                 .filter(|text| !text.is_empty())
                 .unwrap_or(body)
                 .to_owned();
-            let checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
+            let mut checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
+            checks.extend(careerbrew_day::pm_hints::for_day(&ctx.root, &day, &text));
             let ranked = log.ranked.clone();
             let refs = pm_checks::unlinked_lines(&text, &ranked);
             let send = build_send(

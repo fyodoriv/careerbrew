@@ -16988,3 +16988,8 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Daily update hints (#53, #44, #252)
+
+Intentional differences from Python: `day send` also gives the `shared-only`, `standup-left-out`, `vague-tomorrow` and `format-*` hints.
+`pm_standup_draft` is a native setting, off by default; Python does not read it.

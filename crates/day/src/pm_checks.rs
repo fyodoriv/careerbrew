@@ -57,6 +57,64 @@ pub fn no_action(value: &str, labeled: bool) -> bool {
     )
 }
 
+/// Words that name no object of work (#44).
+const FILLER: &[&str] = &[
+    "a",
+    "and",
+    "as",
+    "continue",
+    "do",
+    "doing",
+    "finish",
+    "follow",
+    "followup",
+    "i",
+    "it",
+    "keep",
+    "make",
+    "misc",
+    "more",
+    "of",
+    "on",
+    "ongoing",
+    "other",
+    "progress",
+    "remaining",
+    "rest",
+    "same",
+    "some",
+    "stuff",
+    "tasks",
+    "tbd",
+    "the",
+    "things",
+    "this",
+    "that",
+    "to",
+    "today",
+    "up",
+    "various",
+    "will",
+    "with",
+    "work",
+    "working",
+    "wrap",
+];
+
+/// True when a Tomorrow item is filler words only.
+fn vague(item: &str) -> bool {
+    let item = casefold_full(&Re::new(r"\bin draft[.!]?\s*$", true).sub(item, ""));
+    let item = match item.split_once(": ") {
+        Some((_, tail)) => tail,
+        None => &item,
+    };
+    let mut words = item
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .peekable();
+    words.peek().is_some() && words.all(|word| FILLER.contains(&word))
+}
+
 /// Verbs that only say the result went somewhere (#53).
 const SHARE: &[&str] = &["shared", "posted", "sent", "published"];
 /// After one of these, a word is an adjective, not the line's action.
@@ -169,6 +227,7 @@ fn fix(rule: &str) -> &'static str {
         "next-done" => "next lists only work that is not done",
         "no-action" => "drop a status check that found no action or outcome",
         "shared-only" => "lead with the work itself; put sharing last",
+        "vague-tomorrow" => "name the thing you will work on and its next step",
         _ => "this source is unfinished: end its line with In draft",
     }
 }
@@ -262,12 +321,25 @@ pub fn content_checks_for(
         {
             rules.push("next-done");
         }
+        if next_items(line).iter().any(|item| vague(item)) {
+            rules.push("vague-tomorrow");
+        }
         out.extend(rules.into_iter().map(|rule| Check {
             rule,
             line: line.to_owned(),
             fix: fix(rule),
         }));
     }
+    out.extend(
+        crate::promises::bullets(value)
+            .into_iter()
+            .filter(|item| vague(item))
+            .map(|line| Check {
+                rule: "vague-tomorrow",
+                line,
+                fix: fix("vague-tomorrow"),
+            }),
+    );
     out
 }
 
@@ -337,6 +409,33 @@ mod tests {
             "ledger: posted entries now balance",
         ] {
             assert!(content_checks(line).is_empty(), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_tomorrow_item_without_an_object_gets_a_hint() {
+        for text in [
+            "billing: export (1 PR); next: continue the work.",
+            "billing: next: more of the same",
+            "Today\n- billing: fixed the export\nTomorrow\n- keep working on it",
+            "Tomorrow:\n- billing: follow up",
+        ] {
+            assert_eq!(content_checks(text), ["vague-tomorrow"], "{text}");
+        }
+        for text in [
+            "billing: export (1 PR); next: retries.",
+            "billing: next: finish the export retries",
+            "search: next: rank tests and 2 more",
+            "cache: next: follow up on the eviction bug",
+            "docs: next: wrap up the setup guide. In draft",
+            "Tomorrow\n- billing: add retries to the export",
+            "Tomorrow\n- more tests for the parser",
+            "Tomorrow\n- continue the login migration",
+            "Today\n- keep working on it",
+            "ledger: close the books (1 ticket).",
+            "Other: 3 meetings.",
+        ] {
+            assert!(content_checks(text).is_empty(), "{text}");
         }
     }
 
