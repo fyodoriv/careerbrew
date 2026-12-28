@@ -1283,7 +1283,11 @@ const BASELINE: P = P::Int(0, 600);
 
 /// Settings newer than the recorded answers: the list and the `known:` text
 /// name one only after `config set` stored it. `get`, `set` and `unset` work.
-const HIDDEN: &[&str] = &["operator_sends_drafts", "pm_standup_draft", "work_session_reopen"];
+const HIDDEN: &[&str] = &[
+    "operator_sends_drafts",
+    "pm_standup_draft",
+    "work_session_reopen",
+];
 
 fn rows() -> Vec<Row> {
     let encode = |d: &D| match d {
