@@ -17666,3 +17666,32 @@ User connectors still use their own file times. Recorded Python answers stay unc
 
 The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
 - `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.
+
+## Day start safeguards (#3134)
+
+These are intentional differences from Python.
+
+- Regular refresh uses the same Git protection as the gate. If an incoming
+  file would overwrite an ignored local file, Git stops and start reports
+  local changes. Nonconflicting updates still fast-forward.
+- A manual `h-` question with no linked record stays open until the user
+  marks it done. Linked questions still follow their saved record.
+- The morning gate shows only handoff IDs and counts when business text
+  is hidden. The owner can still read the full handoff at a terminal.
+- Morning carryover matches the project creation ID as well as the name.
+  A recreated project cannot inherit the old session. Legacy pairs with
+  neither ID still match.
+- Handoff rechecks and the remaining open questions share one 20-second
+  allowance per start. An unfinished check leaves its question open.
+  Day end still starts its own allowance.
+
+The Git doubles for checkouts without ignored files accept both merge
+forms. Replay normalizes only that dual case pattern to the recorded
+spelling. It still checks the body of the case. The real Git collision
+test in `day_start_gate` covers the difference.
+
+Unlike Python, `day handoff done <id>` checks today and then the newest
+earlier handoff containing that ID. It locks and rereads the selected file.
+Tracked promises keep their existing close path. When the morning budget
+expires, questions without a check stay open and plain links go to the
+agent without a provider call.

@@ -267,8 +267,23 @@ pub fn sweep(
     provider: &dyn RecheckProvider,
     skip: &[String],
 ) -> Swept {
+    sweep_until(root, day, provider, skip, sweep_deadline())
+}
+
+/// Start one allowance for the handoff and the remaining questions.
+pub fn sweep_deadline() -> Instant {
+    Instant::now() + crate::wait_limit(StdDuration::from_secs(SWEEP_SECONDS))
+}
+
+/// Check the remaining questions with the time left after the handoff.
+pub fn sweep_until(
+    root: &Path,
+    day: NaiveDate,
+    provider: &dyn RecheckProvider,
+    skip: &[String],
+    until: Instant,
+) -> Swept {
     let mut swept = Swept::default();
-    let until = Instant::now() + crate::wait_limit(StdDuration::from_secs(SWEEP_SECONDS));
     let today = day.format("%Y-%m-%d").to_string();
     for question in open_records(root, day).unwrap_or_default() {
         let id = text(field(&question, "id"));
@@ -281,12 +296,7 @@ pub fn sweep(
         {
             continue;
         }
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            swept.unchecked.push(id);
-            continue;
-        }
-        let Ok((state, why)) = check_within(root, &question, provider, None, Some(left)) else {
+        let Ok((state, why)) = check_until(root, &question, provider, until) else {
             continue;
         };
         if why == NOT_CHECKED {
@@ -814,6 +824,23 @@ pub fn check_one(
     check_within(root, question, provider, deadline, None)
 }
 
+/// Leave a question open without starting another command once time runs out.
+pub fn check_until(
+    root: &Path,
+    question: &Value,
+    provider: &dyn RecheckProvider,
+    until: Instant,
+) -> Result<(String, String)> {
+    let left = until.saturating_duration_since(Instant::now());
+    check_within(
+        root,
+        question,
+        provider,
+        Some(left.as_secs_f64()),
+        Some(left),
+    )
+}
+
 /// `check_one`, where `left` is the time that a sweep still has for a command.
 fn check_within(
     root: &Path,
@@ -825,11 +852,12 @@ fn check_within(
     let full = StdDuration::from_secs(VERIFY_SECONDS);
     let cut = left.filter(|left| *left < full);
     let recheck = text(field(question, "recheck"));
+    let expired = left.is_some_and(|remaining| remaining.is_zero());
     match kind(&recheck).as_str() {
         "none" => Ok(("open".into(), "no recheck: close it by hand".into())),
         "url" => {
             let source = text(field(question, "source"));
-            if !source.starts_with("plugin:") || provider.may_run(root, &source)? {
+            if !expired && (!source.starts_with("plugin:") || provider.may_run(root, &source)?) {
                 if let Some(found) = provider.link_pr(root, question, deadline)? {
                     return Ok(found);
                 }
@@ -839,6 +867,7 @@ fn check_within(
                 "an agent checks the link, then closes the item when it is done".into(),
             ))
         }
+        _ if expired => Ok(("unknown".into(), NOT_CHECKED.into())),
         "signin" => {
             let settings = crate::read_yaml(root, "settings.yaml", json!({}))?;
             let command = text(field(&settings, "work_signin_probe"));

@@ -212,7 +212,17 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
     if behind == 0 {
         return done(out, "current");
     }
-    let (rc, _) = git(&where_, &["merge", "--ff-only", "--quiet", "@{u}"], 60);
+    let (rc, _) = git(
+        &where_,
+        &[
+            "merge",
+            "--ff-only",
+            "--no-overwrite-ignore",
+            "--quiet",
+            "@{u}",
+        ],
+        60,
+    );
     if rc != 0 {
         return done(out, "local changes");
     }

@@ -147,7 +147,12 @@ fn a_failed_sync_is_named_and_the_recall_still_prints() {
     assert_eq!(body["sync"]["ok"], false);
     assert_eq!(body["problems"][0], "sync: exit 3: no network");
     assert_eq!(body["last_day"], "2026-11-19");
-    assert_eq!(body["handoff"][0], "[a1] waiting: review of the draft");
+    // Intentional difference from Python: captured recall contains IDs only.
+    assert_eq!(body["handoff"][0], "[a1]");
+    assert!(!out.contains("review of the draft"));
+    let (_, plain) = run(&h, &["day", "start", "--gate"]);
+    has(&plain, "[a1]");
+    assert!(!plain.contains("review of the draft"));
     assert_eq!(
         body["memory"],
         serde_json::json!(["~/.claude/projects/demo/memory/fresh.md"])
@@ -281,11 +286,18 @@ fn an_ignored_local_file_survives_the_update() {
     write(&origin.join("local.env"), "theirs\n");
     git(&origin, &["add", "local.env"]);
     git(&origin, &["commit", "--quiet", "-m", "b"]);
-    settings(&h, "work_gate_root: ~/code\n");
+    settings(
+        &h,
+        "work_gate_root: ~/code\nwork_checkouts: [\"~/code/real\"]\n",
+    );
     let (code, out) = run(&h, &["day", "start", "--gate"]);
     assert_eq!(code, 0, "{out}");
     has(&out, "~/code/real: fast-forward refused");
     assert_eq!(std::fs::read_to_string(&local).unwrap(), "mine\n");
+    // Intentional difference from Python: ordinary start protects it too.
+    let (_, out) = run(&h, &["day", "start"]);
+    assert_eq!(std::fs::read_to_string(&local).unwrap(), "mine\n");
+    has(&out, "local changes");
 }
 
 #[test]
