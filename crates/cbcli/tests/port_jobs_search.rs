@@ -849,4 +849,22 @@ fn offer_cost_uses_saved_offers_without_rewriting_the_plan() {
         }
         assert_eq!(home.read(path), before);
     }
+    // Historical logs can populate the funnel display, but cannot change
+    // the denominator of a plan without a saved baseline funnel.
+    home.write(
+        "jobs/search.json",
+        &json!({"started":START,"baseline_hours":300}).to_string(),
+    );
+    apps(
+        &home,
+        &[("a", "offer", "2026-11-01"), ("b", "offer", "2026-11-02")],
+    );
+    let week = jobs(&home, day, &["week"]);
+    assert_eq!(week["baseline_funnel"]["offer"], 2);
+    assert_eq!(
+        number(&week["comparisons"]["hours-per-offer"]["baseline"]),
+        300.0
+    );
+    assert_eq!(week["change_pct"]["hours-per-offer"], Value::Null);
+    assert_eq!(home.read(path), before);
 }

@@ -886,11 +886,18 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         .cloned()
         .unwrap_or(J::Null);
     if args.flag("json") {
+        let comparison = data.get("comparisons")?.get(name)?;
         let out = J::map(vec![
             ("metric", J::str(name)),
             ("value", J::Float(value)),
-            ("unit", J::str(unit)),
-            ("comparison", data.get("comparisons")?.get(name)?.clone()),
+            (
+                "unit",
+                comparison
+                    .get("unit")
+                    .cloned()
+                    .unwrap_or_else(|| J::str(unit)),
+            ),
+            ("comparison", comparison.clone()),
             ("baseline", data.get("baseline")?.clone()),
             ("change_pct", change),
             ("started", data.get("started")?.clone()),
@@ -1014,15 +1021,28 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         Some(J::Str(from)) if from == "plan" => " from the saved plan",
         _ => "",
     };
+    let cost = at(data, &["comparisons", "hours-per-offer"])?;
+    let hours_label = if cost.get("unit").is_some() || data.get("offers")?.num() > 1.0 {
+        let hours = |key: &str| fmt_g(cost.get(key)?.num());
+        format!(
+            "Hours per offer: {} (baseline {}, target {}{source}, pivot over {})",
+            shown("hours-per-offer")?,
+            hours("baseline")?,
+            hours("target")?,
+            hours("pivot")?
+        )
+    } else {
+        format!(
+            "Hours so far: {} (baseline {} per offer, target {}{source}, pivot over {})",
+            shown("hours-total")?,
+            base("hours")?,
+            base("target_hours")?,
+            base("pivot_hours")?
+        )
+    };
     let mut done = vec![
         item(
-            format!(
-                "Hours so far: {} (baseline {} per offer, target {}{source}, pivot over {})",
-                shown("hours-total")?,
-                base("hours")?,
-                base("target_hours")?,
-                base("pivot_hours")?
-            ),
+            hours_label,
             "hours",
             format!(
                 "hours per offer {} ({hours_vs}); {offers} offer(s)",

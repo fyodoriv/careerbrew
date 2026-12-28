@@ -1215,10 +1215,26 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
             ("line", J::str(line)),
         ])
     };
-    let cost = comparison(J::Float(bh), target_hours, pivot_hours, "past-pivot-hours");
+    // Saved plans and the no-offer warnings use whole-search hours. Only
+    // normalize the comparison, and never infer a divisor from old logs.
+    let saved_offers = s.baseline_funnel.map_or(0, |counts| counts[3]);
+    let divisor = saved_offers.max(1) as f64;
+    let per_offer = bh / divisor;
+    let mut offer_cost = vec![
+        ("baseline", J::Float(per_offer)),
+        ("target", J::Float(target_hours / divisor)),
+        ("pivot", J::Float(pivot_hours / divisor)),
+        ("line", J::str("past-pivot-hours")),
+    ];
+    if saved_offers > 0 {
+        offer_cost.push(("unit", J::str("hours per offer")));
+    }
     let mut comparisons = vec![
-        ("hours-total", cost.clone()),
-        ("hours-per-offer", cost),
+        (
+            "hours-total",
+            comparison(J::Float(bh), target_hours, pivot_hours, "past-pivot-hours"),
+        ),
+        ("hours-per-offer", J::map(offer_cost)),
         (
             "weeks-to-offer",
             comparison(J::Float(bw), target_weeks, pivot_weeks, "past-pivot"),
@@ -1302,7 +1318,7 @@ pub(crate) fn compute_with_applications(io: &Io, apps: Vec<App>, extras: &Extras
     };
     let change = |v: f64| {
         if has_offer {
-            J::Float(pct(v, bh))
+            J::Float(pct(v, per_offer))
         } else {
             J::Null
         }
