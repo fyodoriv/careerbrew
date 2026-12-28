@@ -65,6 +65,40 @@ Rust ignores invalid timestamps when locating the last finish and uses the end o
 Old skipped rows still count as steps but contribute no study minutes or job-search hours.
 The synthetic cases live in `rows_2075_teach_drills`, `rows_2088_web_component` and `rows_2088_component_answers`.
 
+## Practice, goals and focus (#769, #776, #1928, #1367)
+
+Hypothesis: Clear empty states and explicit edits prevent misleading answers and keep the PM box stable.
+Measurement: Hosted native-cli suites step_rust28f, step_rust20, step_rust21 and step_rust28c_calendar plus the US-64 Today picture test.
+Success: 5 of 5 cases red before and green after, with 0 px movement.
+Pivot: Revisit any of the 5 cases if 1 fails after the change.
+Anchor: https://web.dev/articles/cls and the interview drill skill's recall step.
+
+Intentional differences from Python in the native CLI and web app
+
+- With zero samples, `jobs metric drill-score` and `card-retention` print `no data yet` and return JSON null for value. A measured zero stays numeric. The weekly report also says `no data yet` for each missing score. Weekly JSON keeps its numeric values and sample counts. Pivot checks require observations.
+- `cards next --answer ID` reveals one answer and its explanation, when available, without grading. The native help page lists the flag. Spell out `--answer` to reveal it. The ordinary queue still hides answers, and ambiguous prefixes keep the recorded Python diagnostics.
+- `goals set` rejects dates earlier than today in the configured time zone. The upcoming goal and queue stay unchanged.
+- With an empty `work_days` list, `work focus` explains how to set a day and exits with code 1 without writing a plan.
+- The web save path also rejects new past dates, including direct requests to replace the upcoming goal. Existing expired entries can stay in the queue.
+- A drill baseline can say `no data yet` until the first measurement. A bet that reads this line explains the missing sample and saves no reading.
+- Numeric YAML card answers are shown as text.
+
+### Review checks for #2953
+
+Hypothesis: The CLI, web form and saved plan give consistent answers for missing measurements and invalid dates.
+Measurement: Run hosted native-cli, native and the US-47 goals browser story.
+Success: All 5 review cases pass with 0 saved readings for missing data and 0 goal changes after a refused date.
+Pivot: Revisit validation if 1 case fails or an existing expired queue entry prevents a valid edit.
+Anchor: https://github.com/fyodoriv/careerbrew/issues/1928 and https://github.com/fyodoriv/careerbrew/issues/769
+
+### Follow-up review for #2953
+
+Hypothesis: A saved expired date stays editable when only the minutes change, and weekly reports distinguish empty samples from zero.
+Measurement: Hosted web checks, US-47 and native CLI argument and report tests.
+Success: 1 successful minutes edit, 0 changed past dates accepted and 0 false weekly zero scores.
+Pivot: Revisit the validation or rendering if 1 case fails.
+Anchor: https://github.com/fyodoriv/careerbrew/issues/1928 and https://github.com/fyodoriv/careerbrew/issues/769
+
 ## Explicit opt-ins (#2890)
 
 Python treated nonempty text, including `"false"`, as permission to export metrics, notify, open links or run daily job scans.

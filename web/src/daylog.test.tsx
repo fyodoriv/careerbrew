@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
+import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
 import { useDayLog } from "./useDayLog";
 import { clearCache } from "./cache";
 
@@ -15,23 +15,21 @@ const view = {
   history: ["2026-10-19", "2026-10-18"],
 };
 
-it("marks each Day log loader fresh only after its current request succeeds", async () => {
+it("marks both Today blocks fresh only after the current day log succeeds", async () => {
   clearCache();
   const releases: ((response: Response) => void)[] = [];
   vi.stubGlobal("fetch", vi.fn((url: string) => String(url).endsWith("/api/daylog")
     ? new Promise<Response>(resolve => { releases.push(resolve); })
     : Promise.resolve(new Response(JSON.stringify(view), { status: 200 }))));
-  const { container } = render(<><PmCopyBar /><DayLogPanel /></>);
+  const { container } = render(<DayLogPanel withCopy />);
   const markers = () => [container.querySelector('[data-block="copy-update"]'), container.querySelector('[data-block="pm-update"]')];
-  await waitFor(() => expect(releases).toHaveLength(2));
+  await waitFor(() => expect(releases).toHaveLength(1));
   expect(markers().map(node => node?.getAttribute("data-daylog-fresh"))).toEqual(["false", "false"]);
   act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
-  await waitFor(() => expect(releases).toHaveLength(4));
-  await act(async () => { releases[0](new Response(JSON.stringify(view), { status: 200 })); releases[1](new Response(JSON.stringify(view), { status: 200 })); });
+  await waitFor(() => expect(releases).toHaveLength(2));
+  await act(async () => { releases[0](new Response(JSON.stringify(view), { status: 200 })); });
   expect(markers().map(node => node?.getAttribute("data-daylog-fresh"))).toEqual(["false", "false"]);
-  await act(async () => { releases[2](new Response(JSON.stringify(view), { status: 200 })); });
-  await waitFor(() => expect(markers().filter(node => node?.getAttribute("data-daylog-fresh") === "true")).toHaveLength(1));
-  await act(async () => { releases[3](new Response(JSON.stringify(view), { status: 200 })); });
+  await act(async () => { releases[1](new Response(JSON.stringify(view), { status: 200 })); });
   await waitFor(() => expect(markers().map(node => node?.getAttribute("data-daylog-fresh"))).toEqual(["true", "true"]));
   clearCache();
 });
@@ -43,10 +41,11 @@ it("does not mark a failed Day log load fresh", () => {
 });
 
 // Today's day-log blocks (issue #146), in Today's order, on their shared reads.
-function DayLogPanel() {
+function DayLogPanel({ withCopy = false }: { withCopy?: boolean }) {
   const day = useDayLog();
   return (
     <>
+      {withCopy && <PmCopyBar log={day.log} />}
       <PmUpdate log={day.log} />
       <InboxBlock type="question" items={day.items} onDone={day.onDone} />
       <InboxBlock type="proposal" items={day.items} onDone={day.onDone} />
@@ -435,7 +434,7 @@ describe("Copy update at the top (issue #145)", () => {
   it("copies the body without the subject for Slack in one click, and says so in a toast", async () => {
     serve(slackView);
     const writes = clipboard(() => Promise.resolve());
-    render(<PmCopyBar />);
+    render(<DashboardCopyBar />);
     expect(await screen.findByRole("heading", { name: "Monday, Oct 19" })).toBeInTheDocument();
     expect(screen.getByText("generated draft · updated 15:45")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
@@ -446,7 +445,7 @@ describe("Copy update at the top (issue #145)", () => {
   it("puts the subject first for email, and names the owner's edit", async () => {
     serve({ ...view, pm: { ...view.pm, edited: true, updated_at: "2026-10-19T09:05-04:00" } });
     const writes = clipboard(() => Promise.resolve());
-    render(<PmCopyBar />);
+    render(<DashboardCopyBar />);
     expect(await screen.findByText("your edit · updated 09:05")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
     expect(writes).toHaveBeenCalledWith("Daily update 2026-10-19\n\nDone today:\n- Merged the invoice export");
@@ -456,7 +455,7 @@ describe("Copy update at the top (issue #145)", () => {
   it("copies the PM box's unsaved edit, not the text the server last sent", async () => {
     serve(slackView);
     const writes = clipboard(() => Promise.resolve());
-    render(<><PmCopyBar /><DayLogPanel /></>);
+    render(<DayLogPanel withCopy />);
     fireEvent.change(await screen.findByLabelText("PM update"), { target: { value: "• billing: [the ledger](https://jira.example.com/browse/BILL-7)" } });
     fireEvent.click(screen.getByRole("button", { name: "Copy update" }));
     expect(writes).toHaveBeenCalledWith("• billing: the ledger <https://jira.example.com/browse/BILL-7>");
@@ -465,7 +464,7 @@ describe("Copy update at the top (issue #145)", () => {
   it("shows the text selected to copy by hand when the browser refuses the clipboard", async () => {
     serve(slackView);
     clipboard(() => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")));
-    render(<PmCopyBar />);
+    render(<DashboardCopyBar />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy update" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The browser did not allow the copy");
     const box = screen.getByLabelText("Update to copy") as HTMLTextAreaElement;
@@ -477,7 +476,7 @@ describe("Copy update at the top (issue #145)", () => {
 
   it("falls back the same way when there is no clipboard API at all", async () => {
     serve(slackView);
-    render(<PmCopyBar />);
+    render(<DashboardCopyBar />);
     fireEvent.click(await screen.findByRole("button", { name: "Copy update" }));
     expect(await screen.findByLabelText("Update to copy")).toHaveValue("Done today:\n- Merged the invoice export");
   });
@@ -488,7 +487,7 @@ describe("Copy update at the top (issue #145)", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(fail
       ? new Response(JSON.stringify({ error: "synthetic failure" }), { status: 500 })
       : new Response(JSON.stringify(slackView), { status: 200 }))));
-    render(<PmCopyBar />);
+    render(<DashboardCopyBar />);
     expect(screen.getByText("Loading the PM update…")).toBeVisible();
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Could not load the PM update: synthetic failure");

@@ -879,6 +879,9 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
     }
     let &(_, unit, what) = METRICS.iter().find(|m| m.0 == name)?;
     let data = compute(io, &public_dir()?)?;
+    let comparison = data.get("comparisons")?.get(name)?;
+    let missing = matches!(name, "drill-score" | "card-retention")
+        && matches!(comparison.get("samples"), Some(J::Int(0)));
     let value = data.get("values")?.get(name)?.num();
     let change = data
         .get("change_pct")?
@@ -886,10 +889,9 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         .cloned()
         .unwrap_or(J::Null);
     if args.flag("json") {
-        let comparison = data.get("comparisons")?.get(name)?;
         let out = J::map(vec![
             ("metric", J::str(name)),
-            ("value", J::Float(value)),
+            ("value", if missing { J::Null } else { J::Float(value) }),
             (
                 "unit",
                 comparison
@@ -909,7 +911,12 @@ fn metric(args: &Parsed, io: &Io, terms: &[String]) -> Option<Outcome> {
         _ => String::new(),
     };
     let label = super::say_text(&format!("{name}: {what}{suffix}"), terms);
-    ok(format!("{label}{}\n", fmt_g(value)?), 0)
+    let shown = if missing {
+        "no data yet".to_owned()
+    } else {
+        fmt_g(value)?
+    };
+    ok(format!("{label}{shown}\n"), 0)
 }
 
 /// Ends a command with its run page (`report.finish`); `steps` are the
@@ -994,7 +1001,14 @@ fn comparison_text(name: &str, data: &J) -> Option<String> {
 fn week_page(data: &J) -> Option<run_page::Run> {
     let value = |name: &str| at(data, &["values", name]);
     let shown = |name: &str| py_str(value(name)?);
-    let percent = |name: &str| Some(format!("{:.0}%", value(name)?.num() * 100.0));
+    let percent = |name: &str| {
+        if matches!(name, "drill-score" | "card-retention")
+            && matches!(at(data, &["comparisons", name, "samples"])?, J::Int(0))
+        {
+            return Some("no data yet".to_owned());
+        }
+        Some(format!("{:.0}%", value(name)?.num() * 100.0))
+    };
     let base = |name: &str| fmt_g(at(data, &["baseline", name])?.num());
     let change = |name: &str| match at(data, &["change_pct", name])? {
         J::Null => Some(None),

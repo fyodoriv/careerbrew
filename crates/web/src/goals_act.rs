@@ -351,6 +351,35 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let path = sub(&ctx.root, "goals.yaml")?;
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
+    // Check both POST forms before a combined request can write long-term goals.
+    let today = now.date_naive().to_string();
+    let queue = body
+        .get("queue")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
+    for goal in body.get("upcoming").into_iter().chain(queue) {
+        let Some(date) = goal
+            .get("date")
+            .filter(|d| plain_date(d))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        if date.is_empty() || date >= today.as_str() {
+            continue;
+        }
+        // The form submits the whole queue. An existing goal can expire between visits.
+        let retained = !body.contains_key("upcoming")
+            && data.queue.iter().any(|saved| {
+                ["id", "title", "date"]
+                    .iter()
+                    .all(|key| text_of(saved, key) == goal.get(*key).and_then(Value::as_str))
+            });
+        if !retained {
+            return Some(Err((400, format!("{date} is in the past. Your goals are unchanged. Choose today ({today}) or a later date."))));
+        }
+    }
     if body.len() == 2 {
         let queue = body.get("queue")?.as_array()?;
         let items = body.get("long_term")?.as_array()?;

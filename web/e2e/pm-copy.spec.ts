@@ -39,8 +39,7 @@ async function open(page: Page, view: "Today" | "Dashboard") {
 }
 
 // The day's heading can come from the page's cached day log (issue #142). On Today the PM card then shows an
-// "Updated hh:mm · refreshing…" note above the box; it goes when the fresh answer lands, and the Copy button
-// moves up. A click in that moment hits another element and copies nothing (issue #864), so wait for fresh blocks.
+// refresh note above the box. The space stays after refresh (#1032). Wait for fresh content before copying.
 async function show(page: Page, view: "Today" | "Dashboard") {
   await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: view, exact: true }).click();
   await expect(page.getByRole("heading", { level: 2, name: longDay(TODAY) })).toBeVisible();
