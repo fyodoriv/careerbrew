@@ -16824,6 +16824,8 @@ These are intentional differences from the answers recorded from Python.
 |---|---|
 | Two bet commands run at once | Every native bet writer (`indie bet`, `decide`, `scan`, `run`, `data edit`) takes one lock. The owner question reads the stored bet under the lock of the save. |
 | The bets change while `indie decide` runs the measure command | The decision is written onto the stored bet. The edit stays. |
+| The bet is deleted in that time | The decision is refused. The bet stays deleted. |
+| The command, path or lines of the bet change in that time | An activation is refused and no reading is saved. |
 | The bets change while `data edit` is open | The save is refused and the file stays. |
 | `data edit` changes a measure command or a success or pivot line | The answer names the bet. |
 | The web app gets an empty measure field for `indie.bet` | The measure command is cleared, after the same confirm. The web form sends no field that was typed and erased. |

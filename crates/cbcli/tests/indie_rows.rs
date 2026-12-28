@@ -1561,3 +1561,36 @@ fn data_edit_keeps_a_bet_saved_meanwhile_and_names_a_changed_command() {
     assert_eq!(seen.code, Some(0), "{}", seen.stdout);
     assert!(!seen.stdout.contains("measure command"), "{}", seen.stdout);
 }
+
+#[test]
+fn a_decision_is_refused_when_the_bet_changes_under_the_baseline() {
+    for (id, change, want) in [
+        ("indie-decide-gone", None, "no bet alpha"),
+        ("indie-decide-cleared", Some(""), "lacks measure"),
+        (
+            "indie-decide-replaced",
+            Some("echo 9"),
+            "changed while its baseline ran",
+        ),
+    ] {
+        let indie = Indie::new(id);
+        indie.scan();
+        // The measure command is the other writer: it saves `next`.
+        let next = indie.home.home.join("next.yaml");
+        let measure = format!(
+            "sh -c \"cp '{}' '{}'; echo 5\"",
+            next.display(),
+            indie.bets_file().display()
+        );
+        indie.fill("alpha", "product", &measure);
+        let saved = match change {
+            None => "bets: {}\n".to_owned(),
+            Some(command) => indie.after(&["indie", "bet", "alpha", "--measure", command, "--yes"]),
+        };
+        std::fs::write(&next, &saved).unwrap();
+        indie.refused(&["indie", "decide", "alpha", "activate", "--yes"], want);
+        let left = std::fs::read_to_string(indie.bets_file()).unwrap();
+        assert_eq!(left, saved, "{id}");
+        assert!(indie.readings("alpha").is_empty(), "{id}");
+    }
+}
