@@ -263,16 +263,27 @@ without_live_cli() {
     shift
     if [[ $trace_replay == true ]]; then
         strace -f -qq -e trace=execve,execveat -s 0 -o "$trace" "$@" || status=$?
-        [[ -s $trace ]] || return 1
+        [[ -s $trace ]] || { echo "$label: missing execution trace" >&2; return 1; }
         if grep -Eq 'execve(at)?\([^"]*"([^"]*/)?(python([0-9]+(\.[0-9]+)*)?|\.venv/bin/careerbrew)"' "$trace"; then
             echo "$label: live Python or console during replay." >&2
             return 64
         else
-            [[ $? == 1 ]] || return 1
+            [[ $? == 1 ]] || { echo "$label: cannot check execution trace" >&2; return 1; }
         fi
         return "$status"
     fi
     "$@"
+}
+
+# Only a tracer failure that cut off libtest before its summary (#2919).
+tracer_interrupted() {
+    local pattern='^strace: ptrace\(PTRACE_LISTEN,pid:[0-9]+,sig:0\): Input/output error$'
+    [[ $(tail -n 1 "$1") =~ $pattern ]] || return 1
+    if grep -Eq '^test result:| \.\.\. FAILED|panicked at' "$1"; then
+        return 1
+    else
+        [[ $? == 1 ]]
+    fi
 }
 
 case "$mode" in
@@ -306,6 +317,11 @@ record)
 replay|hosted)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
     if [[ $trace_replay == true ]]; then
+        interruption='strace: ptrace(PTRACE_LISTEN,pid:123,sig:0): Input/output error'
+        echo "$interruption" > "$scratch/interrupted"
+        tracer_interrupted "$scratch/interrupted" || exit 1
+        printf 'test example ... FAILED\n%s\n' "$interruption" > "$scratch/interrupted"
+        if tracer_interrupted "$scratch/interrupted"; then exit 1; fi
         # Prove the tracer sees an absolute path even if the parent ignores the result.
         mkdir -p "$scratch/.venv/bin"
         for executable in python3.12 .venv/bin/careerbrew; do
@@ -373,8 +389,15 @@ replay|hosted)
     for suite in "${suites[@]}"; do
         while (( $(jobs -rp | wc -l) >= side_by_side )); do sleep 0.2; done
         {
-            ! run_suite "$suite" > "$scratch/run/$suite.log" 2>&1 || : > "$scratch/run/$suite.ok"
-            cat "$scratch/run/$suite.log"
+            log="$scratch/run/$suite.log"
+            if run_suite "$suite" > "$log" 2>&1; then
+                : > "$scratch/run/$suite.ok"
+            elif [[ $trace_replay == true ]] && tracer_interrupted "$log"; then
+                echo "$suite: retrying once after interrupted strace" >> "$log"
+                # run_suite clears the used keys and replaces the trace and test output.
+                run_suite "$suite" >> "$log" 2>&1 && : > "$scratch/run/$suite.ok"
+            fi
+            cat "$log"
         } &
     done
     wait

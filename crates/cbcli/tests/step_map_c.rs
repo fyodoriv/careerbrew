@@ -7,6 +7,10 @@
 //! `$ID` for the last id shown. `@10-29` sets the clock to that day of 2026.
 //! `!write <file> <text>` writes a file.
 mod common;
+#[path = "common/day_checkout.rs"]
+mod day_checkout;
+#[path = "common/map_ids.rs"]
+mod map_ids;
 #[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -69,36 +73,12 @@ fn flow(name: &str, files: &[(&str, &str)], script: &str) -> Flow {
     }
 }
 
-fn hex_id(word: &str) -> bool {
-    word.len() >= 8
-        && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        && word.bytes().any(|b| b.is_ascii_digit())
-        && word.bytes().any(|b| b.is_ascii_alphabetic())
-}
-
-fn mask(text: &str, home: &Home, seen: &mut Vec<String>) -> String {
+fn mask(text: &str, home: &Home, seen: &mut map_ids::Ids) -> String {
     let root = home._dir.path().to_str().unwrap();
     let text = text
         .replace(root, "<root>")
         .replace(common::repo().to_str().unwrap(), "<repo>");
-    let mut out = String::new();
-    for part in text.split_inclusive(|ch: char| !ch.is_ascii_alphanumeric()) {
-        let end = part
-            .find(|ch: char| !ch.is_ascii_alphanumeric())
-            .unwrap_or(part.len());
-        let (word, rest) = part.split_at(end);
-        if hex_id(word) {
-            let found = seen.iter().position(|id| id == word).unwrap_or_else(|| {
-                seen.push(word.into());
-                seen.len() - 1
-            });
-            out += &format!("<id{found}>");
-        } else {
-            out += word;
-        }
-        out += rest;
-    }
-    out
+    seen.mask(&text)
 }
 
 /// A saved cycle holds the file time of its input and the age from it.
@@ -122,7 +102,12 @@ fn without_file_times(text: &str) -> String {
         .collect()
 }
 
-fn saved(dir: &Path, home: &Home, flow: &Flow, seen: &mut Vec<String>) -> BTreeMap<String, String> {
+fn saved(
+    dir: &Path,
+    home: &Home,
+    flow: &Flow,
+    seen: &mut map_ids::Ids,
+) -> BTreeMap<String, String> {
     let mut paths = Vec::new();
     let mut open = vec![dir.to_path_buf()];
     while let Some(next) = open.pop() {
@@ -182,12 +167,20 @@ fn project_rows(data: &Path) -> Value {
     json!(rows)
 }
 
-fn play(flow: &Flow, side: &Side) -> Value {
+fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
     let mut home = oracle::prepare_setup(&Setup {
         id: "map-c",
         cli: &[],
         files: &[],
     });
+    if matches!(side, Side::Native)
+        && flow
+            .steps
+            .iter()
+            .any(|step| step.starts_with(&words("day start")))
+    {
+        day_checkout::isolate(&mut home, &common::repo());
+    }
     // `checkup` reads this machine. Give it the made-up one of the checkup tests.
     if flow.steps.iter().any(|step| step[0] == "checkup") {
         synthetic_index(&mut home);
@@ -206,7 +199,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
         fs::write(home.data.join(".plaintext"), "").unwrap();
     }
     let (mut now, mut last) = (NOW.to_owned(), String::new());
-    let (mut said, mut events, mut seen) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut said, mut events) = (Vec::new(), Vec::new());
     for step in &flow.steps {
         if let Some(day) = step[0].strip_prefix('@') {
             let time = if day.contains('T') { "" } else { "T09:00" };
@@ -230,8 +223,7 @@ fn play(flow: &Flow, side: &Side) -> Value {
                 cmd.env(name, value.replace("<repo>", &repo).replace("$D", &data));
             }
         });
-        let shown = got.stdout.split(|ch: char| !ch.is_ascii_alphanumeric());
-        if let Some(id) = shown.into_iter().find(|word| hex_id(word)) {
+        if let Some(id) = map_ids::first(&got.stdout) {
             last = id.into();
         }
         said.push(if args[0] == "checkup" {
@@ -281,8 +273,10 @@ fn same(flow: Flow) -> Value {
         NOW
     ]);
     let key = format!("flow/{}", flow.name);
-    let want = oracle::answer(&key, inputs, || play(&flow, &Side::Python));
-    let got = play(&flow, &Side::Native);
+    let want = oracle::answer(&key, inputs, || {
+        play(&flow, &Side::Python, map_ids::Ids::default())
+    });
+    let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
     assert_eq!(got, want, "{}", flow.name);
     got
 }
