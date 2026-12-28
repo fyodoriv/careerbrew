@@ -1,2 +1,3 @@
 crates/cbcli/src/bin/checkup-runs.rs,port,rust-24,Store checkup timestamps and count commits in the repository history
 crates/cbcli/tests/checkup_history.rs,port,rust-27,Check state isolation and the previous run under synthetic shell checkups
+crates/cbcli/src/checkup_runs.rs,port,rust-24,Share locked checkup history with the installed command

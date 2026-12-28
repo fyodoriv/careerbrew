@@ -35,6 +35,12 @@ fn main() {
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };
+    if args
+        .first()
+        .is_some_and(|command| command == "checkup-runs")
+    {
+        std::process::exit(careerbrew_cli::checkup_runs::execute(&args[1..]));
+    }
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
         columns: get("COLUMNS"),
