@@ -494,18 +494,21 @@ pub(crate) fn replace_open(
     day: NaiveDate,
     row: &Value,
     document: &mut Value,
-) -> Result<()> {
-    let Some(ask) = row["needs_you"].as_str().filter(|s| !s.is_empty()) else {
-        return Ok(());
-    };
+) -> Result<bool> {
+    let ask = row["needs_you"].as_str().unwrap_or_default();
     let id = row_id(&text(field(row, "step")));
     let Some((home, mut question)) = find(root, &id, day)? else {
-        return Ok(());
+        return Ok(false);
     };
     if question["closed"] != "" || question["text"] == ask {
-        return Ok(());
+        return Ok(false);
     }
-    question["text"] = json!(ask);
+    if ask.is_empty() {
+        question["closed"] = json!("the row no longer waits on you");
+        question["closedAt"] = json!(stamp());
+    } else {
+        question["text"] = json!(ask);
+    }
     if home == day {
         if let Some(old) = document["questions"]
             .as_array_mut()
@@ -518,7 +521,7 @@ pub(crate) fn replace_open(
     } else {
         document["questions"] = json!([question]);
     }
-    Ok(())
+    Ok(ask.is_empty())
 }
 
 pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result<Value> {
@@ -712,12 +715,15 @@ fn close_for_row(root: &Path, row: &Value, day: NaiveDate) -> Result<()> {
     for current in days(day) {
         let close = || {
             change(root, current, |have| {
-                let Some(question) = have.iter_mut().find(|question| {
-                    text(field(question, "id")) == ident
-                        && text(field(question, "closed")).is_empty()
-                }) else {
+                let Some(question) = have
+                    .iter_mut()
+                    .find(|question| text(field(question, "id")) == ident)
+                else {
                     return Ok(Some(false));
                 };
+                if !text(field(question, "closed")).is_empty() {
+                    return Ok(None);
+                }
                 let same = crate::status::stored(root, day)?
                     .get(&step)
                     .is_some_and(|saved| {

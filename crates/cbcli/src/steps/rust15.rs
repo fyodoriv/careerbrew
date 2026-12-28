@@ -2123,6 +2123,9 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
             .as_i64()
             .is_some_and(|v| v <= careerbrew_workday::status::SCHEMA_VERSION),
         "updated_at" => value.is_string(),
+        "last_finished" => value
+            .as_object()
+            .is_some_and(|steps| steps.values().all(history_entry_ok)),
         "rows" => value.as_array().is_some_and(|rows| {
             let mut steps: Vec<&str> = Vec::new();
             rows.iter().all(|row| {

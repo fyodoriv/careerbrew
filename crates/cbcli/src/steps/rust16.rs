@@ -1993,23 +1993,22 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // History is an index. A stop can leave either side of a day save
     // missing. Prefer committed rows and keep days archived without them.
     for date in first.iter_days().take_while(|date| *date <= today) {
-        if !careerbrew_workday::status::path_for(root, date).is_file() {
-            continue;
-        }
-        let Ok(rows) = careerbrew_workday::status::stored(root, date) else {
+        let Some(results) = careerbrew_workday::status::finished(root, date) else {
             continue;
         };
         let key = date.to_string();
-        let entries = by_day.entry(key.clone()).or_default();
-        entries.clear();
-        for (name, row) in rows {
-            if ENDS.iter().any(|end| row["status"] == *end) {
-                let entry = serde_json::json!({"status": row["status"], "seconds": row["seconds"]});
-                entries.push((Canon::Str(name), careerbrew_setup::value::to_canon(&entry)));
-            }
-        }
-        if entries.is_empty() {
+        if results.is_empty() {
             by_day.remove(&key);
+        } else {
+            by_day.insert(
+                key,
+                results
+                    .into_iter()
+                    .map(|(name, entry)| {
+                        (Canon::Str(name), careerbrew_setup::value::to_canon(&entry))
+                    })
+                    .collect(),
+            );
         }
     }
     let mut days: Vec<(&str, &[(Canon, Canon)])> = by_day

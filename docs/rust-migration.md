@@ -6,9 +6,13 @@
 
 - **Hypothesis**: Keeping a finished result with the day preserves it across a rerun without counting an interrupted completion. Clearing an ask in that write closes it even if the command stops.
 - **Measurement**: `gh workflow run ci.yml --ref fix/day-consistency-3131 -f part=native-cli -f suites=step_work_day_view`
-- **Success**: Both 2 rerun transitions preserve the prior result, the saved replacement matches the page, and 0 open questions remain after clearing the ask.
+- **Success**: Both rerun transitions (2 of 2) preserve the prior result, the saved replacement matches the page, and 0 open questions remain after clearing the ask.
 - **Pivot**: Revisit the day record if 1 interrupted update contributes a false completion or 1 slow-step median disagrees.
 - **Anchor**: [Review of #3151](https://github.com/fyodoriv/careerbrew/pull/3151), Beck 2002.
+
+When a finished step restarts, the day file keeps its previous status and duration under `last_finished` for that step.
+The CLI and slow-step calculation use that result until the next finish. A first attempt has no previous result.
+Clearing a row's ask closes its question in the same write. The synthetic tests check the saved question and the page separately.
 
 ### Original cases
 

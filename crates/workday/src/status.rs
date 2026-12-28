@@ -159,16 +159,56 @@ fn limited(field_name: &str, value: &str) -> Result<String> {
     Ok(value)
 }
 
+fn result_of(row: &Value) -> Option<Value> {
+    ENDS.contains(&row["status"].as_str()?)
+        .then(|| json!({"status": row["status"], "seconds": row["seconds"]}))
+}
+
+/// The last committed result per step. Without a readable day record the
+/// caller keeps the archive. An open first attempt has no result yet.
+pub fn finished(root: &Path, day: NaiveDate) -> Option<Map<String, Value>> {
+    if !path_for(root, day).is_file() {
+        return None;
+    }
+    let document = data(root, day).ok()?;
+    let mut results = Map::new();
+    for row in document["rows"].as_array()? {
+        let Some(step) = row["step"].as_str() else {
+            continue;
+        };
+        if let Some(result) = result_of(row).or_else(|| result_of(&document["last_finished"][step]))
+        {
+            results.insert(step.to_owned(), result);
+        }
+    }
+    Some(results)
+}
+
 fn write_document(
     root: &Path,
     day: NaiveDate,
     rows: &[Value],
     owners: &BTreeMap<String, String>,
     goal: Option<(&str, &str)>,
-    changed: &Value,
-) -> Result<()> {
+    changed: Option<&Value>,
+) -> Result<bool> {
     let mut document = data(root, day)?;
-    crate::questions::replace_open(root, day, changed, &mut document)?;
+    let mut closed = false;
+    if let Some(changed) = changed {
+        // A rerun must keep the last committed result even if indexing stopped.
+        let step = text(field(changed, "step"));
+        if let Some(result) = document["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|row| row["step"] == step)
+            .and_then(result_of)
+            .filter(|_| result_of(changed).is_none())
+        {
+            document["last_finished"][&step] = result;
+        }
+        closed = crate::questions::replace_open(root, day, changed, &mut document)?;
+    }
     if let Some((goal, line)) = goal {
         let mut lines = goal_lines(root, day)?;
         set_line(&mut lines, goal, line);
@@ -176,7 +216,8 @@ fn write_document(
     }
     document["rows"] = Value::Array(rows.to_vec());
     document["handled"] = json!(owners);
-    save_document(root, day, &mut document)
+    save_document(root, day, &mut document)?;
+    Ok(closed)
 }
 
 fn next_action(step: &str, status: &str, error_class: &str) -> String {
@@ -383,7 +424,7 @@ pub fn update_with_goal(
     }
     let step_for_event = step.clone();
     let mut before = String::new();
-    let row = with_day_lock(root, day, || {
+    let (row, closed) = with_day_lock(root, day, || {
         let mut have = stored(root, day)?.into_values().collect::<Vec<_>>();
         let mut owners = handled(root, day)?;
         for item in &update.handled_items {
@@ -476,9 +517,10 @@ pub fn update_with_goal(
         } else {
             have.push(row.clone());
         }
-        write_document(root, day, &have, &owners, goal, &row)?;
+        let sync = update.status.is_some() || update.needs_you.is_some() || update.skip.is_some();
+        let closed = write_document(root, day, &have, &owners, goal, sync.then_some(&row))?;
         record_history(root, day, &row)?;
-        Ok(row)
+        Ok((row, closed))
     })?;
     let changed = before != text(field(&row, "status"));
     let seconds = if before == "running" && ENDS.contains(&text(field(&row, "status")).as_str()) {
@@ -498,6 +540,10 @@ pub fn update_with_goal(
             "seconds": seconds,
         }),
     )?;
+    if closed {
+        emit(root, "workday.question", json!({"action": "close"}))
+            .map_err(|error| crate::error(crate::questions::CLOSE_EVENT_ERROR, error.message))?;
+    }
     Ok(row)
 }
 
@@ -545,7 +591,7 @@ pub fn timed_out(
         row["at"] = json!(at);
         close(&mut row, "running", &at);
         have[position] = row.clone();
-        write_document(root, day, &have, &owners, None, &row)?;
+        write_document(root, day, &have, &owners, None, None)?;
         record_history(root, day, &row)?;
         Ok(Some(row))
     })?;
