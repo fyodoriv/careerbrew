@@ -1,5 +1,9 @@
 # Rust migration plan
 
+The new-user overlap fixture keeps the recorded short and long terms (#1827).
+Its temporary directory uses hexadecimal digits at the recorded path length.
+Twenty deliberately colliding names exercise the path and whole-term redaction together.
+
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.

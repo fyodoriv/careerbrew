@@ -463,6 +463,10 @@ fn isolated_setup(setup: &Setup) -> Home {
         .rand_bytes(random)
         .tempdir_in(root)
         .unwrap();
+    setup_in(setup, dir)
+}
+
+pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
     let mut home = common::prepare_step(setup, dir, |home, scenario| {
         if recording() {
             common::python_setup(home, scenario);
