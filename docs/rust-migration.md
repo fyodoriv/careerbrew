@@ -16578,15 +16578,15 @@ A missing ladder leaves the plan without promotion bonuses. PM grading reports t
 
 ### CLI suite timings (#3056, part D)
 
-The [settings experiment](https://github.com/fyodoriv/careerbrew/actions/runs/52319944078) passed all 24,627 probes but took 542.509 seconds against 440.890 seconds.
-Keep the existing snapshot restore. The [course and checkout run](https://github.com/fyodoriv/careerbrew/actions/runs/52319938398) passed all four cases. The longest walk fell from 350.215 to 234.481 seconds.
+The settings experiment (run 52319944078) passed all 24,627 probes but took 542.509 seconds against 440.890 seconds.
+Keep the existing snapshot restore. The course and checkout run (run 52319938398) passed all four cases. The longest walk fell from 350.215 to 234.481 seconds.
 
 Each teacher thread keeps one parsed catalog until the thread exits or another load replaces it.
 Each load reads every exercise file again. Only identical YAML in the same position can reuse a parsed row.
 The checkout without Python sources sets the default optimization level for external dependencies to zero for its isolated Cargo check.
 
 - **Hypothesis**: Reusing parsed exercises, restoring fixtures in Rust and skipping dependency optimization during the isolated check will save at least one runner minute per gate.
-- **Measurement**: Compare the five case times in [run 52312655799](https://github.com/fyodoriv/careerbrew/actions/runs/52312655799) with `gh run view <run> --log` for the focused native-cli run. Count concurrent walks once for runner time.
+- **Measurement**: Compare the five case times in run 52312655799 with `gh run view <run> --log` for the focused native-cli run. Count concurrent walks once for runner time.
 - **Success**: Save at least 60 seconds with all 5 cases green. The joint full gate targets 85 runner minutes and a longest job of 13 minutes.
 - **Pivot**: Drop part D below 60 seconds saved or on 1 lost case.
 - **Anchor**: Forsgren, Humble and Kim (2018), Accelerate. Related to #3056.
