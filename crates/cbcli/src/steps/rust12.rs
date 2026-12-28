@@ -2444,7 +2444,12 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             emit_event: false,
         });
     }
-    let plan = plan?;
+    plan?;
+    // `learn answer` can earn a retest meanwhile, so what is kept is worked
+    // out again under the lock it takes (#3142).
+    let _project = careerbrew_vault::lock::acquire_parent(&folder.join("model.json")).ok()?;
+    let manifest = manifest_ok(root, &slug)?;
+    let plan = import_plan(root, &slug, &rows, &manifest)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     store

@@ -739,6 +739,11 @@ pub fn answer_with(
             ),
         )
     })?;
+    // A concept import writes the model too. Card reviews take the lock of
+    // `srs/` inside this one (#3142).
+    let _project =
+        careerbrew_vault::lock::acquire_parent(&folder(root, project).join("model.json"))
+            .map_err(|fault| error("OSError", fault.to_string()))?;
     let mut model = model(root, project)?;
     let history = log(root, project)?
         .into_iter()

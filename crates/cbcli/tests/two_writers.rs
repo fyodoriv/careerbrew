@@ -286,3 +286,24 @@ fn a_feed_stopped_during_a_cycle_stays_stopped() {
     assert_eq!(saved["cycles"], 1, "{saved} {out:?}");
     assert_eq!(saved["running"], false, "{saved}");
 }
+
+#[test]
+fn a_concept_import_keeps_a_retest_earned_meanwhile() {
+    let h = home(&[]);
+    let runbook = h.home.join("runbook.md");
+    fs::write(&runbook, "Deploy with make ship.\n").unwrap();
+    let concepts = h.home.join("concepts.yaml");
+    fs::write(&concepts, "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n").unwrap();
+    let doc = format!("runbook:{}", runbook.display());
+    let file = concepts.display().to_string();
+    run(&h, &["learn", "start", "Toy", "--doc", &doc]);
+    let argv = ["learn", "concepts", "Toy", &file];
+    run(&h, &argv);
+    let model = h.data.join("learn/toy/model.json");
+    fs::write(&model, r#"{"retests": {"gone": []}}"#).unwrap();
+    let out = behind(&h, folder_lock(&model), &argv, || {
+        fs::write(&model, r#"{"retests": {"gone": [], "deploy": []}}"#).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(json(&model)["retests"], serde_json::json!({"deploy": []}));
+}

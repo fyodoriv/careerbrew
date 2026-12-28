@@ -17586,3 +17586,4 @@ A command that asked questions or worked for a while saved the file it had read 
 - `cards add` reads the deck under the `tutor/` lock, so two adds at one time keep both cards.
 - `cards unsuspend` reads the suspended list under the grading lock, so a card suspended meanwhile stays suspended.
 - `work live stop` stays in force when a cycle ends at the same time: the end of a cycle reads the switch under the `work/live/` lock that `start` and `stop` take. Lock order: cycle lock, then this one.
+- `learn concepts` and `learn answer` take the lock of the project folder, so an import keeps the retests an answer earned meanwhile. Lock order: project folder, then `srs/`.
