@@ -1503,8 +1503,11 @@ fn public_wire(home: &mut Home, private: &[&str], mine: Value) {
 #[test]
 fn a_label_string_may_start_with_an_unmarked_row() {
     let home = Home::new();
+    // Three rows or more: a bare `--` stays the end-of-options marker.
+    home.postings(many(9, job));
     let report = home.check();
     let rows = report["samples"][MEANING].as_array().unwrap().len();
+    assert!(rows > 2, "{rows} rows");
     // Python's argparse read `-r...` as an option and refused it.
     for first in ["-", "--"] {
         let letters = format!("{first}{}", "r".repeat(rows - first.len()));

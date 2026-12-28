@@ -16492,7 +16492,7 @@ The answers recorded from Python stay as they are.
 
 | Input | Python | Native |
 |---|---|---|
-| `jobs profession label --labels -rr` (the first row unmarked) | Refuses the value as an option. | Reads the row marks. |
+| `jobs profession label --labels -rr` (the first row unmarked) | Refuses the value as an option. | Reads the row marks. A bare `--` still ends the options. |
 | Title "Data Scientist, Marketing" or "AI Engineer - Sales" | Drops the opening. | Keeps it: a team after `,`, `\|`, `(`, `:` or a spaced dash is not another job. |
 | Your skills name "django", a posting asks for "Go" | Hides the gap. | Lists it: a skill is a whole word. |
 | A job title only inside a link of a Hacker News post | Counts an opening. | Skips the link. |
