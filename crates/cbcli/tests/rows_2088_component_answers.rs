@@ -1175,7 +1175,6 @@ fn a_team_home_view_answers_as_python() {
             assert!(dropped.is_some(), "the recorded list held the source");
         }
         // Intentional difference #223. The draft judge is new in Rust.
-        let mut got = got;
         if *path == "/api/actions" {
             without_the_draft_judge(&mut got);
             without_the_draft_judge(&mut expected);

@@ -16,7 +16,7 @@ Twenty deliberately colliding names exercise the path and whole-term redaction t
 - **Measurement**: `a_mail_scan_says_how_many_accounts_it_read` in the `native-cli` part.
 - **Success**: With 2 failing accounts the summary says `0 of 2` and the first line names the failure.
 - **Pivot**: Exit non-zero if 1 or more agent reports still call a failed scan empty.
-- **Anchor**: [Issue 809](https://github.com/fyodoriv/careerbrew/issues/809).
+- **Anchor**: issue #809.
 
 Rust intentionally differs from the recorded Python answers.
 The summary says `from K of N account(s)`, and a scan that read no account prints `mail scan FAILED` first.
