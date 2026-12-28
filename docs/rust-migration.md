@@ -2,6 +2,20 @@
 
 ## Remove the checkout package (#2767, step 12)
 
+### Optional practice interpreter (#23)
+
+`day start` and `day run --json` intentionally differ from the Python recording when `python3` is absent.
+The shell check reports `ok: true` and `status: warn` because the work day can proceed.
+Only Python practice exercises need the interpreter.
+The seeded day test checks the raw response. Replay maps the exact advisory back to the recorded row for the text, JSON and saved day file comparisons.
+
+### Corporate interview refusal (#1846)
+
+On a corporate machine, `interview` returns exit 2 and directs the user to a personal machine.
+The same refusal applies with `--show`, `--no-sources` or both. No guide or sources are loaded.
+
+### Removal checks
+
 The removal covers the application package, its type marker and the root Python manifests.
 Keep the exercise interpreter and grader separate. Recording still uses the pinned archive.
 The story runner sends python3 to the hosted guard only when the guard is mounted.

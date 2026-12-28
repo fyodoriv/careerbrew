@@ -274,14 +274,14 @@ fn shell_rows(shell_env: &str) -> Option<Vec<J>> {
     out.push(J::M(vec![
         ("check", s("python3")),
         ("value", s(if found { shown(&text) } else { "missing".to_owned() })),
-        ("ok", J::B(found)),
-        ("status", s(if found { "warn" } else { "fail" })),
+        ("ok", J::B(true)),
+        ("status", s("warn")),
         (
             "safe",
             s(if found {
                 "bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`"
             } else {
-                "python3 is missing: restore it on PATH or use the project's verified interpreter"
+                "Only Python practice exercises need Python 3."
             }),
         ),
     ]));
