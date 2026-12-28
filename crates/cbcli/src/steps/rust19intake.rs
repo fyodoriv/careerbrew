@@ -49,6 +49,16 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(unsupported(message));
             }
         }
+        if name == "work.proofs.save" {
+            let text = if stdin {
+                Some(input.clone())
+            } else {
+                std::fs::read_to_string(&path_arg).ok()
+            };
+            if let Some(rating) = text.as_deref().and_then(rating_part) {
+                return Some(super::claim_draft::save_rating(ctx, &store, &rating));
+            }
+        }
         let mut skipped = 0usize;
         let (action, verb, items) = match name {
             "work.proofs.save" => {
@@ -305,6 +315,12 @@ fn proof_items(text: &str) -> Option<Result<Vec<Value>, &'static str>> {
         return None;
     }
     Some(items.ok_or(NO_PROOF_LIST))
+}
+
+/// The `rating:` mapping of a file that holds the manager's rating (#9).
+fn rating_part(text: &str) -> Option<Value> {
+    let data = plain(&proof_yaml(text)?.ok()?)?;
+    data.get("rating").cloned()
 }
 
 const NOT_YAML: &str = "the file is not JSON or YAML";
