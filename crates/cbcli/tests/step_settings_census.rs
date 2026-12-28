@@ -743,7 +743,7 @@ fn slack_checks_the_destination_before_requesting_a_reply() {
     )
     .unwrap();
     for target in ["0", "false", "''", "[]", "{}", "null", "'#sample'"] {
-        set_one(&h, "day send", "pm_slack", target, 0);
+        set_one(&h, "day send", "pm_slack", target, (0, 0));
         fs::File::options()
             .write(true)
             .open(&reply)
