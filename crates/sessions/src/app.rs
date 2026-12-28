@@ -13,6 +13,50 @@ const MAX_BYTES: u64 = 4 << 20;
 /// marks nothing.
 pub fn archived() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
+    for file in records() {
+        read(&file, &mut out);
+    }
+    out
+}
+
+/// The variables that hold the calling agent's session id, best first.
+const CALLER: [&str; 3] = [
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "ORCA_AGENT_SESSION_ID",
+];
+
+/// The ids of the calling session, the one to use first: the app's `local_`
+/// id when a record names this session, then the agent tool's own ids.
+/// None outside an agent session.
+pub fn calling() -> Vec<String> {
+    let mut ids: Vec<String> = CALLER
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .filter(|id| !id.is_empty())
+        .collect();
+    if ids.is_empty() {
+        return ids;
+    }
+    let app = records().iter().find_map(|file| {
+        let record = parse(file)?;
+        let cli = record["cliSessionId"].as_str()?;
+        if !ids.iter().any(|id| id == cli) {
+            return None;
+        }
+        record["sessionId"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+    });
+    if let Some(app) = app {
+        ids.insert(0, app);
+    }
+    ids
+}
+
+fn records() -> Vec<PathBuf> {
+    let mut out = Vec::new();
     let Some(home) = std::env::var_os("HOME") else {
         return out;
     };
@@ -25,7 +69,7 @@ pub fn archived() -> BTreeSet<String> {
                     .and_then(|name| name.to_str())
                     .is_some_and(|name| name.starts_with("local_") && name.ends_with(".json"));
                 if named {
-                    read(&file, &mut out);
+                    out.push(file);
                 }
             }
         }
@@ -41,15 +85,19 @@ fn entries(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn read(file: &Path, out: &mut BTreeSet<String>) {
+fn parse(file: &Path) -> Option<serde_json::Value> {
     let mut bytes = Vec::new();
     if std::fs::File::open(file)
         .and_then(|open| open.take(MAX_BYTES).read_to_end(&mut bytes))
         .is_err()
     {
-        return;
+        return None;
     }
-    let Ok(record) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn read(file: &Path, out: &mut BTreeSet<String>) {
+    let Some(record) = parse(file) else {
         return;
     };
     if record["isArchived"] != true {

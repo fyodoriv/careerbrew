@@ -99,6 +99,54 @@ fn a_saved_empty_id_blocks_nothing_and_says_how_to_close_it() {
 }
 
 #[test]
+fn an_id_that_is_not_the_callers_is_named_and_still_accepted() {
+    let temp = home();
+    let folder = temp
+        .path()
+        .join("Library/Application Support/Claude/claude-code-sessions/account/org");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("local_right.json"),
+        json!({"sessionId": "local_right", "cliSessionId": "cli-1"}).to_string(),
+    )
+    .unwrap();
+    let caller = [("CLAUDE_CODE_SESSION_ID", "cli-1")];
+    let (code, out, err) = run_as(temp.path(), &caller, &open("alpha", "scratch-9"));
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        err.contains("scratch-9 is not the id of this session, which is local_right"),
+        "{err}"
+    );
+    let (code, _, err) = run_as(temp.path(), &caller, &open("beta", "local_right"));
+    assert_eq!((code, err.as_str()), (0, ""));
+}
+
+#[test]
+fn no_open_session_names_the_live_sessions() {
+    let temp = home();
+    ok(temp.path(), &open("alpha", "sess-a"));
+    for args in [
+        &["work", "session", "handoff", "wrong-id", "Synthetic status"][..],
+        &["work", "session", "end", "wrong-id"][..],
+    ] {
+        let (code, out, _) = run_as(temp.path(), &[], args);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("; live today: sess-a"), "{out}");
+    }
+    ok(
+        temp.path(),
+        &["work", "session", "handoff", "sess-a", "Synthetic status"],
+    );
+    ok(temp.path(), &["work", "session", "end", "sess-a"]);
+    ok(temp.path(), &open("alpha", "sess-b"));
+    let (_, out, _) = run_as(temp.path(), &[], &["work", "session", "end", "sess-a"]);
+    assert!(
+        out.contains("; the live session of its project is sess-b"),
+        "{out}"
+    );
+}
+
+#[test]
 fn project_set_and_show_name_the_quiet_date() {
     let temp = home();
     let set = |date| {

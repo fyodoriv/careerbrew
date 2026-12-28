@@ -257,9 +257,54 @@ pub fn find<'a>(state: &'a Value, target: &str, open_only: bool) -> Option<&'a V
     project_match
 }
 
+/// What to add to "no open session": the live session of the target's
+/// project when an ended record names it, else the caller's own live session
+/// (`own` holds its ids), else every live session. `names` adds the projects.
+pub fn live_hint(state: &Value, target: &str, own: &[String], names: bool) -> String {
+    let day = today();
+    let rows: Vec<&Value> = state["sessions"].as_array().into_iter().flatten().collect();
+    let live: Vec<&Value> = rows
+        .iter()
+        .copied()
+        .filter(|row| session_state(row, day) == "live" && text(field(row, "id")) != EMPTY_ID)
+        .collect();
+    let shown = |row: &Value| {
+        let id = text(field(row, "id"));
+        if names {
+            format!("{id} ({})", text(field(row, "project")))
+        } else {
+            id
+        }
+    };
+    let ended = rows
+        .iter()
+        .rev()
+        .find(|row| text(field(row, "id")) == target);
+    if let Some(row) = ended.and_then(|ended| {
+        live.iter()
+            .rev()
+            .find(|row| field(row, "project") == field(ended, "project"))
+    }) {
+        return format!("; the live session of its project is {}", shown(row));
+    }
+    if let Some(row) = live
+        .iter()
+        .rev()
+        .find(|row| own.contains(&text(field(row, "id"))))
+    {
+        return format!("; this session's open session is {}", shown(row));
+    }
+    if live.is_empty() {
+        return String::new();
+    }
+    let all: Vec<String> = live.iter().map(|row| shown(row)).collect();
+    format!("; live today: {}", all.join(", "))
+}
+
 fn must<'a>(state: &'a Value, target: &str) -> Result<&'a Value> {
     find(state, target, true).ok_or_else(|| {
-        error("SessionError", format!("no open session {target:?}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"))
+        let hint = live_hint(state, target, &crate::app::calling(), false);
+        error("SessionError", format!("no open session {target:?}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them){hint}"))
     })
 }
 
