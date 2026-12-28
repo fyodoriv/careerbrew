@@ -2416,7 +2416,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             ));
         }
         if let Some(loops) = jf(&got, "earlier_loops") {
-            let list = |key| {
+            let list = |key: &str| {
                 let items = jl(loops, key)
                     .iter()
                     .filter_map(|v| match v {
