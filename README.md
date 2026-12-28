@@ -201,10 +201,10 @@ Every action runs three ways: the CLI, agents (`careerbrew actions --json`), and
 ## Quickstart
 
 ```bash
-git clone git@github.com:fyodoriv/careerbrew.git && cd careerbrew && scripts/setup.sh
+[ -d ~/apps/careerbrew ] || git clone https://github.com/fyodoriv/careerbrew.git ~/apps/careerbrew; cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/install-launcher.sh && scripts/doctor.sh
 ```
 
-`scripts/setup.sh` installs everything, creates `private/` from examples, installs the `careerbrew` command in `~/.local/bin` (it runs this checkout from any folder; `careerbrew where` prints the checkout, so careerbrew can live anywhere), and ends with `scripts/doctor.sh`. With an AI agent, give it the prompt at the top of this page: the agent explains the plan, asks one round of questions (the machine's role, plugins), then runs `scripts/install.sh` and `scripts/install-launcher.sh` (the `careerbrew` command; `~/.local/bin` must be on PATH). On a terminal with no `--role`, `scripts/install.sh` asks for the role (Enter keeps the current one); in a setup chain it never waits, and it ends with how to report a problem. Then run:
+The line needs no SSH key and no Rust. It installs careerbrew, creates `private/` from examples, installs the `careerbrew` command in `~/.local/bin` (it runs this checkout from any folder; `careerbrew where` prints the checkout, so careerbrew can live anywhere), and ends with `scripts/doctor.sh`. To change careerbrew itself, run `scripts/setup.sh` instead of `scripts/install.sh` ([INSTALL.md](INSTALL.md)). With an AI agent, give it the prompt at the top of this page: the agent explains the plan, asks one round of questions (the machine's role, plugins), then runs `scripts/install.sh` and `scripts/install-launcher.sh` (the `careerbrew` command; `~/.local/bin` must be on PATH). On a terminal with no `--role`, `scripts/install.sh` asks for the role (Enter keeps the current one); in a setup chain it never waits, and it ends with how to report a problem. Then run:
 
 ```bash
 careerbrew init                 # create private/ files from profile/examples

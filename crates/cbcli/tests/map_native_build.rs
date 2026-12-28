@@ -252,6 +252,28 @@ fn the_guides_give_the_same_time_limit() {
     );
 }
 
+/// A new person has no SSH key and no pinned Rust (#3188): the Quickstart is the install line that
+/// the top of the README gives.
+#[test]
+fn the_quickstart_needs_no_ssh_key_and_no_pinned_rust() {
+    let readme = std::fs::read_to_string(repo().join("README.md")).unwrap();
+    let quickstart = readme.split("## Quickstart").nth(1).unwrap();
+    let block = quickstart.split("```").nth(1).unwrap();
+    let line = block.strip_prefix("bash\n").unwrap().trim();
+    assert!(
+        line.contains("git clone https://github.com/fyodoriv/careerbrew.git")
+            && line.contains("scripts/install.sh")
+            && !line.contains("git@")
+            && !line.contains("scripts/setup.sh"),
+        "{line}"
+    );
+    assert_eq!(
+        readme.matches(line).count(),
+        2,
+        "one install line, shown twice"
+    );
+}
+
 /// The daily refresh after a pull runs the script through `preflight::repair_detail`. That the later
 /// repairs still run, and that a failure is retried, is proven in step_rust28b.rs.
 #[test]
