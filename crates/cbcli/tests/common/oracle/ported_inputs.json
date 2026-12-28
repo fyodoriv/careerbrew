@@ -384,6 +384,10 @@
       "answer": true,
       "start": "fe4d06c6935e76cf20c13f9e5198d97b11a6ca9b12deb06302451df799d2b464"
     },
+    "a_plugin_sink_stops_the_daily_send_before_it_writes#2": {
+      "answer": false,
+      "start": "c5262ea23f095d9aa993b56a2e7499cdaee4f15f75106eda287c597f7ada6b26"
+    },
     "a_start_on_a_terminal_after_a_yes_is_served#0": {
       "answer": {
         "last_attempt_day": "2026-11-30",
