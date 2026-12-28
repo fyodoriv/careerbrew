@@ -207,6 +207,14 @@ fn an_unclear_or_malformed_caller_id_is_never_named() {
     )];
     let (code, _, err) = run_as(temp.path(), &bad, &open("beta", "scratch-8"));
     assert_eq!((code, err.as_str()), (0, ""));
+    ok(temp.path(), &["work", "project", "add", "gamma"]);
+    // The damaged id may be the caller's own: the parent's one is not the caller.
+    let damaged = [
+        ("CLAUDE_CODE_SESSION_ID", "synthetic damaged id"),
+        ("CODEX_THREAD_ID", "cli-1"),
+    ];
+    let (code, _, err) = run_as(temp.path(), &damaged, &open("gamma", "scratch-7"));
+    assert_eq!((code, err.as_str()), (0, ""));
 }
 
 #[test]

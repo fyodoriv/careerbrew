@@ -76,7 +76,8 @@ fn run(h: &Home, commands: &[(&str, Vec<String>)], side: &Side) -> Value {
         strict(clock);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let seen = observe_current(h, &args, side);
-        answers.push(json!([seen.code, seen.stdout]));
+        let stdout = common::before_session_contract(&seen.stdout);
+        answers.push(json!([seen.code, stdout]));
         (files, events) = (seen.files, seen.events);
     }
     let names: Vec<&str> = files.iter().filter_map(|f| f.split(' ').next()).collect();

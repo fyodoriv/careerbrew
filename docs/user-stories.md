@@ -2004,6 +2004,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a review asked of me, when the cycle runs, then review notes are drafted with the link and a checklist, never posted, and an ask already answered gets none; given a project whose source matches a link, then the event is attached to it and the change recorded, one update per project per cycle (tests: `test_a_review_asked_of_you_gets_review_notes_drafted`, `test_an_answered_ask_gets_no_review_notes`, `test_an_event_is_attached_to_its_project_and_the_change_recorded`, `test_one_project_update_per_project_per_cycle`).
   - Given my goals for today, when the cycle reports, then it has one update line per goal: what moved, other updates, and what waits on me or on whom; a past goal has no line (tests: `test_the_cycle_report_has_one_update_line_per_goal`, `test_a_past_goal_gets_no_line_and_no_goals_means_no_lines`).
   - Given any cycle, then each new event shows its class (needs you, worth knowing, noise, personal) and the action taken; nothing is sent; one bad event fails alone and the cycle is still marked (tests: `test_a_poison_event_between_two_good_ones_fails_alone_and_a_repull_adds_nothing`, `test_an_error_in_follow_up_work_never_stops_the_cycle_mark`); the owner's draft is checked under the draft's lock (test: `test_replace_if_empty_keeps_the_owners_draft_under_the_lock`); stdout to an agent and the cycle record hold no message text, and `draft show` prints a draft's text only where business data may show (tests: `test_each_new_event_gets_a_class_and_the_action_taken`, `test_the_cycle_never_sends_and_keeps_text_out_of_the_record_and_stdout`, `test_draft_show_prints_the_text_only_where_business_data_may_show`).
+  - Given reviews that wait for me, when `careerbrew work review-ask waiting` runs, then each pull request has one state (never reviewed, new commits since your review, asked again, stale after 30 days), drafts, bots, my own pull requests and those outside `review_teams` or `review_scope` are counted and left out, and a failed read is printed as `could not read`; it only reads (test: `crates/cbcli/tests/waiting_reviews.rs`).
+  - Given `live_review_queue` is on (default off), when a cycle finds several review asks, then it opens one review session for the day and saves no note for a draft pull request (test: `the_live_cycle_keeps_one_session_and_leaves_drafts_out`).
+  - Given `live_review_queue` is on, when an ask links a pull request that is a draft, stale, closed, merged, reviewed or not read, then the cycle saves no note for it and says why (test: `only_a_waiting_link_gets_notes`).
+  - Given a review request that only the chat holds, when the reviewer runs `careerbrew work review-ask waiting` that day, then the list holds it (test: `the_list_keeps_a_request_that_only_the_chat_holds`).
 - **Metric**: open asks after a cycle with no reply draft, and links in kept events with neither research nor a reason. **Target**: 0.
 - **Skill**: `skills/careerbrew-live-feed`
 - **Web views**: none (Actions lists `draft show`)
@@ -2011,6 +2015,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | happy and error | `tests/e2e/us-101-live-listening.sh` | `work.live.listen` |
+
+Off by default (#37): with `careerbrew config set review_status_reactions on`, a recorded review ask gets your :eyes: reaction. Your posted review replaces it with :white_check_mark:, :speech_balloon: or :x:. A later review within 7 days of the ask replaces that one. A connector that the plugin policy leaves out gets no reaction. A new ask by the same person in the thread starts again. It needs the Slack scope `reactions:write`.
 
 ## US-103: One work-day watch loop runs every watch on one measured clock, and none outlives the day
 
@@ -2071,7 +2077,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the end of the day, when `careerbrew work session end --all` runs, then each session that wrote its handoff (`work session handoff`, one "Project sessions" item per project) is archived and its claims released, and one without a handoff stays open with exit 1 (tests: `test_end_needs_a_handoff_then_archives_and_releases_claims`, `test_one_handoff_item_per_project`).
   - Given a session archived in the app, when a watch pass runs, then it saves a handoff from the last report and ends the session, or puts one question in the batched ask and ends it after the answer; a report or handoff from before the wrap-up request or from an earlier session with the same id does not count (#145; tests: `the_watch_pass_hands_off_an_archived_session_and_then_ends_it`, `an_archived_session_with_an_old_handoff_waits_for_a_new_report`, `a_reused_session_id_does_not_take_the_old_report`).
   - Given `work session open --always-on`, when I list sessions or a watch pass runs, then the list shows the flag, the open prints the 30 minute heartbeat rule, and a session quiet for over two heartbeats is named stuck with the next step (#144; test: `an_always_on_session_is_saved_listed_briefed_and_named_when_stuck`).
+  - Given `coach_page_id` and `coach_source_file`, when a `career-coach` session hands off or ends after the top action or the evidence changed and the page was not published again, then the command prints the reason and exits 1, that handoff is never archived by `end` or the next-day sweep, and `end --all` still ends the other sessions; with neither setting, nothing changes (#199; tests: `crates/cbcli/tests/coach_page.rs`).
   - Given three future bullets in a sent PM update under Tomorrow, a named Tomorrow heading, or Next week, then three idempotent promises are due next workday, `pm_promises` marks their project session coverage (including unmatched promises), a missing sent update is explicit, and the next draft names each recorded outcome; restricted output keeps their text private (#331; `map_331.rs`, `us-107-project-sessions.sh`).
+  - A brief and a handoff carry `Theory:`, `Metric:`, `Pivot:` and `Ambition:` lines; `work session handoff` warns about a line left out, and `open` warns when the saved brief has no `Pivot:` line, without refusing either (#50; `crates/cbcli/tests/session_contract.rs`).
+  - Before a project session says done or waiting, the skill has a fresh judge answer `CONTINUE` or `STOP` on each item's live state (#40; `crates/cbcli/tests/session_contract.rs`).
   - Every work-day project brief opens with a measurable `/goal` for every item. The child inherits the main session’s effort above the lowest level. On reuse it loads run-goal when the native hook is inactive. The stop judge requires checks for completed items and attempts and a blocker for each open item (#521).
   - Given a project brief that names only planning, the emitted session contract still requires full ticket scope, ordered delivery, verification, batched approvals, and itemized completion before the next task (#333; `step_rust29o::day_run_session_instructions`, `us-107-project-sessions.sh`).
   - Given an inactive or archived project, when `/work` opens or reuses its session, then it refuses and names `work project activate` (or `unarchive`); `activate` restores opens; `archive` maps to `inactive` with reason `archived` and its archive date; `work project add` warns when the new name or parent overlaps an inactive project; and `#/work/projects` lists every project once in Active and Inactive groups and flips status through the registered actions with a required deactivation reason (#520; `step_rust24.rs`, `us-107-project-sessions.sh`, `web/e2e/projects.spec.ts`, `web/visual/us-107-projects.spec.ts`).
@@ -2252,7 +2261,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a job-switch file with study weeks and a job-search goal, when the study plan's last week ends after the offer date, then Target and timeline warns that the plan ends late, counted from that last week and not from the generic `jobs plan` weeks, and Next 3 actions shows no generic plan step beside Study week N (issue 825).
   - Given a job-switch file 7 days old or more, or an ask-by or open-question date that has passed, when I open it, then Next 3 actions includes "Re-check the shortlist" with how many dates passed and how old the file is (issue 831).
   - Given any data folder, even an empty one, when I open it, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
-  - Given a saved job-switch plan with more than 4 weeks in a row without a behavioral drill, no mock or practice interview before the last top-pick application, a Day 1 line that names no lesson command, or an undated drill-score baseline, when the switch-strategy skill runs `switch-report gaps` on it, then each gap is a line that names the next step; `employer` refuses a line that sends me to my employer, and `work-words` names job-search words in a text for work (issue 1331; `crates/reports/src/plan_checks.rs`). Command center shows these gaps only after its page moves to Rust.
+  - Given a saved job-switch plan with more than 4 weeks in a row without a behavioral drill, no mock or practice interview before the last top-pick application, a Day 1 line that names no lesson command, or an undated drill-score baseline, or a miss on the skill's plan quality checklist (a go / no-go with no single pass and fail rule, a fallback that names no listed company, too few warm-ups for the pivot, no time or shrunk block for interviews, no scored special round or coding mock in a Top pick week, no booked outside partner or low-score step, a later phase with no measure; issue 1497), when the switch-strategy skill runs `switch-report gaps` on it, then each gap is a line that names the next step; `employer` refuses a line that sends me to my employer, and `work-words` names job-search words in a text for work (issue 1331; `crates/reports/src/plan_checks.rs` and `plan_rules.rs`). Command center shows these gaps only after its page moves to Rust.
   - Given the page is open, when it loads, then it changes no file and sends no write: `/api/changes` does not move.
   - Given a corporate-role machine, when the page or `/api/jobs/search` is asked for, then it is refused like every job-hunt view.
 - **Metric**: views the owner opens per day to decide the next job-search action (Command center alone, against Job hunt, Interviews, Goals, and the CLI pages). **Target**: 1 (from `web.view` events with route `jobs.search`); the pivot line is under 3 opens a week after 4 weeks.
@@ -2399,6 +2408,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the start of a `/work` run, when the command, the track notes and the work-day skill each name the source refresh or the day plan, then the session reads each once (tests: `repo_controls::work_day_pages_read_the_plan_once`; eval: `work-day-reads-the-plan-once`).
   - Given the local message board, when `/work` reads it, then it gets at most 2,000 characters of quoted posts, and a missing, off, failing or slow `agent-board` gives one line and `/work` goes on (tests: `crates/day/tests/board.rs`, `crates/cbcli/tests/board.rs`; eval: `work-day-board-order-is-data`).
   - Given any machine, when `/work` runs, then it links only a local page it has proved is the dashboard (`dotfiles-mac-dashboard check` and an answer only that viewer gives), shows no link without `dotfiles-mac-dashboard`, never blocks a step and never publishes a page (evals: `evals/cases/039-work-dashboards.yaml`).
+  - Given `work_weekly_maintenance` on and a personal machine, when `day run` runs, then it starts `dotfiles maintenance work-session` and does not wait for it. Dotfiles runs one pass in seven days. A missing command or a failed pass leaves the session as it is.
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
 - **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
 - **Web views**: none
@@ -2406,6 +2416,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+| the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
 
 ## US-125: Keep every flashcard small, current and free of duplicates, with one re-runnable skill
 
@@ -2553,6 +2564,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given an unknown role, level or city, when I ask for it, then it exits 2 and lists the ones on file (test: `test_an_unknown_value_lists_the_ones_on_file`).
   - Given a corporate-role machine, when I run `jobs market`, then it is refused (test: `test_a_corporate_machine_is_refused`).
   - Given the public facts, when the tests read them, then they hold no tax, rent, price or savings field, and each median equals its postings (tests: `test_the_public_facts_hold_no_money_fields`, `test_each_median_matches_its_postings`).
+  - Given saved or live answers of public job boards, when I run `job-sample`, then it applies the rules of `config/job-sample.yaml` and prints `pay` and `postings` rows; saved answers give the same rows each time, an ad that names San Francisco and "Remote within Canada" counts in both cities, a blocked board is named and its ads can be added by hand, and only `--live` reads the network (tests: `saved_answers_give_the_same_sample_each_time`, `an_ad_for_san_francisco_and_remote_canada_counts_in_both_cities`, `a_hand_row_joins_the_medians`, `live_reading_needs_its_flag`).
 - **Metric**: pay rows cashcast keeps on its own (`rg -c "careerbrew.jobs-market" ~/apps/cashcast` shows the one reader). **Target**: 0 pay rows in cashcast and 0 tax or rent facts in careerbrew; the pivot line is a call over 3 s, then cashcast caches the reply for a day.
 - **Skill**: `skills/careerbrew-job-market`
 - **Web views**: none (`jobs.market` runs from the Actions view like every action; that view's pictures are US-53's)
@@ -2727,3 +2739,60 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | add, record, list, agent view, plugin list, day plan, day log, web API | `tests/e2e/us-138-work-check.sh` | `cli.run` |
+
+## US-139: Know before the monthly AI budget is gone
+
+- **Mode**: job helper
+- **As** an engineer with a monthly limit on AI usage, **I want** the start of my work day to show where the month is heading, **so that** I can slow down before the limit stops me.
+- **Acceptance criteria**:
+  - Given the usage my agent's own tool reports, when it runs `day budget --spent --limit --currency`, then the reading is saved encrypted, and careerbrew signs in nowhere and reads no token (e2e below).
+  - Given a saved reading, when the work day starts, then it shows spent, limit and the projected end of the calendar month; with nothing saved, the start says nothing about it (e2e below; test: `day_start_shows_the_budget_and_warns_twice_a_month`).
+  - Given a projection over the limit, when the work day starts, then one warning names two cheaper choices: fewer worker sessions, and a cheaper model at low effort for small workers; it shows once a month and once more from the 15th (test: `day_start_shows_the_budget_and_warns_twice_a_month`).
+  - Given one reading, readings less than a day apart, a reading older than three days, a new month or a reset, when the budget is shown, then it says "not enough data" and no projected number (tests in `crates/workday/src/budget.rs`).
+  - Given a changed limit, when the budget is shown, then the newest limit counts (test: `a_changed_limit_uses_the_newest_one`).
+  - Given the amounts, when anything is logged or saved outside the budget file, then they are not in it (test: `two_saved_points_show_the_projection_and_one_warning`).
+- **Metric**: months that reach the limit with no warning before (`careerbrew day budget`). **Target**: 0.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: none
+- **Host contract**: dual-host-shared-memory
+
+| Case | Test | Log event |
+|---|---|---|
+| save, projection, warning, refusals | `tests/e2e/us-139-ai-budget.sh` | `cli.run` |
+| the lines and warnings at day start | `crates/cbcli/tests/step_rust28b.rs` | `day.start` |
+
+## US-3051: Turn a chat thread into a meeting invite I approve
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an engineer in a long thread, **I want** an invite with an agenda drafted from it, **so that** the meeting starts from what was said.
+- **Acceptance criteria**:
+  - Given a thread with an open question, when I ask for a meeting, then the draft has a title, a goal, the decisions, a timed agenda, reading and sources, and each choice the thread did not state says "proposed".
+  - Given a draft with a claim the thread does not support, when the fresh judge checks it, then the claim is fixed or removed before I see it for approval.
+  - Given a draft I have not approved word for word with its time, when I give any other answer, then no video meeting and no calendar event is created.
+- **Metric**: meetings created after a yes on the exact text divided by all meetings the skill created. **Target**: 100%.
+- **Skill**: `skills/careerbrew-meeting-invite`
+- **Web views**: none (agent conversation)
+
+| Case | Test | Log event |
+|---|---|---|
+| Record a created meeting on a project without revealing it in restricted output | `tests/e2e/us-3051-meeting-invite.sh` | none |
+
+## US-3013: Show a planning meeting clear slides that I reviewed
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** an engineer who presents a plan, **I want** one slide page built from my sources in a set layout, **so that** the room sees each conclusion and its date.
+- **Acceptance criteria**:
+  - Given the sources of a planning review, when I ask for a deck, then I get one HTML page whose content slides have an action title, the data date and their place, with a phone layout, keys and speaker notes.
+  - Given a deck that lost one of these parts, when the check runs, then it names the part and fails.
+  - Given a deck that passes, when I want to share it, then I see the assumptions and the open items first.
+- **Metric**: shared decks that passed the check and whose review panel I saw, divided by all shared decks. **Target**: 100%.
+- **Skill**: `skills/careerbrew-meeting-deck`
+- **Web views**: none (agent conversation and a local file)
+
+| Case | Test | Log event |
+|---|---|---|
+| Check the default deck and name a lost part | `tests/e2e/us-3013-meeting-deck.sh` | none |

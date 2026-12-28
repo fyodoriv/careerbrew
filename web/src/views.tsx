@@ -1289,8 +1289,11 @@ export function PracticeView() {
     return () => window.removeEventListener("keydown", on);
   });
 
+  // A failed cards read hides the study block, so its one Retry reads both again.
+  const cards = { ...q, reload: () => { q.reload(); if (study.error) study.reload(); } };
+
   return (
-    <State q={q} label="your cards">
+    <State q={cards} label="your cards">
       {(d) => (
         <div className="split split-main">
           <Section title={card ? `${card.mode === "new" ? "New card" : "Review"} · ${card.topic}` : "All done for now"} className="study" block="card" action={card ? <span className="count">{d.queue.length} in queue</span> : undefined}>

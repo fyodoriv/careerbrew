@@ -877,7 +877,11 @@ fn a_track_id_runs_it_and_an_unknown_word_starts_nothing() {
         assert_eq!(got["refused"], json!(""), "{word}");
     }
     let every = "corporate-setup, work-day, job-switch, indie, learn, plan";
-    for (word, named) in [("indei", "indei"), ("End the day", "end")] {
+    for (word, named) in [
+        ("indei", "indei"),
+        ("End the day", "end"),
+        ("--force ?", "?"),
+    ] {
         let got = mode(&home, word);
         assert_eq!(got["tracks"], json!([]), "{word}");
         assert_eq!(

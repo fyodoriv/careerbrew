@@ -71,6 +71,7 @@ pub fn opt_in_key(key: &str) -> Option<&'static str> {
         "notify_events",
         "backup_icloud",
         "live_open_links",
+        "live_review_queue",
         "jobs_scan_daily",
     ]
     .into_iter()

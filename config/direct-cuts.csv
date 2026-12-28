@@ -25,6 +25,7 @@ crates/cbcli/src/steps/rust19proofs.rs,1,cuts a month from a date
 crates/cbcli/src/steps/rust20.rs,1,only the card identifier stays raw
 crates/cbcli/src/steps/rust20_import.rs,2,file name ids made from page titles
 crates/cbcli/src/steps/rust24.rs,7,dates and time stamps only
+crates/cbcli/src/steps/rust24_crucial.rs,1,caps the saved update line in the sealed record
 crates/cbcli/src/steps/rust25.rs,2,cuts dates from time stamps
 crates/cbcli/src/steps/rust28a_used.rs,1,cuts a list or number, not text
 crates/cbcli/src/steps/rust28b2_collect.rs,4,hash time stamp and texts hidden before

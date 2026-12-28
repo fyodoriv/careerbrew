@@ -1785,6 +1785,15 @@ pub fn still(body: &str) -> String {
 /// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
 /// recorded text.
 const NEWER_OPTIONS: &[(&str, &str)] = &[
+    // #33: crucial documents.
+    (
+        "\n                                      [--crucial {on,off}]\n                                      [--changed-at CHANGED_AT]",
+        "",
+    ),
+    (
+        "  --crucial {on,off}   doc only: each watch pass checks a crucial document for\n                       a change\n  --changed-at CHANGED_AT\n                       ISO change time of a crucial remote document, from the\n                       agent or a connector\n",
+        "",
+    ),
     ("\n                                   [--focus FOCUS]", ""),
     (
         "  --focus FOCUS         focus or background: which projects matter now (none\n                        clears)\n",
@@ -1815,9 +1824,20 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
         "",
     ),
+    // #170: the native command `day budget`, in the group's page and errors.
+    (",loop,budget}", ",loop}"),
+    (", loop, budget)", ", loop)"),
+    (
+        "\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
+        "",
+    ),
 ];
 
-/// A help page without the newer options, as Python recorded it.
+/// Pages of commands that only the native program has.
+pub const NEWER_PAGES: &[&str] = &["day budget"];
+
+/// A help page or usage error without the newer options and commands, as
+/// Python recorded it.
 pub fn before_newer_options(page: &str) -> String {
     NEWER_OPTIONS
         .iter()
@@ -1842,4 +1862,13 @@ pub fn recorded_repair_help(text: &str) -> String {
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day")
         .replace("fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.", "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)")
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
+}
+
+/// The recorded work-day contract is older than #50, which changed two phrases.
+pub fn before_session_contract(text: &str) -> String {
+    text.replace(
+        "agent session `<emoji> <project>: <goal>`",
+        "agent session `<emoji> <name>`",
+    )
+    .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
 }

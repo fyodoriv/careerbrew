@@ -2,6 +2,8 @@
 
 #[path = "../claim_check.rs"]
 mod claim_check;
+#[path = "../coach_page.rs"]
+mod coach_page;
 #[path = "../daily_lesson.rs"]
 mod daily_lesson;
 #[path = "../draft_judge_gate.rs"]
@@ -10,12 +12,20 @@ mod draft_judge_gate;
 mod honest_claims;
 #[path = "../lesson_save.rs"]
 mod lesson_save;
+#[path = "../month_row.rs"]
+mod month_row;
+#[path = "../one_to_one.rs"]
+mod one_to_one;
 #[path = "../project_levels.rs"]
 mod project_levels;
+#[path = "../session_contract.rs"]
+mod session_contract;
 #[path = "../skill_gaps.rs"]
 mod skill_gaps;
 #[path = "../step_pending_handoffs.rs"]
 mod step_pending_handoffs;
+#[path = "../step_weekly_maintenance.rs"]
+mod step_weekly_maintenance;
 #[path = "../strategy_contracts.rs"]
 mod strategy_contracts;
 #[path = "../task_lock_proofs.rs"]
@@ -36,6 +46,8 @@ mod web_daylog_links;
 mod web_indie_board;
 #[path = "../web_sign_in.rs"]
 mod web_sign_in;
+#[path = "../week_page.rs"]
+mod week_page;
 #[path = "../wrong_answers.rs"]
 mod wrong_answers;
 #[path = "../wrong_answers_1812c.rs"]

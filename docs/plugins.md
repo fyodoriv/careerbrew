@@ -398,9 +398,9 @@ A plugin adds `/work` steps under `work_steps:` (issue #257). A step is a name, 
 | `oncall` | `true`: the step runs only while you are on call (below) | `oncall: true` |
 | `about` | one plain line, at most 15 words, that says what the step does (issue #311); without it, the first sentence of the step file's `description:` is used, including YAML folded descriptions. `careerbrew day run --json` hides non-built-in descriptions when business reading is off; the day page shows them locally. `careerbrew day run` warns about a step with neither | `about: Draft today's standup from yesterday's work` |
 
-A skipped step is not in the plan. `careerbrew day run` shows one line with the reason (`skipped` in `--json`).
+A skipped step is not in the plan. `careerbrew day run` shows one line with the reason (`skipped` in `--json`). `careerbrew day loop pass` shows the same line and runs no cycle of that step.
 
-For `oncall`, put one command in `oncall.yaml` in your data folder: `check: <command>`. It runs like `verify`, without a shell. Exit 0 means on call and exit 1 means off call. A missing file, any other exit or a timeout means the schedule could not be read, and the step is skipped with that line. Only you write this file; a plugin cannot set the command. careerbrew has no built-in PagerDuty client yet: your command asks your schedule.
+For `oncall`, put one command in `oncall.yaml` in your data folder: `check: <command>`. It runs like `verify`, without a shell. Exit 0 means on call and exit 1 means off call. A missing file, any other exit or a timeout means the schedule could not be read, and the step is skipped with that line. Only you write this file; a plugin cannot set the command. careerbrew has no built-in PagerDuty client yet: your command asks your schedule. The command starts only for a day command that can still run: when careerbrew meets an input it cannot read after the check, the command stops with an error. A step that the gate leaves out is not counted as missing from your Agentfile `workSteps`.
 
 A scheduled `cycle` script can start with this shell guard:
 

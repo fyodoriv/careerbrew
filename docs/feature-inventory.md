@@ -70,8 +70,8 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 - **Actions** — `day.plan`, `day.next`, `work.plan`
 - **Web views** — `today`, `dashboard`, `week`
-- **Stories** — `US-24`, `US-25`, `US-36`, `US-41`, `US-63`
-- **Skills** — `careerbrew-day-planner`
+- **Stories** — `US-24`, `US-25`, `US-36`, `US-41`, `US-63`, `US-3013`, `US-3051`
+- **Skills** — `careerbrew-day-planner`, `careerbrew-meeting-invite` (a chat thread to an invite you approve), `careerbrew-meeting-deck` (slides for a meeting, checked and reviewed)
 
 <a name="connect"></a>
 ### Connectors and corporate setup
@@ -202,6 +202,8 @@ If another writer saves while `data edit work/projects.yaml` is open,
 the editor refuses the stale save. Reopen the file and apply the edit again.
 
 `work project check <name> --since` lists sources to read without changing their check times. For a local document or memory source it checks the file timestamp.
+
+`work project source <name> doc <ref> --crucial on` marks a document that each watch pass checks: a local file by its content, a remote document by the change time of the Google Drive connector or `--changed-at`. A change adds one dated project update, and the live session of the project is told once. A document that cannot be read is named with its reason. A given time counts for the next pass only, so an old time never hides a failed read. The text of a document is only hashed.
 Rust can also read changes through the configured GitHub, Jira, Slack or
 Google Docs connector when business reading is on. Absorb can save the
 fetched notes in the project's memory or the nearest parent's memory.
@@ -225,6 +227,9 @@ A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 `work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
+`work proofs list --one-to-one` shows the manager-review predictions and their misses; off by default ([how](proofs.md#predict-a-one-to-one)).
+`work proofs list --week-page` puts the last sent update on the week page and corrects a draft that claims more; off by default ([how](proofs.md#week-page-of-the-one-to-one)).
+`work proofs view monthly --month YYYY-MM --fill` drafts one month row of a grading document, with its coverage and no score ([month row](proofs.md#the-row-of-one-month)).
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
@@ -305,10 +310,10 @@ A native late catch-up that another pass already completed stays current. Loop s
 A PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app. You can select email in saved settings or pass the route on the command line.
 A dated day log keeps a saved log or builds the requested day if its log is missing. Its focus advice still uses today's plan. The terminal and permitted plugins can show the log text. A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
-- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
+- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`, `day.budget`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Questions** — `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
-- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`
+- **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`, `US-139`
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
 - **Agent commands** — `/work`
 

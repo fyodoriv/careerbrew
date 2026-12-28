@@ -216,11 +216,11 @@ pub(super) fn own_inputs_ok(ctx: &Ctx) -> bool {
 }
 
 /// One `gh` source: its `--author`, `--limit` and `GH_HOST` values.
-struct Source {
+pub(super) struct Source {
     origin: String,
-    author: String,
-    limit: String,
-    host: Option<String>,
+    pub(super) author: String,
+    pub(super) limit: String,
+    pub(super) host: Option<String>,
 }
 
 /// One `git` source: `str(repo)`, `repo.name` and its author emails.
@@ -461,7 +461,7 @@ fn collect_command(src: &CommandSource, changed: &mut bool) -> Result<Vec<Canon>
     Ok(rows)
 }
 
-fn source(item: &Canon, origin: &str) -> Option<Source> {
+pub(super) fn source(item: &Canon, origin: &str) -> Option<Source> {
     let author = match get(item, "author") {
         None => "@me".to_owned(),
         Some(Canon::Str(text)) => text.clone(),

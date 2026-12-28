@@ -12,10 +12,13 @@
 pub mod allowlists;
 pub mod charts;
 pub mod checklist;
+pub mod deck;
 pub mod field;
 pub mod funnel;
 pub mod handovers;
+pub mod job_sample;
 pub mod plan_checks;
+mod plan_rules;
 pub mod plant;
 pub mod repo_health;
 pub mod review;

@@ -782,6 +782,35 @@ fn day_start_refuses_an_unopenable_feed_lock_before_reconciling_promises() {
 }
 
 #[test]
+fn a_skipped_step_of_the_agentfile_is_not_a_lost_step() {
+    strict(NOW);
+    let h = plain_home(
+        "start-gated-step",
+        &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nwork_steps:\n- {step: /synth-b, teams: [team-b]}\n",
+            ),
+        ],
+        "current",
+    );
+    for args in [&["day", "run", "--json"][..], PLAIN_FORMS[0]] {
+        restore(&h);
+        let agentbrew = h.home.join(".config/agentbrew");
+        std::fs::create_dir_all(&agentbrew).unwrap();
+        std::fs::write(agentbrew.join("Agentfile.yaml"), "workSteps: [/synth-b]\n").unwrap();
+        let got = observe_current(&h, args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(
+            got.stdout.contains("0 missing legacy step(s)"),
+            "{args:?}: {got:?}"
+        );
+        assert!(!got.stdout.contains("1 missing legacy step(s)"), "{got:?}");
+    }
+}
+
+#[test]
 fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
     strict(NOW);
     let h = plain_home("start-record-lock-directory", START_PM_FILES, "current");
@@ -800,6 +829,59 @@ fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
     let promises = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
     assert!(promises.contains("Review the synthetic milestone"));
     assert!(!h.data.join("day/work-2026-11-20.json").exists());
+}
+
+/// #170: the start of a work day shows the saved AI budget, warns once, and
+/// warns once more from the middle of the month. The amounts stay out of the
+/// events and the saved day record.
+#[test]
+fn day_start_shows_the_budget_and_warns_twice_a_month() {
+    strict("2026-11-12T09:00:00");
+    let h = plain_home("start-budget", &[ZONE, PLAIN], "current");
+    restore(&h);
+    let save = |spent: &str, at: &str| {
+        let args = [
+            "day",
+            "budget",
+            "--spent",
+            spent,
+            "--limit",
+            "2000.25",
+            "--currency",
+            "USD",
+            "--at",
+            at,
+        ];
+        let got = observe_current(&h, &args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+    };
+    let start = || {
+        let got = observe_current(&h, PLAIN_FORMS[1], &Side::Native);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        for event in &got.events {
+            assert!(!event.contains("2000.25"), "{event}");
+        }
+        got.stdout
+    };
+    save("0", "2026-11-01");
+    save("1000.5", "2026-11-11");
+    let first = start();
+    assert!(
+        first.contains("AI budget: 1000.50 of 2000.25 USD spent"),
+        "{first}"
+    );
+    assert!(first.contains("cheaper model"), "{first}");
+    let again = start();
+    assert!(again.contains("AI budget: 1000.50"), "{again}");
+    assert!(!again.contains("cheaper model"), "{again}");
+    strict("2026-11-16T09:00:00");
+    save("1500.5", "2026-11-16");
+    let middle = start();
+    assert!(middle.contains("cheaper model"), "{middle}");
+    let after = start();
+    assert!(!after.contains("cheaper model"), "{after}");
+    let record = std::fs::read_to_string(h.data.join("day/work-2026-11-16.json")).unwrap();
+    assert!(!record.contains("2000.25"), "{record}");
 }
 
 #[test]

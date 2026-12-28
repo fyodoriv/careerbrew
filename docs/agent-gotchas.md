@@ -126,6 +126,10 @@ configured endpoints it adds their geometric midpoint, which has almost zero
 weight in the log-log slope. Issue #431 widens the range for the heap exercise.
 A quadratic control for a timing test must scan the list each round. A control that
 only shifts memory (`list.pop(0)`) measured slope 1.59 on hosted Linux and flaked (#900).
+Test the slope decision with fixed rows that carry `runs`, never with real time:
+the decision fits the lowest run of each size (#431, #3026).
+The native reference runner calls `malloc_trim` after each timed run: with the
+sizes in turns, a small tree built from a freed large one measured slope -0.18.
 
 The synthetic storage signal fixture may read back SA_NOCLDWAIT along with
 SIG_IGN on macOS. Verify the requested ignored handler and fail closed on either

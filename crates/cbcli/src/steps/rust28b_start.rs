@@ -220,6 +220,177 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
     done(out, if dirty { FF_KEPT } else { FAST_FORWARDED })
 }
 
+/// Refreshes all checkouts at once, so the fetches wait together, not one
+/// after the other (#30). Results keep the order of `tops`. Checkouts that
+/// share one git folder (worktrees) stay in turn: their fetches share refs.
+fn refresh_all(tops: &[&str]) -> Vec<Refresh> {
+    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+    for (index, top) in tops.iter().enumerate() {
+        let args = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+        let (rc, folder) = git(Path::new(top), &args, 10);
+        let key = if rc == 0 { folder } else { (*top).to_owned() };
+        match groups.iter_mut().find(|(known, _)| *known == key) {
+            Some((_, members)) => members.push(index),
+            None => groups.push((key, vec![index])),
+        }
+    }
+    let mut results: Vec<(usize, Refresh)> = std::thread::scope(|scope| {
+        let running: Vec<_> = groups
+            .iter()
+            .map(|(_, members)| {
+                scope.spawn(move || {
+                    let refresh = |&index: &usize| (index, refresh_one(tops[index]));
+                    members.iter().map(refresh).collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|thread| match thread.join() {
+                Ok(done) => done,
+                Err(panic) => std::panic::resume_unwind(panic),
+            })
+            .collect()
+    });
+    results.sort_by_key(|(index, _)| *index);
+    results.into_iter().map(|(_, result)| result).collect()
+}
+
+/// Adds the Markdown files that differ between two commits of one checkout.
+fn changed_markdown(top: &str, from: &str, to: &str, changed: &mut Vec<String>) {
+    let (rc, names) = git(Path::new(top), &["diff", "--name-only", from, to], 60);
+    if rc != 0 {
+        return;
+    }
+    for name in names.lines().filter(|name| name.ends_with(".md")) {
+        let joined = Path::new(top).join(name);
+        changed.push(shown(&joined.display().to_string()));
+    }
+}
+
+/// #249, `day_branch_return`: brings a clean and fully pushed branch back to
+/// the default branch. It switches only: it deletes, resets and stashes
+/// nothing. None: already there, or no branch.
+fn return_branch(top: &Path) -> Option<(String, String)> {
+    let (rc, branch) = git(top, &["symbolic-ref", "--quiet", "--short", "HEAD"], 10);
+    if rc != 0 || branch.is_empty() {
+        return None;
+    }
+    let head = [
+        "symbolic-ref",
+        "--quiet",
+        "--short",
+        "refs/remotes/origin/HEAD",
+    ];
+    let (rc, name) = git(top, &head, 10);
+    let main = match name.strip_prefix("origin/") {
+        Some(name) if rc == 0 => name.to_owned(),
+        _ => "main".to_owned(),
+    };
+    if branch == main {
+        return None;
+    }
+    let kept = |why: &str| Some((branch.clone(), format!("kept: {why}")));
+    let status = ["status", "--porcelain", "--untracked-files=normal"];
+    let (rc, dirty) = git(top, &status, 30);
+    if rc != 0 || !dirty.is_empty() {
+        return kept("unsaved work");
+    }
+    let upstream = format!("branch.{branch}.merge");
+    if git(top, &["config", "--get", &upstream], 10).0 != 0 {
+        return kept("never pushed");
+    }
+    let unpushed = ["rev-list", "--count", "HEAD", "--not", "--remotes"];
+    let (rc, count) = git(top, &unpushed, 30);
+    if rc != 0 || count != "0" {
+        return kept("unpushed commits");
+    }
+    // Git replaces an ignored file by default, and `status` never lists one.
+    let switch = ["switch", "--quiet", "--no-overwrite-ignore", &main];
+    if git(top, &switch, 60).0 != 0 {
+        return kept("git refused the switch");
+    }
+    Some((branch, format!("returned to {main}")))
+}
+
+/// `day_recommended_items` (`program=install command`): the programs that are
+/// not installed, each with its command. It installs nothing.
+fn missing_items(entries: &[&str], found: impl Fn(&str) -> bool) -> Vec<(String, String)> {
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let (name, install) = entry.split_once('=').unwrap_or((entry, ""));
+            let (name, install) = (name.trim(), install.trim());
+            (!name.is_empty() && !found(name)).then(|| (name.to_owned(), install.to_owned()))
+        })
+        .collect()
+}
+
+/// What #249 adds to the answer. Empty while its settings are off.
+#[derive(Default)]
+struct Notes {
+    /// Checkout, branch and what happened to it.
+    branches: Vec<(String, String, String)>,
+    missing: Vec<(String, String)>,
+}
+
+impl Notes {
+    /// Whether a checkout is on another branch now, also at the same commit.
+    fn returned(&self) -> bool {
+        let done = |(_, _, result): &(String, String, String)| result.starts_with("returned");
+        self.branches.iter().any(done)
+    }
+
+    fn lines(&self) -> Vec<String> {
+        let branches = self
+            .branches
+            .iter()
+            .map(|(path, branch, result)| format!("branch {branch} in {path}: {result}"));
+        let missing = self.missing.iter().map(|(name, install)| {
+            if install.is_empty() {
+                format!("recommended: {name} is missing; its entry names no install command")
+            } else {
+                format!("recommended: {name} is missing. Install: {install}")
+            }
+        });
+        branches.chain(missing).collect()
+    }
+
+    /// The JSON members after the ones every answer has.
+    fn json(&self, terms: &[String]) -> String {
+        let text = |value: &str| {
+            let mut out = String::new();
+            let shown = careerbrew_policy::outputs::redact_union(value, terms);
+            crate::render::py_string(&shown, &mut out);
+            out
+        };
+        let mut out = String::new();
+        if !self.branches.is_empty() {
+            let rows: Vec<String> = self
+                .branches
+                .iter()
+                .map(|(path, branch, result)| {
+                    let (path, branch, result) = (text(path), text(branch), text(result));
+                    format!("{{\"path\": {path}, \"branch\": {branch}, \"result\": {result}}}")
+                })
+                .collect();
+            out.push_str(&format!(", \"branches\": [{}]", rows.join(", ")));
+        }
+        if !self.missing.is_empty() {
+            let rows: Vec<String> = self
+                .missing
+                .iter()
+                .map(|(name, install)| {
+                    let (name, install) = (text(name), text(install));
+                    format!("{{\"name\": {name}, \"install\": {install}}}")
+                })
+                .collect();
+            out.push_str(&format!(", \"recommended_missing\": [{}]", rows.join(", ")));
+        }
+        out
+    }
+}
+
 /// `start.moved`: a refresh moved the checkout, with or without local changes kept.
 pub(crate) fn moved(status: &str) -> bool {
     status == FAST_FORWARDED || status == FF_KEPT
@@ -697,71 +868,129 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let check = ["bash".to_owned(), "scripts/build-web.sh".to_owned()];
     // Python runs this check before it looks at the declaration.
     let whole = force || !pages.is_file() || script_current(&check, &repo);
-    if !force && discovery_ok && whole {
-        if let Some(age) = recent_success(&store, &stamp, now(), &own, &clients, &found) {
-            if step_file.is_some() {
-                std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
-            }
-            crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
-            let stdout = if json {
-                format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}}}\n")
-            } else {
-                say_union(&format!("refresh: skipped, passed {age} min ago"), &terms)
-            };
-            return Some(Outcome {
-                stdout,
-                stderr: String::new(),
-                code: 0,
-                emit_event: true,
-            });
-        }
-    }
     let local_refresh = !plugins.is_empty()
         && plugins.iter().all(|plugin| {
             !crate::steps::rust15::local_path(plugin).is_empty() && plugin.entry["tag"].is_null()
         });
-    if !local_refresh
+    let hands_over = !local_refresh
         && plugins.iter().any(|plugin| {
             !plugin.entry["tree_sha256"]
                 .as_str()
                 .is_some_and(|digest| !digest.is_empty())
-        })
-    {
+        });
+    let returning = matches!(get(&settings, "day_branch_return"), Some(Canon::Bool(true)));
+    let recent = || {
+        (!force && discovery_ok && whole)
+            .then(|| recent_success(&store, &stamp, now(), &own, &clients, &found))
+            .flatten()
+    };
+    // Python takes over only before a checkout changes: each hand-over check
+    // runs before the branch return.
+    if hands_over && (returning || recent().is_none()) {
         return None;
     }
     if step_file.is_some() {
         std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
     }
     crate::steps::rust15::make_copies_dir(&ctx.root, &declared)?;
+    let program = std::env::current_exe().ok()?.display().to_string();
+    let mut notes = Notes::default();
+    // The checkouts that the return moved, each with the head it had.
+    let mut switched: Vec<(&str, String)> = Vec::new();
+    if returning {
+        for (top, _) in &found {
+            let before = commit(Path::new(top));
+            if let Some((branch, result)) = return_branch(Path::new(top)) {
+                if result.starts_with("returned") && commit(Path::new(top)) != before {
+                    switched.push((top.as_str(), before));
+                }
+                let path = super::day::rest::redact_paths(&shown(top), &labels);
+                notes.branches.push((path, branch, result));
+            }
+        }
+    }
+    if let Some(Canon::List(items)) = get(&settings, "day_recommended_items") {
+        let entries: Vec<&str> = items
+            .iter()
+            .filter_map(|item| match item {
+                Canon::Str(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        notes.missing = missing_items(&entries, |name| which(name).is_some());
+    }
+    if let Some(age) = recent() {
+        let mut changed = Vec::new();
+        for (top, before) in &switched {
+            changed_markdown(top, before, &commit(Path::new(top)), &mut changed);
+        }
+        for file in &mut changed {
+            *file = super::day::rest::redact_paths(file, &labels);
+        }
+        let updated = !switched.is_empty();
+        let stdout = if json {
+            let mut names = String::new();
+            for (i, name) in changed.iter().enumerate() {
+                if i > 0 {
+                    names.push_str(", ");
+                }
+                crate::render::py_string(name, &mut names);
+            }
+            let more = notes.json(&terms);
+            format!("{{\"ok\": true, \"updated\": {updated}, \"changed_files\": [{names}], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}{more}}}\n")
+        } else {
+            let mut text = say_union(&format!("refresh: skipped, passed {age} min ago"), &terms);
+            if updated {
+                text.push_str(&say_union("updated: yes", &terms));
+            }
+            for name in &changed {
+                text.push_str(&say_union(&format!("  changed: {name}"), &terms));
+            }
+            for line in notes.lines() {
+                text.push_str(&say_union(&format!("  {line}"), &terms));
+            }
+            text
+        };
+        return Some(Outcome {
+            stdout,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        });
+    }
+    // Reached with `hands_over` only when nothing was returned.
+    if hands_over {
+        return None;
+    }
     match std::fs::remove_file(&stamp) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+        Err(_) if !notes.returned() => return None,
+        Err(error) => {
+            let message = format!("could not remove work/update-success.json: {error}");
+            return Some(crate::steps::rust14::cli_error(
+                ctx,
+                "day.start",
+                "oserror",
+                &message,
+            ));
+        }
     }
 
     let mut refresh = Vec::new();
     let mut changed = Vec::new();
-    for (top, why) in &found {
-        let result = refresh_one(top);
-        if moved(result.status) {
-            let (rc, names) = git(
-                Path::new(top),
-                &["diff", "--name-only", &result.before, &result.after],
-                60,
-            );
-            if rc == 0 {
-                for name in names.lines() {
-                    if name.ends_with(".md") {
-                        let joined = Path::new(top).join(name);
-                        changed.push(shown(&joined.display().to_string()));
-                    }
-                }
-            }
+    let tops: Vec<&str> = found.iter().map(|(top, _)| top.as_str()).collect();
+    for ((top, why), result) in found.iter().zip(refresh_all(&tops)) {
+        // From the head before the branch return, as Python measures the start.
+        let returned = switched.iter().find(|(t, _)| *t == top.as_str());
+        if returned.is_some() || moved(result.status) {
+            let from = returned.map_or(&result.before, |(_, before)| before);
+            changed_markdown(top, from, &result.after, &mut changed);
         }
         refresh.push((result, why.clone()));
     }
     let refused = refresh.iter().any(|(r, _)| NOT_TOUCHED.contains(&r.status));
-    let updated = refresh.iter().any(|(r, _)| moved(r.status));
+    let updated = !switched.is_empty() || refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
     let mut repairs: Vec<(String, bool, RepairDetail)> = Vec::new();
     if !refused {
@@ -780,7 +1009,6 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .map(String::from)
                 .to_vec()
         } else {
-            let program = std::env::current_exe().ok()?.display().to_string();
             vec![program, "plugin".into(), "refresh".into()]
         };
         commands.push(("plugins", plugin_refresh));
@@ -957,7 +1185,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             out.push('}');
         }
-        out.push_str("]}\n");
+        out.push(']');
+        out.push_str(&notes.json(&terms));
+        out.push_str("}\n");
         stdout = out;
     } else {
         let yes = if updated { "yes" } else { "no" };
@@ -982,6 +1212,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             for line in detail.lines() {
                 stdout.push_str(&say_union(&format!("    {line}"), &terms));
             }
+        }
+        for line in notes.lines() {
+            stdout.push_str(&say_union(&format!("  {line}"), &terms));
         }
         stdout.push_str(&say_union("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
     }
@@ -1083,5 +1316,109 @@ mod start_of_day_tests {
         assert_eq!(source(file("plugins/start-co/copied.md")), Some(None));
         let own = root.to_str().map(str::to_owned);
         assert_eq!(source(file("own.md")), Some(own));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn checkouts_fetch_at_the_same_time_and_keep_their_order() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let seed = root.join("seed");
+        git(&root, "init -q --bare -b main remote.git");
+        git(&root, "clone -q remote.git seed");
+        git(&seed, "checkout -q -b main");
+        commit(&seed, "README.md");
+        git(&seed, "push -q -u origin main");
+        // Each fetch waits until the other one has started.
+        let wait = root.join("upload-pack");
+        let script = format!(
+            "#!/bin/sh\nd='{}'\n: >\"$d/in.$$\"\nn=0\nwhile [ \"$(ls \"$d\" | grep -c '^in[.]')\" -lt 2 ]; do\n  n=$((n + 1))\n  [ $n -gt 100 ] && exit 1\n  sleep 0.1\ndone\nexec git-upload-pack \"$1\"\n",
+            root.display()
+        );
+        std::fs::write(&wait, script).unwrap();
+        std::fs::set_permissions(&wait, std::fs::Permissions::from_mode(0o755)).unwrap();
+        for name in ["one", "two"] {
+            git(&root, &format!("clone -q remote.git {name}"));
+            let set = format!("config remote.origin.uploadpack {}", wait.display());
+            git(&root.join(name), &set);
+        }
+        let tops = [root.join("one"), root.join("gone"), root.join("two")];
+        let tops: Vec<&str> = tops.iter().map(|top| top.to_str().unwrap()).collect();
+        let got: Vec<(String, &str)> = super::refresh_all(&tops)
+            .into_iter()
+            .map(|r| (r.path, r.status))
+            .collect();
+        let want: Vec<(String, &str)> = tops
+            .iter()
+            .zip(["current", "missing", "current"])
+            .map(|(top, status)| (super::shown(top), status))
+            .collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn only_a_clean_pushed_branch_returns_to_main() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let seed = root.join("seed");
+        git(&root, "init -q --bare -b main remote.git");
+        git(&root, "clone -q remote.git seed");
+        git(&seed, "checkout -q -b main");
+        commit(&seed, "README.md");
+        git(&seed, "push -q -u origin main");
+        for name in ["pushed", "edited", "untracked", "unpushed", "local"] {
+            git(&root, &format!("clone -q remote.git {name}"));
+            let repo = root.join(name);
+            git(&repo, &format!("checkout -q -b {name}"));
+            commit(&repo, &format!("{name}.txt"));
+            if name != "local" {
+                git(&repo, &format!("push -q -u origin {name}"));
+            }
+        }
+        std::fs::write(root.join("edited/README.md"), "my unsaved edit\n").unwrap();
+        std::fs::write(root.join("untracked/new.txt"), "mine\n").unwrap();
+        commit(&root.join("unpushed"), "more.txt");
+        for (name, want) in [
+            ("pushed", "returned to main"),
+            ("edited", "kept: unsaved work"),
+            ("untracked", "kept: unsaved work"),
+            ("unpushed", "kept: unpushed commits"),
+            ("local", "kept: never pushed"),
+        ] {
+            let repo = root.join(name);
+            let got = super::return_branch(&repo);
+            assert_eq!(got, Some((name.to_owned(), want.to_owned())), "{name}");
+            let args = ["symbolic-ref", "--short", "HEAD"];
+            let now = super::git(&repo, &args, 10).1;
+            let stays = if name == "pushed" { "main" } else { name };
+            assert_eq!(now, stays, "{name}");
+        }
+        assert_eq!(super::return_branch(&root.join("pushed")), None);
+        let edit = std::fs::read_to_string(root.join("edited/README.md")).unwrap();
+        assert_eq!(edit, "my unsaved edit\n");
+    }
+
+    #[test]
+    fn missing_recommended_items_are_named_with_their_command() {
+        let entries = [
+            "here=brew install here",
+            "gone = brew install gone",
+            "bare",
+            "",
+        ];
+        let got = super::missing_items(&entries, |name| name == "here");
+        let want = [("gone", "brew install gone"), ("bare", "")];
+        assert_eq!(got, want.map(|(a, b)| (a.to_owned(), b.to_owned())));
+        let notes = super::Notes {
+            missing: got,
+            ..Default::default()
+        };
+        assert_eq!(
+            notes.lines()[0],
+            "recommended: gone is missing. Install: brew install gone"
+        );
+        assert!(super::Notes::default().lines().is_empty());
+        assert_eq!(super::Notes::default().json(&[]), "");
     }
 }

@@ -48,10 +48,11 @@ fn wrapped(ex: &Value, name: &str, inner: &str, wrapper: &str) -> String {
 }
 
 #[test]
-fn one_fast_small_sample_does_not_reject_quadratic_growth() {
-    // A made-up CPU clock: at n=2 the first of five runs costs half as much.
-    let clock = "import time\nelapsed = 0.0\ncalls = 0\ntime.process_time = lambda: elapsed\n\ndef make(n):\n    return [n]\n";
-    let code = "def f(n):\n    global calls, elapsed\n    calls += 1\n    elapsed += n * n / (128 if calls == 1 else 64)\n";
+fn slow_samples_of_the_largest_size_do_not_reject_quadratic_growth() {
+    // A made-up CPU clock. At n=4 all runs but one cost twice as much, as on a
+    // busy machine. The median alone would show cubic growth.
+    let clock = "import time\nelapsed = 0.0\nlarge = 0\ntime.process_time = lambda: elapsed\n\ndef make(n):\n    return [n]\n";
+    let code = "def f(n):\n    global large, elapsed\n    large += n == 4\n    elapsed += n * n / (64 if n < 4 or large == 1 else 32)\n";
     let (rows, decision) = scaled(&synthetic(clock), code);
     assert_eq!(decision["ok"], true, "{decision} {rows:?}");
     assert_eq!(decision["slope"], json!(2.0), "{rows:?}");

@@ -35,9 +35,13 @@ pub fn calling() -> Vec<String> {
     let env: BTreeSet<String> = CALLER
         .iter()
         .filter_map(|name| std::env::var(name).ok())
-        .filter(|id| valid(id))
+        .filter(|id| !id.is_empty())
         .collect();
-    let Some(cli) = env.first().filter(|_| env.len() == 1) else {
+    // A damaged id may be the caller's own: then the other one is a parent's.
+    let Some(cli) = env
+        .first()
+        .filter(|_| env.len() == 1 && env.iter().all(|id| valid(id)))
+    else {
         return Vec::new();
     };
     let apps: BTreeSet<String> = records()

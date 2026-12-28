@@ -69,8 +69,20 @@ fn another_file_is_left_as_it_is() {
         let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o640, "{text}");
     }
-    // An empty file holds nothing to lose.
+    // An empty file is ours to fill. It is not removed, so a program that holds
+    // it open writes to the same file.
     std::fs::write(&path, "").unwrap();
+    let held = std::fs::File::open(&path).unwrap();
+    append(&path, LINE, 1).unwrap();
+    assert_eq!(read(&path), LINE);
+    let inode = std::fs::metadata(&path).unwrap().ino();
+    assert_eq!(held.metadata().unwrap().ino(), inode);
+}
+
+#[test]
+fn a_long_file_name_still_gets_its_lines() {
+    let (_dir, root) = folder();
+    let path = root.join(format!("{}.jsonl", "n".repeat(240)));
     append(&path, LINE, MAX_BYTES).unwrap();
     assert_eq!(read(&path), LINE);
 }

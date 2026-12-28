@@ -740,10 +740,10 @@ fn work_session_case(base: &Path) -> Result<Value> {
     );
     let listed = work_session::list_cli(root, false, true, false);
     let listed_text = work_session::list_cli(root, false, false, false);
-    let missing = work_session::end_cli(root, "", true, true);
+    let missing = work_session::end_cli(root, "", true, true, None);
     let handoff = work_session::handoff_cli(root, "sess-a", CANARY, "");
     let handoff_b = work_session::handoff_cli(root, "sess-b", "ledger complete", "");
-    let ended = work_session::end_cli(root, "", true, true);
+    let ended = work_session::end_cli(root, "", true, true, None);
     at("2026-11-03T09:00:00+00:00");
     let reopened = work_session::open_cli(root, "billing", "sess-a", true, false);
     std::env::set_var("CAREERBREW_EVENTS", "on");
@@ -945,7 +945,7 @@ fn legacy_receipts(base: &Path) -> Result<Value> {
         .expect("session object")
         .retain(|key, _| !["record_id", "project_incarnation"].contains(&key.as_str()));
     write_json(&brief.root, "work/sessions.json", &saved)?;
-    let legacy_end = work_session::end_cli(&brief.root, "new", false, true);
+    let legacy_end = work_session::end_cli(&brief.root, "new", false, true, None);
     let loops = read_json(&brief.root, "day/loops.json", json!({}))?;
     let legacy_loops = loops
         .get("loops")

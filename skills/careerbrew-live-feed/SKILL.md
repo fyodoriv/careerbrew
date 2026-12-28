@@ -68,6 +68,7 @@ Listen from the start of the work day until wrap-up. Keep running cycles until t
 **Judge before save** (issue #223). Use the draft judge in the `careerbrew-work-day` skill ("Draft judge"): a fresh-context judge gives seven scores with `careerbrew draft judge ... --scores`. After a fail, revise and use a fresh judge. `draft replace` refuses a text with no PASS.
 
 **Draft only.** Never send, post, react, or approve anything yourself. Tell the user how many drafts wait and that they read each with `careerbrew draft show <target>` in their terminal, then send it themselves.
+One exception is the program's own step: with `review_status_reactions` set, the live cycle shows a review ask's status as the user's emoji reactions. You still never react yourself.
 
 ## Review sessions (issue #313)
 
@@ -78,6 +79,16 @@ When a cycle prints `N new review session(s)`, start one fresh-context reviewer 
 3. Have a fresh judge pass the reply ("Judge before save"). Save it for the request's thread with `careerbrew draft replace <target> --file <file>`. Never send it.
 
 A `review session kept` line means one is already open for that request: start nothing. The owner reads and sends.
+
+### One queue instead of one session for each ask
+
+With `live_review_queue` on (default off), the cycle opens at most one session a day: `review session opened: review-session:queue-<day>`. Start one fresh reviewer for it, with the three rules above, and this order of work:
+
+1. Run `careerbrew work review-ask waiting`. It reads GitHub only and posts nothing. It also reads the pull request links that chat asks brought to the queue today.
+2. Review each row that is `never reviewed`, `new commits since your review` or `asked again`, one at a time. Leave `stale` rows unless the user asks.
+3. Tell the user each `could not read` line. Never count it as reviewed.
+
+The user names their teams with `careerbrew config set review_teams org/team`. Never set it yourself.
 
 ## Status and stop
 

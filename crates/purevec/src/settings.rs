@@ -118,6 +118,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("feed_tool_sources", D::Strs(&[]), P::ToolSources, "MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)"),
     ("live_source_max_age_minutes", D::Int(15), P::Int(1, 10080), "maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it"),
     ("live_open_links", D::Bool(false), P::Bool, "the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page"),
+    ("review_status_reactions", D::Str(""), P::Text, "show a review ask's status as your own emoji reactions on the chat message (needs the slack scope reactions:write): on, or seen=eyes,approved=white_check_mark,commented=speech_balloon,changes=x"),
     ("feed_ask_overdue_hours", D::Int(8), P::Int(1, 168), "work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue"),
     ("project_memory_sync", D::Bool(true), P::Bool, "a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes"),
     ("stt_command", D::Str(""), P::Stt, "local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)"),
@@ -139,7 +140,11 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
+    ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
     ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
+    ("coach_page_id", D::Str(""), P::Text, "the published page of your career coach (#199); with coach_source_file, a `career-coach` session is not done while the page is older than your last change; empty: off"),
+    ("coach_source_file", D::Str(""), P::Text, "the file that page is built from (holds your top action); `~/` is your home folder, else relative to the data folder"),
+    ("coach_published_at", D::Str(""), P::Text, "when that page was last published (RFC3339); the coach sets it after each publish"),
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
     ("indie_red_first", D::Bool(false), P::Bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
@@ -155,11 +160,29 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_step_timeout", D::Int(30), P::Int(1, 1440), "minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)"),
     ("work_slow_percent", D::Int(200), P::Int(110, 1000), "a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)"),
     ("work_checkouts", D::Strs(&["careerbrew"]), P::Delegated, "checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated"),
+    ("day_branch_return", D::Bool(false), P::Bool, "`careerbrew day start` brings a clean and fully pushed branch of its checkouts back to the default branch; a branch with unsaved or unpushed work stays and is named"),
+    ("day_recommended_items", D::Strs(&[]), P::List, "programs you want on this computer, comma-separated `program=install command`; `careerbrew day start` names each missing one with its command and installs nothing"),
     ("work_signin_probe", D::Str(""), P::Delegated, "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)"),
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
     ("operator_sends_drafts", D::Bool(false), P::Bool, "refuse send-only questions and show saved replies in Drafts waiting for you"),
+    ("review_teams", D::Strs(&[]), P::List, "your review teams, as org/team-slug: `work review-ask waiting` leaves out requests for other teams (empty: every team)"),
+    ("review_scope", D::Strs(&[]), P::List, "path globs of the code your team reviews: `work review-ask waiting` leaves out a pull request that changes none of them (empty: every path)"),
+    ("review_all_prs", D::Strs(&[]), P::List, "repositories (owner/name) where every open pull request waits for your review"),
+    ("live_review_queue", D::Bool(false), P::Bool, "the live cycle reads the `work review-ask waiting` list, skips drafts and other teams' requests, and keeps one review session a day instead of one for each ask (off: one session for each ask)"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
     ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
+    (
+        "one_to_one_predict",
+        D::Bool(false),
+        P::Bool,
+        "predict the manager's review before a one-to-one and keep each miss (private data only)",
+    ),
+    (
+        "one_to_one_week_page",
+        D::Bool(false),
+        P::Bool,
+        "put the last sent update on the week page and correct a draft that claims more",
+    ),
 ];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
@@ -1285,11 +1308,24 @@ const BASELINE: P = P::Int(0, 600);
 /// Settings newer than the recorded answers: the list and the `known:` text
 /// name one only after `config set` stored it. `get`, `set` and `unset` work.
 const HIDDEN: &[&str] = &[
+    "coach_page_id",
+    "coach_published_at",
+    "coach_source_file",
     "daily_lesson",
+    "day_branch_return",
+    "day_recommended_items",
+    "live_review_queue",
+    "one_to_one_predict",
+    "one_to_one_week_page",
     "operator_sends_drafts",
     "pm_standup_draft",
+    "review_all_prs",
+    "review_scope",
+    "review_status_reactions",
+    "review_teams",
     "standup_prep_minutes",
     "work_session_reopen",
+    "work_weekly_maintenance",
 ];
 
 fn rows() -> Vec<Row> {

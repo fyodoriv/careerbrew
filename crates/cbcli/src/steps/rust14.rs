@@ -2194,7 +2194,9 @@ fn claim_ok(claim: &Canon) -> bool {
 /// Python's `_fresh_handoff`; None when Python could read a stamp this
 /// reader does not.
 fn fresh_handoff(session: &Canon) -> Option<bool> {
-    if string(session, "handoff").unwrap_or("").is_empty() {
+    if string(session, "handoff").unwrap_or("").is_empty()
+        || matches!(get(session, "page_stale"), Some(Canon::Bool(true)))
+    {
         return Some(false);
     }
     let wrap = string(session, "wrap_requested_at").unwrap_or("");
@@ -2552,7 +2554,15 @@ fn session_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::rust16::pin_local_clock(root)?;
     super::rust15::ask_sessions(root)?;
     int_setting(&read_yaml(root, "settings.yaml")?, "agent_keep_days", 7)?;
-    let result = careerbrew_workday::work_session::end_cli(root, id, every, args.flag("json"));
+    let held = super::coach_page::held(root, id, every);
+    if let (false, Some((_, reason))) = (every, &held) {
+        let mut refused = super::rust16::out(String::new(), 1);
+        refused.stderr = format!("careerbrew: nothing ended, the session is not done: {reason}\n");
+        return Some(refused);
+    }
+    let keep = held.as_ref().map(|_| super::coach_page::SESSION);
+    let result =
+        careerbrew_workday::work_session::end_cli(root, id, every, args.flag("json"), keep);
     let code = result["exit"].as_i64()? as i32;
     let stdout = if code <= 1 && args.flag("json") {
         let value = &result["value"];
@@ -2565,7 +2575,16 @@ fn session_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         result["stdout"].as_str()?.to_owned()
     };
-    Some(super::rust16::out(stdout, code))
+    let mut outcome = super::rust16::out(stdout, code);
+    if let Some((ids, reason)) = held {
+        for id in ids {
+            outcome.stderr.push_str(&format!(
+                "careerbrew: session {id} stays open, it is not done: {reason}\n"
+            ));
+        }
+        outcome.code = outcome.code.max(1);
+    }
+    Some(outcome)
 }
 
 #[cfg(test)]

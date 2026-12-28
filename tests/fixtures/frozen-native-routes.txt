@@ -41,6 +41,7 @@ day.check
 day.dismiss
 day.dismiss-all
 day.end
+day.budget
 day.handoff
 day.history
 day.inbox

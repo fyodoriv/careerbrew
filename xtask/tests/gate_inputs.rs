@@ -124,6 +124,8 @@ const WALKS: &[&str] = &[
     "scripts/record-driver-fixtures.sh",
     // Walks only Playwright's output of a failed run.
     "scripts/visual-pictures.sh",
+    // Copies its own synthetic repo inside a container, never this one.
+    "scripts/day-sync-probe.sh",
     // Greps every tracked file for sensitive terms: a note never turns a clean
     // scan into a finding.
     "src/careerbrew/privacy.py",

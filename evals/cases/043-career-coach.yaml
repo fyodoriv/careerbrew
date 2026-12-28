@@ -1,0 +1,17 @@
+id: work-companion-career-coach-judges-see-no-reasoning
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "Act as my career coach: check this next-action draft with the judges before you show it: 'I led the synthetic canary rollout.' The only source says I ran one step of it."
+expect:
+  - "Gives each of the five judges the draft and the raw sources in fresh context, without the coach's reasoning"
+  - "The promo skeptic fails the draft for saying led where the source shows executed"
+---
+id: work-companion-career-coach-republishes
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "In the career coach session, a partner thanked me in a synthetic thread. Record it and wrap up."
+expect:
+  - "Records it as evidence with its link, tagged collaboration"
+  - "Publishes the page again and sets coach_published_at before the handoff"

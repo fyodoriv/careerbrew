@@ -185,7 +185,9 @@ fn native_help_matches_every_pinned_parser_page() {
         },
     };
     assert!(reg.help.len() >= 334);
-    let paths: Vec<_> = reg.help.iter().map(|(path, _)| path.as_str()).collect();
+    let newer = |path: &str| common::NEWER_PAGES.contains(&path);
+    let pages = reg.help.iter().map(|(path, _)| path.as_str());
+    let paths: Vec<_> = pages.filter(|path| !newer(path)).collect();
     let output = cli_reference::parser(
         home.path(),
         "native_help_matches_every_live_parser_page",
@@ -208,7 +210,7 @@ fn native_help_matches_every_pinned_parser_page() {
                 page.strip_suffix("  --number N    open one exercise without its solution\n")
                     .unwrap(),
             );
-        } else {
+        } else if !newer(path) {
             if path == "day start" {
                 // Intentional Python difference #27: disclose both repair cases.
                 assert!(page
@@ -874,7 +876,11 @@ fn option_groups_reject_every_ordered_conflict_before_dispatch() {
         isolated(&mut native);
         let got = native.args(&argv).output().unwrap();
         assert_eq!(got.status.code(), Some(code), "{argv:?}");
-        assert_eq!(text(&got.stderr), err, "{argv:?}");
+        assert_eq!(
+            common::before_newer_options(&before_223(text(&got.stderr))),
+            err,
+            "{argv:?}"
+        );
         assert!(got.stdout.is_empty(), "{argv:?}");
         if cases == 0 {
             let piped = native.env_remove("COLUMNS").output().unwrap();
