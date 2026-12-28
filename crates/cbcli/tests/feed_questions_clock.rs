@@ -117,3 +117,19 @@ fn two_questions_that_share_a_name_or_a_number_are_both_saved() {
         assert_eq!(add(&home, &first.to_uppercase().replace('?', " ?")), id);
     }
 }
+
+#[test]
+fn a_live_list_with_no_required_source_says_so() {
+    for sources in [
+        "sources: []\n",
+        "sources:\n- {name: chat, kind: chat, adapter: file, inbox: /dev/null}\n",
+    ] {
+        let home = Home::new(&[
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/live-sources.yaml", sources),
+        ]);
+        let (code, said) = ends(&home, &["work", "feed", "cycle"]);
+        assert_eq!(code, Some(1), "{sources}: {said}");
+        assert!(said.contains("no required sources"), "{sources}: {said}");
+    }
+}
