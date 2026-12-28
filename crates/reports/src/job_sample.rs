@@ -316,9 +316,12 @@ fn lever(job: &Value) -> Ad {
     }
 }
 
+/// How one kind of board states an ad.
+type Reader = fn(&Value) -> Ad;
+
 /// The ads of one board's answer.
 fn ads(kind: &str, answer: &Value) -> Result<Vec<Ad>, String> {
-    let (list, read): (Option<&Vec<Value>>, fn(&Value) -> Ad) = match kind {
+    let (list, read): (_, Reader) = match kind {
         "greenhouse" => (answer["jobs"].as_array(), greenhouse),
         "ashby" => (answer["jobs"].as_array(), ashby),
         "lever" => (answer.as_array(), lever),
