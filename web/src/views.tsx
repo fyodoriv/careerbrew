@@ -932,7 +932,7 @@ export function InterviewsView({ company }: { company?: string }) {
             </Section>
             <Section title={`Shared patterns across ${d.patterns.companies} companies`} block="patterns">
               <p className="small muted">Typical order</p>
-              <ol className="flow">{d.patterns.typical_order.map((s) => <li key={s}>{s}</li>)}</ol>
+              <ol className="flow">{d.patterns.typical_order.map((s) => <li key={s}>{d.patterns.step_share_labels?.[s] ?? s}</li>)}</ol>
               <div className="shares">{Object.entries(d.patterns.step_share).map(([s, v]) => <div key={s} className="share"><span>{d.patterns.step_share_labels?.[s] ?? s}</span><Bar value={v} label={`${d.patterns.step_share_labels?.[s] ?? s} share`} /></div>)}</div>
               <p className="chips"><span className="muted small">AI tools allowed</span>{Object.entries(d.patterns.ai_policy).map(([k, v]) => <span key={k}><Badge status={k} label={d.patterns.ai_policy_labels?.[k]} /> {v}</span>)}</p>
               <ul className="list small">{d.patterns.ai_shared_patterns.map((p) => <li key={p.text}>{p.text}</li>)}</ul>

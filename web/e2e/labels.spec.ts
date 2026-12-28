@@ -21,6 +21,8 @@ function collect(value: unknown, path: string, ids: Ids) {
   if (Array.isArray(value)) return value.forEach((v) => collect(v, path, ids));
   if (value === null || typeof value !== "object") return;
   for (const [key, v] of Object.entries(value)) {
+    // The typical order is a plain list of step ids; no field name marks its items.
+    if (key === "typical_order" && Array.isArray(v)) v.forEach((s: string) => ids.words.add(s));
     if (typeof v !== "string") { collect(v, path, ids); continue; }
     const known = ID_FIELDS.has(key) || key === "key" || (key === "name" && /[._]/.test(v))
       || (key === "id" && (path === "/api/indie" || /[._]/.test(v)));
