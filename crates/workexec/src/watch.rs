@@ -12,7 +12,7 @@ use crate::{
     digest16, emit, end, error, field, gate, iso_day, iso_micros, iso_minutes, iso_seconds, now,
     parse_date, parse_iso, read_json, text, today, write_json, Result,
 };
-use chrono::{Duration, Timelike};
+use chrono::{DateTime, Duration, FixedOffset, Timelike};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::fs::{File, OpenOptions, TryLockError};
