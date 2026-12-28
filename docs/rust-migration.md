@@ -16817,3 +16817,26 @@ The error text for a folder at `latest.html` has no Python answer to match.
 - **Success**: 2 of 2 cases pass, with 1 `gh` call for 1 collect run.
 - **Pivot**: if 1 or more other writers of `out/reports` can pass the limit, they take the same lock.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## `work collect` counts each source (#101)
+
+Intentional difference from the retired Python program.
+
+Python printed one total for all sources.
+A source that returned fewer items was hidden when another source grew.
+Native adds three things:
+
+- One `source <id>: ...` line for each source, and one `warning:` line for a smaller total.
+- A `sources` key in the run page summary that `report latest --json` prints.
+- The file `work/collect-counts.json` with the last totals.
+
+The recorded answers stay as they are.
+`without_source_counts` in `tests/common/mod.rs` drops exactly these three from a comparison.
+`step_collect_101.rs` checks them.
+A watcher or checkup turn counts nothing and writes no totals.
+
+- **Hypothesis**: a count for each source makes a source that returns fewer items visible.
+- **Measurement**: `step_collect_101` on hosted CI.
+- **Success**: 2 of 2 cases pass, with 1 warning for 1 smaller total and exit code 0.
+- **Pivot**: if a normal collect gives 3 or more false warnings in 7 days, warn only for a total of 0.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

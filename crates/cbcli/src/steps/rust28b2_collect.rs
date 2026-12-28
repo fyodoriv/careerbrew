@@ -43,7 +43,7 @@ use crate::registry::Json;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -1927,7 +1927,12 @@ fn collect(
         ran.push((n, kind, result, events));
     }
     ran.sort_by_key(|(n, ..)| *n);
+    // `work collect` counts what each source returned (#101). A turn does not.
+    let mut counts = step.is_none().then(|| SourceCounts::new(&have));
     for (_, kind, result, mut events) in ran {
+        if let Some(counts) = counts.as_mut() {
+            counts.add(kind, result.as_deref().ok());
+        }
         source_events.append(&mut events);
         match result {
             // Personal events never become evidence (issue #72).
@@ -1944,6 +1949,9 @@ fn collect(
                 source_events.push(Ev::CollectError(kind.to_owned()));
             }
         }
+    }
+    if let Some(counts) = counts.as_mut() {
+        counts.add_feed(&from_feed);
     }
     found.extend(from_feed);
     let at = careerbrew_feed::now_utc()
@@ -2044,6 +2052,38 @@ fn collect(
             ("status", F::S("ok")),
         ],
     );
+    // The totals of this collect, for the warning of the next one.
+    let counts_path = root.join("work").join("collect-counts.json");
+    let mut fewer = Vec::new();
+    let sources = counts.map(|counts| counts.sources).unwrap_or_default();
+    if !sources.is_empty() {
+        // Unreadable totals only lose one warning, so they never stop a run.
+        let last: BTreeMap<String, i64> = store
+            .read_text(&counts_path, None, false)
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+        let mut next = BTreeMap::new();
+        for source in &sources {
+            let was = last.get(&source.id).copied();
+            if let (Some((_, total)), Some(was)) = (source.count, was) {
+                if total < was {
+                    fewer.push(format!("{} ({total}, was {was})", source.id));
+                }
+            }
+            // A failed source keeps the total of its last good collect.
+            if let Some(total) = source.count.map(|(_, total)| total).or(was) {
+                next.insert(source.id.clone(), total);
+            }
+        }
+        let written = serde_json::to_string(&next)
+            .map_err(|_| careerbrew_vault::atomic::StoreError::Codec("json"))
+            .and_then(|text| store.write_text(&counts_path, &text));
+        if let Err(error) = written {
+            return Some(store_failure("the source counts", error));
+        }
+    }
     if let Some(slot) = step {
         *slot = Some((new, errors));
         return Some(Outcome {
@@ -2085,8 +2125,9 @@ fn collect(
     let line = format!("evidence: {new} new, {total} total, {errors} source error(s)");
     let texts: Vec<String> = reasons.clone();
     let memory_parts = memory_parts(notes, projects, removed);
-    let stdout = if let Some(folder) = report_folder {
-        let page = page(new, total, &texts, &memory_parts, notes, removed);
+    let mut stdout = if let Some(folder) = report_folder {
+        let mut page = page(new, total, &texts, &memory_parts, notes, removed);
+        page.sources = sources.clone();
         match finish(ctx, &page, &terms, &folder, clock_was_pinned) {
             Ok(text) => text,
             Err(error) => return Some(save_error("the run page", Some(error))),
@@ -2101,6 +2142,20 @@ fn collect(
         }
         out
     };
+    for source in &sources {
+        let line = match source.count {
+            Some((new, total)) => format!("source {}: {new} new, {total} total", source.id),
+            None => format!("source {}: failed", source.id),
+        };
+        stdout.push_str(&say(&line, &terms));
+    }
+    if !fewer.is_empty() {
+        let line = format!(
+            "warning: fewer items than at the last collect: {}",
+            fewer.join(", ")
+        );
+        stdout.push_str(&say(&line, &terms));
+    }
     let code = i32::from(errors > 0);
     // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
     let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(0);
@@ -2122,6 +2177,66 @@ fn collect(
         code,
         emit_event: false,
     })
+}
+
+/// What one source returned in one collect. No content and no names.
+#[derive(Clone)]
+struct SourceCount {
+    /// The kind, with `#2`, `#3` for a repeated kind, in configured order.
+    id: String,
+    /// New ids and all ids. None: the source failed.
+    count: Option<(i64, i64)>,
+}
+
+struct SourceCounts {
+    sources: Vec<SourceCount>,
+    /// The stored ids, then those of the sources counted so far.
+    seen: HashSet<String>,
+}
+
+impl SourceCounts {
+    fn new(have: &[(String, Canon)]) -> Self {
+        Self {
+            sources: Vec::new(),
+            seen: have.iter().map(|(id, _)| id.clone()).collect(),
+        }
+    }
+
+    /// Personal events never become evidence, so they are not counted.
+    fn add(&mut self, kind: &str, rows: Option<&[Canon]>) {
+        let repeats = self
+            .sources
+            .iter()
+            .filter(|source| source.id.split('#').next() == Some(kind))
+            .count();
+        let id = match repeats {
+            0 => kind.to_owned(),
+            n => format!("{kind}#{}", n + 1),
+        };
+        let count = rows.map(|rows| {
+            let ids: HashSet<&str> = rows
+                .iter()
+                .filter(|row| !canon_truthy(get(row, "personal")))
+                .filter_map(|row| match get(row, "id") {
+                    Some(Canon::Str(id)) => Some(id.as_str()),
+                    _ => None,
+                })
+                .collect();
+            let new = ids
+                .iter()
+                .filter(|id| self.seen.insert((**id).to_owned()))
+                .count();
+            (new as i64, ids.len() as i64)
+        });
+        self.sources.push(SourceCount { id, count });
+    }
+
+    /// The work feed is a source only when it gives rows.
+    fn add_feed(&mut self, rows: &[Canon]) {
+        if !rows.is_empty() {
+            self.add("feed", Some(rows));
+        }
+    }
 }
 
 /// The project memory lines `_memory_notes` prints and `runs.work_collect`
@@ -2152,6 +2267,8 @@ struct Page {
     next: Vec<Item>,
     counts: [(&'static str, i64); 5],
     headline: String,
+    /// Only the JSON summary holds these counts (#101).
+    sources: Vec<SourceCount>,
 }
 
 impl Page {
@@ -2377,6 +2494,7 @@ fn page(
             ("memory_removed", removed),
         ],
         headline,
+        sources: Vec::new(),
     }
 }
 
@@ -2669,10 +2787,31 @@ fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64, terms: &[
         ("personal".to_owned(), Json::Bool(true)),
         ("run".to_owned(), Json::Str(RUN.to_owned())),
         ("seq".to_owned(), Json::Number(seq.to_string())),
+        ("sources".to_owned(), sources_json(&page.sources, terms)),
         ("status".to_owned(), Json::Str(page.status().to_owned())),
         ("title".to_owned(), s(TITLE, terms)),
     ];
     crate::render::py_dumps(&Json::Object(pairs))
+}
+
+fn sources_json(sources: &[SourceCount], terms: &[String]) -> Json {
+    let number = |n: i64| Json::Number(n.to_string());
+    Json::Array(
+        sources
+            .iter()
+            .map(|source| {
+                let mut pairs = vec![("id".to_owned(), s(&source.id, terms))];
+                match source.count {
+                    Some((new, total)) => {
+                        pairs.push(("new".to_owned(), number(new)));
+                        pairs.push(("total".to_owned(), number(total)));
+                    }
+                    None => pairs.push(("failed".to_owned(), Json::Bool(true))),
+                }
+                Json::Object(pairs)
+            })
+            .collect(),
+    )
 }
 
 /// `report._new_id`.

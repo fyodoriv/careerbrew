@@ -813,6 +813,41 @@ pub fn portable(mut text: String, aliases: &[(String, &'static str)]) -> String 
     text
 }
 
+// Intentional difference #101: only Rust counts `work collect` per source.
+// Its lines, its `sources` summary key and its file are left out of every
+// comparison. `step_collect_101` checks all three.
+pub const SOURCE_COUNTS_FILE: &str = "work/collect-counts.json";
+
+pub fn run_page_summary(rel: &str) -> bool {
+    rel.starts_with("out/reports/") && rel.ends_with(".json")
+}
+
+pub fn without_source_counts(text: &str) -> String {
+    let counted = |line: &str| {
+        line.starts_with("warning: fewer items than at the last collect: ")
+            || line.strip_prefix("source ").is_some_and(|rest| {
+                rest.trim_end().ends_with(" total") || rest.trim_end().ends_with(": failed")
+            })
+    };
+    let mut out: String = text
+        .split_inclusive('\n')
+        .filter(|line| !counted(line))
+        .collect();
+    let key = ",\n \"sources\": [";
+    if let Some(from) = out.find(key) {
+        let list = from + key.len();
+        let end = if out[list..].starts_with(']') {
+            Some(list + 1)
+        } else {
+            out[list..].find("\n ]").map(|at| list + at + 3)
+        };
+        if let Some(end) = end {
+            out.replace_range(from..end, "");
+        }
+    }
+    out
+}
+
 pub fn walk_with(
     root: &Path,
     dir: &Path,
@@ -829,7 +864,11 @@ pub fn walk_with(
         } else {
             let bytes = std::fs::read(&path).unwrap_or_default();
             let rel = path.strip_prefix(root).unwrap().display().to_string();
-            if rel != "logs/events.jsonl" {
+            if rel != "logs/events.jsonl" && rel != SOURCE_COUNTS_FILE {
+                let bytes = match std::str::from_utf8(&bytes) {
+                    Ok(text) if run_page_summary(&rel) => without_source_counts(text).into_bytes(),
+                    _ => bytes,
+                };
                 let bytes = if aliases.is_empty() {
                     bytes
                 } else {
@@ -976,7 +1015,10 @@ pub fn observation(home: &Home, output: std::process::Output) -> Observed {
         .collect();
     Observed {
         code: output.status.code(),
-        stdout: portable(String::from_utf8(output.stdout).unwrap(), &home.aliases),
+        stdout: portable(
+            without_source_counts(&String::from_utf8(output.stdout).unwrap()),
+            &home.aliases,
+        ),
         files,
         events,
     }

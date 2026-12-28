@@ -111,6 +111,9 @@ pub fn snapshot(
                 pending.push(path);
                 continue;
             }
+            if name == common::SOURCE_COUNTS_FILE {
+                continue;
+            }
             let item = if kind.is_symlink() {
                 json!([
                     "link",
@@ -131,6 +134,9 @@ pub fn snapshot(
                     };
                 let bytes = plain.as_deref().unwrap_or(&raw);
                 let content = match std::str::from_utf8(bytes) {
+                    Ok(text) if common::run_page_summary(&name) => {
+                        json!(mask(&name, normalize(&common::without_source_counts(text))))
+                    }
                     Ok(text) => json!(mask(&name, normalize(text))),
                     Err(_) => json!(bytes),
                 };
