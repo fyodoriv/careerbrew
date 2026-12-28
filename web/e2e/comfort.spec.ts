@@ -205,7 +205,7 @@ const covering = (links: Locator) => links.evaluateAll((els) => {
 });
 
 // A size check cannot see a link that another link covers, so these stacked links are measured against each other.
-test("neighbour links in the job switch and the guide list do not cover each other", async ({ screen }) => {
+test("neighbour links in the job switch, the guide list and a source list do not cover each other", async ({ screen }) => {
   for (const mode of MODES.filter((m) => m.scheme === "light")) {
     const page = await screen({ viewport: { width: mode.width, height: mode.height }, hasTouch: mode.touch });
     await page.route("**/api/jobs/search", async (route) => {
@@ -232,6 +232,11 @@ test("neighbour links in the job switch and the guide list do not cover each oth
     const guides = page.locator("main .guides a");
     await expect(guides).toHaveCount(2);
     expect(await covering(guides), `guide links (${mode.name})`).toEqual([]);
+    await page.evaluate(() => { window.location.hash = "#/interviews/Datadog"; });
+    const sources = page.getByRole("region", { name: "Sources" });
+    await sources.locator("summary").click();
+    await expect(sources.getByRole("link").nth(1)).toBeVisible();
+    expect(await covering(sources.getByRole("link")), `source links (${mode.name})`).toEqual([]);
   }
 });
 
