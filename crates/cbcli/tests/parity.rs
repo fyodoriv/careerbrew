@@ -626,7 +626,7 @@ fn web_read_actions_match_python() {
 #[test]
 fn a_pin_of_one_test_leaves_the_others_alone() {
     std::thread::spawn(|| {
-        strict_here("2026-12-01T10:00:00");
+        strict("2026-12-01T10:00:00");
         assert_eq!(pinned_now().as_deref(), Some("2026-12-01T10:00:00"));
         assert_eq!(file_line("a", b"x"), "a 1 af63f54c86021707");
     })

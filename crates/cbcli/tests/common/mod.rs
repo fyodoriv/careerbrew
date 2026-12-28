@@ -228,16 +228,15 @@ thread_local! {
     /// The clock of this test. `cargo test` runs the tests of one file in one
     /// process, so another test may change `CAREERBREW_TEST_NOW` at any time.
     static TEST_NOW: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
-    /// Content digests for this test only (`strict_here`).
+    /// Content digests for this test only (`strict`).
     static TEST_CONTENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// One data-root file as compared: its path and size, plus a content digest
-/// when `CAREERBREW_TEST_CONTENT=1` and the bytes are not a Fernet token
+/// after `strict`, when the bytes are not a Fernet token
 /// (whose IV makes every encryption differ).
 pub fn file_line(rel: &str, bytes: &[u8]) -> String {
-    let content =
-        TEST_CONTENT.get() || std::env::var("CAREERBREW_TEST_CONTENT").as_deref() == Ok("1");
+    let content = TEST_CONTENT.get();
     if !content || bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n") {
         return format!("{rel} {}", bytes.len());
     }
@@ -250,19 +249,28 @@ pub fn file_line(rel: &str, bytes: &[u8]) -> String {
     format!("{rel} {} {hash:016x}", bytes.len())
 }
 
-/// Turns on content digests and pins the clock for every run in this test
-/// binary. Call it first in each test of a step file.
+/// Turns on content digests and pins the clock for the runs of the calling
+/// thread. Call it first in each test of a step file. It sets no process-wide
+/// variable, so no other test in the binary sees either one (#2097). A thread
+/// that the test starts takes them with `pin_here`.
 pub fn strict(now: &str) {
-    std::env::set_var("CAREERBREW_TEST_CONTENT", "1");
-    std::env::set_var("CAREERBREW_TEST_NOW", now);
+    TEST_CONTENT.set(true);
     TEST_NOW.set(Some(now.to_owned()));
 }
 
-/// `strict` for one test only, in a file whose other tests run without it.
-/// It holds for the calling thread, and `base` hands the clock to children.
+/// The older name of `strict`.
 pub fn strict_here(now: &str) {
-    TEST_CONTENT.set(true);
-    TEST_NOW.set(Some(now.to_owned()));
+    strict(now);
+}
+
+/// This thread's pins, for a thread that starts commands.
+pub fn pin_here() -> impl FnOnce() + Send {
+    let content = TEST_CONTENT.get();
+    let now = TEST_NOW.with_borrow(Clone::clone);
+    move || {
+        TEST_CONTENT.set(content);
+        TEST_NOW.set(now);
+    }
 }
 
 /// A step scenario: Python CLI setup commands and files, then argv forms.
