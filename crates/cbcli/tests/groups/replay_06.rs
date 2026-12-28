@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../scan_program.rs"]
+mod scan_program;
 #[path = "../step_odd_typed_inputs.rs"]
 mod step_odd_typed_inputs;
 #[path = "../step_one_reader.rs"]
@@ -10,8 +12,6 @@ mod step_ops_live;
 mod step_owner_gate;
 #[path = "../step_partb_412.rs"]
 pub mod step_partb_412;
-#[path = "../scan_program.rs"]
-mod scan_program;
 #[path = "../step_partb_scan.rs"]
 pub mod step_partb_scan;
 #[path = "../step_peertransfer.rs"]
