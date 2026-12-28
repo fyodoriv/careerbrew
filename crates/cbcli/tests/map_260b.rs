@@ -205,7 +205,7 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
             tools.display()
         ),
     );
-    day_checkout::isolate(&mut h, &repo());
+    let start_repo = day_checkout::isolate(&mut h, &repo());
     let skills = h.home.join(".claude/skills");
     fs::create_dir_all(&skills).unwrap();
     std::os::unix::fs::symlink(managed.join("skills/notes"), skills.join("notes")).unwrap();
@@ -280,7 +280,12 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
         );
         assert!(out.stdout.contains("plugin:start-co"), "{args:?}");
         assert!(out.stdout.contains("setting"), "{args:?}");
-        assert!(out.stdout.contains(repo.to_str().unwrap()), "{args:?}");
+        let expected = if args[1] == "start" {
+            &start_repo
+        } else {
+            &repo
+        };
+        assert!(out.stdout.contains(expected.to_str().unwrap()), "{args:?}");
     }
 }
 
