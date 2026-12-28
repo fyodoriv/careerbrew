@@ -114,17 +114,18 @@ pub fn record_ask(root: &Path, row: &Value, pr_url: &str) -> Result<()> {
     write_json(root, STATE, &state)
 }
 
-/// `false` also for a time that cannot be read.
-fn within(asked: &str, days: i64) -> bool {
+/// The time since the ask; `None` when it cannot be read.
+fn age(asked: &str) -> Option<chrono::Duration> {
     use careerbrew_vault::clock;
     let now = clock::aware().unwrap_or_else(|| chrono::Utc::now().fixed_offset());
-    clock::aware_at(asked).is_some_and(|at| now - at <= chrono::Duration::days(days))
+    clock::aware_at(asked).map(|at| now - at)
 }
 
 /// Brings the chat up to the kept state. A call that fails stays planned and is
 /// tried again on the next cycle. An ask is dropped after its pull request is
-/// closed, its message is deleted or it is `KEEP_DAYS` old; the reaction on
-/// the message then stays. Returns what was done.
+/// closed or its message is deleted, once the reactions of earlier asks are
+/// removed, and in any case when it is `KEEP_DAYS` old. The reaction on the
+/// message then stays. Returns what was done.
 pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Result<Vec<String>> {
     let Some(names) = names(root)? else {
         return Ok(Vec::new());
@@ -145,13 +146,16 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
         let ts = text(entry.get("ts"));
         let url = text(entry.get("url"));
         let asked = text(entry.get("asked"));
-        if !within(&asked, KEEP_DAYS) {
+        let age = age(&asked);
+        if age.is_none_or(|age| age >= chrono::Duration::days(KEEP_DAYS)) {
             forget(root, &mut state, &key)?;
             continue;
         }
-        let look = text(entry.get("result")).is_empty() || within(&asked, RECENT_DAYS);
-        // A closed pull request is not asked about again.
-        if entry["closed"] != true && !url.is_empty() && look {
+        let look = text(entry.get("result")).is_empty()
+            || age.is_some_and(|age| age <= chrono::Duration::days(RECENT_DAYS));
+        // A closed pull request and a deleted message are not asked about again.
+        let ended = entry["closed"] == true || entry["gone"] == true;
+        if !ended && !url.is_empty() && look {
             let found = verdict(&url, &asked);
             if let Some(result) = found.result {
                 entry["result"] = json!(result);
@@ -161,24 +165,29 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
             }
         }
         let closed = entry["closed"] == true;
+        let mut gone = entry["gone"] == true;
         let result = text(entry.get("result"));
-        if closed && result.is_empty() {
-            forget(root, &mut state, &key)?;
-            continue;
-        }
-        let (mut retry, mut gone) = (false, false);
         let status = if result.is_empty() { "seen" } else { &result };
-        let Some(wanted) = name_of(status) else {
-            continue;
+        // Without a reaction to show, only the planned removals are left.
+        let wanted = if gone || (closed && result.is_empty()) {
+            None
+        } else {
+            let Some(wanted) = name_of(status) else {
+                continue;
+            };
+            Some(wanted)
         };
+        let mut retry = false;
         let mut added = list(&entry, "added");
         let mut remove = list(&entry, "remove");
-        for name in &added {
-            if name.as_str() != Some(&wanted) {
-                remove.push(json!({"ts": ts, "name": name}));
+        if let Some(wanted) = &wanted {
+            for name in &added {
+                if name.as_str() != Some(wanted) {
+                    remove.push(json!({"ts": ts, "name": name}));
+                }
             }
+            added.retain(|name| name.as_str() == Some(wanted));
         }
-        added.retain(|name| name.as_str() == Some(&wanted));
         remove.retain(|old| {
             let (at, name) = (text(old.get("ts")), text(old.get("name")));
             match client.remove(&channel, &at, &name) {
@@ -195,26 +204,31 @@ pub fn sync(root: &Path, client: &dyn ChatClient, verdict: &Verdict<'_>) -> Resu
             }
         });
         let mut theirs = list(&entry, "theirs");
-        let wanted_value = json!(wanted);
-        if !added.contains(&wanted_value) && !theirs.contains(&wanted_value) {
-            match client.add(&channel, &ts, &wanted) {
-                Ok(true) => {
-                    done.push(format!("added {wanted}"));
-                    added.push(wanted_value);
-                }
-                // The owner put it there, so it is never removed.
-                Ok(false) => theirs.push(wanted_value),
-                Err(error) if error == GONE => gone = true,
-                Err(error) => {
-                    failed = Some(error);
-                    retry = true;
+        if let Some(wanted) = wanted {
+            let wanted_value = json!(wanted);
+            if !added.contains(&wanted_value) && !theirs.contains(&wanted_value) {
+                match client.add(&channel, &ts, &wanted) {
+                    Ok(true) => {
+                        done.push(format!("added {wanted}"));
+                        added.push(wanted_value);
+                    }
+                    // The owner put it there, so it is never removed.
+                    Ok(false) => theirs.push(wanted_value),
+                    Err(error) if error == GONE => gone = true,
+                    Err(error) => {
+                        failed = Some(error);
+                        retry = true;
+                    }
                 }
             }
         }
-        // The last result of a closed pull request is on the message.
-        if gone || (closed && !retry) {
+        // Nothing is left to do for this ask.
+        if (gone || closed) && !retry {
             forget(root, &mut state, &key)?;
             continue;
+        }
+        if gone {
+            entry["gone"] = json!(true);
         }
         entry["added"] = json!(added);
         entry["theirs"] = json!(theirs);

@@ -60,8 +60,10 @@ struct Chat {
     /// Reactions the owner put there before careerbrew.
     owners: Vec<&'static str>,
     down: Cell<bool>,
-    /// The message was deleted.
-    gone: Cell<bool>,
+    /// The time of a message that was deleted.
+    deleted: Cell<Option<&'static str>>,
+    /// No reaction can be removed now.
+    stuck: Cell<bool>,
 }
 
 impl Chat {
@@ -79,8 +81,11 @@ impl Chat {
         if self.down.get() {
             return Err("unreachable".into());
         }
-        if self.gone.get() {
+        if self.deleted.get() == Some(ts) {
             return Err("message_not_found".into());
+        }
+        if self.stuck.get() && verb == "remove" {
+            return Err("unreachable".into());
         }
         self.calls
             .borrow_mut()
@@ -185,11 +190,58 @@ fn an_ask_older_than_thirty_days_ends_without_a_request() {
 }
 
 #[test]
+fn an_ask_ends_on_its_thirtieth_day() {
+    let h = home(Some("on"));
+    let chat = Chat::default();
+    reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
+    std::env::set_var("CAREERBREW_NOW", days_after_the_ask(30));
+    assert_eq!(reads(&h, &chat, None, false), 0);
+    assert_eq!(kept(&h), json!({}));
+}
+
+/// An approved ask, then a new ask by the same person in the thread.
+fn ask_again_after_an_approval(h: &Home, chat: &Chat) {
+    reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
+    sync(h, chat, Some("approved"));
+    reactions::record_ask(&h.root, &ask(SECOND, "U2"), PR).unwrap();
+    chat.take();
+}
+
+#[test]
+fn a_closed_pull_request_still_removes_the_earlier_reaction() {
+    let h = home(Some("on"));
+    let chat = Chat::default();
+    ask_again_after_an_approval(&h, &chat);
+    chat.stuck.set(true);
+    assert_eq!(reads(&h, &chat, None, true), 1);
+    assert_ne!(kept(&h), json!({}));
+    chat.stuck.set(false);
+    assert_eq!(reads(&h, &chat, None, true), 0);
+    assert_eq!(chat.take(), [format!("remove C1 {FIRST} white_check_mark")]);
+    assert_eq!(kept(&h), json!({}));
+}
+
+#[test]
+fn a_deleted_new_message_still_removes_the_earlier_reaction() {
+    let h = home(Some("on"));
+    let chat = Chat::default();
+    ask_again_after_an_approval(&h, &chat);
+    chat.deleted.set(Some(SECOND));
+    chat.stuck.set(true);
+    assert_eq!(reads(&h, &chat, None, false), 1);
+    assert_ne!(kept(&h), json!({}));
+    chat.stuck.set(false);
+    assert_eq!(reads(&h, &chat, None, false), 0);
+    assert_eq!(chat.take(), [format!("remove C1 {FIRST} white_check_mark")]);
+    assert_eq!(kept(&h), json!({}));
+}
+
+#[test]
 fn an_ask_on_a_deleted_message_ends() {
     let h = home(Some("on"));
     let chat = Chat::default();
     reactions::record_ask(&h.root, &ask(FIRST, "U2"), PR).unwrap();
-    chat.gone.set(true);
+    chat.deleted.set(Some(FIRST));
     assert_eq!(reads(&h, &chat, None, false), 1);
     assert_eq!(reads(&h, &chat, None, false), 0);
     assert_eq!(kept(&h), json!({}));
