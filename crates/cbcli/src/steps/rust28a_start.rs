@@ -484,6 +484,19 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(crate::steps::rust23::watch_damage::stop(problem));
     }
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
+    // Both startup paths need a next workday. Check before prepare_save
+    // can fall back to tomorrow or the refresh can start collecting.
+    let no_workdays = match super::field(&saved_settings, "work_days") {
+        Some(Canon::List(days)) => days.is_empty(),
+        None if ctx.team_defaults_present() => matches!(
+            ctx.team_layers()?.get("work_days"),
+            Some((Canon::List(days), _)) if days.is_empty()
+        ),
+        _ => false,
+    };
+    if no_workdays {
+        return None;
+    }
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
     let skip_collection = args.flag("no_refresh") && !want_watch;

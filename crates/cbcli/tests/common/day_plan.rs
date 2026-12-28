@@ -152,7 +152,7 @@ fn start_without_a_workday_hands_over_before_writing() {
             .env("CAREERBREW_NATIVE_PYTHON", "none")
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(64), "{out:?}");
+        assert_eq!(out.status.code(), Some(64), "{args:?}: {out:?}");
         assert_eq!(super::common::data_tree(&h.data()), before);
     }
 }
