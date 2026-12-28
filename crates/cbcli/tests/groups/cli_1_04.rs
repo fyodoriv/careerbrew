@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../feed_questions_clock.rs"]
+mod feed_questions_clock;
 #[path = "../question_trust.rs"]
 mod question_trust;
 #[path = "../session_ask_complete.rs"]
@@ -28,5 +30,3 @@ mod web_rows_server;
 mod web_rows_views;
 #[path = "../weekly_drills.rs"]
 mod weekly_drills;
-#[path = "../feed_questions_clock.rs"]
-mod feed_questions_clock;
