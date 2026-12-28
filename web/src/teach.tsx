@@ -6,8 +6,8 @@ import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
 import { useData } from "./useData";
 import { friendlyDay } from "./dates";
-import { keepDates, withCode } from "./text";
-import { cardKey, DataTable, Empty, Markdown, ReportProblem, Section, Stat, State } from "./views";
+import { cardKey, keepDates, withCode } from "./text";
+import { DataTable, Empty, Markdown, ReportProblem, Section, Stat, State } from "./views";
 
 // ---------- teacher mode: one step at a time ----------
 

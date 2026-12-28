@@ -78,7 +78,7 @@ describe("VoicePractice", () => {
     }
     vi.stubGlobal("MediaRecorder", Recorder);
     vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
-    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response(JSON.stringify({ ...VIEW, stt: true }))));
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(new Response(JSON.stringify({ ...VIEW, stt: true }))));
     vi.stubGlobal("fetch", fetchMock);
     const view = render(<VoicePractice />);
     const record = (await within(view.container).findByRole("button", { name: "Record answer" }));

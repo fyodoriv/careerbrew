@@ -332,7 +332,7 @@ describe("views", () => {
   it("Practice leaves browser shortcuts and focused controls their keys (issue #3079)", async () => {
     const card = { id: "c1", topic: "arrays", mode: "review", question: "Synthetic question?", answer: "Synthetic answer" };
     const cards = { queue: [card], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
-    const fetch = vi.fn((url: string, _init?: RequestInit) => Promise.resolve(new Response(JSON.stringify(String(url).includes("/api/study") ? { reviews_total: 0, weeks: [] } : cards))));
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => Promise.resolve(new Response(JSON.stringify(String(url).includes("/api/study") ? { reviews_total: 0, weeks: [] } : cards))));
     vi.stubGlobal("fetch", fetch);
     const { container } = render(<PracticeView />);
     const page = within(container);
