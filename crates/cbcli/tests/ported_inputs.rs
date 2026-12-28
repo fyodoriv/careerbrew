@@ -1147,7 +1147,7 @@ fn daily_send_alone() {
     });
 }
 
-/// A plugin sink stops the daily send before its first write, as in Python.
+/// A plugin sink or opt-out stops the daily send before its first write.
 /// `start` hands a home with a plugin over first, so the send is called alone.
 /// The `posthog` home shows that the call does write without a sink.
 #[test]
@@ -1166,7 +1166,7 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
         "name: demo\nversion: '1'\npolicy:\n  telemetry_sink: {kind: posthog}\n",
     );
     strict(NOW);
-    let cases: [SinkCase; 2] = [
+    let cases: [SinkCase; 3] = [
         (
             "handover-daily-sink",
             &[PLAIN, YES, STAMPED, DEMO_LOCK, OFF],
@@ -1176,6 +1176,20 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
             "handover-daily-no-sink",
             &[PLAIN, YES, STAMPED, DEMO_LOCK, POSTHOG],
             true,
+        ),
+        (
+            "daily-plugin-disabled-undated-yes",
+            &[
+                PLAIN,
+                YES,
+                ("telemetry.json", "{\"offset\": 7}\n"),
+                DEMO_LOCK,
+                (
+                    "plugins/demo/careerbrew-plugin.yaml",
+                    "name: demo\nversion: '1'\npolicy:\n  telemetry: false\n",
+                ),
+            ],
+            false,
         ),
     ];
     for (id, files, writes) in cases {
@@ -1189,6 +1203,8 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
         with_env(&mut h, "CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9");
         let run = |native: bool| {
             restore(&h);
+            let path = h.data.join("telemetry.json");
+            let before = std::fs::read_to_string(&path).unwrap();
             let mut cmd = if native {
                 let mut cmd = Command::new(std::env::current_exe().unwrap());
                 cmd.args(["--exact", "daily_send_alone"]);
@@ -1206,8 +1222,11 @@ fn a_plugin_sink_stops_the_daily_send_before_it_writes() {
             };
             let out = cmd.output().unwrap();
             assert!(out.status.success(), "{id} {native}: {out:?}");
-            let state = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
-            json!(state.contains("last_attempt_day"))
+            let state = std::fs::read_to_string(path).unwrap();
+            if writes {
+                assert!(state.contains("last_attempt_day"), "{id} {native}");
+            }
+            json!(state != before)
         };
         let theirs = recorded(&h, json!("maybe_send"), || run(false));
         assert_eq!(theirs, writes, "{id}: python");
