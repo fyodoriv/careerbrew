@@ -345,8 +345,9 @@ pub(super) fn watch_notify_readable(root: &Path) -> bool {
 
 /// `notify_events` is saved as true.
 pub(super) fn watch_notify_on(root: &Path) -> bool {
-    read_yaml(root, "settings.yaml")
-        .is_some_and(|settings| matches!(get(&settings, "notify_events"), Some(Canon::Bool(true))))
+    read_yaml(root, "settings.yaml").is_some_and(|settings| {
+        careerbrew_vault::settings::saved_opt_in("notify_events", get(&settings, "notify_events"))
+    })
 }
 
 /// `watch._notify_events`: `notify.run`, which records its own row.
@@ -373,25 +374,10 @@ fn notify_settings_ok(settings: &Canon) -> bool {
     {
         return false;
     }
-    if !matches!(get(settings, "notify_events"), None | Some(Canon::Bool(_))) {
-        return false;
-    }
     match get(settings, "notify_quiet_hours") {
         None => {}
         Some(Canon::Str(spec)) if spec.is_empty() => {}
-        Some(Canon::Str(spec)) => {
-            let b = spec.as_bytes();
-            let clock = |at: usize| {
-                b[at].is_ascii_digit()
-                    && b[at + 1].is_ascii_digit()
-                    && b[at + 2] == b':'
-                    && b[at + 3].is_ascii_digit()
-                    && b[at + 4].is_ascii_digit()
-            };
-            if b.len() != 11 || b[5] != b'-' || !clock(0) || !clock(6) {
-                return false;
-            }
-        }
+        Some(Canon::Str(spec)) if careerbrew_live::notify::quiet_at("00:00", spec).is_some() => {}
         Some(_) => return false,
     }
     match get(settings, "notify_backend") {
@@ -1989,11 +1975,8 @@ fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
     if !notify_settings_ok(&settings) {
         return None;
     }
-    let enabled = match get(&settings, "notify_events") {
-        None => false,
-        Some(Canon::Bool(value)) => *value,
-        _ => return None,
-    };
+    let enabled =
+        careerbrew_vault::settings::saved_opt_in("notify_events", get(&settings, "notify_events"));
     let (kind, _, _) = careerbrew_live::notify::backend(root).ok()?;
     if !["none", "osascript", "alerter", "terminal-notifier"].contains(&kind.as_str()) {
         return None;
@@ -2199,7 +2182,9 @@ fn claim_ok(claim: &Canon) -> bool {
 /// Python's `_fresh_handoff`; None when Python could read a stamp this
 /// reader does not.
 fn fresh_handoff(session: &Canon) -> Option<bool> {
-    if string(session, "handoff").unwrap_or("").is_empty() {
+    if string(session, "handoff").unwrap_or("").is_empty()
+        || matches!(get(session, "page_stale"), Some(Canon::Bool(true)))
+    {
         return Some(false);
     }
     let wrap = string(session, "wrap_requested_at").unwrap_or("");
@@ -2304,7 +2289,7 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let questions = careerbrew_workday::questions::open_records(root, now.date_naive()).ok()?;
     let runs = careerbrew_sessions::agents::runs_at(root, now).ok()?;
-    let rows = careerbrew_workday::work_session::listing_rows(
+    let mut rows = careerbrew_workday::work_session::listing_rows(
         &inputs,
         &held,
         &runs,
@@ -2314,7 +2299,8 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         args.flag("all"),
     )
     .ok()?;
-    let stdout = if args.flag("json") {
+    super::project_levels::sort_sessions(root, &mut rows);
+    let mut stdout: String = if args.flag("json") {
         let cap = int_setting(&settings, "work_session_cap", 3)?;
         if show {
             owner_session_json(cap, &rows)?
@@ -2327,11 +2313,43 @@ fn session_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             Some(value) if !rows.is_empty() => careerbrew_day::py_str_ordered(value)?,
             _ => "3".to_owned(),
         };
-        careerbrew_workday::work_session::listing_says(&rows, &cap, show)
-            .iter()
-            .map(|say| super::say_text(say, terms))
-            .collect()
+        let mut says = careerbrew_workday::work_session::listing_says(&rows, &cap, show);
+        super::project_levels::fold_sessions(root, &rows, show, &mut says);
+        says.iter().map(|say| super::say_text(say, terms)).collect()
     };
+    if show && root.join("drafts/waiting").exists() {
+        let vault = careerbrew_sessions::context().ok()?;
+        let drafts = careerbrew_workday::work_session::waiting_drafts(&vault, now, terms).ok()?;
+        if !drafts.is_empty() {
+            if args.flag("json") {
+                let prefix = stdout.strip_suffix("}\n")?;
+                stdout = format!(
+                    "{prefix}, \"waiting_drafts\": {}}}\n",
+                    serde_json::to_string(&drafts).ok()?
+                );
+            } else {
+                stdout.push_str("Drafts waiting for you\n");
+                for row in drafts {
+                    if let Some(warning) = row["warning"].as_str() {
+                        stdout.push_str(&format!("- {warning}\n"));
+                        continue;
+                    }
+                    let s = |key: &str| row[key].as_str().unwrap_or_default();
+                    stdout.push_str(&format!(
+                        "- {} · {} · {} · {}",
+                        s("recipient"),
+                        s("topic"),
+                        s("age"),
+                        s("status")
+                    ));
+                    if !s("url").is_empty() && s("url") != s("recipient") {
+                        stdout.push_str(&format!(" · {}", s("url")));
+                    }
+                    stdout.push('\n');
+                }
+            }
+        }
+    }
     Some(Outcome {
         stdout,
         stderr: String::new(),
@@ -2380,6 +2398,12 @@ fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
             "\"has_handoff\": {}",
             row["has_handoff"].as_bool()?
         ));
+        if row.get("handoff_missing").is_some() {
+            pairs.push("\"handoff_missing\": true".to_owned());
+        }
+        if row.get("always_on").is_some() {
+            pairs.push("\"always_on\": true".to_owned());
+        }
         if let Some(actual) = row.get("session_start_actual") {
             pairs.push(format!(
                 "\"session_start_actual\": {{\"effort\": {}, \"model\": {}}}",
@@ -2478,6 +2502,12 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         } else {
             "false"
         });
+        if row.get("handoff_missing").is_some() {
+            out.push_str(", \"handoff_missing\": true");
+        }
+        if row.get("always_on").is_some() {
+            out.push_str(", \"always_on\": true");
+        }
         for key in ["wrap_requested_at", "handoff_at"] {
             out.push_str(&format!(", \"{key}\": "));
             py_string(s(key).unwrap_or(""), &mut out);
@@ -2512,7 +2542,15 @@ fn session_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::rust16::pin_local_clock(root)?;
     super::rust15::ask_sessions(root)?;
     int_setting(&read_yaml(root, "settings.yaml")?, "agent_keep_days", 7)?;
-    let result = careerbrew_workday::work_session::end_cli(root, id, every, args.flag("json"));
+    let held = super::coach_page::held(root, id, every);
+    if let (false, Some((_, reason))) = (every, &held) {
+        let mut refused = super::rust16::out(String::new(), 1);
+        refused.stderr = format!("careerbrew: nothing ended, the session is not done: {reason}\n");
+        return Some(refused);
+    }
+    let keep = held.as_ref().map(|_| super::coach_page::SESSION);
+    let result =
+        careerbrew_workday::work_session::end_cli(root, id, every, args.flag("json"), keep);
     let code = result["exit"].as_i64()? as i32;
     let stdout = if code <= 1 && args.flag("json") {
         let value = &result["value"];
@@ -2525,7 +2563,16 @@ fn session_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         result["stdout"].as_str()?.to_owned()
     };
-    Some(super::rust16::out(stdout, code))
+    let mut outcome = super::rust16::out(stdout, code);
+    if let Some((ids, reason)) = held {
+        for id in ids {
+            outcome.stderr.push_str(&format!(
+                "careerbrew: session {id} stays open, it is not done: {reason}\n"
+            ));
+        }
+        outcome.code = outcome.code.max(1);
+    }
+    Some(outcome)
 }
 
 #[cfg(test)]

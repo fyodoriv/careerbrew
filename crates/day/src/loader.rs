@@ -171,6 +171,15 @@ const UNREAD: &[&str] = &[
     "inbox_group_min",
     "standup_me",
     "growth_share_max",
+    "review_teams",
+    "one_to_one_predict",
+    "one_to_one_week_page",
+    "proofs_fetch_tickets",
+    "review_status_reactions",
+    "review_scope",
+    "review_all_prs",
+    "review_skip_unless_asked",
+    "live_review_queue",
     "feed_ask_overdue_hours",
     "backup_targets",
     "backup_icloud",
@@ -187,6 +196,7 @@ const UNREAD: &[&str] = &[
     "run_pages",
     "metrics_share",
     "jobs_scan_daily",
+    "daily_lesson",
     "telemetry_consent",
     // Not a `config.DEFAULTS` key: the old switch that only telemetry reads.
     "telemetry",
@@ -212,8 +222,17 @@ const UNREAD: &[&str] = &[
     "standup_window",
     "standup_minutes",
     "standup_proof_minutes",
+    "standup_prep_minutes",
     "agent_quiet_minutes",
     "work_session_cap",
+    "work_loop_min_seconds",
+    "operator_sends_drafts",
+    "work_session_reopen",
+    "work_weekly_maintenance",
+    "pm_standup_draft",
+    "coach_page_id",
+    "coach_source_file",
+    "coach_published_at",
     "indie_roots",
     "indie_repos",
     "indie_red_first",
@@ -228,6 +247,9 @@ const UNREAD: &[&str] = &[
     "work_step_timeout",
     "work_slow_percent",
     "work_checkouts",
+    "day_branch_return",
+    "day_recommended_items",
+    "day_install_recommended",
     "work_signin_probe",
 ];
 
@@ -359,21 +381,7 @@ fn planner_settings(
             "selected_team" if matches!(value, Canon::Str(_) | Canon::Null) => {}
             "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
             "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
-            "work_days" => {
-                let Canon::List(items) = value else {
-                    return None;
-                };
-                let mut days = [false; 7];
-                for item in items {
-                    let Canon::Int(n) = item else {
-                        return None;
-                    };
-                    let n: usize = n.to_string().parse().ok()?;
-                    *days.get_mut(n)? = true;
-                }
-                // An explicit empty schedule has no working days.
-                cfg.inputs.days = days;
-            }
+            "work_days" => cfg.inputs.set_work_days(value)?,
             "ladder" => cfg.ladder = display()?,
             "target_level" => cfg.level = display()?,
             "pm_report_title" => cfg.title = display()?,
@@ -433,8 +441,6 @@ pub struct Files {
     pub tasks: bool,
     /// `metrics.jsonl`.
     pub metrics: bool,
-    /// Yesterday's plan file.
-    pub yesterday: bool,
 }
 
 /// The `timezone` setting `calendar.local_tz()` reads the same way here:
@@ -446,7 +452,28 @@ fn zone_ok(name: &str) -> bool {
             .is_ok_and(|tz| tz.name() == name)
 }
 
-/// The planner inputs the home holds: yesterday's plan and the ratios.
+/// A saved empty plan ends the search too.
+pub fn prior_tasks(
+    store: &Store,
+    root: &Path,
+    day: Day,
+    inputs: &plan::Inputs,
+) -> Option<std::collections::BTreeSet<String>> {
+    for prior in inputs.previous_workdays(day.0) {
+        let path = root.join(format!("day/plan-{}.json", Day(prior)));
+        if path.try_exists().ok()? {
+            let tasks = plan::load_carry(store, &path);
+            // Preserve yesterday's error handling. An older damaged plan
+            // must not prevent a fresh plan or hide an earlier valid one.
+            if tasks.is_some() || prior == day.0 - 1 {
+                return tasks;
+            }
+        }
+    }
+    Some(Default::default())
+}
+
+/// The planner inputs the home holds: the last plan and the ratios.
 fn inputs(
     store: &Store,
     root: &Path,
@@ -454,10 +481,7 @@ fn inputs(
     files: Files,
     mut inputs: plan::Inputs,
 ) -> Option<plan::Inputs> {
-    if files.yesterday {
-        let path = root.join(format!("day/plan-{}.json", day.plus(-1)));
-        inputs.carry = plan::load_carry(store, &path)?;
-    }
+    inputs.carry = prior_tasks(store, root, day, &inputs)?;
     if files.metrics {
         inputs.ratios = plan::load_ratios(store, root)?;
     }
@@ -891,17 +915,26 @@ pub fn planner(
     (sources.is_none() || !day_plan.next_step).then_some(planner)
 }
 
-/// Also return the ordered project file when the caller needs to check sources.
-pub fn planner_with_sources(
+/// Keep the planner's local refusals before the first subscription GET.
+/// The planner reads these inputs again after the wait in case they changed.
+pub fn subscription_calendar(
     root: &Path,
-    repo: Option<&Path>,
+    store: &Store,
+    day_plan: &DayPlan,
+    files: Files,
+    cfg_inputs: &plan::Inputs,
+) -> Option<meetings::Calendar> {
+    before_calendar(root, store, day_plan, files, cfg_inputs.clone())?;
+    calendar(root, store, day_plan)
+}
+
+fn before_calendar(
+    root: &Path,
     store: &Store,
     day_plan: &DayPlan,
     files: Files,
     cfg_inputs: plan::Inputs,
-    at: &DateTime<FixedOffset>,
-) -> Option<(plan::Planner, Option<Canon>)> {
-    let mut sources = None;
+) -> Option<(Vec<plan::Task>, Vec<serde_json::Value>, plan::Inputs)> {
     // Staged rows come from the same file, so the check covers both.
     let document = if !files.tasks {
         Canon::Null
@@ -931,12 +964,27 @@ pub fn planner_with_sources(
             task.impact.clone_from(text);
         }
     }
-    let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
+    let inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
+    Some((tasks, rows, inputs))
+}
+
+/// Also return the ordered project file when the caller needs to check sources.
+pub fn planner_with_sources(
+    root: &Path,
+    repo: Option<&Path>,
+    store: &Store,
+    day_plan: &DayPlan,
+    files: Files,
+    cfg_inputs: plan::Inputs,
+    at: &DateTime<FixedOffset>,
+) -> Option<(plan::Planner, Option<Canon>)> {
+    let mut sources = None;
+    let (tasks, rows, mut inputs) = before_calendar(root, store, day_plan, files, cfg_inputs)?;
     inputs.calendar = match &day_plan.calendar_snapshot {
         Some(snapshot) => snapshot.clone(),
         None => calendar(root, store, day_plan)?,
     };
-    if !day_plan.calendar_notes && !inputs.calendar.only_reconnect_notes() {
+    if !day_plan.calendar_notes && !inputs.calendar.only_repair_notes() {
         return None;
     }
     inputs.growth = careerbrew_projects::growth::push_with_tasks(
@@ -1005,9 +1053,8 @@ pub fn plan_time(root: &Path, wall: i64) -> Option<String> {
     let zone = careerbrew_tutor::local_zone(root);
 
     let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
-    let secs = zone
-        .from_local_datetime(&naive)
-        .single()?
+    // Python's `fold=0`, on the days when the clock changes too.
+    let secs = careerbrew_memory::memory_sync::local_naive(zone, naive)?
         .offset()
         .fix()
         .local_minus_utc();
@@ -1033,7 +1080,7 @@ pub struct DayPlan {
     /// The run also names stale project sources (`next_step`), which this
     /// port does not: refuse a project that has sources.
     pub next_step: bool,
-    /// False refuses a calendar that gives an error note before the planner,
+    /// False refuses notes without a known repair before the planner,
     /// whose gap reading makes the `work/` folder.
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.

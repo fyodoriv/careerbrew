@@ -60,7 +60,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let (out, how) = match name {
         "draft.fit" => return draft_fit(args, ctx, &terms),
-        "draft.check" => (draft_check(args)?, Said::One),
+        "draft.check" => (draft_check(args, ctx)?, Said::One),
         "work.agent.event" => (work::agent_event(args, ctx)?, Said::One),
         "work.claim.take" => (work::claim_take(args, ctx)?, Said::One),
         "work.claim.release" => (work::claim_release(args, ctx)?, Said::One),
@@ -157,11 +157,17 @@ fn read_text(path: &str) -> Option<String> {
 
 // ---------- draft check ----------
 
-fn draft_check(args: &Parsed) -> Option<Outcome> {
+fn draft_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let sent = args.text("sent")?;
     let back = args.text("read_back")?;
     if !plain_path(sent) || !plain_path(back) {
         return None;
+    }
+    // Only a judged text may be kept in a chat tool as a ready draft.
+    if let Some(Read::Text(text)) = read(sent) {
+        if let Some(outcome) = super::draft_gate::refusal(ctx, args, &text) {
+            return Some(outcome);
+        }
     }
     let mut texts = Vec::new();
     for path in [sent, back] {
@@ -1190,7 +1196,7 @@ pub(crate) mod work {
             return damaged_sessions(&store, &path);
         };
         if !names_open_session(&st, session) {
-            let message = if session.is_ascii() {
+            let mut message = if session.is_ascii() {
                 let terms = ctx.say_terms()?;
                 super::super::rust15::no_session(&careerbrew_policy::outputs::cut(
                     session, 64, &terms,
@@ -1202,6 +1208,8 @@ pub(crate) mod work {
                 return session_error(&message);
             }
             let terms = ctx.say_terms()?;
+            super::super::rust16::pin_local_clock(&ctx.root)?;
+            message.push_str(&super::super::rust15::live_names(session, ctx, &terms)?);
             let line = format!("error: {message} (breaks US-107)");
             let line = careerbrew_policy::outputs::redact(&line, &terms);
             return served(format!("{line}\n"), 2);
@@ -1722,6 +1730,35 @@ pub(crate) mod work {
         Some(business)
     }
 
+    /// The open ask a new draft to this target would repeat. The person and
+    /// the topic show only where work records may show.
+    fn open_ask(ctx: &Ctx, target: &str) -> Option<String> {
+        use careerbrew_projects::{asks, field, text};
+        let every = careerbrew_projects::projects::load(ctx.root.as_path()).ok()?;
+        let (name, project) = asks::in_thread(&every, target)?;
+        let made_at = text(field(&project["promise"], "made_at"));
+        let today = careerbrew_projects::today();
+        let shown = match (show_work_records(ctx, false), ctx.say_terms()) {
+            // Hide private terms in the complete line, then cut it.
+            (Some(true), Some(terms)) => careerbrew_policy::outputs::redact(
+                &asks::brief_text(
+                    &text(field(project, "title")),
+                    &text(field(&project["promise"], "to")),
+                    &made_at,
+                    today,
+                ),
+                &terms,
+            )
+            .chars()
+            .take(200)
+            .collect(),
+            _ => asks::age(&made_at, today),
+        };
+        Some(format!(
+            "open ask in this thread: {name}, {shown}; reply there instead of asking again"
+        ))
+    }
+
     fn output_line(value: &str) -> bool {
         !value
             .chars()
@@ -2009,13 +2046,7 @@ pub(crate) mod work {
 
     /// `drafts.TARGET` and its `..` rule, for printable ASCII.
     fn target_ok(target: &str) -> bool {
-        let b = target.as_bytes();
-        !b.is_empty()
-            && b.len() <= 128
-            && b[0].is_ascii_alphanumeric()
-            && b.iter()
-                .all(|c| c.is_ascii_alphanumeric() || b"._:/#@-".contains(c))
-            && !target.contains("..")
+        careerbrew_sessions::drafts::check_target(target).is_ok()
     }
 
     enum Target {
@@ -2101,7 +2132,15 @@ pub(crate) mod work {
         }
         // `_draft_text(a.file)` runs before `drafts.replace` checks the target.
         let file = crate::events::expand_user(raw_file, std::env::var("HOME").ok())?;
-        let body = match super::read(&file)? {
+        let read = super::read(&file)?;
+        // Before any handover: an unjudged text is never saved by an agent.
+        if let super::Read::Text(body) = &read {
+            if let Some(outcome) = crate::steps::draft_gate::refusal(ctx, args, body) {
+                emit(ctx, "draft.replace", &[("status", quote("unjudged"))]);
+                return Some(outcome);
+            }
+        }
+        let body = match read {
             super::Read::Text(body) if super::draft_text(&body) => super::universal_lines(body),
             super::Read::Text(_) => return None,
             super::Read::Missing => {
@@ -2123,6 +2162,7 @@ pub(crate) mod work {
         let store = vault.store();
         let path = draft_path(&ctx.root, &target);
         let uses = format!("slack-draft:{target}");
+        let saved_at = clock(&read_map_yaml(&store, &ctx.root.join("settings.yaml"))?)?.at;
         // Validate the draft store before taking a claim that may be saved.
         if store.encryption_enabled() {
             store.read_bytes(&path, false).ok()?;
@@ -2181,7 +2221,6 @@ pub(crate) mod work {
         let Ok(back) = store.read_text(&path, None, false) else {
             return draft_fail("could not read the saved draft", 1);
         };
-        drop(lock);
         let row = careerbrew_sessions::drafts::compare(&body, back.as_deref());
         let sent = row["sent_chars"].as_u64()?;
         if !row["same"].as_bool()? {
@@ -2194,19 +2233,28 @@ pub(crate) mod work {
             );
             return draft_fail(&format!("the saved draft differs from the text you wrote at line {line} ({read} vs {sent} characters); check the local draft store before anyone sends it"), 1);
         }
+        if careerbrew_sessions::drafts::remember(&store, &ctx.root, &target, saved_at).is_err() {
+            return draft_fail(
+                "draft saved locally but could not add it to Drafts waiting for you",
+                1,
+            );
+        }
+        drop(lock);
         emit(
             ctx,
             "draft.replace",
             &[("chars", sent.to_string()), ("status", quote("ok"))],
         );
+        let open_ask = open_ask(ctx, &target);
         if args.flag("json") {
             return served(
-                format!("{{\"same\": true, \"sent_chars\": {sent}, \"uses\": {}, \"storage\": \"local\", \"chat_tool_saved\": false}}\n", quote(&uses)),
+                format!("{{\"same\": true, \"sent_chars\": {sent}, \"uses\": {}, \"storage\": \"local\", \"chat_tool_saved\": false{}}}\n", quote(&uses), open_ask.map_or_else(String::new, |line| format!(", \"open_ask\": {}", quote(&line)))),
                 0,
             );
         }
+        let first = open_ask.map_or_else(String::new, |line| format!("{line}\n"));
         served(
-            format!("draft saved and read back: {sent} characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: {uses}`\n"),
+            format!("{first}draft saved and read back: {sent} characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: {uses}`\n"),
             0,
         )
     }
@@ -2387,10 +2435,8 @@ pub(super) mod hunt {
         let Ok(bytes) = transport.get_page(url, AGENT, allowed) else {
             return Some(None);
         };
-        let text: String = visible_text(&String::from_utf8_lossy(&bytes))?
-            .chars()
-            .take(20_000)
-            .collect();
+        let text = visible_text(&String::from_utf8_lossy(&bytes))?;
+        let text = careerbrew_policy::outputs::cut(&text, 20_000, &ctx.say_terms()?);
         let sha = careerbrew_day::sha256_hex(&text);
         let vault = vault()?;
         let store = vault.store();
@@ -2786,11 +2832,23 @@ pub(super) mod hunt {
         let partial = !errors.is_empty() || !cuts.is_empty();
         let groups = mail::classify(&messages);
         let count = |key: &str| groups[key].as_array().map(Vec::len).unwrap_or_default();
-        let mut out = format!(
-            "mail: {} message(s) from {} account(s) in {days} day(s){}: linkedin_alert={}, linkedin_application={}, interview={}, other={}\n",
-            messages.len(), accounts.len(), if partial { " (partial scan)" } else { "" },
+        // Each account adds at most one error: the rest were read.
+        let (read, all) = (accounts.len() - errors.len(), accounts.len());
+        let mut out = String::new();
+        if all > 0 && read == 0 {
+            // Exit 0 stays: scripts run this under `set -e` (#809).
+            out.push_str("mail scan FAILED: no account was read, so this is not an empty inbox\n");
+        }
+        let of = if all > 0 {
+            format!("{read} of {all}")
+        } else {
+            "0".to_owned()
+        };
+        out.push_str(&format!(
+            "mail: {} message(s) from {of} account(s) in {days} day(s){}: linkedin_alert={}, linkedin_application={}, interview={}, other={}\n",
+            messages.len(), if partial { " (partial scan)" } else { "" },
             count("linkedin_alert"), count("linkedin_application"), count("interview"), count("other"),
-        );
+        ));
         for cut in cuts {
             out.push_str(&cut);
         }

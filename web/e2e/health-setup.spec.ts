@@ -69,10 +69,11 @@ test("cached Today data stays unready while its own fresh request is held", asyn
   let ready: Promise<void> | undefined;
   try {
     await page.goto("/#/today");
-    await expect.poll(() => requests).toBeGreaterThanOrEqual(2);
+    // Both Today cards share one request (#1032).
+    await expect.poll(() => requests).toBeGreaterThanOrEqual(1);
     ready = waitForTodayDayLogs(page, [tracker]).then(() => { baselineReady = true; });
     await page.evaluate(async token => { const response = await fetch("/api/daylog", { headers: { "X-Careerbrew-Token": token, "X-Careerbrew-Test-Probe": "1" } }); await response.json(); }, TOKEN);
-    await expect.poll(() => requests).toBeGreaterThanOrEqual(3);
+    await expect.poll(() => requests).toBeGreaterThanOrEqual(2);
     const markers = page.locator('[data-block="copy-update"], [data-block="pm-update"]');
     await expect(markers).toHaveCount(2);
     expect(await markers.evaluateAll(nodes => nodes.some(node => node.getAttribute("data-daylog-fresh") !== "true"))).toBe(true);

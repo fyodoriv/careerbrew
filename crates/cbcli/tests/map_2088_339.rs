@@ -31,7 +31,10 @@ impl Home {
             "timezone: Etc/UTC\nrun_pages: false\nwork_end: '17:30'\nwork_wrap_minutes: 30\n",
         )
         .unwrap();
-        std::env::set_var("CAREERBREW_HOME", dir.path());
+        std::env::set_var(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(dir.path()),
+        );
         clock("09:00:00");
         Home { dir, _one: one }
     }
@@ -58,7 +61,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.root())
-            .env("CAREERBREW_HOME", self.root())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.root()),
+            )
             .env("CAREERBREW_NOW", std::env::var("CAREERBREW_NOW").unwrap())
             .output()
             .unwrap();
@@ -173,6 +179,7 @@ fn a_saved_wrap_ends_by_clock_only_at_the_work_end() {
     clock("17:30:00");
     assert!(end::claim_clock_end(root, now()).unwrap());
     assert_eq!(home.day()["end"]["by"], "clock");
+    assert_eq!(home.day()["end"]["pid"], std::process::id());
 }
 
 #[test]
@@ -262,7 +269,13 @@ fn yesterdays_ending_does_not_block_and_an_ending_during_the_claim_is_named() {
         "day/loops.json",
         json!({"ended": "2026-11-01T17:30+00:00", "next_at": "2026-11-02T08:50:00+00:00"}),
     );
-    assert_eq!(ran(home.root(), "ok"), "ran");
+    let mut calls = 0;
+    let result = watch::catch_up_with(home.root(), || {
+        calls += 1;
+        Ok(json!({"status":"ok"}))
+    });
+    assert_eq!(status(result), "ran");
+    assert_eq!(calls, 1);
     home.late("2026-11-02T08:51:00+00:00");
     assert_eq!(ran(home.root(), "ended"), "ended");
 }
@@ -284,7 +297,9 @@ fn overlapping(root: &Path, later: &str) -> (String, Value) {
         clock(later);
         let second = not_due(root);
         release.send(()).unwrap();
-        (second, first.join().unwrap().unwrap())
+        let result = first.join().unwrap().unwrap();
+        assert!(started.try_recv().is_err(), "only one dispatch");
+        (second, result)
     })
 }
 
@@ -301,12 +316,48 @@ fn two_turns_claim_only_one_late_pass() {
 fn a_new_wrap_due_does_not_steal_a_running_claim() {
     let home = Home::new();
     home.late("2026-11-02T08:50:00+00:00");
+    // Claimed shortly before the wrap time, so the claim is still fresh.
+    clock("16:50:00");
     let (second, first) = overlapping(home.root(), "17:06:00");
     assert_eq!(second, "current");
     let claim: Value =
         serde_json::from_str(&std::fs::read_to_string(home.root().join("day/loops.json")).unwrap())
             .unwrap();
     assert_eq!(claim["catchup"]["due"], first["due"]);
+    assert_eq!(ran(home.root(), "ok"), "ran");
+}
+
+/// A killed catch-up leaves its claim `running`, and another program can get
+/// its process id. This test's own id stands for that program (#3058).
+#[test]
+fn a_claim_of_a_killed_catch_up_does_not_block_later_ones() {
+    let home = Home::new();
+    for at in ["2026-11-01T08:59:00+00:00", "2026-11-02T07:30:00+00:00"] {
+        home.save(
+            "day/loops.json",
+            json!({"next_at": "2026-11-02T08:50:00+00:00", "catchup": {
+                "status": "running", "pid": std::process::id(), "at": at,
+                "due": "loop:2026-11-02T08:50:00+00:00"}}),
+        );
+        assert_eq!(ran(home.root(), "ok"), "ran", "{at}");
+    }
+}
+
+/// A catch-up started by hand has no watcher limit. Its old claim holds while
+/// a pass holds the pass lock (#3058).
+#[test]
+fn an_old_claim_holds_while_its_pass_still_runs() {
+    let home = Home::new();
+    home.save(
+        "day/loops.json",
+        json!({"next_at": "2026-11-02T08:50:00+00:00", "catchup": {
+            "status": "running", "pid": std::process::id(),
+            "at": "2026-11-02T07:30:00+00:00",
+            "due": "loop:2026-11-02T08:50:00+00:00"}}),
+    );
+    let pass = watch::try_pass_lock(home.root()).unwrap().unwrap();
+    assert_eq!(ran(home.root(), "ok"), "current");
+    drop(pass);
     assert_eq!(ran(home.root(), "ok"), "ran");
 }
 

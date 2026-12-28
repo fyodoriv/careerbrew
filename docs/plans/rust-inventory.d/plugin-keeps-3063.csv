@@ -1,0 +1,1 @@
+crates/projects/tests/tasks_shape.rs,keep-native,rust-00,a tasks file of another shape is refused with its line and left as it is (issue 3063)

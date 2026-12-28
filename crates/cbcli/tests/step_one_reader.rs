@@ -345,6 +345,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "coverage fixture",
     ),
     (
+        "crates/day/src/meetings.rs",
+        [0, 0, 0, 1, 0],
+        "compares the bytes of the calendar inputs before and after a slow read (#2763)",
+    ),
+    (
         "crates/policy/src/allow.rs",
         [0, 0, 1, 0, 0],
         "filters supplied vector values",

@@ -81,6 +81,48 @@ pub fn syntax_error_class(text: &str) -> Option<&'static str> {
     })?
 }
 
+/// True when `text` holds a real anchor, alias or tag. A `*`, `&` or `!`
+/// inside quotes, block text or a comment is content. A text that does not
+/// parse gives false: [`read`] reports it.
+pub fn uses_anchor_alias_or_tag(text: &str) -> bool {
+    let mut marked = text.replace('\t', &TAB.to_string());
+    // The port panics where a text ends inside a token.
+    if !marked.ends_with('\n') {
+        marked.push('\n');
+    }
+    quietly(|| {
+        let mut input = marked.as_bytes();
+        let mut parser = Parser::new();
+        parser.set_input_string(&mut input);
+        loop {
+            let Ok(event) = parser.parse() else {
+                return false;
+            };
+            match event.data {
+                EventData::StreamEnd => return false,
+                EventData::Alias { .. } => return true,
+                EventData::Scalar {
+                    ref anchor,
+                    ref tag,
+                    ..
+                }
+                | EventData::SequenceStart {
+                    ref anchor,
+                    ref tag,
+                    ..
+                }
+                | EventData::MappingStart {
+                    ref anchor,
+                    ref tag,
+                    ..
+                } if anchor.is_some() || tag.is_some() => return true,
+                _ => {}
+            }
+        }
+    })
+    .unwrap_or(false)
+}
+
 /// The value `yaml.load(text, Loader=SafeLoader)` gives.
 pub fn read(text: &str) -> Result<Canon, NoValue> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);

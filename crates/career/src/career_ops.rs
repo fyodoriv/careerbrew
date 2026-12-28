@@ -100,6 +100,18 @@ pub fn report_text(text: &str) -> bool {
     })
 }
 
+/// `text` with each space of another width (no-break, thin, ideographic) as
+/// an ASCII space: a person reads them as spaces.
+pub(crate) fn plain_spaces(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' => ' ',
+            '\u{202f}' | '\u{205f}' | '\u{3000}' => ' ',
+            _ => c,
+        })
+        .collect()
+}
+
 /// Tracker rows, ledger columns, and job names can use the spaces that
 /// Python and Rust both trim. Keep tabs and newlines as file delimiters.
 pub(crate) fn application_text(text: &str) -> bool {
@@ -239,58 +251,79 @@ pub fn tracker_rows(text: &str) -> Option<Vec<TrackerRow<'_>>> {
     Some(rows)
 }
 
-/// The inputs of `career_ops.reports()`: every `reports/*.md` file named
-/// `{digits}-…` whose first 40 lines hold a heading with a company. None
-/// where Python would crash (a `*.md` entry that is no plain file, or a
-/// read error) or might read the file another way (not UTF-8, another line
-/// break or whitespace, a name outside ASCII or a `.MD` case variant).
+/// The numbered reports with a company heading. A file that cannot be read is
+/// left out: `report_files_listed` names it. None: the folder cannot be read.
 pub fn report_files(root: &Path) -> Option<Vec<ReportFile>> {
+    Some(report_files_listed(root)?.0)
+}
+
+/// `report_files`, and the names of the files it could not read.
+pub fn report_files_listed(root: &Path) -> Option<(Vec<ReportFile>, Vec<String>)> {
     read_report_files(root, true)
 }
 
 /// The profession funnel reads headings with Python's line and space rules.
 pub fn report_files_utf8(root: &Path) -> Option<Vec<ReportFile>> {
+    Some(report_files_utf8_listed(root)?.0)
+}
+
+/// `report_files_utf8`, and the names of the files it could not read.
+pub fn report_files_utf8_listed(root: &Path) -> Option<(Vec<ReportFile>, Vec<String>)> {
     read_report_files(root, false)
 }
 
-fn read_report_files(root: &Path, strict: bool) -> Option<Vec<ReportFile>> {
+/// A report's text. None: not a file, a read error, and in `strict` mode not
+/// UTF-8 or holding a control character or another line break.
+fn report_body(entry: &std::fs::DirEntry, strict: bool) -> Option<String> {
+    if !entry.file_type().ok()?.is_file() {
+        return None;
+    }
+    let bytes = std::fs::read(entry.path()).ok()?;
+    if !strict {
+        return Some(String::from_utf8_lossy(&bytes).into_owned());
+    }
+    let text = String::from_utf8(bytes)
+        .ok()?
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    let text = plain_spaces(&text);
+    report_text(&text).then_some(text)
+}
+
+fn read_report_files(root: &Path, strict: bool) -> Option<(Vec<ReportFile>, Vec<String>)> {
     let folder = root.join("career-ops").join("reports");
     let Ok(entries) = std::fs::read_dir(&folder) else {
-        // A missing folder globs nothing; another error stays Python.
-        return (!folder.exists() && !folder.is_symlink()).then(Vec::new);
+        // A missing folder globs nothing; another error is not an empty list.
+        return (!folder.exists() && !folder.is_symlink()).then(Default::default);
     };
-    let mut files = Vec::new();
+    let (mut files, mut unread) = (Vec::new(), Vec::new());
     let mut entries = entries.collect::<Result<Vec<_>, _>>().ok()?;
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
-        let name = entry.file_name().into_string().ok()?;
-        if strict && name.chars().any(char::is_control) {
-            return None;
-        }
-        if !name.ends_with(".md") {
-            if strict && name.to_ascii_lowercase().ends_with(".md") {
-                return None;
-            }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.to_ascii_lowercase().ends_with(".md") {
             continue;
         }
-        if !entry.file_type().ok()?.is_file() {
-            return None;
+        // A control character in a name, or a `.MD` case variant.
+        let odd = !name.ends_with(".md") || name.chars().any(char::is_control);
+        if !strict && !name.ends_with(".md") {
+            continue;
         }
-        let bytes = std::fs::read(entry.path()).ok()?;
-        let text = if strict {
-            let text = String::from_utf8(bytes)
-                .ok()?
-                .replace("\r\n", "\n")
-                .replace('\r', "\n");
-            report_text(&text).then_some(text)?
-        } else {
-            String::from_utf8_lossy(&bytes).into_owned()
+        let body = (!(strict && odd) && entry.file_name().to_str().is_some())
+            .then(|| report_body(&entry, strict))
+            .flatten();
+        let Some(text) = body else {
+            unread.push(format!("career-ops/reports/{}", name.escape_debug()));
+            continue;
         };
         let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
         if digits.is_empty() || !name[digits.len()..].starts_with('-') {
             continue;
         }
-        let id = digits_id(&digits)??;
+        let Some(id) = digits_id(&digits).flatten() else {
+            unread.push(format!("career-ops/reports/{}", name.escape_debug()));
+            continue;
+        };
         let found = splitlines(&text).into_iter().take(40).find_map(|line| {
             let chars: Vec<char> = line.chars().collect();
             heading(&chars).filter(|(company, _)| !company.is_empty())
@@ -305,7 +338,7 @@ fn read_report_files(root: &Path, strict: bool) -> Option<Vec<ReportFile>> {
             });
         }
     }
-    Some(files)
+    Some((files, unread))
 }
 
 /// Guard the native tutor reader's permissive defaults for plugin items.

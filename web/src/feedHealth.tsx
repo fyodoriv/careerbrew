@@ -44,7 +44,7 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry 
     </div>}
     <p><strong>{messages[valid.status]}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
     {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
-    {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.health}; acquired {age(source.age_seconds)}.</li>)}</ul>}
+    {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.health_label ?? source.health}; acquired {age(source.age_seconds)}.</li>)}</ul>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
     {warning && <RepairRequest status={valid.status} />}
     {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. Ask Claude to check the saved row facts before updating them. New activity does not review them.</p>}
@@ -53,5 +53,5 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry 
 
 export function SourceAge({ row, health }: { row: ResultRow; health: FeedHealth | null }) {
   const source = health?.sources?.find((item) => item.name === row.feed_source);
-  return <span className="muted small source-age"> Source {source ? `${source.health}; acquired ${age(source.age_seconds)}` : "freshness unknown"}.</span>;
+  return <span className="muted small source-age"> Source {source ? `${source.health_label ?? source.health}; acquired ${age(source.age_seconds)}` : "freshness unknown"}.</span>;
 }

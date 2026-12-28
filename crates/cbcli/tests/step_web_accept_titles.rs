@@ -130,6 +130,8 @@ fn files(root: &Path, folder: &Path, found: &mut serde_json::Map<String, Value>)
             }
         } else if !name.ends_with(".lock") {
             let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            // #816: compare only the original spelling of inferred gaps.
+            let text = common::before_816(&name, &text);
             found.insert(name, json!(text));
         }
     }

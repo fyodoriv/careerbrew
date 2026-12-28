@@ -111,7 +111,10 @@ fn environment(cmd: &mut Command, home: &Home, events: &str) {
         .current_dir(repo())
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home.base.join("home"))
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("TMPDIR", home.base.join("tmp"))
         .env("CAREERBREW_KEY_FILE", home.base.join("keys/backup.key"))
         .env("CAREERBREW_EVENTS", events)
@@ -579,9 +582,19 @@ fn each_finished_teach_step_answers_and_writes_as_python() {
             continue;
         }
         let home = teach_home(&record_files(files));
+        let before = done_files(&home);
         let server = native(&home, "on");
         let (status, answer) = ask(server.1, &signed("POST", "/api/teach/complete", &body));
         drop(server);
+        // Intentional difference (#1454). Only the due card and pending
+        // approval are current. The other recordings submit a different
+        // item or jump ahead of the "arrays and hashing" lesson.
+        if !matches!(name, "card" | "approve") {
+            assert_eq!(status, 400, "{name}: {answer}");
+            assert!(answer.contains("current step"), "{name}: {answer}");
+            assert_eq!(done_files(&home), before, "{name}");
+            continue;
+        }
         assert_eq!(status, 200, "{name}: {answer}");
         assert_eq!(json!(mask(&home, &answer)), want["answer"], "{name}");
         assert_eq!(done_files(&home), want["files"], "{name}");
@@ -598,8 +611,8 @@ fn each_finished_teach_step_answers_and_writes_as_python() {
     }
 }
 
-/// A blank drill answer and an approval decided in another tab: Python's text,
-/// and nothing changes.
+/// Keep the old oracle inputs. Submit the actual offered step to Rust
+/// so each refusal reaches the drill or approval check.
 #[test]
 fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
     let refused = [
@@ -630,12 +643,36 @@ fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
                 json!(python(&home, "off", code, &[&body]).trim_end())
             },
         );
-        let home = seeded("teach-no-goal");
-        for (file, text) in &files {
-            put(&home.data, file, text);
+        let home = teach_home(&[]);
+        if name == "drill-blank" {
+            put(
+                &home.data,
+                "goals.yaml",
+                &GOAL.replace("minutes_per_day: 30", "minutes_per_day: 60"),
+            );
+            put(
+                &home.data,
+                "out/reports/job-switch-2026-11-16.json",
+                r#"{"version":1,"weeks":[{"date":"2026-11-16","main":"drill ai-sd-evals-1"}]}"#,
+            );
+            put(&home.data, "teach/steps.jsonl",
+                "{\"kind\":\"exercise\",\"outcome\":\"pass\",\"ref\":\"x\",\"at\":\"2026-11-20T09:00:00Z\",\"seconds\":60}\n");
+        } else {
+            put(&home.data, "approvals.json", APPROVALS);
+        }
+        let server = native(&home, "off");
+        let (status, view) = ask(server.1, &signed("GET", "/api/teach", ""));
+        assert_eq!(status, 200, "{view}");
+        let mut offered = serde_json::from_str::<Value>(&view).unwrap()["step"].clone();
+        assert_eq!(offered["kind"], step["kind"], "{view}");
+        if name == "approve-decided" {
+            // Opened at 08:30, decided in another tab at 09:00, submitted at 10:00.
+            offered["started"] = json!((chrono::Utc::now() - chrono::Duration::minutes(90))
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+            put(&home.data, "approvals.json", DECIDED);
         }
         let before = done_files(&home);
-        let server = native(&home, "off");
+        let body = json!({"step":offered, "result":result}).to_string();
         let (status, answer) = ask(server.1, &signed("POST", "/api/teach/complete", &body));
         assert_eq!(status, 400, "{name}: {answer}");
         let answer: Value = serde_json::from_str(&answer).unwrap();
@@ -644,6 +681,20 @@ fn a_refused_teach_step_says_what_python_says_and_writes_nothing() {
         assert!(!want.is_empty() && said.ends_with(want), "{said} / {want}");
         assert_eq!(done_files(&home), before, "{name}");
     }
+}
+
+/// Intentional difference (#784): 2 of 5 sourced companies use team matching,
+/// so it left the typical order and the default loop. A list holds step ids or
+/// step objects.
+fn without_team_match(steps: &mut Value) {
+    let steps = steps.as_array_mut().expect("a list of steps");
+    let before = steps.len();
+    steps.retain(|step| step != "team-match" && step["id"] != "team-match");
+    assert_eq!(
+        steps.len() + 1,
+        before,
+        "the recorded list held team matching"
+    );
 }
 
 /// The routes the front once forwarded: each answers as the Python handler.
@@ -715,6 +766,13 @@ fn the_once_forwarded_routes_answer_as_the_python_handler() {
         let home = seeded(id);
         let server = native(&home, "off");
         let got = answered(&home, server.1);
+        let mut want = want;
+        if id == "goals-interview-unknown-company" {
+            without_team_match(&mut want["body"]["focus"]["loop"]);
+            // The body is 14 bytes shorter without that step.
+            assert_eq!(want["headers"][1][1], "1224", "{id}");
+            want["headers"][1][1] = "1210".into();
+        }
         if got != want {
             wrong.push(format!("{id}: native {got} python {want}"));
         }
@@ -1060,6 +1118,52 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
     json!({"status": status, "body": body})
 }
 
+/// Options that only the native program has, by command: an intentional
+/// difference of the named issue.
+const NEW_OPTIONS: &[(&str, &[&str])] = &[
+    ("day.handoff", &["skill"]), // #1205
+    ("day.send", &["sources"]),  // #103
+    ("day.loop", &["archived"]), // #145
+    ("day.update", &["skip"]),   // #1
+    (
+        "work.project.set",
+        &["focus", "window_before", "window_days"],
+    ), // #20
+    ("work.project.source", &["crucial", "changed_at"]), // #33
+    ("work.promise.add", &["ask"]), // #119
+    ("work.session.open", &["always_on"]), // #144
+];
+
+/// Commands that only the native program has.
+const NEW_COMMANDS: &[&str] = &["day.budget", "jobs.levels-sign-in"]; // #170, #414
+
+/// The rows without the new commands, the new options and the judge help of
+/// issue #223.
+fn without_the_new_options(answer: &mut Value) {
+    let rows = answer["body"]["actions"].as_array_mut().unwrap();
+    rows.retain(|row| !NEW_COMMANDS.iter().any(|new| row["name"] == *new));
+    for row in rows {
+        let name = row["name"].clone();
+        for (_, new) in NEW_OPTIONS.iter().filter(|(own, _)| name == *own) {
+            let args = row["args"].as_array_mut().unwrap();
+            args.retain(|arg| !new.iter().any(|option| arg["name"] == *option));
+        }
+        if !row["name"].as_str().unwrap().starts_with("draft.") {
+            continue;
+        }
+        if row["name"] == "draft.judge" {
+            let row = row.as_object_mut().unwrap();
+            row.remove("help");
+            row.remove("agent_note");
+        }
+        row["args"].as_array_mut().unwrap().retain(|arg| {
+            !["scores", "rewrite", "yes"]
+                .iter()
+                .any(|new| arg["name"] == *new)
+        });
+    }
+}
+
 #[test]
 fn a_team_home_view_answers_as_python() {
     let want = oracle::answer("team/views", json!(TEAM_GETS), || {
@@ -1075,8 +1179,41 @@ fn a_team_home_view_answers_as_python() {
     let server = native(&home, "off");
     let mut wrong = Vec::new();
     for path in TEAM_GETS {
-        let got = answered(&home, server.1, &signed("GET", path, ""));
-        if got != want[*path] {
+        let mut got = answered(&home, server.1, &signed("GET", path, ""));
+        if *path == "/api/actions" {
+            // Intentional difference #27. The current confirmation covers stale headers.
+            // #1 intentional difference: the note names `day update --skip`.
+            let text = common::recorded_repair_help(&got.to_string()).replace(
+                "; a step left out on purpose takes --skip with the reason",
+                "",
+            );
+            got = serde_json::from_str(&text).unwrap();
+        }
+        // Intentional difference #1562. The untagged task matches quality.
+        let mut expected = want[*path].clone();
+        if path.starts_with("/api/focus") {
+            expected = serde_json::from_str(&expected.to_string().replace(
+                "promotion bonus 2 for ) / sqrt(1h)",
+                "promotion bonus 2 for quality) / sqrt(1h)",
+            ))
+            .unwrap();
+        }
+        if *path == "/api/interviews" {
+            without_team_match(&mut expected["body"]["patterns"]["typical_order"]);
+        }
+        if *path == "/api/interviews/example" {
+            without_team_match(&mut expected["body"]["loop"]);
+            // Only team matching cited this source.
+            let sources = expected["body"]["source_list"].as_object_mut().unwrap();
+            let dropped = sources.remove("techinterviewhandbook-tech-interview-han-2");
+            assert!(dropped.is_some(), "the recorded list held the source");
+        }
+        // Intentional differences: the draft judge (#223) and new options.
+        if *path == "/api/actions" {
+            without_the_new_options(&mut got);
+            without_the_new_options(&mut expected);
+        }
+        if got != expected {
             wrong.push(format!("{path}: native {got} python {}", want[*path]));
         }
     }

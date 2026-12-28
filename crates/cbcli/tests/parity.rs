@@ -375,8 +375,15 @@ fn every_step_command_has_a_parity_test() {
         if step.commands.is_empty() {
             continue;
         }
-        let module = step.id.replace('-', "");
-        let path = repo().join(format!("crates/cbcli/tests/step_{module}.rs"));
+        // `rust-24` is step_rust24.rs, and a step named in words keeps them
+        // apart: `levels-sign-in` is step_levels_sign_in.rs.
+        let suite = |dash: &str| {
+            let module = step.id.replace('-', dash);
+            repo().join(format!("crates/cbcli/tests/step_{module}.rs"))
+        };
+        let path = Some(suite("_"))
+            .filter(|path| path.is_file())
+            .unwrap_or_else(|| suite(""));
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|_| panic!("{} has commands but no {}", step.id, path.display()));
         for name in step.commands {
@@ -626,7 +633,7 @@ fn web_read_actions_match_python() {
 #[test]
 fn a_pin_of_one_test_leaves_the_others_alone() {
     std::thread::spawn(|| {
-        strict_here("2026-12-01T10:00:00");
+        strict("2026-12-01T10:00:00");
         assert_eq!(pinned_now().as_deref(), Some("2026-12-01T10:00:00"));
         assert_eq!(file_line("a", b"x"), "a 1 af63f54c86021707");
     })
@@ -1018,6 +1025,22 @@ fn separator_before_action_values_matches_python() {
         &["work", "priority", "set", "--rank", "1", "--", "tools"],
         &["exercises", "sync", "--", "two-sum", "valid-anagram"],
     ] {
+        if args == ["actions", "--", "day"] && !oracle::recording() {
+            // Intentional difference (#27): the new `day start` confirm text.
+            let case = oracle::replay_case(&home, args, "positional separator");
+            let mut got = common::observe(&home, args, &Side::Native);
+            got.stdout = recorded_repair_help(&got.stdout)
+                // #1 intentional difference: the note names `day update --skip`.
+                .replace("; a step left out on purpose takes --skip with the reason", "")
+                // #170: the native command `day budget`.
+                .replace(
+                    "careerbrew day budget  - the monthly AI budget: save what the agent's usage tool reports (spent, limit, currency, time), or show it with the month-end projection\n",
+                    "",
+                )
+                .replace("36 action(s);", "35 action(s);");
+            oracle::compare(&case, &got, true, "positional separator");
+            continue;
+        }
         oracle::assert_same(&home, args, true, "positional separator");
     }
     let args = ["actions", "--", "--json"];
@@ -1513,11 +1536,17 @@ fn unsupported_first_grades_forward_without_changing_files() {
                 fs::read_link(after).unwrap()
             );
         } else if kind.is_dir() {
-            assert_eq!(
-                fs::read_dir(before).unwrap().count(),
-                fs::read_dir(after).unwrap().count(),
-                "{after:?}"
-            );
+            // The test mark (#1577) can be newer than the snapshot.
+            let count = |folder: &std::path::Path| {
+                fs::read_dir(folder)
+                    .unwrap()
+                    .filter(|entry| {
+                        let name = entry.as_ref().unwrap().file_name();
+                        !name.to_string_lossy().ends_with(".careerbrew-test-owner")
+                    })
+                    .count()
+            };
+            assert_eq!(count(before), count(after), "{after:?}");
             for entry in fs::read_dir(before).unwrap() {
                 let entry = entry.unwrap();
                 unchanged(&entry.path(), &after.join(entry.file_name()));

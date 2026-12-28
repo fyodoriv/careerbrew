@@ -135,6 +135,7 @@ pub(crate) fn ended_json(
     running: &[Value],
     hidden: bool,
     steps: &[Value],
+    unsaved: &[String],
 ) -> Option<String> {
     let O::M(saved) = from_canon(end)? else {
         return None;
@@ -167,6 +168,10 @@ pub(crate) fn ended_json(
     pm.retain(|(key, _)| !["subject", "body"].contains(&key.as_str()));
     body.push(("pm".into(), O::M(pm)));
     body.push(("loops".into(), end_loops(&[], running, hidden, steps)?));
+    if !unsaved.is_empty() {
+        let ids = unsaved.iter().map(st).collect();
+        body.push(("handoff_missing".into(), O::L(ids)));
+    }
     let mut out = String::new();
     dump(&O::M(body), &mut out);
     out.push('\n');
@@ -440,19 +445,33 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
     }
     let stripped = argument.trim_matches(py_space);
     let lower = stripped.to_lowercase();
-    let first = lower
+    // `--force` belongs to the source refresh, so it never names a track.
+    let words: Vec<&str> = lower
         .split(py_space)
-        .next()
-        .unwrap_or("")
-        .trim_matches(|c: char| ".,;:!?".contains(c));
-    let asked = if first.is_empty() {
-        None
+        .filter(|word| *word != "--force")
+        .map(|word| word.trim_matches(|c: char| ".,;:!?".contains(c)))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let first = words.first().copied().unwrap_or("");
+    // `/work ?` has no word, and still names none of the tracks.
+    let marks = lower
+        .split(py_space)
+        .find(|word| !word.is_empty() && *word != "--force");
+    let named = if first.is_empty() {
+        marks.unwrap_or("")
     } else {
-        ARGUMENTS
-            .iter()
-            .find(|(word, _)| *word == first)
-            .map(|p| p.1)
+        first
     };
+    // A word of `mode.arguments`, or a track's own id.
+    let asked = ARGUMENTS
+        .iter()
+        .find(|(word, _)| *word == first)
+        .map(|p| p.1)
+        .or_else(|| TRACKS.iter().find(|t| t.0 == first).map(|t| t.0));
+    let passed = PASS_THROUGH.iter().any(|phrase| {
+        let phrase: Vec<&str> = phrase.split(' ').collect();
+        words.starts_with(&phrase)
+    });
     let mut refused = String::new();
     if let Some(asked) = asked {
         if PERSONAL_ONLY.contains(&asked) && corporate {
@@ -461,6 +480,19 @@ fn mode(role: &O, argument: &str, plugins: usize, searching: bool) -> O {
             chosen = vec![(asked, format!("asked for: `/work {stripped}`"))];
             skipped = Vec::new();
         }
+    } else if !named.is_empty() && !passed {
+        // Nothing else starts in place of a word that names nothing.
+        let known: Vec<&str> = TRACKS
+            .iter()
+            .map(|t| t.0)
+            .filter(|id| !(corporate && PERSONAL_ONLY.contains(id)))
+            .collect();
+        refused = format!("I do not know `{named}`; tracks: {}", known.join(", "));
+        skipped.extend(
+            chosen
+                .drain(..)
+                .map(|(id, _)| (id, "not started: the `/work` argument names no track")),
+        );
     }
     let tracks = chosen
         .iter()
@@ -779,14 +811,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     }
     let settings =
         careerbrew_workday::read_yaml(root, "settings.yaml", Value::Object(Map::new())).ok()?;
-    let probe = match settings.get("work_signin_probe") {
-        None | Some(Value::Null) => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        Some(_) => return None,
-    };
-    if !probe.is_empty() {
-        rest::probe_ok(&probe)?;
-    }
+    let probe = rest::signin_probe(&settings)?;
     let wanted: Vec<String> = match settings.get("work_checkouts") {
         None => vec!["careerbrew".to_owned()],
         Some(Value::Array(items)) => items
@@ -871,7 +896,15 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         .and_then(Value::as_i64)
         .unwrap_or(30);
     let sets = plugin_steps(&plan.installed);
-    let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    let mut found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    // The plan's gate answer, so the on-call check runs once.
+    found.retain_mut(|step| {
+        if let Some(map) = step.as_object_mut() {
+            map.remove("teams");
+            map.remove("oncall");
+        }
+        !plan.skipped.iter().any(|s| step["step"] == s.step.as_str())
+    });
     let mut late = BTreeSet::new();
     if text_of(sign.get("status")) == "failed" {
         late.extend(need_signin.iter().cloned());
@@ -1046,6 +1079,9 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             "stages: {}; why each step waits: careerbrew day run --json (steps[].why)\n",
             view.len()
         ));
+        for s in &plan.skipped {
+            text.push_str(&format!("skipped {}: {}\n", s.step, s.why));
+        }
         if !open.is_empty() {
             text.push_str(&format!(
                 "questions: {} open; ask them once after the last step: careerbrew day question recheck\n",
@@ -1150,6 +1186,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 &plan.steps,
                 &agents,
                 &plan.installed,
+                &plan.skipped,
             )?);
             checks.push(cron_row(&goal, root)?);
             O::L(checks.iter().map(from_j).collect())
@@ -1272,15 +1309,37 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     plan_locks_ready(root, &plan)?;
     crate::steps::rust15::make_copies_dir(root, &plan.steps)?;
     *started = true;
+    let mut due = careerbrew_projects::promises::due_chat(root, day).ok()?;
+    // Keep the full morning handoff, but reserve the first slots for current work.
+    let today = day.to_string();
+    let overdue = due.partition_point(|item| item.date < today);
+    due.rotate_left(overdue);
+    let more_overdue = overdue.saturating_sub(3);
+    due.truncate(due.len() - more_overdue);
+    let mut chat = Vec::new();
     let view = careerbrew_day::promises::view::view_with_live(root, day, &is_workday, || {
         let live = careerbrew_sessions::sessions::load(root)?;
-        Ok(live["sessions"]
+        let projects = live["sessions"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
             .filter_map(|row| row["project"].as_str().map(str::to_owned))
-            .collect())
+            .collect::<std::collections::BTreeSet<_>>();
+        for item in due {
+            let covered = projects.contains(&item.name) || projects.contains(&item.parent);
+            let name = if hidden || item.parent.is_empty() || projects.contains(&item.name) {
+                item.name
+            } else {
+                item.parent
+            };
+            chat.push(obj(vec![
+                ("covered", O::B(covered)),
+                ("session_project", st(name)),
+                ("due", st(item.date)),
+            ]));
+        }
+        Ok(projects)
     })
     .ok()?;
     let view = if hidden {
@@ -1317,7 +1376,14 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("needs_recording", from_value(&view["needs_recording"])?),
         ("from", from_value(&view["from"])?),
         ("items", O::L(items)),
-        ("rule", st(PM_RULE)),
+        (
+            "rule",
+            st(if chat.is_empty() {
+                PM_RULE.to_owned()
+            } else {
+                PM_RULE.replace("count these first", "count these after chat promises")
+            }),
+        ),
     ]);
     let attention = O::M(
         ATTENTION
@@ -1400,7 +1466,7 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("check", st("careerbrew day check")),
         ("render", st("careerbrew day render")),
     ]);
-    let plan_o = obj(vec![
+    let mut fields = vec![
         ("start_of_day", start_of_day),
         ("day", st(day.to_string())),
         ("machine", role.clone()),
@@ -1439,11 +1505,34 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             O::L(END_OF_DAY.iter().map(|s| st(*s)).collect()),
         ),
         ("wrap_up", wrap_up),
+    ];
+    // Only when the gate left something out: other plans stay as before.
+    if !plan.skipped.is_empty() {
+        let rows = plan.skipped.iter();
+        let rows = rows.map(|s| obj(vec![("step", st(s.step.clone())), ("why", st(s.why))]));
+        fields.push(("skipped", O::L(rows.collect())));
+    }
+    if !chat.is_empty() {
+        fields.push(("chat_promises", obj(vec![
+            ("items", O::L(chat)),
+            ("more_overdue", O::I(more_overdue as i64)),
+            ("rule", st("Recheck due chat promises first. Reuse each live session or open its session_project. Count each project once against work_session_cap before PM promises and ranked projects.")),
+        ])));
+    }
+    if let Some(brief) = crate::steps::project_levels::brief(root, !hidden, None) {
+        fields.push(("projects", from_value(&brief)?));
+    }
+    fields.extend([
         ("pm_promises", pm_promises),
-        ("sessions", st(format!("{SHARED_CONTRACT}{CONTRACT}"))),
+        ("sessions", st(sessions_brief(&settings))),
         ("attention", attention),
         ("dashboard", dashboard),
     ]);
+    let (_, fixes) = super::gate_part::fixes_file(root);
+    if fixes.is_file() {
+        fields.push(("fixes", st(shown(&fixes.to_string_lossy()))));
+    }
+    let plan_o = obj(fields);
     let mut got = if hidden {
         redact(&plan_o, &labels)
     } else {
@@ -1490,7 +1579,21 @@ const QUESTIONS: &str = "A step never asks the user itself: it returns each ques
 const WATCH: &str = "After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.";
 const END_OF_DAY: &[&str] = &["Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.", "Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.", "End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.", "Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0."];
 const START_RULE: &str = "Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.";
-const SHARED_CONTRACT: &str = "/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \"<status and next step>\"`. ";
+/// Whose items a project session acts on: the setting `work_scope` (#35).
+const SCOPE_OWN: &str = " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.";
+const SCOPE_ALL: &str = " Work scope (`work_scope: all`): the owner opted in to work on other people's issues and pull requests too; public posts still wait for the user's yes.";
+/// Only with the setting on (#106): the contract of a project session.
+const MERGE_RULE: &str = " Merge rule (the owner turned `sessions_merge_own_approved` on): merge your own pull request without asking when all of these hold: it is approved, its checks are green, it has no open review thread, and it has no conflict. Then report the merge with the pull request link. In every other case, do not merge.";
+
+fn sessions_brief(settings: &Value) -> String {
+    let on = settings.get("sessions_merge_own_approved") == Some(&Value::Bool(true));
+    let rule = if on { MERGE_RULE } else { "" };
+    let all = settings.get("work_scope").and_then(Value::as_str) == Some("all");
+    let scope = if all { SCOPE_ALL } else { SCOPE_OWN };
+    format!("{SHARED_CONTRACT}{CONTRACT}{scope}{rule}")
+}
+
+const SHARED_CONTRACT: &str = "/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <project>: <goal>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \"<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>\"`. ";
 const CONTRACT: &str = "Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \"<one line>\" --session <id>`, each project change `careerbrew work project update <project> <kind> \"<one line>\"`, each question `careerbrew work session ask <id> \"<the ask>\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \"<where it stands; the next step>\"`), then `careerbrew work session end --all` archives them and releases their claims.";
 /// The xtask drift test reads the constant above by its `const` line.
 pub(crate) fn shared_contract() -> &'static str {
@@ -1520,3 +1623,24 @@ const ARGUMENTS: &[(&str, &str)] = &[
 const PERSONAL_ONLY: &[&str] = &["job-switch", "indie", "plan"];
 const PASS_THROUGH: &[&str] = &["end of day", "review", "teach", "lesson"];
 const PM_RULE: &str = "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.";
+
+#[cfg(test)]
+mod merge_rule_tests {
+    #[test]
+    fn the_brief_holds_the_merge_rule_only_with_the_setting_on() {
+        let brief = |text: &str| super::sessions_brief(&serde_json::from_str(text).unwrap());
+        let off = brief("{}");
+        assert!(!off.contains("Merge rule"));
+        assert_eq!(brief(r#"{"sessions_merge_own_approved": false}"#), off);
+        let on = brief(r#"{"sessions_merge_own_approved": true}"#);
+        for part in [
+            "approved",
+            "green",
+            "open review thread",
+            "conflict",
+            "link",
+        ] {
+            assert!(on.strip_prefix(&off).unwrap().contains(part), "{part}");
+        }
+    }
+}

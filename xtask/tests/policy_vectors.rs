@@ -92,7 +92,10 @@ fn run(home: &Path, args: &[&std::ffi::OsStr]) -> String {
         .args(args)
         .env_clear()
         .env("HOME", home)
-        .env("CAREERBREW_HOME", home.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.join("data")),
+        )
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_NOW", "2026-10-19T09:00:00")
         .env("LC_ALL", "C")

@@ -42,7 +42,10 @@ fn home() -> Home {
     let key = base.join("key/backup.key");
     let icloud = base.join("icloud/careerbrew");
     std::env::set_var("HOME", base.join(".test-client-home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", &key);
     std::env::set_var("CAREERBREW_PAIR_KEY_FILE", base.join("key/pair.key"));
     std::env::set_var("CAREERBREW_BACKUP_DIRS", base.join("backups"));
@@ -81,6 +84,42 @@ fn create(home: &Home, context: &Context) -> Vec<PathBuf> {
         &backup_stamp(),
     )
     .unwrap()
+}
+
+#[test]
+fn quoted_settings_cannot_add_cloud_targets_or_open_links() {
+    let _env = lock();
+    let home = home();
+    let context = Context::from_env().unwrap();
+    for value in ["'false'", "'true'", "1", "false", "true"] {
+        context
+            .store()
+            .write_text(
+                &home.root.join("settings.yaml"),
+                &format!("backup_icloud: {value}\nlive_open_links: {value}\n"),
+            )
+            .unwrap();
+        let (_, warnings) = careerbrew_vault::settings::with_repairs(|| {
+            for _ in 0..2 {
+                assert_eq!(
+                    context.configured_targets().unwrap().contains(&home.icloud),
+                    value == "true"
+                );
+                assert_eq!(
+                    careerbrew_live::setting_bool(&home.root, "live_open_links", false).unwrap(),
+                    value == "true"
+                );
+            }
+        });
+        if matches!(value, "false" | "true") {
+            assert!(warnings.is_empty());
+        } else {
+            assert_eq!(warnings.lines().count(), 2);
+            for key in ["backup_icloud", "live_open_links"] {
+                assert!(warnings.contains(&format!("careerbrew config set {key} true")));
+            }
+        }
+    }
 }
 
 #[test]

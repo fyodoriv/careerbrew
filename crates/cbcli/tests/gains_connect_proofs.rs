@@ -58,6 +58,10 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> Output {
+        self.command(args).output().unwrap()
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(BIN);
         command
             .args(args)
@@ -65,7 +69,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
-            .env("CAREERBREW_HOME", self.data())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data()),
+            )
             // The key stays outside the data root.
             .env("CAREERBREW_KEY_FILE", self.dir.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "on")
@@ -77,13 +84,22 @@ impl Home {
         for (name, value) in &self.env {
             command.env(name, value);
         }
-        command.output().unwrap()
+        command
     }
 
     /// A checkout whose only model route is a fake that gives `replies` in
     /// order. Returns every prompt it received.
     fn model(&mut self, replies: &[&str]) -> Arc<Mutex<Vec<String>>> {
-        let (port, seen) = fake_model(replies);
+        self.model_while(replies, || {})
+    }
+
+    /// `model` that runs `meanwhile` before each reply.
+    fn model_while(
+        &mut self,
+        replies: &[&str],
+        meanwhile: impl Fn() + Send + 'static,
+    ) -> Arc<Mutex<Vec<String>>> {
+        let (port, seen) = fake_model(replies, meanwhile);
         let checkout = self.dir.path().join("repo");
         fs::create_dir_all(checkout.join("config")).unwrap();
         let config = (repo().join("config"), checkout.join("config"));
@@ -109,7 +125,10 @@ impl Home {
     }
 }
 
-fn fake_model(replies: &[&str]) -> (u16, Arc<Mutex<Vec<String>>>) {
+fn fake_model(
+    replies: &[&str],
+    meanwhile: impl Fn() + Send + 'static,
+) -> (u16, Arc<Mutex<Vec<String>>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -134,6 +153,7 @@ fn fake_model(replies: &[&str]) -> (u16, Arc<Mutex<Vec<String>>>) {
             };
             let prompt = body["messages"][0]["content"].as_str().unwrap_or_default();
             prompts.lock().unwrap().push(prompt.to_owned());
+            meanwhile();
             let content = queue.pop().unwrap_or_default();
             let reply = json!({"choices": [{"message": {"content": content}}]}).to_string();
             let _ = write!(
@@ -228,6 +248,72 @@ fn a_gain_over_the_spend_cap_is_rejected_before_any_model_request() {
     assert_eq!(result["result"], "rejected", "{result}");
     assert_eq!(result["spend_ok"], false, "{result}");
     assert!(seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_gain_saved_while_another_is_judged_stays() {
+    let mut home = pending(PR, "url", 80);
+    let ledger = home.data().join(LEDGER);
+    let reply = said("no", "none");
+    home.model_while(&[&reply, &reply, &reply], move || {
+        let text = fs::read_to_string(&ledger).unwrap();
+        if !text.contains("g002") {
+            let other = text.lines().next().unwrap().replace("g001", "g002");
+            fs::write(&ledger, format!("{text}{other}\n")).unwrap();
+        }
+    });
+    assert_eq!(judge(&home)["result"], "pending");
+    let kept = fs::read_to_string(home.data().join(LEDGER)).unwrap();
+    let rows: Vec<Value> = kept
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let saved: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let rounds = row["rounds"].as_array().unwrap().len();
+            (row["id"].as_str().unwrap(), rounds)
+        })
+        .collect();
+    assert_eq!(saved, [("g001", 1), ("g002", 0)], "{kept}");
+    assert_eq!(rows[0]["rounds"][0]["result"], "pending", "{kept}");
+}
+
+#[test]
+fn a_gain_edited_while_it_is_judged_keeps_the_edit() {
+    let mut home = pending(PR, "url", 80);
+    let ledger = home.data().join(LEDGER);
+    let edited = fs::read_to_string(&ledger)
+        .unwrap()
+        .replace("/pull/12", "/pull/13");
+    let (path, text) = (ledger.clone(), edited.clone());
+    let reply = said("no", "none");
+    home.model_while(&[&reply, &reply, &reply], move || {
+        fs::write(&path, &text).unwrap();
+    });
+    let out = home.run(&["career", "gain", "judge", "g001", "--json"]);
+    let all = stdout(&out) + &String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{all}");
+    assert!(all.contains("changed while the judges answered"), "{all}");
+    assert_eq!(fs::read_to_string(&ledger).unwrap(), edited);
+}
+
+#[test]
+fn a_gain_add_waits_for_the_writer_that_holds_the_ledger() {
+    let home = pending(PR, "url", 80);
+    let ledger = home.data().join(LEDGER);
+    let mut child = careerbrew_vault::lock::with_lock(&ledger, || {
+        let mut command = home.command(&add("screen", "agentbrew", PR, "--spend-usd=80"));
+        let child = command.stdout(std::process::Stdio::null()).spawn().unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let first = fs::read_to_string(&ledger).unwrap();
+        assert_eq!(first.lines().count(), 1, "no write yet: {first}");
+        child
+    })
+    .unwrap();
+    assert!(child.wait().unwrap().success());
+    let kept = fs::read_to_string(&ledger).unwrap();
+    assert!(kept.contains("g001") && kept.contains("g002"), "{kept}");
 }
 
 #[test]

@@ -162,7 +162,10 @@ fn python_post(home: &Home, zone: &str, path: &str, body: &str) -> (u16, String)
 fn front(home: &Home, zone: &str) -> State {
     for (name, value) in [
         ("HOME", home.home.as_os_str()),
-        ("CAREERBREW_HOME", home.data.as_os_str()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data.as_os_str()),
+        ),
         ("CAREERBREW_KEY_FILE", home.key.as_ref()),
         ("CAREERBREW_EVENTS", "on".as_ref()),
         ("CAREERBREW_NOW", NOW.as_ref()),
@@ -547,9 +550,14 @@ fn saved_measurement_commands_match_python() {
         panic!("the saved study measurements handed over");
     };
     assert_eq!(answer.status, 200);
-    assert_eq!(
-        std::str::from_utf8(&answer.body).unwrap(),
-        case["answer"].as_str().unwrap()
+    // Only Rust shows the date a resource was checked (#768).
+    let link = r#""link": "https://example.com/book""#;
+    let recorded = case["answer"].as_str().unwrap();
+    assert!(recorded.contains(&format!("{link}}}")));
+    let want = recorded.replace(
+        &format!("{link}}}"),
+        &format!(r#"{link}, "checked": null}}"#),
     );
+    assert_eq!(std::str::from_utf8(&answer.body).unwrap(), want);
     assert_eq!(files(&home), before);
 }

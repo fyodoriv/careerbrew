@@ -44,8 +44,8 @@ carries the hash of that file, so a rule change brings every card back.
    owner this diff before applying.
 7. **Apply, one plan at a time.** `scripts/card-refresh.sh apply <plan>`. Apply the
    public plans before the private plan, so a private delete sees the final public deck. Merges
-   keep the target's id, so its review history stays; the merged card's private matches move to
-   the target.
+   keep the target's id, so its review history stays; the merged card's private links move to
+   the target (they are saved in `private/`, never in a public file).
 8. **Check again.** `check` must end with `0 change(s) needed`. Then `careerbrew cards
    public-check` (0 problems), `cargo run --locked --quiet --bin check-card-code` (every code
    example parses), `careerbrew privacy scan --staged`, and commit

@@ -108,7 +108,7 @@ fn today_bullets(text: &str) -> Vec<String> {
 }
 
 /// Personal work days take precedence over the selected team's defaults.
-fn effective_work_days(root: &Path, settings: &Value) -> Result<Option<Value>> {
+pub fn effective_work_days(root: &Path, settings: &Value) -> Result<Option<Value>> {
     if let Some(days) = settings.get("work_days") {
         return Ok(Some(days.clone()));
     }

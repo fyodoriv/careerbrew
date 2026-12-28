@@ -723,9 +723,38 @@ fn emit_counts(ctx: &Ctx, event: &str, fields: &[(&str, usize)]) {
     }
 }
 
+/// The lock of every save of `indie/bets.yaml` (#1793): a writer reads the
+/// stored bets and saves them while it holds it.
+pub(super) fn lock_bets(root: &Path) -> Option<std::fs::File> {
+    careerbrew_vault::lock::acquire_parent(&root.join("indie/bets.yaml")).ok()
+}
+
+/// The bets whose measure command, success line or pivot line differ.
+pub(super) fn changed_lines(old: &Canon, new: &Canon) -> Vec<String> {
+    let Some(Canon::Map(bets)) = get(new, "bets") else {
+        return Vec::new();
+    };
+    let line = |bet: Option<&Canon>, key: &str| {
+        bet.and_then(|bet| get(bet, key))
+            .filter(|value| !matches!(value, Canon::Null))
+            .cloned()
+    };
+    bets.iter()
+        .filter_map(|(ident, bet)| {
+            let Canon::Str(ident) = ident else {
+                return None;
+            };
+            let before = get(old, "bets").and_then(|all| get(all, ident));
+            ["measure", "success", "pivot"]
+                .iter()
+                .any(|key| line(before, key) != line(Some(bet), key))
+                .then(|| ident.clone())
+        })
+        .collect()
+}
+
 /// `indie scan`: the repos under the roots, saved as bets.
 fn indie_scan(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
-    let mut bets = files.bet_pairs()?;
     let home = std::env::var("HOME").ok()?;
     let settings = files.yaml("settings.yaml")?;
     let (roots, want) = scan_scope(
@@ -734,6 +763,8 @@ fn indie_scan(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         &home,
     )?;
     let found = found_repos(&roots, &want)?;
+    let _bets = lock_bets(&files.root)?;
+    let mut bets = files.bet_pairs()?;
     let (added, changed) = merge_scan(&mut bets, &found)?;
     let saved = if changed {
         Some(bets_yaml(&bets)?)
@@ -991,6 +1022,8 @@ fn indie_bets(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome>
 /// `indie bet <id>`: show one bet, or fill in its fields.
 fn indie_bet(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
+    // The check of the stored lines and the save see the same bet (#1793).
+    let _bets = lock_bets(&files.root)?;
     let Some(b) = files.bet(ident)? else {
         files.touch("indie")?;
         return indie_error(&no_bet(ident));
@@ -1253,6 +1286,45 @@ fn measure_syntax(command: &str, argv: &[String]) -> Option<String> {
                 at += 1;
             }
         }
+    }
+    // Only a shell reads `$HOME`, and only in the script that follows its
+    // `-c` flag group (`-c`, `-lc`, `-ec`). Every other word is literal text.
+    let script = |at: usize| {
+        let flag = |word: &String| {
+            word.strip_prefix('-').is_some_and(|group| {
+                group.contains('c') && group.chars().all(|c| c.is_ascii_alphabetic())
+            })
+        };
+        let shell = |word: &String| {
+            let name = word.rsplit('/').next().unwrap_or(word);
+            ["sh", "bash", "zsh", "dash", "ksh"].contains(&name)
+        };
+        at >= 2 && flag(&argv[at - 1]) && argv[..at - 1].iter().any(shell)
+    };
+    let home = |word: &str| {
+        ["$HOME", "${HOME}"].iter().any(|name| {
+            word.strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    };
+    // Quoted text is one `x` in `unquoted`, so its words line up with `argv`.
+    let bare = unquoted
+        .split([' ', '\t', '\r', '\n'])
+        .filter(|word| !word.is_empty())
+        .enumerate()
+        .filter(|&(at, _)| !script(at))
+        .any(|(_, word)| {
+            word.match_indices("$HOME").any(|(at, name)| {
+                let next = word[at + name.len()..].chars().next();
+                !next.is_some_and(|c| c.is_alphanumeric() || c == '_')
+            }) || word.contains("${HOME}")
+        });
+    // A quoted path, alone or as the value of `name=`.
+    let quoted = argv.iter().enumerate().any(|(at, word)| {
+        !script(at) && (home(word) || word.split_once('=').is_some_and(|(_, value)| home(value)))
+    });
+    if bare || quoted {
+        return Some("the measure command runs with no shell: replace $HOME with an absolute or repo-relative path".into());
     }
     let mut before = ' ';
     for c in unquoted.chars() {
@@ -1599,6 +1671,11 @@ fn run_measure_within(
             '\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\u{85}', '\u{2028}', '\u{2029}',
         ])
         .rfind(|line| !line.trim().is_empty());
+    if last.map(str::trim) == Some("no data yet") {
+        return Some(Err(format!(
+            "{ident}: no data yet. Try again after the first sample. No reading recorded."
+        )));
+    }
     Some(last.and_then(py_float).ok_or_else(|| {
         format!("the measure command of {ident} must print a number on its last line (exit 0)")
     }))
@@ -1734,10 +1811,15 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     if !plain_map(&b) {
         return None;
     }
-    let lack = ready(&b);
-    if state == "active" && !lack.is_empty() {
+    let lacking = |b: &Canon| {
+        let lack = ready(b);
+        (state == "active" && !lack.is_empty()).then(|| {
+            format!("bet {ident} cannot be active yet: it lacks {} (careerbrew indie bet {ident} --kind ... --hypothesis ... --metric ... --success N --pivot N --measure '<command>')", lack.join(", "))
+        })
+    };
+    if let Some(message) = lacking(&b) {
         files.touch("indie")?;
-        return indie_error(&format!("bet {ident} cannot be active yet: it lacks {} (careerbrew indie bet {ident} --kind ... --hypothesis ... --metric ... --success N --pivot N --measure '<command>')", lack.join(", ")));
+        return indie_error(&message);
     }
     clock_ok(files)?;
     let rows = files.readings()?;
@@ -1747,7 +1829,7 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     // Python rewrites the whole file: every other bet must be writable.
     bets_yaml(&files.bet_pairs()?)?;
     let mut position = live(ident, &rows).map(|(at, _)| at).last().unwrap_or(0);
-    let mut measured = false;
+    let mut baseline = None;
     if state == "active" && text(&b, "state")? != "active" {
         let reading = match take_reading(files, ident, &b, None, true)? {
             Ok(reading) => reading,
@@ -1758,21 +1840,48 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
                 ));
             }
         };
-        if !save_reading(ctx, files, ident, &reading) {
-            return indie_error(NOT_SAVED);
-        }
-        measured = true;
+        baseline = Some(reading);
         position = rows.iter().filter(|row| bet_is(row, ident)).count() + 1;
     }
-    // Once the reading is saved, an error is an answer, not a handover.
-    let stop = |measured: bool| {
-        if measured {
-            indie_error(NOT_SAVED)
-        } else {
-            None
-        }
+    // A measure command ran: an error is an answer, not a handover.
+    let stop = || match baseline {
+        Some(_) => indie_error(NOT_SAVED),
+        None => None,
     };
-    let mut decided = b.clone();
+    // The baseline took time: the bet as stored now is checked and decided.
+    let Some(_bets) = lock_bets(&files.root) else {
+        return stop();
+    };
+    let Some(mut all) = files.bet_pairs() else {
+        return stop();
+    };
+    let key = Canon::Str(ident.into());
+    let Some((_, stored)) = all.iter_mut().find(|(k, _)| *k == key) else {
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
+        return indie_error(&no_bet(ident));
+    };
+    if let Some(message) = lacking(stored) {
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
+        return indie_error(&message);
+    }
+    // What the baseline ran and was judged by.
+    let inputs = ["measure", "path", "success", "pivot", "higher_is_better"];
+    if baseline.is_some() && inputs.iter().any(|name| get(stored, name) != get(&b, name)) {
+        let Some(()) = files.touch("indie") else {
+            return stop();
+        };
+        return indie_error(&format!("bet {ident} changed while its baseline ran, so nothing was saved: run careerbrew indie decide {ident} {decision} --yes again"));
+    }
+    if let Some(reading) = &baseline {
+        if !save_reading(ctx, files, ident, reading) {
+            return indie_error(NOT_SAVED);
+        }
+    }
+    let mut decided = stored.clone();
     set_key(&mut decided, "state", Canon::Str(state.into()));
     set_key(&mut decided, "decided_at", Canon::Str(stamp_now(files)));
     set_key(
@@ -1780,16 +1889,9 @@ fn indie_decide(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         "decided_readings",
         Canon::Int(position.into()),
     );
-    let Some(mut all) = files.bet_pairs() else {
-        return stop(measured);
-    };
-    let key = Canon::Str(ident.into());
-    match all.iter_mut().find(|(k, _)| *k == key) {
-        Some((_, old)) => *old = decided,
-        None => all.push((key, decided)),
-    }
+    *stored = decided;
     let Some(yaml) = bets_yaml(&all) else {
-        return stop(measured);
+        return stop();
     };
     let store = files.vault.store();
     if files.touch("indie").is_none()
@@ -3671,7 +3773,10 @@ fn replan_once(
     let document = out.join(format!("promo-{}-{}.md", a.ladder, a.level));
     // A `/` in a name is a folder, as `paths.sub` makes it.
     std::fs::create_dir_all(document.parent().unwrap_or(&out)).map_err(|_| None)?;
-    std::fs::write(document, promo::render_doc_with(a, &summary, &route)).map_err(|_| None)?;
+    let proofs = careerbrew_career::claims::load(store, &ctx.root);
+    let text = promo::render_doc_with(a, &summary, &route, proofs.as_deref());
+    let text = careerbrew_career::claim_check::with_rating(store, &ctx.root, text);
+    std::fs::write(document, text).map_err(|_| None)?;
     promo::record_coverage(store, &ctx.root, a).map_err(|_| None)?;
     emit(
         ctx,
@@ -3885,6 +3990,8 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
             return Some(stop);
         }
     }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let proofs = careerbrew_career::claims::load(&vault.store(), &ctx.root);
     // Every refusal comes before this line: once the model is asked, a
     // refusal would make Python ask it again.
     let (summary, route) = match promo_summary(&assessment)? {
@@ -3902,7 +4009,8 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
         }
     };
 
-    let text = promo::render_doc_with(&assessment, &summary, &route);
+    let text = promo::render_doc_with(&assessment, &summary, &route, proofs.as_deref());
+    let text = careerbrew_career::claim_check::with_rating(&vault.store(), &ctx.root, text);
     let mut rep = Report::new(
         &format!("Promotion case: {level}"),
         &format!("Ladder {ladder} · coverage of the bar per competency"),

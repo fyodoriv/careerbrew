@@ -230,18 +230,8 @@ impl Ctx<'_> {
 
     /// The marked test home alone, as `cli._test_owner` reads it.
     pub(super) fn test_owner(&self) -> bool {
-        if std::env::var("CAREERBREW_TEST_OWNER").as_deref() != Ok("1") {
-            return false;
-        }
-        let Some(name) = self.root.file_name().and_then(|s| s.to_str()) else {
-            return false;
-        };
-        !self.root.with_file_name(name).is_symlink()
-            && self
-                .root
-                .with_file_name(format!(".{name}.careerbrew-test-owner"))
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file() && m.len() == 0)
+        std::env::var("CAREERBREW_TEST_OWNER").as_deref() == Ok("1")
+            && careerbrew_vault::test_home::is_marked(&self.root)
     }
 
     pub fn team_defaults_present(&self) -> bool {
@@ -476,6 +466,14 @@ pub fn say_text(text: &str, terms: &[String]) -> String {
     format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
 }
 
+/// Terminal output when installed terms can overlap.
+fn say_union(text: &str, terms: &[String]) -> String {
+    format!(
+        "{}\n",
+        careerbrew_policy::outputs::redact_union(text, terms)
+    )
+}
+
 /// One step's handlers.
 pub struct Step {
     pub id: &'static str,
@@ -552,13 +550,27 @@ pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
     None
 }
 
-/// Run the selected step with only its own arguments.
+/// Run the selected step with only its own arguments. A handoff template
+/// request is read-only and native on every path: it never hands over.
 pub(crate) fn run(
     name: &'static str,
     rest: &[String],
     env: &Env,
     reg: &Registry,
 ) -> Option<Outcome> {
+    let outcome = selected(name, rest, env, reg);
+    if name == "work.session.handoff"
+        && rest.iter().any(|word| word == "template")
+        && outcome
+            .as_ref()
+            .is_none_or(|out| out.code == crate::UNSUPPORTED)
+    {
+        return rust15::template_refused("the saved data or settings cannot be read here");
+    }
+    outcome
+}
+
+fn selected(name: &'static str, rest: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let Some(row) = reg
         .rows
         .iter()
@@ -637,6 +649,7 @@ pub(crate) fn run(
         reason: Default::default(),
     };
     crate::handover::clear_blame();
+    crate::handover::clear_started();
     let view = match saved_settings::prepare(&ctx, name, &parsed) {
         Ok(view) => view,
         Err(stop) => return Some(stop),
@@ -666,7 +679,8 @@ pub(crate) fn run(
             && parsed.text("level").is_none()
         {
             if let Some(message) = rust18::target_problem(&ctx, &parsed) {
-                return ctx.python_error(name, "laddererror", &message);
+                let refused = ctx.python_error(name, "laddererror", &message);
+                return refused.map(|out| rust18::name_broken_ladder(name, &ctx, out));
             }
         }
         (step.run)(name, &parsed, &ctx)

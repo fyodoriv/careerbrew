@@ -383,36 +383,6 @@ fn printable_event(row: &serde_json::Value) -> bool {
         })
 }
 
-/// Whether a plugin or the saved team sets a value the summary reads and
-/// `settings.yaml` does not. The summary reads that file only.
-fn layered_feed_setting(
-    ctx: &Ctx,
-    settings: &serde_json::Map<String, serde_json::Value>,
-) -> Option<bool> {
-    if !ctx.plugins_present() {
-        return Some(false);
-    }
-    let team = match settings.get("selected_team") {
-        None | Some(serde_json::Value::Null) => None,
-        Some(name) => Some(careerbrew_day::inbox::ctext(name.as_str()?)),
-    };
-    let layers =
-        careerbrew_setup::team_settings::layers(&vault_context()?, team.as_ref(), false).ok()?;
-    Some(
-        [
-            "feed_ask_overdue_hours",
-            "project_priority",
-            "work_days",
-            "work_end",
-            "work_start",
-        ]
-        .iter()
-        .any(|key| layers.contains_key(*key) && !settings.contains_key(*key)),
-    )
-}
-
-/// `work feed show`: counts by triage and source, and with `--show` the
-/// events, one line each.
 fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_feed::feed;
     let top = usize::try_from(args.int("top").unwrap_or(50)).ok()?;
@@ -425,7 +395,6 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         || settings
             .get("feed_ask_overdue_hours")
             .is_some_and(|hours| !hours.is_i64())
-        || layered_feed_setting(ctx, &settings)?
     {
         return None;
     }
@@ -458,6 +427,13 @@ fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         terms,
     );
     out.push_str(&say_text(&format!("by source: {sources}"), terms));
+    for wrong in summary["wrong_hours"].as_array().into_iter().flatten() {
+        let (key, used) = (wrong[0].as_str()?, wrong[1].as_str()?);
+        out.push_str(&say_text(
+            &format!("setting {key} is not HH:MM, so {used} is used (write it in quotes, for example \"{used}\")"),
+            terms,
+        ));
+    }
     if !args.flag("show") {
         args.accept(&["open", "personal", "triage", "source"]); // Counts only.
         out.push_str(&say_text(
@@ -1627,9 +1603,15 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
             if dropped > 0 {
                 line.push_str(&format!("; {dropped} evidence row(s) removed"));
             }
-            let Ok(removed) = memory_sync::forget(root, &ids) else {
+            let Ok((removed, left)) = memory_sync::forget_reporting(root, &ids) else {
                 return error("oserror", "could not remove project memory notes");
             };
+            for path in &left {
+                line.push_str(&format!(
+                    "; {} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again",
+                    path.display()
+                ));
+            }
             if removed > 0 {
                 emit(
                     ctx,
@@ -2592,7 +2574,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `work feed cycle` when `feed.mark_cycle` finds no required source: no
-/// tool map, no owner or plugin sources, and a `--require` with no
+/// tool map, no required owner or plugin source, and a `--require` with no
 /// name in it.
 fn feed_cycle(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = &ctx.root;
@@ -2605,10 +2587,6 @@ fn feed_cycle(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         || !declared.1.is_empty()
     {
         return cycle::run(args, ctx, terms);
-    }
-    let root = &ctx.root;
-    if !absent(&root.join("work/live-sources.yaml")) {
-        return None;
     }
     if tool_source_count(root)? != 0 {
         return None;
@@ -2760,6 +2738,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         let message = format!("plugin {plugin} is not installed (see `careerbrew plugin list`)");
         return cli_error(ctx, "work.feed", "feederror", &message);
     }
+    let (terms, _) = ctx.scan_terms()?;
     let raw = match serde_json::from_str::<Value>(text) {
         Ok(value) => match feed::raw_events(&value, source) {
             Ok(events) => events.is_some(),
@@ -2807,7 +2786,8 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         });
         if lacks {
             // Python names the missing fields, and no private value.
-            let error = feed::clean(&row, &format!("line {}", index + 1)).err()?;
+            let error =
+                feed::clean_with_terms(&row, &format!("line {}", index + 1), &terms).err()?;
             feed::note_failure(&ctx.root, source).ok()?;
             return cli_error(ctx, "work.feed", "feederror", &error.message);
         }
@@ -2820,7 +2800,7 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         {
             return refuse("key source is invalid", "use a short lowercase name");
         }
-        let cleaned = match feed::clean(&row, "event") {
+        let cleaned = match feed::clean_with_terms(&row, "event", &terms) {
             Ok(cleaned) => cleaned,
             Err(error) if error.message.contains("actor must be") => {
                 return refuse("key actor is invalid", "write me, other or bot")
@@ -2861,12 +2841,22 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
     // The storage reader accepts duplicate anchors. Validate the saved text
     // independently before it can admit an import. Leave I/O to ready_for_add.
     let projects = "work/projects.yaml";
+    let mut location = String::new();
     if let Ok(Some((saved, sealed))) =
         super::rust12::file_text(&vault_context()?.store(), &ctx.root, projects)
     {
         use careerbrew_vault::pyyaml_read::{read, NoValue};
         match read(&saved) {
-            Ok(_) => {}
+            Ok(_) => {
+                if !sealed {
+                    if let Some(index) = saved.lines().position(|line| {
+                        let line = line.trim();
+                        !line.is_empty() && !line.starts_with('#') && line != "---"
+                    }) {
+                        location = format!(", line {}", index + 1);
+                    }
+                }
+            }
             Err(NoValue::Refused(_)) => return None,
             Err(NoValue::Error) => {
                 let place = if sealed {
@@ -2890,11 +2880,18 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
             }
         }
     }
-    let allowed = match ready_for_add(ctx)? {
-        Ok(allowed) => allowed,
+    let import = match ready_for_add(ctx, &location)? {
+        Ok(import) => import,
         Err(stopped) => return Some(stopped),
     };
-    let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
+    let result = match feed::add_lines_with_terms(
+        &ctx.root,
+        text,
+        plugin,
+        source,
+        &Ingest(&ctx.root),
+        &terms,
+    ) {
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
     };
@@ -2903,10 +2900,16 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         count => format!(", {count} skipped (no id, time, or title)"),
     };
     let mut stdout = format!("added {} event(s), updated {}{skipped}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
-    if let Some(class) = memory_stop(ctx, allowed) {
+    let allowed = import.allowed;
+    if let Some((class, message)) = import.publication_error {
+        if import.forget_personal {
+            memory_stop(ctx);
+        }
         let mut stopped = cli_error(ctx, "work.feed", class, "")?;
         stopped.stdout = stdout;
-        stopped.stderr = "error: work/projects.yaml is a list or a bare value, so the project memory was not updated; fix it.\n".into();
+        let repair =
+            format!("error: {message}. Events were saved. Project memory was not updated.\n");
+        stopped.stderr = careerbrew_policy::outputs::redact_union(&repair, &terms);
         stopped.code = 1;
         return Some(stopped);
     }
@@ -4528,6 +4531,16 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     };
     if !record_state::usable(root, &task_lock) {
         return lock_error("the task record lock");
+    }
+    // A file of another shape reads as "no tasks", and the save would drop it.
+    let text = super::rust10::work::read_text(&store, &tasks_path)
+        .flatten()
+        .unwrap_or_default();
+    let wrong = careerbrew_vault::json_yaml::yaml_read(&text)
+        .ok()
+        .and_then(|value| careerbrew_projects::priorities::wrong_shape(&value, &text));
+    if let Some(message) = wrong {
+        return reject(&message);
     }
     // Python reads an old `link` field as `links`, and saves the new shape.
     let read_tasks = || {

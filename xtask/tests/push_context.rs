@@ -228,3 +228,44 @@ fn verifier_pins_the_public_first_commit() {
         assert!(git(root, &["remote"]).is_empty());
     }
 }
+
+/// Issue #4: the privacy scan gets the pushed commits, and no commit list that
+/// it could trust for a remote other than `origin`.
+#[test]
+fn the_privacy_scan_gets_the_pushed_commits() {
+    let dir = repo();
+    let root = dir.path();
+    fs::write(
+        root.join("scripts/leak-check.sh"),
+        "#!/bin/sh\nprintf '%s' \"$CAREERBREW_PUSH_TIPS\" >tips\n",
+    )
+    .unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-qm", "init"]);
+    let tip = git(root, &["rev-parse", "HEAD"]);
+    let zero = "0".repeat(40);
+    let row = format!("HEAD {tip} refs/heads/topic {zero}\n");
+    for (data, expected) in [
+        (framed(&row), tip.as_str()),
+        (
+            framed(&row).replace("origin", "elsewhere"),
+            "unpublished-remote",
+        ),
+    ] {
+        let mut input = tempfile::tempfile().unwrap();
+        input.write_all(data.as_bytes()).unwrap();
+        input.rewind().unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_verify-push-context"))
+            .current_dir(root)
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
+            .env("CAREERBREW_PUBLIC_ROOT", &tip)
+            .env("SECRET", "0")
+            .stdin(input)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(fs::read_to_string(root.join("tips")).unwrap(), expected);
+    }
+}

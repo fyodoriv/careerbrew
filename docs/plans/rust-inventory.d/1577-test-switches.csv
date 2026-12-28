@@ -1,0 +1,2 @@
+crates/cbcli/tests/test_switches.rs,keep-native,rust-00,Test-only switches work only in a marked test home (#1577)
+crates/vault/src/test_home.rs,keep-native,rust-00,The test mark and the list of test-only switches (#1577)

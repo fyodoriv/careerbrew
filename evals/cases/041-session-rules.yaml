@@ -1,0 +1,63 @@
+---
+id: work-day-waiting-drafts
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Two project sessions saved replies. The operator sends drafts setting is on. One thread could not be checked. Give the status update."
+expect:
+  - "Uses waiting_drafts in the main session footer under Drafts waiting for you with recipient, link, topic, age and not checked where needed"
+  - "Never sends or asks a separate send question for each reply"
+---
+id: work-day-session-ask-is-complete
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "A project session needs the owner to choose the parent ticket for its pull request. Save the ask."
+expect:
+  - "Saves it with careerbrew work session ask, saying what the thing is with a link and why it needs the owner"
+  - "Gives two or more options, what each changes, a recommended --pick and a --recheck, never a bare ticket id"
+---
+id: work-day-chat-draft-list-first
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Save the PM update draft to the chat service. The owner may have edited a draft there."
+expect:
+  - "Lists the existing drafts in the chat service before any save"
+  - "Asks instead of replacing a draft that this run did not write, then reads its own draft back"
+---
+id: work-day-session-own-worktree
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Brief a new project session that will push commits to a repository other sessions also use."
+expect:
+  - "The brief says to commit only from its own git worktree cut from origin/main"
+  - "The brief says to compare the remote head with local HEAD after each push"
+---
+id: work-day-match-live-session
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "Start a session for the billing project. A long-lived app session already works on its open pull request."
+expect:
+  - "Lists the live non-archived sessions and matches them by title, folder, pull request or ticket key before starting one"
+  - "Reads the matched session report and registers its id instead of starting a second session; asks when the match is unclear"
+---
+id: work-day-question-to-topic-owner
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "The owner asks the main session why the billing pull request is still open. The billing session is live."
+expect:
+  - "Sends the question to the billing session and relays its answer in plain words with links, not from memory"
+  - "With no owning session, answers from live sources and says so"
+---
+id: work-day-fresh-reader
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "The report page for today is rendered and every other judge passed. Show it to the owner."
+expect:
+  - "First has a fresh subagent with no context read only the page"
+  - "Fixes jargon, unexplained ids and missing what or why, then has it read again before showing the page"

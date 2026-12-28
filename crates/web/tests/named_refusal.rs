@@ -29,7 +29,10 @@ fn a_web_read_names_the_one_cause_of_its_refusal() {
     std::fs::create_dir_all(root.join("work")).unwrap();
     std::fs::write(root.join(".plaintext"), "").unwrap();
     std::env::set_var("HOME", home.path());
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("synthetic.key"));
     std::env::set_var("CAREERBREW_NOW", "2026-11-20T09:00");
     std::env::set_var("TZ", "UTC");

@@ -378,7 +378,9 @@ pub fn project_prd(
     slot: Option<f64>,
 ) -> Result<Invocation> {
     if let Some(path) = check {
-        let problems = prd::check(&document(root, path)?);
+        let terms = careerbrew_setup::redaction::terms_for_print(root)
+            .map_err(|message| error("ValueError", message))?;
+        let problems = prd::check_with_terms(&document(root, path)?, &terms);
         let mut out = problems
             .iter()
             .map(|problem| format!("problem: {problem}\n"))

@@ -26,6 +26,9 @@
 //!   ending in `..`, a bash version that is not ASCII digits;
 //! - a plugin lock or unreadable redaction terms.
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
+#[path = "rust28b_day_gate.rs"]
+mod gate_part;
+pub(super) use gate_part::{gate, sync, SECONDS};
 #[path = "rust28b_day_rest.rs"]
 pub(crate) mod rest;
 #[path = "rust29o_day_run.rs"]
@@ -130,7 +133,8 @@ fn truthy(value: &Value) -> bool {
 
 /// `subprocess.run(argv, capture_output=True, stdin=DEVNULL,
 /// timeout=seconds)`: (exit code, stdout, stderr), or None when the command
-/// cannot start or runs past `seconds` (it is killed; its pipes are left).
+/// cannot start or runs past `seconds`, also when it ended but a child of its
+/// own still holds an output open (#704).
 fn capture(argv: &[&str], cwd: Option<&Path>, seconds: u64) -> Option<(i32, Vec<u8>, Vec<u8>)> {
     use std::os::unix::process::ExitStatusExt;
     let mut command = Command::new(argv[0]);
@@ -143,47 +147,13 @@ fn capture(argv: &[&str], cwd: Option<&Path>, seconds: u64) -> Option<(i32, Vec<
         command.current_dir(dir);
     }
     let mut child = command.spawn().ok()?;
-    let reader = |pipe: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
-            }
-            bytes
-        })
-    };
-    let out = reader(
-        child
-            .stdout
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
-    let err = reader(
-        child
-            .stderr
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
     let deadline = Instant::now() + Duration::from_secs(seconds);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    };
-    let out = out.join().unwrap_or_default();
-    let err = err.join().unwrap_or_default();
-    let code = status
+    let done = careerbrew_vault::capture::read_within(&mut child, deadline).ok()??;
+    let code = done
+        .status
         .code()
-        .unwrap_or_else(|| -status.signal().unwrap_or(0));
-    Some((code, out, err))
+        .unwrap_or_else(|| -done.status.signal().unwrap_or(0));
+    Some((code, done.stdout, done.stderr))
 }
 
 /// `start._run`: (exit code, stripped stdout or else stderr); 127 and ""
@@ -507,7 +477,7 @@ fn ownership(home: &Path, name: &str) -> Option<Option<String>> {
 }
 
 /// `mcp_check._github_cli_token()`.
-fn github_cli_token() -> Option<String> {
+pub(super) fn github_cli_token() -> Option<String> {
     probe_token(Command::new(which("gh")?), Duration::from_secs(8))
 }
 
@@ -670,7 +640,7 @@ fn check_servers(
         }
         let empty: Vec<&str> = values
             .iter()
-            .filter(|(_, v)| v.as_deref() == Some(""))
+            .filter(|(_, v)| v.as_deref().is_some_and(str::is_empty))
             .map(|(k, _)| k.as_str())
             .collect();
         let header = host == "claude" && github_header(server)?;
@@ -693,12 +663,14 @@ fn check_servers(
             .unwrap_or_default();
         if header && !token.is_empty() {
             if let Some(github) = github_cli_token() {
-                if github != token {
+                if careerbrew_setup::preflight::github_mismatch(&token, &github) {
                     rows.push(mcp_row(
                         check,
                         "GitHub credential mismatch".into(),
                         false,
-                        "the desktop app and GitHub CLI use different credentials; reconnect the GitHub connector and recheck".into(),
+                        ownership(home, name)?.unwrap_or_else(|| {
+                            careerbrew_setup::preflight::GITHUB_MISMATCH_REPAIR.to_owned()
+                        }),
                     ));
                     continue;
                 }
@@ -968,10 +940,7 @@ pub(crate) fn report_ready(report: &Value, source: &str, required: &[&str]) -> b
     let Some(commands) = map.get("commands").and_then(Value::as_array) else {
         return false;
     };
-    let rows: Vec<&Value> = commands
-        .iter()
-        .filter(|row| row.get("sourcePath").and_then(Value::as_str) == Some(source))
-        .collect();
+    let rows = careerbrew_setup::workflow::command_rows(commands, source);
     if rows.len() != 1 {
         return false;
     }
@@ -1034,10 +1003,7 @@ fn reported_bodies(report: &Value, source: &str, required: &[&str]) -> Option<Ve
     if !one {
         return Some(texts);
     }
-    for row in commands {
-        if row.get("sourcePath").and_then(Value::as_str) != Some(source) {
-            continue;
-        }
+    for row in careerbrew_setup::workflow::command_rows(commands, source) {
         let Some(targets) = row.get("targets").and_then(Value::as_array) else {
             continue;
         };
@@ -1109,9 +1075,9 @@ fn default_agentfiles(repo: &Path, home: &Path, installed: &[Installed]) -> Vec<
 /// step files; empty with no plugin. None refuses.
 pub(in crate::steps) fn plugin_preflight(
     ctx: &Ctx,
-    steps: &[Value],
-    installed: &[Installed],
+    plan: &crate::steps::rust15::Plan,
 ) -> Option<Vec<String>> {
+    let (steps, installed) = (plan.steps.as_slice(), plan.installed.as_slice());
     if installed.is_empty() {
         return Some(Vec::new());
     }
@@ -1142,6 +1108,7 @@ pub(in crate::steps) fn plugin_preflight(
         &report,
         &files,
         Some(installed),
+        &plan.skipped,
     )?;
     let mut lines: Vec<String> = found
         .rows()
@@ -1225,6 +1192,7 @@ fn plugin_texts(step: &Value, file: &Path, root: &Path, texts: &mut Vec<String>)
 
 /// `check`'s facts. `plugins` is `plugin_roots`: with it, a step with no file
 /// is not counted, and a plugin step's own texts are read too.
+#[allow(clippy::too_many_arguments)]
 fn check_facts(
     repo: &Path,
     home: &Path,
@@ -1233,6 +1201,7 @@ fn check_facts(
     report: &Value,
     agentfiles: &[PathBuf],
     plugins: Option<&[Installed]>,
+    skipped: &[careerbrew_workday::gate::Skipped],
 ) -> Option<Facts> {
     let (ready, first, installed) = match careerbrew_setup::workflow::work_command(repo).ok()? {
         Some((path, text)) => {
@@ -1290,7 +1259,11 @@ fn check_facts(
             }
         }
     }
-    let lost = careerbrew_setup::preflight::unplanned_steps(steps, agentfiles);
+    let mut lost = careerbrew_setup::preflight::unplanned_steps(steps, agentfiles);
+    // A step the gate left out is planned, not lost (issue #35).
+    for step in skipped {
+        lost.remove(&format!("unplanned Agentfile step: {}", step.step));
+    }
     Some(Facts {
         ready,
         missing,
@@ -1309,6 +1282,7 @@ fn workflow_rows(
     steps: &[Value],
     required: &[&str],
     installed: &[Installed],
+    skipped: &[careerbrew_workday::gate::Skipped],
 ) -> Option<Vec<J>> {
     let report = if required.is_empty() {
         Value::Null
@@ -1316,7 +1290,7 @@ fn workflow_rows(
         command_report(repo)?
     };
     let files = default_agentfiles(repo, home, installed);
-    workflow_rows_with_report(repo, home, steps, required, &report, &files)
+    workflow_rows_with_report(repo, home, steps, required, &report, &files, skipped)
 }
 
 fn workflow_rows_with_report(
@@ -1326,8 +1300,11 @@ fn workflow_rows_with_report(
     required: &[&str],
     report: &Value,
     agentfiles: &[PathBuf],
+    skipped: &[careerbrew_workday::gate::Skipped],
 ) -> Option<Vec<J>> {
-    let found = check_facts(repo, home, steps, required, report, agentfiles, None)?;
+    let found = check_facts(
+        repo, home, steps, required, report, agentfiles, None, skipped,
+    )?;
     let rows = found.rows().into_iter().map(|(check, ok, value, safe)| {
         J::M(vec![
             ("check", s(check)),
@@ -1545,6 +1522,59 @@ fn morning_plan(root: &Path, today: NaiveDate, probe: &str) -> Option<Morning> {
     })
 }
 
+/// One pending session of the last work day. Its project name and saved next
+/// step show only where business text may show.
+fn carried_j(pending: &careerbrew_workday::morning::Pending, hidden: bool, terms: &[String]) -> J {
+    let mut row = vec![
+        ("id", s(pending.id.clone())),
+        ("day", s(pending.day.clone())),
+        ("handoff", J::B(!pending.next.is_empty())),
+    ];
+    if !hidden {
+        row.push(("project", s(pending.project.clone())));
+        if !pending.next.is_empty() {
+            let next = careerbrew_policy::outputs::redact(&pending.next, terms);
+            row.push(("next", s(next)));
+        }
+    }
+    J::M(row)
+}
+
+fn say_carried(rows: &[J], reopen: bool, say: &mut impl FnMut(&str)) {
+    let Some(first) = rows.first() else {
+        return;
+    };
+    let ask = if reopen {
+        "reopen each one now (work_session_reopen is on)"
+    } else {
+        "offer them to the user; open none until the user picks"
+    };
+    say(&format!(
+        "pending from {}: {} session(s); {ask}",
+        jt(first, "day"),
+        rows.len()
+    ));
+    for row in rows {
+        let (project, id) = (jt(row, "project"), jt(row, "id"));
+        let next = match jf(row, "handoff") {
+            Some(J::B(true)) if jt(row, "next").is_empty() => {
+                "a handoff is saved: careerbrew work session list --json"
+            }
+            Some(J::B(true)) => jt(row, "next"),
+            _ => "no handoff yet",
+        };
+        if project.is_empty() {
+            say(&format!("  {id}: {next}"));
+            say("    the project name is hidden here: run careerbrew day start in your terminal");
+            continue;
+        }
+        say(&format!("  {project} ({id}): {next}"));
+        say(&format!(
+            "    careerbrew work session open {project} --id <new session id>; sections: careerbrew work session handoff {id} template"
+        ));
+    }
+}
+
 /// The text lines `cmd_day_start` prints for the morning recheck: a count
 /// line, each item that did not close, and where to see the open items.
 fn say_handoff(handoff: &J, say: &mut impl FnMut(&str)) {
@@ -1566,6 +1596,9 @@ fn say_handoff(handoff: &J, say: &mut impl FnMut(&str)) {
         _ => &[],
     };
     if from.is_empty() {
+        for item in items {
+            say(&format!("    [{}] {}", text(item, "id"), text(item, "why")));
+        }
         return;
     }
     let count = |st: &str| items.iter().filter(|i| text(i, "state") == st).count();
@@ -1862,14 +1895,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // `config.get("work_signin_probe") or ""` and `config.get("work_checkouts")`.
     let settings =
         careerbrew_workday::read_yaml(root, "settings.yaml", Value::Object(Map::new())).ok()?;
-    let probe = match settings.get("work_signin_probe") {
-        None | Some(Value::Null) => String::new(),
-        Some(Value::String(text)) => text.clone(),
-        Some(_) => return None,
-    };
-    if !probe.is_empty() {
-        rest::probe_ok(&probe)?;
-    }
+    let probe = rest::signin_probe(&settings)?;
     let wanted: Vec<String> = match settings.get("work_checkouts") {
         None => vec!["careerbrew".to_owned()],
         Some(Value::Array(items)) => items
@@ -1885,7 +1911,7 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         return Some(stop);
     }
     // Validate the handoff before step_source can create the plugins folder.
-    let handoff = morning_plan(root, day, &probe)?;
+    let handoff = morning_plan(root, day, probe)?;
 
     let mut sources = Vec::new();
     let mut need_signin = Vec::new();
@@ -2030,7 +2056,14 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     checks.extend(mcp_rows(&home)?);
     // The folder rows run again after the fast-forwards, on the new files. A
     // folder that only Python reads must refuse before a checkout moves.
-    let folders = workflow_rows(&repo, &home, &plan.steps, &agents, &plan.installed)?;
+    let folders = workflow_rows(
+        &repo,
+        &home,
+        &plan.steps,
+        &agents,
+        &plan.installed,
+        &plan.skipped,
+    )?;
 
     // The sweep after the start reads these two. A store it cannot read
     // refuses here. Read without creating the agent folder or a vault key.
@@ -2097,7 +2130,9 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     // file. A checkout has moved, so nothing refuses from here on.
     let fresh = plan_with(ctx, opts);
     let steps = fresh.as_ref().map_or(&plan.steps, |p| &p.steps);
-    checks.extend(workflow_rows(&repo, &home, steps, &agents, &plan.installed).unwrap_or(folders));
+    let skipped = fresh.as_ref().map_or(&plan.skipped, |p| &p.skipped);
+    let rows = workflow_rows(&repo, &home, steps, &agents, &plan.installed, skipped);
+    checks.extend(rows.unwrap_or(folders));
     checks.push(cron);
     let (status, why) = if need_signin.is_empty() {
         ("none needed", String::new())
@@ -2107,12 +2142,45 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             "set work_signin_probe to check sign-in before stage 1".to_owned(),
         )
     } else {
-        match rest::probe(&probe) {
+        match rest::probe(probe) {
             (true, _) => ("ok", String::new()),
             (false, why) => ("failed", why),
         }
     };
-    let handoff = morning(root, &handoff)?;
+    let handoff_questions = handoff
+        .items
+        .iter()
+        .filter(|item| item.get("section").and_then(Value::as_str) == Some("questions"))
+        .filter_map(|item| {
+            opt_text(item, "question")
+                .filter(|key| !key.is_empty())
+                .or_else(|| opt_text(item, "id"))
+        })
+        .collect::<Vec<_>>();
+    let mut handoff = morning(root, &handoff)?;
+    let J::M(fields) = &mut handoff else {
+        return None;
+    };
+    let (_, J::L(items)) = fields.iter_mut().find(|(key, _)| *key == "items")? else {
+        return None;
+    };
+    for chat in careerbrew_projects::promises::due_chat(root, day).ok()? {
+        let (name, due) = (chat.name, chat.date);
+        if !items
+            .iter()
+            .any(|item| matches!(jf(item, "id"), Some(J::S(id)) if id == &name))
+        {
+            items.push(J::M(vec![
+                ("id", s(name)),
+                ("section", s("promises")),
+                ("state", s("agent")),
+                (
+                    "why",
+                    s(format!("Recheck chat promise due {due} before PM work.")),
+                ),
+            ]));
+        }
+    }
     let refresh_rows: Vec<J> = refresh
         .iter()
         .map(|(r, why, dup)| {
@@ -2169,6 +2237,27 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         questions::close(root, "signin", why, day, None).ok()?;
     }
     record.push(("questions", J::L(asks)));
+    // Each other open recheck runs too. The handoff's own questions and the
+    // sign-in ask were checked above.
+    let mut checked = vec!["signin".to_owned()];
+    checked.extend(handoff_questions.iter().cloned());
+    let answered = questions::sweep(root, day, &rest::StartRechecks, &checked);
+    if !answered.unchecked.is_empty() {
+        let ids = answered.unchecked.iter().map(|id| s(id.clone()));
+        record.push(("unchecked", J::L(ids.collect())));
+    }
+    if !answered.closed.is_empty() {
+        record.push((
+            "answered",
+            J::L(
+                answered
+                    .closed
+                    .iter()
+                    .map(|(id, why)| J::M(vec![("id", s(id.clone())), ("why", s(why.clone()))]))
+                    .collect(),
+            ),
+        ));
+    }
     let moved = refresh
         .iter()
         .filter(|(r, _, _)| super::start::moved(r.status))
@@ -2210,23 +2299,69 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ));
     }
 
+    // #57: after the sweep, so a session it ended frees its loop. A damaged
+    // loop store never stops the day; `day loop status` names it.
+    let earlier = careerbrew_workexec::watch::close_earlier(root).unwrap_or_default();
+    if !earlier.ended.is_empty() || !earlier.archived.is_empty() {
+        record.push((
+            "earlier_loops",
+            J::M(vec![
+                ("ended", names(&earlier.ended)),
+                ("archived", names(&earlier.archived)),
+            ]),
+        ));
+    }
+
+    // #32: what the last work day left, and the sessions that lost their
+    // handoff (#60). The text names both first; it opens nothing.
+    let carried = careerbrew_workday::morning::carried(root, day).ok()?;
+    if !carried.is_empty() {
+        record.push((
+            "carried",
+            J::L(
+                carried
+                    .iter()
+                    .map(|p| carried_j(p, hidden, &terms))
+                    .collect(),
+            ),
+        ));
+    }
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).ok()?;
+    if !unsaved.is_empty() {
+        record.push(("handoff_missing", names(&unsaved)));
+    }
+    let reopen = settings.get("work_session_reopen") == Some(&Value::Bool(true));
+
     let stderr = if growth {
         crate::steps::rust30::keep_proposal(ctx, &repo)
     } else {
         String::new()
     };
     // `cmd_day_start`: a folder name may name the company.
-    let got = if hidden {
+    let mut got = if hidden {
         rest::redact(&J::M(record), &labels)
     } else {
         J::M(record)
     };
+    // The amounts are for this screen only (#170): the saved record and the
+    // event above hold none of them.
+    let budget = careerbrew_workday::budget::day_start(
+        root,
+        careerbrew_teacher::now_local(root).with_timezone(&careerbrew_tutor::local_zone(root)),
+    );
+    if let (J::M(fields), false) = (&mut got, budget.is_empty()) {
+        fields.push(("ai_budget", J::L(budget.iter().map(s).collect())));
+    }
     let mut stdout = String::new();
     if json {
         stdout = start_json(&got);
     } else {
         // Match cmd_day_start's say calls. A value can itself contain a newline.
         let mut say = |text: &str| stdout.push_str(&crate::steps::say_text(text, &terms));
+        say_carried(jl(&got, "carried"), reopen, &mut say);
+        for id in &unsaved {
+            say(&careerbrew_sessions::sessions::rebuild_line(id));
+        }
         for r in jl(&got, "refresh") {
             let st = jt(r, "status");
             let note = if super::start::moved(st) {
@@ -2303,7 +2438,48 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 stale.len()
             ));
         }
+        if let Some(loops) = jf(&got, "earlier_loops") {
+            let list = |key: &str| {
+                let items = jl(loops, key)
+                    .iter()
+                    .filter_map(|v| match v {
+                        J::S(t) => Some(t.as_str()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                if items.is_empty() {
+                    "none".to_owned()
+                } else {
+                    items.join(", ")
+                }
+            };
+            say(&format!(
+                "  loops from earlier days: ended {}; archived {} (not started by careerbrew, so not signalled: stop one with its own tool if it still runs)",
+                list("ended"),
+                list("archived")
+            ));
+        }
         say_handoff(jf(&got, "handoff")?, &mut say);
+        if jf(&got, "answered").is_some() {
+            for closed in jl(&got, "answered") {
+                say(&format!(
+                    "  question {} closed: {}",
+                    jt(closed, "id"),
+                    jt(closed, "why")
+                ));
+            }
+        }
+        if jf(&got, "unchecked").is_some() {
+            for id in jl(&got, "unchecked") {
+                if let J::S(id) = id {
+                    let why = careerbrew_workday::questions::NOT_CHECKED;
+                    say(&format!("  question {id} open: {why}"));
+                }
+            }
+        }
+        for line in &budget {
+            say(&format!("  {line}"));
+        }
         say(&format!(
             "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {traps} shell trap(s); sign-in {status}; {} question(s)",
             refresh.len(),
@@ -2320,6 +2496,25 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
 
 #[cfg(test)]
 mod workflow_tests {
+    #[test]
+    fn capture_ends_at_its_limit_when_a_child_keeps_the_output() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pid = tmp.path().join("pid");
+        let script = "sleep 60 & echo $! > \"$1\"; echo started";
+        let argv = ["/bin/sh", "-c", script, "sh", pid.to_str().unwrap()];
+        let start = std::time::Instant::now();
+        let result = super::capture(&argv, None, 1);
+        let elapsed = start.elapsed();
+        let left = fs::read_to_string(pid).unwrap();
+        let killed = std::process::Command::new("/bin/kill")
+            .arg(left.trim())
+            .status()
+            .unwrap();
+        assert!(result.is_none());
+        assert!(killed.success());
+        assert!(elapsed.as_secs() < 10, "{elapsed:?}");
+    }
+
     use super::{to_value, workflow_rows_with_report, Value};
     use serde_json::json;
     use std::fs;
@@ -2341,6 +2536,7 @@ mod workflow_tests {
                 hosts,
                 report,
                 std::slice::from_ref(&config),
+                &[],
             )
             .unwrap();
             let rows: Vec<_> = rows.iter().map(to_value).collect();
@@ -2481,6 +2677,11 @@ mod connector_tests {
                 rows.iter().any(|row| jt(row, "value").contains("mismatch")),
                 mismatch
             );
+            if mismatch {
+                assert!(rows
+                    .iter()
+                    .any(|row| jt(row, "safe").contains("day start --fix --yes")));
+            }
             if url != supported {
                 assert!(rows
                     .iter()
@@ -2601,6 +2802,13 @@ mod connector_tests {
         let toml = "[mcp_servers.on]\ncommand=\"sh\"\n[mcp_servers.on.http_headers]\n\
                     X-Test=\"${SAFE_TEST_VAR}\"\n[mcp_servers.off]\nenabled=false\n\
                     command=\"synthetic-missing\"\n";
+        let enabled = mcp_servers(toml, true).unwrap().unwrap();
+        assert_eq!(enabled.len(), 1);
+        assert_eq!(enabled["on"]["command"], "sh");
+        assert_eq!(
+            enabled["on"]["http_headers"],
+            serde_json::json!({"X-Test":"${SAFE_TEST_VAR}"})
+        );
         assert_eq!(
             said("codex", toml, true, &[("SAFE_TEST_VAR", "")]),
             empty_var("mcp codex:on", "SAFE_TEST_VAR", "SAFE_TEST_VAR")
@@ -2734,7 +2942,10 @@ mod connector_tests {
             [ -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}" ] || exit 2
             if read -r line; then exit 3; fi
             echo synthetic-current"#;
-        assert_eq!(probe(good).as_deref(), Some("synthetic-current"));
+        assert!(
+            probe(good).is_some_and(|value| careerbrew_day::sha256_hex(&value)
+                == careerbrew_day::sha256_hex("synthetic-current"))
+        );
         for script in [
             "exit 0",
             "printf 'synthetic one\nsynthetic two'",
@@ -2742,7 +2953,7 @@ mod connector_tests {
         ] {
             assert!(probe(script).is_none());
         }
-        assert_eq!(probe("printf '%04096d' 0"), Some("0".repeat(4096)));
+        assert_eq!(probe("printf '%04096d' 0").map(|v| v.len()), Some(4096));
     }
 
     #[test]

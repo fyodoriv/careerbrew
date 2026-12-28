@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { About } from "./about";
-import { api, localStamp } from "./api";
+import { api, ApiError, localDate, localStamp } from "./api";
 import type { Goal, Goals, GrowthReport, Rating, Step, SubmitResult, Teach } from "./api";
 import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
 import { useData } from "./useData";
 import { friendlyDay } from "./dates";
-import { keepDates, withCode } from "./text";
+import { cardKey, keepDates, withCode } from "./text";
 import { DataTable, Empty, Markdown, ReportProblem, Section, Stat, State } from "./views";
 
 // ---------- teacher mode: one step at a time ----------
@@ -23,12 +23,19 @@ function Elapsed({ since }: { since: string }) {
 
 function CodeEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const leave = useRef(false); // Escape was the last key: the next Tab leaves the editor (WCAG 2.1.2)
   return (
+    <>
     <textarea
       ref={ref} className="code-editor" aria-label="Your solution" spellCheck={false} value={value}
+      aria-describedby="code-editor-keys"
       onChange={(e) => onChange(e.target.value)}
+      onBlur={() => { leave.current = false; }}
       onKeyDown={(e) => {
-        if (e.key !== "Tab") return;
+        if (e.key === "Shift") return; // Escape, then Shift+Tab, goes back
+        const out = leave.current;
+        leave.current = e.key === "Escape";
+        if (e.key !== "Tab" || out) return;
         e.preventDefault(); // Tab indents, like an editor
         const el = e.currentTarget;
         const { selectionStart: a, selectionEnd: b } = el;
@@ -36,6 +43,8 @@ function CodeEditor({ value, onChange }: { value: string; onChange: (v: string) 
         requestAnimationFrame(() => { if (ref.current) ref.current.selectionStart = ref.current.selectionEnd = a + 4; });
       }}
     />
+    <p id="code-editor-keys" className="muted small">Tab indents. To leave the editor, press Escape, then Tab.</p>
+    </>
   );
 }
 
@@ -131,9 +140,9 @@ function CardStep({ step, onDone }: { step: Step; onDone: (r: Record<string, unk
   const c = step.card!;
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (!shown && e.key === " ") { e.preventDefault(); setShown(true); return; }
-      const r = ({ "1": "again", "2": "hard", "3": "good", "4": "easy" } as Record<string, Rating>)[e.key];
+      const key = cardKey(e);
+      if (!shown && key === " ") { e.preventDefault(); setShown(true); return; }
+      const r = ({ "1": "again", "2": "hard", "3": "good", "4": "easy" } as Record<string, Rating>)[key ?? ""];
       if (shown && r) void onDone({ rating: r });
     };
     window.addEventListener("keydown", on);
@@ -267,7 +276,20 @@ export function TeachView() {
   const fbAct = useAct();
   const done = async (r: Record<string, unknown>) => {
     if (!current) return;
-    const reply = await act.run(() => api.teachComplete(current, r));
+    const reply = await act.run(async () => {
+      try {
+        return await api.teachComplete(current, r);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 400 && error.message.includes("This is no longer the current step")) {
+          // The previous reply takes precedence over the GET until we clear it.
+          setStep(null);
+          setMessage("");
+          setResult(null);
+          q.reload();
+        }
+        throw error;
+      }
+    });
     if (!reply) return;
     setMessage(reply.message);
     setResult(reply.result ?? null);
@@ -284,7 +306,7 @@ export function TeachView() {
             {result && <Section title="Your last attempt"><Result r={result} /></Section>}
             {/* a card shows its question once, in the card itself; the block is named for what you do */}
             <Section title={current.kind === "card" ? "Recall this card" : current.title} className="study" action={current.kind !== "done" ? <Elapsed key={current.started} since={current.started} /> : undefined}>
-              <p className="muted small step-why"><span className="tag">{current.kind}</span> {current.why}</p>
+              <p className="muted small step-why"><span className="tag">{current.kind_label ?? current.kind}</span> {current.why}</p>
               <fieldset className="plain" disabled={act.busy}><StepBody key={stepKey} step={current} onDone={done} /></fieldset>
               <ActStatus act={act} label="Checking…" />
             </Section>
@@ -317,6 +339,7 @@ export function TeachView() {
 
 function Improvements() {
   const q = useData(api.improvements);
+  if (!q.data && q.error) return <State q={q} label="what the teacher noticed">{() => null}</State>;
   if (!q.data?.improvements.length) return null;
   return (
     <details><summary>What the teacher noticed ({q.data.improvements.length})</summary>
@@ -386,7 +409,7 @@ function Growth({ report, corporate, fill }: { report: GrowthReport; corporate: 
       {report.tasks && report.tasks.length > 0 && (
         <>
           <h3>Top AI tasks</h3>
-          <ul className="list small">{report.tasks.map((t) => <li key={t.id}><span className="tag">{t.area}</span> {t.title ?? t.id}</li>)}</ul>
+          <ul className="list small">{report.tasks.map((t) => <li key={t.id}><span className="tag">{t.area_label ?? t.area}</span> {t.title ?? t.id_label ?? t.id}</li>)}</ul>
         </>
       )}
       <h3>Next moves</h3>
@@ -436,9 +459,14 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
     setEditing(-1);
     setTimeout(() => titleInput.current?.focus()); // after the form is on screen
   };
+  // Every save sends a whole list, so it names the list it was built on. An old one is refused: show the new one.
+  const save = (body: Parameters<typeof api.saveGoals>[0]) => api.saveGoals(body).catch((e: unknown) => {
+    if (e instanceof ApiError && e.status === 409) reload();
+    throw e;
+  });
   const saveQueue = async (next: Goal[]) => {
     setMsg("");
-    const r = await act.run(() => api.saveGoals({ queue: next }));
+    const r = await act.run(() => save({ queue: next, seen: { queue } }));
     if (!r) return;
     setQueue(r.queue);
     setCurrentId(r.upcoming?.id ?? null);
@@ -447,13 +475,16 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
     growth.reload();
     setMsg("Saved. Today's schedule and the teacher now follow " + (r.upcoming ? `"${r.upcoming.title}"` : "your plan") + ".");
   };
+  const savedDate = editing !== null && editing >= 0 ? queue[editing]?.date : null;
+  const minDate = savedDate && g.date === savedDate ? undefined : localDate(new Date().toISOString());
   const submit = () => {
     const goal = { ...g, topics: topics.split(",").map((t) => t.trim()).filter(Boolean), date: g.date || null, company: g.company || null };
     void saveQueue(editing !== null && editing >= 0 ? queue.map((x, i) => (i === editing ? goal : x)) : [...queue, goal]);
   };
   const saveLt = async (items: Goals["long_term"]) => {
-    if (!(await ltAct.run(() => api.saveGoals({ long_term: items })))) return false;
-    setLt(items);
+    const r = await ltAct.run(() => save({ long_term: items, seen: { long_term: lt } }));
+    if (!r) return false;
+    setLt(r.long_term);
     reload();
     return true;
   };
@@ -464,7 +495,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
         <ul className="rows">{queue.map((x, i) => (
           <li key={x.id ?? i}>
             <div className="row-head">
-              <span><strong>{x.title}</strong> {x.id === currentId && <span className="badge badge-keep">drives today</span>}<span className="muted small meta-line">{x.kind}{x.date ? <>, <span className="nowrap">{friendlyDay(x.date)}</span></> : ""}, <span className="nowrap">{x.minutes_per_day} min/day</span></span></span>
+              <span><strong>{x.title}</strong> {x.id === currentId && <span className="badge badge-keep">drives today</span>}<span className="muted small meta-line">{x.kind_label ?? x.kind}{x.date ? <>, <span className="nowrap">{friendlyDay(x.date)}</span></> : ""}, <span className="nowrap">{x.minutes_per_day} min/day</span></span></span>
               <span className="buttons"><button type="button" aria-label={`Edit ${x.title}`} onClick={() => open(i)}>Edit</button><button type="button" aria-label={`Remove ${x.title}`} disabled={act.busy} onClick={() => void saveQueue(queue.filter((_, j) => j !== i))}>Remove</button></span>
             </div>
           </li>
@@ -475,7 +506,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
             <h3>{editing >= 0 ? "Edit goal" : "New goal"}</h3>
             <label className="field-block">What is it?<select aria-label="Goal kind" value={g.kind} onChange={(e) => setG({ ...g, kind: e.target.value })}>{data.kinds.map((k) => <option key={k} value={k}>{KIND_LABELS[k] ?? k}</option>)}</select></label>
             <label className="field-block">Title<input ref={titleInput} aria-label="Goal title" value={g.title} onChange={(e) => setG({ ...g, title: e.target.value })} placeholder="e.g. Onsite at Datadog" /></label>
-            <label className="field-block">Date<input aria-label="Goal date" type="date" value={g.date ?? ""} onChange={(e) => setG({ ...g, date: e.target.value })} /></label>
+            <label className="field-block">Date<input aria-label="Goal date" type="date" min={minDate} value={g.date ?? ""} onChange={(e) => setG({ ...g, date: e.target.value })} /></label>
             {g.kind === "interview" && <label className="field-block">Company<input aria-label="Company" value={g.company ?? ""} onChange={(e) => setG({ ...g, company: e.target.value })} /></label>}
             <label className="field-block">Topics (comma separated)<input aria-label="Topics" value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="e.g. graphs, system design" /></label>
             <label className="field-block">Minutes a day<input aria-label="Minutes a day" type="number" min={10} max={600} value={g.minutes_per_day ?? 90} onChange={(e) => setG({ ...g, minutes_per_day: Number(e.target.value) })} /></label>
@@ -492,6 +523,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
       </Section>
       <div className="stack">
         {growth.data && <Growth report={growth.data} corporate={overview.data?.role === "corporate"} fill={fillGrowth} />}
+        {!growth.data && growth.error && <State q={growth} label="Growing into AI engineering">{() => null}</State>}
         <Section title="Long-term goals" block="long-term">
           <ul className="rows">{lt.map((x, i) => <li key={x.text}><div className="row-head"><span>{x.text}{x.by ? <span className="muted small"> · by {x.by}</span> : null}</span><button type="button" disabled={ltAct.busy} onClick={() => void saveLt(lt.filter((_, j) => j !== i))}>Remove</button></div></li>)}</ul>
           {lt.length === 0 && <Empty>Only you set these. Add the outcomes you are working toward.</Empty>}

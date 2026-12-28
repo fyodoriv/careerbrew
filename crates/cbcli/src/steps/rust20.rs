@@ -110,12 +110,15 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let out = match name {
         "cards.public-check" => public_check(),
+        "cards.next" if args.text("answer").is_some() => {
+            return card_answer(args, &files, &terms);
+        }
         "cards.next" => cards_next(args, &files),
         "cards.add" => cards_add(args, &files, ctx),
         "cards.grade" => cards_grade(args, &files, ctx),
         "cards.unsuspend" => cards_unsuspend(args, &files, ctx),
         "cards.stats" => cards_stats(&files),
-        "cards.explain-queue" => explain_queue_cmd(args, &files),
+        "cards.explain-queue" => explain_queue_cmd(args, &files, &terms),
         "library.list" => library_list(&files),
         "library.show" => library_show(args, &files, ctx),
         "drill.list" => drill_list(&files),
@@ -515,6 +518,63 @@ impl Files<'_> {
 
 // ---------- cards ----------
 
+// Hand-edited YAML can store an unquoted numeric answer.
+fn answer_text(card: &serde_json::Value) -> Option<String> {
+    let value = card.get("answer")?;
+    (value.is_string() || value.is_number()).then(|| careerbrew_tutor::text(Some(value)))
+}
+
+/// Reveal one card without changing the queue or recording a grade.
+fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
+    let id = args.text("answer")?;
+    let json = args.flag("json");
+    args.accept(&["count"]);
+    let public = public_dir()?;
+    files.decks_ok()?;
+    files.public_ok(&public)?;
+    let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
+    let Some((card, answer)) = cards
+        .get(id)
+        .and_then(|card| Some((card, answer_text(card)?)))
+    else {
+        return ok(
+            say_text(
+                "No answer found. Run careerbrew cards next for a card ID.",
+                terms,
+            ),
+            1,
+        );
+    };
+    let explanation = match card.get("explanation").and_then(serde_json::Value::as_str) {
+        Some(text) if !text.trim().is_empty() => text.to_owned(),
+        _ => {
+            let found = careerbrew_tutor::public::explanation_for(
+                &files.root,
+                &public,
+                card["question"].as_str()?,
+            )
+            .ok()
+            .flatten();
+            careerbrew_tutor::text(found.as_ref().and_then(|row| row.get("explanation")))
+        }
+    };
+    // Redact before escaping newlines or quotes for JSON.
+    let answer = careerbrew_policy::outputs::redact(&answer, terms);
+    let explanation = careerbrew_policy::outputs::redact(&explanation, terms);
+    let text = if json {
+        let mut row = serde_json::json!({"answer": answer});
+        if !explanation.is_empty() {
+            row["explanation"] = explanation.into();
+        }
+        row.to_string()
+    } else if explanation.is_empty() {
+        answer
+    } else {
+        format!("{answer}\n{explanation}")
+    };
+    ok(format!("{text}\n"), 0)
+}
+
 fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     let count = usize::try_from(args.int("count")?).ok()?;
     let rows = queue_rows(files, count)?;
@@ -662,7 +722,9 @@ fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 5]>> {
     files.reviews_ok()?;
     files.settings_ok()?;
     let at = careerbrew_tutor::now();
-    let queue = careerbrew_tutor::cards::queue(&files.root, &public, at, None, count, &[]).ok()?;
+    let topics = careerbrew_web::teach_view::practice_topics(files.vault, repo()?, public.clone())?;
+    let queue =
+        careerbrew_tutor::cards::queue(&files.root, &public, at, None, count, &topics).ok()?;
     let mut rows = Vec::new();
     for card in &queue {
         let get = |key: &str| match careerbrew_tutor::field(card, key) {
@@ -674,7 +736,7 @@ fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 5]>> {
             get("topic")?,
             get("mode")?,
             get("question")?,
-            get("answer")?,
+            answer_text(card)?,
         ]);
     }
     Some(rows)
@@ -925,11 +987,13 @@ fn stats(files: &Files) -> Option<(String, usize, usize)> {
         .values()
         .map(|(_, question)| careerbrew_tutor::public::qhash(question))
         .collect();
+    let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
     let mut public_cards = Vec::new();
     for path in yaml_files(&public)? {
         public_cards.extend(rows_of(&repo_yaml(&path)?, "cards")?);
     }
-    for card in public_cards {
+    for mut card in public_cards {
+        careerbrew_tutor::links::overlay_canon(&mut card, &links);
         let question = text(&card, "question")?;
         let mut hashes = texts(&card, "match");
         hashes.push(careerbrew_tutor::public::qhash(question));
@@ -1214,7 +1278,7 @@ fn source_of(card: &Canon) -> String {
 
 /// `public.explain_queue()` in Python's order, or None when Python could
 /// read a file differently or crash on it.
-fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
+fn explain_queue(files: &Files, terms: &[String]) -> Option<(Vec<Item>, String)> {
     use careerbrew_tutor::public::qhash;
     use std::collections::{HashMap, HashSet};
     let repo = repo()?;
@@ -1222,8 +1286,9 @@ fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
     // The public deck: the shapes `load`, `by_match`, `all_cards` and `lint`
     // read, with no character Python and Rust split or strip differently.
     let mut public = Vec::new();
+    let links = careerbrew_tutor::links::read(&files.root, &public_dir).ok()?;
     for path in yaml_files(&public_dir)? {
-        for card in rows_of(&repo_yaml(&path)?, "cards")? {
+        for mut card in rows_of(&repo_yaml(&path)?, "cards")? {
             for key in ["id", "question", "answer", "topic"] {
                 text(&card, key)?;
             }
@@ -1237,6 +1302,7 @@ fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
             if !texts_or_absent(&card, "tags") || !texts_or_absent(&card, "match") {
                 return None;
             }
+            careerbrew_tutor::links::overlay_canon(&mut card, &links);
             public.push(card);
         }
     }
@@ -1365,11 +1431,7 @@ fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
                 let hint = if personal {
                     String::new()
                 } else {
-                    text(card, "answer")
-                        .unwrap_or("")
-                        .chars()
-                        .take(1500)
-                        .collect()
+                    careerbrew_policy::outputs::cut(text(card, "answer").unwrap_or(""), 1500, terms)
                 };
                 items.push(Item {
                     source_id: hash,
@@ -1422,7 +1484,9 @@ fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
     }
     for (card, value) in public.iter().zip(&linted) {
         let id = text(card, "id")?;
-        let current = matches!(get(card, "prompt"), Some(Canon::Str(prompt)) if *prompt == version);
+        // A public card names it `explainer`, a private one `prompt`.
+        let written = get(card, "explainer").or_else(|| get(card, "prompt"));
+        let current = matches!(written, Some(Canon::Str(prompt)) if *prompt == version);
         let why = if current {
             let problems = careerbrew_tutor::public::lint(value);
             if problems.is_empty() {
@@ -1456,7 +1520,7 @@ fn explain_queue(files: &Files) -> Option<(Vec<Item>, String)> {
 }
 
 /// `cmd_cards_explain_queue`.
-fn explain_queue_cmd(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn explain_queue_cmd(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
     use crate::args::Value;
     let count = args.int("count")?;
     let offset = match args.get("offset") {
@@ -1472,7 +1536,7 @@ fn explain_queue_cmd(args: &Parsed, files: &Files) -> Option<Outcome> {
     // Python's negative slice bounds count from the end: not served.
     let start = usize::try_from(offset).ok()?;
     let count = usize::try_from(count).ok()?;
-    let (items, version) = explain_queue(files)?;
+    let (items, version) = explain_queue(files, terms)?;
     let mut out = String::new();
     if args.flag("json") {
         let folded = careerbrew_tutor::casefold(topic);
@@ -2285,8 +2349,10 @@ fn notion_deck_ids(files: &Files) -> Option<std::collections::BTreeSet<String>> 
         .values()
         .map(|(_, question)| careerbrew_tutor::public::qhash(question))
         .collect();
+    let links = careerbrew_tutor::links::read(&files.root, &public).ok()?;
     for path in yaml_files(&public)? {
-        for card in rows_of(&repo_yaml(&path)?, "cards")? {
+        for mut card in rows_of(&repo_yaml(&path)?, "cards")? {
+            careerbrew_tutor::links::overlay_canon(&mut card, &links);
             let question = text(&card, "question")?;
             let mut hashes = texts(&card, "match");
             hashes.push(careerbrew_tutor::public::qhash(question));

@@ -254,6 +254,14 @@ pub struct IndieBoard {
 /// `indie_dashboard.board(refresh)` over the saved records. It writes the
 /// event row. None means a record or folder this reader does not take.
 pub fn indie_dashboard(ctx: &Context, refresh: bool) -> Option<Result<IndieBoard, (u16, String)>> {
+    indie_dashboard_with_terms(ctx, refresh, None)
+}
+
+pub fn indie_dashboard_with_terms(
+    ctx: &Context,
+    refresh: bool,
+    supplied: Option<&[String]>,
+) -> Option<Result<IndieBoard, (u16, String)>> {
     // Direct callers bypass the HTTP guard. Check before opening any project.
     if ctx.role().ok()? == careerbrew_vault::sync::Role::Corporate {
         return Some(Err((
@@ -264,6 +272,17 @@ pub fn indie_dashboard(ctx: &Context, refresh: bool) -> Option<Result<IndieBoard
     if !clock_ok(ctx) {
         return None;
     }
+    let loaded;
+    let terms = match supplied {
+        Some(terms) => terms,
+        None => {
+            loaded = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                Ok(terms) => terms,
+                Err(reason) => return Some(Err((500, reason))),
+            };
+            &loaded
+        }
+    };
     make_dirs(ctx, &["indie"])?;
     let measures = jsonl(ctx, "indie/measures.jsonl")?;
     let days = jsonl(ctx, "indie/days.jsonl")?;
@@ -281,6 +300,7 @@ pub fn indie_dashboard(ctx: &Context, refresh: bool) -> Option<Result<IndieBoard
         &income,
         || jsonl(ctx, "indie/facts.jsonl"),
         refresh,
+        terms,
     )?;
     let projects = i64::try_from(board.projects.len()).ok()?;
     if board.save(ctx, &facts_path).is_none() {

@@ -1,8 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHANGED_EVENT } from "./live";
+import { clearCache } from "./cache";
 import { keepDates } from "./text";
-import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
+import { PmCopyBar, PmUpdate } from "./daylog";
+import { useDayLog } from "./useDayLog";
+import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
 // The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
 const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, planned: [], blockers: [], questions: [], advice: [] }, markdown: "", pm: { subject: "Daily update", body: "", to: "" }, inbox: [], history: [] };
@@ -23,6 +26,58 @@ const TODAY = {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("views", () => {
+  it.each(["copy-update", "pm-update"])("keeps a cold Today free of a cache note when %s mounts first", async (first) => {
+    mockApi(TODAY);
+    function Visit({ both }: { both: boolean }) {
+      const { log } = useDayLog();
+      return <>
+        {(both || first === "copy-update") && <PmCopyBar log={log} />}
+        {(both || first === "pm-update") && <PmUpdate log={log} />}
+      </>;
+    }
+    const { container, rerender } = render(<Visit both={false} />);
+    await waitFor(() => expect(container.querySelector("[data-daylog-fresh=true]")).toBeInTheDocument());
+    // The late block mounts after this visit has already populated the tab cache.
+    rerender(<Visit both />);
+    expect(container.querySelectorAll("[data-daylog-fresh=true]")).toHaveLength(2);
+    expect(container.querySelector(".updated, [data-note-space]")).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/daylog"))).toHaveLength(1);
+  });
+
+  it("Today shares one day log between the Copy button and the PM box", async () => {
+    mockApi(TODAY);
+    const { container } = render(<TodayView />);
+    await waitFor(() => expect(container.querySelectorAll("[data-daylog-fresh=true]")).toHaveLength(2));
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/api/daylog"))).toHaveLength(1);
+    expect(container.querySelector("[data-block=pm-update] [data-note-space]")).toBeNull();
+  });
+
+  it("Today and Week show one subscription repair beside the remaining meetings", async () => {
+    const note = "item 2, line 2: invalid calendar component at key END. Subscribe again or remove item 2 from day/calendars.yaml.";
+    const meetings = [{ start: "2026-10-19T09:30", end: "2026-10-19T09:45", title: "Team standup" }];
+    mockApi({ ...TODAY, plan: { ...TODAY.plan, meetings, calendar_errors: [note] } });
+    const today = render(<TodayView />);
+    expect(await screen.findByText(`Calendar: ${note}`)).toBeVisible();
+    expect(screen.getByText("Team standup")).toBeVisible();
+    today.unmount();
+    mockApi({ days: [{ ...TODAY.plan, weekday: "Mon", workday: true, meetings }], calendar_errors: [note] });
+    render(<WeekView />);
+    expect(await screen.findByText(`Calendar: ${note}`)).toBeVisible();
+    expect(screen.getByText("Team standup")).toBeVisible();
+  });
+
+  it("Today shows the daily lesson only when the server sends one", async () => {
+    mockApi(TODAY);
+    const off = render(<TodayView />);
+    expect(await screen.findByText("Add a task.")).toBeVisible();
+    expect(screen.queryByText("Today's lesson")).toBeNull();
+    off.unmount();
+    mockApi({ ...TODAY, lesson: { kind: "card", title: "What is a token?", why: "This card is due for review." } });
+    render(<TodayView />);
+    expect(await screen.findByText("What is a token?")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Practise now" })).toHaveAttribute("href", "#/practice");
+  });
+
   it("Library points at the published Notion skill", async () => {
     mockApi({ pages: [] });
     render(<LibraryView />);
@@ -127,6 +182,16 @@ describe("views", () => {
     expect(await screen.findByRole("region", { name: "Open asks (1)" })).toBeInTheDocument();
     expect(posts).toEqual([{ id: "slack:C1:7", value: "not-ask" }, { id: "slack:C1:7", value: "ask" }]);
     cleanup();
+  });
+
+  it("keeps the space above the PM box when Active now refreshes", async () => {
+    mockApi({ projects: [{ name: "billing", rank: 1, match: [], open_tasks: 2, today: 1 }] });
+    const first = render(<ActiveNow />);
+    await screen.findByRole("button", { name: "Remove from ranking: billing" });
+    first.unmount();
+    const second = render(<ActiveNow />);
+    expect(second.container.querySelector(".updated")).toBeInTheDocument();
+    await waitFor(() => expect(second.container.querySelector("[data-note-space]")).toBeInTheDocument());
   });
 
   it("Active now lists the ranked projects with their counts; Up, Remove, and Put back run work priority set and remove (issue #198)", async () => {
@@ -265,6 +330,127 @@ describe("views", () => {
     await waitFor(() => expect(page.queryByRole("region", { name: "Active now" })).toBeNull());
   });
 
+  // One due card for Practice.
+  const oneCard = () => {
+    const card = { id: "c1", topic: "arrays", mode: "review", question: "Synthetic question?", answer: "Synthetic answer" };
+    const cards = { queue: [card], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => Promise.resolve(new Response(JSON.stringify(String(url).includes("/api/study") ? { reviews_total: 0, weeks: [] } : cards))));
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+
+  it("Practice shows the answer on Space while the sidebar link that opened it keeps the focus", async () => {
+    oneCard();
+    const { container } = render(<><a href="#/practice">Synthetic link</a><PracticeView /></>);
+    const page = within(container);
+    await page.findByText("Synthetic question?");
+    const link = page.getByRole("link", { name: "Synthetic link" });
+    expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);  // Enter presses the link
+    expect(page.queryByText("Synthetic answer")).toBeNull();
+    fireEvent.keyDown(link, { key: " " });
+    expect(page.getByText("Synthetic answer")).toBeInTheDocument();
+    cleanup();  // the next test counts every alert on the page
+  });
+
+  it("Practice leaves browser shortcuts and focused controls their keys (issue #3079)", async () => {
+    const fetch = oneCard();
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    const summary = await page.findByText("All numbers");
+    for (const key of ["Enter", " "]) expect(fireEvent.keyDown(summary, { key })).toBe(true);
+    expect(page.queryByText("Synthetic answer")).toBeNull();
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(page.getByText("Synthetic answer")).toBeInTheDocument();
+    for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) fireEvent.keyDown(document.body, { key: "1", ...held });
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
+    cleanup();  // the next test counts every alert on the page
+  });
+
+  it("Practice grades and opens nothing until the new queue is there (issue #3101)", async () => {
+    clearCache();
+    const card = (id: string) => ({ id, topic: "arrays", mode: "review", question: `Question ${id}?`, answer: `Answer ${id}` });
+    const cards = (id: string) => ({ queue: [card(id)], stats: { total: 2, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } });
+    let release: (() => void) | undefined;
+    let reads = 0;
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+      const reply = (body: unknown) => new Response(JSON.stringify(body));
+      if (init?.method === "POST") return Promise.resolve(reply({ review: { due: "2026-10-20T09:00:00", leech: false } }));
+      if (!String(url).endsWith("/api/cards")) return Promise.resolve(reply({ reviews_total: 0, weeks: [] }));
+      if (++reads === 1) return Promise.resolve(reply(cards("one")));
+      return new Promise<Response>((resolve) => { release = () => resolve(reply(cards("two"))); });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const posts = () => fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    await page.findByText("Question one?");
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    await waitFor(() => expect(release).toBeDefined()); // the grade is in, the new queue is not
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(page.queryByText("Answer one")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "3" });
+    expect(posts()).toHaveLength(1);
+    await act(async () => { release!(); });
+    await page.findByText("Question two?");
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(page.getByText("Answer two")).toBeInTheDocument();
+    cleanup();
+  });
+
+  it("Practice does not show a graded card again when the view is opened before the new queue is there (issue #3101)", async () => {
+    clearCache();
+    const card = (id: string) => ({ id, topic: "arrays", mode: "review", question: `Question ${id}?`, answer: `Answer ${id}` });
+    const cards = (...ids: string[]) => ({ queue: ids.map(card), stats: { total: 2, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } });
+    const releases: (() => void)[] = [];
+    let reads = 0;
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url, init) => {
+      const reply = (body: unknown) => new Response(JSON.stringify(body));
+      if (init?.method === "POST") return Promise.resolve(reply({ review: { due: "2026-10-20T09:00:00", leech: false } }));
+      if (!String(url).endsWith("/api/cards")) return Promise.resolve(reply({ reviews_total: 0, weeks: [] }));
+      if (++reads === 1) return Promise.resolve(reply(cards("one")));
+      return new Promise<Response>((resolve) => { releases.push(() => resolve(reply(cards("two")))); });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const posts = () => fetch.mock.calls.filter(([, init]) => init?.method === "POST");
+    const first = render(<PracticeView />);
+    await within(first.container).findByText("Question one?");
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    await waitFor(() => expect(releases).toHaveLength(1));
+    first.unmount();
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    await waitFor(() => expect(releases).toHaveLength(2));
+    expect(page.queryByText("Question one?")).toBeNull();
+    fireEvent.keyDown(document.body, { key: " " });
+    fireEvent.keyDown(document.body, { key: "3" });
+    expect(posts()).toHaveLength(1);
+    await act(async () => { releases[1](); });
+    expect(await page.findByText("Question two?")).toBeInTheDocument();
+    cleanup();
+    clearCache();
+  });
+
+  it("Practice reads the cards and the study numbers again with one Retry when both failed", async () => {
+    let fail = true;
+    const cards = { queue: [], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
+    const study = { reviews_total: 0, weeks: [], minutes_per_study_day: null };
+    vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(fail
+      ? new Response(JSON.stringify({ error: "synthetic read failure" }), { status: 500 })
+      : new Response(JSON.stringify(String(url).includes("/api/study") ? study : cards), { status: 200 }))));
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    expect(await page.findByRole("alert")).toHaveTextContent("Could not load your cards: synthetic read failure");
+
+    fail = false;
+    fireEvent.click(page.getByRole("button", { name: "Retry" }));
+    expect(await page.findByText("No reviews yet. Answer the card to start your numbers.")).toBeInTheDocument();
+    expect(page.queryByRole("alert")).toBeNull();
+    cleanup();  // the next test counts every alert on the page
+  });
+
   it("Today says how to start the work feed when it is empty", async () => {
     mockApi(TODAY);
     render(<TodayView />);
@@ -386,6 +572,28 @@ describe("views", () => {
     cleanup();
   });
 
+  it("Dashboard shows a sent ask with its age and closes it as answered (issue #119)", async () => {
+    const row = { name: "promise-0000000b", title: "Can you review the plan?", to: "Kim", due: "", overdue: false, made_at: "2026-10-17T12:00:00Z", url: "https://example.com/t/2", parent: "", next: "research", steps: {}, closed: "", ask: true };
+    const posts: string[] = [];
+    let open = [row];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (init?.method === "POST") {
+        posts.push(u);
+        open = [];
+      }
+      const body = u.includes("/api/promises") ? { steps: {}, promises: open } : u.includes("/api/daylog") ? EMPTY_LOG : { id: "", at: "2026-10-19T10:00" };
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    }));
+    const { container } = render(<DashboardView />);
+    const block = await within(container).findByRole("region", { name: "Commitments (1)" });
+    expect(within(block).getByText(/asked Kim · sent \d+ days ago · waiting for an answer/)).toBeInTheDocument();
+    fireEvent.click(within(block).getByRole("button", { name: "Answered: Can you review the plan?" }));
+    await waitFor(() => expect(within(container).queryByRole("region", { name: /^Commitments/ })).toBeNull());
+    expect(posts).toEqual(["/api/promises/promise-0000000b/done"]);
+    cleanup();
+  });
+
   it("Dashboard lists stale project sources first", async () => {
     mockBlocks({ stale: { stale: [{ project: "billing", kind: "tracker", ref: "PROJ-1", age_days: 8, limit: 7 }] } });
     render(<DashboardView />);
@@ -468,7 +676,7 @@ describe("views", () => {
     mockApi({ metrics: [m("kept", "KEEP"), m("empty", "no-data"), m("broken", "PIVOT"), m("slipping", "WATCH")] });
     const { container } = render(<ReviewView />);
     await screen.findByText("broken");
-    const order = [...container.querySelectorAll("tbody tr code")].map((c) => c.textContent);
+    const order = [...container.querySelectorAll("tbody tr td:nth-child(2) strong")].map((c) => c.textContent);
     expect(order).toEqual(["broken", "slipping", "kept", "empty"]);
     expect(screen.getByText(/of 4 metrics in KEEP/)).toBeInTheDocument();
   });
@@ -502,6 +710,21 @@ describe("views", () => {
     expect(items[1]).toHaveTextContent("part of payments · linked to ledger");
     expect(items[1]).toHaveTextContent("2 sources · 2 stale");
     expect(screen.getByRole("link", { name: "Import a sheet" })).toHaveAttribute("href", "#/actions/work.project.import");
+  });
+
+  it("Work puts focus projects first and folds background ones into one line (issue #20)", async () => {
+    cleanup();
+    const row = (name: string, extra: object) => ({ name, title: "", group: "", parent: "", links: [], children: 0, depth: 0, sources: 1, stale: 0, ...extra });
+    mockApi({ promo: { competencies: [] }, gaps: [], tasks: [], evidence: [], watched: [], projects: [
+      row("alpha", {}),
+      row("beta", { focus: "background" }),
+      row("gamma", { focus: "focus" }),
+    ] });
+    render(<WorkView />);
+    const section = await screen.findByRole("region", { name: "Projects" });
+    await within(section).findByText("Background (1): beta");
+    const items = [...section.querySelectorAll("li")];
+    expect(items.map((li) => li.querySelector("strong")?.textContent)).toEqual(["gamma", "alpha"]);
   });
 
   it("Work shows one section per watched project: stale sources first, last check, and the latest change (issue #172)", async () => {

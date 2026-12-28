@@ -1,14 +1,15 @@
 //! Question records, rechecks and restricted projections.
 
-use crate::{digest, emit, field, one_line, stamp, text, value_error, write_json, Result};
+use crate::{digest, emit, field, one_line, stamp, text, value_error, Result};
 use careerbrew_vault::cli::editor_argv;
 use chrono::{DateTime, Duration, NaiveDate};
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use std::os::unix::process::CommandExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration as StdDuration;
+use std::time::{Duration as StdDuration, Instant};
 use wait_timeout::ChildExt;
 
 pub const SIGNIN: &str = "careerbrew:signin";
@@ -19,6 +20,9 @@ pub const MAX_OPTION: usize = 80;
 pub const MAX_OPTIONS: usize = 6;
 pub const MAX_RECHECK: usize = 500;
 pub const VERIFY_SECONDS: u64 = 120;
+/// All rechecks of a day start or a day end together.
+pub const SWEEP_SECONDS: u64 = 20;
+pub const NOT_CHECKED: &str = "not checked, time limit";
 pub const CLOSE_EVENT_ERROR: &str = "QuestionCloseEventError";
 const PUBLIC: &[&str] = &[
     "id",
@@ -36,6 +40,16 @@ pub trait RecheckProvider {
     /// `deadline` is the number of seconds that are left for the check.
     fn review_pr(&self, root: &Path, url: &str, deadline: Option<f64>) -> Result<(String, String)>;
     fn may_run(&self, root: &Path, source: &str) -> Result<bool>;
+    /// The state of a plain pull request link: the PR's own, and the owner's
+    /// review that the question asks for. None: the agent checks the link.
+    fn link_pr(
+        &self,
+        _root: &Path,
+        _question: &Value,
+        _deadline: Option<f64>,
+    ) -> Result<Option<(String, String)>> {
+        Ok(None)
+    }
 }
 
 pub struct LocalRechecks;
@@ -175,6 +189,164 @@ fn review_pr_url(value: &str) -> Result<String> {
     Ok(url.to_owned())
 }
 
+/// Where this machine keeps the marks of the recheck commands saved here.
+/// The folder is outside the data root, so imported or synced data has none.
+fn state_dir() -> Option<std::path::PathBuf> {
+    let set = |key: &str| {
+        std::env::var_os(key)
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    set("XDG_STATE_HOME").or_else(|| set("HOME").map(|home| home.join(".local/state")))
+}
+
+fn mark(state: &Path, root: &Path, recheck: &str) -> std::path::PathBuf {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+    state
+        .join("careerbrew/rechecks")
+        .join(digest(&format!("{}\0{recheck}", root.display())))
+}
+
+/// Mark a recheck command as saved by a command on this machine. Only a
+/// command needs the mark: a link or a sign-in recheck starts no program.
+pub fn trust_in(state: &Path, root: &Path, recheck: &str) -> std::io::Result<()> {
+    if kind(recheck) != "command" {
+        return Ok(());
+    }
+    let path = mark(state, root, recheck);
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(path, "")
+}
+
+/// `trust_in` for this user. A mark that cannot be written is not an error:
+/// the question then stays open until a person checks it.
+pub fn trust(root: &Path, recheck: &str) {
+    if let Some(state) = state_dir() {
+        let _ = trust_in(&state, root, recheck);
+    }
+}
+
+fn trusted(root: &Path, recheck: &str) -> bool {
+    state_dir().is_some_and(|state| mark(&state, root, recheck).is_file())
+}
+
+/// What the rechecks of a day start or a day end did.
+#[derive(Default)]
+pub struct Swept {
+    /// The id of each closed question, and why.
+    pub closed: Vec<(String, String)>,
+    /// The open questions that the time limit left without a check.
+    pub unchecked: Vec<String>,
+}
+
+impl Swept {
+    /// One line for each question that closed or that was not checked.
+    pub fn lines(&self) -> String {
+        let closed = self
+            .closed
+            .iter()
+            .map(|(id, why)| format!("question {id} closed: {why}\n"));
+        let unchecked = self
+            .unchecked
+            .iter()
+            .map(|id| format!("question {id} open: {NOT_CHECKED}\n"));
+        closed.chain(unchecked).collect()
+    }
+}
+
+/// Run each open recheck, as the day's start and end do. A question that has
+/// its answer closes and says why. A recheck that fails or cannot run leaves
+/// its question open. All the rechecks together get `SWEEP_SECONDS`: the ones
+/// that do not fit stay open as not checked. `skip` names questions that the
+/// caller checks itself.
+pub fn sweep(
+    root: &Path,
+    day: NaiveDate,
+    provider: &dyn RecheckProvider,
+    skip: &[String],
+) -> Swept {
+    let mut swept = Swept::default();
+    let until = Instant::now() + crate::wait_limit(StdDuration::from_secs(SWEEP_SECONDS));
+    let today = day.format("%Y-%m-%d").to_string();
+    for question in open_records(root, day).unwrap_or_default() {
+        let id = text(field(&question, "id"));
+        let step = text(field(&question, "step"));
+        let saved_on = text(field(&question, "day"));
+        let recheck = kind(&text(field(&question, "recheck")));
+        if skip.contains(&id)
+            || matches!(recheck.as_str(), "none" | "url")
+            || quiet_question(root, &step, &saved_on, &today).unwrap_or(true)
+        {
+            continue;
+        }
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            swept.unchecked.push(id);
+            continue;
+        }
+        let Ok((state, why)) = check_within(root, &question, provider, None, Some(left)) else {
+            continue;
+        };
+        if why == NOT_CHECKED {
+            swept.unchecked.push(id.clone());
+        }
+        if state != "closed" {
+            continue;
+        }
+        let expected = (recheck == "review-pr").then_some(&question);
+        let Ok(question_day) = crate::day(&saved_on) else {
+            continue;
+        };
+        if close(root, &id, &why, question_day, expected).unwrap_or(false) {
+            swept.closed.push((id, why));
+        }
+    }
+    swept
+}
+
+/// Keep at most `limit` questions in the batched ask: the ones that stop a
+/// step first, then the ones that stop running work, the oldest first. The
+/// ids of the others go to `waiting`. A limit of 0 changes nothing.
+pub fn cap(got: &mut Value, limit: usize) {
+    let Some(ask) = got.get_mut("ask").and_then(Value::as_array_mut) else {
+        return;
+    };
+    if limit == 0 || ask.len() <= limit {
+        return;
+    }
+    ask.sort_by_cached_key(|question| {
+        let stops_steps = field(question, "steps")
+            .and_then(Value::as_array)
+            .is_some_and(|steps| !steps.is_empty());
+        let step = text(field(question, "step"));
+        let stops_work = text(field(question, "source")) == "row"
+            || step.starts_with("session:")
+            || step.starts_with("loop:");
+        let rank = if stops_steps {
+            0
+        } else if stops_work {
+            1
+        } else {
+            2
+        };
+        let stamp = text(field(question, "createdAt"));
+        let created =
+            careerbrew_vault::clock::aware_at(&stamp).map_or(i64::MAX, |at| at.timestamp());
+        (rank, created)
+    });
+    let waiting = ask
+        .split_off(limit)
+        .iter()
+        .map(|question| text(field(question, "id")))
+        .collect::<Vec<_>>();
+    if let Some(agent) = got.get_mut("agent").and_then(Value::as_array_mut) {
+        agent.retain(|id| !waiting.iter().any(|held| id.as_str() == Some(held)));
+    }
+    got["waiting"] = json!(waiting);
+}
+
 pub fn check_recheck(value: &str) -> Result<String> {
     let value = value.trim();
     if value.is_empty() || matches!(kind(value).as_str(), "url" | "signin") {
@@ -292,13 +464,8 @@ fn change<T>(
                     target.insert(key.clone(), value.clone());
                 }
             }
-            document["day"] = json!(day.format("%Y-%m-%d").to_string());
             document["questions"] = Value::Array(have);
-            write_json(
-                root,
-                &format!("day/work-{}.json", day.format("%Y-%m-%d")),
-                &document,
-            )?;
+            crate::status::save_document(root, day, &mut document)?;
         }
         Ok(out)
     })
@@ -356,6 +523,8 @@ pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result
         have.push(record.clone());
         Ok(record.clone())
     })?;
+    // Only a saved question approves its command: a refused add leaves no mark.
+    trust(root, &text(field(record, "recheck")));
     if added {
         emit(
             root,
@@ -468,18 +637,73 @@ pub fn from_row(root: &Path, row: &Value, day: NaiveDate, reopen: bool) -> Resul
         let record = record(&step, &needs_you, None, "", "", "row", &ident, None)?;
         save(root, &record, day, reopen)?;
     } else {
-        close(root, &ident, "the row no longer waits on you", day, None)?;
+        close_for_row(root, row, day)?;
+    }
+    Ok(())
+}
+
+/// Close the row's ask only while the saved row is still the one written: a
+/// newer write may have asked again. The row lock is today's day lock.
+fn close_for_row(root: &Path, row: &Value, day: NaiveDate) -> Result<()> {
+    let step = text(field(row, "step"));
+    let ident = row_id(&step);
+    let status = text(field(row, "status"));
+    let at = stamp();
+    for current in days(day) {
+        let close = || {
+            change(root, current, |have| {
+                let Some(question) = have.iter_mut().find(|question| {
+                    text(field(question, "id")) == ident
+                        && text(field(question, "closed")).is_empty()
+                }) else {
+                    return Ok(Some(false));
+                };
+                let same = crate::status::stored(root, day)?
+                    .get(&step)
+                    .is_some_and(|saved| {
+                        text(field(saved, "status")) == status
+                            && text(field(saved, "needs_you")).is_empty()
+                    });
+                if !same {
+                    return Ok(None);
+                }
+                question["closed"] = json!("the row no longer waits on you");
+                question["closedAt"] = json!(at);
+                Ok(Some(true))
+            })
+        };
+        // `change` already holds today's lock for today's records.
+        let got = if current == day {
+            close()?
+        } else {
+            crate::status::with_day_lock(root, day, close)?
+        };
+        match got {
+            Some(true) => {
+                return emit(root, "workday.question", json!({"action": "close"}))
+                    .map_err(|error| crate::error(CLOSE_EVENT_ERROR, error.message));
+            }
+            Some(false) => {}
+            None => break,
+        }
     }
     Ok(())
 }
 
 pub fn run_verify(command: &str) -> Result<(bool, String)> {
+    run_within(command, StdDuration::from_secs(VERIFY_SECONDS))
+}
+
+/// The command runs in its own process group, so the limit ends its
+/// children too.
+fn run_within(command: &str, limit: StdDuration) -> Result<(bool, String)> {
     let argv = editor_argv(command).map_err(|_| value_error("could not split command"))?;
     let child = Command::new(&argv[0])
         .args(&argv[1..])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
+        .process_group(0)
         .spawn();
     let mut child = match child {
         Ok(child) => child,
@@ -492,15 +716,15 @@ pub fn run_verify(command: &str) -> Result<(bool, String)> {
             return Ok((false, format!("could not start ({class})")));
         }
     };
-    let timed_out = child
-        .wait_timeout(StdDuration::from_secs(VERIFY_SECONDS))?
-        .is_none();
+    let timed_out = child.wait_timeout(crate::wait_limit(limit))?.is_none();
     if timed_out {
+        let group = rustix::process::Pid::from_child(&child);
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
         child.kill()?;
     }
     let status = child.wait()?;
     if timed_out {
-        return Ok((false, format!("timed out after {VERIFY_SECONDS} s")));
+        return Ok((false, format!("timed out after {} s", limit.as_secs())));
     }
     Ok((
         status.success(),
@@ -521,20 +745,47 @@ pub fn check_one(
     provider: &dyn RecheckProvider,
     deadline: Option<f64>,
 ) -> Result<(String, String)> {
+    check_within(root, question, provider, deadline, None)
+}
+
+/// `check_one`, where `left` is the time that a sweep still has for a command.
+fn check_within(
+    root: &Path,
+    question: &Value,
+    provider: &dyn RecheckProvider,
+    deadline: Option<f64>,
+    left: Option<StdDuration>,
+) -> Result<(String, String)> {
+    let full = StdDuration::from_secs(VERIFY_SECONDS);
+    let cut = left.filter(|left| *left < full);
     let recheck = text(field(question, "recheck"));
     match kind(&recheck).as_str() {
         "none" => Ok(("open".into(), "no recheck: close it by hand".into())),
-        "url" => Ok((
-            "agent".into(),
-            "an agent checks the link, then closes the item when it is done".into(),
-        )),
+        "url" => {
+            let source = text(field(question, "source"));
+            if !source.starts_with("plugin:") || provider.may_run(root, &source)? {
+                if let Some(found) = provider.link_pr(root, question, deadline)? {
+                    return Ok(found);
+                }
+            }
+            Ok((
+                "agent".into(),
+                "an agent checks the link, then closes the item when it is done".into(),
+            ))
+        }
         "signin" => {
             let settings = crate::read_yaml(root, "settings.yaml", json!({}))?;
             let command = text(field(&settings, "work_signin_probe"));
-            if command.is_empty() {
+            if command.trim().is_empty() {
                 return Ok(("unknown".into(), "no work_signin_probe set".into()));
             }
-            let (ok, why) = provider.signin(root, &command)?;
+            let (ok, why) = match cut {
+                Some(limit) => run_within(&command, limit)?,
+                None => provider.signin(root, &command)?,
+            };
+            if cut.is_some() && why.starts_with("timed out") {
+                return Ok(("unknown".into(), NOT_CHECKED.into()));
+            }
             Ok(if ok {
                 ("closed".into(), "signed in".into())
             } else {
@@ -555,8 +806,16 @@ pub fn check_one(
                 };
                 return provider.review_pr(root, &url, deadline);
             }
-            let (ok, why) = run_verify(&recheck)?;
-            if ok {
+            if !trusted(root, &recheck) {
+                return Ok((
+                    "unknown".into(),
+                    "this recheck was not saved on this machine: check it by hand".into(),
+                ));
+            }
+            let (ok, why) = run_within(&recheck, cut.unwrap_or(full))?;
+            if cut.is_some() && why.starts_with("timed out") {
+                Ok(("unknown".into(), NOT_CHECKED.into()))
+            } else if ok {
                 Ok(("open".into(), "recheck: still open".into()))
             } else if why.starts_with("exit ") {
                 Ok(("closed".into(), format!("recheck: closed ({why})")))
@@ -651,7 +910,10 @@ pub fn recheck_records(
         }
         let (state, why) = check_one(root, &question, provider, None)?;
         if state == "closed" {
-            let is_review = kind(&text(field(&question, "recheck"))) == "review-pr";
+            // A GitHub read takes time: the answer closes only the question
+            // that it was read for.
+            let checked = kind(&text(field(&question, "recheck")));
+            let is_review = checked == "review-pr" || checked == "url";
             let expected = if is_review { Some(&question) } else { None };
             let question_day = crate::day(&text(field(&question, "day")))?;
             let closed = close(

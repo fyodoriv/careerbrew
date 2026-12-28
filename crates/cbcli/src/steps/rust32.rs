@@ -157,7 +157,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         "work.check.list" => {
-            let listing = match checks::list(&ctx.root, today) {
+            // The Python day plan and log name their day here (US-138).
+            let day = std::env::var("CAREERBREW_CHECK_DAY")
+                .ok()
+                .and_then(|day| day.parse::<NaiveDate>().ok())
+                .unwrap_or(today);
+            let listing = match checks::list(&ctx.root, day) {
                 Ok(listing) => listing,
                 Err(error) => return refused(failed(error)),
             };

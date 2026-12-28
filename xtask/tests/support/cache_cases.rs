@@ -18,7 +18,12 @@ fn reused(events: &HashMap<String, bool>) {
     for (name, cached) in events {
         if !matches!(
             name.as_str(),
-            "leaks" | "merges" | "python-growth" | "handover-ledger" | "unit-test-map"
+            "leaks"
+                | "merges"
+                | "python-growth"
+                | "crate-layers"
+                | "handover-ledger"
+                | "unit-test-map"
         ) {
             assert!(*cached, "{events:?}");
         }

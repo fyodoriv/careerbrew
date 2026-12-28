@@ -37,6 +37,7 @@ export async function repairServer(repo = ROOT, now = process.env.CAREERBREW_NOW
   writeFileSync(join(bin, "agentbrew"), '#!/bin/sh\n[ "$*" = "sync --only commands" ] || exit 2\n[ -f Agentfile.yaml ] || exit 3\n');
   for (const command of ["launchctl", "gh", "agentbrew"]) chmodSync(join(bin, command), 0o755);
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("CAREERBREW_") && !key.startsWith("CB_") && !["GH_TOKEN", "GITHUB_TOKEN", "PYTHONHOME", "PYTHONPATH"].includes(key)));
+  writeFileSync(join(dir, ".data.careerbrew-test-owner"), "");  // #1577: test-only switches need the mark
   Object.assign(env, {
     HOME: client, CAREERBREW_CLIENT_HOME: client, CAREERBREW_HOME: join(dir, "data"),
     CAREERBREW_CLAUDE_CONFIG: link, CAREERBREW_CODEX_CONFIG: join(client, ".codex/config.toml"), XDG_STATE_HOME: join(client, ".local/state"),

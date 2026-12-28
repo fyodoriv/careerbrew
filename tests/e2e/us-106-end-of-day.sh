@@ -91,7 +91,10 @@ export CAREERBREW_NOW="2026-11-03T17:40+00:00"
 cb day loop pass >/dev/null
 expect "$(cb day run --json)" '"phase": "held"' "a hold survives the original end time"
 expect "$(cb day check)" "automatic day end is paused" "day check names the active hold"
-export CAREERBREW_NOW="2026-11-03T17:50+00:00"
+# The pass at 17:40 asked for the next one at 17:50 (work_loop_min_seconds, #57).
+export CAREERBREW_NOW="2026-11-03T17:55+00:00"
+expect "$(cb day loop catch-up --json)" '"status": "current"' "error case: a pass five minutes late is not late yet"
+export CAREERBREW_NOW="2026-11-03T17:56+00:00"
 expect "$(cb day loop catch-up --json)" '"status": "ran"' "the next turn runs a recorded pass more than five minutes late"
 expect "$(cb day loop catch-up --json)" '"status": "current"' "the same due event is not repeated"
 expect "$(cb day wrap --at 18:15)" "wrap-up: 18:15; end 18:45" "moving resumes a held wrap-up"

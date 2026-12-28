@@ -57,7 +57,10 @@ fn home(now: &str, case: &Value) -> Home {
         std::fs::write(path, body).unwrap();
     }
     for (name, value) in [
-        ("CAREERBREW_HOME", data.to_str().unwrap()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(data.to_str().unwrap()),
+        ),
         ("CAREERBREW_KEY_FILE", key.to_str().unwrap()),
         ("CAREERBREW_NOW", now),
         ("CAREERBREW_EVENTS", "on"),
@@ -135,7 +138,7 @@ fn events(home: &Home, since: usize) -> Vec<Value> {
 }
 
 /// The name and the plain text digest of every saved report.
-fn reports(home: &Home) -> Value {
+fn reports(home: &Home, changes: &[(String, String)]) -> Value {
     let keys = keys(home);
     let store = store(home, &keys);
     let mut out = Map::new();
@@ -145,12 +148,55 @@ fn reports(home: &Home) -> Value {
     {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "json") {
-            let text = store.read_text(&path, None, false).unwrap().unwrap();
+            let mut text = store.read_text(&path, None, false).unwrap().unwrap();
+            for (old, new) in changes {
+                assert!(text.contains(new));
+                text = text.replace(new, old);
+            }
             let name = path.file_name().unwrap().to_str().unwrap().to_owned();
             out.insert(name, json!(digest(text.as_bytes())));
         }
     }
     Value::Object(out)
+}
+
+// Intentional difference from Python (#1292). Only the two wide estimates
+// in the filled home move from the verdict to the inputs table.
+fn native_verdicts(want: &str, changes: &mut Vec<(String, String)>) -> String {
+    let mut expected = want.to_owned();
+    let page: Value = serde_json::from_str(want).unwrap();
+    let report = &page["report"];
+    for v in report["verdicts"].as_array().into_iter().flatten() {
+        let Some(range @ ("0% to 80%" | "0% to 100%")) = v["estimate"].as_str() else {
+            continue;
+        };
+        let name = str_of(&v["name"]);
+        let old = str_of(&v["text"]);
+        let new = format!("We cannot estimate your chance of an offer as {name} yet because your past applications give too little evidence about your offer rate.");
+        let inputs = report["tables"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["title"] == "The inputs behind each estimate")
+            .unwrap();
+        let row = inputs["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r[0] == name)
+            .unwrap();
+        let formula = str_of(&row[5]);
+        expected = expected
+            .replace(old, &new)
+            .replace(&format!("\"estimate\": \"{range}\""), "\"estimate\": null")
+            .replace(&format!("{range} (estimate)"), "Too uncertain")
+            .replace(
+                &format!("\"{formula}\""),
+                &format!("\"{formula} = {range}\""),
+            );
+        changes.push((old.to_owned(), new));
+    }
+    expected
 }
 
 fn replay(name: &str, now: &str, case: &Value) {
@@ -165,10 +211,11 @@ fn replay(name: &str, now: &str, case: &Value) {
             panic!("{at}: forwarded");
         };
         assert_eq!(json!(response.status), step["status"], "{at}");
+        let mut changes = Vec::new();
         match step.get("want") {
             Some(want) => assert_eq!(
                 std::str::from_utf8(&response.body),
-                Ok(str_of(want)),
+                Ok(native_verdicts(str_of(want), &mut changes).as_str()),
                 "{at}"
             ),
             None => assert_eq!(json!(digest(&response.body)), step["want_sha256"], "{at}"),
@@ -180,7 +227,7 @@ fn replay(name: &str, now: &str, case: &Value) {
         );
         assert_eq!(json!(events(&home, since)), step["events"], "{at}");
         if let Some(want) = step.get("reports") {
-            assert_eq!(&reports(&home), want, "{at}");
+            assert_eq!(&reports(&home, &changes), want, "{at}");
         }
     }
 }
@@ -356,10 +403,14 @@ fn hands_over(now: &str, case: &Value) {
     assert_eq!(response.status, 200);
 
     keeps_a_read_only_folder(now, case, &mark);
-    let shown = answer_after_another_save(now, case, report, row, "Newer Sample");
-    assert!(shown.contains("zz-newer"), "the older report is shown");
-    // Rust cannot read a sharp s: it answers from the report it marked.
-    let held = answer_after_another_save(now, case, report, row, "Stra\u{df}e Sample");
+    // A sharp s is read like any other letter (#3096).
+    for company in ["Newer Sample", "Stra\u{df}e Sample"] {
+        let shown = answer_after_another_save(now, case, report, row, json!(company));
+        assert!(shown.contains("zz-newer"), "the older report is shown");
+    }
+    // A company that is not text cannot be read: the answer comes from the
+    // report it marked.
+    let held = answer_after_another_save(now, case, report, row, json!(7));
     assert!(!held.contains("zz-newer"), "{held}");
     assert!(held.contains(str_of(&saved["id"])), "{held}");
 }
@@ -385,14 +436,14 @@ fn answer_after_another_save(
     case: &Value,
     report: &str,
     row: &str,
-    company: &str,
+    company: Value,
 ) -> String {
     let home = home(now, case);
     let ctx = Context::from_env().unwrap();
     let mut newer: Value = serde_json::from_str(str_of(&case["files"][report])).unwrap();
     newer["id"] = json!("zz-newer");
     newer["at"] = json!("2027-01-01T00:00:00+00:00");
-    newer["rows"][0]["company"] = json!(company);
+    newer["rows"][0]["company"] = company;
     let marks = BTreeMap::from([(row.to_owned(), "r".to_owned())]);
     let save = || {
         let path = home.data.join("jobs/profession/zz-newer.json");

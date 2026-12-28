@@ -3,6 +3,7 @@
 //! The CLI uses the read-only rules. The full workflow runs only in the
 //! component harness, with the providers in [`seams`].
 
+pub mod daily;
 pub mod goals;
 pub mod interview;
 pub mod seams;

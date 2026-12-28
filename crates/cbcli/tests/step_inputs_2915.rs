@@ -240,7 +240,10 @@ fn python_request(home: &Home, method: &str, target: &str, body: &str) -> (u16, 
 fn native_ask(home: &Home, method: &str, body: &str) -> Option<(u16, String)> {
     for (name, value) in [
         ("HOME", home.home.as_os_str()),
-        ("CAREERBREW_HOME", home.data.as_os_str()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data.as_os_str()),
+        ),
         ("CAREERBREW_KEY_FILE", home.key.as_ref()),
         ("CAREERBREW_EVENTS", "on".as_ref()),
         ("CAREERBREW_NOW", NOW.as_ref()),

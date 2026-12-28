@@ -348,6 +348,18 @@ fn published(home: &Home, file: &str, side: &Side) -> serde_json::Value {
     })
 }
 
+/// Intended difference (#3): a public card holds no link to a private card and
+/// names the version of its prompt `explainer`. The record has the old fields.
+fn with_public_fields(mut want: serde_json::Value) -> serde_json::Value {
+    for file in want["deck"].as_array_mut().unwrap() {
+        let old = "  match:\n  - 0123456789ab\n  prompt: ";
+        let text = file[1].as_str().unwrap();
+        assert!(text.contains(old), "{text}");
+        file[1] = text.replace(old, "  explainer: ").into();
+    }
+    want
+}
+
 #[test]
 fn cards_publish_of_good_cards_matches_python() {
     let home = home(
@@ -364,7 +376,7 @@ fn cards_publish_of_good_cards_matches_python() {
         || published(&home, &file, &Side::Python),
     );
     let got = published(&home, &file, &Side::Native);
-    assert_eq!(got, want);
+    assert_eq!(got, with_public_fields(want));
     assert_eq!(got["result"]["code"], 0, "{got}");
 }
 
@@ -408,7 +420,7 @@ fn cards_publish_of_marked_and_private_cards_matches_python() {
         || published(&home, &file, &Side::Python),
     );
     let got = published(&home, &file, &Side::Native);
-    assert_eq!(got, want);
+    assert_eq!(got, with_public_fields(want));
     assert_eq!(got["result"]["code"], 0, "{got}");
 }
 

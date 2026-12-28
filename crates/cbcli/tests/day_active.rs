@@ -18,7 +18,7 @@ fn check(root: &Path, now: &str, hours: Option<&str>, code: i32) {
     command
         .env_clear()
         .env("HOME", root.parent().unwrap())
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_NOW", now)
         .env("TZ", "UTC")
         .env("CAREERBREW_ENCRYPT", "off")

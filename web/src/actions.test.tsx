@@ -40,8 +40,28 @@ describe("Actions view", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText(/I understand/));
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+    const role = screen.getByRole("combobox", { name: "role" });
+    expect(role).toBeRequired();
+    expect(role.closest("label")).toHaveTextContent(/^role \(required\)/);
     fireEvent.click(screen.getByRole("button", { name: "secret.set" }));
     expect(screen.getByText(/Terminal only/)).toHaveTextContent("careerbrew secret set");
+  });
+
+  it("sends no value for a field that was typed and erased (#1793)", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(String(init.body));
+      const out = init?.method === "POST" ? { action: "config.set", argv: [], exit: 0, output: "saved" } : catalog;
+      return Promise.resolve(new Response(JSON.stringify(out)));
+    }));
+    render(<ActionsView name="config.set" />);
+    const value = await screen.findByLabelText("value");
+    fireEvent.change(screen.getByLabelText("key"), { target: { value: "work_end" } });
+    fireEvent.change(value, { target: { value: "18:00" } });
+    fireEvent.change(value, { target: { value: "" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Run config.set" }));
+    expect(await screen.findByText("saved")).toBeInTheDocument();
+    expect(JSON.parse(posts[0])).toEqual({ values: { key: "work_end" }, confirm: false });
   });
 
   it("announces a nonzero exit and keeps the diagnostic visible (#853)", async () => {
@@ -173,5 +193,17 @@ describe("Actions view", () => {
     expect(count.validity.stepMismatch).toBe(true);
     expect(count.checkValidity()).toBe(false);
     expect(intForm.checkValidity()).toBe(false);
+  });
+
+  it("shows the form of a new action address while the view is open (#3089)", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(catalog)))));
+    const view = render(<ActionsView />);
+    await screen.findByRole("button", { name: "config.set" });
+    view.rerender(<ActionsView name="config.set" />);
+    expect(screen.getByRole("form", { name: "Run config.set" })).toBeInTheDocument();
+    view.rerender(<ActionsView name="machine.set" />);
+    expect(screen.getByRole("form", { name: "Run machine.set" })).toBeInTheDocument();
+    view.rerender(<ActionsView />);
+    expect(screen.queryByRole("form")).toBeNull();
   });
 });

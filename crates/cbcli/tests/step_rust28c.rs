@@ -1492,7 +1492,8 @@ fn saved_focus_and_question_shapes() {
 }
 
 fn broken_plan_stops_before_subscription() {
-    strict("2026-11-30T18:00:00");
+    // Inside work hours: after `work_end`, `work focus` reads no plan (#815).
+    strict("2026-11-30T16:00:00");
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     listener.set_nonblocking(true).unwrap();
     let mut home = prepare_setup(&Setup {
@@ -1653,10 +1654,10 @@ fn a_home_with_tasks_is_served_for_work_focus() {
         true,
         "rust28c-tasks-kept"
     ));
-    // A title with a word a content check reads ("estimate") goes to Python
-    // for the PM grade and send.
+    // A title with a word a content check reads ("estimate") is served for the
+    // PM grade and send too (#3071).
     for args in &FORMS[1..] {
-        assert!(!assert_same(&home, args, false, "rust28c-tasks-kept"));
+        assert!(assert_same(&home, args, true, "rust28c-tasks-kept"));
     }
 
     // Values this port could read differently go to Python.
@@ -1724,15 +1725,24 @@ fn late_focus_uses_the_plan_before_an_evening_meeting() {
     let body = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:synthetic\nBEGIN:VEVENT\nUID:m1\nDTSTART:20261130T190000Z\nDTEND:20261130T200000Z\nSUMMARY:Synthetic sync\nEND:VEVENT\nEND:VCALENDAR\n".replace('\n',"\r\n");
     subscribe(&mut home, body.clone());
     let args = &["work", "focus"];
-    let reply = oracle::answer(
+    let mut reply = oracle::answer(
         "calendar/evening-study",
         serde_json::json!([oracle::start(&home, args), body]),
         || oracle::result(&common::compare_live(&home, args, true, "evening study").0),
     );
+    // #815: the saved plan stays intact after work, with no next task.
+    reply["stdout"] = reply["stdout"]
+        .as_str()
+        .unwrap()
+        .replacen("Right now: t002", "Right now: see the web app", 1)
+        .into();
     let result = observe(&home, args, &Side::Native);
     assert_eq!(oracle::result(&result), reply);
     assert_eq!(result.code, Some(0), "{result:?}");
-    assert!(result.stdout.starts_with("Right now: t002\n"), "{result:?}");
+    assert!(
+        result.stdout.starts_with("Right now: see the web app\n"),
+        "{result:?}"
+    );
     assert_eq!(
         std::fs::read_to_string(home.data.join("day/plan-2026-11-30.json")).unwrap(),
         PLAN
@@ -1937,8 +1947,8 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
         assert!(assert_same(&home, args, true, "rust28c-day-kept"));
     }
 
-    // A task this port could draft differently goes to Python.
-    const REFUSED: &[(&str, &[(&str, &str)])] = &[
+    // A real title or a link is drafted too (#3071).
+    const SERVED: &[(&str, &[(&str, &str)])] = &[
         (
             "rust28c-day-digit",
             &[(
@@ -1961,14 +1971,15 @@ fn a_home_with_tasks_is_served_for_the_pm_grade_and_send() {
             )],
         ),
     ];
-    for &(id, files) in REFUSED {
+    for &(id, files) in SERVED {
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
         for args in DAY_FORMS {
-            assert_refused(&home, args, id);
+            let code = observe(&home, args, &Side::Native).code;
+            assert_ne!(code, Some(64), "{id}: {args:?}");
         }
     }
 }

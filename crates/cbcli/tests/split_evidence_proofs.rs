@@ -77,7 +77,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.0.path().join("home"))
-            .env("CAREERBREW_HOME", self.data())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data()),
+            )
             .env("CAREERBREW_KEY_FILE", self.0.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", NOW)
@@ -129,6 +132,40 @@ fn counts(sources: (u8, u8), connectors: (u8, u8), total: (u8, u8)) -> String {
 
 fn row(before: u8, after: u8, verb: &str, sources: u8, connectors: u8) -> String {
     format!("plugin zqfixture evidence.yaml: {before} evidence entries -> {after} shared ({verb} {sources} source(s), {connectors} connector(s))\n")
+}
+
+#[test]
+fn reinstall_checks_settings_before_refresh_or_move() {
+    for args in [
+        &["plugin", "refresh"],
+        &["machine", "split-plugin-evidence"],
+    ] {
+        let home = Home::new();
+        home.plugin(&[REPO_A], &[]);
+        let source = home.source().join("careerbrew-plugin.yaml");
+        let manifest = fs::read_to_string(&source).unwrap();
+        fs::write(
+            &source,
+            format!("{manifest}settings_defaults: {{target_level: staff}}\n"),
+        )
+        .unwrap();
+        let settings = home.data().join("settings.yaml");
+        let text = "timezone: UTC\n\t\n";
+        fs::write(&settings, text).unwrap();
+        let lock = home.data().join("plugins.lock.json");
+        let before = fs::read(&lock).unwrap();
+        let evidence = home.source().join("evidence.yaml");
+        let original = fs::read(&evidence).unwrap();
+        let out = home.run(args, 2);
+        assert!(out.contains("settings.yaml line 2 has a tab"), "{out}");
+        assert_eq!(fs::read(&lock).unwrap(), before);
+        assert_eq!(fs::read(&evidence).unwrap(), original);
+        assert_eq!(fs::read_to_string(&settings).unwrap(), text);
+        home.no_private_files();
+        fs::write(&source, manifest).unwrap();
+        home.run(args, 0);
+        assert_eq!(fs::read_to_string(settings).unwrap(), text);
+    }
 }
 
 #[test]
@@ -266,7 +303,10 @@ fn web_app_runs_it_only_after_confirm() {
     )
     .unwrap();
     std::env::set_var("HOME", home.0.path().join("home"));
-    std::env::set_var("CAREERBREW_HOME", home.data());
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.data()),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.0.path().join("backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_NOW", NOW);

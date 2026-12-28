@@ -1580,9 +1580,12 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
-    /// `priorities.load()` under the tasks lock, for a file whose text is
-    /// exactly what `safe_dump` writes for the value it reads.
+    /// `priorities.load()` under the tasks lock.
     fn tasks(&mut self) -> R<&mut Vec<Canon>> {
+        self.load_tasks(false)
+    }
+
+    fn load_tasks(&mut self, allow_inline: bool) -> R<&mut Vec<Canon>> {
         if self.tasks.is_none() {
             let path = self.root.join("work/tasks.yaml");
             self.lock(careerbrew_vault::lock::lock_path(&path))?;
@@ -1596,8 +1599,27 @@ impl<'s> Plan<'s> {
                 Some(raw) => {
                     let value =
                         careerbrew_vault::json_yaml::yaml_read(&raw).map_err(|_| shape.clone())?;
-                    if pyyaml::safe_dump(&value).as_deref() != Some(raw.as_str()) {
-                        return Err(shape);
+                    let dumped = pyyaml::safe_dump(&value).ok_or_else(|| shape.clone())?;
+                    if dumped != raw {
+                        // Competency answers also accept inline task maps when
+                        // normalization preserves the complete task document.
+                        let read = careerbrew_vault::pyyaml_read::read;
+                        if !allow_inline
+                            || !raw.starts_with("tasks:\n- {")
+                            || raw.contains('#')
+                            || !careerbrew_vault::json_yaml::plain_document(&raw, &value)
+                            || !matches!(&value, Canon::Map(fields) if fields.len() == 1)
+                            || read(&raw).ok().as_ref() != Some(&value)
+                            || read(&dumped).ok().as_ref() != Some(&value)
+                        {
+                            return Err(shape);
+                        }
+                    }
+                    if let Some(message) = priorities::wrong_shape(&value, &raw) {
+                        return Err(Stop::Raise {
+                            class: "ValueError",
+                            message,
+                        });
                     }
                     let mut tasks = list(&value, "tasks")?.to_vec();
                     for task in &mut tasks {
@@ -2156,9 +2178,12 @@ impl<'s> Plan<'s> {
             .filter(|c| !c.is_empty())
             .collect();
         let settings = yaml(self.store, &self.root, "settings.yaml")?;
-        let ladder = match get(&settings, "ladder") {
+        let mut settings = careerbrew_setup::value::from_canon(&settings);
+        careerbrew_setup::team_settings::under_saved(&self.root, &mut settings)
+            .map_err(|_| Stop::Refuse("unreadable team settings"))?;
+        let ladder = match settings.get("ladder") {
             None => "generic-swe".to_owned(),
-            Some(Canon::Str(ladder)) => ladder.clone(),
+            Some(serde_json::Value::String(ladder)) => ladder.clone(),
             Some(_) => return Err(Stop::Refuse("a ladder setting that is not text")),
         };
         let ladders = careerbrew_career::promo::ladders()
@@ -2186,7 +2211,7 @@ impl<'s> Plan<'s> {
             ));
         }
         let ids = Canon::List(ids.into_iter().map(ctext).collect());
-        for row in self.tasks()? {
+        for row in self.load_tasks(true)? {
             if cstr(row, "id") == Some(task) {
                 set(row, "competencies", ids.clone())?;
             }

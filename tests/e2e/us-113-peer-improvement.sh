@@ -32,6 +32,13 @@ expect "$out" '"unreviewed_lessons": ["L-work-1"]' "indie sees the lesson it has
 expect "$out" "--lesson L-work-1" "the next step is a trial of that lesson"
 expect "$(cb peer status --for work --json)" '"unreviewed_lessons": []' "work has nothing to review yet"
 event_seen peer.status
+# Each file has one owner: commands/work.md is the work side's, the indie track's steps are indie's.
+work_change="$(g rev-parse --short HEAD)"
+refute "$(cb peer status --for work --json)" "$work_change" "work is not asked to review its own command"
+printf 'changed\n' | put skills/careerbrew-indie/track.md "feat: an indie track change"
+indie_change="$(g rev-parse --short HEAD)"
+expect "$(cb peer status --for work --json)" "$indie_change" "work sees the indie track change"
+refute "$(cb peer status --for indie --json)" "$indie_change" "indie is not asked to review its own track"
 
 # 3. One trial at a time, on the side's own metric, and not before three days.
 expect "$(cb peer experiment --side indie --start 'Prove each delivered task with its test command' --metric outcomes_per_week --lesson L-work-1)" "trial x-indie-1 started on outcomes_per_week" "indie trials the work lesson"

@@ -22,6 +22,8 @@ pub const LOW_DAYS: i64 = 30;
 const LOG: &str = "teach/steps.jsonl";
 const STATE: &str = "teach/state.json";
 const DRAFTS: &str = "teach/drafts.json";
+/// The save time of each draft, by exercise id. `drafts.json` keeps its shape.
+pub const DRAFT_TIMES: &str = "teach/draft-times.json";
 const FEEDBACK: &str = "teach/feedback.jsonl";
 const APPROVALS: &str = "approvals.json";
 const APPLICATIONS: &str = "jobs/applications.jsonl";
@@ -52,7 +54,50 @@ pub fn save_draft(ctx: &Ctx, exercise_id: &str, code: &str) -> Result<()> {
     }
     let mut all = drafts(ctx)?;
     all.insert(exercise_id.to_owned(), json!(code));
-    careerbrew_tutor::write_json(&ctx.root, DRAFTS, &Value::Object(all))
+    careerbrew_tutor::write_json(&ctx.root, DRAFTS, &Value::Object(all))?;
+    let mut times = crate::read_json(&ctx.root, DRAFT_TIMES, json!({}))?;
+    times[exercise_id] = json!(crate::stamp(&ctx.root));
+    careerbrew_tutor::write_json(&ctx.root, DRAFT_TIMES, &times)
+}
+
+/// The code without blank lines and `#` comments, to find a passed answer again.
+fn bare(code: &str) -> String {
+    let mut out = String::new();
+    for line in code.lines() {
+        let (mut quote, mut escaped, mut end) = (None, false, line.len());
+        for (at, c) in line.char_indices() {
+            match quote {
+                _ if escaped => escaped = false,
+                Some(_) if c == '\\' => escaped = true,
+                Some(open) if c == open => quote = None,
+                None if c == '"' || c == '\'' => quote = Some(c),
+                None if c == '#' => {
+                    end = at;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let line = line[..end].trim_end();
+        if !line.is_empty() {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Whether the draft was saved after the last passed answer.
+fn draft_since_pass(ctx: &Ctx, id: &str) -> Result<bool> {
+    let times = crate::read_json(&ctx.root, DRAFT_TIMES, json!({}))?;
+    let Some(saved) = row_instant(&text(field(&times, id))) else {
+        return Ok(false);
+    };
+    Ok(seams::attempts(ctx, Some(id))?
+        .iter()
+        .filter(|row| truthy(field(row, "correct")))
+        .filter_map(|row| row_instant(&text(field(row, "at"))))
+        .all(|passed| saved > passed))
 }
 
 /// `drafts`.
@@ -115,6 +160,9 @@ pub fn save_state(ctx: &Ctx, value: &Value) -> Result<()> {
 }
 
 pub(crate) fn seconds_of(row: &Value) -> i64 {
+    if row["outcome"] == "skipped" {
+        return 0;
+    }
     match field(row, "seconds") {
         Some(Value::Number(number)) => number
             .as_i64()
@@ -283,10 +331,21 @@ fn public_exercise(ctx: &Ctx, ex: &Value) -> Result<Value> {
         out.insert(key.into(), value);
     }
     let id = text(field(ex, "id"));
-    let starter = drafts(ctx)?
-        .get(&id)
-        .filter(|code| truthy(Some(code)))
-        .cloned()
+    // A terminal attempt does not replace the editor draft. Never restore
+    // a previous passing answer, even after a failed review unlocks hints.
+    let mut draft = drafts(ctx)?.remove(&id).filter(|code| truthy(Some(code)));
+    if let Some(code) = draft.as_ref().and_then(Value::as_str) {
+        let attempts = seams::attempts(ctx, Some(&id))?;
+        if attempts.iter().any(|row| {
+            truthy(field(row, "correct"))
+                && row["code"]
+                    .as_str()
+                    .is_some_and(|passed| bare(passed) == bare(code))
+        }) {
+            draft = None;
+        }
+    }
+    let starter = draft
         .or_else(|| or(field(ex, "starter")).cloned())
         .unwrap_or_else(|| json!(format!("{}\n    pass\n", text(field(ex, "signature")))));
     out.insert("starter".into(), starter);
@@ -451,7 +510,28 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
             .map(|e| text(field(e, "id"))),
     );
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
-        seams::next_exercise(ctx, &list_of(&focus, "patterns"), &retry_later)?
+        let patterns = list_of(&focus, "patterns");
+        if let Some(back) = seams::review_due(ctx, &patterns, &retry_later, allowed)? {
+            let (tries, hints) = unlocked_hints(ctx, &back)?;
+            let mut public = public_exercise(ctx, &back)?;
+            // Unfinished work of this review survives a reload.
+            if tries == 0 && !draft_since_pass(ctx, &text(field(&back, "id")))? {
+                public["starter"] = back
+                    .get("starter")
+                    .cloned()
+                    .unwrap_or_else(|| back["signature"].clone());
+            }
+            public["hints"] = json!(hints);
+            public["tests"] = shown_tests(&back);
+            public["watch_out"] = json!(watch_out(ctx, &back)?);
+            return Ok(step(
+                "exercise",
+                text(field(&back, "title")),
+                "You solved this before. Try it again from memory.",
+                json!({"exercise":public, "attempts":tries, "retry":true}),
+            ));
+        }
+        seams::next_exercise(ctx, &patterns, &retry_later)?
     } else {
         None
     };
@@ -505,17 +585,9 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
                 data,
             ));
         }
-        let id = text(field(ex, "id"));
-        let tries = seams::attempts(ctx, Some(&id))?
-            .into_iter()
-            .filter(|a| !truthy(field(a, "correct")))
-            .count();
+        let (tries, hints) = unlocked_hints(ctx, ex)?;
         let mut public = public_exercise(ctx, ex)?;
-        let hints = field(ex, "hints")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        public["hints"] = json!(hints[..tries.min(hints.len())]);
+        public["hints"] = json!(hints);
         if tries >= 2 {
             let done = seams::status(ctx)?;
             let order = field(ex, "order").and_then(Value::as_f64).unwrap_or(0.0);
@@ -624,18 +696,32 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     ))
 }
 
+fn unlocked_hints(ctx: &Ctx, ex: &Value) -> Result<(usize, Vec<Value>)> {
+    let id = text(field(ex, "id"));
+    let tries = seams::attempts(ctx, Some(&id))?
+        .iter()
+        .rev()
+        .take_while(|a| !truthy(field(a, "correct")))
+        .count();
+    let mut hints = ex["hints"].as_array().cloned().unwrap_or_default();
+    hints.truncate(tries);
+    Ok((tries, hints))
+}
+
+fn retry_ready(ctx: &Ctx, id: &str) -> Result<bool> {
+    let tries = seams::attempts(ctx, Some(id))?;
+    let cut = careerbrew_tutor::stamp_state(now_utc(&ctx.root) - Duration::days(RETRY_DAYS));
+    Ok(tries.last().is_some_and(|last| {
+        !truthy(field(last, "correct"))
+            && crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut
+    }))
+}
+
 /// `_retry_due`: the first retry exercise whose last try is RETRY_DAYS old.
 fn retry_due(ctx: &Ctx, allowed: impl Fn(&Value) -> bool) -> Result<Option<Value>> {
-    let st = seams::status(ctx)?;
-    let keep = list_of(&state(ctx)?, "retry_later")
-        .into_iter()
-        .filter(|id| !seams::solved(&st, id))
-        .collect::<Vec<_>>();
-    let cut = careerbrew_tutor::stamp_state(now_utc(&ctx.root) - Duration::days(RETRY_DAYS));
+    let keep = list_of(&state(ctx)?, "retry_later");
     for id in keep {
-        let tries = seams::attempts(ctx, Some(&id))?;
-        let Some(last) = tries.last() else { continue };
-        if crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut {
+        if retry_ready(ctx, &id)? {
             let ex = seams::get(ctx, &id)?;
             if !allowed(&ex) {
                 continue;
@@ -714,7 +800,7 @@ pub fn watch_out(ctx: &Ctx, ex: &Value) -> Result<Vec<Value>> {
         .collect())
 }
 
-fn started_seconds(step: &Value) -> i64 {
+pub fn started_seconds(step: &Value) -> i64 {
     let started = or(field(step, "started"))
         .and_then(|value| careerbrew_tutor::parse_at(&text(Some(value))).ok())
         .map(|at| at.with_timezone(&Utc))
@@ -730,12 +816,23 @@ fn set_union(value: &mut Value, key: &str, item: String) {
 
 /// `complete`: record a finished step and return the message and the next step.
 pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
+    complete_with_credit(ctx, step, result, None)
+}
+
+/// Python's optional seconds argument carries the CLI credit. The web timer
+/// measures elapsed time only when no credit was supplied.
+pub fn complete_with_credit(
+    ctx: &Ctx,
+    step: &Value,
+    result: &Value,
+    credit: Option<i64>,
+) -> Result<Value> {
     let kind = text(field(step, "kind"));
     // A skipped step earns no time.
     let seconds = if truthy(field(result, "skip")) {
         0
     } else {
-        started_seconds(step)
+        credit.unwrap_or_else(|| started_seconds(step))
     };
     let mut s = state(ctx)?;
     let (mut message, mut outcome) = (String::new(), "done".to_owned());
@@ -746,6 +843,16 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
     };
     match action {
         "skip" => {
+            if kind == "approve"
+                && step["approval"]["status"]
+                    .as_str()
+                    .is_some_and(|s| s != "pending")
+            {
+                return Err(err(
+                    "ValueError",
+                    "This approval has already been decided. Refresh Teach me.",
+                ));
+            }
             if kind == "resume" {
                 set_union(
                     &mut s,
@@ -805,10 +912,10 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
                     .split(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
                     .filter(|word| !word.is_empty())
                     .collect::<Vec<_>>()
-                    .join(" ")
-                    .chars()
-                    .take(4000)
-                    .collect::<String>();
+                    .join(" ");
+                let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+                    .map_err(crate::TutorError::value)?;
+                let words = careerbrew_policy::outputs::cut(&words, 4000, &terms);
                 let saved = if words.is_empty() {
                     ""
                 } else {
@@ -879,6 +986,7 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
         _ => {}
     }
     save_state(ctx, &s)?;
+    let seconds = if outcome == "skipped" { 0 } else { seconds };
     record(ctx, &kind, &outcome, seconds, step)?;
     study::for_machine(ctx, json!({"message": message, "next": next_step(ctx)?}))
 }
@@ -936,7 +1044,8 @@ fn complete_exercise(
     };
     let fails = seams::attempts(ctx, Some(&id))?
         .iter()
-        .filter(|a| {
+        .rev()
+        .take_while(|a| {
             !truthy(field(a, "correct"))
                 && crate::py_str(field(a, "at").or(Some(&json!("")))) > since
         })
@@ -1014,8 +1123,8 @@ pub fn item_exists(ctx: &Ctx, id: &str) -> Result<bool> {
     Ok(careerbrew_tutor::engine::items(&ctx.root, &ctx.repo, &knowledge)?.contains_key(id))
 }
 
-/// `step_id`: kind and item, plus how many times that pair is already recorded.
-pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
+/// Older web clients send the item without an occurrence number.
+pub fn first_id(step: &Value) -> String {
     let kind = text(field(step, "kind"));
     let logged = step_ref(step);
     let item = [
@@ -1029,16 +1138,79 @@ pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
     .find(|item| !item.is_empty())
     .unwrap_or_default()
     .replace(' ', "-");
-    let seen = log(ctx)?
+    format!("{kind}:{item}")
+}
+
+/// The item and its occurrence number in this log snapshot.
+pub fn occurrence(rows: &[Value], step: &Value) -> String {
+    let kind = text(field(step, "kind"));
+    let logged = step_ref(step);
+    let seen = rows
         .iter()
         .filter(|row| text(field(row, "kind")) == kind && text(field(row, "ref")) == logged)
         .count();
-    let count = if seen > 0 {
-        format!("#{seen}")
+    let id = first_id(step);
+    if seen == 0 {
+        id
     } else {
-        String::new()
+        format!("{id}#{seen}")
+    }
+}
+
+/// Resolve the item that was opened using the catalog and the occurrence
+/// in the log. An unrelated completion may change what is offered next.
+pub fn opened_item(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>> {
+    let Some((kind, _)) = sid.split_once(':') else {
+        return Ok(None);
     };
-    Ok(format!("{kind}:{item}{count}"))
+    if kind == "approve" && !study::corporate(ctx)? {
+        // Route a second decision to the normal approval check, which
+        // rechecks the saved status under the approval lock.
+        let approvals = crate::read_json(&ctx.root, APPROVALS, json!([]))?;
+        for row in approvals.as_array().into_iter().flatten() {
+            let step = json!({"kind":"approve","approval":row});
+            if row["status"] != "pending" && occurrence(rows, &step) == sid {
+                return Ok(Some(step));
+            }
+        }
+        return Ok(None);
+    }
+    if !matches!(kind, "lesson" | "exercise") {
+        return Ok(None);
+    }
+    let only_ai = study::corporate(ctx)?
+        && goals::study_goal(ctx, None)?
+            .as_ref()
+            .is_some_and(study::teaches_ai);
+    for ex in seams::load(ctx)? {
+        if only_ai && !seams::AI_PATTERNS.contains(&text(field(&ex, "pattern")).as_str()) {
+            continue;
+        }
+        let mut step = if kind == "lesson" {
+            json!({"kind":"lesson", "pattern":ex["pattern"]})
+        } else {
+            json!({"kind":"exercise", "exercise":{"id":ex["id"]}})
+        };
+        if !sid.starts_with(&first_id(&step)) || occurrence(rows, &step) != sid {
+            continue;
+        }
+        if kind == "exercise" {
+            let id = text(field(&ex, "id"));
+            let retry = list_of(&state(ctx)?, "retry_later").contains(&id);
+            let hints = if retry {
+                if !retry_ready(ctx, &id)? {
+                    return Ok(None);
+                }
+                vec![]
+            } else {
+                unlocked_hints(ctx, &ex)?.1
+            };
+            step["exercise"]["hints"] = json!(hints);
+            step["retry"] = json!(retry);
+        }
+        return Ok(Some(step));
+    }
+    Ok(None)
 }
 
 /// The values a `teach complete` command gave. None means the flag was not set.
@@ -1211,10 +1383,12 @@ pub fn summary(ctx: &Ctx) -> Result<Value> {
 
 /// `feedback`.
 pub fn feedback(ctx: &Ctx, words: &str, step_kind: &str, rating: Option<i64>) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+        .map_err(crate::TutorError::value)?;
     let line = words.split_whitespace().collect::<Vec<_>>().join(" ");
     let row = json!({
         "at": stamp(&ctx.root),
-        "text": line.chars().take(2000).collect::<String>(),
+        "text": careerbrew_policy::outputs::cut(&line,2000,&terms),
         "step": step_kind.chars().take(30).collect::<String>(),
         "rating": rating,
     });

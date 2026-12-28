@@ -253,15 +253,35 @@ fn local_calendar_files_match_python() {
         strict(now);
         serve("calendar-day", BASE, DAY);
     }
-    // After work with a meeting still to come, the window runs to it.
+    // #815: after hours neither command builds a plan or suggests work.
     strict("2026-11-30T18:00:00");
     for args in FORMS {
-        assert_same(
-            &home("calendar-evening", BASE, DAY),
-            args,
-            true,
-            "calendar-evening",
-        );
+        let home = home("calendar-evening", BASE, DAY);
+        if args[1] == "plan" || oracle::recording() {
+            assert_same(&home, args, true, "calendar-evening");
+            continue;
+        }
+        let mut case = oracle::replay_case(&home, args, "calendar-evening");
+        let want = &mut case["python"];
+        want["stdout"] = if args[1] == "next" {
+            "next: Work hours are over. Run `careerbrew day results` to review the day.\n".into()
+        } else {
+            want["stdout"]
+                .as_str()
+                .unwrap()
+                .replacen("Right now: t003", "Right now: see the web app", 1)
+                .into()
+        };
+        want["files"].as_array_mut().unwrap().retain(|v| {
+            let path = v.as_str().unwrap();
+            !path.starts_with("day/plan-")
+                && !path.starts_with("day/suggestions.jsonl ")
+                && !path.starts_with("day/.suggestions.jsonl.lock ")
+        });
+        let event = want["events"].as_array_mut().unwrap().remove(0);
+        assert!(event.as_str().unwrap().contains("day.plan"));
+        let got = common::observe(&home, args, &common::Side::Native);
+        oracle::compare(&case, &got, true, "calendar-evening");
     }
 
     strict("2026-11-30T09:00:00");
@@ -332,7 +352,12 @@ fn local_calendar_files_match_python() {
         &[PLAIN, NO_DAYS, TASKS, CALENDARS],
         DAY,
     );
-    refuses_natively(&none, &["work", "focus"]);
+    let start = std::time::Instant::now();
+    let seen = common::observe(&none, &["work", "focus"], &common::Side::Native);
+    assert!(start.elapsed().as_secs() < 10);
+    assert_eq!(seen.code, Some(1));
+    assert!(seen.stdout.contains("work_days"));
+    assert!(!seen.files.iter().any(|f| f.starts_with("day/plan-")));
     for args in FORMS {
         refuses_natively(&home("calendar-limit", BASE, HOURLY), args);
     }

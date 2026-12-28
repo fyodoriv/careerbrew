@@ -295,25 +295,26 @@ pub fn add(
 }
 
 pub fn all_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
-    load_cards(root, public_dir, |_| {})
+    Ok(load_cards(root, public_dir, |_| {})?.cards)
 }
 
 /// Python dict iteration keeps the first position and the last value of each id.
 /// The review queue still uses sorted ids from `all_cards`.
 pub fn ordered_cards(root: &Path, public_dir: &Path) -> Result<Vec<Value>> {
     let mut order = Vec::new();
-    let mut cards = load_cards(root, public_dir, |id| order.push(id.to_owned()))?;
+    let mut cards = load_cards(root, public_dir, |id| order.push(id.to_owned()))?.cards;
     Ok(order
         .into_iter()
         .filter_map(|id| cards.remove(&id))
         .collect())
 }
 
-fn load_cards(
-    root: &Path,
-    public_dir: &Path,
-    mut first: impl FnMut(&str),
-) -> Result<BTreeMap<String, Value>> {
+struct Decks {
+    cards: BTreeMap<String, Value>,
+    public: Vec<Value>,
+}
+
+fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Result<Decks> {
     let folder = root.join("tutor/decks");
     let mut files = std::fs::read_dir(&folder)
         .ok()
@@ -347,42 +348,71 @@ fn load_cards(
         .values()
         .map(|card| crate::public::qhash(&text(field(card, "question"))))
         .collect::<BTreeSet<_>>();
-    for card in crate::public::load(public_dir)? {
-        let mut matches = strings(field(&card, "match"));
-        matches.push(crate::public::qhash(&text(field(&card, "question"))));
+    let public = crate::public::load_linked(root, public_dir)?;
+    for card in &public {
+        let mut matches = strings(field(card, "match"));
+        matches.push(crate::public::qhash(&text(field(card, "question"))));
         if matches.iter().all(|hash| !mine.contains(hash)) {
-            let id = text(field(&card, "id"));
+            let id = text(field(card, "id"));
             if !out.contains_key(&id) {
                 first(&id);
             }
             out.insert(
                 id,
                 json!({
-                    "id": text(field(&card, "id")),
-                    "question": text(field(&card, "question")),
-                    "answer": text(field(&card, "answer")),
-                    "topic": text(field(&card, "topic")),
-                    "tags": strings(field(&card, "tags")),
+                    "id": text(field(card, "id")),
+                    "question": text(field(card, "question")),
+                    "answer": text(field(card, "answer")),
+                    "topic": text(field(card, "topic")),
+                    "tags": strings(field(card, "tags")),
                     "deck": "public",
                 }),
             );
         }
     }
-    Ok(out)
+    Ok(Decks { cards: out, public })
 }
 
-pub fn with_explanation(root: &Path, public_dir: &Path, mut card: Value) -> Result<Value> {
+pub fn with_explanation(root: &Path, public_dir: &Path, card: Value) -> Result<Value> {
     let explanation =
         crate::public::explanation_for(root, public_dir, &text(field(&card, "question")))?;
+    Ok(attach_explanation(card, explanation.as_ref()))
+}
+
+fn attach_explanation(mut card: Value, explanation: Option<&Value>) -> Value {
     card["explanation"] = json!(explanation
-        .as_ref()
         .map(|row| text(field(row, "explanation")))
         .unwrap_or_default());
     card["explanation_id"] = json!(explanation
-        .as_ref()
         .map(|row| text(field(row, "id")))
         .unwrap_or_default());
-    Ok(card)
+    card
+}
+
+/// Preserve explanation_for's tie rules in file order. A question is a
+/// fallback. The last public match beats it and the first private match wins.
+fn explain_queue(root: &Path, public: &[Value], rows: Vec<Value>) -> Result<Vec<Value>> {
+    if rows.is_empty() {
+        return Ok(rows);
+    }
+    let private = crate::public::private_cards(root)?;
+    let mut index = BTreeMap::new();
+    for card in public {
+        let hash = crate::public::qhash(&text(field(card, "question")));
+        index.entry(hash).or_insert(card);
+    }
+    for card in public.iter().chain(private.iter().rev()) {
+        for hash in strings(field(card, "match")) {
+            index.insert(hash, card);
+        }
+    }
+    Ok(rows
+        .into_iter()
+        .map(|card| {
+            let hash = crate::public::qhash(&text(field(&card, "question")));
+            attach_explanation(card, index.get(&hash).copied())
+        })
+        .collect())
 }
 
 pub fn states(root: &Path) -> Result<BTreeMap<String, CardState>> {
@@ -499,6 +529,30 @@ fn review_day(root: &Path, value: &Value) -> Option<NaiveDate> {
         .map(|at| day(root, at))
 }
 
+/// Split before interleaving or applying the daily cap. Due cards never enter this queue.
+pub fn order_new<T>(
+    fresh: Vec<T>,
+    topics: &[String],
+    topic: impl Fn(&T) -> String,
+    tags: impl Fn(&T) -> Vec<String>,
+    interleave: impl Fn(Vec<T>) -> Vec<T>,
+) -> Vec<T> {
+    if topics.is_empty() {
+        return interleave(fresh);
+    }
+    let wanted = topics
+        .iter()
+        .map(|topic| casefold(topic))
+        .collect::<BTreeSet<_>>();
+    let (focused, rest) = fresh.into_iter().partition(|card| {
+        wanted.contains(&casefold(&topic(card)))
+            || tags(card).iter().any(|tag| wanted.contains(&casefold(tag)))
+    });
+    let mut ordered = interleave(focused);
+    ordered.extend(interleave(rest));
+    ordered
+}
+
 pub fn queue(
     root: &Path,
     public_dir: &Path,
@@ -524,7 +578,7 @@ pub fn queue_tagged(
         Some(cap) => cap,
         None => new_per_day(root)?,
     };
-    let mut cards = all_cards(root, public_dir)?;
+    let Decks { mut cards, public } = load_cards(root, public_dir, |_| {})?;
     if let Some(tags) = tags {
         cards.retain(|_, card| {
             strings(field(card, "tags"))
@@ -565,40 +619,17 @@ pub fn queue_tagged(
             card
         })
         .collect::<Vec<_>>();
-    let wanted = topics
-        .iter()
-        .map(|topic| casefold(topic))
-        .collect::<BTreeSet<_>>();
-    let on_goal = fresh
-        .iter()
-        .filter(|card| {
-            wanted.contains(&casefold(&text(field(card, "topic"))))
-                || strings(field(card, "tags"))
-                    .iter()
-                    .any(|tag| wanted.contains(&casefold(tag)))
-        })
-        .cloned()
-        .collect::<Vec<_>>();
-    let goal_ids = on_goal
-        .iter()
-        .map(|card| text(field(card, "id")))
-        .collect::<BTreeSet<_>>();
-    let rest = fresh
-        .iter()
-        .filter(|card| !goal_ids.contains(&text(field(card, "id"))))
-        .cloned()
-        .collect::<Vec<_>>();
-    let new_rows = interleave(&on_goal)
-        .into_iter()
-        .chain(interleave(&rest))
-        .take(slots)
-        .collect::<Vec<_>>();
-    due_rows
-        .into_iter()
-        .chain(new_rows)
-        .take(limit)
-        .map(|card| with_explanation(root, public_dir, card))
-        .collect()
+    let new_rows = order_new(
+        fresh,
+        topics,
+        |card| text(field(card, "topic")),
+        |card| strings(field(card, "tags")),
+        |group| interleave(&group),
+    )
+    .into_iter()
+    .take(slots);
+    let rows = due_rows.into_iter().chain(new_rows).take(limit).collect();
+    explain_queue(root, &public, rows)
 }
 
 /// `cards.next_new`: the first unseen card with one of `tags`, in the order of

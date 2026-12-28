@@ -20,7 +20,9 @@ fn the_public_report_matches_python_and_keeps_the_posting_reader_isolated() {
         include_str!("fixtures/profession-public.json"),
         include_str!("fixtures/profession-public-populated.json"),
     ] {
-        let expected = serde_json::from_str(fixture).unwrap();
+        // Intentional difference from Python: identify the fallback on both surfaces.
+        let expected = serde_json::from_str(&fixture.replace("Company job boards",
+            "You follow no boards. The example list (portals.example.yml) has 1 board, so counts are a lower bound.")).unwrap();
         compare_public_report(&expected, &path);
     }
 }
@@ -54,7 +56,10 @@ fn compare_public_report(expected: &Value, path: &std::ffi::OsStr) {
             .unwrap(),
     );
     std::env::set_var("HOME", home);
-    std::env::set_var("CAREERBREW_HOME", &data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", top.path().join("key"));
     std::env::set_var("CAREERBREW_CAREER_OPS_DIR", checkout);
     let owner_ops = top.path().join("owner-ops-root");

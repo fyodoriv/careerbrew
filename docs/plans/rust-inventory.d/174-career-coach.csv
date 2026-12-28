@@ -1,0 +1,2 @@
+crates/cbcli/src/steps/coach_page.rs,keep-native,rust-00,Refuses to end a career-coach session while its page is out of date (#199)
+crates/cbcli/tests/coach_page.rs,keep-native,rust-00,Checks the stale coach page gate with synthetic records (#199)

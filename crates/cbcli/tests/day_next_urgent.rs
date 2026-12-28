@@ -56,7 +56,10 @@ fn only_an_eligible_due_task_overtakes_the_saved_plan() {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&data),
+            )
             .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
             .env("CAREERBREW_NOW", "2026-10-19T12:00:00+00:00")
             .env("CAREERBREW_ENCRYPT", "off")
@@ -67,7 +70,9 @@ fn only_an_eligible_due_task_overtakes_the_saved_plan() {
         let want = if takes_over {
             format!("next: Work on t002 now (330 min free).\nwhy: due {due}; impact 5\n")
         } else {
-            "next: Work on t001 now (330 min free).\nwhy: closes promotion gap ; impact 3\n".into()
+            // #816 repairs the empty reason in the saved Python plan.
+            "next: Work on t001 now (330 min free).\nwhy: closes promotion gap quality; impact 3\n"
+                .into()
         };
         assert_eq!(
             out.status.code(),
@@ -103,7 +108,10 @@ fn a_damaged_machine_file_gets_no_plan() {
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", &base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&data),
+            )
             .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
             .env("CAREERBREW_NOW", "2026-10-19T10:00:00")
             .env("CAREERBREW_EVENTS", "off")

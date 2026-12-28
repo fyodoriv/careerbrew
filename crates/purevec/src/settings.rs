@@ -58,6 +58,15 @@ pub fn setting_type(key: &str) -> Option<SettingType> {
     })
 }
 
+/// Whether the setting takes one value of a fixed list, so its value is an id with words for it.
+pub fn has_choices(key: &str) -> bool {
+    // The session models are a list in config/models.yaml, checked by the web crate.
+    key == "indie_session_model"
+        || DEFAULTS
+            .iter()
+            .any(|row| row.0 == key && matches!(row.2, P::Choice(_) | P::PmSendVia))
+}
+
 /// A validator.
 enum P {
     Text,
@@ -76,6 +85,7 @@ enum P {
     Choice(&'static [&'static str]),
     Same,
     PmSendVia,
+    PmDraftAt,
     Delegated,
 }
 
@@ -111,6 +121,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("checkup_artifact_url", D::Str(""), P::ArtifactUrl, "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
     ("pro_data_url", D::Str(""), P::HttpUrl, "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)"),
     ("pm_send_via", D::Str("slack"), P::PmSendVia, "how Send delivers the PM update: slack (posts it) or email (opens a draft)"),
+    ("pm_draft_at", D::Str("off"), P::PmDraftAt, "the afternoon PM update: off (default), auto (an hour before work_end) or HH:MM; on a work day the watch pass then asks once, holds the automatic wrap-up until careerbrew day end, and has the agent keep the draft current; nothing is sent"),
     ("pm_slack", D::Str(""), P::Text, "Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)"),
     ("pm_email", D::Str(""), P::Email, "your PM's address when pm_send_via is email: Send opens a draft to it"),
     ("project_priority", D::Strs(&[]), P::Priority, "projects by priority, rank 1 first: name=glob|glob, ... (globs match repos, ticket keys, titles); the PM update, plan, and Next step follow it"),
@@ -118,6 +129,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("feed_tool_sources", D::Strs(&[]), P::ToolSources, "MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)"),
     ("live_source_max_age_minutes", D::Int(15), P::Int(1, 10080), "maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it"),
     ("live_open_links", D::Bool(false), P::Bool, "the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page"),
+    ("review_status_reactions", D::Str(""), P::Text, "show a review ask's status as your own emoji reactions on the chat message (needs the slack scope reactions:write): on, or seen=eyes,approved=white_check_mark,commented=speech_balloon,changes=x"),
     ("feed_ask_overdue_hours", D::Int(8), P::Int(1, 168), "work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue"),
     ("project_memory_sync", D::Bool(true), P::Bool, "a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes"),
     ("stt_command", D::Str(""), P::Stt, "local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)"),
@@ -134,9 +146,18 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_tz", D::Str(""), P::Delegated, "IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)"),
     ("standup_window", D::Str("previous-day"), P::Choice(&["previous-day", "since-last"]), "where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)"),
     ("standup_minutes", D::Int(15), P::Int(1, 240), "standup length; a report run during the standup still counts from the one before"),
+    ("standup_prep_minutes", D::Int(0), P::Int(0, 240), "minutes before the standup of the day that the day watcher builds the standup page; 0 (the default) is off, 30 is usual. The time is today's calendar meeting with a standup title, else standup_time when set"),
     ("standup_proof_minutes", D::Int(60), P::Int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
+    ("work_loop_min_seconds", D::Int(600), P::Int(60, 3600), "the shortest time `day loop pass` asks an agent to wait for its next pass (`day loop run` keeps its own measured time)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
+    ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
+    ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
+    ("proofs_fetch_tickets", D::Bool(false), P::Bool, "`work proofs view monthly --fill` also asks each jira source for the closed tickets of the month (read only; off: it reads only what `work collect` saved)"),
+    ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
+    ("coach_page_id", D::Str(""), P::Text, "the published page of your career coach (#199); with coach_source_file, a `career-coach` session is not done while the page is older than your last change; empty: off"),
+    ("coach_source_file", D::Str(""), P::Text, "the file that page is built from (holds your top action); `~/` is your home folder, else relative to the data folder"),
+    ("coach_published_at", D::Str(""), P::Text, "when that page was last published (RFC3339); the coach sets it after each publish"),
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
     ("indie_red_first", D::Bool(false), P::Bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
@@ -152,9 +173,31 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("work_step_timeout", D::Int(30), P::Int(1, 1440), "minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)"),
     ("work_slow_percent", D::Int(200), P::Int(110, 1000), "a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)"),
     ("work_checkouts", D::Strs(&["careerbrew"]), P::Delegated, "checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated"),
+    ("day_branch_return", D::Bool(false), P::Bool, "`careerbrew day start` brings a clean and fully pushed branch of its checkouts back to the default branch; a branch with unsaved or unpushed work stays and is named"),
+    ("day_recommended_items", D::Strs(&[]), P::List, "programs you want on this computer, comma-separated `program=install command`; `careerbrew day start` names each missing one with its command, and installs nothing while `day_install_recommended` is off"),
+    ("day_install_recommended", D::Bool(false), P::Bool, "`careerbrew day start` runs the install command of each missing `day_recommended_items` program, one after the other, each within `work_gate_seconds` (unset: 120) and at most once a day"),
     ("work_signin_probe", D::Str(""), P::Delegated, "a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)"),
     ("standup_me", D::Strs(&[]), P::List, "names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup"),
+    ("operator_sends_drafts", D::Bool(false), P::Bool, "refuse send-only questions and show saved replies in Drafts waiting for you"),
+    ("review_teams", D::Strs(&[]), P::List, "your review teams, as org/team-slug: `work review-ask waiting` leaves out requests for other teams (empty: every team)"),
+    ("review_scope", D::Strs(&[]), P::List, "path globs of the code your team reviews: `work review-ask waiting` leaves out a pull request that changes none of them (empty: every path)"),
+    ("review_all_prs", D::Strs(&[]), P::List, "repositories (owner/name) where every open pull request waits for your review"),
+    ("review_skip_unless_asked", D::Strs(&[]), P::List, "repositories (owner/name) that `work review-ask waiting` leaves out unless a review request names you"),
+    ("live_review_queue", D::Bool(false), P::Bool, "the live cycle reads the `work review-ask waiting` list, skips drafts and other teams' requests, and keeps one review session a day instead of one for each ask (off: one session for each ask)"),
     ("jobs_scan_daily", D::Bool(false), P::Bool, "the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)"),
+    ("daily_lesson", D::Bool(false), P::Bool, "one short lesson each day, on the Today page, in `careerbrew teach next --daily` and as a reminder (opt-in)"),
+    (
+        "one_to_one_predict",
+        D::Bool(false),
+        P::Bool,
+        "predict the manager's review before a one-to-one and keep each miss (private data only)",
+    ),
+    (
+        "one_to_one_week_page",
+        D::Bool(false),
+        P::Bool,
+        "put the last sent update on the week page and correct a draft that claims more",
+    ),
 ];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
@@ -1263,6 +1306,13 @@ fn parse(parser: &P, v: &str) -> Result<Value, String> {
             "slack" | "email" => Ok(s(v)),
             _ => Err("use slack or email".into()),
         },
+        P::PmDraftAt => {
+            let c: Vec<char> = v.chars().collect();
+            if v != "off" && v != "auto" && !hhmm(&c) {
+                return Err("use off, auto or HH:MM, for example 16:30".into());
+            }
+            Ok(s(v))
+        }
         P::Delegated => unreachable!("delegated keys are refused before parsing"),
     }
 }
@@ -1276,6 +1326,34 @@ struct Row {
 }
 
 const BASELINE: P = P::Int(0, 600);
+
+/// Settings newer than the recorded answers: the list and the `known:` text
+/// name one only after `config set` stored it. `get`, `set` and `unset` work.
+const HIDDEN: &[&str] = &[
+    "coach_page_id",
+    "coach_published_at",
+    "coach_source_file",
+    "daily_lesson",
+    "day_branch_return",
+    "day_install_recommended",
+    "day_recommended_items",
+    "live_review_queue",
+    "one_to_one_predict",
+    "one_to_one_week_page",
+    "operator_sends_drafts",
+    "pm_draft_at",
+    "pm_standup_draft",
+    "proofs_fetch_tickets",
+    "review_all_prs",
+    "review_scope",
+    "review_skip_unless_asked",
+    "review_status_reactions",
+    "review_teams",
+    "standup_prep_minutes",
+    "work_loop_min_seconds",
+    "work_session_reopen",
+    "work_weekly_maintenance",
+];
 
 fn rows() -> Vec<Row> {
     let encode = |d: &D| match d {
@@ -1364,6 +1442,22 @@ fn outside(key: &str, parser: &P, stored: Option<&Value>) -> String {
     }
 }
 
+/// Settings that only the Rust program knows. They stay out of `DEFAULTS`,
+/// so the listings and the "known:" names recorded from Python do not change:
+/// `config show` lists one only when it is saved.
+const NATIVE: &[(&str, P, &str)] = &[
+    ("work_gate_root", P::Text, "`day start --gate` fast-forwards the clean git checkouts in this folder and reports the others (empty: none)"),
+    ("work_gate_sync", P::Text, "the command `day start --gate` runs after the checkouts (empty: none)"),
+    ("work_gate_status", P::Text, "the status command `day start --gate` runs; a failure goes to the fixes file (empty: none)"),
+    ("work_gate_seconds", P::Int(1, 3600), "seconds each part of `day start --gate`, and each install of `day_install_recommended`, may take (unset: 120)"),
+    ("sessions_merge_own_approved", P::Bool, "a project session merges its own pull request when it is approved, green, without open review threads and without conflicts (default: false)"),
+    ("work_scope", P::Choice(&["own", "all"]), "whose issues and pull requests work-day sessions act on: own (the ones you wrote or are assigned to, and reviews asked of you) or all (default: own)"),
+];
+
+fn native(key: &str) -> Option<&'static (&'static str, P, &'static str)> {
+    NATIVE.iter().find(|(name, ..)| *name == key)
+}
+
 /// Maps one `settings` vector.
 pub fn run(op: &str, input: &Value) -> Result<Value, String> {
     let map = stored(input)?;
@@ -1374,6 +1468,7 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "effective" => {
             let mut out: Vec<Value> = rows
                 .iter()
+                .filter(|r| !HIDDEN.contains(&r.key.as_str()) || lookup(&map, &r.key).is_some())
                 .map(|r| {
                     let found = lookup(&map, &r.key);
                     let source = if found.is_some() {
@@ -1392,12 +1487,13 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
                         !(k["t"] == "str" && k["v"].as_str().is_some_and(|k| known(k).is_some()))
                     })
                     .map(|(k, v)| {
+                        let help = k["v"].as_str().and_then(native).map(|n| n.2);
                         row(
                             k.clone(),
                             v.clone(),
                             "settings.yaml",
                             json!({"t": "null"}),
-                            "not a known setting (kept as is)",
+                            help.unwrap_or("not a known setting (kept as is)"),
                         )
                     }),
             );
@@ -1416,17 +1512,24 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
         "set" => {
             let key = key()?;
             let raw = input["raw"].as_str().ok_or("no raw value")?;
-            let Some(r) = known(key) else {
-                let names: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
+            let found = known(key)
+                .map(|r| r.parser)
+                .or_else(|| native(key).map(|n| &n.1));
+            let Some(parser) = found else {
+                let names: Vec<&str> = rows
+                    .iter()
+                    .map(|r| r.key.as_str())
+                    .filter(|key| !HIDDEN.contains(key))
+                    .collect();
                 return Ok(raised(
                     "KeyError",
                     format!("unknown setting {key}; known: {}", names.join(", ")),
                 ));
             };
-            if matches!(r.parser, P::Delegated) {
+            if matches!(parser, P::Delegated) {
                 return Ok(json!({"refused": "delegated"}));
             }
-            let value = match parse(r.parser, raw) {
+            let value = match parse(parser, raw) {
                 Ok(value) => value,
                 Err(message) => return Ok(raised("ValueError", format!("{key}: {message}"))),
             };

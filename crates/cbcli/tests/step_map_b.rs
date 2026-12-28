@@ -210,7 +210,9 @@ fn saved(home: &Home, flow: &Flow, seen: &mut map_ids::Ids) -> BTreeMap<String, 
             }
         };
         let page = inside && name.starts_with("out/");
-        let skipped = name.starts_with("logs/")
+        // Intentional difference (#101): only Rust saves the source counts.
+        let skipped = name == common::SOURCE_COUNTS_FILE
+            || name.starts_with("logs/")
             || name.starts_with("plugins/")
             || name.ends_with(".lock")
             || (name.contains("/.git/") && !name.ends_with(".git/HEAD"))
@@ -232,6 +234,13 @@ fn saved(home: &Home, flow: &Flow, seen: &mut map_ids::Ids) -> BTreeMap<String, 
             "<sealed>".to_owned()
         } else {
             String::from_utf8_lossy(&raw).into_owned()
+        };
+        // Intentional difference (#1): the saved work day says its schema
+        // version and when it was written.
+        let text = if name.starts_with("day/work-2") {
+            common::before_schema(&text)
+        } else {
+            text
         };
         if flow.files.iter().any(|(n, t)| *n == name && *t == text) {
             continue;
@@ -427,9 +436,13 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
             }
         }
         let got = cmd.output().unwrap();
-        let out = String::from_utf8_lossy(&got.stdout).into_owned();
+        let mut out = String::from_utf8_lossy(&got.stdout).into_owned();
         let err = String::from_utf8_lossy(&got.stderr).into_owned();
         if matches!(side, Side::Native) {
+            // Intentional difference (#101): only Rust counts each source.
+            if args == ["work", "collect"] {
+                out = common::without_source_counts(&out);
+            }
             assert_ne!(got.status.code(), Some(64), "{} handed over", flow.name);
             for text in &flow.deny {
                 assert!(
@@ -489,6 +502,77 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
     json!({"said": said, "files": files, "events": events})
 }
 
+/// Intentional difference from Python (#3): a public card file holds no
+/// `match` list and calls `prompt` `explainer`; the links are private.
+fn without_private_links(answer: &Value) -> Value {
+    let mut answer = answer.clone();
+    let Some(files) = answer["files"].as_object_mut() else {
+        return answer;
+    };
+    if !files.keys().any(|name| name.contains("public-cards/")) {
+        return answer;
+    }
+    files.remove("tutor/public-links.json");
+    for (name, text) in files.iter_mut() {
+        if !name.contains("public-cards/") {
+            continue;
+        }
+        let mut hidden = false;
+        let mut kept = String::new();
+        for line in text.as_str().unwrap().split_inclusive('\n') {
+            hidden = line.starts_with("  match:") || (hidden && line.starts_with("  - "));
+            if !hidden {
+                kept += &line.replacen("  prompt: ", "  explainer: ", 1);
+            }
+        }
+        *text = kept.into();
+    }
+    // A hidden hash leaves a gap in the id numbers: number them again.
+    let text = answer.to_string();
+    let mut parts = text.split("<id");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    let mut seen = Vec::new();
+    for part in parts {
+        let (number, rest) = part.split_once('>').unwrap();
+        let at = seen.iter().position(|n| *n == number).unwrap_or_else(|| {
+            seen.push(number);
+            seen.len() - 1
+        });
+        out += &format!("<id{at}>{rest}");
+    }
+    serde_json::from_str(&out).unwrap()
+}
+
+/// #809: Rust says how many mail accounts were read, and names a scan that
+/// read none first. Python counted the configured accounts.
+fn mail_counts(want: Value) -> Value {
+    match want {
+        Value::String(text) => Value::String(common::mail_summary(&text)),
+        Value::Array(rows) => rows.into_iter().map(mail_counts).collect(),
+        Value::Object(map) => map
+            .into_iter()
+            .map(|(key, value)| (key, mail_counts(value)))
+            .collect(),
+        other => other,
+    }
+}
+
+/// Intentional difference from Python (#3): `public-check` also fails on a
+/// `match` key in a card file.
+fn match_key_problem(mut want: Value, name: &str) -> Value {
+    let (file, before, after) = match name {
+        "cards-planted" => ("behavioural", 1, 2),
+        "cards-gate" => ("general", 0, 1),
+        _ => return want,
+    };
+    let count = |n| format!("public cards: 1 card(s), {n} problem(s)");
+    let line = format!("public-cards/{file}.yaml:1: `match` can carry a value from a private card (fix: remove it)");
+    let said = want["said"][0][1].as_str().unwrap();
+    let said = said.replace(&count(before), &format!("{line}\n{}", count(after)));
+    want["said"][0] = json!([1, said]);
+    want
+}
+
 /// Compares the whole flow with Python.
 fn same(flow: Flow) {
     let inputs = json!([
@@ -503,7 +587,31 @@ fn same(flow: Flow) {
     let want = oracle::answer(&key, inputs, || {
         play(&flow, &Side::Python, map_ids::Ids::default())
     });
+    // #815: stop at work_end even with a later Outlook meeting.
+    let judged = [
+        "outlook-meetings",
+        "outlook-after-an-expiry",
+        "outlook-not-doubled",
+    ];
+    let want = if judged.contains(&flow.name.as_str()) {
+        serde_json::from_str(&want.to_string().replace(
+            "540 min free and nothing fits",
+            "450 min free and nothing fits",
+        ))
+        .unwrap()
+    } else {
+        want
+    };
+    let want = match_key_problem(mail_counts(want), &flow.name);
     let got = play(&flow, &Side::Native, map_ids::Ids::recorded(&want));
+    let linked = want["files"].as_object().is_some_and(|files| {
+        files.iter().any(|(name, text)| {
+            name.contains("public-cards/") && text.as_str().unwrap().contains("\n  match:\n")
+        })
+    });
+    let kept = got["files"].get("tutor/public-links.json").is_some();
+    assert!(!linked || kept, "{}: no private links", flow.name);
+    let (got, want) = (without_private_links(&got), without_private_links(&want));
     assert_eq!(got, want, "{}", flow.name);
 }
 
@@ -775,6 +883,39 @@ fn proof_pack() {
         &jsonl(&rows),
         "work linkedin --pack --since 2026-09-01",
     );
+}
+
+/// #793: a kept link loses its query and fragment, and a link with login
+/// details is held back. The recorded Python answers hold no such link.
+#[test]
+fn a_kept_proof_link_holds_no_login_query_or_fragment() {
+    let url = "https://github.com/example/open-tool/pull";
+    let login = url.replace("://", "://zorbuser:zorbvalue@");
+    let rows = format!(
+        "proofs:\n  - title: Wrote the public design guide {url}/4?token=zorbvalue\n    links:\n      - {{url: '{url}/30?access_token=zorbvalue', public: true}}\n      - {{url: '{url}/31#zorbvalue', public: true}}\n      - {{url: '{login}/32', public: true}}\n"
+    );
+    let mut evidence = note("pr:1", "Cut parser latency", "2026-09-01");
+    evidence["url"] = format!("{url}/12?access_token=zorbvalue#zorbvalue").into();
+    let (profile, _) = seed();
+    let evidence = jsonl(&[evidence]);
+    let files = [
+        ("profile.yaml", profile.as_str()),
+        ("work/evidence.jsonl", evidence.as_str()),
+    ];
+    let case = with_proofs("pack-link-secrets", &rows, "", &files, PACK);
+    let got = play(&case, &Side::Native, map_ids::Ids::default());
+    let pages = got["files"].as_object().unwrap();
+    let page = pages["out/reports/latest.html"].as_str().unwrap();
+    for number in [12, 30, 31] {
+        let link = format!("href=\"{url}/{number}\"");
+        assert!(page.contains(&link), "{number}: {page}");
+    }
+    assert!(page.contains("3 link(s) kept, 1 held back"), "{page}");
+    for (name, text) in pages.iter().filter(|(name, _)| name.starts_with("out/")) {
+        let text = text.as_str().unwrap();
+        assert!(!text.contains("zorbvalue"), "{name}");
+        assert!(!text.contains("zorbuser"), "{name}");
+    }
 }
 
 /// The made-up home of one hand-written case.
@@ -1551,7 +1692,10 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     }
     for (key, value) in [
         ("HOME", home.home.clone()),
-        ("CAREERBREW_HOME", data.clone()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(data.clone()),
+        ),
         ("CAREERBREW_KEY_FILE", PathBuf::from(&home.key)),
         ("CAREERBREW_NATIVE_BIN", PathBuf::from(BIN)),
         ("CAREERBREW_NATIVE_REPO", repo()),
@@ -1643,8 +1787,13 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
         assert!(saved.contains(term), "{saved}");
     }
     let shown = act("work.linkedin", json!({"values": {"show": true}}));
+    let response: Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(response["exit"], 0, "{shown}");
+    let output = response["output"].as_str().unwrap();
     assert!(
-        shown.contains("ZorblaxGateway") && shown.contains("40%"),
+        output.contains("never posts")
+            && output.contains("• Led the ZorblaxGateway migration: cut pages 40%.")
+            && output.contains("may be internal names: ZorblaxGateway"),
         "{shown}"
     );
     let saved = act(
@@ -2513,7 +2662,8 @@ fn the_host_document_is_checked_strictly() {
             "{says}: {code:?} {out}"
         );
     }
-    let (_, out) = day_page(&home, &[], &with("title", WATCHED.repeat(20).into()));
+    let (code, out) = day_page(&home, &[], &with("title", WATCHED.repeat(20).into()));
+    assert_eq!(code, Some(2));
     assert!(!out.contains(WATCHED), "{out}");
 }
 

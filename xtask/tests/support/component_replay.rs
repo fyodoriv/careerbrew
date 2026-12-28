@@ -229,6 +229,27 @@ fn without(text: &str, added: &str, list: &str) -> String {
     checked_field(text, added, "", text.matches(list).count())
 }
 
+/// Drops an added event that is also a command: only the event list loses it.
+fn without_event(text: &str, name: &str) -> String {
+    const LIST: &str = r#""event_names":["#;
+    let mut parts = text.split(LIST);
+    let mut kept = parts.next().unwrap().to_owned();
+    for part in parts {
+        let (events, rest) = part.split_once(']').unwrap();
+        let events = checked_field(events, &format!(r#""{name}","#), "", 1);
+        kept.push_str(&format!("{LIST}{events}]{rest}"));
+    }
+    kept
+}
+
+#[test]
+fn recorded_component_keeps_a_command_with_the_name_of_an_added_event() {
+    let list = r#"{"command_names":["a","b.c","d"],"sets":{"event_names":["a","b.c","d"]}}"#;
+    let old = r#"{"command_names":["a","b.c","d"],"sets":{"event_names":["a","d"]}}"#;
+    assert_eq!(without_event(list, "b.c"), old);
+    assert!(std::panic::catch_unwind(|| without_event(list, "b.x")).is_err());
+}
+
 #[test]
 fn recorded_component_drops_only_the_added_names() {
     let list = r#"{"command_names":["work.gaps","work.growth","work.impact"]}"#;
@@ -315,9 +336,37 @@ pub fn report_digest(bin: Option<&str>, text: &str) -> String {
         Some("reports-component") => {
             let text = without(text, r#""work.growth","#, r#""command_names""#);
             let events = r#""growth.day","growth.idea","#;
-            super::digest(&without(&text, events, r#""event_names""#))
+            let text = without(&text, events, r#""event_names""#);
+            // Native only (#1): the Work day view.
+            let routes = r#""work.projects","workday"]"#;
+            let text = if text.contains(routes) {
+                checked_field(&text, routes, r#""work.projects"]"#, 1)
+            } else {
+                text
+            };
+            // Native only (#223): a judged draft writes its own event.
+            let text = without_event(&text, "draft.judge");
+            // #414 intentional difference: the levels.fyi sign-in and its scans.
+            let text = without_event(&text, "jobs.levels");
+            let text = without_event(&text, "jobs.levels_sign_in");
+            // Native only: the size check of the crucial docs, and two action names.
+            let text = without(&text, r#""day.budget","#, r#""command_names""#);
+            let text = without(&text, r#""crucial","#, r#""actions":["#);
+            let text = without(&text, r#""fill","#, r#""actions":["#);
+            // Native only: the levels.fyi sign-in, and the page of the work day.
+            let text = without(&text, r#""jobs.levels-sign-in","#, r#""command_names""#);
+            let text = without(&text, r#","workday""#, r#""view_routes":["#);
+            // Native only (#2002): a clicked Open that did not open the web app.
+            super::digest(&without(&text, r#""weblaunch","#, r#""command_names""#))
         }
         Some("teacher-component") => super::digest(&without(text, ", grow", "kind must be one of")),
+        // Intentional difference (#27): the repair text now asks before it changes the login.
+        Some("setup-component") => super::digest(&checked_field(
+            text,
+            "the desktop app and GitHub CLI use different credentials. Keep the current setting if intentional. Only after the owner approves using the gh login, run careerbrew day start --fix --yes, reconnect and recheck",
+            "the desktop app and GitHub CLI use different credentials; reconnect the GitHub connector and recheck",
+            text.matches(r#""GitHub credential mismatch""#).count(),
+        )),
         Some("voice-component") => {
             let file = super::root().join("skills/careerbrew-teacher/SKILL.md");
             super::digest(&judged_skill(text, &fs::read_to_string(file).unwrap()))

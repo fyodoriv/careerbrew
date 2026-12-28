@@ -133,6 +133,8 @@ fn checkout_machine(python_project: bool) -> Machine {
     ok(machine
         .command("git")
         .args(["-c", "core.hooksPath=/dev/null"])
+        // The remote is local and temporary. Skip delta searches on the first push.
+        .args(["-c", "pack.window=0", "-c", "pack.compression=1"])
         .args(["push", "-q", "-u", "origin", "HEAD"]));
     machine.publish(TAG);
     machine
@@ -167,12 +169,14 @@ impl Machine {
         )
         .unwrap();
         let file = format!("careerbrew-{}.tar.gz", triple().unwrap());
-        ok(Command::new("tar")
-            .arg("-czf")
-            .arg(out.join(&file))
-            .arg("-C")
-            .arg(&files)
-            .arg("."));
+        // Use fast gzip for the test binary. Keep the real archive and checksum.
+        let mut tar = Command::new("tar");
+        if cfg!(target_os = "linux") {
+            tar.args(["--use-compress-program=gzip -1", "-cf"]);
+        } else {
+            tar.arg("-czf");
+        }
+        ok(tar.arg(out.join(&file)).arg("-C").arg(&files).arg("."));
         let sum = ok(Command::new("shasum")
             .args(["-a", "256", &file])
             .current_dir(&out));
@@ -892,9 +896,21 @@ fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
     if triple().is_none() {
         return;
     }
-    let machine = machine();
+    for python_package in [true, false] {
+        the_doctor_judges_a_wrong_cpu_venv(python_package);
+    }
+}
+
+fn the_doctor_judges_a_wrong_cpu_venv(python_package: bool) {
+    let machine = checkout_machine(python_package);
     script(&machine.fake.join("uv"), "exit 0");
     machine.install();
+    let module = machine.checkout.join("src/careerbrew/__init__.py");
+    if python_package {
+        std::fs::create_dir_all(module.parent().unwrap()).unwrap();
+        std::fs::write(&module, "").unwrap();
+    }
+    assert_eq!(module.exists(), python_package);
     let bin = machine.checkout.join(".venv/bin");
     std::fs::create_dir_all(&bin).unwrap();
     script(
@@ -917,7 +933,9 @@ fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
     let said = text(&done);
     assert!(!machine.home.join("interpreter-ran").exists());
     assert!(said.contains("venv is synthetic-cpu on "), "{said}");
-    assert!(said.contains("scripts/native-program.sh"), "{said}");
+    // The program answers, so the old environment blocks nothing (#3062).
+    assert!(said.contains("the .venv folder can go"), "{said}");
+    assert!(!said.contains("FAIL  venv"), "{said}");
     std::fs::remove_file(machine.checkout.join("target/release/careerbrew-native")).unwrap();
     let missing = machine
         .command("bash")

@@ -9,8 +9,9 @@
 //! last stderr line of a failed run is kept, so earlier stderr never leaves.
 
 use crate::{decide, py};
+use careerbrew_vault::capture::Capped;
 use serde_json::{json, Map, Value};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -91,18 +92,22 @@ fn truncate(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
 }
 
+/// The most one run may print, both streams together.
+const OUTPUT_BYTES: usize = 4 * 1024 * 1024;
+
+enum Ran {
+    Done(Finished),
+    Late,
+    TooMuch,
+}
+
 struct Finished {
     returncode: i32,
     stdout: String,
     stderr: String,
 }
 
-fn spawn_and_wait(
-    language: &Language,
-    input: Vec<u8>,
-    wall: u64,
-    cpu: u64,
-) -> Result<Option<Finished>, String> {
+fn spawn_and_wait(language: &Language, input: Vec<u8>, wall: u64, cpu: u64) -> Result<Ran, String> {
     let folder = tempfile::Builder::new()
         .prefix("cb-run-")
         .tempdir()
@@ -123,46 +128,26 @@ fn spawn_and_wait(
     }
     let mut child = command.spawn().map_err(|_| "cannot start the runner")?;
     let mut stdin = child.stdin.take().ok_or("the runner has no stdin")?;
-    let writer = std::thread::spawn(move || {
+    // Never joined: something the runner started can hold stdin open unread.
+    std::thread::spawn(move || {
         let _ = stdin.write_all(&input);
     });
-    let mut stdout = child.stdout.take().ok_or("the runner has no stdout")?;
-    let mut stderr = child.stderr.take().ok_or("the runner has no stderr")?;
-    let out_reader = std::thread::spawn(move || {
-        let mut buffer = Vec::new();
-        let _ = stdout.read_to_end(&mut buffer);
-        buffer
-    });
-    let err_reader = std::thread::spawn(move || {
-        let mut buffer = Vec::new();
-        let _ = stderr.read_to_end(&mut buffer);
-        buffer
-    });
     let deadline = Instant::now() + Duration::from_secs(wall);
-    let status = loop {
-        match child.try_wait().map_err(|_| "cannot wait for the runner")? {
-            Some(status) => break Some(status),
-            None if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-            None => std::thread::sleep(Duration::from_millis(5)),
-        }
-    };
-    let _ = writer.join();
-    let stdout = out_reader.join().unwrap_or_default();
-    let stderr = err_reader.join().unwrap_or_default();
+    let done = careerbrew_vault::capture::read_capped(&mut child, deadline, OUTPUT_BYTES)
+        .map_err(|_| "cannot wait for the runner")?;
     drop(folder);
-    let Some(status) = status else {
-        return Ok(None);
+    let done = match done {
+        Capped::Ended(done) => done,
+        Capped::Late => return Ok(Ran::Late),
+        Capped::TooMuch => return Ok(Ran::TooMuch),
     };
+    let (status, stdout, stderr) = (done.status, done.stdout, done.stderr);
     let returncode = status
         .signal()
         .map(|signal| -signal)
         .or_else(|| status.code())
         .unwrap_or(-1);
-    Ok(Some(Finished {
+    Ok(Ran::Done(Finished {
         returncode,
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
@@ -185,18 +170,35 @@ pub fn child(
     let wall = wall.unwrap_or(decide::WALL_SECONDS);
     let cpu = cpu.unwrap_or(decide::CPU_SECONDS);
     let input = serde_json::to_vec(payload).map_err(|_| "cannot encode the payload")?;
-    let Some(done) = spawn_and_wait(language, input, wall, cpu)? else {
-        let error = format!(
-            "time limit: the code ran longer than {wall} s (an infinite loop, or too slow)"
-        );
-        return Ok(annotate(
-            failure(error, Some(true)),
-            payload,
-            Some("wall_timeout"),
-            None,
-            wall,
-            cpu,
-        ));
+    let done = match spawn_and_wait(language, input, wall, cpu)? {
+        Ran::Done(done) => done,
+        Ran::Late => {
+            let error = format!(
+                "time limit: the code ran longer than {wall} s (an infinite loop, or too slow)"
+            );
+            return Ok(annotate(
+                failure(error, Some(true)),
+                payload,
+                Some("wall_timeout"),
+                None,
+                wall,
+                cpu,
+            ));
+        }
+        Ran::TooMuch => {
+            let error = format!(
+                "too much output: the run printed more than {} MB; remove print statements and try again",
+                OUTPUT_BYTES / (1024 * 1024)
+            );
+            return Ok(annotate(
+                failure(error, None),
+                payload,
+                Some("output_limit"),
+                None,
+                wall,
+                cpu,
+            ));
+        }
     };
     let code = done.returncode;
     let status_category = if code < 0 {
@@ -478,8 +480,11 @@ impl PythonPractice {
             .map(String::from)
             .into(),
         };
-        let done =
-            spawn_and_wait(&language, code.as_bytes().to_vec(), 20, decide::CPU_SECONDS).ok()??;
+        let Ok(Ran::Done(done)) =
+            spawn_and_wait(&language, code.as_bytes().to_vec(), 20, decide::CPU_SECONDS)
+        else {
+            return None;
+        };
         let rows: Vec<Value> = serde_json::from_str(&done.stdout).ok()?;
         let mut codes: Vec<_> = rows
             .iter()

@@ -18,7 +18,8 @@ export default defineConfig({
   use: { ...normal.use, serviceWorkers: "block" },
   webServer: {
     ...appServer,
-    command: `cd .. && exec cargo run --quiet --offline --locked -p careerbrew-day --bin pm-cut-seed -- ${port}`,
+    // US-59 builds the seed first and hands over its path, so no build waits inside the start limit (#2025).
+    command: 'cd .. && seed="${CAREERBREW_PM_CUT_SEED_BIN:-}" && if [ -z "$seed" ]; then cargo build --quiet --offline --locked -p careerbrew-day --bin pm-cut-seed && seed="${CARGO_TARGET_DIR:-target}/debug/pm-cut-seed"; fi && exec "$seed" ' + port,
     env: { ...appServer.env, CAREERBREW_PM_CUT_WORLD: world },
   },
 });

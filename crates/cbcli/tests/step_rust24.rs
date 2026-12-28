@@ -21,7 +21,7 @@ mod oracle;
 mod terminal;
 
 use common::*;
-use oracle::{assert_same, compare_live, require_refusal};
+use oracle::{assert_same, compare, compare_live, replay_case, require_refusal};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use terminal::assert_same_tty;
@@ -70,6 +70,17 @@ fn checkout_home(setup: &Setup) -> Home {
 
 fn same(home: &Home, args: &[&str], label: &str) {
     assert_same(home, args, true, label);
+}
+
+/// Intentional difference from the recorded Python (#125): `set` also names
+/// the quiet date it saved.
+fn same_but_quiet_date(home: &Home, args: &[&str], label: &str) {
+    let case = replay_case(home, args, label);
+    let mut seen = observe(home, args, &Side::Native);
+    let tail = format!(", quiet until {}", args.last().unwrap());
+    assert!(seen.stdout.contains(&tail), "{label}: {}", seen.stdout);
+    seen.stdout = seen.stdout.replace(&tail, "");
+    compare(&case, &seen, true, label);
 }
 
 fn refused(home: &Home, args: &[&str], label: &str) {
@@ -1189,12 +1200,18 @@ fn project_update_forwards_a_naive_clock_on_an_offset_change_day() {
         ],
     });
     let args = ["work", "project", "update", "alpha", "team", "Ready"];
-    // Toronto changes offset on November 1. Use the same wall time on
-    // both days to isolate the clock guard from the project record.
+    // Toronto changes offset on November 1. Since #3059 that day is no longer
+    // handed to Python: the answer and the saved row equal Python's. Use the
+    // same wall time on both days: both take the winter offset.
     home.env
         .push(("CAREERBREW_NOW".into(), "2026-11-01T09:00:00".into()));
-    assert_refused_unwritten(&home, &args, "two offsets in one day");
-    refused(&home, &args, "two offsets in one day");
+    let (changed, _) = compare_live(&home, &args, true, "two offsets in one day");
+    assert_eq!(changed.code, Some(0));
+    assert!(
+        changed.stdout.contains("2026-11-01T14:00:00+00:00"),
+        "{}",
+        changed.stdout
+    );
     home.env.last_mut().unwrap().1 = "2026-11-02T09:00:00".into();
     let (saved, _) = compare_live(&home, &args, true, "one offset all day");
     assert_eq!(saved.code, Some(0));
@@ -5213,11 +5230,13 @@ fn project_requirements_match_python() {
     );
     assert_eq!(empty.code, Some(1));
     assert!(empty.stdout.contains("prd check:"));
-    same(
-        &fresh,
-        &["work", "project", "prd", "billing"],
-        "blank plan slot",
-    );
+    // Intentional difference from the recorded Python (#3070): a number in
+    // the plan slot is the person's text and stays.
+    let blank = ["work", "project", "prd", "billing"];
+    replay_case(&fresh, &blank, "blank plan slot");
+    let kept = observe(&fresh, &blank, &Side::Native);
+    assert!(kept.stdout.starts_with("kept "), "{}", kept.stdout);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), doc);
     let home = prepare_setup(&Setup {
         id: "requirements",
         cli: &[
@@ -6004,13 +6023,9 @@ fn a_quiet_project_can_extend_or_resume_without_changing_its_generation() {
         "quiet-edit",
         "projects:\n  alpha:\n    sources: []\n    quiet_until: '2026-12-01'\n    quiet_generation: ffffffffffffffffffffffffffffffff\n",
     );
-    for date in ["2026-12-04", "none"] {
-        same(
-            &home,
-            &["work", "project", "set", "alpha", "--quiet-until", date],
-            date,
-        );
-    }
+    let args = |date| ["work", "project", "set", "alpha", "--quiet-until", date];
+    same_but_quiet_date(&home, &args("2026-12-04"), "2026-12-04");
+    same(&home, &args("none"), "none");
 }
 
 #[test]
@@ -6151,7 +6166,8 @@ fn a_new_quiet_project_matches_python_except_for_the_generated_id() {
         assert!(id.bytes().all(|byte| byte.is_ascii_hexdigit()));
         (
             seen.code,
-            seen.stdout,
+            // Intentional difference (#125): the native answer names the date.
+            seen.stdout.replace(", quiet until 2026-12-04", ""),
             seen.files
                 .into_iter()
                 .filter(|file| !file.starts_with("work/projects.yaml "))
@@ -6822,7 +6838,7 @@ fn a_compact_or_week_quiet_date_is_read_as_python_reads_it() {
                  quiet_generation: ffffffffffffffffffffffffffffffff\n"
             ),
         );
-        same(
+        same_but_quiet_date(
             &home,
             &[
                 "work",
@@ -6930,9 +6946,17 @@ fn an_unusual_data_folder_path_matches_python() {
         match spelling {
             "slash" => {
                 let spelled = format!("{}/", home.data.display());
-                with_env(&mut home, "CAREERBREW_HOME", &spelled);
+                with_env(
+                    &mut home,
+                    "CAREERBREW_HOME",
+                    careerbrew_vault::test_home::marked(&spelled),
+                );
             }
-            "double" => with_env(&mut home, "CAREERBREW_HOME", &format!("{base}//{name}")),
+            "double" => with_env(
+                &mut home,
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&format!("{base}//{name}")),
+            ),
             _ => {
                 let moved = home.data.with_file_name("dàta");
                 std::fs::rename(&home.data, &moved).unwrap();

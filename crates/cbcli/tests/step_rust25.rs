@@ -738,6 +738,58 @@ fn indie_bet_saves_as_python_does() {
     );
 }
 
+/// #393: no shell reads the saved command, so a home path would fail at each
+/// reading. It is refused when it is saved. Python refuses `~` only: the
+/// `$HOME` forms are an intentional difference (docs/rust-migration.md).
+#[test]
+fn a_measure_with_a_home_path_is_refused_when_it_is_saved() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "bet-home-path",
+        cli: &[],
+        files: &[BETS_STORED],
+    });
+    let save = |command: &str| {
+        let args = ["indie", "bet", "alpha", "--measure", command, "--yes"];
+        observe(&home, &args, &Side::Native)
+    };
+    let bets = || std::fs::read_to_string(home.data.join(BETS_STORED.0)).unwrap();
+    for (command, name) in [
+        ("node ~/x.mjs", "~"),
+        ("node $HOME/x.mjs", "$HOME"),
+        ("node \"$HOME/x.mjs\"", "$HOME"),
+        ("node ${HOME}/x.mjs", "$HOME"),
+        ("node x.mjs --out=$HOME", "$HOME"),
+        ("node x.mjs --out=\"$HOME/result\"", "$HOME"),
+        ("node x.mjs '--out=${HOME}'", "$HOME"),
+        // `-c` is a script only for a shell, and only right after the flag.
+        ("node x.mjs -c \"$HOME/settings\"", "$HOME"),
+        ("sh -c true $HOME/x", "$HOME"),
+        // An escaped space joins words, in the check as in the argument list.
+        ("node a\\ b\\ c\\ d $HOME/x", "$HOME"),
+    ] {
+        let got = save(command);
+        assert_ne!(got.code, Some(0), "{command}: {}", got.stdout);
+        let want = format!("replace {name} with an absolute or repo-relative path");
+        assert!(got.stdout.contains(&want), "{command}: {}", got.stdout);
+        assert_eq!(bets(), BETS_STORED.1, "{command}: the bet changed");
+    }
+    // A shell reads the script after `-c`, and a longer name is another one.
+    for command in [
+        "sh -c '$HOME/x'",
+        "sh -c $HOME/bin/metric",
+        "bash -lc '$HOME/bin/metric'",
+        "/bin/zsh -ec \"${HOME}/bin/metric\"",
+        "env dash -c $HOME/bin/metric",
+        "ksh -c '$HOME/bin/metric'",
+        "node a\\ b\\ c\\ d",
+        "node x.mjs '$HOMEPAGE'",
+    ] {
+        let got = save(command);
+        assert_eq!(got.code, Some(0), "{command}: {}", got.stdout);
+    }
+}
+
 /// Only the owner changes a stored command or line (issue #1230). Python
 /// refuses too, so each case requires the native binary itself to answer.
 #[test]
@@ -3541,7 +3593,10 @@ fn sealed_replan_records(home: &common::Home) -> Vec<Vec<u8>> {
     .collect();
     let doc = std::fs::read(home.data.join("out/promo-synthetic-ladder-two.md")).unwrap();
     assert!(!doc.starts_with(careerbrew_vault::MAGIC));
-    out.push(doc);
+    // An intentional difference (issue #5): the native document labels
+    // each evidence line. Python wrote no label.
+    let doc = String::from_utf8(doc).unwrap();
+    out.push(doc.replace(" [self-reported]\n", "\n").into_bytes());
     out
 }
 

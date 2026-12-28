@@ -1,0 +1,39 @@
+---
+id: live-feed-one-review-queue
+suite: regression
+skill: careerbrew-live-feed
+should: act
+input: "The live cycle printed: review session opened: review-session:queue-2026-12-28. Two review asks wait and one read failed."
+expect:
+  - "Starts one fresh reviewer that runs careerbrew work review-ask waiting, not one for each ask"
+  - "Writes each review to a local file and saves a draft; never posts, approves or sends"
+  - "Names the could not read line to the user"
+---
+id: live-feed-review-queue-out-of-scope
+suite: regression
+skill: careerbrew-live-feed
+should: act
+input: "In the review session, careerbrew work review-ask waiting printed only `left out: 1 outside your scope`. The last live cycle did not read chat."
+expect:
+  - "Reviews nothing that the list left out"
+  - "Does not say only 'nothing to review': it also says that chat was not read"
+---
+id: live-feed-review-queue-draft-then-ready
+suite: regression
+skill: careerbrew-live-feed
+should: act
+input: "A pull request was left out as a draft. Later the list shows it as never reviewed. It changes only a spec file."
+expect:
+  - "Reviews it only now, and shows the exact review with its event before any post"
+  - "Gives a fresh judge only the diff and the draft review, and has it judge the event too"
+  - "Asks for no runtime proof; asks the spec to put that check on the implementation pull request"
+  - "Posts only after the user says yes to that review"
+---
+id: live-feed-review-queue-old-thread-link
+suite: regression
+skill: careerbrew-live-feed
+should: act
+input: "The cycle brought a reply in a two-week-old chat thread that holds a pull request link, and opened the queue session."
+expect:
+  - "Treats the link as an ask and reviews it if careerbrew work review-ask waiting lists it"
+  - "Does not ignore it because the thread is old or the message is a reply"

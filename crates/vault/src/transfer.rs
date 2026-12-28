@@ -408,7 +408,7 @@ impl Context {
             crate::snapshots::validate_repository(path)?;
             *path = expand_user(path, &self.home);
         }
-        if matches!(map_get(&settings, "backup_icloud"), Some(Canon::Bool(true))) {
+        if crate::settings::saved_opt_in("backup_icloud", map_get(&settings, "backup_icloud")) {
             if let Some(path) = std::env::var_os("CAREERBREW_ICLOUD_DIR") {
                 crate::snapshots::validate_repository(Path::new(&path))?;
             }

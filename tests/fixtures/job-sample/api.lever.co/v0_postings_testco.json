@@ -1,0 +1,26 @@
+[
+ {
+  "text": "Sr. Agentic Developer",
+  "hostedUrl": "https://jobs.example.com/testco/1",
+  "categories": {
+   "location": "Remote - Canada",
+   "allLocations": [
+    "Remote - Canada"
+   ]
+  },
+  "salaryRange": {
+   "min": 130000,
+   "max": 170000,
+   "currency": "CAD",
+   "interval": "per-year-salary"
+  }
+ },
+ {
+  "text": "Senior AI Developer",
+  "hostedUrl": "https://jobs.example.com/testco/2",
+  "categories": {
+   "location": "Toronto"
+  },
+  "descriptionPlain": "We pay $60 to $80 an hour."
+ }
+]

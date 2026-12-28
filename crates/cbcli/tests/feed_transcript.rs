@@ -7,6 +7,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+#[cfg(target_os = "linux")]
+mod port_home;
+
 static ENV: Mutex<()> = Mutex::new(());
 
 const MAP: [&str; 3] = [
@@ -51,7 +54,10 @@ fn home() -> Home {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
     std::env::set_var("HOME", base.join("home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("keys/backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_ENCRYPT", "on");
@@ -112,6 +118,46 @@ fn set_tool_sources(raw: &str) -> Value {
     let vectors = json!({"vectors": [{"id": "set", "op": "set", "input": {"key": "feed_tool_sources", "raw": raw}}]});
     let report = careerbrew_purevec::run("settings", &vectors).unwrap();
     report["results"][0]["output"]["ok"].clone()
+}
+
+#[test]
+fn a_short_title_with_a_term_is_saved_as_given() {
+    let _guard = lock();
+    let home = home();
+    tool_map(&home, &MAP);
+    let terms = home.root.join("sensitive-terms.txt");
+    std::fs::write(&terms, "Zorblatt\n").unwrap();
+    let path = home.base.join("batch.jsonl");
+    let items = (0..12).map(|id| json!({
+        "id":id.to_string(), "at":"2026-10-21T12:00:00Z",
+        "title":if id == 0 {format!("{} Zorblatt","q".repeat(195))} else {"Keep Zorblatt\nSecond line".to_owned()}
+    })).collect::<Vec<_>>();
+    write_rows(
+        &path,
+        &[
+            json!({"message":{"content":[{"type":"tool_use","id":"batch","name":"mcp__chat__list"}]}}),
+            json!({"message":{"content":[{"type":"tool_result","tool_use_id":"batch","content":json!(items).to_string()}]}}),
+        ],
+    );
+    #[cfg(target_os = "linux")]
+    let watch = port_home::watch_reads(&terms);
+    store(&home, &path, "");
+    #[cfg(target_os = "linux")]
+    port_home::assert_reads(watch, 1);
+    let saved = feed::load(&home.root).unwrap();
+    assert_eq!(saved.len(), 12);
+    assert_eq!(
+        saved
+            .iter()
+            .filter(|row| row["title"] == "Keep Zorblatt")
+            .count(),
+        11
+    );
+    let long = saved
+        .iter()
+        .find(|row| row["title"].as_str().unwrap().starts_with("qqqq"))
+        .unwrap();
+    assert!(!long["title"].as_str().unwrap().contains("Zorb"));
 }
 
 #[test]

@@ -323,11 +323,11 @@ fn work_session_handoff_refuses_what_it_cannot_copy() {
         true,
         HANDOFF,
     );
-    assert_same(
+    oracle::same_naming_live(
         &home,
         &["work", "session", "handoff", "sess-9", "status"],
-        true,
         &format!("{HANDOFF} unknown session"),
+        "sess-1",
     );
     let redact = prepare_setup(&Setup {
         id: "handoff-redaction",
@@ -2364,11 +2364,12 @@ fn route302_session_pr_state() {
         true,
         "clear",
     );
-    assert_same(
+    // Intentional difference (#3053): the refusal names the live session.
+    oracle::same_naming_live(
         &ready,
         &["work", "session", "pr-state", "bad", "ready"],
-        true,
         "missing",
+        "sess-1",
     );
 }
 
@@ -2623,6 +2624,13 @@ fn question_check_text_uses_the_saved_command_result() {
             files: PLAIN,
         });
         plant(&home, NO_RECHECK[1].0, &day);
+        let live = home.home.parent().unwrap();
+        let snap = live.with_file_name("snap");
+        for root in [live, &snap] {
+            let user = root.join(home.home.file_name().unwrap());
+            let state = user.join(".local/state");
+            careerbrew_workday::questions::trust_in(&state, &home.data, command).unwrap();
+        }
         let (result, _) = compare_live(
             &home,
             &check_text("pick a base branch"),
@@ -3101,6 +3109,10 @@ fn the_work_day_serves_the_used_home() {
         files: &[],
     });
     fill_used(&mut home);
+    // The planted command counts as saved here, so it runs as it did in Python.
+    let state = home.home.join(".local/state");
+    let recheck = "careerbrew work task list";
+    careerbrew_workday::questions::trust_in(&state, &home.data, recheck).unwrap();
     keep(&home);
     for args in [
         &["day", "check"][..],
@@ -3152,6 +3164,19 @@ fn the_plan_log_and_end_serve_the_used_home() {
         &["day", "log"],
         &["day", "log", "--date", "2026-12-01"],
     ] {
+        if args.contains(&"2026-12-05") && !oracle::recording() {
+            // Intentional difference from Python (#815): the last plan is two
+            // days old, and its open work still counts as carried over.
+            let mut case = oracle::replay_case(&home, args, "used plan and end");
+            let want = case["python"]["stdout"].as_str().unwrap();
+            let row = "t001  (title hidden; run in your terminal)";
+            assert_eq!(want.matches(row).count(), 1, "{want}");
+            let carried = want.replace(row, &format!("{row} [carry-over]"));
+            case["python"]["stdout"] = carried.into();
+            let got = common::observe(&home, args, &common::Side::Native);
+            oracle::compare(&case, &got, true, "used plan and end");
+            continue;
+        }
         // `day end` prints the write time of a new file, so it stays live
         // in `work_day_live.rs`.
         assert_same(&home, args, true, "used plan and end");

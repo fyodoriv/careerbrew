@@ -16,6 +16,10 @@ pub const CONTRACT: &str = "Project sessions: the main /work session runs only t
 
 const PATH: &str = "work/sessions.json";
 
+/// The app's id prefix with nothing after it: an unset variable in
+/// `--id local_$ID`. Saved rows with this id never block a project (#49).
+pub const EMPTY_ID: &str = "local_";
+
 pub fn root() -> Result<PathBuf> {
     crate::root()
 }
@@ -26,6 +30,9 @@ pub fn path(root: &Path) -> PathBuf {
 
 pub fn check_id(value: &str) -> Result<String> {
     let value = value.trim();
+    if value == EMPTY_ID {
+        return Err(error("SessionError", "session id \"local_\" is only the prefix, the id after it is empty: pass local_<id>, the agent tool's own session id"));
+    }
     if !Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
         .expect("session id")
         .is_match(value)
@@ -250,9 +257,58 @@ pub fn find<'a>(state: &'a Value, target: &str, open_only: bool) -> Option<&'a V
     project_match
 }
 
+/// What to add to "no open session": the live session of the target's
+/// project when an ended record names it, else the caller's own live session
+/// (`own` holds its ids), else every live session. `names` adds the projects.
+pub fn live_hint(state: &Value, target: &str, own: &[String], names: bool) -> String {
+    let day = today();
+    let rows: Vec<&Value> = state["sessions"].as_array().into_iter().flatten().collect();
+    let live: Vec<&Value> = rows
+        .iter()
+        .copied()
+        // Only well formed ids are printed; the empty id is not one.
+        .filter(|row| {
+            session_state(row, day) == "live" && check_id(&text(field(row, "id"))).is_ok()
+        })
+        .collect();
+    let shown = |row: &Value| {
+        let id = text(field(row, "id"));
+        if names {
+            format!("{id} ({})", text(field(row, "project")))
+        } else {
+            id
+        }
+    };
+    let ended = rows
+        .iter()
+        .rev()
+        .find(|row| text(field(row, "id")) == target);
+    if let Some(row) = ended.and_then(|ended| {
+        live.iter().rev().find(|row| {
+            field(row, "project") == field(ended, "project")
+                && field(row, "project_incarnation") == field(ended, "project_incarnation")
+        })
+    }) {
+        return format!("; the live session of its project is {}", shown(row));
+    }
+    if let Some(row) = live
+        .iter()
+        .rev()
+        .find(|row| own.contains(&text(field(row, "id"))))
+    {
+        return format!("; this session's open session is {}", shown(row));
+    }
+    if live.is_empty() {
+        return String::new();
+    }
+    let all: Vec<String> = live.iter().map(|row| shown(row)).collect();
+    format!("; live today: {}", all.join(", "))
+}
+
 fn must<'a>(state: &'a Value, target: &str) -> Result<&'a Value> {
     find(state, target, true).ok_or_else(|| {
-        error("SessionError", format!("no open session {target:?}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"))
+        let hint = live_hint(state, target, &crate::app::calling(), false);
+        error("SessionError", format!("no open session {target:?}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them){hint}"))
     })
 }
 
@@ -454,6 +510,7 @@ fn open_with(
                     .flatten()
                     .find(|session| {
                         text(field(session, "project")) == project
+                            && text(field(session, "id")) != EMPTY_ID
                             && session_state(session, day) == "live"
                             && text(field(session, "project_incarnation")) != incarnation
                     })
@@ -467,6 +524,7 @@ fn open_with(
                 .rev()
                 .find(|session| {
                     text(field(session, "project")) == project
+                        && text(field(session, "id")) != EMPTY_ID
                         && session_state(session, day) == "live"
                 })
                 .cloned();
@@ -497,7 +555,10 @@ fn open_with(
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter(|session| session_state(session, day) == "live")
+                    .filter(|session| {
+                        session_state(session, day) == "live"
+                            && text(field(session, "id")) != EMPTY_ID
+                    })
                     .count() as i64;
                 if live_count >= cap {
                     return Err(error("SessionError", format!("{live_count} of {cap} sessions are live (work_session_cap): end one first (careerbrew work session handoff <id> \"<text>\", then careerbrew work session end <id>), or raise the cap: careerbrew config set work_session_cap <n>")));
@@ -660,6 +721,30 @@ pub fn open_session(root: &Path, project: &str, ident: &str) -> Result<Value> {
     open_session_with_loop(root, project, ident).map(|(session, _)| session)
 }
 
+/// Minutes between the heartbeats of an always-on session's watch (#144).
+pub const HEARTBEAT_MINUTES: i64 = 30;
+
+/// Save the `--always-on` flag on the open session `target`, or with `set`
+/// false only read it. The flag stays until the session ends.
+pub fn always_on(root: &Path, target: &str, set: bool) -> Result<bool> {
+    let flag = |row: &Value| field(row, "always_on") == Some(&Value::Bool(true));
+    if !set {
+        return Ok(flag(must(&load(root)?, target)?));
+    }
+    changing(root, |state| {
+        let session = must(state, target)?.clone();
+        let current = state["sessions"]
+            .as_array_mut()
+            .expect("sessions")
+            .iter_mut()
+            .rev()
+            .find(|row| **row == session)
+            .expect("session");
+        current["always_on"] = json!(true);
+        Ok(true)
+    })
+}
+
 pub fn resource(value: &str) -> Result<String> {
     let raw = value;
     let value = value.trim();
@@ -798,8 +883,129 @@ pub fn claims(root: &Path) -> Result<Vec<Value>> {
     Ok(state["claims"].as_array().cloned().unwrap_or_default())
 }
 
+/// The lines a handoff carries (#50); a brief takes the first four.
+pub const HANDOFF_LINES: [&str; 6] = [
+    "Theory",
+    "Metric",
+    "Pivot",
+    "Ambition",
+    "Now",
+    "Pivot reached",
+];
+
+/// The goal contract that `work session open` prints (#40): line 1 of a
+/// brief and the four lines under it.
+pub const GOAL_CONTRACT: &str = "goal contract (start each brief with these lines, filled in):\n\
+/goal <end state>, each item as a link and how to check it\n\
+Theory: <the hypothesis this work proves>\n\
+Metric: start <value>, goal <value>, command <what prints the value>\n\
+Pivot: <the number that changes the approach, not one more retry>\n\
+Ambition: <the goal beyond this goal>\n";
+
+/// Whether `brief` holds a `/goal` line. A saved handoff is one line, so
+/// the word counts anywhere in it.
+pub fn has_goal_line(brief: &str) -> bool {
+    brief.split_whitespace().any(|word| word == "/goal")
+}
+
+/// The most characters of one handoff, contract lines included.
+pub const HANDOFF_MAX: usize = 1000;
+
+/// Where each contract line starts, and whether it says something. A value
+/// ends at the next label. No value, or its `<placeholder>`, says nothing.
+fn contract_starts(text: &str) -> Vec<(usize, &'static str, bool)> {
+    let pattern = format!(r"(?i)(?:^|\s)({}):", HANDOFF_LINES.join("|"));
+    let regex = Regex::new(&pattern).expect("contract labels");
+    let found: Vec<_> = regex.captures_iter(text).collect();
+    let mut starts = Vec::new();
+    for (index, capture) in found.iter().enumerate() {
+        let label = capture.get(1).expect("label");
+        let name = HANDOFF_LINES
+            .iter()
+            .find(|name| name.eq_ignore_ascii_case(label.as_str()))
+            .expect("known label");
+        let end = found
+            .get(index + 1)
+            .and_then(|next| next.get(0))
+            .map_or(text.len(), |next| next.start());
+        let value = text[label.end() + 1..end].trim();
+        let filled = !value.is_empty() && !value.starts_with('<');
+        starts.push((label.start(), *name, filled));
+    }
+    starts
+}
+
+/// The contract lines that `text` does not fill in.
+pub fn contract_missing(text: &str) -> Vec<&'static str> {
+    let found = contract_starts(text);
+    HANDOFF_LINES
+        .into_iter()
+        .filter(|name| {
+            !found
+                .iter()
+                .any(|(_, label, filled)| label == name && *filled)
+        })
+        .collect()
+}
+
+/// Where the contract begins in the one-line form of `raw`. A contract has two
+/// different labels, or a label at the start of a line. One label word inside
+/// a sentence is not a contract.
+pub fn contract_start(raw: &str) -> Option<usize> {
+    let line = crate::one_line(raw);
+    let starts = contract_starts(&line);
+    let (first, name, _) = *starts.first()?;
+    // Where the first line that opens with a label starts in `line`.
+    let lines: Vec<&str> = raw.lines().collect();
+    let own_line = lines.iter().position(|text| {
+        contract_starts(text.trim_start())
+            .first()
+            .is_some_and(|(at, _, _)| *at == 0)
+    });
+    let own_line = own_line.map(|at| {
+        let before = crate::one_line(&lines[..at].join("\n")).len();
+        // A space joins the label to the text before it.
+        if before == 0 {
+            0
+        } else {
+            before + 1
+        }
+    });
+    if starts.iter().any(|(_, other, _)| *other != name) {
+        // A label word in a sentence comes before the contract: it opens no
+        // line, follows no sentence end, and the labels from it on are out of
+        // their order.
+        let order = |name: &str| HANDOFF_LINES.iter().position(|label| *label == name);
+        let begins = |index: usize| {
+            let before = line[..starts[index].0].trim_end();
+            before.is_empty()
+                || own_line == Some(starts[index].0)
+                || before.ends_with(['.', '!', '?', ';'])
+                || starts[index..]
+                    .windows(2)
+                    .all(|pair| order(pair[0].1) < order(pair[1].1))
+        };
+        let at = (0..starts.len()).find(|index| begins(*index));
+        return Some(at.map_or(first, |index| starts[index].0));
+    }
+    own_line
+}
+
+/// The part of a handoff before its contract, on one line: what the day's
+/// handoff item holds. A text that starts with its contract stays whole.
+pub fn status_part(raw: &str) -> String {
+    let line = crate::one_line(raw);
+    let end = contract_start(raw).unwrap_or(line.len());
+    let status = line[..end].trim_end();
+    if status.is_empty() {
+        line
+    } else {
+        status.to_owned()
+    }
+}
+
 pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) -> Result<Value> {
-    write_handoff_with_start(root, target, handoff_text, link, None)
+    write_handoff_with_start(root, target, handoff_text, link, None, false)
 }
 
 pub fn write_handoff_with_start(
@@ -808,7 +1014,9 @@ pub fn write_handoff_with_start(
     handoff_text: &str,
     link: &str,
     actual: Option<(&str, &str)>,
+    page_stale: bool,
 ) -> Result<Value> {
+    let status = status_part(handoff_text);
     let handoff_text = crate::one_line(handoff_text);
     if handoff_text.is_empty() {
         return Err(error(
@@ -819,10 +1027,16 @@ pub fn write_handoff_with_start(
     if !link.is_empty() && !(link.starts_with("https://") || link.starts_with("http://")) {
         return Err(error("SessionError", "--link must be a full http(s) URL"));
     }
+    if handoff_text.chars().count() > HANDOFF_MAX {
+        return Err(error(
+            "SessionError",
+            "keep the handoff short: at most 1000 characters",
+        ));
+    }
     changing(root, |state| {
         let session = must(state, target)?.clone();
         let project = text(field(&session, "project"));
-        let item_text = format!("{project}: {handoff_text}");
+        let item_text = format!("{project}: {status}");
         let item_id = format!(
             "h-{}",
             &crate::digest(&format!("projects\n{item_text}"))[..8]
@@ -873,12 +1087,19 @@ pub fn write_handoff_with_start(
             at = later(at, requested + Duration::microseconds(1));
         }
         current["handoff_at"] = json!(micro_stamp(at));
+        if page_stale {
+            current["page_stale"] = json!(true);
+        } else if let Some(row) = current.as_object_mut() {
+            row.remove("page_stale");
+        }
         Ok(current.clone())
     })
 }
 
+/// A handoff saved over a stale coach page (#199) keeps its text but never
+/// counts as current, so neither `end` nor the sweep archives the session.
 pub fn fresh_handoff(session: &Value) -> bool {
-    if text(field(session, "handoff")).is_empty() {
+    if text(field(session, "handoff")).is_empty() || session["page_stale"] == true {
         return false;
     }
     let Some(requested) = field(session, "wrap_requested_at").and_then(Value::as_str) else {
@@ -924,6 +1145,30 @@ pub fn request_wrap(root: &Path, request_id: &str) -> Result<Vec<String>> {
         }
         Ok(requested_ids)
     })
+}
+
+/// An open session with no handoff that the owner archived in the app (#60).
+pub fn handoff_missing(session: &Value, archived: &std::collections::BTreeSet<String>) -> bool {
+    text(field(session, "ended")).is_empty()
+        && text(field(session, "handoff")).is_empty()
+        && archived.contains(&text(field(session, "id")))
+}
+
+/// The ids of those sessions.
+pub fn unsaved(root: &Path) -> Result<Vec<String>> {
+    let archived = crate::app::archived();
+    Ok(load(root)?["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|session| handoff_missing(session, &archived))
+        .map(|session| text(field(session, "id")))
+        .collect())
+}
+
+/// What the wrap-up says about one of them. It names the id only.
+pub fn rebuild_line(id: &str) -> String {
+    format!("handoff missing: session {id} was archived in the app without one; rebuild its plan from the session transcript, then careerbrew work session handoff {id} \"<where it stands; the next step>\"")
 }
 
 /// `work.sessions.sweep`, the start of a day (issue #47): archive each
@@ -1000,6 +1245,11 @@ fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
 }
 
 pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
+    end_except(root, target, every, None)
+}
+
+/// `end`, where `--all` leaves the sessions of the project `keep` open.
+pub fn end_except(root: &Path, target: &str, every: bool, keep: Option<&str>) -> Result<Value> {
     changing(root, |state| {
         let rows = if every {
             state["sessions"]
@@ -1007,6 +1257,9 @@ pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
                 .into_iter()
                 .flatten()
                 .filter(|row| text(field(row, "ended")).is_empty())
+                // #49: a saved empty id never holds up `--all`; `end local_` still works.
+                .filter(|row| text(field(row, "id")) != EMPTY_ID || fresh_handoff(row))
+                .filter(|row| Some(text(field(row, "project")).as_str()) != keep)
                 .cloned()
                 .collect::<Vec<_>>()
         } else {

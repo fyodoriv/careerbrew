@@ -23,6 +23,7 @@ One project, one pass. If the request names no project, or matches more than one
    - **Ask before any change in another repo** (a repo that is not the PR's own: a shared library, a config repo, a sibling service). Name the repo, the change, and why it is needed. Wait for the user's yes.
 3. **Record.**
    - A new source found this run: `careerbrew work project source <name> <kind> <ref>` (kinds: doc, tracker, repo, chat, memory, url).
+   - A document that must not change unnoticed (a PRD, a spec): `careerbrew work project source <name> doc <ref> --crucial on`. For a remote document that careerbrew cannot read, give its change time when you see it: `--changed-at <ISO time>`. It counts for the next pass only, so give it again at each look.
    - Stamp only the sources you read this run, one at a time: `careerbrew work project check <name> <ref> --status "<one line: what it says now>"`. Never run `work project check <name>` without a ref: it stamps every source, the ones you did not read too. Never stamp a reference.
    - A new link, file, or `#channel` the user or a thread handed over: `careerbrew work project absorb <name> <link>`. It adds the source, writes dated notes, and stamps it.
    - Rewrite the memory state block: the `## State` section at the top of the memory note. Replace it; do not append a second one. Keep it to at most 8 lines: status, open threads with their owners, the blocker, the next action, and the date. Dated history stays below it (absorb and checkup write there). A note under `private/` is encrypted: never write it as plain text; give the user the new block and `careerbrew data edit <file>`.
@@ -43,4 +44,4 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 ## Iterate
 
-Append one dated line to `skills/careerbrew-project-push/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill, `crates/memory/src/research.rs` (`changes`), and a case in `evals/cases/`.
+Save one line, what worked, what failed, and why, with `careerbrew day handoff add lessons "<line>" --skill project-push`. Never append to `LESSONS.md` by hand. If the behavior should change, update this skill, `crates/memory/src/research.rs` (`changes`), and a case in `evals/cases/`.

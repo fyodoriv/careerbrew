@@ -33,9 +33,7 @@ cards:
     \ the timeline from DNS to `load`, name the API you would use to measure each piece, and connect each\
     \ stage to a fix: CDN and `preconnect` for network, caching for TTFB, less JavaScript for TBT. Mention\
     \ real-user monitoring versus synthetic tests.\n"
-  match:
-  - bea1d23a52ed
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-75bd8758b931
   question: Can you change the value of an imported binding in a JavaScript module?
@@ -115,9 +113,7 @@ cards:
     startup.
 
     '
-  match:
-  - 74b15fcb9061
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-38e256e3871e
   question: How can you cache API responses in the browser?
@@ -151,9 +147,7 @@ cards:
     \n## In the interview\nStart with the layers: HTTP cache, app memory, service worker, IndexedDB. Pick\
     \ based on freshness needs, offline needs, and data sensitivity. Discuss invalidation, which is the\
     \ hard part, and how you would measure hit rate and load time.\n"
-  match:
-  - 72114b41d83f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-828adcf90ad3
   question: How can you iterate over the properties of a JavaScript object?
@@ -184,9 +178,7 @@ cards:
     \ not, strings versus symbols. Recommend `Object.entries` with destructuring for most code. If keys\
     \ are dynamic and order or non-string keys matter, suggest a `Map`, which is iterable and keeps insertion\
     \ order.\n"
-  match:
-  - cac9bdc83bcd
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8e8a6f73c640
   question: How do arrow functions differ from regular functions in JavaScript?
@@ -218,9 +210,7 @@ cards:
     \ show a snippet and ask what it logs. Trade-off: arrows are great for callbacks and closures; regular\
     \ functions (or method shorthand) are right for methods, constructors, and generators (arrows cannot\
     \ be generators).\n"
-  match:
-  - cb64e552c18b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6c208d3fe975
   question: How do default parameter values work in JavaScript functions?
@@ -252,9 +242,7 @@ cards:
     \ and left-to-right order. Show the destructuring-with-defaults pattern for option objects, which\
     \ is common in real code. Mention the contrast with Python, where defaults are evaluated once at definition\
     \ time.\n"
-  match:
-  - cb7e59f67e25
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-16ec32a1cb97
   question: How do errors propagate through the call stack?
@@ -290,9 +278,7 @@ cards:
     \ catches. Then cover async: promise rejections, `await` in `try`, and global handlers like `unhandledrejection`.\
     \ Mention a design principle: catch where you can recover or add context, and rethrow otherwise, possibly\
     \ with `new Error('msg', { cause })`.\n"
-  match:
-  - d2bef3712855
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5463d0ccdf64
   question: How do IIFEs (immediately invoked function expressions) work, and how do they interact with
@@ -324,9 +310,7 @@ cards:
     \ the closure-based module pattern. Mention why it mattered historically (avoiding global pollution,\
     \ fixing `var` in loops) and what replaces it now: modules and `let`/`const` blocks. Expect questions\
     \ about closures and the leading-semicolon trap.\n"
-  match:
-  - 608cd7e79874
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-45338217228b
   question: How do Symbols work in JavaScript?
@@ -358,9 +342,7 @@ cards:
     \ the main use (collision-free keys and metadata), and the well-known symbols, with `Symbol.iterator`\
     \ as the best example. Contrast `Symbol()` with `Symbol.for()`. Follow-ups may ask how to make a custom\
     \ object iterable or how libraries add hidden metadata safely.\n"
-  match:
-  - c5a45d0f4843
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3ad185c19a9b
   question: How do tagged template functions work in JavaScript?
@@ -391,9 +373,7 @@ cards:
     \ the argument shape, then give a real use: safe HTML, SQL parameterization, CSS-in-JS, or GraphQL\
     \ queries. Mention `String.raw` as a built-in tag. A follow-up might be implementing a tag; use rest\
     \ parameters and `reduce` as above.\n"
-  match:
-  - 0ef3ad5ec934
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ded8984b3410
   question: How do var, let and const differ in scope in JavaScript?
@@ -425,12 +405,7 @@ cards:
     \ on scope, hoisting, redeclaration and reassignment. Say your default: `const` everywhere, `let`\
     \ when the value must change, `var` never in new code. Expect a loop-with-`setTimeout` puzzle as a\
     \ follow-up.\n"
-  match:
-  - 428ca56e7f3d
-  - 6e23feb8f8f0
-  - c65574ecc0ea
-  - da052a73fc5a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fbad7d64ccc7
   question: How do you check whether a property exists on an object in TypeScript?
@@ -463,9 +438,7 @@ cards:
     \ from inherited, then show how `in` narrows unions. Mention discriminated unions with a `kind` field\
     \ as the cleaner design when you control the types. Follow-ups may involve the `unknown` type and\
     \ writing a type guard.\n"
-  match:
-  - 5a2266e92dfb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7f0f01aa46a9
   question: How do you check whether a value is a number in JavaScript?
@@ -546,9 +519,7 @@ cards:
     or for exact decimals.
 
     '
-  match:
-  - fc8efd1332dc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bcd5d12df967
   question: How do you check whether a value is null or undefined in JavaScript?
@@ -580,9 +551,7 @@ cards:
     \ a `ReferenceError`.\n\n## In the interview\nGive `x == null` and explain why it is the one accepted\
     \ use of `==`. Mention the explicit form for teams that ban `==`, plus `??` and `?.`. Interviewers\
     \ like the `||` versus `??` contrast, so have an example with `0` ready.\n"
-  match:
-  - a84d36cb23d6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-758713476088
   question: How do you convert a string into a number in JavaScript?
@@ -615,9 +584,7 @@ cards:
     \ show validation. Mention edge cases (`''`, whitespace, exponents) and BigInt for big integers. For\
     \ user-facing input in other locales, mention parsing with locale-aware logic, since `Intl` formats\
     \ numbers but does not parse them.\n"
-  match:
-  - 94d29e2e756f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3152e3e31b7d
   question: How do you extend a class in JavaScript?
@@ -650,9 +617,7 @@ cards:
     \ which is the most common real use. Mention that classes are built on prototypes. Discuss the trade-off:\
     \ inheritance shares behaviour but couples classes tightly; prefer composition when the relationship\
     \ is not truly 'is-a'.\n"
-  match:
-  - cc9b7beac9a9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-189682a9c1a8
   question: How do you generate a random integer between a and b, inclusive, in JavaScript?
@@ -678,10 +643,7 @@ cards:
     Derive the formula from the count of values, which shows you understand rather than memorise it. Mention\
     \ the inclusive versus exclusive convention, and test the edges mentally (when `Math.random()` is\
     \ 0 you get `a`; just under 1 you get `b`).\n"
-  match:
-  - 5efa92c8a373
-  - 630eac5ac455
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ecd6f3f2dde0
   question: How do you handle errors in nested JavaScript promises?
@@ -714,9 +676,7 @@ cards:
     \ to keep it in the chain' rule and show the flat version. Then discuss where to catch: at the boundary\
     \ where you can show a message or retry. Mention `Promise.all` versus `allSettled`, and adding context\
     \ with `new Error('msg', { cause })` when rethrowing.\n"
-  match:
-  - d60d7045409c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a862ff984ef8
   question: How do you narrow a value of type unknown to a specific interface or type in TypeScript?
@@ -749,9 +709,7 @@ cards:
     \ checks. Walk through the tools from simplest to strongest, and recommend schema validation at system\
     \ boundaries such as API responses. Trade-off: hand-written guards have no dependency but drift from\
     \ the type; schema-derived types stay in sync.\n"
-  match:
-  - 71aa03ee3cd3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a366bd43e915
   question: How do you optimize a website's performance, and what are the most common JavaScript performance
@@ -791,9 +749,7 @@ cards:
     \ measure, find the bottleneck, fix, re-measure. Name Core Web Vitals and one fix for each. A strong\
     \ answer includes a fictional but concrete story, such as cutting a bundle in half by lazy-loading\
     \ a chart library, with before and after numbers.\n"
-  match:
-  - 8aa346d76777
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fb3d6020cab4
   question: How do you remove duplicates from an array in JavaScript?
@@ -827,9 +783,7 @@ cards:
     \ interviewer wants to hear: keep first or last, is order important, and how are two items considered\
     \ equal? Mention that sorting first and skipping equal neighbours also works in O(n log n) time if\
     \ the original order does not matter.\n"
-  match:
-  - 699e9f27b11d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c1e94fa6f565
   question: How does Array.prototype.reduce work in JavaScript?
@@ -860,9 +814,7 @@ cards:
     \ value rule, and show a sum and a group-by. Interviewers may ask you to implement `map` or `filter`\
     \ with `reduce`, or to write `reduce` itself. Mention readability: for complex logic a `for...of`\
     \ loop is often clearer.\n"
-  match:
-  - b1ba0aeef7e4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3c7b61d8f13c
   question: How does Array.prototype.slice work in JavaScript?
@@ -944,9 +896,7 @@ cards:
     about shallow versus deep copies; mention `structuredClone` for deep copies.
 
     '
-  match:
-  - 41e3fcded871
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-578968bba249
   question: How does Array.prototype.sort work in JavaScript?
@@ -978,9 +928,7 @@ cards:
     \ the comparator contract, in-place mutation, and stability. Mention `toSorted` and `localeCompare`.\
     \ If asked about complexity, say O(n log n) time; space depends on the engine (TimSort uses up to\
     \ O(n) extra).\n"
-  match:
-  - 3522f3925eaf
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b698652027d3
   question: How does garbage collection work in JavaScript?
@@ -1015,9 +963,7 @@ cards:
     \ and the generational design. Then show practical knowledge: how to find a leak with heap snapshots\
     \ in browser developer tools (compare snapshots, look for growing detached nodes) and how to avoid\
     \ one (remove listeners, use `WeakMap`, bound caches).\n"
-  match:
-  - ed5e99817b92
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-44c3347e4812
   question: How does Object.freeze work in JavaScript?
@@ -1049,9 +995,7 @@ cards:
     \ and how it differs from seal and `const`. Mention practical uses: protecting shared configuration,\
     \ and catching accidental mutations in development. A typical follow-up is writing `deepFreeze`, including\
     \ handling cycles with a `WeakSet`.\n"
-  match:
-  - 9446d83ca7ac
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1fc168a0ace6
   question: How does prototypal inheritance work in JavaScript?
@@ -1083,10 +1027,7 @@ cards:
     \ the interview\nExplain delegation and the lookup chain, then show that `class` desugars to it. Expect\
     \ follow-ups: what `new` does in four steps (create object, link prototype, run constructor with `this`,\
     \ return it), how `instanceof` walks the chain, and composition versus inheritance trade-offs.\n"
-  match:
-  - 71614c31fa53
-  - df496385fb0e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6eef6f7dbc7e
   question: How does this work in JavaScript?
@@ -1120,9 +1061,7 @@ cards:
     \ 'lost `this`' bug and two fixes (`bind` or an arrow wrapper). Interviewers often give a snippet\
     \ and ask for output; walk through the call site out loud. Mention class fields with arrow functions\
     \ as a common React-era fix, and its cost of one function per instance.\n"
-  match:
-  - 66b38afc64bb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f4d63bb30bf2
   question: How should you handle errors in TypeScript?
@@ -1157,9 +1096,7 @@ cards:
     \ show narrowing and a custom error class, and discuss throwing versus returning results. A balanced\
     \ answer: return results for expected domain failures, throw for programming errors, and catch at\
     \ boundaries such as request handlers to log and respond.\n"
-  match:
-  - b2bac362c288
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4bbcec07389f
   question: How would you implement a calculator with curried functions in JavaScript?
@@ -1193,9 +1130,7 @@ cards:
     \ there are several. Write the simple version, then the generic `curry`. Explain closures as the mechanism\
     \ and mention uses: partial application, configuring a function once and reusing it. Trade-off: elegant\
     \ composition, but long curried chains can be harder to debug and read.\n"
-  match:
-  - 9ffb6e5482b8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1115f3fd3451
   question: How would you serve static pages for A/B testing in Next.js?
@@ -1232,9 +1167,7 @@ cards:
     Compare the options: client-side swap (simple, flicker), SSR per request (flexible, costs server time)\
     \ and a proxy (middleware) rewrite to static variants (fast and flicker-free). Mention stickiness,\
     \ exposure logging, SEO (canonical URL) and cleaning up the losing variant afterwards.\n"
-  match:
-  - b731808cdf73
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-af9d95f0c80d
   question: In JavaScript, how do you create an array of a given length filled with specific values, such
@@ -1267,11 +1200,7 @@ cards:
     \ interview\nGive the `Array.from` pattern and explain the empty-slot problem with `new Array`. Clarify\
     \ whether the end is inclusive, then write a small `range` helper. Mention the shared-reference trap\
     \ with `fill`, which is a frequent source of bugs in grid problems.\n"
-  match:
-  - 3312574200c1
-  - 6b67845e861f
-  - 7d21d1ada43b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c840cceb0e74
   question: 'In JavaScript, what runs first: synchronous code, a promise callback, or a timer callback?'
@@ -1302,10 +1231,7 @@ cards:
     \ microtasks, which blocks rendering just like a long loop.\n\n## In the interview\nDraw the stack,\
     \ the microtask queue and the task queue, then predict the output of a snippet like the one above\
     \ line by line. Mention `process.nextTick` in Node, which runs before promise microtasks.\n"
-  match:
-  - 33e1d302c25b
-  - c9d2dce5bae5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c1f2cbf86e34
   question: In what order do ES module imports and CommonJS require calls run in JavaScript?
@@ -1390,9 +1316,7 @@ cards:
     and dynamic `import()` for lazy loading.
 
     '
-  match:
-  - e09e74a27331
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a5b769d00475
   question: What are CORS preflight requests?
@@ -1423,9 +1347,7 @@ cards:
     \ 401 for `OPTIONS`.\n- Combining `*` with credentials.\n\n## In the interview\nExplain what makes\
     \ a request simple, walk through the exchange, and mention the latency cost: each preflight is an\
     \ extra round trip, which `Access-Control-Max-Age` or a same-origin proxy can remove.\n"
-  match:
-  - 8f6639319331
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9df4d0600a68
   question: What are enumerable properties in JavaScript?
@@ -1501,10 +1423,7 @@ cards:
     related tool: symbol keys are skipped by `Object.keys` regardless of enumerability.
 
     '
-  match:
-  - 677c4142e4d9
-  - e8d52e15d9b6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-30661c390bcd
   question: What are objects in JavaScript and how can you create them?
@@ -1536,9 +1455,7 @@ cards:
     \ In the interview\nShow two or three creation styles and when you would pick each: literals for data,\
     \ classes for many similar instances with shared methods, factories for privacy via closures. Expect\
     \ follow-ups on prototypes, `this`, and copying objects.\n"
-  match:
-  - 5d0e893da033
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b31ee6071f07
   question: What are the differences between client-side rendering and server-side rendering?
@@ -1601,9 +1518,7 @@ cards:
     how you would measure the difference with Core Web Vitals.
 
     '
-  match:
-  - e40e84c9c670
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-afec8ee0e253
   question: What are the falsy values in JavaScript?
@@ -1674,9 +1589,7 @@ cards:
     0`) are clearer in code reviews than relying on truthiness.
 
     '
-  match:
-  - 8ebcf247d3eb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ca300e436344
   question: What are the main accessibility best practices in web development?
@@ -1759,9 +1672,7 @@ cards:
     check. Note that automated tools catch only part of the issues.
 
     '
-  match:
-  - ff64c3541b58
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5d667e5db288
   question: What causes memory leaks in JavaScript?
@@ -1794,9 +1705,7 @@ cards:
     \ a `WeakMap` belongs.\n\n## In the interview\nExplain reachability, list the usual causes, then describe\
     \ how you would find one: Chrome DevTools Memory panel, take heap snapshots before and after an action,\
     \ compare, and look at retainers. Mention `AbortController` to remove many listeners at once.\n"
-  match:
-  - 19ebf6af56de
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5698033d16f8
   question: What does "use strict" change in JavaScript?
@@ -1829,10 +1738,7 @@ cards:
     List the most important changes, explain the benefit (fail fast, safer `this`, optimisable code) and\
     \ note that modern code written as ES modules or classes is already strict. Mention that linters and\
     \ TypeScript catch many of the same problems.\n"
-  match:
-  - 070065add500
-  - a56911f34e28
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-074f3c5db192
   question: What does rel="preconnect" do in HTML?
@@ -1864,10 +1770,7 @@ cards:
     \ already connected.\n\n## In the interview\nExplain what work it saves, compare it with `dns-prefetch`,\
     \ `preload` and `prefetch`, and describe how you would verify the effect in a waterfall chart. Mention\
     \ it pays off most for third-party origins on the critical path, such as font or image CDNs.\n"
-  match:
-  - 3f454db10db3
-  - fad972942dd5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a63a5865ba0f
   question: What does rel="prefetch" do in HTML?
@@ -1899,9 +1802,7 @@ cards:
     \n## In the interview\nExplain the purpose and priority, compare it with the other hints, and talk\
     \ about choosing what to prefetch from analytics on navigation paths. Mention the trade-off between\
     \ speed and bandwidth, and respecting `Save-Data`.\n"
-  match:
-  - 2f032fee7a1e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1fe2de787e83
   question: What does rel="preload" do in HTML?
@@ -1933,9 +1834,7 @@ cards:
     \ that is `prefetch`.\n\n## In the interview\nExplain late-discovered resources and how preload fixes\
     \ them, list the attribute pitfalls, and say you would measure LCP before and after. Compare with\
     \ `preconnect` and `prefetch`.\n"
-  match:
-  - d96eaa4cfcf0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a92fe5c0b0a9
   question: What does the rest syntax (...args) do in a function parameter list?
@@ -1965,10 +1864,7 @@ cards:
     \ (real array, works in arrow functions), and show spread in the same example so the interviewer sees\
     \ you know both. Mention destructuring rest, like `const { id, ...others } = obj`, for removing a\
     \ key without mutation.\n"
-  match:
-  - 97ce6bbcc4d6
-  - 9f60cb882b95
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6769de0df625
   question: What does typeof null return in JavaScript, and why?
@@ -2001,9 +1897,7 @@ cards:
     ## In the interview\nGive the answer and the history in one breath, then show the correct checks.\
     \ Interviewers often follow with `null` versus `undefined`, `==` versus `===` with them, and optional\
     \ chaining.\n"
-  match:
-  - 96cdea9c030e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-00fb399f2d57
   question: What does typeof return for an array in JavaScript, and how should you check for an array?
@@ -2034,10 +1928,7 @@ cards:
     object\"` immediately, explain why, and recommend `Array.isArray`. Show you know the related traps:\
     \ `typeof null` is `\"object\"`, and `typeof function(){}` is `\"function\"` even though functions\
     \ are objects.\n"
-  match:
-  - 8ad29f491a27
-  - 8b2e9f4032b2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c2dae450e00b
   question: What happens if a Promise is resolved with another Promise?
@@ -2110,9 +2001,7 @@ cards:
     what happens when you resolve a promise with itself (it rejects with a `TypeError`).
 
     '
-  match:
-  - 2ffdae534e24
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bc1f7761694c
   question: What happens when you type a URL into the browser and press Enter, up to the page being rendered?
@@ -2187,9 +2076,7 @@ cards:
     on DNS caching, HTTP/2 versus HTTP/3, render-blocking resources and reflow costs.
 
     '
-  match:
-  - 376334a5d850
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-593e7fcf24f8
   question: What is a closure in JavaScript?
@@ -2221,10 +2108,7 @@ cards:
     \ captures a large object.\n\n## In the interview\nGive a one-line definition, show a counter example,\
     \ then explain the loop puzzle. Mention practical uses (module pattern, debounce, memoisation) and\
     \ the memory and stale-value pitfalls.\n"
-  match:
-  - cc1076bacae8
-  - f956f58c93a3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c3d5b3a4269f
   question: What is a WeakMap in JavaScript?
@@ -2254,9 +2138,7 @@ cards:
     \n## In the interview\nUse cases to mention: caching computed results per object (memoisation keyed\
     \ by object), storing private data for class instances (before `#private` fields), and metadata on\
     \ DOM nodes without leaks. Contrast with `Map` on key types, iteration and memory behaviour.\n"
-  match:
-  - de10a10dde02
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-13b83247cf23
   question: What is dynamic dispatch in JavaScript?
@@ -2291,9 +2173,7 @@ cards:
     Define it, show it with a small class hierarchy, and explain the prototype chain lookup. Contrast\
     \ with static dispatch in languages like C++ for non-virtual methods, and connect it to polymorphism\
     \ and the open-closed principle.\n"
-  match:
-  - 4920c0267a42
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bf1997b11617
   question: What is hoisting in JavaScript and how does it affect variables and functions?
@@ -2373,10 +2253,7 @@ cards:
     `let` so mistakes fail loudly.
 
     '
-  match:
-  - 0bbb3c46d56b
-  - 79fea288405e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-74d5945f5e66
   question: What is hydration in React?
@@ -2410,9 +2287,7 @@ cards:
     Explain the flow from server HTML to interactive page, the mismatch rule and how to avoid it, and\
     \ the performance trade-off. Mention selective hydration, partial or \"islands\" hydration in other\
     \ frameworks, and server components as ways to ship less JavaScript.\n"
-  match:
-  - 98e502b5c191
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b1b43242d82c
   question: What is lexical (static) scope in JavaScript?
@@ -2442,10 +2317,7 @@ cards:
     \ differs from the definition site, and connect it to closures and to arrow functions capturing `this`.\
     \ Mention that because scope is static, tools like bundlers and linters can analyse it without running\
     \ the code.\n"
-  match:
-  - 17c2bac2afb5
-  - 3e5fd4cd191b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4ccf7fa32605
   question: What is NaN in JavaScript?
@@ -2475,10 +2347,7 @@ cards:
     \ is false. Use `Number.isFinite`.\n\n## In the interview\nDefine it, explain the self-inequality,\
     \ and recommend `Number.isNaN` and `Number.isFinite`. Mention where it hides in real code: parsing\
     \ form input and dividing by a zero count when averaging.\n"
-  match:
-  - 06c82e6da671
-  - c979ba4b6435
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-24eba340aebc
   question: What is the best way to serve a static-site-generated website to users?
@@ -2512,9 +2381,7 @@ cards:
     \ storage, CDN and caching, and explain the HTML versus asset caching split. Mention deployment safety\
     \ (atomic deploys, rollbacks) and when the content changes too often for SSG, pointing to incremental\
     \ regeneration or SSR.\n"
-  match:
-  - 4e05aa3e2704
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ac6864956d4c
   question: What is the difference between == and === in JavaScript?
@@ -2544,9 +2411,7 @@ cards:
     Recommend `===` by default and explain why: predictable and easier to review. Mention the one accepted\
     \ use of `==`: `value == null` catches both `null` and `undefined`. Interviewers like quick quizzes,\
     \ so know a few classic cases and the rule behind each instead of memorizing a table.\n"
-  match:
-  - 388f5ee71223
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fd02149a486f
   question: What is the difference between bind, call and apply in JavaScript?
@@ -2580,9 +2445,7 @@ cards:
     \ function each time.\n\n## In the interview\nExplain the three in one sentence each, show a callback\
     \ where `this` is lost and fixed with `bind` or an arrow function, and mention partial application.\
     \ A common follow-up is writing a simple `bind` polyfill using a closure and `apply`.\n"
-  match:
-  - fa4201182a54
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-61b672984e70
   question: What is the difference between cookies, localStorage, and sessionStorage?
@@ -2657,9 +2520,7 @@ cards:
     on where to store a JWT and how `SameSite` works.
 
     '
-  match:
-  - e64447d1526a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d335228e6680
   question: What is the difference between for...in and for...of loops in JavaScript?
@@ -2689,9 +2550,7 @@ cards:
     \ or `Object.keys` instead.\n\n## In the interview\nState the keys versus values rule, mention the\
     \ iterable protocol behind `for...of`, and say you use `for...of` with `Object.entries` for objects.\
     \ A good follow-up is how to make your own class iterable by defining `[Symbol.iterator]`.\n"
-  match:
-  - 72126f891186
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-41abc5d69f35
   question: What is the difference between primitives and objects in JavaScript?
@@ -2772,9 +2631,7 @@ cards:
     and why React state updates need new object references.
 
     '
-  match:
-  - 87b783b31750
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b99c22a11ef8
   question: What is the difference between server-side rendering (SSR) and static site generation (SSG)?
@@ -2807,9 +2664,7 @@ cards:
     \ interview\nCompare them on freshness, speed, cost and personalisation, then pick per page type.\
     \ Mention ISR and client-side rendering as the other points on the spectrum, and that frameworks like\
     \ Next.js let you mix strategies per route.\n"
-  match:
-  - 3be248ad00b0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e02bb8d8c66a
   question: What is the global scope in JavaScript, and how can it be accessed or modified?
@@ -2841,9 +2696,7 @@ cards:
     \ object and `globalThis`, explain the `var` versus `let` versus module difference, and say how you\
     \ avoid globals: modules, dependency injection, or a single namespaced object when a global is unavoidable\
     \ (for example, a config injected by the server).\n"
-  match:
-  - 98baaddfb090
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-81fdd8384dae
   question: What is the JavaScript event loop and how does it work?
@@ -2874,9 +2727,7 @@ cards:
     \ In the interview\nDraw the stack, the queues and the loop, then trace a snippet. Mention ways to\
     \ avoid blocking: split work into chunks, use Web Workers for CPU-heavy tasks, and `requestAnimationFrame`\
     \ for visual updates. In Node, mention its phases (timers, poll, check) and `process.nextTick`.\n"
-  match:
-  - 3ffefc0b420b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9f9dfd43a067
   question: What is the Set-Cookie HTTP header?
@@ -2909,9 +2760,7 @@ cards:
     \ on that domain.\n\n## In the interview\nExplain the request-response cycle, then the security attributes\
     \ and which attack each one mitigates. Expect follow-ups on cookies versus `localStorage` for tokens,\
     \ CSRF tokens, and third-party cookie restrictions.\n"
-  match:
-  - d1bc35612c93
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ad5965618017
   question: When should you use an Object versus a Map in JavaScript?
@@ -2987,9 +2836,7 @@ cards:
     and `WeakMap` when keys are objects whose lifetime you do not control.
 
     '
-  match:
-  - 1fc5535f9bb8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-00a36d9189db
   question: Why do var and let behave differently in a loop with setTimeout?
@@ -3019,7 +2866,5 @@ cards:
     \ three ideas in order: closures capture variables, `var` has one shared variable, and timers run\
     \ after the loop. Then give the `let` fix and one pre-ES2015 fix. Interviewers use this to test event\
     \ loop and closure understanding, so be ready to draw the timeline.\n"
-  match:
-  - b0c7d847b293
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

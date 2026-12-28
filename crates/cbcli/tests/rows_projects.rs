@@ -39,7 +39,10 @@ fn run(home: &Path, now: &str, events: &str, args: &[&str]) -> (Option<i32>, Str
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
-        .env("CAREERBREW_HOME", home.join("data"))
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.join("data")),
+        )
         .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
         .env("CAREERBREW_EVENTS", events)
         .env("CAREERBREW_LLM", "off")
@@ -313,7 +316,10 @@ fn next_steps_are_known_task_ids_and_focus_lists_the_stale_source() {
 
     std::fs::write(home.join("data/settings.yaml"), "timezone: Etc/UTC\n").unwrap();
     std::env::set_var("HOME", home);
-    std::env::set_var("CAREERBREW_HOME", home.join("data"));
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(home.join("data")),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", home.join("synthetic.key"));
     std::env::set_var("CAREERBREW_NOW", "2026-10-01T09:00:00");
     std::env::set_var("CAREERBREW_EVENTS", "off");

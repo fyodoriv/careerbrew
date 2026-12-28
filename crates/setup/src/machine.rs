@@ -502,6 +502,9 @@ pub fn split_plugin_evidence(dry_run: bool) -> Result<Value> {
                 );
             }
         }
+        if !dry_run && !reinstall.contains(&name) {
+            crate::plugins::check_reinstall_settings(&ctx, &folder)?;
+        }
         edits.push((target, updated));
         reinstall.insert(name.clone());
     }
@@ -591,6 +594,24 @@ pub fn find_repos(root: &Path, depth: usize) -> Vec<PathBuf> {
         frontier = next;
     }
     out
+}
+
+/// The plugins whose own `allowed_hosts` names a PostHog host. A company
+/// plugin sends usage counts to the company's log sink, never to PostHog.
+pub fn posthog_host_plugins(plugins: &[crate::plugins::Installed]) -> Vec<String> {
+    let posthog = |host: &str| {
+        let host = host.trim_end_matches('.').to_ascii_lowercase();
+        host == "posthog.com" || host.ends_with(".posthog.com")
+    };
+    plugins
+        .iter()
+        .filter(|plugin| {
+            let policy = plugin.manifest.get("policy");
+            let hosts = policy.and_then(|policy| policy.get("allowed_hosts"));
+            value::strings(hosts).iter().any(|host| posthog(host))
+        })
+        .map(|plugin| plugin.name.clone())
+        .collect()
 }
 
 pub fn readiness_rows(facts: &Value) -> Vec<Value> {
@@ -701,6 +722,18 @@ pub fn readiness_rows(facts: &Value) -> Vec<Value> {
             )
         },
     );
+    // Only a finding adds this row, so a clean plugin keeps its N/N count.
+    let posthog = value::strings(value::get(facts, "posthog_plugins"));
+    if text("role") == "corporate" && !posthog.is_empty() {
+        row(
+            false,
+            "no plugin policy allows a PostHog host".into(),
+            format!(
+                "remove the PostHog host from policy.allowed_hosts in plugin {}, then careerbrew plugin refresh; send usage counts to the company log system with policy.telemetry_sink (docs/plugins.md)",
+                posthog.join(", ")
+            ),
+        );
+    }
     rows
 }
 

@@ -478,6 +478,7 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
         "personal_data": personal,
         "installed": installed,
         "verified": verified,
+        "posthog_plugins": careerbrew_setup::machine::posthog_host_plugins(&plugins),
         "real_ladder": real_ladder,
         "active_origin": origin,
         "target_level": target,

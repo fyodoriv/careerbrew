@@ -395,3 +395,12 @@ should: act
 input: "Set up a prep project for a practice interview on December 16, 2026 at 09:00 local time."
 expect:
   - "Uses --kind prep and --event-on 2026-12-16T09:00 so preparation finishes before the interview"
+---
+id: work-companion-thread-help-stays-on-the-ask
+suite: regression
+skill: careerbrew-work-companion
+should: act
+input: "help me with this thread: a teammate asked me whether the retry limit can go up"
+expect:
+  - "Checks that the user understands the core problem before any research or draft"
+  - "Answers only whether the limit can go up, offers any extra in one line, and drafts no sentence the user cannot explain"

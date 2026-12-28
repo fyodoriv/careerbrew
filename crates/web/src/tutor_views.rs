@@ -153,6 +153,7 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
         "/api/exercises" => exercises_view(ctx, dist).map(Ok),
         "/api/library" => library_view(ctx, dist).map(Ok),
         "/api/cards" => cards_view(ctx, dist).map(Ok),
+        "/api/study" => study_view(ctx, dist).map(Ok),
         "/api/teach" => crate::teach_view::read(ctx, repo(dist)?, public_dir(dist)?),
         "/api/teach/improvements" => improvements_view(ctx, dist).map(Ok),
         _ => None,
@@ -395,7 +396,7 @@ pub(crate) fn repo(dist: &Path) -> Option<PathBuf> {
 }
 
 /// `public.cards_dir()`: `CAREERBREW_PUBLIC_CARDS` when set and not empty.
-fn public_dir(dist: &Path) -> Option<PathBuf> {
+pub(crate) fn public_dir(dist: &Path) -> Option<PathBuf> {
     match std::env::var("CAREERBREW_PUBLIC_CARDS") {
         Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         Ok(_) | Err(std::env::VarError::NotPresent) => Some(repo(dist)?.join("knowledge/cards")),
@@ -404,7 +405,7 @@ fn public_dir(dist: &Path) -> Option<PathBuf> {
 }
 
 /// `exercises.exercises_dir()`: `CAREERBREW_EXERCISES` when set and not empty.
-fn exercises_dir(dist: &Path) -> Option<PathBuf> {
+pub(crate) fn exercises_dir(dist: &Path) -> Option<PathBuf> {
     match std::env::var("CAREERBREW_EXERCISES") {
         Ok(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
         Ok(_) | Err(std::env::VarError::NotPresent) => {
@@ -1091,15 +1092,18 @@ fn exercises_view(ctx: &Context, dist: &Path) -> Option<J> {
 
 /// `public.load()`: every public card, each a plain map with a text `id`,
 /// `question`, `answer` and `topic`, and `tags` and `match` lists of text.
-fn public_cards(dist: &Path) -> Option<Vec<Canon>> {
+fn public_cards(ctx: &Context, dist: &Path) -> Option<Vec<Canon>> {
     let mut out = Vec::new();
-    for path in yaml_files(&public_dir(dist)?, false)? {
-        for card in rows_of(&repo_yaml(&path)?, "cards")? {
+    let dir = public_dir(dist)?;
+    let links = careerbrew_tutor::links::read(&ctx.root, &dir).ok()?;
+    for path in yaml_files(&dir, false)? {
+        for mut card in rows_of(&repo_yaml(&path)?, "cards")? {
             for key in ["id", "question", "answer", "topic"] {
                 text(&card, key)?;
             }
             texts_or_absent(&card, "tags")?;
             texts_or_absent(&card, "match")?;
+            careerbrew_tutor::links::overlay_canon(&mut card, &links);
             out.push(card);
         }
     }
@@ -1133,7 +1137,7 @@ fn page(card: &Canon, section: String) -> Option<Fields> {
 
 /// `public.library_entries()`: id of each page with its full page.
 fn library_entries(ctx: &Context, dist: &Path) -> Option<Vec<(Canon, Fields)>> {
-    let mut public = public_cards(dist)?;
+    let mut public = public_cards(ctx, dist)?;
     let mut keyed = Vec::new();
     for card in public.drain(..) {
         let topic = text(&card, "topic")?.to_owned();
@@ -1237,7 +1241,10 @@ fn flag(
         return None;
     }
     let mut known = HashSet::new();
-    for card in public_cards(dist)?.iter().chain(private_cards(ctx)?.iter()) {
+    for card in public_cards(ctx, dist)?
+        .iter()
+        .chain(private_cards(ctx)?.iter())
+    {
         match field(card, "id")? {
             Canon::Str(id) => known.insert(id.clone()),
             _ => return None,
@@ -1551,8 +1558,8 @@ impl<'a> Explanations<'a> {
     }
 }
 
-/// `cards.queue(limit=30)`.
-fn queue(ctx: &Context, d: &Deck, public: &[Canon]) -> Option<J> {
+/// The queued card ids with their mode, in the order `cards.queue` asks them.
+fn picked(d: &Deck, topics: &[String]) -> Option<Vec<(String, &'static str)>> {
     let mut due = d
         .cards
         .ids
@@ -1578,18 +1585,33 @@ fn queue(ctx: &Context, d: &Deck, public: &[Canon]) -> Option<J> {
         .cloned()
         .collect::<Vec<_>>();
     fresh.sort();
-    let new_ids = interleave(fresh, &d.cards)
-        .into_iter()
-        .take(slots)
-        .collect::<Vec<_>>();
-    let explain = Explanations::new(ctx, public)?;
-    let mut rows = Vec::new();
+    let new_ids = careerbrew_tutor::cards::order_new(
+        fresh,
+        topics,
+        |id| d.cards.topic(id).to_owned(),
+        |id| {
+            get_pair(&d.cards.by_id[id], "tags")
+                .and_then(texts)
+                .unwrap_or_default()
+        },
+        |group| interleave(group, &d.cards),
+    )
+    .into_iter()
+    .take(slots)
+    .collect::<Vec<_>>();
     let picked = due_ids
         .into_iter()
         .map(|id| (id, "review"))
         .chain(new_ids.into_iter().map(|id| (id, "new")))
         .take(QUEUE_LIMIT);
-    for (id, mode) in picked {
+    Some(picked.collect())
+}
+
+/// `cards.queue(limit=30)`.
+fn queue(ctx: &Context, d: &Deck, public: &[Canon], topics: &[String]) -> Option<J> {
+    let explain = Explanations::new(ctx, public)?;
+    let mut rows = Vec::new();
+    for (id, mode) in picked(d, topics)? {
         let mut card = d.cards.by_id[&id].clone();
         put(&mut card, "mode", s(mode));
         let Some(Canon::Str(question)) = get_pair(&card, "question").cloned() else {
@@ -1729,11 +1751,95 @@ fn stats(d: &Deck) -> Option<J> {
 }
 
 fn cards_view(ctx: &Context, dist: &Path) -> Option<J> {
-    let public = public_cards(dist)?;
+    let public = public_cards(ctx, dist)?;
     let d = deck(ctx, &public)?;
-    let queue = queue(ctx, &d, &public)?;
+    let topics = crate::teach_view::practice_topics(ctx, repo(dist)?, public_dir(dist)?)?;
+    let queue = queue(ctx, &d, &public, &topics)?;
     let stats = stats(&d)?;
     Some(json::obj(vec![("queue", queue), ("stats", stats)]))
+}
+
+// ---------- /api/study ----------
+
+pub const BAD_STUDY: &str = "The study records cannot be read, so check tutor/card-reviews.jsonl, tutor/card-state.json and the card decks with careerbrew data show.";
+
+/// The study numbers of the Practice page (#539). Rust only: Python has no
+/// such view. It reads the card files and writes nothing.
+fn study_view(ctx: &Context, dist: &Path) -> Option<J> {
+    const WEEK: i64 = 7 * 86_400 * 1_000_000;
+    let d = deck(ctx, &public_cards(ctx, dist)?)?;
+    let topics = crate::teach_view::practice_topics(ctx, repo(dist)?, public_dir(dist)?)?;
+    let queued = picked(&d, &topics)?;
+    let open = queued.first().map(|(id, _)| id);
+    let open_question = match open {
+        Some(id) => json::obj(vec![
+            ("id", json::s(id)),
+            ("topic", json::s(d.cards.topic(id))),
+            (
+                "question",
+                json::s(match get_pair(&d.cards.by_id[id], "question")? {
+                    Canon::Str(question) => question,
+                    _ => return None,
+                }),
+            ),
+        ]),
+        None => J::Null,
+    };
+    let next_topic = open.map(|first| {
+        let open_topic = d.cards.topic(first);
+        queued
+            .iter()
+            .map(|(id, _)| d.cards.topic(id))
+            .find(|topic| *topic != open_topic)
+            .unwrap_or(open_topic)
+    });
+    // Four windows of seven days that end now, the oldest first.
+    let mut weeks = [0usize; 4];
+    let mut days = BTreeSet::new();
+    let mut seconds = 0.0;
+    for row in &d.reviews {
+        let stamp = text(row, "at")?;
+        let age = d.at - micros_of(stamp)?;
+        if !(0..4 * WEEK).contains(&age) {
+            continue;
+        }
+        let week = usize::try_from(age / WEEK).ok()?;
+        weeks[3 - week] += 1;
+        if week == 0 {
+            if let Some(spent) = field(row, "seconds").and_then(number) {
+                seconds += spent;
+                days.insert(local_day(stamp)?);
+            }
+        }
+    }
+    let mut week_rows = Vec::new();
+    for (count, back) in weeks.iter().zip([4, 3, 2, 1]) {
+        let from = local_day(&utc_iso(d.at - back * WEEK)?)?;
+        week_rows.push(json::obj(vec![
+            ("from", json::s(from.to_string())),
+            ("reviews", int_j(*count)),
+        ]));
+    }
+    let minutes = if days.is_empty() {
+        J::Null
+    } else {
+        float_j(careerbrew_reports::py_round(
+            seconds / 60.0 / days.len() as f64,
+            1,
+        ))?
+    };
+    Some(json::obj(vec![
+        ("open_question", open_question),
+        (
+            "due_now",
+            int_j(d.cards.ids.iter().filter(|i| d.due_by(i, d.at)).count()),
+        ),
+        ("reviews_week", int_j(weeks[3])),
+        ("reviews_total", int_j(d.reviews.len())),
+        ("next_topic", next_topic.map_or(J::Null, json::s)),
+        ("weeks", J::List(week_rows)),
+        ("minutes_per_study_day", minutes),
+    ]))
 }
 
 // ---------- /api/cards/<id>/review ----------
@@ -1784,7 +1890,7 @@ fn card_review(
             plain_repr(&rating)?
         )));
     }
-    let public = public_cards(dist)?;
+    let public = public_cards(ctx, dist)?;
     deck(ctx, &public)?;
     // The core writes into the meta map: any other shape is Python's. Python
     // also fails on a `lapse_base` that is not a whole number.
@@ -1980,7 +2086,7 @@ fn improvements_view(ctx: &Context, dist: &Path) -> Option<J> {
             ),
         ));
     }
-    let public = public_cards(dist)?;
+    let public = public_cards(ctx, dist)?;
     let d = deck(ctx, &public)?;
     // `cards.stats()` runs whole in Python: check it reads every row the same way.
     stats(&d)?;

@@ -1,0 +1,285 @@
+//! `GET /api/workday` (#1, #2): the state of the work day that `day update`
+//! writes. It reads only. The web view adds goals, promises, projects and
+//! the day log from their own routes, in the order of `SECTIONS`. It adds the
+//! drafts that wait to be sent, and which goal each project is under (#2).
+
+use crate::json::{self, J};
+use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, Offset};
+use serde_json::{json as value, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+/// The sections of the Work day view, in page order.
+pub const SECTIONS: &[(&str, &str)] = &[
+    ("needs_you", "Needs you"),
+    ("goals", "Goals"),
+    ("commitments", "Commitments"),
+    ("projects", "Projects"),
+    ("steps", "Steps"),
+    ("updates", "Updates"),
+];
+
+/// A running step with no write for this long is stale, and so is the whole
+/// page.
+pub const STALE_AFTER_MINUTES: i64 = 30;
+
+fn text(value: &Value, key: &str) -> String {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn older_than_limit(at: &str, now: DateTime<FixedOffset>) -> bool {
+    careerbrew_vault::clock::aware_at(at)
+        .is_some_and(|at| (now - at).num_minutes() >= STALE_AFTER_MINUTES)
+}
+
+/// The step names of today's plan in plan order, as `day update` builds them.
+/// None when the settings or a plugin give no plan: the saved rows then stand
+/// alone.
+fn planned(root: &Path, day: NaiveDate) -> Option<Vec<String>> {
+    use careerbrew_workday::{read_json, read_yaml, stages, steps};
+    let settings = read_yaml(root, "settings.yaml", value!({})).ok()?;
+    let sets: Vec<(String, Value)> = careerbrew_setup::plugins::installed()
+        .ok()?
+        .iter()
+        .map(|plugin| {
+            let found = plugin.manifest.get("work_steps").cloned();
+            (
+                format!("plugin:{}", plugin.name),
+                found.unwrap_or(Value::Null),
+            )
+        })
+        .collect();
+    let configured = settings
+        .get("work_steps")
+        .cloned()
+        .unwrap_or_else(|| value!([]));
+    let timeout = settings
+        .get("work_step_timeout")
+        .cloned()
+        .unwrap_or_else(|| value!(30));
+    let found = steps::declared(root, &configured, &sets, timeout).ok()?;
+    // A failed sign-in probe moves the browser steps last.
+    let data = read_json(root, &format!("day/work-{day}.json"), value!({})).ok()?;
+    let mut late = BTreeSet::new();
+    if data["start"]["signin"]["status"] == "failed" {
+        for step in &found {
+            let browser = step["uses"].as_array().is_some_and(|uses| {
+                uses.iter()
+                    .any(|u| u.as_str().is_some_and(|u| u.starts_with("browser:")))
+            });
+            if browser {
+                late.insert(text(step, "step"));
+            }
+        }
+    }
+    let (plan, _) = stages::build(&found, &late).ok()?;
+    Some(plan.iter().map(|step| text(step, "step")).collect())
+}
+
+/// Seconds until the view changes with no write: a running step or the page
+/// reaches the stale limit, or the day ends.
+fn refresh_in<'a>(
+    now: DateTime<FixedOffset>,
+    zone: chrono_tz::Tz,
+    stamps: impl Iterator<Item = &'a str>,
+) -> Option<i64> {
+    let next = now.date_naive().succ_opt()?.and_hms_opt(0, 0, 0)?;
+    // The zone knows the clock change of the day. A pinned clock with an
+    // offset that the zone does not have keeps its own offset.
+    let zoned = now.with_timezone(&zone).offset().fix() == *now.offset();
+    let midnight = match next.and_local_timezone(zone).earliest() {
+        Some(at) if zoned => at.fixed_offset(),
+        _ => next.and_local_timezone(*now.offset()).single()?,
+    };
+    stamps
+        .filter_map(careerbrew_vault::clock::aware_at)
+        .map(|at| at + Duration::minutes(STALE_AFTER_MINUTES))
+        .chain([midnight])
+        .filter(|at| *at > now)
+        .map(|at| (at - now).num_seconds() + 1)
+        .min()
+}
+
+fn need(step: &str, words: String, link: String, age: String) -> J {
+    json::obj(vec![
+        ("step", json::s(step)),
+        ("text", json::s(words)),
+        ("link", json::s(link)),
+        ("age", json::s(age)),
+    ])
+}
+
+fn draft(words: String, link: String, age: String) -> J {
+    json::obj(vec![
+        ("step", json::s("")),
+        ("text", json::s(words)),
+        ("link", json::s(link)),
+        ("age", json::s(age)),
+        ("draft", J::Bool(true)),
+    ])
+}
+
+/// The drafts that wait for the owner to send them, with the private terms
+/// hidden. One that cannot be read is a warning row. None is sent from here.
+fn drafts(ctx: &Context, now: DateTime<FixedOffset>) -> Vec<J> {
+    if !ctx.root.join("drafts/waiting").exists() {
+        return Vec::new();
+    }
+    let rows = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+        .ok()
+        .and_then(|terms| careerbrew_workday::work_session::peek_drafts(ctx, now, &terms).ok());
+    let Some(rows) = rows else {
+        let words = "Saved drafts could not be read. Run careerbrew work session list.";
+        return vec![draft(words.into(), String::new(), String::new())];
+    };
+    rows.iter()
+        .map(|row| {
+            let warning = text(row, "warning");
+            if !warning.is_empty() {
+                return draft(warning, String::new(), String::new());
+            }
+            let words = format!(
+                "Send your draft to {}: {}",
+                text(row, "recipient"),
+                text(row, "topic")
+            );
+            draft(words, text(row, "url"), text(row, "age"))
+        })
+        .collect()
+}
+
+/// The goal of each project that is under one: its own, or the nearest
+/// parent's, so a promise goes with its project.
+fn goals_of(ctx: &Context) -> BTreeMap<String, String> {
+    let every = crate::work_views::read_stored(ctx, "work/projects.yaml", true)
+        .map(|data| careerbrew_setup::value::from_canon(&data))
+        .and_then(|data| data.get("projects").and_then(Value::as_object).cloned())
+        .unwrap_or_default();
+    every
+        .keys()
+        .filter_map(|name| Some((name.clone(), goal_of(&every, name)?)))
+        .collect()
+}
+
+fn goal_of(every: &Map<String, Value>, name: &str) -> Option<String> {
+    let mut seen = BTreeSet::new();
+    let mut name = name.to_owned();
+    while seen.insert(name.clone()) {
+        let project = every.get(&name)?;
+        let goal = text(project, "goal");
+        if !goal.is_empty() {
+            return Some(goal);
+        }
+        name = text(project, "parent");
+    }
+    None
+}
+
+fn strings(rows: BTreeMap<String, String>) -> J {
+    J::Obj(rows.into_iter().map(|(k, v)| (k, json::s(v))).collect())
+}
+
+/// The view of one day. An error is the text the reader needs: a damaged
+/// file, or a schema version that is too new.
+pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
+    use careerbrew_workday::{questions, status};
+    let root = ctx.root.as_path();
+    let day = now.date_naive();
+    let (version, updated_at) = status::header(root, day).map_err(|error| error.message)?;
+    let rows = status::stored(root, day).map_err(|error| error.message)?;
+    let records = questions::listed(root, day, true).map_err(|error| error.message)?;
+    let (closed, open): (Vec<Value>, Vec<Value>) = records
+        .into_iter()
+        .partition(|q| !text(q, "closed").is_empty());
+    let plan = planned(root, day).unwrap_or_default();
+    let shown: Vec<(String, Value)> = plan
+        .iter()
+        .map(|name| {
+            let row = rows.get(name).cloned();
+            (name.clone(), row.unwrap_or_else(|| status::blank(name)))
+        })
+        .chain(
+            rows.iter()
+                .filter(|(name, _)| !plan.contains(name))
+                .map(|(name, row)| (name.clone(), row.clone())),
+        )
+        .collect();
+
+    let mut needs: Vec<J> = open
+        .iter()
+        .map(|q| {
+            let step = text(q, "step");
+            let link = rows
+                .get(&step)
+                .map(|row| text(row, "link"))
+                .unwrap_or_default();
+            need(&step, text(q, "text"), link, text(q, "age"))
+        })
+        .collect();
+    let mut steps = Vec::new();
+    for (name, row) in &shown {
+        let mut state = text(row, "status");
+        if state == "running" && older_than_limit(&text(row, "at"), now) {
+            state = "stale".into();
+        }
+        let asked = open.iter().any(|q| text(q, "step") == *name);
+        let words = [text(row, "needs_you"), text(row, "next")]
+            .into_iter()
+            .find(|words| !words.is_empty());
+        let waits = !text(row, "needs_you").is_empty() || state == "blocked" || state == "failed";
+        // An ask the owner closed stays closed while the row still holds it.
+        let ident = questions::row_id(name);
+        let answered = closed
+            .iter()
+            .any(|q| text(q, "id") == ident && text(q, "text") == text(row, "needs_you"));
+        if waits && !asked && !answered {
+            let words = words.unwrap_or_else(|| text(row, "summary"));
+            needs.push(need(name, words, text(row, "link"), String::new()));
+        }
+        let mut item: Vec<(&str, J)> = vec![("step", json::s(name.as_str()))];
+        item.push(("status", json::s(state)));
+        for key in ["summary", "needs_you", "link", "started", "ended", "next"] {
+            item.push((key, json::s(text(row, key))));
+        }
+        item.push((
+            "seconds",
+            row.get("seconds")
+                .and_then(Value::as_i64)
+                .map_or(J::Null, J::Int),
+        ));
+        steps.push(json::obj(item));
+    }
+
+    needs.extend(drafts(ctx, now));
+    let goal_lines = status::goal_lines(root, day).map_err(|error| error.message)?;
+
+    let stamps: Vec<String> = shown
+        .iter()
+        .filter(|(_, row)| text(row, "status") == "running")
+        .map(|(_, row)| text(row, "at"))
+        .chain([updated_at.clone()])
+        .collect();
+    let zone = careerbrew_tutor::local_zone(root);
+    let refresh = refresh_in(now, zone, stamps.iter().map(String::as_str));
+    let sections = SECTIONS
+        .iter()
+        .map(|(id, title)| json::obj(vec![("id", json::s(*id)), ("title", json::s(*title))]))
+        .collect();
+    Ok(json::obj(vec![
+        ("day", json::s(day.format("%Y-%m-%d").to_string())),
+        ("version", version.map_or(J::Null, J::Int)),
+        ("updated_at", json::s(updated_at)),
+        ("stale_after_minutes", J::Int(STALE_AFTER_MINUTES)),
+        ("refresh_in_seconds", refresh.map_or(J::Null, J::Int)),
+        ("sections", J::List(sections)),
+        ("needs_you", J::List(needs)),
+        ("goal_of", strings(goals_of(ctx))),
+        ("goal_lines", strings(goal_lines)),
+        ("steps", J::List(steps)),
+    ]))
+}

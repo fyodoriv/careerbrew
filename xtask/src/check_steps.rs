@@ -77,10 +77,10 @@ impl Gate {
     fn key(&mut self, name: &str) -> Option<String> {
         let all = self.all.as_ref()?;
         match name {
-            "python-growth" | "unit-test-map" | "format" | "lint" | "types" | "registry"
-            | "unit" | "exercises" | "web-types" | "e2e" | "merges" | "leaks" | "rust-fmt"
-            | "rust-clippy" | "rust-test" | "rust-inventory" | "gate-tests" | "evals"
-            | "native-evals" => None,
+            "python-growth" | "crate-layers" | "unit-test-map" | "format" | "lint" | "types"
+            | "registry" | "unit" | "exercises" | "web-types" | "e2e" | "merges" | "leaks"
+            | "rust-fmt" | "rust-clippy" | "rust-test" | "rust-inventory" | "gate-tests"
+            | "evals" | "native-evals" => None,
             // Optional knowledge may be ignored by Git. Never reuse a pass
             // for it. Base citations also change age at local midnight.
             "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
@@ -163,6 +163,9 @@ impl Gate {
         })?;
         self.step("stories", || {
             check_result(careerbrew_xtask::stories::check())
+        })?;
+        self.step("crate-layers", || {
+            crate::crate_layers::command(&[]) == ExitCode::SUCCESS
         })?;
         if env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .any(|d| d.join("gitleaks").is_file())
@@ -440,9 +443,32 @@ fn rust_tests() -> bool {
 }
 
 fn rust_group(group: &str) -> bool {
+    if matches!(
+        group,
+        "" | "new-user" | "workspace-rest" | "cli-nextest" | "broken-inputs"
+    ) && text("cargo", &["nextest", "--version"]).is_none()
+    {
+        eprintln!("Install nextest with cargo install --locked cargo-nextest --version 0.9.154");
+        return false;
+    }
     match group {
-        "xtask-new-user" => rust_group("xtask") && rust_group("new-user"),
-        "" => run("cargo", &["test", "--all"]),
+        "xtask-new-user" => {
+            // Both run, so one Mac night lists every failure (#2004).
+            let xtask = rust_group("xtask");
+            rust_group("new-user") && xtask
+        }
+        "" => {
+            run("cargo", &["build", "--workspace", "--bins"])
+                && run(
+                    "cargo",
+                    &["test", "--workspace", "--exclude", "careerbrew-cli"],
+                )
+                && run(
+                    "cargo",
+                    &["nextest", "run", "-p", "careerbrew-cli", "--no-fail-fast"],
+                )
+                && run("cargo", &["test", "--doc", "-p", "careerbrew-cli"])
+        }
         "xtask" => {
             let mut args = vec![
                 "test",
@@ -529,13 +555,19 @@ fn rust_group(group: &str) -> bool {
                 "--workspace",
                 "--exclude",
                 "careerbrew-xtask",
+                "--exclude",
+                "careerbrew-cli",
                 "--no-fail-fast",
                 "--",
             ];
-            if group == "workspace-rest" {
-                args.push("--skip");
-            }
-            args.push("new_user");
+            let mut docs = vec!["test", "--doc", "-p", "careerbrew-cli", "--"];
+            let (filter, expression): (&[&str], _) = if group == "workspace-rest" {
+                (&["--skip", "new_user"], "not test(~new_user)")
+            } else {
+                (&["new_user"], "test(~new_user)")
+            };
+            args.extend_from_slice(filter);
+            docs.extend_from_slice(filter);
             run("cargo", &["build", "-p", "careerbrew-xtask", "--bins"])
                 && run(
                     "cargo",
@@ -548,6 +580,19 @@ fn rust_group(group: &str) -> bool {
                     ],
                 )
                 && run("cargo", &args)
+                && run(
+                    "cargo",
+                    &[
+                        "nextest",
+                        "run",
+                        "-p",
+                        "careerbrew-cli",
+                        "--no-fail-fast",
+                        "-E",
+                        expression,
+                    ],
+                )
+                && run("cargo", &docs)
         }
         _ => {
             eprintln!("Unknown RUST_TEST_GROUP");

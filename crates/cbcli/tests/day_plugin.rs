@@ -106,7 +106,7 @@ fn native(root: &Path, base: &Path, case: &Value) -> Command {
         .env_clear()
         .env("PATH", format!("{}/bin:/usr/bin:/bin", base.display()))
         .env("HOME", base)
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
         .env("CAREERBREW_NOW", str_of(&case["now"]))
         .env("CAREERBREW_ENCRYPT", "off")
@@ -147,6 +147,19 @@ fn on_terminal(mut command: Command) -> (Option<i32>, String) {
     (code, String::from_utf8_lossy(&out).replace("\r\n", "\n"))
 }
 
+/// The record is older than #50, which changed two phrases of the contract.
+fn before_session_contract(text: &str) -> String {
+    text.replace(
+        " Work scope (`work_scope: own`): act only on issues and pull requests the user wrote or is assigned to, and draft only the reviews asked of them; show any other item and stop.",
+        "",
+    )
+    .replace(
+        "agent session `<emoji> <project>: <goal>`",
+        "agent session `<emoji> <name>`",
+    )
+    .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+}
+
 fn masked(text: &str, base: &Path) -> String {
     let repo = repo();
     let commit = git(&repo, base, &["rev-parse", "--short=12", "HEAD"]);
@@ -184,7 +197,19 @@ fn written(root: &Path, base: &Path) -> Value {
                 dirs.push(path.clone());
             } else if !name.ends_with(".lock") {
                 let text = std::fs::read_to_string(&path).unwrap();
-                out.insert(name.to_owned(), json!(timeless(&masked(&text, base))));
+                let mut text = timeless(&masked(&text, base));
+                // #1: Python files have no schema stamp at the top level.
+                if name.starts_with("day/work-2") {
+                    for key in ["updated_at", "version"] {
+                        let at = format!(",\n  \"{key}\": ");
+                        if let Some(start) = text.find(&at) {
+                            let line = start + at.len();
+                            let end = line + text[line..].find([',', '\n']).unwrap();
+                            text.replace_range(start..end, "");
+                        }
+                    }
+                }
+                out.insert(name.to_owned(), json!(text));
             }
         }
     }
@@ -350,7 +375,7 @@ fn day_commands_in_a_plugin_home_are_native_and_match_python() {
         };
         let got = json!({
             "code": code,
-            "stdout": masked(&stdout, &base),
+            "stdout": before_session_contract(&masked(&stdout, &base)),
             "written": written(&root, &base),
             "events": events(&root),
         });
@@ -415,7 +440,10 @@ fn the_next_plan_uses_the_fast_forwarded_plugin_checkout() {
             .env_clear()
             .env("HOME", &base)
             .env("PATH", "/usr/bin:/bin")
-            .env("CAREERBREW_HOME", &root)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&root),
+            )
             .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
             .env("CAREERBREW_ENCRYPT", "off")
             .env("DO_NOT_TRACK", "1")

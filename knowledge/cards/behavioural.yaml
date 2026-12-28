@@ -58,9 +58,7 @@ cards:
     each company.
 
     '
-  match:
-  - d0b7bfd186cc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e9443bc88937
   question: Describe a time when you had to deliver bad news. How did you do it?
@@ -122,10 +120,7 @@ cards:
     the cause, then the options."
 
     '
-  match:
-  - 4524483eda09
-  - 7874249e9151
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cf135b9acc92
   question: Describe the best team you ever worked with. What made that experience stand out?
@@ -183,9 +178,7 @@ cards:
     safety only if you can explain it in plain words.
 
     '
-  match:
-  - fcd2307947f9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-430a9967be2c
   question: Do you enjoy solving problems more, or pushing the discussion forward?
@@ -241,9 +234,7 @@ cards:
     so have a short STAR story ready.
 
     '
-  match:
-  - 7af6b025a6d2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-22f221860386
   question: Have more of your achievements come from solo effort or from teamwork?
@@ -297,9 +288,7 @@ cards:
     others, while some specialist roles value deep solo work.
 
     '
-  match:
-  - cc7d84f0e660
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-919ba961109d
   question: Have you ever had to make an unpopular decision? How did you handle it?
@@ -362,9 +351,7 @@ cards:
     that you would revisit the decision if new data appeared; it shows you are firm but not stubborn.
 
     '
-  match:
-  - 919ba961109d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-71afb7ee5df4
   question: How did you overcome a project delay?
@@ -429,10 +416,7 @@ cards:
     so you weigh it carefully.
 
     '
-  match:
-  - 71afb7ee5df4
-  - f14e38fede2b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-182800cfcc4c
   question: How do you answer "Why this company?" in an interview?
@@ -489,8 +473,7 @@ cards:
     stays the same and the facts change.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1e54fd29dbfa
   question: How do you break a complicated project into well-defined tasks?
@@ -551,9 +534,7 @@ cards:
     with the team for feedback.
 
     '
-  match:
-  - ff391f0fc48a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-28031c9dee8f
   question: How do you deal with a difficult person on your team or have a difficult conversation?
@@ -618,11 +599,7 @@ cards:
     a real person.
 
     '
-  match:
-  - 091f547fa30c
-  - b61941121b00
-  - c8f23b6d0127
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9789f325754e
   question: How do you estimate software work and communicate the estimate?
@@ -686,12 +663,7 @@ cards:
     easier for outsiders. Mention that big tasks are where estimates fail most.
 
     '
-  match:
-  - 1d928ad943cc
-  - 70a3c1e88e80
-  - c68b1b40d545
-  - fd07839ee3a3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-443ae5b5a2ad
   question: How do you explain technical work to executives and other non-technical stakeholders?
@@ -752,11 +724,7 @@ cards:
     non-technical colleagues often know users best.
 
     '
-  match:
-  - 8d4c8fa8f34c
-  - c190cb5efee6
-  - d2b72baf6f1c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2a6326f2d131
   question: How do you hand over work to someone else?
@@ -817,9 +785,7 @@ cards:
     would worry about if they were staying."
 
     '
-  match:
-  - 70c317dde78b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-59f84094c0f4
   question: How do you handle a disagreement about which technology to choose?
@@ -880,10 +846,7 @@ cards:
     not just features.
 
     '
-  match:
-  - b4a9204b8ea9
-  - b72c3864bdb9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e0b19993f405
   question: How do you keep learning, and what did you learn recently that changed how you work?
@@ -938,13 +901,7 @@ cards:
     and "What are you learning now?". Have a current topic ready.
 
     '
-  match:
-  - 2c2e9ccc67e2
-  - 2c8509d42bea
-  - 6039e75f27ae
-  - 8eeda0ea2c91
-  - f48ca8820339
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c27f147e7844
   question: How do you prioritize, especially when several things are all marked high priority?
@@ -1005,12 +962,7 @@ cards:
     disagree?" Answer: bring both into one conversation with the trade-offs on the table.
 
     '
-  match:
-  - 4e478d524a4e
-  - 64161e7ae2d5
-  - a5443e6dfe03
-  - b4b46407bf4b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-73e2c443c4e7
   question: How do you raise and hold the quality bar for your team and the teams around you?
@@ -1074,10 +1026,7 @@ cards:
     with "start with tests on the riskiest paths and every bug fix".
 
     '
-  match:
-  - 6ae5ecb88656
-  - ba0ba25317a5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d8dc26eecd6b
   question: How do you stay productive as a developer?
@@ -1137,10 +1086,7 @@ cards:
     rather than activity.
 
     '
-  match:
-  - 17d5fcd83ab2
-  - 383ef3070b68
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1693894ae977
   question: How have you resolved a conflict within a team, or between two teams that could not agree
@@ -1206,10 +1152,7 @@ cards:
     if they still disagreed?" A strong answer mentions "disagree and commit" and a clear escalation path.
 
     '
-  match:
-  - 6aa80064f0d9
-  - 85f2fa2a078b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2c3c72aecc66
   question: Tell me about a big, ambiguous problem you faced. How did you turn it into a plan?
@@ -1277,9 +1220,7 @@ cards:
     "What did you do when an assumption proved wrong?".
 
     '
-  match:
-  - 9b8a4c85eeda
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-946dc49bc364
   question: Tell me about a calculated risk you took. How did you decide, and how did it turn out?
@@ -1343,11 +1284,7 @@ cards:
     "What risk did you decide not to take?". Keep personal-life stories short and focused on how you decide.
 
     '
-  match:
-  - 2132e9d51cd2
-  - bfbee1e839b5
-  - e200dad70a4e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c1d8a607519e
   question: Tell me about a fast decision you made with little data. How did it turn out?
@@ -1414,10 +1351,7 @@ cards:
     wait?" and "What if you had been wrong?".
 
     '
-  match:
-  - 800a5bdcf4f2
-  - f4eea81c0270
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4ec6eae2df10
   question: Tell me about a mistake you made, or a promise you could not keep. What did you do and what
@@ -1483,11 +1417,7 @@ cards:
     now?" and "How did others react?". Keep the story calm and factual; do not over-apologize.
 
     '
-  match:
-  - 2d25b56ed9d6
-  - 5ae6534bc425
-  - e9f10da6fce3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1cd1a6ceae88
   question: Tell me about a problem outside your formal scope that you took ownership of?
@@ -1551,10 +1481,7 @@ cards:
     did you get buy-in to spend the extra time?" Mention that you checked with your manager.
 
     '
-  match:
-  - 4f603b78b109
-  - aa5a05d5e2fe
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-aa7187d55527
   question: Tell me about a recommendation you made with data and judgment. How did you check you were
@@ -1618,10 +1545,7 @@ cards:
     could not tell you and how you handled that uncertainty.
 
     '
-  match:
-  - 94231f6e2208
-  - d796fbdfe321
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8d5665c67a7b
   question: Tell me about a tight deadline or a high-pressure moment. How did you deliver?
@@ -1686,10 +1610,7 @@ cards:
     and how did you decide?" and "How did the team feel afterwards?".
 
     '
-  match:
-  - 9ddf44af7345
-  - da0fe7a4ab90
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d3daa5c3d79f
   question: Tell me about a time you achieved more with fewer resources?
@@ -1755,9 +1676,7 @@ cards:
     site before the interview, since the list has changed over time.
 
     '
-  match:
-  - f3b4a6afb17a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7cdb5e71da1d
   question: Tell me about a time you changed a decision or a process you did not own. How did you influence
@@ -1830,9 +1749,7 @@ cards:
     such as a slower rollout, to win support.
 
     '
-  match:
-  - 785265507f46
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e866cff6f791
   question: Tell me about a time you dug into the details to find a root cause others missed, such as
@@ -1901,10 +1818,7 @@ cards:
     Mention blameless postmortems.
 
     '
-  match:
-  - 55cc8951a848
-  - c472c2ecd34e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f3d74a0ca107
   question: Tell me about a time you faced significant unexpected obstacles in reaching an important goal.
@@ -1969,12 +1883,7 @@ cards:
     up?" and "What would have happened if you had failed?".
 
     '
-  match:
-  - 29b6707bc4b9
-  - b4b26c403bb3
-  - c249292dcd4d
-  - c56f8d9a35c4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-56dc65956fcc
   question: Tell me about a time you had to give critical feedback. How did it go?
@@ -2034,10 +1943,7 @@ cards:
     answer: stay calm, return to the specific facts, and ask what support would help.
 
     '
-  match:
-  - 17e90c1f7be3
-  - 4a7502c367f8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-64ef731a354c
   question: Tell me about a time you set a technical direction that several teams followed. How did you
@@ -2107,10 +2013,7 @@ cards:
     to avoid blocking teams.
 
     '
-  match:
-  - 813f916cbd0f
-  - 938961aff81b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5a43cfe7a26d
   question: Tell me about a time you went beyond what a customer asked for?
@@ -2175,10 +2078,7 @@ cards:
     beyond the ask.
 
     '
-  match:
-  - ba24e6dfb25a
-  - d2f187b27626
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-479701cb836a
   question: Tell me about constructive feedback you received from a manager or peer. How did you respond?
@@ -2241,9 +2141,7 @@ cards:
     a habit, such as asking "what is one thing I could do better?" after big pieces of work.
 
     '
-  match:
-  - e9c719d67ad7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6fb6f19389ab
   question: Tell me about leading work that needed several teams. How did you align them without authority?
@@ -2307,10 +2205,7 @@ cards:
     at the end.
 
     '
-  match:
-  - 5a67bc57127c
-  - 7edf5638ff7d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-85bc3622be7c
   question: What are Amazon's Leadership Principles, and how do you prepare for interviews built on them?
@@ -2374,10 +2269,7 @@ cards:
     list on Amazon''s careers site before the interview.
 
     '
-  match:
-  - 3dd18bdeaa27
-  - e714807046a8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-069c1bf33c4f
   question: What are your two biggest strengths?
@@ -2433,9 +2325,7 @@ cards:
     so pick ones you can discuss in depth. Practise saying them with confidence and without hedging.
 
     '
-  match:
-  - 050cec6b0380
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c5c8c8e17753
   question: What are your two biggest weaknesses?
@@ -2494,10 +2384,7 @@ cards:
     improved?" Measurable progress makes the answer strong.
 
     '
-  match:
-  - 55097d841872
-  - dd70bb7e0cf9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b86970840f11
   question: What does your ideal manager do?
@@ -2553,9 +2440,7 @@ cards:
     to you.
 
     '
-  match:
-  - b86970840f11
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-996e8850e84e
   question: What is the biggest technical challenge you have faced, or the project you are most proud
@@ -2624,9 +2509,7 @@ cards:
     minutes.
 
     '
-  match:
-  - c54fa2020864
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8e22e850f267
   question: What is the STAR framework for behavioural questions?
@@ -2693,9 +2576,7 @@ cards:
     stories aloud and timing them.
 
     '
-  match:
-  - 8b4e2e00ee45
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4ccec7a6a9b3
   question: What makes good-quality software?
@@ -2753,9 +2634,7 @@ cards:
     speed?" Answer that you protect the critical paths and take on small, documented debt elsewhere.
 
     '
-  match:
-  - 31122a7cf6bb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-86fe9f668f4a
   question: What motivates you?
@@ -2809,16 +2688,7 @@ cards:
     demotivated and what you did". Have a short, honest story ready.
 
     '
-  match:
-  - 05c977e43e89
-  - 6b520fc79936
-  - 6e2bd8aca01a
-  - 7d006f34a946
-  - 86fe9f668f4a
-  - cca452c90662
-  - dc856d3e4f61
-  - f18975b35e18
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5cf92288f645
   question: What would your coworkers say about you?
@@ -2873,9 +2743,7 @@ cards:
     "Give an example of the growth area". Using real quoted feedback, kept anonymous, is persuasive.
 
     '
-  match:
-  - c1d3864f8d1e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-35647883b32f
   question: Where do you want to be in five or ten years?
@@ -2930,9 +2798,7 @@ cards:
     would you need?". Be honest; companies prefer realistic plans to flattering ones.
 
     '
-  match:
-  - 90aea3257fed
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-636461d3f084
   question: Your manager calls to say a client is complaining that your service is not working. What do
@@ -2997,7 +2863,5 @@ cards:
     and involving the owning team quickly.
 
     '
-  match:
-  - 0655b7518f4b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

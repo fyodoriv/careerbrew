@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 290,
+  "rows": 292,
   "list_options": {
    "jobs.profession": {
     "meaning": "append",
@@ -46,6 +46,9 @@
    "day.update": {
     "handled": "append"
    },
+   "day.loop": {
+    "archived": "append"
+   },
    "day.question.add": {
     "option": "append"
    },
@@ -56,6 +59,7 @@
  },
  "notes": {
   "terminal_only": {
+   "jobs.levels-sign-in": "the sign-in opens your browser and waits for it on this computer",
    "peer.export": "redirect scanned lesson lines to a local transfer file",
    "peer.import": "it reads an owner-reviewed file from the personal machine",
    "start": "it starts the web app you are already using; run `careerbrew` in a terminal",
@@ -89,7 +93,7 @@
    "machine.split-plugin-evidence": "rewrites the company plugin's evidence file and reinstalls the plugin (try --dry-run first)",
    "day.end": "stops careerbrew's loops for the day and writes tomorrow's handoff",
    "day.send": "sends the PM update (Slack, or an email draft)",
-   "day.start": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+   "day.start": "fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.",
    "plugin.update": "replaces an installed plugin with another signed release",
    "plugin.add": "installs a plugin (with --allow-exec its commands can run on this machine)",
    "data.encrypt": "re-encrypts every data file",
@@ -143,7 +147,7 @@
    "peer.experiment": "agents: one open trial per side; a kept or declined lesson reaches LESSONS.md by pull request, with the numbers",
    "work.task": "agents: pass --why, and one --link (a full https:// URL, or LABEL=URL) per file, ticket, or channel the task needs; the task waits in the owner's inbox until accepted",
    "day.send": "agents: show the draft first; add --yes only after the user says send",
-   "day.update": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails",
+   "day.update": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails; a step left out on purpose takes --skip with the reason",
    "day.question.add": "agents (/work): a step never asks the user mid-run; save each ask here with --option, --pick, and --recheck (a command that exits 0 while it is still open, or a link you check), then go on",
    "day.question.recheck": "agents (/work): run it after the last step, then ask every item it lists in one batched ask with its age; check each `agent` item's link and close a done one",
    "day.start": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight",
@@ -161,7 +165,7 @@
    "work.project.quiz": "agents: ask the quiz in chat (format, rubric, questions, logistics), then store only the counts; never write a question or an answer; after misses, re-quiz each miss and store that run",
    "work.project.gate": "agents: mark tool, questions, or a link read only after the owner says it is done; reading a link yourself does not count",
    "work.project.check": "agents: run --since first to see what changed; then stamp only the sources you read, one ref at a time, never a reference",
-   "draft.judge": "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send",
+   "draft.judge": "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send",
    "draft.fit": "agents: read the thread to its newest message first, pass --seen <its ts>, and follow the kind: none (no reply), emoji (suggest the reaction), ack or stop (use its text), reply (write or keep yours)",
    "draft.replace": "agents: every draft goes through this (or `draft check` after a chat tool save); a step that writes drafts declares `uses: slack-draft:<target>`; on a mismatch, tell the owner before anyone sends",
    "data.show": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents, except jobs/market.yaml (it holds your offers); any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business",
@@ -792,6 +796,37 @@
    ],
    "ui": true,
    "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "jobs.levels-sign-in",
+   "command": "careerbrew jobs levels-sign-in",
+   "help": "sign in to levels.fyi once, so pay bands need no token typed by hand; --revoke signs out",
+   "args": [
+    {
+     "name": "revoke",
+     "flag": "--revoke",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "sign out and remove the kept tokens",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": false,
+   "terminal_only": "the sign-in opens your browser and waits for it on this computer",
    "confirm": null,
    "agent_note": null
   },
@@ -3229,6 +3264,46 @@
      "many": false,
      "help": "YYYY-MM-DD or none",
      "default": null
+    },
+    {
+     "name": "focus",
+     "flag": "--focus",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "focus or background: which projects matter now (none clears)",
+     "default": null
+    },
+    {
+     "name": "window_before",
+     "flag": "--window-before",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "open sessions only before a meeting whose title has this text (none clears)",
+     "default": null
+    },
+    {
+     "name": "window_days",
+     "flag": "--window-days",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "how many workdays before the meeting the window opens (default 1)",
+     "default": null
+    },
+    {
+     "name": "goal",
+     "flag": "--goal",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the goal this project is under (none clears)",
+     "default": null
     }
    ],
    "ui": true,
@@ -3320,6 +3395,29 @@
      "required": false,
      "many": false,
      "help": "remove the exact saved ref and print its undo command",
+     "default": null
+    },
+    {
+     "name": "crucial",
+     "flag": "--crucial",
+     "kind": "choice",
+     "choices": [
+      "on",
+      "off"
+     ],
+     "required": false,
+     "many": false,
+     "help": "doc only: each watch pass checks a crucial document for a change",
+     "default": null
+    },
+    {
+     "name": "changed_at",
+     "flag": "--changed-at",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "ISO change time of a crucial remote document, from the agent or a connector",
      "default": null
     }
    ],
@@ -4640,6 +4738,16 @@
      "many": false,
      "help": "the project it belongs to",
      "default": null
+    },
+    {
+     "name": "ask",
+     "flag": "--ask",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "you asked and wait for an answer",
+     "default": null
     }
    ],
    "ui": true,
@@ -4946,6 +5054,16 @@
      "required": false,
      "many": false,
      "help": "the agent tool's own id for the new session (not needed to get the live one)",
+     "default": null
+    },
+    {
+     "name": "always_on",
+     "flag": "--always-on",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the session keeps one background watch with a 30 minute heartbeat; the watch pass names it when stuck",
      "default": null
     },
     {
@@ -8181,6 +8299,16 @@
      "many": false,
      "help": "send this text instead of the generated update",
      "default": null
+    },
+    {
+     "name": "sources",
+     "flag": "--sources",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "print what to write the update from; sends nothing",
+     "default": null
     }
    ],
    "ui": true,
@@ -8527,6 +8655,67 @@
    "agent_note": null
   },
   {
+   "name": "day.budget",
+   "command": "careerbrew day budget",
+   "help": "the monthly AI budget: save what the agent's usage tool reports (spent, limit, currency, time), or show it with the month-end projection",
+   "args": [
+    {
+     "name": "spent",
+     "flag": "--spent",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the amount spent this month",
+     "default": null
+    },
+    {
+     "name": "limit",
+     "flag": "--limit",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the monthly limit",
+     "default": null
+    },
+    {
+     "name": "currency",
+     "flag": "--currency",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "three letters, such as USD",
+     "default": null
+    },
+    {
+     "name": "at",
+     "flag": "--at",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "when the tool read it: a date or a full time (default now)",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
    "name": "day.handoff",
    "command": "careerbrew day handoff",
    "help": "the next-day handoff: show yesterday's for this morning, or add and drop today's items (issue #210)",
@@ -8594,6 +8783,16 @@
      "many": false,
      "help": "show: ids, sections, and links for an agent (text only when business data may show)",
      "default": null
+    },
+    {
+     "name": "skill",
+     "flag": "--skill",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
+     "default": ""
     }
    ],
    "ui": true,
@@ -8708,12 +8907,42 @@
      "many": false,
      "help": "with --status failed: what broke (a blocked row passes --needs-you instead)",
      "default": null
+    },
+    {
+     "name": "skip",
+     "flag": "--skip",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "skip this step today and say why; pass no --status and no --summary",
+     "default": null
+    },
+    {
+     "name": "goal",
+     "flag": "--goal",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "a goal of your projects, for its status line",
+     "default": null
+    },
+    {
+     "name": "goal_line",
+     "flag": "--goal-line",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "one line: where that goal stands today (empty clears it)",
+     "default": null
     }
    ],
    "ui": true,
    "terminal_only": null,
    "confirm": null,
-   "agent_note": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails"
+   "agent_note": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails; a step left out on purpose takes --skip with the reason"
   },
   {
    "name": "day.check",
@@ -8799,7 +9028,7 @@
      "choices": null,
      "required": false,
      "many": false,
-     "help": "repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day",
+     "help": "repair Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. Uses gh at connection time. Requires owner approval with --yes. Does not start the day",
      "default": null
     },
     {
@@ -8815,7 +9044,7 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+   "confirm": "fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.",
    "agent_note": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight"
   },
   {
@@ -9225,6 +9454,16 @@
      "required": false,
      "many": false,
      "help": "pass, status, end: ids, kinds, counts, and times for an agent",
+     "default": null
+    },
+    {
+     "name": "archived",
+     "flag": "--archived",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": true,
+     "help": "pass: the id of a session the app shows as archived (give it more than once); its handoff is saved, then it is ended",
      "default": null
     }
    ],
@@ -10523,6 +10762,16 @@
      "default": null
     },
     {
+     "name": "yes",
+     "flag": "--yes",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "save without a PASS record; works for a person at a terminal only",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -10582,6 +10831,16 @@
      "required": true,
      "many": false,
      "help": "a text file with what the chat tool shows now",
+     "default": null
+    },
+    {
+     "name": "yes",
+     "flag": "--yes",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "save without a PASS record; works for a person at a terminal only",
      "default": null
     }
    ],
@@ -10644,7 +10903,7 @@
   {
    "name": "draft.judge",
    "command": "careerbrew draft judge",
-   "help": "check a draft's channel before it is saved: the owning channel, no duplicate thread, every mention a member; exit 1 on a failure",
+   "help": "judge a draft before it is saved: the channel, the mentions and seven scores; exit 1 on a failure",
    "args": [
     {
      "name": "draft",
@@ -10685,12 +10944,32 @@
      "many": false,
      "help": "the draft opens a new thread (fails when an open thread asks the same)",
      "default": null
+    },
+    {
+     "name": "scores",
+     "flag": "--scores",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
+     "default": null
+    },
+    {
+     "name": "rewrite",
+     "flag": "--rewrite",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the judge's new text; needed when a score is under 4",
+     "default": null
     }
    ],
    "ui": false,
    "terminal_only": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
    "confirm": null,
-   "agent_note": "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send"
+   "agent_note": "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send"
   }
  ],
  "exclusive": {
@@ -10777,11 +11056,12 @@
   "config unset": "usage: careerbrew config unset [-h] key\n\npositional arguments:\n  key\n\noptions:\n  -h, --help  show this help message and exit\n",
   "signals": "usage: careerbrew signals [-h] [--json] [{reset}] [kind] [source]\n\npositional arguments:\n  {reset}     reset: forget one signal's decisions so far\n  kind        with reset: the kind, as `careerbrew signals` names it (plugin,\n              impact, competency...)\n  source      with reset: the source, as `careerbrew signals` names it\n              (plugin:acme, github, project:billing...)\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "checkup": "usage: careerbrew checkup [-h] [--offline]\n\noptions:\n  -h, --help  show this help message and exit\n  --offline   skip the network evidence collect\n",
-  "jobs": "usage: careerbrew jobs [-h]\n                       {choose,unchoose,interview-gaps,levels,market,strategy,log,search-start,hours,profession,metric,week,plan}\n                       ...\n\npositional arguments:\n  {choose,unchoose,interview-gaps,levels,market,strategy,log,search-start,hours,profession,metric,week,plan}\n    choose              choose a job you want by its career-ops report number,\n                        and its tier (careerbrew never chooses for you)\n    unchoose            remove a job from your chosen jobs\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    levels              levels.fyi pay bands by company level, for career-\n                        ops's offer modes; with companies, fetch them first\n                        (your own sign-in)\n    market              pay, postings, hiring and work-permit facts by role,\n                        level and city; no tax or savings (cashcast does that)\n    strategy            build the season plan from your career-ops reports\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    profession          is a switch from one profession to another realistic?\n                        public postings and pay against your private data,\n                        with a hand-checked sample behind each count\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13 weeks\n                        by default) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "jobs": "usage: careerbrew jobs [-h]\n                       {choose,unchoose,interview-gaps,levels,levels-sign-in,market,strategy,log,search-start,hours,profession,metric,week,plan}\n                       ...\n\npositional arguments:\n  {choose,unchoose,interview-gaps,levels,levels-sign-in,market,strategy,log,search-start,hours,profession,metric,week,plan}\n    choose              choose a job you want by its career-ops report number,\n                        and its tier (careerbrew never chooses for you)\n    unchoose            remove a job from your chosen jobs\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    levels              levels.fyi pay bands by company level, for career-\n                        ops's offer modes; with companies, fetch them first\n                        (your own sign-in)\n    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n    market              pay, postings, hiring and work-permit facts by role,\n                        level and city; no tax or savings (cashcast does that)\n    strategy            build the season plan from your career-ops reports\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    profession          is a switch from one profession to another realistic?\n                        public postings and pay against your private data,\n                        with a hand-checked sample behind each count\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13 weeks\n                        by default) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs choose": "usage: careerbrew jobs choose [-h] posting {dream,target,practice}\n\npositional arguments:\n  posting               the career-ops report number\n  {dream,target,practice}\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs unchoose": "usage: careerbrew jobs unchoose [-h] posting\n\npositional arguments:\n  posting     the career-ops report number\n\noptions:\n  -h, --help  show this help message and exit\n",
   "jobs interview-gaps": "usage: careerbrew jobs interview-gaps [-h] [--top TOP]\n\noptions:\n  -h, --help  show this help message and exit\n  --top TOP\n",
   "jobs levels": "usage: careerbrew jobs levels [-h] [--location LOCATION] [--family FAMILY]\n                              [--token TOKEN] [--no-cache] [--json]\n                              [company ...]\n\npositional arguments:\n  company              company names to fetch; none shows the saved bands\n\noptions:\n  -h, --help           show this help message and exit\n  --location LOCATION  a levels.fyi location slug\n  --family FAMILY      a levels.fyi job family slug\n  --token TOKEN        secret reference to your own levels.fyi sign-in token\n  --no-cache           ask levels.fyi again even within the 7-day cache\n  --json\n",
+  "jobs levels-sign-in": "usage: careerbrew jobs levels-sign-in [-h] [--revoke] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --revoke    sign out and remove the kept tokens\n  --json\n",
   "jobs market": "usage: careerbrew jobs market [-h] [--role ROLE] [--level LEVEL] [--city CITY]\n                              [--json] [--show]\n\noptions:\n  -h, --help     show this help message and exit\n  --role ROLE    for example ai-engineer\n  --level LEVEL  for example staff\n  --city CITY    for example toronto\n  --json         the contract cashcast reads\n  --show         also print your own rows (offers); an agent never passes this\n                 itself\n",
   "jobs strategy": "usage: careerbrew jobs strategy [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "jobs log": "usage: careerbrew jobs log [-h] [--date DATE]\n                           company {practice,target,dream}\n                           {applied,screen,onsite,offer,rejected,withdrawn}\n\npositional arguments:\n  company\n  {practice,target,dream}\n  {applied,screen,onsite,offer,rejected,withdrawn}\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the day the stage happened, YYYY-MM-DD (default today;\n                        never a future day)\n",
@@ -10855,9 +11135,9 @@
   "work collect": "usage: careerbrew work collect [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work project": "usage: careerbrew work project [-h]\n                               {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,deactivate,activate,unarchive,remove,update,explain,prd,show}\n                               ...\n\npositional arguments:\n  {add,set,import,source,check,reference,absorb,memory,rules,rules-set,sync,next,list,archive,gate,quiz,deactivate,activate,unarchive,remove,update,explain,prd,show}\n    add                 create a project record\n    set                 change a project's title, group, parent, or links (the\n                        value none clears one)\n    import              add or update projects from a sheet: a CSV or JSON\n                        file, or a Google Sheets link\n    source              add a doc, tracker, repo, chat, memory, or URL source,\n                        or remove one\n    check               stamp checked_at now on one source (by ref) or all\n    reference           mark a source reference-only: never read, never stale\n                        (links that open a sign-in page are references\n                        already)\n    absorb              add a link, file, task id, or #channel to a project\n                        and note what it says\n    memory              set the project's memory path (where absorb and\n                        checkup write notes)\n    rules               read a project's standing session rules\n    rules-set           replace or clear a project's standing session rules\n    sync                read each changed project memory file into its project\n                        (links, trackers, status), and write matching work\n                        items there as dated notes (the watcher does it each\n                        cycle)\n    next                link a work task as a next step\n    list                one line per active project: stale sources first;\n                        --json gives an agent each project's sources to watch\n    archive             stop watching a project: off the list and the watcher,\n                        never stale; the record and notes stay (a prep project\n                        only once ready)\n    gate                mark a prep project's gate done: tool (tried it hands-\n                        on), links <ref>... (you read these links), or\n                        questions (your own questions are ready)\n    quiz                store a prep project's quiz result, counts only:\n                        questions asked and missed (misses are re-quizzed)\n    deactivate          pause a project and record why\n    activate            resume an inactive project\n    unarchive           watch an archived project again\n    remove              delete a project's record (needs --yes); its memory\n                        file and tasks stay\n    update              note one project change or approval (the Work view\n                        shows the latest)\n    explain             write a layered, cited explanation outline, or --check\n                        a filled one\n    prd                 write a PRD outline (requirements, decisions,\n                        estimates in dev weeks), or --check a filled one\n    show                sources stalest first, then next steps\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work project add": "usage: careerbrew work project add [-h] [--memory MEMORY]\n                                   [--stale-after STALE_AFTER] [--title TITLE]\n                                   [--group GROUP] [--parent PARENT]\n                                   [--link LINK [LINK ...]] [--kind KIND]\n                                   [--event-on EVENT_ON]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --memory MEMORY       path to the agent's notes for this project\n  --stale-after STALE_AFTER\n                        7d or 2w (default 7d)\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-\n                        DD for prep on the prior workday\n",
-  "work project set": "usage: careerbrew work project set [-h] [--title TITLE] [--group GROUP]\n                                   [--parent PARENT] [--link LINK [LINK ...]]\n                                   [--kind KIND] [--event-on EVENT_ON]\n                                   [--unlink UNLINK [UNLINK ...]]\n                                   [--quiet-until QUIET_UNTIL]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-\n                        DD for prep on the prior workday\n  --unlink UNLINK [UNLINK ...]\n                        drop a link\n  --quiet-until QUIET_UNTIL\n                        YYYY-MM-DD or none\n",
+  "work project set": "usage: careerbrew work project set [-h] [--title TITLE] [--group GROUP]\n                                   [--parent PARENT] [--link LINK [LINK ...]]\n                                   [--kind KIND] [--event-on EVENT_ON]\n                                   [--unlink UNLINK [UNLINK ...]]\n                                   [--quiet-until QUIET_UNTIL]\n                                   [--focus FOCUS]\n                                   [--window-before WINDOW_BEFORE]\n                                   [--window-days WINDOW_DAYS]\n                                   [--goal GOAL]\n                                   name\n\npositional arguments:\n  name\n\noptions:\n  -h, --help            show this help message and exit\n  --title TITLE         one line: what the project is\n  --group GROUP         a label such as a team, a goal list, or a quarter's\n                        cutline\n  --parent PARENT       the project this one belongs to\n  --link LINK [LINK ...]\n                        a related project (repeat for more)\n  --kind KIND           prep: it prepares you for an event (an interview, a\n                        meeting, a demo, a talk) and is done only after its\n                        readiness gate\n  --event-on EVENT_ON   prep event in local time, YYYY-MM-DDTHH:MM or YYYY-MM-\n                        DD for prep on the prior workday\n  --unlink UNLINK [UNLINK ...]\n                        drop a link\n  --quiet-until QUIET_UNTIL\n                        YYYY-MM-DD or none\n  --focus FOCUS         focus or background: which projects matter now (none\n                        clears)\n  --window-before WINDOW_BEFORE\n                        open sessions only before a meeting whose title has\n                        this text (none clears)\n  --window-days WINDOW_DAYS\n                        how many workdays before the meeting the window opens\n                        (default 1)\n  --goal GOAL           the goal this project is under (none clears)\n",
   "work project import": "usage: careerbrew work project import [-h] [--dry-run] source\n\npositional arguments:\n  source      a .csv or .json file with columns name, title, group, parent,\n              links, trackers (recommended: a CSV download); or a Google\n              Sheets link only when the sheet's owner and your company policy\n              allow it\n\noptions:\n  -h, --help  show this help message and exit\n  --dry-run   check every row and show what would change; write nothing\n",
-  "work project source": "usage: careerbrew work project source [-h]\n                                      [--undo-remove TOKEN | --remove REF]\n                                      name [kind] [ref]\n\npositional arguments:\n  name\n  kind\n  ref\n\noptions:\n  -h, --help           show this help message and exit\n  --undo-remove TOKEN  restore the last removed source using its undo token\n  --remove REF         remove the exact saved ref and print its undo command\n",
+  "work project source": "usage: careerbrew work project source [-h]\n                                      [--undo-remove TOKEN | --remove REF]\n                                      [--crucial {on,off}]\n                                      [--changed-at CHANGED_AT]\n                                      name [kind] [ref]\n\npositional arguments:\n  name\n  kind\n  ref\n\noptions:\n  -h, --help           show this help message and exit\n  --undo-remove TOKEN  restore the last removed source using its undo token\n  --remove REF         remove the exact saved ref and print its undo command\n  --crucial {on,off}   doc only: each watch pass checks a crucial document for\n                       a change\n  --changed-at CHANGED_AT\n                       ISO change time of a crucial remote document, from the\n                       agent or a connector\n",
   "work project check": "usage: careerbrew work project check [-h] [--status STATUS] [--since]\n                                     name [ref]\n\npositional arguments:\n  name\n  ref\n\noptions:\n  -h, --help       show this help message and exit\n  --status STATUS  one line: what the source says now\n  --since          stamp nothing: list which sources changed since their last\n                   check, so you read only those\n",
   "work project reference": "usage: careerbrew work project reference [-h] [--off] name ref\n\npositional arguments:\n  name\n  ref\n\noptions:\n  -h, --help  show this help message and exit\n  --off       track it again: it goes stale after the project's limit\n",
   "work project absorb": "usage: careerbrew work project absorb [-h] first [second]\n\npositional arguments:\n  first       the project name, or the thing to absorb (the project is then\n              matched)\n  second      the thing to absorb when a project name comes first\n\noptions:\n  -h, --help  show this help message and exit\n",
@@ -10904,7 +11184,7 @@
   "work promise": "usage: careerbrew work promise [-h]\n                               {list,scan,add,outcomes,accept,stats,done,dropped,step}\n                               ...\n\npositional arguments:\n  {list,scan,add,outcomes,accept,stats,done,dropped,step}\n    list                open promises: overdue first, then by due day, with\n                        the next step (research, draft, status)\n    scan                look for promises in your sent messages still kept in\n                        the work feed (new ones are tracked as they arrive)\n    add                 track a promise made outside the feed (a meeting, a\n                        call)\n    outcomes            show verified PM promise outcome proposals\n    accept              accept one current PM promise proposal (owner only,\n                        needs --yes)\n    stats               count promise outcomes in an inclusive creation-day\n                        window\n    done                close a promise you kept: it leaves Commitments and\n                        the handoff\n    dropped             close a promise that was not one (detected by mistake)\n                        or no longer stands\n    step                record one step of the work on a promise: research,\n                        draft (the follow-up), or status\n\noptions:\n  -h, --help            show this help message and exit\n",
   "work promise list": "usage: careerbrew work promise list [-h] [--all] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --all       also the closed ones\n  --json\n",
   "work promise scan": "usage: careerbrew work promise scan [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "work promise add": "usage: careerbrew work promise add [-h] [--to TO] [--due DUE] [--link LINK]\n                                   [--parent PARENT]\n                                   text\n\npositional arguments:\n  text             what you promised, one line\n\noptions:\n  -h, --help       show this help message and exit\n  --to TO          who you promised it to\n  --due DUE        the due day, YYYY-MM-DD\n  --link LINK      where it was made (an http(s) link)\n  --parent PARENT  the project it belongs to\n",
+  "work promise add": "usage: careerbrew work promise add [-h] [--to TO] [--due DUE] [--link LINK]\n                                   [--parent PARENT] [--ask]\n                                   text\n\npositional arguments:\n  text             what you promised, one line\n\noptions:\n  -h, --help       show this help message and exit\n  --to TO          who you promised it to\n  --due DUE        the due day, YYYY-MM-DD\n  --link LINK      where it was made (an http(s) link)\n  --parent PARENT  the project it belongs to\n  --ask            you asked and wait for an answer\n",
   "work promise outcomes": "usage: careerbrew work promise outcomes [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "work promise accept": "usage: careerbrew work promise accept [-h] [--yes] proposal_id\n\npositional arguments:\n  proposal_id\n\noptions:\n  -h, --help   show this help message and exit\n  --yes\n",
   "work promise stats": "usage: careerbrew work promise stats [-h] --days DAYS [--json]\n\noptions:\n  -h, --help   show this help message and exit\n  --days DAYS\n  --json\n",
@@ -10915,7 +11195,7 @@
   "work agent event": "usage: careerbrew work agent event [-h] [--status {running,done,failed}]\n                                   [--project PROJECT] [--url URL] [--run RUN]\n                                   [--session SESSION]\n                                   agent title\n\npositional arguments:\n  agent                 the agent's name, for example review-bot\n  title                 one line: what the agent did or does now (up to 200\n                        characters)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {running,done,failed}\n                        running (default) while it works; done or failed ends\n                        the run\n  --project PROJECT     the project it works for; Agent activity groups by it\n  --url URL             an http(s) link to what it works on (a PR, a ticket, a\n                        run page)\n  --run RUN             the run id when one agent runs several jobs at once\n                        (default: the agent's name)\n  --session SESSION     a project session's id (`work session open`): sets the\n                        run and the project\n",
   "work agent show": "usage: careerbrew work agent show [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the runs as JSON (titles and links only where business data may\n              show)\n",
   "work session": "usage: careerbrew work session [-h] {open,list,ask,pr-state,handoff,end} ...\n\npositional arguments:\n  {open,list,ask,pr-state,handoff,end}\n    open                record a project's session, or get its live one (one\n                        per project; at most work_session_cap live)\n    list                every open project session: state, last agent event,\n                        claims, open questions, handoff (projects only to your\n                        terminal)\n    ask                 save a session's question for the main session's one\n                        batched ask (a session never asks the user)\n    pr-state            record the current PR state for session attention\n    handoff             write the project's end-of-day handoff (one per\n                        project; a new one replaces it)\n    end                 archive a session that wrote its handoff and release\n                        its claims (exit 1 while one has no handoff)\n\noptions:\n  -h, --help            show this help message and exit\n",
-  "work session open": "usage: careerbrew work session open [-h] [--id ID] [--json] project\n\npositional arguments:\n  project     the project's name (careerbrew work project list)\n\noptions:\n  -h, --help  show this help message and exit\n  --id ID     the agent tool's own id for the new session (not needed to get\n              the live one)\n  --json\n",
+  "work session open": "usage: careerbrew work session open [-h] [--id ID] [--always-on] [--json]\n                                    project\n\npositional arguments:\n  project      the project's name (careerbrew work project list)\n\noptions:\n  -h, --help   show this help message and exit\n  --id ID      the agent tool's own id for the new session (not needed to get\n               the live one)\n  --always-on  the session keeps one background watch with a 30 minute\n               heartbeat; the watch pass names it when stuck\n  --json\n",
   "work session list": "usage: careerbrew work session list [-h] [--all] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --all       also the archived (ended) sessions\n  --json\n",
   "work session ask": "usage: careerbrew work session ask [-h] [--option OPTION] [--pick PICK]\n                                   [--recheck RECHECK]\n                                   id text\n\npositional arguments:\n  id                 the session's id\n  text               the ask, one line (at most 200 characters)\n\noptions:\n  -h, --help         show this help message and exit\n  --option OPTION    one answer the user can pick (repeat it, at most 6)\n  --pick PICK        your pick: one of the --option values\n  --recheck RECHECK  required for a new ask: a command (exit 0 means still\n                     open) or an http(s):// link an agent checks\n",
   "work session pr-state": "usage: careerbrew work session pr-state [-h] id {ready,merged,none}\n\npositional arguments:\n  id                   the session's id\n  {ready,merged,none}  ready for review, merged, or none to clear the previous\n                       PR\n\noptions:\n  -h, --help           show this help message and exit\n",
@@ -11016,13 +11296,13 @@
   "sync": "usage: careerbrew sync [-h] {export,import} ...\n\npositional arguments:\n  {export,import}\n    export         write an encrypted bundle (policy-filtered)\n    import         import a bundle from the other machine\n\noptions:\n  -h, --help       show this help message and exit\n",
   "sync export": "usage: careerbrew sync export [-h] file\n\npositional arguments:\n  file\n\noptions:\n  -h, --help  show this help message and exit\n",
   "sync import": "usage: careerbrew sync import [-h] file\n\npositional arguments:\n  file\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "day": "usage: careerbrew day [-h]\n                      {log,inbox,accept-all,dismiss-all,reopen,send,pm-sent,pm-grade,accept,dismiss,answer,suggest,suggestions,watch,results,plan,next,handoff,run,update,check,active,start,history,render,end,wrap,sessions-page,question,loop}\n                      ...\n\npositional arguments:\n  {log,inbox,accept-all,dismiss-all,reopen,send,pm-sent,pm-grade,accept,dismiss,answer,suggest,suggestions,watch,results,plan,next,handoff,run,update,check,active,start,history,render,end,wrap,sessions-page,question,loop}\n    log                 today's log: done today, plan for tomorrow, blockers,\n                        questions (kept per day)\n    inbox               proposals and questions careerbrew has for you: what,\n                        why, from, links, and what Accept and Dismiss do\n    accept-all          accept every suggestion of one group of alike\n                        suggestions at once (needs --yes)\n    dismiss-all         dismiss every suggestion of one group of alike\n                        suggestions at once (needs --yes)\n    reopen              bring back a suggestion careerbrew hid as done\n                        elsewhere\n    send                send today's PM update: Slack (default, needs --yes)\n                        or an email draft\n    pm-sent             record the PM update you sent (a text file) so the\n                        next draft learns from it\n    pm-grade            grade today's PM update against your next ladder level\n                        (for you only)\n    accept              apply a proposal (goal proposals: web app only)\n    dismiss             drop a proposal or question\n    answer              answer a question; careerbrew applies it\n    suggest             a plugin adds its own suggestion to the inbox: what,\n                        why, and what Accept does\n    suggestions         plugin suggestions and your decision on each (ids and\n                        refs only)\n    watch               toggle the background day watcher\n    results             the results-of-the-day list\n    plan                plan today from calendar facts, tasks, and calibration\n    next                what to work on right now, and why\n    handoff             the next-day handoff: show yesterday's for this\n                        morning, or add and drop today's items (issue #210)\n    run                 the work day plan for /work: steps from careerbrew,\n                        the work_steps setting, and plugin manifests, with\n                        today's status rows\n    update              write one /work status row: a step's status, a one-\n                        line summary, what it needs from you, and a link\n    check               the next /work pass: a running step past its timeout\n                        goes back for one retry, then is marked failed\n    active              exit 0 while today's work day is active, or 1 before\n                        start, after expiry or after end\n    start               start the /work day once, before the first step: fast-\n                        forward every checkout the steps read (never a reset),\n                        check the shell, and probe sign-in\n    history             how the /work day went across days: each step's runs,\n                        done, blocked, failed, and median time, the step that\n                        fails most first\n    render              write the /work page for today: done, blocked, and\n                        what is left, one row per step\n    end                 end the /work day: read careerbrew's PM draft (never\n                        sent), write tomorrow's handoff (open PRs and\n                        questions, each with its recheck), stop careerbrew's\n                        loops, render the page\n    wrap                show, move or hold today's wrap-up; an explicit day\n                        end still ends now\n    sessions-page       the main session's day page: what was done today and\n                        what each session is working on (host session list as\n                        JSON on stdin)\n    question            the work day's question records: a step saves each ask\n                        (never asks mid-run); recheck drops closed ones before\n                        the one batched ask\n    loop                the one work-day watch loop: a pass runs the live feed\n                        and each step's cycle under a lock, every 1.2 x the\n                        median pass; end stops every recorded loop\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "day": "usage: careerbrew day [-h]\n                      {log,inbox,accept-all,dismiss-all,reopen,send,pm-sent,pm-grade,accept,dismiss,answer,suggest,suggestions,watch,results,plan,next,handoff,run,update,check,active,start,history,render,end,wrap,sessions-page,question,loop,budget}\n                      ...\n\npositional arguments:\n  {log,inbox,accept-all,dismiss-all,reopen,send,pm-sent,pm-grade,accept,dismiss,answer,suggest,suggestions,watch,results,plan,next,handoff,run,update,check,active,start,history,render,end,wrap,sessions-page,question,loop,budget}\n    log                 today's log: done today, plan for tomorrow, blockers,\n                        questions (kept per day)\n    inbox               proposals and questions careerbrew has for you: what,\n                        why, from, links, and what Accept and Dismiss do\n    accept-all          accept every suggestion of one group of alike\n                        suggestions at once (needs --yes)\n    dismiss-all         dismiss every suggestion of one group of alike\n                        suggestions at once (needs --yes)\n    reopen              bring back a suggestion careerbrew hid as done\n                        elsewhere\n    send                send today's PM update: Slack (default, needs --yes)\n                        or an email draft\n    pm-sent             record the PM update you sent (a text file) so the\n                        next draft learns from it\n    pm-grade            grade today's PM update against your next ladder level\n                        (for you only)\n    accept              apply a proposal (goal proposals: web app only)\n    dismiss             drop a proposal or question\n    answer              answer a question; careerbrew applies it\n    suggest             a plugin adds its own suggestion to the inbox: what,\n                        why, and what Accept does\n    suggestions         plugin suggestions and your decision on each (ids and\n                        refs only)\n    watch               toggle the background day watcher\n    results             the results-of-the-day list\n    plan                plan today from calendar facts, tasks, and calibration\n    next                what to work on right now, and why\n    handoff             the next-day handoff: show yesterday's for this\n                        morning, or add and drop today's items (issue #210)\n    run                 the work day plan for /work: steps from careerbrew,\n                        the work_steps setting, and plugin manifests, with\n                        today's status rows\n    update              write one /work status row: a step's status, a one-\n                        line summary, what it needs from you, and a link\n    check               the next /work pass: a running step past its timeout\n                        goes back for one retry, then is marked failed\n    active              exit 0 while today's work day is active, or 1 before\n                        start, after expiry or after end\n    start               start the /work day once, before the first step: fast-\n                        forward every checkout the steps read (never a reset),\n                        check the shell, and probe sign-in\n    history             how the /work day went across days: each step's runs,\n                        done, blocked, failed, and median time, the step that\n                        fails most first\n    render              write the /work page for today: done, blocked, and\n                        what is left, one row per step\n    end                 end the /work day: read careerbrew's PM draft (never\n                        sent), write tomorrow's handoff (open PRs and\n                        questions, each with its recheck), stop careerbrew's\n                        loops, render the page\n    wrap                show, move or hold today's wrap-up; an explicit day\n                        end still ends now\n    sessions-page       the main session's day page: what was done today and\n                        what each session is working on (host session list as\n                        JSON on stdin)\n    question            the work day's question records: a step saves each ask\n                        (never asks mid-run); recheck drops closed ones before\n                        the one batched ask\n    loop                the one work-day watch loop: a pass runs the live feed\n                        and each step's cycle under a lock, every 1.2 x the\n                        median pass; end stops every recorded loop\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection\n\noptions:\n  -h, --help            show this help message and exit\n",
   "day log": "usage: careerbrew day log [-h] [--date DATE] [--show] [--list]\n\noptions:\n  -h, --help   show this help message and exit\n  --date DATE\n  --show\n  --list       list the kept logs\n",
   "day inbox": "usage: careerbrew day inbox [-h] [--group GROUP]\n\noptions:\n  -h, --help     show this help message and exit\n  --group GROUP  list each suggestion of one group (Review each in the web\n                 app)\n",
   "day accept-all": "usage: careerbrew day accept-all [-h] [--yes] [--count COUNT] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really accept them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n",
   "day dismiss-all": "usage: careerbrew day dismiss-all [-h] [--yes] [--count COUNT] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really dismiss them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n",
   "day reopen": "usage: careerbrew day reopen [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "day send": "usage: careerbrew day send [-h] [--yes] [--again] [--via {slack,email}]\n                           [--text TEXT]\n\noptions:\n  -h, --help           show this help message and exit\n  --yes                really post it (Slack)\n  --again              post an update that was already sent today, or may have\n                       been\n  --via {slack,email}  override pm_send_via once\n  --text TEXT          send this text instead of the generated update\n",
+  "day send": "usage: careerbrew day send [-h] [--yes] [--again] [--via {slack,email}]\n                           [--text TEXT] [--sources]\n\noptions:\n  -h, --help           show this help message and exit\n  --yes                really post it (Slack)\n  --again              post an update that was already sent today, or may have\n                       been\n  --via {slack,email}  override pm_send_via once\n  --text TEXT          send this text instead of the generated update\n  --sources            print what to write the update from; sends nothing\n",
   "day pm-sent": "usage: careerbrew day pm-sent [-h] [--day DAY] file\n\npositional arguments:\n  file        a text file with the update as you sent it\n\noptions:\n  -h, --help  show this help message and exit\n  --day DAY   the day it was for (YYYY-MM-DD; default today)\n",
   "day pm-grade": "usage: careerbrew day pm-grade [-h] [--record] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --record    keep the tagged lines as evidence for work promo\n  --json\n",
   "day accept": "usage: careerbrew day accept [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
@@ -11034,12 +11314,13 @@
   "day results": "usage: careerbrew day results [-h] [--date DATE] [--show]\n\noptions:\n  -h, --help   show this help message and exit\n  --date DATE\n  --show\n",
   "day plan": "usage: careerbrew day plan [-h] [--date DATE]\n\noptions:\n  -h, --help   show this help message and exit\n  --date DATE\n",
   "day next": "usage: careerbrew day next [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "day handoff": "usage: careerbrew day handoff [-h] [--link LINK] [--today] [--json]\n                              {show,add,done} [section] [text]\n\npositional arguments:\n  {show,add,done}\n  section          add: calendar, prs, waiting, questions, promises,\n                   unverified, lessons, or gotchas; done: the item id\n  text             add: the item, short (ids and links, no message bodies)\n\noptions:\n  -h, --help       show this help message and exit\n  --link LINK      add: a link to the thing\n  --today          show: today's handoff so far instead of the one for this\n                   morning\n  --json           show: ids, sections, and links for an agent (text only when\n                   business data may show)\n",
+  "day budget": "usage: careerbrew day budget [-h] [--spent SPENT] [--limit LIMIT]\n                             [--currency CURRENCY] [--at AT] [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --spent SPENT        the amount spent this month\n  --limit LIMIT        the monthly limit\n  --currency CURRENCY  three letters, such as USD\n  --at AT              when the tool read it: a date or a full time (default\n                       now)\n  --json\n",
+  "day handoff": "usage: careerbrew day handoff [-h] [--link LINK] [--today] [--json]\n                              [--skill SKILL]\n                              {show,add,done} [section] [text]\n\npositional arguments:\n  {show,add,done}\n  section          add: calendar, prs, waiting, questions, promises,\n                   unverified, lessons, or gotchas; done: the item id\n  text             add: the item, short (ids and links, no message bodies)\n\noptions:\n  -h, --help       show this help message and exit\n  --link LINK      add: a link to the thing\n  --today          show: today's handoff so far instead of the one for this\n                   morning\n  --json           show: ids, sections, and links for an agent (text only when\n                   business data may show)\n  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n",
   "day run": "usage: careerbrew day run [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the plan for an agent (row text only when business data may\n              show)\n",
-  "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n",
+  "day update": "usage: careerbrew day update [-h]\n                             [--status {waiting,running,done,blocked,failed}]\n                             [--summary SUMMARY] [--needs-you NEEDS_YOU]\n                             [--link LINK] [--handled HANDLED]\n                             [--error-class {env,auth,network,conflict,tool}]\n                             [--skip SKIP] [--goal GOAL]\n                             [--goal-line GOAL_LINE]\n                             step\n\npositional arguments:\n  step                  a step of today's plan, for example /careerbrew (see\n                        `careerbrew day run`)\n\noptions:\n  -h, --help            show this help message and exit\n  --status {waiting,running,done,blocked,failed}\n  --summary SUMMARY     one line: what the step did or found (at most 200\n                        characters)\n  --needs-you NEEDS_YOU\n                        what the step needs from you, one line (empty clears\n                        it)\n  --link LINK           a PR, report, or page for the step (a full https://\n                        URL; empty clears it)\n  --handled HANDLED     a checkout or PR the step handled today, so later\n                        steps skip it: checkout:<path> or pr:<repo>#<number>\n                        (repeat it)\n  --error-class {env,auth,network,conflict,tool}\n                        with --status failed: what broke (a blocked row passes\n                        --needs-you instead)\n  --skip SKIP           skip this step today and say why; pass no --status and\n                        no --summary\n  --goal GOAL           a goal of your projects, for its status line\n  --goal-line GOAL_LINE\n                        one line: where that goal stands today (empty clears\n                        it)\n",
   "day check": "usage: careerbrew day check [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      the steps it set back for a retry or marked failed, for an agent\n",
   "day active": "usage: careerbrew day active [-h] [--window-hours N]\n\noptions:\n  -h, --help        show this help message and exit\n  --window-hours N  whole hours from today's latest day start (default 14)\n",
-  "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",
+  "day start": "usage: careerbrew day start [-h] [--json] [--force] [--update-only] [--fix]\n                            [--yes]\n\noptions:\n  -h, --help     show this help message and exit\n  --json         each checkout's refresh, the shell checks, and the sign-in\n                 result, for an agent\n  --force        with --update-only, refresh even after a recent success\n  --update-only  first refresh source checkouts, dependencies, launcher,\n                 plugins and configured agent commands; read no old plan\n  --fix          repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day\n  --yes          the owner approved changing Claude connector settings for\n                 --fix\n",
   "day history": "usage: careerbrew day history [-h] [--days N] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --days N    how many days back, today included (1-120, default 7)\n  --json      the steps and days, for an agent (a plugin's step names hidden\n              unless business data may show)\n",
   "day render": "usage: careerbrew day render [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "day end": "usage: careerbrew day end [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json      counts, ids, and the page path for an agent (never the draft\n              text)\n",
@@ -11052,7 +11333,7 @@
   "day question stamp": "usage: careerbrew day question stamp [-h] --evidence EVIDENCE id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help           show this help message and exit\n  --evidence EVIDENCE  HTTPS link to the evidence, valid for 15 minutes\n",
   "day question recheck": "usage: careerbrew day question recheck [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "day question close": "usage: careerbrew day question close [-h] [--already-done] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help      show this help message and exit\n  --already-done  count a repeat ask the owner had already completed\n",
-  "day loop": "usage: careerbrew day loop [-h]\n                           [--kind {cron,monitor,agent,session,day-watcher}]\n                           [--id ID] [--step STEP] [--json]\n                           {pass,run,status,add,stop,end,catch-up}\n\npositional arguments:\n  {pass,run,status,add,stop,end,catch-up}\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {cron,monitor,agent,session,day-watcher}\n                        add: what kind of loop you started\n  --id ID               add, stop: the loop's id in its own tool\n  --step STEP           add: the work step the loop serves, for example\n                        /checkup\n  --json                pass, status, end: ids, kinds, counts, and times for\n                        an agent\n\nTo pause automatic day end while watching, use careerbrew day wrap --hold.\n",
+  "day loop": "usage: careerbrew day loop [-h]\n                           [--kind {cron,monitor,agent,session,day-watcher}]\n                           [--id ID] [--step STEP] [--json] [--archived ID]\n                           {pass,run,status,add,stop,end,catch-up}\n\npositional arguments:\n  {pass,run,status,add,stop,end,catch-up}\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {cron,monitor,agent,session,day-watcher}\n                        add: what kind of loop you started\n  --id ID               add, stop: the loop's id in its own tool\n  --step STEP           add: the work step the loop serves, for example\n                        /checkup\n  --json                pass, status, end: ids, kinds, counts, and times for\n                        an agent\n  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n\nTo pause automatic day end while watching, use careerbrew day wrap --hold.\n",
   "notify": "usage: careerbrew notify [-h] {status,check,list,act,open} ...\n\npositional arguments:\n  {status,check,list,act,open}\n    status              on or off, the rules (priority, quiet hours, daily\n                        cap), and how pop-ups show here (alerter, terminal-\n                        notifier, osascript)\n    check               check for important new events now and pop up at most\n                        one notification (the watcher does this every cycle)\n    list                open notifications: what happened, why it matters, the\n                        next step (titles only with --show, to your terminal)\n    act                 act on a notification: read, accept or dismiss a\n                        suggestion (decides it in the inbox), dismiss, or\n                        snooze\n    open                open a notification in the web app (marks it read;\n                        never prints the token); a pop-up click runs this\n\noptions:\n  -h, --help            show this help message and exit\n",
   "notify status": "usage: careerbrew notify status [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "notify check": "usage: careerbrew notify check [-h] [--wait]\n\noptions:\n  -h, --help  show this help message and exit\n  --wait      with alerter: wait for your click on the pop-up and apply it\n",
@@ -11088,12 +11369,12 @@
   "peer status": "usage: careerbrew peer status [-h] [--for {indie,work}] [--json]\n\noptions:\n  -h, --help          show this help message and exit\n  --for {indie,work}\n  --json\n",
   "peer experiment": "usage: careerbrew peer experiment [-h] [--side {indie,work}] [--start CHANGE]\n                                  [--metric METRIC] [--lesson LESSON]\n                                  [--close] [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --side {indie,work}\n  --start CHANGE       one line: the change this side makes\n  --metric METRIC      indie: hours_per_outcome, asks_per_outcome,\n                       outcomes_per_week; work: step_fail_rate,\n                       step_blocked_rate, step_minutes\n  --lesson LESSON      the peer lesson this trial tries, like L-work-1\n  --close\n  --json\n",
   "review": "usage: careerbrew review [-h] [--html]\n\noptions:\n  -h, --help  show this help message and exit\n  --html\n",
-  "draft": "usage: careerbrew draft [-h] {fit,replace,show,check,route,judge} ...\n\npositional arguments:\n  {fit,replace,show,check,route,judge}\n    fit                 what a reply should be on the thread's newest message:\n                        none, emoji, ack, stop, or reply (prints no thread\n                        text)\n    replace             save a reply draft safely: clear the old one, save,\n                        read it back, fail on a mismatch (one writer per\n                        target)\n    show                read one saved draft (a live cycle's reply draft or\n                        review notes); the text shows only in your terminal or\n                        the web app\n    check               compare a draft you saved in a chat tool with what it\n                        reads back; exit 1 when they differ (prints no text)\n    route               where an access ask goes: the owning team's channel,\n                        and an open thread to link instead of a new one\n                        (prints ids only)\n    judge               check a draft's channel before it is saved: the owning\n                        channel, no duplicate thread, every mention a member;\n                        exit 1 on a failure\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "draft": "usage: careerbrew draft [-h] {fit,replace,show,check,route,judge} ...\n\npositional arguments:\n  {fit,replace,show,check,route,judge}\n    fit                 what a reply should be on the thread's newest message:\n                        none, emoji, ack, stop, or reply (prints no thread\n                        text)\n    replace             save a reply draft safely: clear the old one, save,\n                        read it back, fail on a mismatch (one writer per\n                        target)\n    show                read one saved draft (a live cycle's reply draft or\n                        review notes); the text shows only in your terminal or\n                        the web app\n    check               compare a draft you saved in a chat tool with what it\n                        reads back; exit 1 when they differ (prints no text)\n    route               where an access ask goes: the owning team's channel,\n                        and an open thread to link instead of a new one\n                        (prints ids only)\n    judge               judge a draft before it is saved: the channel, the\n                        mentions and seven scores; exit 1 on a failure\n\noptions:\n  -h, --help            show this help message and exit\n",
   "draft fit": "usage: careerbrew draft fit [-h] --thread THREAD [--draft DRAFT] [--seen SEEN]\n                            [--major MAJOR] [--json]\n\noptions:\n  -h, --help       show this help message and exit\n  --thread THREAD  a JSON file: {\"messages\": [{\"ts\": ..., \"text\": ..., \"mine\":\n                   false}, ...]}\n  --draft DRAFT    a text file with the reply you drafted\n  --seen SEEN      the ts of the newest message your draft answers (newer ones\n                   make it stale)\n  --major MAJOR    after a release started: the major issue that must stop it,\n                   in one line\n  --json\n",
-  "draft replace": "usage: careerbrew draft replace [-h] --file FILE [--session SESSION] [--json]\n                                target\n\npositional arguments:\n  target             the draft's target, for example C123/1700000000.000100 (a\n                     channel and thread)\n\noptions:\n  -h, --help         show this help message and exit\n  --file FILE        a text file with the draft\n  --session SESSION  the project session that writes it: claims the target\n                     first; exit 1 when another session claimed it (issue\n                     #274)\n  --json\n",
+  "draft replace": "usage: careerbrew draft replace [-h] --file FILE [--session SESSION] [--yes]\n                                [--json]\n                                target\n\npositional arguments:\n  target             the draft's target, for example C123/1700000000.000100 (a\n                     channel and thread)\n\noptions:\n  -h, --help         show this help message and exit\n  --file FILE        a text file with the draft\n  --session SESSION  the project session that writes it: claims the target\n                     first; exit 1 when another session claimed it (issue\n                     #274)\n  --yes              save without a PASS record; works for a person at a\n                     terminal only\n  --json\n",
   "draft show": "usage: careerbrew draft show [-h] target\n\npositional arguments:\n  target      the draft's target, as the live cycle prints it (chat:a1,\n              review:<digest>)\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "draft check": "usage: careerbrew draft check [-h] --sent SENT --read-back READ_BACK\n\noptions:\n  -h, --help            show this help message and exit\n  --sent SENT           a text file with the draft you saved\n  --read-back READ_BACK\n                        a text file with what the chat tool shows now\n",
+  "draft check": "usage: careerbrew draft check [-h] --sent SENT --read-back READ_BACK [--yes]\n\noptions:\n  -h, --help            show this help message and exit\n  --sent SENT           a text file with the draft you saved\n  --read-back READ_BACK\n                        a text file with what the chat tool shows now\n  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n",
   "draft route": "usage: careerbrew draft route [-h] --ask ASK --directory DIRECTORY\n                              [--teammate TEAMMATE] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --ask ASK             a text file with the blocked message\n  --directory DIRECTORY\n                        a JSON file of support channels (id, owns, members)\n                        and open threads\n  --teammate TEAMMATE   the blocked teammate's member id, to tag in the thread\n                        or link from the original\n  --json\n",
-  "draft judge": "usage: careerbrew draft judge [-h] --draft DRAFT --channel CHANNEL --directory\n                              DIRECTORY [--new-thread]\n\noptions:\n  -h, --help            show this help message and exit\n  --draft DRAFT         a text file with the draft\n  --channel CHANNEL     the channel id the draft goes to\n  --directory DIRECTORY\n                        the same JSON file `draft route` reads\n  --new-thread          the draft opens a new thread (fails when an open\n                        thread asks the same)\n"
+  "draft judge": "usage: careerbrew draft judge [-h] --draft DRAFT --channel CHANNEL --directory\n                              DIRECTORY [--new-thread] [--scores SCORES]\n                              [--rewrite REWRITE]\n\noptions:\n  -h, --help            show this help message and exit\n  --draft DRAFT         a text file with the draft\n  --channel CHANNEL     the channel id the draft goes to\n  --directory DIRECTORY\n                        the same JSON file `draft route` reads\n  --new-thread          the draft opens a new thread (fails when an open\n                        thread asks the same)\n  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n"
  }
 }

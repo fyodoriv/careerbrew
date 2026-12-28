@@ -33,9 +33,7 @@ cards:
     \ are always atomic; multi-document transactions exist since 4.0.\" Then add the design point: model\
     \ data so that most updates touch one document. Expect follow-ups on write concern, read concern (`majority`,\
     \ `snapshot`), retrying on transient errors, and how transactions behave on sharded clusters.\n"
-  match:
-  - d6de13e1b57b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f9033e30cf1c
   question: How can a Node.js application use multiple CPU cores?
@@ -69,9 +67,7 @@ cards:
     \ loop, then the two tools: processes for scaling request handling, worker threads for CPU work. Mention\
     \ the libuv thread pool (for file system, DNS, crypto) as a nuance. In production, scaling via containers\
     \ is common.\n"
-  match:
-  - deb2d2c67e87
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-520e5403bfa2
   question: How can version counters tell concurrent writes apart from writes that happened one after
@@ -107,9 +103,7 @@ cards:
     \ comparison with a small example on the whiteboard. Mention that Dynamo-style stores use this idea\
     \ and expose siblings to the client. Trade-offs: no lost writes, but more metadata and merge logic\
     \ in the application. Compare with last-writer-wins, which is simpler but lossy.\n"
-  match:
-  - d08c9f787543
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fbf64b14d6b2
   question: How do you decide whether a backend function belongs in your main service or in a serverless
@@ -182,9 +176,7 @@ cards:
     look for cost and latency reasoning, not a one-size answer.
 
     '
-  match:
-  - 05b0f66bc692
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bf1cde1017c5
   question: How do you handle errors in Node.js?
@@ -219,9 +211,7 @@ cards:
     \ interview\nExplain the two error types and the layered approach: local handling, central middleware,\
     \ process-level safety net plus restart. Mention custom error classes with HTTP status codes, structured\
     \ logging, and graceful shutdown (stop accepting requests, finish in-flight ones, then exit).\n"
-  match:
-  - 57186590fe98
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-41f0c0591cad
   question: How do you join data from two collections in MongoDB?
@@ -253,9 +243,7 @@ cards:
     \ (the N+1 problem).\n\n## In the interview\nAnswer with `$lookup`, then pivot to design: embed data\
     \ that is read together, reference data that is large, shared, or changes independently. Mention denormalisation\
     \ trade-offs (faster reads, harder updates) and when a relational database would be the better tool.\n"
-  match:
-  - 885144ae1008
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-58dc86017c11
   question: How does caching with Nginx work in front of an Express app?
@@ -291,9 +279,7 @@ cards:
     \ In the interview\nDescribe the request path, the cache key, TTLs, and how to check hits (the `X-Cache-Status`\
     \ header). Trade-offs: speed and lower Node load versus stale data and the risk of caching private\
     \ content. Compare with in-app caching (Redis) and a CDN in front of Nginx.\n"
-  match:
-  - 8d3c3b78fb0d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d4e540139501
   question: How many workers should a pool have for CPU-bound versus I/O-bound work?
@@ -327,9 +313,7 @@ cards:
     Mention Amdahl's law, the CPU-bound versus I/O-bound distinction, and the process-versus-thread trade-off.\
     \ Give a language-specific note: Node.js cluster or worker threads, Python multiprocessing, Go goroutines,\
     \ Java thread pools. Horizontal scaling across machines is the next step.\n"
-  match:
-  - 35a55b959922
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-83bfc707c901
   question: How would you design caching for a video streaming service?
@@ -396,9 +380,7 @@ cards:
     much shorter segments and TTLs.
 
     '
-  match:
-  - '344628877066'
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4192e43d024b
   question: What are best practices for organizing data in MongoDB?
@@ -432,9 +414,7 @@ cards:
     \ slowing writes.\n\n## In the interview\nStart with \"model for your access patterns\" and give one\
     \ embed and one reference example. Mention the 16 MB limit, the bucket and subset patterns, and indexing.\
     \ Interviewers like hearing the trade-off: read speed versus write complexity and duplication.\n"
-  match:
-  - 5bce93ee4b85
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-641500b6a050
   question: What are Conflict-free Replicated Data Types (CRDTs)?
@@ -470,9 +450,7 @@ cards:
     \ then give the G-Counter example. Mention real uses: collaborative editors, offline-first apps, and\
     \ distributed databases such as Riak and Redis Enterprise. Trade-offs: no coordination and high availability\
     \ versus limited semantics and metadata overhead.\n"
-  match:
-  - 02ebcabaa546
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5fac09a8d507
   question: What are consensus algorithms?
@@ -543,9 +521,7 @@ cards:
     during partitions.
 
     '
-  match:
-  - 5fac09a8d507
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0ba58834e011
   question: What are Protocol Buffers (Protobuf)?
@@ -578,9 +554,7 @@ cards:
     \ \"not set\" from \"zero\" unless you use `optional` or wrapper types.\n\n## In the interview\nCompare\
     \ with JSON (readability, size, speed) and mention gRPC. The schema evolution rules are the most likely\
     \ follow-up; explain forward and backward compatibility. Alternatives: Avro, Thrift, FlatBuffers.\n"
-  match:
-  - b70b9685d3fa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-177b43b4a204
   question: What are Server-Sent Events (SSE)?
@@ -614,9 +588,7 @@ cards:
     \ SSE, WebSockets, and long polling: direction, protocol, reconnection, binary support. A good answer\
     \ picks SSE for one-way feeds (including streaming AI responses) and WebSockets for chat or games.\
     \ Mention scaling concerns: many open connections per server and fan-out through a pub/sub system.\n"
-  match:
-  - 177b43b4a204
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-47fb6d529677
   question: What are the main types of NoSQL databases?
@@ -682,9 +654,7 @@ cards:
     several (polyglot persistence) shows maturity.
 
     '
-  match:
-  - ff4b111005d1
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-59d8e43ce015
   question: What are the pros and cons of MongoDB?
@@ -761,9 +731,7 @@ cards:
     tools based on access patterns.
 
     '
-  match:
-  - f23362336f46
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7ea091107f5c
   question: What are the pros and cons of Node.js for backend development?
@@ -798,9 +766,7 @@ cards:
     \ versus CPU-bound workloads. Mention clustering or multiple processes to use all cores, worker threads,\
     \ and the ecosystem. Compare briefly with Go or Java when asked, focusing on concurrency model rather\
     \ than hype.\n"
-  match:
-  - 0dd5e710a590
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-86c19fd1d232
   question: What do you give up with asynchronous instead of synchronous database replication?
@@ -873,9 +839,7 @@ cards:
     or read scaling.
 
     '
-  match:
-  - bacd77ed157b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0ab2f99cf535
   question: What is a full outer join in SQL?
@@ -959,9 +923,7 @@ cards:
     and right joins.
 
     '
-  match:
-  - f11c6d688c88
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-01eb861ffb09
   question: What is a gossip protocol?
@@ -1025,9 +987,7 @@ cards:
     and some redundant messages.
 
     '
-  match:
-  - 15b9eadae9c3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-783451221647
   question: What is a graph database?
@@ -1103,9 +1063,7 @@ cards:
     scaling.
 
     '
-  match:
-  - '783451221647'
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-85330cd712bc
   question: What is a left join in SQL?
@@ -1193,10 +1151,7 @@ cards:
     clearer.
 
     '
-  match:
-  - 361ae0ef303a
-  - e9fcdd1018f7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0200c0ad51c7
   question: What is a spatial database?
@@ -1230,9 +1185,7 @@ cards:
     \ spatial types, functions, and indexes. Expect a design follow-up such as \"find nearby drivers\"\
     : discuss geohash or S2 cells, update frequency, and in-memory stores for fast-moving points. Mention\
     \ trade-offs between precision and speed.\n"
-  match:
-  - f33415e6ca28
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3ce2690f132b
   question: What is a time series database?
@@ -1264,9 +1217,7 @@ cards:
     \ where a log store fits better.\n\n## In the interview\nDescribe the workload (append-mostly, time-range\
     \ queries) and the features that serve it. Mention cardinality as the classic pitfall and retention\
     \ as a cost lever. Compare with using a general database plus partitioning by time.\n"
-  match:
-  - 75994aa76c3e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-541ab74896aa
   question: What is an ACID database transaction?
@@ -1343,9 +1294,7 @@ cards:
     services (two-phase commit, sagas). Contrast with BASE.
 
     '
-  match:
-  - 1dd131a291a2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ab2f71a33ebc
   question: What is an API gateway?
@@ -1377,9 +1326,7 @@ cards:
     ## In the interview\nExplain routing plus cross-cutting concerns, then the trade-offs: simpler clients\
     \ and central policy versus an extra hop and a critical component. Mention running it highly available\
     \ and the backend-for-frontend variant for different client types.\n"
-  match:
-  - 9f03ac212c29
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6fbdd2ebea50
   question: What is an inner join in SQL?
@@ -1458,10 +1405,7 @@ cards:
     why indexes on foreign keys matter.
 
     '
-  match:
-  - 95937547bbe3
-  - e2f209244663
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-32672ad4e92a
   question: What is Apache Kafka?
@@ -1532,9 +1476,7 @@ cards:
     semantics and how to make consumers idempotent.
 
     '
-  match:
-  - 157f72ef020a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3ab3434a9787
   question: What is atomicity in ACID?
@@ -1568,9 +1510,7 @@ cards:
     \ the write-ahead log. Follow-ups: how to get all-or-nothing across services (two-phase commit, sagas\
     \ with compensating actions, the outbox pattern). Showing you know the limits of atomicity scores\
     \ points.\n"
-  match:
-  - 3ab3434a9787
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2029fed4bfa6
   question: What is blob storage?
@@ -1637,9 +1577,7 @@ cards:
     Contrast with block storage (disks for VMs) and file storage (shared file systems).
 
     '
-  match:
-  - 2029fed4bfa6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-584081724127
   question: What is consistency in ACID?
@@ -1673,9 +1611,7 @@ cards:
     \ can still break application rules.\n\n## In the interview\nStart by separating ACID's C from CAP's\
     \ C; interviewers often probe this. Give a constraint example and an application invariant example.\
     \ Mention that some argue C is mostly the application's job, with the database providing tools.\n"
-  match:
-  - '584081724127'
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-06d08e26d36d
   question: What is database indexing?
@@ -1754,10 +1690,7 @@ cards:
     covering indexes, and why a query did not use an index.
 
     '
-  match:
-  - 06d08e26d36d
-  - 3c573204f8f5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e78a76312d3f
   question: What is database replication?
@@ -1788,9 +1721,7 @@ cards:
     \ failover.\n- Sending writes to replicas by mistake.\n\n## In the interview\nExplain why (availability,\
     \ read scaling, latency) and how (leader log shipping). Discuss sync versus async and lag. Follow-ups:\
     \ failover, split brain, read-your-writes, and the difference between replication and sharding.\n"
-  match:
-  - 6c40bca27971
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-72daaee53bd8
   question: What is disaster recovery?
@@ -1825,9 +1756,7 @@ cards:
     \ first, then match a strategy to business needs and budget. Mention testing and immutable backups\
     \ against ransomware. Interviewers look for cost-awareness: active-active is expensive and not always\
     \ justified.\n"
-  match:
-  - 72daaee53bd8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fad0dcf7115f
   question: What is distributed caching?
@@ -1860,9 +1789,7 @@ cards:
     \ data with keys that collide.\n\n## In the interview\nCover partitioning, replication, a caching\
     \ pattern, and invalidation. Mention hit ratio and stampede protection. Compare with local in-process\
     \ caches (faster, not shared) and CDNs (for static content near users).\n"
-  match:
-  - fad0dcf7115f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c10fda2e6194
   question: What is distributed locking?
@@ -1897,9 +1824,7 @@ cards:
     ## In the interview\nExplain leases, ownership checks, and fencing tokens. Mention the debate around\
     \ Redis-based Redlock versus consensus systems. Good answers also suggest alternatives: database row\
     \ locks, unique constraints, or partitioning work so no lock is needed.\n"
-  match:
-  - c10fda2e6194
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b1268ebb1edc
   question: What is durability in ACID?
@@ -1964,9 +1889,7 @@ cards:
     committed data only.
 
     '
-  match:
-  - b1268ebb1edc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c857e2d190da
   question: What is event-driven architecture (EDA)?
@@ -1999,9 +1922,7 @@ cards:
     \n## In the interview\nExplain decoupling, asynchrony, and the broker. Compare with request-response\
     \ calls. Discuss trade-offs: resilience and extensibility versus eventual consistency, ordering, duplicates,\
     \ and observability. Mention the outbox pattern and sagas.\n"
-  match:
-  - c857e2d190da
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7cbc3799e37a
   question: What is eventual consistency in databases?
@@ -2063,10 +1984,7 @@ cards:
     operation rather than for the whole system.
 
     '
-  match:
-  - 9b93380a0b54
-  - f14cde2d2a9b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9e058688183d
   question: What is fault tolerance?
@@ -2133,9 +2051,7 @@ cards:
     or corrupted nodes) are a stretch topic.
 
     '
-  match:
-  - 9e058688183d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0a347687f749
   question: What is Google Bigtable?
@@ -2200,9 +2116,7 @@ cards:
     and Spanner when asked.
 
     '
-  match:
-  - 06b583704955
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-43b937926e5e
   question: What is GraphQL?
@@ -2234,9 +2148,7 @@ cards:
     \ fewer round trips versus caching, complexity, and security work. Mention schema evolution by adding\
     \ fields and deprecating old ones instead of versioning. Good fits: many client types and nested data;\
     \ REST may be simpler for public, cacheable resources.\n"
-  match:
-  - 43b937926e5e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d9520666f855
   question: What is gRPC?
@@ -2270,9 +2182,7 @@ cards:
     \n## In the interview\nCompare with REST: performance, typed contracts, and streaming versus human\
     \ readability and browser support. Mention it is a common choice for internal microservice calls.\
     \ Expect questions on deadlines, retries, and load balancing.\n"
-  match:
-  - d9520666f855
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1f1f5113bb5f
   question: What is hot and cold data storage?
@@ -2336,9 +2246,7 @@ cards:
     make tiering easy.
 
     '
-  match:
-  - 1f1f5113bb5f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-11062702edfa
   question: What is isolation in ACID?
@@ -2413,9 +2321,7 @@ cards:
     row locks, optimistic version checks.
 
     '
-  match:
-  - 11062702edfa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-41394a5b4796
   question: What is Kubernetes?
@@ -2452,9 +2358,7 @@ cards:
     \ and reconciliation, then the core objects. Discuss trade-offs: portability and automation versus\
     \ complexity and operational cost. Mention managed offerings (GKE, EKS, AKS) as the usual way to run\
     \ it.\n"
-  match:
-  - 41394a5b4796
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f74c6d822191
   question: What is MapReduce?
@@ -2489,9 +2393,7 @@ cards:
     \ Spark would keep data in memory.\n\n## In the interview\nWalk through word count and the shuffle\
     \ phase, then fault tolerance. Mention its legacy: Hadoop, Spark, and modern data warehouses. Trade-off:\
     \ simple, scalable, and fault-tolerant, but disk-heavy and slow for iterative or real-time work.\n"
-  match:
-  - f74c6d822191
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e80d6d974bbc
   question: What is normalization versus denormalization in databases?
@@ -2575,9 +2477,7 @@ cards:
     where measurements demand it".
 
     '
-  match:
-  - fe33c7fb5062
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d5218a1b51b7
   question: What is optimistic locking in databases?
@@ -2654,9 +2554,7 @@ cards:
     under contention. Mention ETags for REST APIs and where you would choose each.
 
     '
-  match:
-  - 8b6a19736b71
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1b9b11883675
   question: What is partitioning in databases?
@@ -2690,9 +2588,7 @@ cards:
     \ the interview\nDefine the types and pruning, give the time-series retention example, and distinguish\
     \ from sharding and replication. Mention choosing the key from query patterns and the risk of skew\
     \ with uneven keys.\n"
-  match:
-  - 42ad09d7eb54
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4243a05d2fb8
   question: What is pessimistic locking in databases?
@@ -2780,9 +2676,7 @@ cards:
     locks when data spans systems.
 
     '
-  match:
-  - be6f990edb6c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-46cd3c796216
   question: What is process.nextTick in Node.js?
@@ -2864,9 +2758,7 @@ cards:
     `setImmediate`. Interviewers use this to test event loop understanding, so describe the phases briefly.
 
     '
-  match:
-  - 46cd3c796216
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8c511c87da6c
   question: What is RabbitMQ?
@@ -2900,9 +2792,7 @@ cards:
     \ the interview\nExplain exchanges, queues, bindings, and acknowledgements. Compare with Kafka: smart\
     \ broker with routing and per-message acks versus a replayable partitioned log. Mention delivery guarantees\
     \ (at-least-once) and dead-letter handling.\n"
-  match:
-  - b6a49e2ec7eb
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-467556a929c9
   question: What is Redis?
@@ -2983,9 +2873,7 @@ cards:
     a rate limiter or distributed lock with Redis.
 
     '
-  match:
-  - 467556a929c9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-af1004859181
   question: What is RPC (Remote Procedure Call)?
@@ -3063,9 +2951,7 @@ cards:
     calls.
 
     '
-  match:
-  - af1004859181
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a4b397eb02f4
   question: What is service discovery?
@@ -3098,9 +2984,7 @@ cards:
     \ with their trade-offs (smarter clients versus an extra hop). Mention Kubernetes DNS as the most\
     \ common modern answer and service meshes for advanced routing. Connect to load balancing and health\
     \ checking.\n"
-  match:
-  - a4b397eb02f4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1fdf0a7ca434
   question: What is sharding in databases?
@@ -3133,9 +3017,7 @@ cards:
     \ interview\nExplain the shard key choice as the central decision, then strategies and their trade-offs.\
     \ Distinguish sharding (across servers) from partitioning within one server and from replication.\
     \ Interviewers like hearing what you would try before sharding.\n"
-  match:
-  - 1fdf0a7ca434
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-deccf149a46f
   question: What is strong consistency in databases?
@@ -3169,9 +3051,7 @@ cards:
     \ the cost in latency and availability using CAP and PACELC (even without partitions, you trade latency\
     \ for consistency). Give an example where you need it (payments, inventory) and one where you do not\
     \ (likes).\n"
-  match:
-  - bab304b3986a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-eccd10014afb
   question: What is the dead-letter queue pattern?
@@ -3234,9 +3114,7 @@ cards:
     be idempotent because replays create duplicates.
 
     '
-  match:
-  - f0639888e267
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-74db4aed3b4f
   question: When is a REST API not the best choice?
@@ -3306,9 +3184,7 @@ cards:
     tooling, broad client support.
 
     '
-  match:
-  - 209dd4f0db5c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8bafce69d19c
   question: When should you use SQL and when NoSQL?
@@ -3384,11 +3260,7 @@ cards:
     and polyglot persistence when justified.
 
     '
-  match:
-  - 0141fd29b451
-  - 5105f8102c2d
-  - a37f34cf8847
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-86815c89f9bd
   question: When would you choose an LSM-tree storage engine over a B-tree, and what do you give up?
@@ -3465,8 +3337,7 @@ cards:
     Source: Kleppmann and Riccomini, *Designing Data-Intensive Applications*, chapter on storage.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5eeeb3bdd9f3
   question: Which anomaly can snapshot isolation still allow, and how do you prevent it?
@@ -3507,6 +3378,5 @@ cards:
     \ explicit locks are cheaper but easy to forget in one code path. Expect follow-ups on lost updates\
     \ versus write skew, and how you would test a race like this (two sessions, a barrier, then check\
     \ the invariant).\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

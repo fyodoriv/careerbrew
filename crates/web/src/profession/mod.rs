@@ -40,24 +40,28 @@ fn refuse(message: impl Into<String>) -> Failure {
 
 fn bad_input(message: &str, post: bool) -> Failure {
     if post {
-        refuse(
-            format!("bad request: {message}")
-                .chars()
-                .take(300)
-                .collect::<String>(),
-        )
+        let (status, message) = crate::acts::bad_request(message).expect_err("bad request");
+        Failure {
+            status,
+            message,
+            class: None,
+        }
     } else {
         server_error(message)
     }
 }
 
 fn server_error(message: &str) -> Failure {
+    let terms = careerbrew_setup::redaction::terms_from_env();
+    let message = match terms {
+        Ok(terms) => {
+            careerbrew_policy::outputs::cut(&format!("server error: {message}"), 300, &terms)
+        }
+        Err(reason) => reason,
+    };
     Failure {
         status: 500,
-        message: format!("server error: {message}")
-            .chars()
-            .take(300)
-            .collect(),
+        message,
         class: None,
     }
 }
@@ -630,10 +634,8 @@ fn save_check(ctx: &Context, edits: InputEdits, mut value: Value) -> ApiResult<(
         let write_inputs = !edits.is_empty();
         apply_inputs(&mut inputs, edits);
         value["private"] = private_inputs(ctx, &inputs)?;
-        let _marks = crate::profession_views::MARKS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
         lock::with_exact_lock(&folder.join(".reports.lock"), || {
+            let _marks = careerbrew_career::profession::lock_reports(&ctx.root).map_err(refuse)?;
             finish_check(ctx, &folder, &inputs_path, inputs, write_inputs, value)
         })
         .map_err(|error| server_error(&error.to_string()))?
@@ -675,15 +677,19 @@ fn finish_check(
         }
         let old_country = rules::country(&previous.question.country).unwrap();
         for (rule, rows) in &previous.samples {
-            for row in rows.iter().filter(|sample| !sample.label.is_empty()) {
-                kept.insert(
-                    (
-                        rule.clone(),
-                        row.row.id.clone(),
-                        view::claim(rule, &row.row, old_country),
-                    ),
-                    row.label.clone(),
+            for row in rows {
+                let key = (
+                    rule.clone(),
+                    row.row.id.clone(),
+                    view::claim(rule, &row.row, old_country),
                 );
+                // Reports are read oldest first: an empty label of a later
+                // one means that you cleared it.
+                if row.label.is_empty() {
+                    kept.shift_remove(&key);
+                } else {
+                    kept.insert(key, row.label.clone());
+                }
             }
         }
     }

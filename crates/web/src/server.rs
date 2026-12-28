@@ -35,6 +35,7 @@ pub const JOB_PATHS: &[&str] = &[
     "/api/jobs",
     "/api/interviews",
     "/api/cards",
+    "/api/study",
     "/api/library",
     "/api/explanations",
     "/api/exercises",
@@ -154,6 +155,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/tab-key", Native),
     get("/api/ping", Native),
     get("/api/handovers", Native),
+    get("/api/workday", Native),
     get("/api/checks", Ported("rust-32")),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Ported("rust-17")),
@@ -187,6 +189,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/actions", Ported("rust-26")),
     get("/api/setup", Ported("rust-07")),
     get("/api/cards", Ported("rust-20")),
+    get("/api/study", Ported("rust-20")),
     get("/api/library", Ported("rust-20")),
     get_prefix("/api/library/", Ported("rust-20")),
     get("/api/teach", Ported("rust-21")),
@@ -320,6 +323,7 @@ pub struct State {
 /// `telemetry.VIEW_ROUTES`: the web app's views by route name.
 pub const VIEW_ROUTES: &[&str] = &[
     "today",
+    "workday",
     "focus",
     "feed.asks",
     "week",
@@ -507,11 +511,15 @@ fn content_length(req: &Request) -> Result<i64, String> {
         .ok_or_else(|| format!("invalid literal for int() with base 10: {}", py_repr(raw)))
 }
 
-fn bad_request(message: &str) -> Response {
+fn bad_request(root: &Path, message: &str) -> Response {
+    let terms = match careerbrew_setup::redaction::terms_for_print(root) {
+        Ok(terms) => terms,
+        Err(reason) => return send_json(500, &json::error(reason), &[]),
+    };
     let text = format!("bad request: {message}");
     send_json(
         400,
-        &json::error(text.chars().take(300).collect::<String>()),
+        &json::error(careerbrew_policy::outputs::cut(&text, 300, &terms)),
         &[],
     )
 }
@@ -673,8 +681,17 @@ impl State {
         if !self.host_ok(req) {
             return Err(answer(api_error(403, "bad host")));
         }
-        self.check_token(req.header("X-Careerbrew-Token").unwrap_or(""))
-            .map_err(answer)?;
+        // A normal HTML form uses the signed-in browser's same-site cookie.
+        let cookie;
+        let token = match req.header("X-Careerbrew-Token") {
+            Some(token) => token,
+            None if path == "/exercises" && req.method == "GET" => {
+                cookie = self.cookie_token(req);
+                &cookie
+            }
+            None => "",
+        };
+        self.check_token(token).map_err(answer)?;
         let corporate = match self.machine_role() {
             Role::Corporate => true,
             Role::Other => false,
@@ -946,7 +963,7 @@ impl State {
                 );
                 send_json(e.status, &json::error(e.message), &[])
             }
-            Err(Err(message)) => bad_request(&message),
+            Err(Err(message)) => bad_request(self.root(), &message),
         }
     }
 
@@ -1052,6 +1069,8 @@ impl State {
                 .map(Ok)
                 .or_else(|| stopped(crate::reads::BAD_PAGES)),
             "/api/standup" => crate::standup_view::read(&self.ctx),
+            // Rust only, so a damaged record is an error and never forwards.
+            "/api/study" => stopped(crate::tutor_views::BAD_STUDY),
             // This GET writes, so it gets the panic guard of a POST.
             "/api/review" => crate::tutor_views::repo(&self.dist)
                 .and_then(|repo| once(|| crate::review_view::read(&self.ctx, &repo)))
@@ -1154,12 +1173,50 @@ impl State {
             return Outcome::Answer(send_json(400, &json::error(&error), &[]));
         }
         match outcome {
+            Outcome::Answer(response) => Outcome::Answer(crate::labels::answer(req, response)),
             // Python would fetch the calendar link a second time.
-            Outcome::Forward(_) if careerbrew_day::meetings::link_was_read() => Outcome::Answer(
-                send_json(500, &json::error(careerbrew_day::meetings::LINK_STOP), &[]),
-            ),
+            Outcome::Forward(_) if careerbrew_day::meetings::link_was_read() => {
+                Outcome::Answer(send_json(
+                    500,
+                    &json::error(careerbrew_day::meetings::link_stop(
+                        careerbrew_day::meetings::CalendarRead::Web,
+                    )),
+                    &[],
+                ))
+            }
             outcome => outcome,
         }
+    }
+
+    fn exercise_page(&self, target: &str) -> Response {
+        let mut html = String::from(
+            r#"<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Practice an exercise</title>
+<style>body{font:1.1rem/1.6 system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem}
+pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,button:focus{background:#cef}button:active{transform:scale(.97)}</style>
+<main><a href="/#/teach">Teach me</a><h1>Practice an exercise</h1>
+<form><label>Exercise number <input name="number" inputmode="numeric" pattern="[0-9]+" size="6" placeholder="016" required></label>
+<button>Open</button></form>"#,
+        );
+        if let Some((_, query)) = target.split_once('?') {
+            let prompt = query.strip_prefix("number=").and_then(|number| {
+                let dir = crate::tutor_views::exercises_dir(&self.dist)?;
+                careerbrew_teacher::seams::numbered_prompt(&dir, number)
+            });
+            let Ok(terms) = careerbrew_setup::redaction::terms_for_print(self.root()) else {
+                return send_json(500, &json::error("Cannot check exercise text."), &[]);
+            };
+            let text = careerbrew_policy::outputs::redact_union(
+                prompt
+                    .as_deref()
+                    .unwrap_or("Unknown exercise number. Try another number."),
+                &terms,
+            );
+            html.push_str(&format!("<pre>{}</pre>", crate::http::html_escape(&text)));
+        }
+        html.push_str("</main></html>");
+        send(200, html.into_bytes(), "text/html; charset=utf-8", &[])
     }
 
     fn handle_once(&self, req: &Request, body: &[u8]) -> Outcome {
@@ -1167,6 +1224,12 @@ impl State {
         match req.method.as_str() {
             "GET" if path.starts_with("/api/session") => {
                 Outcome::Answer(self.session("GET", &path, req, body))
+            }
+            "GET" if path == "/exercises" => {
+                if let Err(outcome) = self.guard(req, &path) {
+                    return outcome;
+                }
+                Outcome::Answer(self.exercise_page(&req.target))
             }
             "GET" if !path.starts_with("/api/") => Outcome::Answer(self.static_file(&path)),
             "GET" => {
@@ -1178,6 +1241,17 @@ impl State {
                     return self.profession_get(t0);
                 }
                 let native = match owner("GET", &path) {
+                    // Native only, so a damaged day file is an error here.
+                    Some(Native) if path == "/api/workday" => {
+                        // The owner's zone or the pinned clock: `day update` dates the file by it.
+                        let now = crate::token::local_now(&self.ctx);
+                        match crate::workday_view::view(&self.ctx, now) {
+                            Ok(data) => Some(data),
+                            Err(words) => {
+                                return Outcome::Answer(send_json(500, &json::error(words), &[]))
+                            }
+                        }
+                    }
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),
                     Some(Ported(step)) => {
                         if let Some(view) = crate::response_cache::View::from_path(&path) {
@@ -1319,8 +1393,8 @@ impl State {
                 // A body that Python reads and serde does not is handed over.
                 Err(_) => {
                     let error = crate::pyjson::loads(body).err()?;
-                    let text = format!("bad request: {error}");
-                    return refuse(text.chars().take(300).collect());
+                    self.api_act(t0, path, "refused");
+                    return Some(Outcome::Answer(bad_request(self.root(), &error)));
                 }
             }
         };

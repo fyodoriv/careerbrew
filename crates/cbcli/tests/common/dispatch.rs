@@ -206,7 +206,7 @@ fn an_operator_step_is_short_and_cannot_wait_on_background_work() {
 #[test]
 fn the_first_turn_only_waits_for_signin_on_browser_steps() {
     let done = [row("/careerbrew", "done")];
-    let plan = build(json!(["/careerbrew", "/slow",
+    let plan = build(json!(["/careerbrew", {"step":"/slow","scope":"slow"},
         {"step":"/dispatch","operatorTurn":true,"scope":"sessions"}]));
     assert_eq!(plan[2]["stage"], 2);
     assert_eq!(plan[1]["stage"], 3);
@@ -219,20 +219,77 @@ fn the_first_turn_only_waits_for_signin_on_browser_steps() {
     assert_eq!(stages::ready(&failed, &done), ["/notes"]);
 }
 
+// Intentional difference from the recorded Python planner (#255): a step that runs alone and is
+// declared before an operator-turn dispatcher comes first.
 #[test]
-fn ambiguous_operator_settings_stay_with_python() {
-    strict(NOW);
-    let h = run_home(
-        "dispatch-alias",
-        &[
-            PLAIN,
-            (
-                "settings.yaml",
-                "work_steps:\n- step: /sessions\n  operator_turn: true\n  operatorTurn: false\n",
-            ),
-        ],
+fn a_start_gate_runs_before_the_dispatchers_declared_after_it() {
+    let plan = build(json!([
+        "/careerbrew",
+        {"step":"/tools", "scope":"tools"},
+        "/work-start",
+        {"step":"/sessions", "operatorTurn":true, "scope":"sessions"},
+        {"step":"/oncall", "operatorTurn":true, "scope":"oncall"},
+        {"step":"/prs", "scope":"prs"}
+    ]));
+    let done = |steps: &[&str]| steps.iter().map(|s| row(s, "done")).collect::<Vec<_>>();
+    assert_eq!(stages::ready(&plan, &done(&["/careerbrew"])), ["/tools"]);
+    assert_eq!(
+        stages::ready(&plan, &done(&["/careerbrew", "/tools"])),
+        ["/work-start"]
     );
-    let result = observe(&h, &["day", "run", "--json"], &Side::Native);
-    assert_eq!(result.code, Some(64));
-    assert!(result.stdout.is_empty() && result.events.is_empty());
+    assert_eq!(
+        stages::ready(&plan, &done(&["/careerbrew", "/tools", "/work-start"])),
+        ["/sessions", "/oncall"]
+    );
+    assert!(plan[5]["ready_when"]["after"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("/sessions")));
+}
+
+#[test]
+fn a_step_that_runs_alone_after_a_dispatcher_still_waits_for_it() {
+    let plan = build(json!([
+        {"step":"/sessions", "operatorTurn":true, "scope":"sessions"},
+        "/late-alone"
+    ]));
+    assert_eq!(plan[0]["ready_when"]["after"], json!([]));
+    assert_eq!(plan[1]["ready_when"]["after"], json!(["/sessions"]));
+}
+
+#[test]
+fn a_gate_between_two_ordered_dispatchers_makes_no_loop() {
+    let plan = build(json!([
+        {"step":"/a", "operatorTurn":true, "scope":"a", "after":"/b"},
+        "/gate",
+        {"step":"/b", "operatorTurn":true, "scope":"b"}
+    ]));
+    assert_eq!(plan[0]["ready_when"]["after"], json!(["/b"]));
+    assert_eq!(plan[1]["ready_when"]["after"], json!(["/a", "/b"]));
+    assert_eq!(plan[2]["ready_when"]["after"], json!([]));
+}
+
+/// #3082 intentional difference: a step that spells the field both ways no
+/// longer stops the day. The spelling written later wins, as in Python.
+#[test]
+fn the_later_operator_spelling_wins() {
+    strict(NOW);
+    for (fields, dispatchers) in [
+        ("operator_turn: true\n  operatorTurn: false", json!([])),
+        (
+            "operator_turn: false\n  operatorTurn: true",
+            json!(["/sessions"]),
+        ),
+    ] {
+        let settings = format!("work_steps:\n- step: /sessions\n  {fields}\n");
+        let files = [PLAIN, ("settings.yaml", &*settings.leak())];
+        let h = run_home("dispatch-alias", Box::leak(Box::new(files)));
+        let result = observe(&h, &["day", "run", "--json"], &Side::Native);
+        assert_eq!(result.code, Some(0), "{fields}: {}", result.stdout);
+        let plan: Value = serde_json::from_str(&result.stdout).unwrap();
+        assert_eq!(
+            plan["start_of_day"]["operator_turn"], dispatchers,
+            "{fields}"
+        );
+    }
 }

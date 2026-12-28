@@ -91,9 +91,44 @@ fn a_command_source_needs_allow_exec_and_its_records_are_purged() {
     assert_eq!(fs::read_to_string(calls).unwrap(), "called\n");
     let row: Value = serde_json::from_str(fs::read_to_string(&evidence).unwrap().trim()).unwrap();
     assert_eq!(row["origin"], "plugin:sample", "{row}");
-    let said = ok(&home, path, &["plugin", "remove", "sample", "--purge-data"]);
+    // A removal that stops at the records leaves the plugin installed, so
+    // the same command finishes it (#3073).
+    let remove = ["plugin", "remove", "sample", "--purge-data"];
+    let work = home.data.join("work");
+    fs::set_permissions(&work, fs::Permissions::from_mode(0o555)).unwrap();
+    let (code, said) = run(&home, path, &remove);
+    fs::set_permissions(&work, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_ne!(code, Some(0), "{said}");
+    assert!(said.contains("could not finish"), "{said}");
+    let said = ok(&home, path, &remove);
     assert!(said.contains("purged 1 record(s)"), "{said}");
     assert_eq!(fs::read_to_string(&evidence).unwrap().trim(), "");
+}
+
+#[test]
+fn a_derived_file_that_cannot_be_deleted_stops_the_removal() {
+    let home = home("map-plugin-derived");
+    let source = home.home.join("source");
+    plugin(&source);
+    ok(&home, None, &["plugin", "add", source.to_str().unwrap()]);
+    let remove = ["plugin", "remove", "sample", "--purge-data"];
+    let derived = ["out/report.html", "cache/row.json", "jobs/strategy.json"];
+    for file in derived {
+        let file = home.data.join(file);
+        let folder = file.parent().unwrap();
+        fs::create_dir_all(folder).unwrap();
+        fs::write(&file, "{}").unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o555)).unwrap();
+        let (code, said) = run(&home, None, &remove);
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_ne!(code, Some(0), "{said}");
+        assert!(said.contains("could not finish"), "{said}");
+        assert!(file.exists());
+    }
+    ok(&home, None, &remove);
+    for file in derived {
+        assert!(!home.data.join(file).exists(), "{file}");
+    }
 }
 
 #[test]

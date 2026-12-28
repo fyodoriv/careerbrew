@@ -76,7 +76,7 @@ fn same_answer_criteria_and_request_log() {
     };
     assert!(!judge::unthink(text(0)).contains("synthetic plan"));
     for (i, expected) in [(1, "PASS"), (2, "FAIL"), (3, "PASS")] {
-        assert_eq!(judge::parse_verdict(text(i)).verdict, expected);
+        assert_eq!(judge::parse_verdict(text(i)).unwrap().verdict, expected);
     }
 
     let mut body = json!({"messages":[{"role":"user","content":"synthetic prompt"}]});

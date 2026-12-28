@@ -398,6 +398,10 @@ fn linked(name: &str, address: &str) -> Home {
 
 #[test]
 fn a_subscribed_link_is_like_python() {
+    std::thread::scope(subscription_cases);
+}
+
+fn subscription_cases<'scope>(scope: &'scope std::thread::Scope<'scope, '_>) {
     strict(NOW);
     let base = serve();
     for name in [
@@ -458,6 +462,20 @@ fn a_subscribed_link_is_like_python() {
             assert_eq!(out.status.code(), Some(1), "{out:?}");
             assert_eq!(requests("/card.ics"), before + 1);
             assert_eq!(String::from_utf8(out.stderr).unwrap(),"error: day/calendars.yaml, item 1, line 1: invalid calendar component at key BEGIN (fix: restore it from a backup). Nothing was changed.\n");
+            continue;
+        }
+        // Allocate recorded keys on the test thread in their original order.
+        // Each slow response has its own connection and synthetic home.
+        if !recording() && matches!(name, "slow" | "trickle" | "stall" | "moved-stall") {
+            let label = format!("link {name}");
+            let args = ["day", "plan"];
+            let case = oracle::replay_case(&h, &args, &label);
+            let pin = common::pin_here();
+            scope.spawn(move || {
+                pin();
+                let direct = observe(&h, &args, &Side::Native);
+                oracle::compare(&case, &direct, true, &label);
+            });
             continue;
         }
         compare_live(&h, &["day", "plan"], true, &format!("link {name}"));
@@ -611,7 +629,9 @@ fn end_result(h: &Home, side: &Side) -> serde_json::Value {
         }
     }
     let text = std::fs::read_to_string(h.data.join(WORK)).unwrap();
-    let mut work: serde_json::Value = serde_json::from_str(&text).unwrap();
+    // Intentional difference (#1): the saved work day says its schema version
+    // and when it was written.
+    let mut work: serde_json::Value = serde_json::from_str(&common::before_schema(&text)).unwrap();
     let shape: String = work["end"]["pm"]["updated_at"]
         .as_str()
         .unwrap()
@@ -720,4 +740,85 @@ fn a_start_with_an_unreadable_calendar_is_like_python() {
         }
         refresh::same(&h, START, false, &format!("calendar-{name}"));
     }
+}
+
+#[test]
+fn day_next_unlocks_during_get_and_rejects_changed_settings() {
+    use std::time::{Duration, Instant};
+    strict(NOW);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let h = linked(
+        "slow-next",
+        &format!("http://{}/test.ics", listener.local_addr().unwrap()),
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut request = String::new();
+        BufReader::new(&mut socket).read_line(&mut request).unwrap();
+        assert!(request.starts_with("GET "));
+        tx.send(()).unwrap();
+        std::thread::sleep(Duration::from_secs(5));
+        write!(
+            socket,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{EVENT}",
+            EVENT.len()
+        )
+        .unwrap();
+    });
+    let child = common::native_command(&h, &["day", "next"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    rx.recv_timeout(Duration::from_secs(10))
+        .expect("calendar GET");
+    let start = Instant::now();
+    let lock = careerbrew_vault::lock::acquire_parent(&h.data.join("day/plan.json")).unwrap();
+    let waited = start.elapsed();
+    std::fs::write(h.data.join("day/calendars.yaml"), "calendars: []\n").unwrap();
+    drop(lock);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        waited < Duration::from_secs(1),
+        "directory waited {waited:?}"
+    );
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let message = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        message.contains("settings changed during the calendar read"),
+        "{message}"
+    );
+    assert!(message.contains("Run the command again"), "{message}");
+    assert!(!h.data.join("day/plan-2026-11-30.json").exists());
+}
+
+#[test]
+fn a_calendar_settings_change_gives_only_the_current_web_request_a_reload_hint() {
+    use careerbrew_day::meetings::{self, CalendarRead, SubscriptionSettings};
+    strict(NOW);
+    let h = home(
+        "changed-settings".into(),
+        "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n".into(),
+        &[],
+    );
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store = careerbrew_vault::store::Store::new(&h.data, false, &keys);
+    meetings::forget_link();
+    let settings = SubscriptionSettings::capture(&store, &h.data)
+        .unwrap()
+        .unwrap();
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        "timezone: Etc/UTC\nrun_pages: true\n",
+    )
+    .unwrap();
+    assert!(settings.unchanged(&store, &h.data).is_none());
+    let message = meetings::link_stop(CalendarRead::Web);
+    assert!(message.contains("settings changed during the calendar read"));
+    assert!(message.contains("Reload the page"));
+    meetings::forget_link();
+    assert!(!meetings::link_was_read());
+    assert_eq!(meetings::link_stop(CalendarRead::Web), meetings::LINK_STOP);
 }

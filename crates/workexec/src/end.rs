@@ -7,8 +7,8 @@
 //! `NotPorted` before it writes anything.
 
 use crate::{
-    day_data, day_relative, emit, error, field, iso_auto, iso_day, iso_minutes, now, setting_int,
-    setting_text, text, value_error, with_day_lock, write_json, Result,
+    day_data, emit, error, field, iso_auto, iso_day, iso_minutes, now, setting_int, setting_text,
+    text, value_error, with_day_lock, Result,
 };
 use chrono::{DateTime, Duration, FixedOffset, NaiveDateTime, NaiveTime, Offset, TimeZone};
 use regex::Regex;
@@ -139,6 +139,17 @@ fn wrap_minutes(root: &Path) -> Result<i64> {
     }
 }
 
+fn work_end(root: &Path) -> Result<NaiveTime> {
+    let end = match inherited_clock(root, "work_end")? {
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| value_error("invalid team work end"))?
+            .to_owned(),
+        None => setting_text(root, "work_end", "17:30")?,
+    };
+    clock_time(&end)
+}
+
 fn window(
     root: &Path,
     schedule: Schedule,
@@ -154,14 +165,7 @@ fn window(
             schedule.resolve(wrap_at + Duration::minutes(wrap))?,
         ));
     }
-    let end = match inherited_clock(root, "work_end")? {
-        Some(value) => value
-            .as_str()
-            .ok_or_else(|| value_error("invalid team work end"))?
-            .to_owned(),
-        None => setting_text(root, "work_end", "17:30")?,
-    };
-    let end_at = day.and_time(clock_time(&end)?);
+    let end_at = day.and_time(work_end(root)?);
     Ok((
         schedule.resolve(end_at - Duration::minutes(wrap))?,
         schedule.resolve(end_at)?,
@@ -200,10 +204,18 @@ pub fn phase(root: &Path, schedule: impl Into<Schedule>) -> Result<&'static str>
 
 /// The plan's `wrap_up`: when wrap-up starts, the phase now and the end-of-day command.
 pub fn view(root: &Path, at: DateTime<FixedOffset>) -> Result<Value> {
-    let (wrap_at, end_at) = times(root, at)?;
+    let zone = careerbrew_projects::zone::local_zone(root);
+    // On the zone's own clock each wall time takes its own offset, so the
+    // hours stay right on a clock-change day. Another offset stays.
+    let schedule = if *at.with_timezone(&zone).fixed_offset().offset() == *at.offset() {
+        Schedule::local(at, zone)
+    } else {
+        at.into()
+    };
+    let (wrap_at, end_at) = times(root, schedule)?;
     let data = day_data(root, at.date_naive())?;
     Ok(json!({
-        "at": iso_minutes(&wrap_at), "phase": phase(root, at)?, "command": COMMAND,
+        "at": iso_minutes(&wrap_at), "phase": phase(root, schedule)?, "command": COMMAND,
         "hold": truthy(field(&control_of(&data), "hold")), "end_at": iso_minutes(&end_at),
     }))
 }
@@ -236,6 +248,7 @@ pub(crate) fn control_inner(
     if !at_text.is_empty() || hold {
         let day = now().date_naive();
         with_day_lock(root, day, || {
+            careerbrew_workday::status::header(root, day)?;
             let mut data = day_data(root, day)?;
             if truthy(field(&data, "end")) {
                 return Err(value_error(
@@ -262,7 +275,7 @@ pub(crate) fn control_inner(
             if hold && lose_hold {
                 return Ok(());
             }
-            write_json(root, &day_relative(day), &document)
+            careerbrew_workday::status::save_document(root, day, &mut document)
         })?;
         emit(
             root,
@@ -318,6 +331,55 @@ pub fn tick(root: &Path, schedule: impl Into<Schedule>, auto_end: bool) -> Resul
     Ok(out)
 }
 
+/// The afternoon update phase (#43), off unless `pm_draft_at` names a time.
+/// The first pass at or after that time asks once and holds the automatic
+/// wrap-up until `day end`; later passes only say that the phase is on. A
+/// `day wrap` choice of the user stays as it is. Nothing is sent.
+pub fn afternoon(root: &Path, schedule: impl Into<Schedule>) -> Result<Option<Value>> {
+    let schedule = schedule.into();
+    let day = schedule.at.date_naive();
+    let choice = setting_text(root, "pm_draft_at", "off")?;
+    if matches!(choice.as_str(), "off" | "false") {
+        return Ok(None);
+    }
+    with_day_lock(root, day, || {
+        careerbrew_workday::status::header(root, day)?;
+        let data = day_data(root, day)?;
+        if truthy(field(&data, "end")) {
+            return Ok(None);
+        }
+        let control = control_of(&data);
+        let held = truthy(field(&control, "hold"));
+        if let Some(since) = field(&data, "pm_asked").filter(|v| truthy(Some(v))) {
+            return Ok(Some(json!({"ask": false, "since": since, "held": held})));
+        }
+        let start = if choice == "auto" {
+            day.and_time(work_end(root)?) - Duration::minutes(60)
+        } else {
+            day.and_time(clock_time(&choice)?)
+        };
+        let (_, end_at) = window(root, schedule, &control)?;
+        if !schedule.reached(schedule.resolve(start)?) || schedule.reached(end_at) {
+            return Ok(None);
+        }
+        let since = iso_minutes(&schedule.at);
+        let hold = control == json!({}) && !truthy(field(&data, "wrapup"));
+        let mut document = json!({"rows": [], "handled": {}});
+        for (key, value) in data.as_object().into_iter().flatten() {
+            document[key] = value.clone();
+        }
+        document["day"] = json!(iso_day(day));
+        document["pm_asked"] = json!(since);
+        if hold {
+            document["wrap_control"] = json!({"at": "", "hold": true, "changed_at": since});
+        }
+        careerbrew_workday::status::save_document(root, day, &mut document)?;
+        Ok(Some(
+            json!({"ask": true, "since": since, "held": held || hold}),
+        ))
+    })
+}
+
 /// Claim or complete a wrap. As Python does, a first pass after the end time
 /// still wraps. Recheck the user's hold and schedule under the same lock used
 /// by `day wrap` to change them.
@@ -331,6 +393,7 @@ pub fn save_wrap(
     let at = schedule.at;
     let day = at.date_naive();
     with_day_lock(root, day, || {
+        careerbrew_workday::status::header(root, day)?;
         let data = day_data(root, day)?;
         let control = control_of(&data);
         let (starts, _) = window(root, schedule, &control)?;
@@ -361,7 +424,7 @@ pub fn save_wrap(
         }
         document["day"] = json!(iso_day(day));
         document["wrapup"] = record;
-        write_json(root, &day_relative(day), &document)?;
+        careerbrew_workday::status::save_document(root, day, &mut document)?;
         Ok(true)
     })
 }
@@ -373,6 +436,7 @@ pub fn claim_clock_end(root: &Path, schedule: impl Into<Schedule>) -> Result<boo
     let at = schedule.at;
     let day = at.date_naive();
     with_day_lock(root, day, || {
+        careerbrew_workday::status::header(root, day)?;
         let data = day_data(root, day)?;
         let control = control_of(&data);
         if truthy(field(&data, "end"))
@@ -387,8 +451,9 @@ pub fn claim_clock_end(root: &Path, schedule: impl Into<Schedule>) -> Result<boo
             document[key] = value.clone();
         }
         document["day"] = json!(iso_day(day));
-        document["end"] = json!({"at": iso_minutes(&at), "by": "clock"});
-        write_json(root, &day_relative(day), &document)?;
+        // The process id lets a later `day end` finish an end that stopped.
+        document["end"] = json!({"at": iso_minutes(&at), "by": "clock", "pid": std::process::id()});
+        careerbrew_workday::status::save_document(root, day, &mut document)?;
         Ok(true)
     })
 }

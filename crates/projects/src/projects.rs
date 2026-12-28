@@ -1196,6 +1196,7 @@ pub fn add_promise(
     source_kind: &str,
     promise: Value,
 ) -> Result<()> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(ProjectError::value)?;
     with_lock(root, || {
         let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
         if title.is_empty() {
@@ -1214,7 +1215,11 @@ pub fn add_promise(
         }
         let mut record = new_record();
         record["kind"] = json!("promise");
-        record["title"] = json!(one_line(&chars(&title, 120), "a promise", 120)?);
+        record["title"] = json!(one_line(
+            &careerbrew_policy::outputs::cut(&title, 120, &terms),
+            "a promise",
+            120
+        )?);
         record["promise"] = promise;
         set_optional(&mut record, "parent", parent);
         if !link.is_empty() {

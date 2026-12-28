@@ -139,17 +139,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "day.next" | "day.plan") {
         team_work_hours(ctx)?;
     }
-    // Python dates the PM lock by the team's work days.
-    if name == "day.history"
-        && ctx.plugins_present()
-        && ctx.team_layers()?.contains_key("work_days")
-    {
-        return None;
-    }
-    // Competency answers use workflow_settings before editing the task.
-    // The native inbox reads only the saved ladder. Check before its lock.
-    if name == "day.answer" && ctx.plugins_present() && ctx.team_layers()?.contains_key("ladder") {
-        return None;
+    // Validate the team file before the inbox lock. Competency answers
+    // apply its defaults under the saved settings.
+    if name == "day.answer" && ctx.plugins_present() {
+        ctx.team_layers()?;
     }
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
@@ -197,10 +190,15 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.handoff" => handoff(args, ctx, &terms),
         // Each step line is one `say` text.
         "day.next" | "day.plan" => {
+            // The planner reads no naive time that the clock skips.
+            if skipped_pin(&ctx.root) {
+                pin_clock(&ctx.root)?;
+            }
             let outcome = if name == "day.next" {
                 day_next(ctx)
             } else {
                 day_plan(args, ctx, started)
+                    .map(|out| super::project_levels::under_plan(ctx, args.text("date"), out))
             };
             super::said(
                 outcome.or_else(|| {
@@ -507,31 +505,16 @@ pub(super) fn keeping_clock<T>(check: impl FnOnce() -> T) -> T {
 /// clock), while Python reads a naive pin, and the wall clock, in the
 /// `timezone` setting or the machine's zone. This resolves the local time
 /// as Python does (`careerbrew_teacher::now_local`) and exports it as RFC
-/// 3339, so every component call in this run sees that instant and offset.
-/// It refuses (None) on a pin form, a zone, or a day with a UTC offset
-/// change that the two sides could read differently. It also exports the
+/// 3339, so every component call in this run sees that instant and offset,
+/// on a clock-change day too. It refuses (None) on a pin form or a zone
+/// that the two sides could read differently. It also exports the
 /// package version the components stamp on their event rows.
 pub(crate) fn pin_clock(root: &Path) -> Option<Value> {
     let settings = zone_settings(root)?;
-    let pinned = careerbrew_vault::clock::read().ok();
-    let aware = match &pinned {
-        Some(text) => stamp_form(text)?,
-        None => false,
-    };
-    let (now, day, offset) = local_now(root)?;
-    if !aware {
-        // Python combines a naive clock time with the zone at that time;
-        // the components use the current offset. They agree unless the
-        // zone's offset changes during this day.
-        for clock in ["00:00:00", "23:59:59"] {
-            std::env::set_var("CAREERBREW_NOW", format!("{day}T{clock}"));
-            let edge = local_now(root).map(|(_, _, edge)| edge);
-            if edge != Some(offset) {
-                restore_now(pinned.as_deref());
-                return None;
-            }
-        }
+    if let Ok(pin) = careerbrew_vault::clock::read() {
+        stamp_form(&pin)?;
     }
+    let (now, _, _) = local_now(root)?;
     std::env::set_var("CAREERBREW_NOW", now);
     std::env::set_var("CAREERBREW_VERSION", crate::events::version());
     Some(settings)
@@ -658,6 +641,8 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = |key: &str| got.get(key).and_then(Value::as_str).map(str::to_owned);
     let (wrap_at, phase, end_at) = (text("at")?, text("phase")?, text("end_at")?);
     let held = got.get("hold").and_then(Value::as_bool)?;
+    // An unreadable session store never stops the wrap-up clock.
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push_str("{\"at\": ");
@@ -672,6 +657,16 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ", \"hold\": false, \"end_at\": "
         });
         crate::render::py_string(&end_at, &mut stdout);
+        if !unsaved.is_empty() {
+            stdout.push_str(", \"handoff_missing\": [");
+            for (n, id) in unsaved.iter().enumerate() {
+                if n > 0 {
+                    stdout.push_str(", ");
+                }
+                crate::render::py_string(id, &mut stdout);
+            }
+            stdout.push(']');
+        }
         stdout.push_str("}\n");
     } else if held {
         stdout.push_str("wrap-up: held; automatic wrap-up and clock ending are paused. Resume with careerbrew day wrap --at HH:MM, or explicitly end now with careerbrew day end.\n");
@@ -681,6 +676,12 @@ fn wrap(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             wrap_at.get(11..16)?,
             end_at.get(11..16)?
         ));
+    }
+    if !args.flag("json") {
+        for id in &unsaved {
+            stdout.push_str(&careerbrew_sessions::sessions::rebuild_line(id));
+            stdout.push('\n');
+        }
     }
     Some(out(stdout, 0))
 }
@@ -1542,7 +1543,13 @@ fn loop_status(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> 
             _ => return None,
         }
     }
-    let interval = careerbrew_workexec::watch::interval(&seconds);
+    // The last pass may have armed a longer wait than the measured one (#57).
+    let armed = match get(&state, "interval") {
+        Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or_default(),
+        _ => 0,
+    };
+    let interval = careerbrew_workexec::watch::interval(&seconds)
+        .max(armed.min(careerbrew_workexec::watch::MAX_SECONDS));
     let next_at = match get(&state, "next_at") {
         None => "",
         Some(Canon::Str(text)) => text.as_str(),
@@ -1654,7 +1661,9 @@ fn loop_add(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> {
         ));
     }
     loop_store(root)?;
-    if careerbrew_workexec::watch::add(root, kind, id, name, "").is_err() {
+    let added = careerbrew_workexec::watch::add(root, kind, id, name, "")
+        .and_then(|_| careerbrew_workexec::watch::renew(root, id));
+    if added.is_err() {
         return careerbrew_vault::write_mark::started()
             .then(|| fail("could not save the loop update", "US-103"));
     }
@@ -1709,7 +1718,10 @@ fn history_plugins(ctx: &Ctx, steps: bool) -> Option<bool> {
         return Some(false);
     }
     // Python raises on team settings it cannot read.
-    ctx.team_layers()?;
+    if ctx.team_layers()?.contains_key("work_days") && !steps {
+        // Only the full plan computes the team's previous workday.
+        return None;
+    }
     careerbrew_setup::redaction::installed()?
         .iter()
         .all(|plugin| {
@@ -1781,20 +1793,6 @@ fn history_home_ok(root: &Path, dir: &Path, plugins: bool) -> Option<()> {
     Some(())
 }
 
-/// Monday = 0, for a `YYYY-MM-DD` day.
-fn weekday(day: &str) -> Option<i64> {
-    let y: i64 = day.get(0..4)?.parse().ok()?;
-    let m: i64 = day.get(5..7)?.parse().ok()?;
-    let d: i64 = day.get(8..10)?.parse().ok()?;
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    // 1970-01-01, day 0, was a Thursday.
-    Some((era * 146_097 + doe - 719_468 + 3).rem_euclid(7))
-}
-
 /// `timing.shown` for a duration that is present.
 fn shown(seconds: i64) -> String {
     if seconds < 60 {
@@ -1840,6 +1838,63 @@ fn holds_entries(dir: &Path) -> bool {
     dir.exists() && !std::fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_none())
 }
 
+/// Only measured days get counters. Old logs have no manual-ask baseline.
+fn ask_counts(
+    root: &Path,
+    since: &str,
+    until: &str,
+    incomplete: &mut bool,
+) -> std::collections::BTreeMap<String, (u64, u64)> {
+    use std::io::{BufRead, BufReader};
+    let mut totals = std::collections::BTreeMap::new();
+    let path = careerbrew_vault::events::log_path(root);
+    if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+        return totals;
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        *incomplete = true;
+        return totals;
+    };
+    let zone = careerbrew_tutor::local_zone(root);
+    // Split bytes first so one invalid UTF-8 record cannot hide later counts.
+    for bytes in BufReader::new(file).split(b'\n') {
+        let Ok(bytes) = bytes else {
+            *incomplete = true;
+            break;
+        };
+        let Ok(line) = std::str::from_utf8(&bytes) else {
+            *incomplete = true;
+            continue;
+        };
+        if !line.contains("operator_pointed_asks") {
+            continue;
+        }
+        let Ok(row) = serde_json::from_str::<Value>(line) else {
+            *incomplete = true;
+            continue;
+        };
+        if row["event"] != "work.live.listen" {
+            continue;
+        }
+        let (Some(at), Some(count), Some(tracked)) = (
+            row["ts"]
+                .as_str()
+                .and_then(careerbrew_vault::clock::aware_at),
+            row["operator_pointed_asks"].as_u64(),
+            row["already_tracked_asks"].as_u64(),
+        ) else {
+            continue;
+        };
+        let day = at.with_timezone(&zone).date_naive().to_string();
+        if since <= day.as_str() && day.as_str() <= until && tracked <= count {
+            let entry = totals.entry(day).or_insert((0u64, 0u64));
+            entry.0 = entry.0.saturating_add(count);
+            entry.1 = entry.1.saturating_add(tracked);
+        }
+    }
+    totals
+}
+
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Where business data shows, each step keeps its own name.
     let show = ctx.business_visibility()?;
@@ -1869,8 +1924,16 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         && super::rust15::init_settings_ok(&settings)
         && history_plugins(ctx, false)
             .is_some_and(|plugins| history_home_ok(root, root, plugins).is_some());
-    let declared = if small {
-        vec![("/careerbrew".to_owned(), "careerbrew".to_owned())]
+    let (declared, prior) = if small {
+        use chrono::Datelike;
+        let prior = careerbrew_day::promises::view::previous_workday(
+            careerbrew_workday::today(),
+            &|date| date.weekday().num_days_from_monday() < 5,
+        );
+        (
+            vec![("/careerbrew".to_owned(), "careerbrew".to_owned())],
+            prior.to_string(),
+        )
     } else if !ctx.plugins_present() && holds_entries(&root.join("plugins")) {
         // Plugin files with no lock are an interrupted install.
         return None;
@@ -1879,21 +1942,25 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if ctx.plugins_present() {
             history_plugins(ctx, true)?;
         }
-        super::rust15::declared_steps(ctx)?
+        let plan = super::rust15::history_plan(ctx)?;
+        let steps = plan
+            .steps
+            .iter()
+            .map(|step| {
+                Some((
+                    step["step"].as_str()?.to_owned(),
+                    step["from"].as_str()?.to_owned(),
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (steps, plan.prior)
     };
     if root.join("machine.yaml").exists() {
         super::rust14::read_yaml(root, "machine.yaml")?;
     }
     // `plan.build()` reads the previous workday's sent update and holds its
     // lock and the feed lock; Python stops on a folder there (#2217).
-    let mut prior = careerbrew_workday::today();
-    for _ in 0..7 {
-        prior = prior.pred_opt()?;
-        if weekday(&prior.to_string())? < 5 {
-            break;
-        }
-    }
-    let sent = careerbrew_day::pm_learn::sent_relative(&prior.to_string());
+    let sent = careerbrew_day::pm_learn::sent_relative(&prior);
     if root.join(&sent).is_dir() {
         return Some(out(
             format!("error: cannot read {sent}; remove the folder or restore the file from a good backup (breaks US-105)\n"),
@@ -1920,6 +1987,13 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if since.as_str() <= day.as_str() && day.as_str() <= until.as_str() {
                 days.push((day, entries));
             }
+        }
+    }
+    let mut incomplete = false;
+    let asks = ask_counts(root, &since, &until, &mut incomplete);
+    for (day, (total, _)) in &asks {
+        if *total > 0 && !days.iter().any(|(stored, _)| *stored == day.as_str()) {
+            days.push((day, &[]));
         }
     }
     days.sort_by(|a, b| b.0.cmp(a.0));
@@ -2034,9 +2108,18 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             stdout.push_str("{\"day\": ");
             crate::render::py_string(day, &mut stdout);
             stdout.push_str(&format!(
-                ", \"steps\": {count}, \"done\": {}, \"blocked\": {}, \"failed\": {}, \"seconds\": {took}}}",
+                ", \"steps\": {count}, \"done\": {}, \"blocked\": {}, \"failed\": {}, \"seconds\": {took}",
                 ends[0], ends[1], ends[2]
             ));
+            if let Some((total, tracked)) = asks.get(*day) {
+                if *count == 0 && *total > 0 {
+                    stdout.push_str(", \"asks_only\": true");
+                }
+                stdout.push_str(&format!(
+                    ", \"operator_pointed_asks\": {total}, \"already_tracked_asks\": {tracked}"
+                ));
+            }
+            stdout.push('}');
         }
         stdout.push_str("], \"steps\": [");
         for (i, (label, p, median)) in steps.iter().enumerate() {
@@ -2061,13 +2144,22 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ));
         }
         for (day, count, ends, took) in &day_rows {
-            stdout.push_str(&format!(
-                "  {day}  {count} step(s): {} done, {} blocked, {} failed, {} of steps\n",
-                ends[0],
-                ends[1],
-                ends[2],
-                shown(*took)
-            ));
+            if *count == 0 && asks.get(*day).is_some_and(|(total, _)| *total > 0) {
+                stdout.push_str(&format!("  {day}  asks only\n"));
+            } else {
+                stdout.push_str(&format!(
+                    "  {day}  {count} step(s): {} done, {} blocked, {} failed, {} of steps\n",
+                    ends[0],
+                    ends[1],
+                    ends[2],
+                    shown(*took)
+                ));
+            }
+            if let Some((total, tracked)) = asks.get(*day) {
+                stdout.push_str(&format!(
+                    "    {total} operator-pointed asks, {tracked} already tracked\n"
+                ));
+            }
         }
         let most = steps
             .iter()
@@ -2077,7 +2169,10 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             });
         stdout.push_str(&format!(
             "work day history {since} to {until}: {} day(s), {} step(s){most}\n",
-            day_rows.len(),
+            day_rows
+                .iter()
+                .filter(|(_, count, _, _)| *count > 0)
+                .count(),
             steps.len()
         ));
     }
@@ -2094,7 +2189,12 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .open(&path)
             .ok()?;
     }
-    Some(out(stdout, 0))
+    let mut result = out(stdout, 0);
+    if incomplete {
+        result.stderr =
+            "warning: incomplete ask counts because part of the event log was unreadable\n".into();
+    }
+    Some(result)
 }
 
 // ---------- work promise done, dropped and step (wave 4) ----------
@@ -2604,7 +2704,8 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         let path = root.join("work/projects.yaml");
         let projects = read_projects(&store, &path, true)?;
         let mut pending = Vec::new();
-        for (id, row, source) in pairs {
+        let mut details = Vec::new();
+        for &(id, row, source) in &pairs {
             let name = promises::name_for(id);
             if pget(&projects, &name).ok()?.is_some() {
                 continue;
@@ -2617,7 +2718,15 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
                 pending.push((name, row, found));
             }
         }
-        if !pending.is_empty() {
+        for (_, row, source) in pairs {
+            if let Some(prior) = promises::clarification(&rows, row, source, |id| {
+                pget(&projects, id).ok().flatten().is_some()
+                    || pending.iter().any(|(name, _, _)| name == id)
+            }) {
+                details.push((prior, source));
+            }
+        }
+        if !pending.is_empty() || !details.is_empty() {
             pin_local_clock(root)?;
             let settings =
                 careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
@@ -2641,7 +2750,22 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
                 projects.push((ckey(&name), record));
                 made += 1;
             }
-            if made > 0 {
+            let mut changed = false;
+            for (prior, detail) in details {
+                let Some((_, record)) = projects.iter_mut().find(|(key, _)| *key == ckey(&prior))
+                else {
+                    continue;
+                };
+                let project = careerbrew_setup::value::from_canon(record);
+                if let Some(title) = promises::clarified_title(&project, detail, &terms) {
+                    let Canon::Map(fields) = record else {
+                        return None;
+                    };
+                    pset(fields, "title", ckey(&title));
+                    changed = true;
+                }
+            }
+            if made > 0 || changed {
                 let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
                     ckey("projects"),
                     Canon::Map(projects),
@@ -2664,6 +2788,9 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    // After the last step that can hand the scan to Python. A failed close
+    // leaves the ask open.
+    let _ = careerbrew_projects::asks::close_answered(root, &rows);
     Some(out(
         format!("promises: {made} new from {kept} sent message(s) still kept\n"),
         0,
@@ -2807,6 +2934,34 @@ fn py_words(text: &str) -> String {
         .join(" ")
 }
 
+/// The send time a permalink names, in this home's zone. A time ahead of
+/// the clock is not believed.
+fn sent_stamp(root: &Path, seconds: i64) -> Option<String> {
+    let at = chrono::DateTime::from_timestamp(seconds, 0)?;
+    (at <= careerbrew_projects::now()).then(|| {
+        at.with_timezone(&careerbrew_tutor::local_zone(root))
+            .format("%Y-%m-%dT%H:%M:%S%:z")
+            .to_string()
+    })
+}
+
+/// A sent ask is a promise record that also names what it waits for.
+fn mark_ask(record: &mut Canon, thread: &str) {
+    let Canon::Map(pairs) = record else {
+        return;
+    };
+    for (key, value) in pairs {
+        if *key == ckey("promise") {
+            if let Canon::Map(promise) = value {
+                promise.push((ckey("ask"), Canon::Bool(true)));
+                if !thread.is_empty() {
+                    promise.push((ckey("thread"), ckey(thread)));
+                }
+            }
+        }
+    }
+}
+
 /// `promises.add` once its checks pass: picks the name, then
 /// `projects.add_promise` under the project-file lock. The file is read
 /// again under the lock, so a writer that saved in between is kept, and
@@ -2825,7 +2980,12 @@ fn promise_add_record(
     let to = args.text("to").unwrap_or("");
     // `made_at` (local, with its offset) and `created_at` (UTC) read the
     // same pinned instant.
-    let made_at = local_stamp();
+    let ask = args.flag("ask");
+    let place = ask.then(|| careerbrew_projects::asks::place(link));
+    let made_at = place
+        .as_ref()
+        .and_then(|place| sent_stamp(ctx.root.as_path(), place.sent?))
+        .unwrap_or_else(local_stamp);
     let store = context.store();
     read_projects(&store, path, true)?;
     let _lock = projects_lock(path)?;
@@ -2871,7 +3031,11 @@ fn promise_add_record(
     // Python stores the cut recipient in the promise payload as given.
     let to = careerbrew_policy::outputs::cut(&py_words(to), 80, &terms);
     let source = (!link.is_empty()).then_some(("url", link));
-    let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let mut record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let thread = place.map(|place| place.thread).unwrap_or_default();
+    if ask {
+        mark_ask(&mut record, &thread);
+    }
     let mut every = projects;
     every.push((ckey(&name), record));
     let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
@@ -2879,10 +3043,15 @@ fn promise_add_record(
         return Some(fail("could not save the promise", "US-99"));
     }
     promise_event(ctx, "add");
-    Some(out(
-        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
-        0,
-    ))
+    let closing = format!("close it with: careerbrew work promise done {name}");
+    let message = match (ask, thread.is_empty()) {
+        (false, _) => format!("promise {name} tracked; {closing}\n"),
+        (true, true) => format!("ask {name} tracked; {closing}\n"),
+        (true, false) => {
+            format!("ask {name} tracked; a reply in its thread closes it, or {closing}\n")
+        }
+    };
+    Some(out(message, 0))
 }
 
 /// Both promise entry points keep the ledger's field order.
@@ -3459,6 +3628,7 @@ struct LivePromise {
     made_at: String,
     url: String,
     archived: bool,
+    ask: bool,
 }
 
 /// A stored text field: absent is "", anything but text refuses.
@@ -3575,6 +3745,7 @@ fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
             made_at: text_or_empty(pget(promise, "made_at").ok()?)?,
             url,
             archived,
+            ask: ptruthy(pget(promise, "ask").ok()?)?,
         });
     }
     Some(rows)
@@ -3596,7 +3767,7 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
             !(item_text(i, "section") == "promises" && !link.is_empty() && tracked.contains(&link))
         })
         .collect();
-    let mut open: Vec<&LivePromise> = promises.iter().filter(|p| !p.archived).collect();
+    let mut open: Vec<&LivePromise> = promises.iter().filter(|p| !p.archived && !p.ask).collect();
     open.sort_by(|a, b| {
         let key = |p: &LivePromise| {
             (
@@ -3625,6 +3796,37 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
     out
 }
 
+/// The open asks as `waiting` items, after every other item.
+fn with_live_asks(
+    mut items: Vec<Canon>,
+    root: &Path,
+    show: bool,
+    terms: &[String],
+) -> Option<Vec<Canon>> {
+    let every = careerbrew_projects::projects::load(root).ok()?;
+    for item in careerbrew_projects::asks::handoff_items(&every, show, careerbrew_projects::today())
+    {
+        let mut pairs = Vec::new();
+        for key in ["id", "section", "text", "live", "count", "link"] {
+            match &item[key] {
+                // Chat data: the JSON form hides private terms too (#119).
+                Value::String(text) if key == "text" || key == "link" => {
+                    let shown = careerbrew_policy::outputs::redact(text, terms);
+                    pairs.push((ckey(key), ckey(&shown)));
+                }
+                Value::String(text) => pairs.push((ckey(key), ckey(text))),
+                Value::Bool(flag) => pairs.push((ckey(key), Canon::Bool(*flag))),
+                Value::Number(number) => {
+                    pairs.push((ckey(key), Canon::Int(number.as_u64()?.into())));
+                }
+                _ => {}
+            }
+        }
+        items.push(Canon::Map(pairs));
+    }
+    Some(items)
+}
+
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Python cannot print stored text where stdout is not UTF-8.
     let show = ctx.business_visibility()?;
@@ -3633,6 +3835,22 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let action = args.text("action")?;
     let section = args.text("section").unwrap_or("");
+    // `--skill` saves a run lesson (#1205).
+    let skill = args.text("skill").unwrap_or("");
+    if !skill.is_empty() {
+        let (outcome, how) = match action {
+            "add" => {
+                let text = args.text("text").unwrap_or("");
+                let link = args.text("link").unwrap_or("");
+                super::lesson::add(ctx, section, text, link, skill)?
+            }
+            _ => (
+                fail("--skill goes with: day handoff add lessons <text>", "US-85"),
+                Said::One,
+            ),
+        };
+        return super::said(outcome, terms, how);
+    }
     match action {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
@@ -3864,6 +4082,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     };
     let promises = live_promises(root, show)?;
     let items = with_live_promises(items, &promises);
+    let items = with_live_asks(items, root, show, &ctx.say_terms()?)?;
     let day = day.or_else(|| (!items.is_empty()).then(|| today.clone()));
     checked_days(root)?;
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())
@@ -3920,17 +4139,23 @@ fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
         }
         stdout.push_str(&format!("{title} ({}):\n", mine.len()));
         for i in mine {
+            let Canon::Map(pairs) = i else {
+                return None;
+            };
             let body = if show {
                 // Python stops on an item with no text.
-                let Canon::Map(pairs) = i else {
-                    return None;
-                };
                 match pget(pairs, "text").ok()? {
-                    Some(Canon::Str(text)) => text.as_str(),
+                    Some(Canon::Str(text)) => text.clone(),
                     _ => return None,
                 }
             } else {
-                "(text hidden)"
+                // A count of asks holds no work record, so it stays.
+                match pget(pairs, "count").ok()? {
+                    Some(Canon::Int(rest)) if item_text(i, "id") == "asks-more" => {
+                        careerbrew_projects::asks::rest_line(rest.to_string().parse().ok()?)
+                    }
+                    _ => "(text hidden)".to_owned(),
+                }
             };
             stdout.push_str(&format!("- [{}] {body}", item_text(i, "id")));
             let link = item_text(i, "link");
@@ -4039,40 +4264,39 @@ fn readable_mapping(root: &Path, rel: &str) -> bool {
 /// the work hours.
 struct PlanCtx {
     context: careerbrew_vault::transfer::Context,
-    /// Microseconds since the epoch, and the local UTC offset.
+    /// Local wall microseconds, in the planner's time coordinates.
     now: i64,
-    offset: i64,
     today: String,
-    /// Work start and end as microseconds of the local day.
-    start: i64,
-    end: i64,
+    inputs: careerbrew_day::planner::Inputs,
     run_pages_off: bool,
 }
 
-const SECOND: i64 = 1_000_000;
-const MINUTE: i64 = 60 * SECOND;
-
-fn hhmm_seconds(text: &str) -> i64 {
+fn hhmm_minutes(text: &str) -> i64 {
     let b = text.as_bytes();
     let n = |i: usize| i64::from(b[i] - b'0');
-    (n(0) * 10 + n(1)) * 3600 + (n(3) * 10 + n(4)) * 60
+    (n(0) * 10 + n(1)) * 60 + n(3) * 10 + n(4)
 }
 
-/// True when the offset of `pin` is the local zone's at both ends of its day.
-fn local_offset_all_day(root: &Path, pin: &str) -> bool {
-    use chrono::{Offset as _, TimeZone as _};
-    let Some(at) = careerbrew_vault::clock::aware_at(pin) else {
-        return false;
-    };
-    let zone = careerbrew_tutor::local_zone(root);
-    let day = at.naive_local().date();
-    [(0, 0, 0), (23, 59, 59)]
-        .iter()
-        .all(|&(hour, minute, second)| {
-            day.and_hms_opt(hour, minute, second)
-                .and_then(|time| zone.from_local_datetime(&time).single())
-                .is_some_and(|time| time.offset().fix() == *at.offset())
-        })
+/// True when the offset of `pin` is the local zone's at that instant, or
+/// the one `pin_clock` gives its wall time (a time that the clock skips).
+fn local_offset(root: &Path, pin: &str) -> bool {
+    use chrono::Offset as _;
+    careerbrew_vault::clock::aware_at(pin).is_some_and(|at| {
+        let zone = careerbrew_tutor::local_zone(root);
+        at.with_timezone(&zone).offset().fix() == *at.offset()
+            || careerbrew_memory::memory_sync::local_naive(zone, at.naive_local())
+                .is_some_and(|wall| wall.offset() == at.offset())
+    })
+}
+
+/// True for a naive pin in the hour that a clock change skips.
+fn skipped_pin(root: &Path) -> bool {
+    use chrono::TimeZone as _;
+    let pin = careerbrew_vault::clock::read().unwrap_or_default();
+    careerbrew_vault::clock::parse(&pin).is_ok_and(|(naive, offset)| {
+        let zone = careerbrew_tutor::local_zone(root);
+        offset.is_none() && zone.from_local_datetime(&naive).earliest().is_none()
+    })
 }
 
 /// Both commands use Store for plans, a naive clock pin or no pin,
@@ -4082,7 +4306,7 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
     // An aware pin keeps its own offset, which `_at` does not use: only the
     // local one names the same times (#2450).
     if let Ok(pin) = careerbrew_vault::clock::read() {
-        if !pin.is_empty() && stamp_form(&pin)? && !local_offset_all_day(root, &pin) {
+        if !pin.is_empty() && stamp_form(&pin)? && !local_offset(root, &pin) {
             return None;
         }
     }
@@ -4113,9 +4337,6 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
             }
         }
     }
-    if !super::rust15::init_zone_ok(&settings) {
-        return None;
-    }
     let at = careerbrew_workday::now();
     let context = inbox_vault()?;
     let sealed = context.store().encryption_enabled();
@@ -4124,40 +4345,29 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
     }
     Some(PlanCtx {
         context,
-        now: at.timestamp_micros(),
-        offset: i64::from(at.offset().local_minus_utc()) * SECOND,
+        now: at.naive_local().and_utc().timestamp_micros(),
         today: at.date_naive().to_string(),
-        start: hhmm_seconds(&start) * SECOND,
-        end: hhmm_seconds(&end) * SECOND,
+        inputs: careerbrew_day::planner::Inputs {
+            start_min: hhmm_minutes(&start),
+            end_min: hhmm_minutes(&end),
+            skips: Some(careerbrew_tutor::local_zone(root)),
+            ..Default::default()
+        },
         run_pages_off,
     })
 }
 
 impl PlanCtx {
-    /// Today's local midnight in microseconds since the epoch (the offset
-    /// holds all day: `pin_clock` refuses a day where it changes).
-    fn midnight(&self) -> i64 {
-        let local = self.now + self.offset;
-        local - local.rem_euclid(86_400 * SECOND) - self.offset
-    }
-
-    /// `free_blocks` with no events: the minutes from work start (or
-    /// `now`, when later) to work end. On other dates, Python measures
-    /// the full window in local wall time.
-    fn free_minutes(&self, now: Option<i64>) -> i64 {
-        let (mut start, end) = (self.midnight() + self.start, self.midnight() + self.end);
-        if let Some(now) = now {
-            if now > start {
-                start = now.max(start).min(end);
-            }
-        }
-        if start < end {
-            let minutes = (end - start) / MINUTE;
-            if minutes >= 1 {
-                return minutes;
-            }
-        }
-        0
+    fn free_minutes(&self, day: &str) -> Option<i64> {
+        use careerbrew_day::planner::{iso_date, DAY_US};
+        let midnight = iso_date(day)?
+            .and_hms_opt(0, 0, 0)?
+            .and_utc()
+            .timestamp_micros();
+        Some(self.inputs.free_minutes(
+            midnight.div_euclid(DAY_US),
+            (day == self.today).then_some(self.now),
+        ))
     }
 }
 
@@ -4229,7 +4439,7 @@ pub(super) fn prepare_promotion_plan(
     if !super::rust25::output_ok(&path, false) {
         return None;
     }
-    let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+    let text = empty_plan(&plan.today, plan.free_minutes(&plan.today)?);
     Some((path, with_waiting(ctx, &plan.today, text)?))
 }
 
@@ -4369,10 +4579,9 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let plan = plan_ctx(ctx)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
-    let end = plan.midnight() + plan.end;
-    // `int(td.total_seconds() // 60)`: a float of whole microseconds,
-    // exact enough at this size that its floor is the integer floor.
-    let window = (end - plan.now).div_euclid(MINUTE);
+    let day = plan.now.div_euclid(careerbrew_day::planner::DAY_US);
+    let end = careerbrew_day::planner::at(day, 0, plan.inputs.end_min);
+    let window = plan.inputs.next_minutes(day, plan.now, end);
     if window <= 0 {
         return Some(out(
             "next: Work hours are over. Run `careerbrew day results` to review the day.\n"
@@ -4384,7 +4593,7 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     let path = root.join(&rel);
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     if !stored_plan(&store, &path)? {
-        let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
+        let text = empty_plan(&plan.today, plan.free_minutes(&plan.today)?);
         let text = with_waiting(ctx, &plan.today, text)?;
         if store.write_text_if_changed(&path, &text).is_err() {
             return Some(fail("could not save the plan", "US-24"));
@@ -4433,6 +4642,9 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             "plan for {day}: {meetings} meeting(s), {} free min, {} focus min, estimates x{}\n",
             data["free_minutes"], data["focus_minutes"], data["calibration"]
         );
+        if careerbrew_day::page::out_all_day(&data) {
+            line.push_str(&format!("  {}\n", careerbrew_day::planner::AWAY));
+        }
         for item in data["schedule"].as_array()? {
             let start = item["start"].as_str()?.get(11..16)?;
             let end = item["end"].as_str()?.get(11..16)?;
@@ -4516,7 +4728,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
-    let free = plan.free_minutes((day == plan.today).then_some(plan.now));
+    let free = plan.free_minutes(&day)?;
     let due = due_checks(ctx, &day);
     let record = careerbrew_projects::checks::in_plan(
         careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?,

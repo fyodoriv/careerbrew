@@ -1,6 +1,7 @@
 //! Run pages for the day commands, as `report.render`, `report.summary` and
 //! `report.write` make them. Tables and logs are not needed here.
 
+use careerbrew_vault::atomic::write_bytes;
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -173,7 +174,13 @@ fn section(title: &str, kind: &str, items: &[Item], empty: &str) -> String {
 }
 
 /// `report.render`.
-fn render(run: &Run, at: &DateTime<FixedOffset>, id: &str, version: &str) -> String {
+fn render(
+    run: &Run,
+    at: &DateTime<FixedOffset>,
+    id: &str,
+    version: &str,
+    drafts: &[Value],
+) -> String {
     let verdict = if run.blockers.is_empty() {
         "OK: nothing blocks"
     } else {
@@ -213,6 +220,28 @@ fn render(run: &Run, at: &DateTime<FixedOffset>, id: &str, version: &str) -> Str
     ));
     if !kpis.is_empty() {
         out.push_str(&format!("<ul class=\"kpis\">{kpis}</ul>"));
+    }
+    if !drafts.is_empty() {
+        out.push_str("<section aria-labelledby=\"h-drafts\" style=\"overflow-wrap:anywhere\"><h2 id=\"h-drafts\">Drafts waiting for you</h2><ul class=\"items\">");
+        for row in drafts {
+            if let Some(warning) = row["warning"].as_str() {
+                out.push_str(&format!("<li>{}</li>", esc(warning)));
+                continue;
+            }
+            let show = |key: &str| esc(row[key].as_str().unwrap_or_default());
+            let mut who = show("recipient");
+            let url = show("url");
+            if url.starts_with("https://") {
+                who = format!("<a href=\"{url}\" target=\"_blank\" rel=\"noreferrer\">{who}</a>");
+            }
+            out.push_str(&format!(
+                "<li>{who}<div>{}</div><div class=\"small muted\">{} ago · {}</div></li>",
+                show("topic"),
+                show("age"),
+                show("status")
+            ));
+        }
+        out.push_str("</ul></section>");
     }
     out.push_str(&section(
         "Blockers",
@@ -357,37 +386,43 @@ struct Kept {
     id: String,
 }
 
-/// `report.all_summaries`, newest first. None for a row Python would order or
-/// read another way.
+/// `report.all_summaries`, newest first. A file that is not a whole record (a
+/// folder, a link, an empty or cut write) is skipped and left as it is. None:
+/// the folder cannot be read.
 fn kept(folder: &Path) -> Option<Vec<Kept>> {
-    let mut rows = Vec::new();
-    for entry in std::fs::read_dir(folder).ok()? {
-        let path = entry.ok()?.path();
-        if !std::fs::symlink_metadata(&path).ok()?.is_file() {
-            return None;
-        }
-        let Some(id) = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_suffix(".json"))
-            .filter(|id| is_id(id))
-        else {
-            continue;
-        };
-        let data: Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
-        let data = data.as_object()?;
-        rows.push(Kept {
-            seq: match data.get("seq") {
-                None => 0,
-                Some(seq) => seq.as_i64()?,
-            },
-            at: data.get("at").and_then(Value::as_str)?.to_owned(),
-            run: data.get("run").and_then(Value::as_str)?.to_owned(),
-            id: id.to_owned(),
-        });
-    }
+    let mut rows: Vec<Kept> = std::fs::read_dir(folder)
+        .ok()?
+        .map(|entry| entry.map(|entry| record(&entry.path())))
+        .collect::<std::io::Result<Vec<_>>>()
+        .ok()?
+        .into_iter()
+        .flatten()
+        .collect();
     rows.sort_by(|a, b| (b.seq, &b.at).cmp(&(a.seq, &a.at)));
     Some(rows)
+}
+
+/// The record of one `<id>.json`; None for any other or damaged file.
+fn record(path: &Path) -> Option<Kept> {
+    let id = path
+        .file_name()?
+        .to_str()?
+        .strip_suffix(".json")
+        .filter(|id| is_id(id))?;
+    if !std::fs::symlink_metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let data: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let data = data.as_object()?;
+    Some(Kept {
+        seq: match data.get("seq") {
+            None => 0,
+            Some(seq) => seq.as_i64().or_else(|| seq.as_str()?.trim().parse().ok())?,
+        },
+        at: data.get("at").and_then(Value::as_str)?.to_owned(),
+        run: data.get("run").and_then(Value::as_str)?.to_owned(),
+        id: id.to_owned(),
+    })
 }
 
 /// Whether `write` can serve this home. A caller asks before its own writes.
@@ -423,26 +458,51 @@ pub fn write(
     version: &str,
     redact: &dyn Fn(&str) -> String,
 ) -> Option<Written> {
+    write_with_drafts(root, run, now, version, redact, &[])
+}
+
+pub fn write_with_drafts(
+    root: &Path,
+    run: &Run,
+    now: DateTime<FixedOffset>,
+    version: &str,
+    redact: &dyn Fn(&str) -> String,
+    drafts: &[Value],
+) -> Option<Written> {
     let folder = root.join("out").join("reports");
+    // Each file is replaced whole, so a stopped run leaves no cut record.
     std::fs::create_dir_all(&folder).ok()?;
     let old = kept(&folder)?;
-    let seq = 1 + old.iter().map(|row| row.seq).max().unwrap_or(0);
+    let mut seq = 1 + old.iter().map(|row| row.seq).max().unwrap_or(0);
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
     let digits: String = at[..19].chars().filter(char::is_ascii_digit).collect();
     let base = format!("{}-{}-{}", run.run, digits.get(..8)?, digits.get(8..14)?);
     let prefix = format!("{base}-");
+    // A damaged record is not in `old`, so look at the files too.
+    let free = |id: &str| {
+        ["html", "json"]
+            .iter()
+            .all(|kind| std::fs::symlink_metadata(folder.join(format!("{id}.{kind}"))).is_err())
+    };
     let taken = old
         .iter()
         .any(|row| row.id == base || row.id.starts_with(&prefix))
-        || folder.join(format!("{base}.html")).exists();
-    let id = if taken { format!("{base}-{seq}") } else { base };
+        || !free(&base);
+    let id = if taken {
+        while !free(&format!("{base}-{seq}")) {
+            seq += 1;
+        }
+        format!("{base}-{seq}")
+    } else {
+        base
+    };
     let page = folder.join(format!("{id}.html"));
-    let html = render(run, &now, &id, version);
+    let html = render(run, &now, &id, version, drafts);
     let data = dumps(&summary(run, &at, &id, page.to_str()?, seq, redact))?;
-    std::fs::write(&page, &html).ok()?;
-    std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
-    std::fs::write(folder.join("latest.html"), &html).ok()?;
-    std::fs::write(folder.join("latest.json"), &data).ok()?;
+    write_bytes(&page, html.as_bytes()).ok()?;
+    write_bytes(&folder.join(format!("{id}.json")), data.as_bytes()).ok()?;
+    write_bytes(&folder.join("latest.html"), html.as_bytes()).ok()?;
+    write_bytes(&folder.join("latest.json"), data.as_bytes()).ok()?;
     for row in old
         .iter()
         .filter(|row| row.run == run.run)
@@ -460,6 +520,23 @@ pub fn write(
 
 /// `runs.MAX_NEXT`.
 pub const MAX_NEXT: usize = 12;
+
+/// Whether one meeting of the plan record covers its whole day.
+pub fn out_all_day(plan: &Value) -> bool {
+    let Some(day) = plan["day"].as_str() else {
+        return false;
+    };
+    let covers = |meeting: &Value| {
+        let start = meeting["start"].as_str().unwrap_or_default();
+        let end = meeting["end"].as_str().unwrap_or_default();
+        let starts = start.get(..10).is_some_and(|from| from < day)
+            || start.get(..16) == Some(format!("{day}T00:00").as_str());
+        starts && end.get(..10).is_some_and(|to| to > day)
+    };
+    plan["meetings"]
+        .as_array()
+        .is_some_and(|meetings| meetings.iter().any(covers))
+}
 
 /// `runs.day_plan` for the plan record the planner built. None refuses a
 /// record of another shape.
@@ -523,6 +600,17 @@ pub fn day_plan(plan: &Value) -> Option<Run> {
             command: "careerbrew day next".into(),
             ..Item::default()
         });
+    }
+    if out_all_day(plan) {
+        next.insert(
+            0,
+            Item {
+                id: "away".into(),
+                label: crate::planner::AWAY.into(),
+                command: "careerbrew open --view week".into(),
+                ..Item::default()
+            },
+        );
     }
     for task in unplaced {
         let task = task.as_str()?;

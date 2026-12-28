@@ -95,8 +95,13 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         return Some((400, error));
     }
     answer.or_else(|| {
-        careerbrew_day::meetings::link_was_read()
-            .then(|| (500, careerbrew_day::meetings::LINK_STOP.into()))
+        careerbrew_day::meetings::link_was_read().then(|| {
+            (
+                500,
+                careerbrew_day::meetings::link_stop(careerbrew_day::meetings::CalendarRead::Web)
+                    .into(),
+            )
+        })
     })
 }
 

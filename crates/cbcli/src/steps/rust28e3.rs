@@ -454,7 +454,7 @@ fn forbidden() -> Option<bool> {
     Some(found)
 }
 
-/// Whether `settings.yaml` opts in. None for a value Python reads another way.
+/// Only a saved boolean can authorize the export.
 fn opted_in(vault: &Context, ctx: &Ctx) -> Option<bool> {
     let settings = or_empty_map(
         vault
@@ -466,11 +466,10 @@ fn opted_in(vault: &Context, ctx: &Ctx) -> Option<bool> {
             )
             .ok()?,
     )?;
-    match get(&settings, "metrics_share") {
-        None => Some(false),
-        Some(Canon::Bool(b)) => Some(*b),
-        Some(_) => None,
-    }
+    Some(careerbrew_vault::settings::saved_opt_in(
+        "metrics_share",
+        get(&settings, "metrics_share"),
+    ))
 }
 
 /// `metrics_share.week_of`.

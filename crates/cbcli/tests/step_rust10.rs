@@ -902,12 +902,13 @@ fn work_commands_refuse_what_they_do_not_port() {
         "--session",
         "nobody",
     ];
-    assert!(check(
+    // Intentional difference (#3053): the refusal names the live sessions.
+    oracle::same_naming_live(
         &home,
         &unknown,
-        true,
-        "work.claim.take: an unknown session"
-    ));
+        "work.claim.take: an unknown session",
+        "sess-1, sess-2, sess-3",
+    );
     // A store holding a float or a duplicate key refuses.
     let odd = prepare_setup(&Setup {
         id: "work-odd-records",
@@ -1067,7 +1068,15 @@ fn names_outside_ascii_match_python() {
         ),
     ];
     for (words, label) in cases {
-        check(&home, &words, true, label);
+        // Intentional difference (#3053): a claim names the live sessions.
+        if matches!(
+            label,
+            "claim: no such session" | "claim: a long unknown session" | "claim: a private term"
+        ) {
+            oracle::same_naming_live(&home, &words, label, "sess-1, sess-4");
+        } else {
+            check(&home, &words, true, label);
+        }
     }
     // Every Unicode space around a name goes, and the event is stored.
     let spaced = [
@@ -1133,7 +1142,10 @@ fn quoted_agent_settings_answer_in_the_web_view() {
         assert!(out.status.success(), "{out:?}");
         serde_json::json!(String::from_utf8(out.stdout).unwrap().trim_end())
     });
-    std::env::set_var("CAREERBREW_HOME", &home.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&home.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
     std::env::set_var("CAREERBREW_NOW", NOW);
     let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
@@ -1491,6 +1503,57 @@ fn wave10_comparison_detects_a_planted_difference() {
     assert_ne!(one, two);
     assert_eq!(one.code, Some(0));
     assert!(one.stdout.starts_with("mail: 0 message(s)"));
+}
+
+/// #809: an intentional difference from Python, which counted the configured
+/// accounts and printed an empty inbox when both reads failed.
+#[test]
+fn a_mail_scan_says_how_many_accounts_it_read() {
+    strict(NOW);
+    const ACCOUNTS: &str = "accounts:\n- {name: one, kind: graph, token: 'env:SYNTHETIC_ONE'}\n- {name: two, kind: graph, token: 'env:SYNTHETIC_TWO'}\n";
+    let mut home = hunt_home(
+        "mail-read-none",
+        &[(".plaintext", ""), ("mail.yaml", ACCOUNTS)],
+    );
+    let fixtures = tempfile::tempdir().unwrap();
+    let graph = fixtures.path().join("graph.microsoft.com");
+    std::fs::create_dir(&graph).unwrap();
+    std::fs::write(
+        graph.join("v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.path().to_str().unwrap(),
+    );
+    let scan = |home: &Home| observe_current(home, &["mail", "scan"], &Side::Native);
+
+    // No token is set: neither account is read.
+    let none = scan(&home);
+    assert_eq!(none.code, Some(0), "{none:?}");
+    assert!(
+        none.stdout
+            .starts_with("mail scan FAILED: no account was read"),
+        "{}",
+        none.stdout
+    );
+    assert!(
+        none.stdout.contains("from 0 of 2 account(s)"),
+        "{}",
+        none.stdout
+    );
+
+    with_env(&mut home, "SYNTHETIC_ONE", "synthetic-mail-value");
+    let one = scan(&home);
+    assert!(one.stdout.starts_with("mail: "), "{}", one.stdout);
+    assert!(
+        one.stdout.contains("from 1 of 2 account(s)"),
+        "{}",
+        one.stdout
+    );
+    assert!(one.stdout.contains("(partial scan)"), "{}", one.stdout);
 }
 
 // ---------- redaction: the lines Python prints through `say` ----------

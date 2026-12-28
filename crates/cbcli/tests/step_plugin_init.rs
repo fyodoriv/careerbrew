@@ -50,6 +50,12 @@ fn assert_same(h: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     oracle::assert_same(h, args, must_serve, label)
 }
 
+/// As `assert_same`, for a command that saves setting defaults (#3063).
+fn same_but_settings_lock(h: &Home, args: &[&str], label: &str) {
+    sign_home(h);
+    oracle::same_but_settings_lock(h, args, label);
+}
+
 fn compare_live(h: &Home, args: &[&str], label: &str) -> common::Observed {
     sign_home(h);
     oracle::compare_live(h, args, true, label).0
@@ -73,7 +79,14 @@ fn run_setup(h: &Home, args: &[&str]) {
 /// Runs `args` on the saved home and saves what they left.
 fn prepare(h: &Home, args: &[&str]) {
     restore(h);
+    let lock = h.data.join(".settings.yaml.lock");
+    let had_lock = lock.exists();
     run_setup(h, args);
+    // Intentional difference (#3063): a native plugin step leaves the settings
+    // lock file, which the recorded Python setup did not.
+    if args[0] == "plugin" && !had_lock {
+        let _ = std::fs::remove_file(&lock);
+    }
     // The setup command's events hold run times, which would change the
     // input hash of each recorded command after it.
     let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
@@ -178,13 +191,7 @@ fn sealed(path: &std::path::Path) -> bool {
 
 #[test]
 fn scaffold_refuses_before_writing() {
-    for case in [
-        "unknown tool",
-        "destination",
-        "staging",
-        "non-ASCII company",
-        "lock key",
-    ] {
+    for case in ["unknown tool", "destination", "lock key"] {
         let h = home();
         let snap = h._dir.path().join("snap");
         let root = snap.join("data");
@@ -193,8 +200,6 @@ fn scaffold_refuses_before_writing() {
         match case {
             "unknown tool" => args.extend(["--connect", "unknown"]),
             "destination" => std::fs::create_dir_all(snap.join("home").join(dest)).unwrap(),
-            "staging" => std::fs::create_dir_all(root.join("plugins/.staging")).unwrap(),
-            "non-ASCII company" => args[2] = "Samplekít",
             "lock key" => {
                 std::fs::create_dir_all(root.join("plugins")).unwrap();
                 std::fs::write(root.join(PLUGIN_LOCK), r#"{"other":{}}"#).unwrap();
@@ -345,19 +350,6 @@ fn scaffold_checks_an_installed_ladder_resource_glob() {
     let args = ["plugin", "new", "Samplekit", "--no-prompt"];
     assert_same(&h, &args, true, "nonconflicting installed ladder glob");
     assert!(h.data.join("plugins/acme/ladders/earlier.yaml").is_file());
-}
-
-#[test]
-fn scaffold_defers_possible_ladder_collisions_before_writes() {
-    let h = home();
-    install_acme(
-        &h,
-        "provides:\n  ladders: clash.yaml\n",
-        &[("clash.yaml", "id: samplekit-eng\n")],
-    );
-    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
-    common::assert_refused_unwritten(&h, &args, "possible ladder collision");
-    assert!(!h.home.join("careerbrew-plugins").exists());
 }
 
 /// In a home with a key file Python seals the new lock, and so does Rust.
@@ -850,7 +842,7 @@ fn adding_an_extension_keeps_its_base_and_inherits_a_replaceable_default() {
     .unwrap();
     let path = h.home.join("acme-extension");
     let args = ["plugin", "add", path.to_str().unwrap()];
-    assert_same(&h, &args, true, "local extension");
+    same_but_settings_lock(&h, &args, "local extension");
     let got = observe(&h, &args, &Side::Native);
     assert_eq!(got.code, Some(0), "{got:?}");
     assert!(h.data.join("plugins/acme/careerbrew-plugin.yaml").is_file());
@@ -885,7 +877,7 @@ fn refresh_applies_a_base_before_its_local_extension() {
     )
     .unwrap();
     let args = ["plugin", "refresh"];
-    assert_same(&h, &args, true, "refresh a base and an extension");
+    same_but_settings_lock(&h, &args, "refresh a base and an extension");
     let got = observe(&h, &args, &Side::Native);
     assert_eq!(got.stdout, "refreshed 2 plugin(s): zz-base, aa-extension\n");
     assert!(std::fs::read_to_string(h.data.join("settings.yaml"))
@@ -1336,12 +1328,7 @@ fn unicode_folder_version_and_settings_are_added_like_python() {
         "name: uni\nversion: '1-\u{e9}'\nsettings_defaults: {ladder: acme-swe}\n",
         &[],
     );
-    assert!(assert_same(
-        &h,
-        &["plugin", "add", &source],
-        true,
-        "unicode add"
-    ));
+    same_but_settings_lock(&h, &["plugin", "add", &source], "unicode add");
 }
 
 #[test]

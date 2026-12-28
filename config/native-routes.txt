@@ -24,6 +24,7 @@ jobs.choose native
 jobs.unchoose native
 jobs.interview-gaps native
 jobs.levels native
+jobs.levels-sign-in native
 jobs.market native
 jobs.strategy native
 jobs.log native
@@ -237,6 +238,7 @@ day.watch native
 day.results native
 day.plan native
 day.next native
+day.budget native
 day.handoff native
 day.run native
 day.update native

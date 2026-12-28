@@ -211,15 +211,16 @@ data_has() {
 event_seen() { grep -q "\"event\": \"$1\"" "$CAREERBREW_HOME/logs/events.jsonl" || fail "event $1 not logged"; }
 # xtask_tool <bin>: build one careerbrew-xtask repository check (check-sources, check-stories) and print its path.
 # The checks read the folder they run in, so run the binary from the repo root or a scratch copy (rust-27b, #452).
-xtask_tool() {
-  command -v cargo >/dev/null || fail "cargo is needed to build $1 (scripts/setup.sh installs the Rust toolchain)"
-  (cd "$ROOT" && cargo build --quiet --locked -p careerbrew-xtask --bin "$1") >&2 || fail "$1 did not build"
+built_tool() { # <package> <bin>: build a debug program and print its path
+  command -v cargo >/dev/null || fail "cargo is needed to build $2 (scripts/setup.sh installs the Rust toolchain)"
+  (cd "$ROOT" && cargo build --quiet --locked -p "$1" --bin "$2") >&2 || fail "$2 did not build"
   local target="${CARGO_TARGET_DIR:-target}"
   [[ $target == /* ]] || target="$ROOT/$target"  # cargo ran in $ROOT, the story may not
-  local bin="$target/debug/$1"
+  local bin="$target/debug/$2"
   [ -x "$bin" ] || fail "no $bin after the build"
   printf '%s\n' "$bin"
 }
+xtask_tool() { built_tool careerbrew-xtask "$1"; }
 # A story that runs Playwright calls this first: a free port and an output folder of its own
 # (web/test-results/<story>/, screenshots included), so browser stories run in parallel (scripts/e2e.sh).
 # It also gets a Playwright compile cache of its own, removed with SCRATCH. Playwright 1.59 writes a cache entry in

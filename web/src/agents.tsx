@@ -18,7 +18,7 @@ function RunRow({ r, quietMinutes }: { r: AgentRun; quietMinutes: number }) {
   return (
     <li data-agent={r.agent} data-status={r.status}>
       <div className="row-head">
-        <span><span className={TAG[r.status]}>{r.status}</span> <strong>{r.agent}</strong>{r.run !== r.agent && <span className="muted"> · {r.run}</span>}</span>
+        <span><span className={TAG[r.status]}>{r.status_label ?? r.status}</span> <strong>{r.agent}</strong>{r.run !== r.agent && <span className="muted"> · {r.run}</span>}</span>
         <span className="muted small nowrap">last {when(r.at)}</span>
       </div>
       <div>{url ? <a href={url} target="_blank" rel="noreferrer">{r.title}</a> : r.title}</div>

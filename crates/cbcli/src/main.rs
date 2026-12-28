@@ -4,6 +4,8 @@ use std::io::{IsTerminal, Read, Write};
 
 fn main() {
     let started = std::time::Instant::now();
+    // Before anything reads a switch or starts a thread (#1577).
+    careerbrew_cli::routed::drop_unmarked_switches();
     // Before an update can replace the file.
     careerbrew_vault::checkout::exe();
     careerbrew_cli::routed::fold_dot_steps();
@@ -21,6 +23,18 @@ fn main() {
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };
+    if args
+        .first()
+        .is_some_and(|command| command == "checkup-runs")
+    {
+        std::process::exit(careerbrew_cli::checkup_runs::execute(&args[1..]));
+    }
+    if args
+        .first()
+        .is_some_and(|command| command == "status-sheet")
+    {
+        std::process::exit(careerbrew_live::status_sheet::execute(&args[1..]));
+    }
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
         columns: get("COLUMNS"),
@@ -100,6 +114,12 @@ fn internal(command: &str, rest: &[String], env: &Env) {
         // `cli.command` row.
         ("__web-daylog", []) => {
             let Some(body) = careerbrew_cli::steps::rust28c::web_daylog() else {
+                // A child cannot pass the request's thread-local error to
+                // the server. Exit 2 carries the repair on stdout.
+                if let Some(error) = careerbrew_day::meetings::damage::take_problem() {
+                    let sent = std::io::stdout().write_all(error.as_bytes());
+                    std::process::exit(if sent.is_ok() { 2 } else { 1 });
+                }
                 std::process::exit(if careerbrew_cli::steps::rust28c::may_forward() {
                     careerbrew_cli::UNSUPPORTED
                 } else {
@@ -172,9 +192,18 @@ fn internal(command: &str, rest: &[String], env: &Env) {
         }
         // The message board as `/work` reads it (#1959): no command of its own.
         ("__board", []) => {
+            if !careerbrew_cli::routed::export_entry_home(&env.caps) {
+                eprintln!("agent-board: set CAREERBREW_HOME to the data folder");
+                std::process::exit(1);
+            }
+            let terms = careerbrew_setup::redaction::terms_from_env().unwrap_or_else(|reason| {
+                eprintln!("agent-board: {reason}");
+                std::process::exit(1);
+            });
             let board = careerbrew_day::board::text(
                 &[careerbrew_day::board::PROGRAM],
                 careerbrew_day::board::DEADLINE,
+                &terms,
             );
             std::process::exit(i32::from(
                 std::io::stdout().write_all(board.as_bytes()).is_err(),

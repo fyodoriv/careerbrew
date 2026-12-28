@@ -123,15 +123,21 @@ fn nonfinite_timestamps_never_become_unix_epoch() {
         assert!(rows.is_empty());
         assert_eq!(skipped, 1);
     }
-    assert!(
-        transcript::event(&json!({"id": "nan", "at": "NaN", "title": "bad"}), "chat")
-            .unwrap()
-            .is_none()
-    );
+    assert!(transcript::event(
+        &json!({"id": "nan", "at": "NaN", "title": "bad"}),
+        "chat",
+        &[]
+    )
+    .unwrap()
+    .is_none());
     assert_eq!(
-        transcript::event(&json!({"id": "inf", "at": "inf", "title": "bad"}), "chat")
-            .unwrap_err()
-            .class,
+        transcript::event(
+            &json!({"id": "inf", "at": "inf", "title": "bad"}),
+            "chat",
+            &[]
+        )
+        .unwrap_err()
+        .class,
         "OverflowError",
     );
 }
@@ -203,7 +209,10 @@ fn workspace() -> Workspace {
             .collect(),
     );
     std::env::set_var("HOME", base.join("home"));
-    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&root),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", base.join("keys/backup.key"));
     std::env::set_var("CAREERBREW_EVENTS", "off");
     std::env::set_var("CAREERBREW_ENCRYPT", "on");

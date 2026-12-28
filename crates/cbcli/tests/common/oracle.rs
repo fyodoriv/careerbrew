@@ -1,6 +1,6 @@
 //! Recorded parity for opted-in step suites. Only the pinned recorder runs
 //! the Python and console comparisons. Normal runs exercise the real CLI.
-use crate::common::{self, Home, Observed, Setup, Side};
+use super::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
@@ -43,10 +43,15 @@ fn replay_accepts_only_reviewed_revisions() {
 thread_local!(static CALL: Cell<usize> = const { Cell::new(0) });
 static WRITE: Mutex<()> = Mutex::new(());
 
+// The parent of oracle is the file suite, with or without a group above it.
+fn suite() -> &'static str {
+    module_path!().rsplit("::").nth(1).unwrap()
+}
+
 fn file() -> PathBuf {
     common::repo()
         .join("crates/cbcli/tests/common/oracle")
-        .join(format!("{}.json", env!("CARGO_CRATE_NAME")))
+        .join(format!("{}.json", suite()))
 }
 
 pub fn recording() -> bool {
@@ -106,6 +111,14 @@ pub fn snapshot(
                 pending.push(path);
                 continue;
             }
+            // Intentional difference #3: only Rust keeps the private links of
+            // the public cards. `public_links` in the tutor crate checks them.
+            if name == "tutor/public-links.json" {
+                continue;
+            }
+            if name == common::SOURCE_COUNTS_FILE || name.ends_with(".careerbrew-test-owner") {
+                continue;
+            }
             let item = if kind.is_symlink() {
                 json!([
                     "link",
@@ -126,6 +139,18 @@ pub fn snapshot(
                     };
                 let bytes = plain.as_deref().unwrap_or(&raw);
                 let content = match std::str::from_utf8(bytes) {
+                    Ok(text) if common::run_page_summary(&name) => {
+                        json!(mask(&name, normalize(&common::without_source_counts(text))))
+                    }
+                    Ok(text) if name.starts_with("day/plan-") => {
+                        // Generated setup plans also carry inferred names (#816).
+                        json!(mask(&name, normalize(&common::before_816(&name, text))))
+                    }
+                    // Intentional difference (#1): the saved work day says its
+                    // schema version and when it was written.
+                    Ok(text) if name.contains("day/work-2") => {
+                        json!(mask(&name, normalize(&common::before_schema(text))))
+                    }
                     Ok(text) => json!(mask(&name, normalize(text))),
                     Err(_) => json!(bytes),
                 };
@@ -331,6 +356,13 @@ fn check_start(case: &Value, start: &str, key: &str) {
 
 // A full replay records consumed keys. Filtered cargo tests need only
 // their own cases, so the suite runner owns the final completeness check.
+/// A recorded case that a test no longer compares. It still counts as used.
+#[allow(dead_code)]
+pub fn retired(key: &str) {
+    assert!(read()["cases"][key].is_object(), "{key}: no such case");
+    mark_used(key);
+}
+
 fn mark_used(key: &str) {
     if let Some(path) = std::env::var_os("CB_REPLAY_USED") {
         use std::io::Write;
@@ -340,13 +372,94 @@ fn mark_used(key: &str) {
     }
 }
 
+/// #817 reuses the recorded no-carry control for the same Monday.
+#[allow(dead_code)]
+pub fn recorded_case(label: &str, args: &[&str]) -> Value {
+    read()["cases"]
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|case| case["label"] == label && case["args"] == json!(args))
+        .unwrap()
+        .clone()
+}
+
+/// #816: these synthetic tasks were untagged. Supply the exact expected
+/// name in the recorded output, keeping the original recordings intact.
+fn named_gaps(value: &mut Value) {
+    match value {
+        Value::Array(rows) => rows.iter_mut().for_each(named_gaps),
+        Value::Object(map) => map.values_mut().for_each(named_gaps),
+        Value::String(text) if text.contains("closes promotion gap ;") => {
+            let suite = suite();
+            let first = text.lines().next().unwrap_or_default();
+            *text = text
+                .split_inclusive('\n')
+                .map(|line| {
+                    let task = if line.starts_with("why:") {
+                        first
+                    } else {
+                        line
+                    };
+                    let gap = match suite {
+                        "step_day_plan_tasks" if task.contains("t001") => "quality",
+                        "step_day_plan_tasks" => "collaboration",
+                        "step_rust28c" | "rows_2088_component_answers" => "quality",
+                        "step_rust28c_calendar"
+                        | "step_rust28c_focus"
+                        | "step_rust28c_study"
+                        | "step_rust28c_gates" => {
+                            if task.contains("t002") {
+                                "design"
+                            } else if task.contains("t003") {
+                                "collaboration"
+                            } else if task.contains("t004") {
+                                "impact"
+                            } else {
+                                "delivery"
+                            }
+                        }
+                        "step_day_rows" | "step_rust29f_used" => "delivery",
+                        _ => return line.to_owned(),
+                    };
+                    line.replace(
+                        "closes promotion gap ;",
+                        &format!("closes promotion gap {gap};"),
+                    )
+                })
+                .collect();
+        }
+        _ => {}
+    }
+}
+
 fn lookup(key: &str, start: &str) -> Value {
-    let mut suite = read();
-    let case = suite["cases"]
+    let mut records = read();
+    let case = records["cases"]
         .get_mut(key)
         .unwrap_or_else(|| panic!("missing {key}, record again"));
     check_start(case, start, key);
     mark_used(key);
+    // #815: the evening meeting no longer extends the workday.
+    if suite() == "step_rust15" && case["label"] == "used plan and end" {
+        if let Some(text) = case["python"]["stdout"].as_str() {
+            case["python"]["stdout"] = json!(text.replace("(540 min free)", "(450 min free)"));
+        }
+    }
+    if let Some(stdout) = case.pointer_mut("/python/stdout") {
+        named_gaps(stdout);
+        if let Value::String(text) = stdout {
+            *text = common::mail_summary(text);
+        }
+    }
+    if matches!(
+        suite(),
+        "rows_2088_component_answers" | "step_day_plan_tasks"
+    ) {
+        if let Some(answer) = case.get_mut("answer") {
+            named_gaps(answer);
+        }
+    }
     case.take()
 }
 
@@ -458,10 +571,42 @@ fn isolated_setup(setup: &Setup) -> Home {
         .rand_bytes(random)
         .tempdir_in(root)
         .unwrap();
+    setup_in(setup, dir)
+}
+
+/// Python ran each saved recheck command. Native runs only one that this machine
+/// saved (#143), so the commands in a setup's own files count as saved here.
+fn trust_planted_rechecks(home: &Home, files: &[(&str, &str)]) {
+    fn commands(value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Object(fields) => {
+                if let Some(command) = fields.get("recheck").and_then(Value::as_str) {
+                    out.push(command.to_owned());
+                }
+                fields.values().for_each(|value| commands(value, out));
+            }
+            Value::Array(items) => items.iter().for_each(|value| commands(value, out)),
+            _ => {}
+        }
+    }
+    let state = home.home.join(".local/state");
+    for (_, text) in files.iter().filter(|(path, _)| path.ends_with(".json")) {
+        let mut found = Vec::new();
+        if let Ok(value) = serde_json::from_str(text) {
+            commands(&value, &mut found);
+        }
+        for command in found {
+            careerbrew_workday::questions::trust_in(&state, &home.data, &command).unwrap();
+        }
+    }
+}
+
+pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
     let mut home = common::prepare_step(setup, dir, |home, scenario| {
         if recording() {
             common::python_setup(home, scenario);
         }
+        trust_planted_rechecks(home, scenario.files);
         for args in scenario.cli {
             // A source under the synthetic home falls to the native install.
             if let Some(source) = match **args {
@@ -714,7 +859,7 @@ pub fn result(observed: &Observed) -> Value {
         } else {
             observed.stdout.clone()
         };
-        json!(before_1952(&stdout))
+        json!(common::before_session_contract(&before_1952(&stdout)))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
@@ -739,6 +884,38 @@ enum Dispatch {
     Refuse,
 }
 
+/// Intentional difference (#3063): these commands now change their file under
+/// its lock, so they leave one empty lock file beside it. Drop that one row,
+/// and only when the record lacks it.
+pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value) -> Value {
+    let args: Vec<&str> = args
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let changed = match args[..] {
+        ["career", "gain", "add" | "judge", ..] => "career/gains.jsonl",
+        ["work", "feed", "mark", ..] => "work/evidence.jsonl",
+        ["machine", "new-user", ..] => "settings.yaml",
+        ["data", "edit", file] => file,
+        _ => return native,
+    };
+    let lock = careerbrew_vault::lock::lock_path(std::path::Path::new(changed));
+    let empty = common::file_line(lock.to_str().unwrap(), b"");
+    let has = |files: &Value| {
+        let files = files["files"].as_array();
+        files.is_some_and(|files| files.iter().any(|row| *row == empty))
+    };
+    if has(&native) && !has(recorded) {
+        native["files"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|row| *row != empty);
+    }
+    native
+}
+
 fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
@@ -749,7 +926,7 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     if served {
         assert_eq!(
             case["python"],
-            result(native),
+            without_new_lock(&case["args"], &case["python"], result(native)),
             "{label}: observation mismatch"
         );
     } else {
@@ -785,6 +962,10 @@ pub fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
 pub fn next_case() -> String {
     let thread = std::thread::current();
     let name = thread.name().expect("named test");
+    let name = name
+        .strip_prefix(suite())
+        .and_then(|rest| rest.strip_prefix("::"))
+        .unwrap_or(name);
     let n = CALL.with(|count| count.replace(count.get() + 1));
     format!("{name}#{n}")
 }
@@ -854,6 +1035,41 @@ pub fn native_stop(home: &Home, args: &[&str], label: &str) -> Observed {
 #[allow(dead_code)]
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     compare_live(home, args, must_serve, label).1
+}
+
+/// Intentional difference (#99): a wrong session id now also names the live
+/// sessions of today. `live` is that list; the record lacks it.
+#[allow(dead_code)]
+pub fn same_naming_live(home: &Home, args: &[&str], label: &str, live: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let mut case = replay_case(home, args, label);
+    let recorded = case["python"]["stdout"].as_str().unwrap();
+    let end = "shows them) (breaks";
+    assert_eq!(recorded.matches(end).count(), 1, "{label}: {recorded}");
+    let named = format!("shows them); live today: {live} (breaks");
+    case["python"]["stdout"] = json!(recorded.replace(end, &named));
+    let native = common::observe(home, args, &Side::Native);
+    compare(&case, &native, true, label);
+}
+
+/// Intentional difference (#3063): `plugin add` and `plugin refresh` now save
+/// setting defaults under the settings lock, so they leave its lock file. The
+/// record lacks it.
+#[allow(dead_code)]
+pub fn same_but_settings_lock(home: &Home, args: &[&str], label: &str) {
+    if recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let case = replay_case(home, args, label);
+    let mut native = common::observe(home, args, &Side::Native);
+    native
+        .files
+        .retain(|file| !file.starts_with(".settings.yaml.lock "));
+    compare(&case, &native, true, label);
 }
 
 /// Apply the same input and usage checks before a platform-specific comparison.
@@ -1032,6 +1248,20 @@ pub fn job_case_renamed(
     label: &str,
     renamed: &[(&str, &str)],
 ) {
+    job_case_undone(home, args, must_serve, label, renamed, &|_| {});
+}
+
+/// [`job_case_renamed`] with an intended difference that `undo` takes out of
+/// the native answer before the comparison.
+#[allow(dead_code)]
+pub fn job_case_undone(
+    home: &Home,
+    args: &[&str],
+    must_serve: bool,
+    label: &str,
+    renamed: &[(&str, &str)],
+    undo: &dyn Fn(&mut Observed),
+) {
     let key = next_case();
     let inputs = careerbrew_day::sha256_hex(&json!(portable_args(home, args)).to_string());
     let case = answer(&key, json!([start(home, args), label]), || {
@@ -1041,7 +1271,8 @@ pub fn job_case_renamed(
     });
     assert_eq!(case["inputs"], inputs, "{key}: stale job arguments");
     if !recording() {
-        let raw = common::observe(home, args, &Side::Native);
+        let mut raw = common::observe(home, args, &Side::Native);
+        undo(&mut raw);
         let mut native = job_output(raw.clone());
         if case["python"] != result(&native) {
             let mut before = raw;

@@ -100,9 +100,24 @@ pub fn send_live(ctx: &Context, live: &Live) -> Result<Sent, Failure> {
 
 pub(crate) fn post(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
     Some(match decide_live(ctx, body, true)? {
-        Ok(live) => answer(&live.message.target, send_live(ctx, &live)),
+        Ok(live) => answer(
+            &live.message.target,
+            forget_preview(ctx, send_live(ctx, &live)),
+        ),
         Err(refusal) => Err(refusal),
     })
+}
+
+/// A page send ends the preview a command saved: it showed an older message.
+fn forget_preview(ctx: &Context, sent: Result<Sent, Failure>) -> Result<Sent, Failure> {
+    if sent.is_ok() {
+        let path = ctx.root.join("day/slack-preview.json");
+        if let Ok(_lock) = careerbrew_vault::lock::acquire_parent(&path) {
+            // The update is out. A preview that stays only asks for a new one.
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    sent
 }
 
 fn today(ctx: &Context) -> String {
@@ -350,7 +365,10 @@ pub const NOT_JSON: &str = "Expecting value: line 1 column 1 (char 0)";
 
 /// `send_marked` as the web route answers it.
 pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
-    answer(&message.target, send_marked(ctx, message, send))
+    answer(
+        &message.target,
+        forget_preview(ctx, send_marked(ctx, message, send)),
+    )
 }
 
 fn answer(target: &str, sent: Result<Sent, Failure>) -> Answer {

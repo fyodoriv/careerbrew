@@ -127,3 +127,19 @@ fn a_null_result_is_malformed() {
     let want = diagnostic("malformed_result", Some(0), None);
     assert_failure(&language, &exercise(), &want);
 }
+
+/// Python 3.9 cannot evaluate `dict | None` (#3066). `1 | None` raises the
+/// same `TypeError` on every version that evaluates annotations, so it shows
+/// that the runner leaves them unevaluated.
+#[test]
+fn a_signature_that_needs_a_newer_python_still_runs() {
+    let language = runner::PythonPractice {
+        interpreter: "python3".into(),
+    }
+    .language()
+    .unwrap();
+    let code = "def solve(n: 1 | None) -> 1 | None:\n    return n\n";
+    let out = runner::run(&language, &exercise(), code, false).unwrap();
+    assert_eq!(out.get("error"), None, "{out}");
+    assert_eq!(out["results"][0]["ok"], true, "{out}");
+}

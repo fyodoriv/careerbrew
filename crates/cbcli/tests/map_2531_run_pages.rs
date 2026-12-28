@@ -104,7 +104,7 @@ fn setup_reports_keep_token_steps_in_order_and_names_private() {
     let command =
         |tool: &str| format!("careerbrew secret set careerbrew.p-{}.{tool}", &prefix[..6]);
     let create = |tools: &str| {
-        let home = Home::new(&[]);
+        let home = Home::with_scan_repo(&[]);
         let dir = home.base.join("plugin");
         let out = home.ok(
             NOW,
@@ -394,7 +394,13 @@ fn each_long_run_prints_its_page_path_and_one_summary_line_or_its_steps() {
         ),
     ];
     for (args, run, headline) in runs {
-        let home = initialised();
+        let home = if matches!(run, "checkup" | "machine-ready") {
+            let home = Home::with_scan_repo(&[]);
+            home.ok(NOW, &["init"]);
+            home
+        } else {
+            initialised()
+        };
         let (_, out, err) = home.run(NOW, args);
         let lines: Vec<&str> = out.trim().lines().collect();
         assert_eq!(lines.len(), 2, "{run}: {out}{err}");
@@ -417,6 +423,14 @@ fn each_long_run_prints_its_page_path_and_one_summary_line_or_its_steps() {
                     .iter()
                     .all(|b| b["command"].as_str().is_some_and(|s| !s.is_empty())));
             } else {
+                assert!(
+                    saved["done"].as_array().unwrap().iter().any(|item| {
+                        item["label"]
+                            .as_str()
+                            .is_some_and(|s| s.contains("(3 files scanned)"))
+                    }),
+                    "{saved}"
+                );
                 assert_eq!(
                     saved["next"].as_array().unwrap().last().unwrap()["command"],
                     "careerbrew machine ready"
@@ -697,7 +711,10 @@ echo 'check.sh: full gate passed'"#.to_owned(),
             )
             .env("HOME", base)
             .env("TZ", "UTC")
-            .env("CAREERBREW_HOME", &self.home.data)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.home.data),
+            )
             .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
             .env("CAREERBREW_NOW", NOW)
             .env("DO_NOT_TRACK", "1")
@@ -1097,7 +1114,10 @@ fn brief(home: &Home, url: Option<&str>) -> String {
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &home.base)
-        .env("CAREERBREW_HOME", &home.data)
+        .env(
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(&home.data),
+        )
         .env("CAREERBREW_KEY_FILE", home.base.join("backup.key"))
         .env("CAREERBREW_POSTHOG_KEY", "phc_synthetic");
     if let Some(url) = url {
@@ -1119,6 +1139,8 @@ fn the_checkup_line_says_off_when_a_plugin_names_another_sink() {
         said.starts_with("telemetry: off (a plugin telemetry sink is set"),
         "{said}"
     );
+    // Delivery to a company sink is built (#117), so no line promises it.
+    assert!(!said.contains("pull request"), "{said}");
     home.write("plugins.lock.json", "{");
     let said = brief(&home, None);
     assert!(

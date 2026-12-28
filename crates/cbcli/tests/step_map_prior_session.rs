@@ -111,7 +111,10 @@ fn make_legacy(h: &Home) {
 fn in_process(h: &Home) -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
     let guard = LOCK.lock().unwrap_or_else(|held| held.into_inner());
-    std::env::set_var("CAREERBREW_HOME", &h.data);
+    std::env::set_var(
+        "CAREERBREW_HOME",
+        careerbrew_vault::test_home::marked(&h.data),
+    );
     std::env::set_var("CAREERBREW_KEY_FILE", h.base.join("backup.key"));
     guard
 }

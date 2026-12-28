@@ -68,7 +68,10 @@ fn front(recorded: &Value, now: &str, home: &Home) -> State {
     let root = home.dir.path();
     for (name, value) in [
         ("HOME", root.join("home").into_os_string()),
-        ("CAREERBREW_HOME", home.data.clone().into_os_string()),
+        (
+            "CAREERBREW_HOME",
+            careerbrew_vault::test_home::marked(home.data.clone().into_os_string()),
+        ),
         ("CAREERBREW_KEY_FILE", root.join("key").into_os_string()),
         ("CAREERBREW_NOW", now.into()),
         ("TZ", recorded["zone"].as_str().unwrap().into()),
@@ -125,6 +128,18 @@ fn assert_miss_then_hit(state: &State, body: &Value, name: &str) {
     }
 }
 
+/// Python's recorded answer, plus the resource date that only Rust shows (#768).
+fn with_checked(recorded: &Value) -> Value {
+    let link = r#""link": "https://example.com/book""#;
+    let text = recorded.as_str().unwrap();
+    assert!(text.contains(&format!("{link}}}")));
+    text.replace(
+        &format!("{link}}}"),
+        &format!(r#"{link}, "checked": null}}"#),
+    )
+    .into()
+}
+
 /// The server logs each answered read; the view itself must log nothing.
 fn only_read_rows(home: &Home, name: &str) {
     let log = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
@@ -178,7 +193,7 @@ fn the_command_center_answers_like_python_or_forwards() {
         let name = case["name"].as_str().unwrap();
         let home = home(&switch, case);
         let state = front(&switch, case["now"].as_str().unwrap(), &home);
-        assert_miss_then_hit(&state, &case["want"], name);
+        assert_miss_then_hit(&state, &with_checked(&case["want"]), name);
         only_read_rows(&home, name);
         for (path, before) in case["files"].as_object().unwrap() {
             assert_eq!(
@@ -197,11 +212,6 @@ fn the_command_center_answers_like_python_or_forwards() {
             "\u{1c}",
         ),
         (
-            "a date Python cannot compare",
-            "goals.yaml",
-            "queue: [{kind: job-search, date: 2027-01-01}]\n",
-        ),
-        (
             "a row with no company",
             "jobs/applications.jsonl",
             "{\"stage\": \"applied\"}\n",
@@ -213,6 +223,7 @@ fn the_command_center_answers_like_python_or_forwards() {
         assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");
         assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
     }
+    a_date_without_quotes_is_that_date(&recorded, filled);
     practice_time_counts(&recorded, filled);
     // Pay saved as text counts, as Python reads it: 96000 / (40 x 48).
     let worded = home(&recorded, filled);
@@ -343,6 +354,28 @@ fn switch_files_that_python_refuses(recorded: &Value) {
         None,
         "a damaged sealed file"
     );
+}
+
+/// A person writes a goal date without quotes, and YAML reads it as a date.
+/// The page then equals the page of the same date in quotes.
+fn a_date_without_quotes_is_that_date(recorded: &Value, filled: &Value) {
+    let now = recorded["cases"][0]["now"].as_str().unwrap();
+    let page = |date: &str| {
+        let home = home(recorded, filled);
+        let goals = format!("queue: [{{kind: job-search, date: {date}}}]\n");
+        write(&home.data, "goals.yaml", &goals);
+        let answer = ask(&front(recorded, now, &home)).expect(date);
+        only_read_rows(&home, date);
+        let saved = fs::read_to_string(home.data.join("goals.yaml")).unwrap();
+        assert_eq!(saved, goals, "{date}");
+        answer
+    };
+    let (status, body, cache) = page("2027-01-01");
+    assert_eq!((status, cache.as_str()), (200, "miss"), "{body}");
+    let said: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(said["target"]["start"], "2027-01-01", "{body}");
+    assert_eq!(said["target"]["weeks_left"], 6.0, "{body}");
+    assert_eq!((status, body, cache), page("'2027-01-01'"));
 }
 
 /// Timed practice counts toward the week's search hours, and an empty deck

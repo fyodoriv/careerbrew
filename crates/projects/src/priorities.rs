@@ -1,8 +1,6 @@
 //! Task estimates, ranking, impact records and completion.
 
-use crate::{
-    field, float, now, project_priority, projects, read_yaml, stamp, text, ProjectError, Result,
-};
+use crate::{field, float, now, project_priority, projects, stamp, text, ProjectError, Result};
 use careerbrew_vault::canon::Canon;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
@@ -173,8 +171,52 @@ pub fn migrate_link(task: &mut Value) {
     }
 }
 
+/// Why the next save would drop what a parsed tasks file holds: the message
+/// names the line, never a value. An absent or empty file holds no tasks.
+pub fn wrong_shape(value: &Canon, text: &str) -> Option<String> {
+    let empty = |value: &Canon| match value {
+        Canon::Null => true,
+        Canon::Map(pairs) => pairs.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        _ => false,
+    };
+    if empty(value) {
+        return None;
+    }
+    let tasks = match value {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == "tasks"))
+            .map(|(_, tasks)| tasks),
+        _ => None,
+    };
+    let (path, wrong): (&[&str], _) = match tasks {
+        Some(Canon::List(_)) => return None,
+        Some(tasks) if empty(tasks) => return None,
+        Some(_) => (&["tasks"], "key tasks is not a list"),
+        None => (&[], "has no tasks: key"),
+    };
+    let line = careerbrew_vault::damaged::line_of(text, "yaml", path).unwrap_or(1);
+    let message = careerbrew_vault::damaged::message(
+        "work/tasks.yaml",
+        &format!("line {line}"),
+        wrong,
+        "correct it with careerbrew data edit work/tasks.yaml",
+    );
+    // Each caller adds its own "error: " when it prints.
+    Some(message.trim_start_matches("error: ").to_owned())
+}
+
 pub fn load(root: &Path) -> Result<Vec<Value>> {
-    let data = read_yaml(root, "work/tasks.yaml", json!({"tasks": []}))?;
+    let context = crate::context()?;
+    let store = context.store();
+    let path = root.join("work/tasks.yaml");
+    let saved = store.read_yaml(&path, Canon::Null, true)?;
+    let text = store.read_text(&path, Some(""), true)?.unwrap_or_default();
+    if let Some(message) = wrong_shape(&saved, &text) {
+        return Err(ProjectError::value(message));
+    }
+    let data = careerbrew_setup::value::from_canon(&saved);
     let mut tasks = data["tasks"].as_array().cloned().unwrap_or_default();
     for task in &mut tasks {
         migrate_link(task);
@@ -578,6 +620,7 @@ pub struct ImpactInput<'a> {
 }
 
 pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(ProjectError::value)?;
     let ImpactInput {
         expected,
         who,
@@ -615,9 +658,10 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
                 if !value.is_empty() {
                     plan.insert(
                         key.into(),
-                        json!(crate::chars(
+                        json!(careerbrew_policy::outputs::cut(
                             &value.split_whitespace().collect::<Vec<_>>().join(" "),
-                            300
+                            300,
+                            &terms
                         )),
                     );
                 }
@@ -631,7 +675,7 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
                 .unwrap_or_default();
             if !result.is_empty() {
                 let normalized = result.split_whitespace().collect::<Vec<_>>().join(" ");
-                let normalized = crate::chars(&normalized, 300);
+                let normalized = careerbrew_policy::outputs::cut(&normalized, 300, &terms);
                 let normalized = if unsure && !result.starts_with("Not sure:") {
                     format!("Not sure: {normalized}")
                 } else {

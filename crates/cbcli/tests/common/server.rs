@@ -1,6 +1,6 @@
 //! Local stand-ins for a watcher holding its lock and an HTTP health endpoint.
 //! Each child exits with its temporary home or after a bounded lifetime.
-use crate::common::Home;
+use super::common::Home;
 use std::{
     fs,
     io::{Read, Write},
@@ -51,9 +51,19 @@ pub fn launcher(h: &Home) -> PathBuf {
         return script;
     }
     std::os::unix::fs::symlink(std::env::current_exe().unwrap(), runner).unwrap();
+    // Give the synthetic server the same process name and serve argument
+    // as the real listener. libtest treats serve as another exact filter.
+    std::os::unix::fs::symlink(
+        std::env::current_exe().unwrap(),
+        h._dir.path().join("web-component"),
+    )
+    .unwrap();
+    // libtest omits the crate name but keeps the enclosing suite module.
+    let (_, module) = module_path!().split_once("::").unwrap();
     fs::write(
         &script,
-        r#"#!/bin/sh
+        format!(
+            r#"#!/bin/sh
 case "$*" in
   "-m careerbrew.day.watch") export STEP_CHILD=watch ;;
   "-m careerbrew serve --port "*)
@@ -64,8 +74,12 @@ case "$*" in
     export STEP_CHILD="$3" ;;
   *) exit 97 ;;
 esac
-exec "${0%/*}/fixture-tests" --exact server::run_child
+if [ "$STEP_CHILD" != watch ] && [ -z "$STEP_RECORD_REQUEST" ] && [ -n "$CAREERBREW_WEB_BIN$STEP_SLOW_SERVER" ]; then
+  exec "${{0%/*}}/web-component" serve --exact {module}::run_child
+fi
+exec "${{0%/*}}/fixture-tests" --exact {module}::run_child
 "#,
+        ),
     )
     .unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
@@ -137,6 +151,7 @@ fn run_child() {
         )
         .unwrap();
     }
+    let mut first = true;
     listener.set_nonblocking(true).unwrap();
     while active() {
         match listener.accept() {
@@ -152,6 +167,27 @@ fn run_child() {
                 while let Ok(n @ 1..) = stream.read(&mut request[used..]) {
                     used += n;
                     if request[..used].windows(4).any(|w| w == b"\r\n\r\n") {
+                        if std::env::var_os("STEP_RECORD_REQUEST").is_some()
+                            && String::from_utf8_lossy(&request[..used])
+                                .contains("synthetic-rust-token-0123456789")
+                        {
+                            fs::write(root.join("received-token"), b"yes").unwrap();
+                        }
+                        if std::env::var_os("STEP_SLOW_SERVER").is_some() {
+                            writeln!(
+                                fs::OpenOptions::new()
+                                    .create(true)
+                                    .append(true)
+                                    .open(root.join("pings"))
+                                    .unwrap(),
+                                "ping"
+                            )
+                            .unwrap();
+                            if first {
+                                first = false;
+                                std::thread::sleep(Duration::from_secs(3));
+                            }
+                        }
                         let _ = stream.write_all(
                             b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}",
                         );

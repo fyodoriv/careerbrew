@@ -3374,7 +3374,10 @@ fn a_mark_taken_back_after_the_plan_stays_out_of_evidence() {
                 .args(["--exact", std::thread::current().name().unwrap()])
                 .env_clear()
                 .env("HOME", home.path())
-                .env("CAREERBREW_HOME", home.path().join("records"))
+                .env(
+                    "CAREERBREW_HOME",
+                    careerbrew_vault::test_home::marked(home.path().join("records")),
+                )
                 .env("CAREERBREW_ENCRYPT", "off")
                 .env("CAREERBREW_NOW", "2026-11-30T09:00:00-05:00")
                 .env("TZ", "America/Toronto")

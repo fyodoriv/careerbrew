@@ -46,6 +46,11 @@ Signal-only watcher tests pin off-hours and use the default interval. An explici
 interval forces work cycles and measures unrelated source latency. Wait for the
 child's started_at marker before signaling; a held lock alone is not readiness.
 
+To test a binary update during watcher startup (#2884), hold a shared status
+lock until the watcher opens it. Replace the program before releasing the lock.
+Linux appends ` (deleted)` to the old executable path. macOS keeps the launch path.
+An update after startup misses this case because the loop already saved its path.
+
 Published skills load careerbrew-best-practices first. Put their host contract
 before the final Iterate section; appending another section breaks that rule.
 
@@ -78,7 +83,7 @@ Late work-day jobs (#339): each active /work turn runs `careerbrew day loop catc
 
 Work-day freshness (#330, #305): run `careerbrew day start --update-only --json` before building a plan. Re-read changed workflow sources after an update. Preflight diagnoses stale installed commands and lost steps; preserve owner edits before source sync. Tests use scratch git remotes and fake repair commands, never the owner launcher or checkouts.
 
-`day start --update-only` timing out in its `plugins` repair (#1949): never hold `lock::acquire_parent`'s data-folder lock while starting a child command; `plugin refresh` takes it. Updates serialize on `.update.lock`; the native in-process plugin refresh takes the plugin lock itself. A native check of which files a data folder may hold skips `.update.lock` with `careerbrew_vault::lock::is_update_lock`.
+`day start --update-only` timing out in its `plugins` repair (#1949): never hold `lock::acquire_parent`'s data-folder lock while starting a child command; `plugin refresh` takes it. Updates serialize on `.update.lock`; the day start refreshes local plugins with a child `plugin refresh`, which takes the plugin lock itself (#3063). A native check of which files a data folder may hold skips `.update.lock` with `careerbrew_vault::lock::is_update_lock`.
 
 The optional `day start --fix --yes` repair changes Claude connector settings. Refuse agentbrew-registered settings and change their source instead. Ask the owner before using it on owner-managed real settings; a failed preflight is not approval. Tests must pin `CAREERBREW_CLAUDE_CONFIG` to a scratch symlink and use a fake gh command. Preserve the symlink target and mode, never inspect a live token, and prove live authentication through the intended client after reconnecting.
 
@@ -121,6 +126,10 @@ configured endpoints it adds their geometric midpoint, which has almost zero
 weight in the log-log slope. Issue #431 widens the range for the heap exercise.
 A quadratic control for a timing test must scan the list each round. A control that
 only shifts memory (`list.pop(0)`) measured slope 1.59 on hosted Linux and flaked (#900).
+Test the slope decision with fixed rows that carry `runs`, never with real time:
+the decision fits the lowest run of each size (#431, #3026).
+The native reference runner calls `malloc_trim` after each timed run: with the
+sizes in turns, a small tree built from a freed large one measured slope -0.18.
 
 The synthetic storage signal fixture may read back SA_NOCLDWAIT along with
 SIG_IGN on macOS. Verify the requested ignored handler and fail closed on either
@@ -461,6 +470,9 @@ A trap that cost time gets a dated row here, or becomes a check.
 | 2026-12-25 | three command tests failed on the hosted Mac only: two in `step_plugin_init`, and `local_calendar_files_match_python` | careerbrew cuts git's error text at 200 characters, and that text starts with a temporary path, which is longer on a Mac: compare it only up to the cut. A Mac has a real `security` tool in `/usr/bin`, and Linux has none: a test for a missing secret tool sets `home.path` to `/nonexistent` |
 | 2026-12-24 | `us-73` said "Timed out waiting 180000ms from config.webServer" on a hosted Mac only, and passed on a second try (#2003) | likely cause, from the timing: `us-117` starts just before it and compiles for about 3 minutes, and the `cargo build` in the Playwright server command waited for cargo's build lock inside the 180 s limit. `browser_story` now builds the helper before Playwright starts, and Playwright runs the built file. Do not put a build in a command that has a start limit |
 | 2026-12-25 | `every_native_routed_command_matches_python_in_every_scenario` failed once on a hosted Mac: the same output, but content digests on one side only | `cargo test` runs one file's tests in one process, and `strict()` switches digests on for all of them, so another test changed the harness between the two sides. In a file whose other tests run without `strict`, call `strict_here` (`crates/cbcli/tests/common/mod.rs`) |
+| 2026-12-28 | a hosted run said `cp: cannot stat … .git/objects/maintenance.lock: No such file or directory` | a `git commit` in a test home starts background maintenance, which removes its lock while the home is copied. `.cargo/config.toml` turns it off for every test (`a_test_repository_never_starts_background_maintenance`) |
+| 2026-12-28 | `eof_and_eio_close_only_the_owned_terminal_before_wait` failed with `WouldBlock` | another test started a program, and the child held a copy of the descriptor until `exec`. Wait for end of stream; never look once with a non-blocking read |
+| 2026-12-28 | the content check said `reference solution misses its own complexity` for a correct reference | it timed up to eight references at once, and the `exercises` gate step timed a build without optimization. Time one at a time, with the build of `[profile.dev.package.careerbrew-exercises]` |
 
 ### Web handler cleanup (#2030)
 

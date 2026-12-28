@@ -1,0 +1,42 @@
+{
+ "jobs": [
+  {
+   "title": "Staff Machine Learning Engineer",
+   "location": "Toronto",
+   "secondaryLocations": [],
+   "jobUrl": "https://jobs.example.com/sampleco/1",
+   "compensation": {
+    "compensationTiers": [
+     {
+      "title": "Canada",
+      "components": [
+       {
+        "compensationType": "Salary",
+        "interval": "1 YEAR",
+        "currencyCode": "CAD",
+        "minValue": 210000,
+        "maxValue": 260000
+       },
+       {
+        "compensationType": "EquityPercentage",
+        "interval": "NONE"
+       }
+      ]
+     },
+     {
+      "title": "United States",
+      "components": [
+       {
+        "compensationType": "Salary",
+        "interval": "1 YEAR",
+        "currencyCode": "USD",
+        "minValue": 230000,
+        "maxValue": 300000
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

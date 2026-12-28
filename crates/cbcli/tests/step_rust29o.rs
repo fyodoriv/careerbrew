@@ -223,7 +223,8 @@ fn an_unavailable_growth_report_leaves_the_plan_intact() {
     // The console harness replaces CAREERBREW_NATIVE_BIN with a working
     // launcher. Compare the two programs with the same missing path.
     let want = oracle::control(&home, FORMS[0]);
-    let got = observe(&home, FORMS[0], &Side::Native);
+    let mut got = observe(&home, FORMS[0], &Side::Native);
+    got.stdout = before_session_contract(&got.stdout);
     assert_eq!(got, want);
     assert_eq!(got.code, Some(0));
     assert!(got

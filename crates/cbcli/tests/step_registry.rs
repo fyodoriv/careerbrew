@@ -10,6 +10,141 @@ mod catalog {
     include!("../../../xtask/tests/fixtures/capture/catalog.rs");
 }
 
+const NOTE_223: &str = "agents: run it on every draft before `draft replace`, with --scores from a fresh-context judge; a PASS is saved for that exact text; after a FAIL revise and use a fresh judge; never send";
+const NOTE_BEFORE_223: &str = "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send";
+
+/// Intentional difference (#170): `day budget` lives only in Rust, so the
+/// recorded Python registry has neither its row nor its help.
+const BUDGET: &str = "day.budget";
+
+/// Only the native program has this command (#414).
+const SIGN_IN: &str = "jobs.levels-sign-in";
+
+/// The commands that the recorded Python registry does not have.
+const NEW_COMMANDS: [&str; 2] = [BUDGET, SIGN_IN];
+
+fn without_budget(mut text: String) -> String {
+    let row = text.find("  {\n   \"name\": \"day.budget\",").unwrap();
+    let row_end = row + text[row..].find("\n  },\n").unwrap() + "\n  },\n".len();
+    text.replace_range(row..row_end, "");
+    let help = text.find("  \"day budget\": ").unwrap();
+    let help_end = help + text[help..].find('\n').unwrap() + 1;
+    text.replace_range(help..help_end, "");
+    text.replace(",loop,budget}", ",loop}")
+    .replace(
+        r"\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection",
+        "",
+    )
+}
+
+/// The registry without `jobs levels-sign-in`.
+fn without_levels_sign_in(mut text: String) -> String {
+    let start = text
+        .find("  {\n   \"name\": \"jobs.levels-sign-in\",")
+        .unwrap();
+    let end = start + text[start..].find("\n  },\n").unwrap() + "\n  },\n".len();
+    text.replace_range(start..end, "");
+    let line = text.find("  \"jobs levels-sign-in\": ").unwrap();
+    let next = line + text[line..].find('\n').unwrap() + 1;
+    text.replace_range(line..next, "");
+    let note = text.find("\"jobs.levels-sign-in\": ").unwrap();
+    let from = text[..note].rfind('\n').unwrap() + 1;
+    let to = note + text[note..].find('\n').unwrap() + 1;
+    text.replace_range(from..to, "");
+    text.replace(",levels,levels-sign-in,", ",levels,")
+    .replace(
+        r"    levels-sign-in      sign in to levels.fyi once, so pay bands need no\n                        token typed by hand; --revoke signs out\n",
+        "",
+    )
+}
+
+/// The recorded count of rows.
+fn with_the_old_count(text: String) -> String {
+    let rows = serde_json::from_str::<Value>(REGISTRY).unwrap()["meta"]["rows"]
+        .as_u64()
+        .unwrap();
+    text.replacen(
+        &format!("\"rows\": {rows},"),
+        &format!("\"rows\": {},", rows - NEW_COMMANDS.len() as u64),
+        1,
+    )
+}
+
+/// Intentional differences: the recorded Python registry has no scored draft
+/// judge and no `--yes` on a draft save (#223), no `--skip` on `day update`
+/// (#1), no `--skill` on `day handoff` (#1205), and none of
+/// `common::before_newer_options`. The recorded digests prove that nothing
+/// else differs.
+fn python_registry() -> &'static str {
+    static TEXT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let mut text = common::before_newer_options_json(REGISTRY)
+            .replace(NOTE_223, NOTE_BEFORE_223)
+            .replace(
+                "; a step left out on purpose takes --skip with the reason",
+                "",
+            )
+            .replace(
+                "   \"day.loop\": {\n    \"archived\": \"append\"\n   },\n",
+                "",
+            );
+        for help in [
+            "save without a PASS record; works for a person at a terminal only",
+            "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
+            "the judge's new text; needed when a score is under 4",
+            "you asked and wait for an answer",
+            "focus or background: which projects matter now (none clears)",
+            "open sessions only before a meeting whose title has this text (none clears)",
+            "how many workdays before the meeting the window opens (default 1)",
+            "the session keeps one background watch with a 30 minute heartbeat; the watch pass names it when stuck",
+            "pass: the id of a session the app shows as archived (give it more than once); its handoff is saved, then it is ended",
+            "add lessons: the skill the lesson is for, like work-day; the push address is checked, not your rights",
+            // Intentional difference (#33): crucial documents.
+            "doc only: each watch pass checks a crucial document for a change",
+            "ISO change time of a crucial remote document, from the agent or a connector",
+            "print what to write the update from; sends nothing",
+            "skip this step today and say why; pass no --status and no --summary",
+            // #2: goals.
+            "the goal this project is under (none clears)",
+            "a goal of your projects, for its status line",
+            "one line: where that goal stands today (empty clears it)",
+        ] {
+            while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
+                let start = text[..at].rfind(",\n    {").unwrap();
+                let end = at + text[at..].find("\n    }").unwrap() + "\n    }".len();
+                text.replace_range(start..end, "");
+            }
+        }
+        for (new, old) in [
+            (
+                "judge a draft before it is saved: the channel, the mentions and seven scores; exit 1 on a failure",
+                "check a draft's channel before it is saved: the owning channel, no duplicate thread, every mention a member; exit 1 on a failure",
+            ),
+            (
+                r"judge a draft before it is saved: the channel, the\n                        mentions and seven scores; exit 1 on a failure\n",
+                r"check a draft's channel before it is saved: the owning\n                        channel, no duplicate thread, every mention a member;\n                        exit 1 on a failure\n",
+            ),
+            (r" [--yes]\n                                [--json]\n                                target", r" [--json]\n                                target"),
+            (r"  --yes              save without a PASS record; works for a person at a\n                     terminal only\n", ""),
+            (r"--read-back READ_BACK [--yes]\n", r"--read-back READ_BACK\n"),
+            (r"  --yes                 save without a PASS record; works for a person at a\n                        terminal only\n", ""),
+            (r" [--scores SCORES]\n                              [--rewrite REWRITE]", ""),
+            (r"  --scores SCORES       the judge's 1 to 5 for tag, ask, facts, voice, links,\n                        value and duplicate, as name=score,name=score\n  --rewrite REWRITE     the judge's new text; needed when a score is under 4\n", ""),
+            (r"\n                              [--skill SKILL]", ""),
+            (r"  --skill SKILL    add lessons: the skill the lesson is for, like work-day;\n                   the push address is checked, not your rights\n", ""),
+            (r"\n                             [--skip SKIP]", ""),
+            (r"  --skip SKIP           skip this step today and say why; pass no --status and\n                        no --summary\n", ""),
+        ] {
+            text = text.replace(new, old);
+        }
+        with_the_old_count(without_levels_sign_in(without_budget(text)))
+    });
+    &TEXT
+}
+
+/// The catalog before #223 is the reference pair before this change's successor.
+const PYTHON_CATALOG: &str =
+    include_str!("../../../xtask/tests/fixtures/capture/actions-reference-work-usage-v28.json");
+
 use careerbrew_cli::{
     registry::{Registry, REGISTRY},
     render::json_listing,
@@ -72,14 +207,14 @@ gen.main = write
 // them by content so replay detects drift without copying them per probe.
 fn reference(value: &Value) -> Option<Value> {
     let known = [
-        ("registry", json!(REGISTRY)),
-        ("catalog", json!(catalog::ACTIONS)),
-        ("rows", committed()["rows"].take()),
+        ("registry", json!(python_registry())),
+        ("catalog", json!(PYTHON_CATALOG)),
+        ("rows", python_committed()["rows"].take()),
     ];
     known.into_iter().find_map(|(name, expected)| {
         if &expected == value {
             Some(
-                json!({"fixture":name, "digest":careerbrew_day::sha256_hex(&expected.to_string())}),
+                json!({"fixture":name, "digest":careerbrew_day::sha256_hex(&common::recorded_repair_help(&expected.to_string()))}),
             )
         } else {
             None
@@ -90,9 +225,9 @@ fn reference(value: &Value) -> Option<Value> {
 // Adding a synthetic web action changes the count and appends one row.
 // Reuse the tracked registry so its help text is never copied into a record.
 fn registry_parts() -> (String, &'static str) {
-    let count = committed()["rows"].as_array().unwrap().len();
-    let end = REGISTRY.find("\n ],\n \"exclusive\":").unwrap();
-    let (rows, rest) = REGISTRY.split_at(end);
+    let count = python_committed()["rows"].as_array().unwrap().len();
+    let end = python_registry().find("\n ],\n \"exclusive\":").unwrap();
+    let (rows, rest) = python_registry().split_at(end);
     let before = rows.replacen(
         &format!("\"rows\": {count},"),
         &format!("\"rows\": {},", count + 1),
@@ -102,7 +237,7 @@ fn registry_parts() -> (String, &'static str) {
 }
 
 fn pack_registry(text: &str) -> Value {
-    if text == REGISTRY {
+    if text == python_registry() {
         return pack(json!(text));
     }
     let (before, after) = registry_parts();
@@ -110,7 +245,7 @@ fn pack_registry(text: &str) -> Value {
         .strip_prefix(&before)
         .and_then(|s| s.strip_suffix(after))
         .expect("the web probe must only append one action");
-    let saved = json!({"append":row, "digest":careerbrew_day::sha256_hex(text)});
+    let saved = json!({"append":row, "digest":careerbrew_day::sha256_hex(&common::recorded_repair_help(text))});
     assert_eq!(unpack(&saved).as_str().unwrap(), text);
     saved
 }
@@ -134,7 +269,7 @@ fn unpack(saved: &Value) -> Value {
         let text = format!("{before}{row}{after}");
         assert_eq!(
             saved["digest"],
-            careerbrew_day::sha256_hex(&text),
+            careerbrew_day::sha256_hex(&common::recorded_repair_help(&text)),
             "stale web registry"
         );
         return json!(text);
@@ -143,14 +278,14 @@ fn unpack(saved: &Value) -> Value {
         return v.clone();
     }
     let result = match saved["fixture"].as_str().unwrap() {
-        "registry" => json!(REGISTRY),
-        "catalog" => json!(catalog::ACTIONS),
-        "rows" => committed()["rows"].take(),
+        "registry" => json!(python_registry()),
+        "catalog" => json!(PYTHON_CATALOG),
+        "rows" => python_committed()["rows"].take(),
         _ => panic!("unknown fixture"),
     };
     assert_eq!(
         saved["digest"],
-        careerbrew_day::sha256_hex(&result.to_string()),
+        careerbrew_day::sha256_hex(&common::recorded_repair_help(&result.to_string())),
         "stale registry fixture"
     );
     result
@@ -235,8 +370,8 @@ fn observe(home: &Home, code: &str, args: &[&str]) -> Value {
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
-fn committed() -> Value {
-    serde_json::from_str(REGISTRY).unwrap()
+fn python_committed() -> Value {
+    serde_json::from_str(python_registry()).unwrap()
 }
 
 #[test]
@@ -280,14 +415,20 @@ print(json.dumps([catalog, walk, fallback, json.dumps(catalog, indent=1) + "\n",
     let rows = json_listing(&registry.rows.iter().collect::<Vec<_>>());
     assert!(rows == catalog::ACTIONS, "native catalog drift");
     assert!(
-        result[3].as_str() == Some(catalog::ACTIONS),
+        result[3].as_str() == Some(PYTHON_CATALOG),
         "Python catalog drift"
     );
-    let expected = committed();
-    assert_eq!(expected["meta"]["rows"], registry.rows.len());
+    let expected = python_committed();
+    let recorded = expected["rows"].as_array().unwrap().len();
+    assert_eq!(expected["meta"]["rows"], recorded);
+    assert_eq!(
+        recorded + NEW_COMMANDS.len(),
+        registry.rows.len(),
+        "only {NEW_COMMANDS:?} are added"
+    );
     for (i, label) in ["catalog", "parser", "missing registry"].iter().enumerate() {
         let actual = result[i].as_array().unwrap();
-        assert_eq!(actual.len(), registry.rows.len(), "{label}");
+        assert_eq!(actual.len(), recorded, "{label}");
         for (row, seen) in expected["rows"].as_array().unwrap().iter().zip(actual) {
             assert_eq!(seen, row, "{label} disagrees for {}. {FIX}", row["name"]);
         }
@@ -322,8 +463,16 @@ print(json.dumps([list(gen.read_routes(Path("config/native-routes.txt").read_tex
 "#,
         &[],
     );
-    assert_eq!(result[0], json!(table));
-    assert_eq!(result[1], committed()["notes"]);
+    let recorded_table: Vec<_> = table
+        .iter()
+        .filter(|(name, _)| !NEW_COMMANDS.contains(&name.as_str()))
+        .collect();
+    assert_eq!(result[0], json!(recorded_table));
+    let recorded: Value = serde_json::from_str(&common::recorded_repair_help(
+        &python_committed()["notes"].to_string(),
+    ))
+    .unwrap();
+    assert_eq!(result[1], recorded);
 }
 
 fn retired<'a>(kept: &'a str, table: &[(String, String)]) -> BTreeSet<&'a str> {

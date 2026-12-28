@@ -1,20 +1,17 @@
 file,cuts,reason
-crates/career/src/center.rs,2,cuts a list or number, not text
-crates/career/src/center_news.rs,1,not yet moved to the shared cut see 2930
-crates/career/src/center_switch.rs,4,not yet moved to the shared cut see 2930
+crates/career/src/center.rs,3,cuts lists and the day of a parsed date
+crates/career/src/center_switch.rs,3,parse raw dates before comparing calendar days
 crates/career/src/profession.rs,1,cuts the location of a public job posting
 crates/career/src/promo.rs,2,cuts a list or number, not text
 crates/career/src/py.rs,1,helper whose callers pass cleaned or fixed text
 crates/career/src/search.rs,3,dates and a size cap before JSON parsing
-crates/career/src/standup.rs,1,not yet moved to the shared cut see 2930
+crates/career/src/standup.rs,1,verdict checks and title comparisons use raw values
 crates/cbcli/src/args/argparse.rs,1,matches a two character option name
 crates/cbcli/src/linkedin_mcp.rs,1,echoes the method name the client just sent
-crates/cbcli/src/steps/plugin_git.rs,1,not yet moved to the shared cut see 2930
 crates/cbcli/src/steps/report_html.rs,1,cuts a list or number, not text
 crates/cbcli/src/steps/run_page.rs,2,timestamp digits and a text hidden before
-crates/cbcli/src/steps/rust07.rs,1,not yet moved to the shared cut see 2930
 crates/cbcli/src/steps/rust09.rs,1,cuts a list or number, not text
-crates/cbcli/src/steps/rust10.rs,2,not yet moved to the shared cut see 2930
+crates/cbcli/src/steps/rust10.rs,2,repr input and the open ask line are hidden before shortening
 crates/cbcli/src/steps/rust12.rs,1,cuts a commit hash only
 crates/cbcli/src/steps/rust13.rs,5,timestamps only no free text here
 crates/cbcli/src/steps/rust13_watch.rs,2,values used only to compare with others
@@ -25,85 +22,72 @@ crates/cbcli/src/steps/rust18.rs,1,cuts a list or number, not text
 crates/cbcli/src/steps/rust19intake.rs,1,trims the trailing slashes of a link
 crates/cbcli/src/steps/rust19ops.rs,1,cuts a date from a time stamp
 crates/cbcli/src/steps/rust19proofs.rs,1,cuts a month from a date
-crates/cbcli/src/steps/rust20.rs,2,not yet moved to the shared cut see 2930
+crates/cbcli/src/steps/rust20.rs,1,only the card identifier stays raw
 crates/cbcli/src/steps/rust20_import.rs,2,file name ids made from page titles
 crates/cbcli/src/steps/rust24.rs,7,dates and time stamps only
+crates/cbcli/src/steps/rust24_crucial.rs,1,caps the saved update line in the sealed record
 crates/cbcli/src/steps/rust25.rs,2,cuts dates from time stamps
 crates/cbcli/src/steps/rust28a_used.rs,1,cuts a list or number, not text
 crates/cbcli/src/steps/rust28b2_collect.rs,4,hash time stamp and texts hidden before
 crates/cbcli/src/steps/rust28b2_indie.rs,3,bet id and time stamp used to compare
+crates/cbcli/src/steps/rust28absorb.rs,1,part of a file searched for a project name
 crates/cbcli/src/steps/rust28b_newuser.rs,1,text is hidden before this cut
 crates/cbcli/src/steps/rust28c_daylog_web.rs,1,cuts a list or number, not text
 crates/cbcli/src/steps/rust28c_plugin.rs,1,text is hidden before this cut
 crates/cbcli/src/steps/rust28c_ready.rs,1,text is hidden before this cut
 crates/cbcli/src/steps/rust28e2.rs,3,date time stamp and a text hidden before
 crates/cbcli/src/steps/rust28f.rs,1,cuts a list or number, not text
-crates/cbcli/src/steps/rust29b_connectors.rs,2,not yet moved to the shared cut see 2930
+crates/cbcli/src/steps/rust29b_connectors.rs,2,timestamp and normalized inputs for identifiers and tag matching
 crates/cbcli/src/steps/rust29f_refresh.rs,1,popup text is hidden before this cut
-crates/cbcli/src/steps/rust29o_day_run.rs,1,cuts a commit hash only
+crates/cbcli/src/steps/rust29o_day_run.rs,2,cuts a commit hash and a list of promises
 crates/cbcli/src/steps/unowned.rs,2,text is hidden before this cut
-crates/day/src/board.rs,1,board has no data folder see 2930
 crates/day/src/focus.rs,1,cuts a list or number, not text
 crates/day/src/inbox.rs,2,hex ids and a rule name used as id
 crates/day/src/log_detail.rs,1,cuts a list or number, not text
 crates/day/src/log_view.rs,1,cuts a list or number, not text
 crates/day/src/page.rs,2,text is hidden before this cut
+crates/day/src/pm_checks.rs,1,cuts a line only to check its words
 crates/day/src/pm_learn.rs,1,cuts dates from time stamps
 crates/day/src/pm_report.rs,1,cuts dates from time stamps
 crates/exercises/src/reference.rs,1,practice code output shown to its own author
 crates/exercises/src/reference/structures.rs,1,cuts a list or number, not text
 crates/exercises/src/runner.rs,1,practice code output shown to its own author
-crates/feed/src/feed.rs,10,working values and saved text see 2930
+crates/feed/src/feed.rs,6,raw working keys labels tags and URLs plus a link list; diagnostic and saved text cuts use terms
 crates/feed/src/sources.rs,2,time stamp and a reason hidden before
-crates/feed/src/transcript.rs,1,diagnostic text left raw see issue 2930
 crates/learn/src/explain.rs,1,cuts a list or number, not text
-crates/learn/src/prd.rs,3,diagnostic text left raw see issue 2930
-crates/learn/src/replay.rs,2,diagnostic text left raw see issue 2930
-crates/live/src/lib.rs,1,helper for texts that are hidden before
-crates/live/src/notify.rs,4,push texts hidden, saved reason see 2930
-crates/live/src/review.rs,1,diagnostic text left raw see issue 2930
+crates/live/src/lib.rs,1,popup subtitle and message hidden before shortening; diagnostics and saved summaries now use terms
+crates/live/src/notify.rs,3,popup texts are hidden before shortening
 crates/live/src/synthetic.rs,1,cuts a list or number, not text
-crates/memory/src/memory_sync.rs,2,saved free text left raw see issue 2930
 crates/policy/src/approvals.rs,2,fixed length id and a helper of titles
 crates/policy/src/outputs.rs,4,this is the shared cut itself
-crates/projects/src/growth.rs,3,not yet moved to the shared cut see 2930
-crates/projects/src/lib.rs,1,helper used for dates and time stamps
+crates/projects/src/growth.rs,2,dates for parsing and comparison; idea reasons now use terms
+crates/projects/src/lib.rs,1,date parsing timestamps links and labels stay raw; promise titles use terms
 crates/projects/src/priorities.rs,1,cuts a list or number, not text
 crates/purevec/src/settings.rs,1,echoes the setting value the owner just typed
 crates/reports/src/field.rs,1,cuts dates from time stamps
 crates/reports/src/funnel.rs,1,cuts a commit hash to short form
-crates/reports/src/plan_checks.rs,4,not yet moved to the shared cut see 2930
+crates/reports/src/plan_checks.rs,4,date parsing numbers and plan fields used for validation
 crates/reports/src/review.rs,2,cuts time stamps and dates for a chart
 crates/sessions/src/synthetic.rs,1,synthetic fixture code with fixed texts
 crates/setup/src/leak_check.rs,1,cuts a list or number, not text
-crates/setup/src/preflight.rs,1,failure detail left raw see 2930
-crates/sources/src/connectors.rs,2,saved free text left raw see issue 2930
-crates/teacher/src/goals.rs,3,not yet moved to the shared cut see 2930
-crates/teacher/src/study.rs,1,not yet moved to the shared cut see 2930
-crates/teacher/src/teacher.rs,3,not yet moved to the shared cut see 2930
-crates/tutor/src/lib.rs,1,not yet moved to the shared cut see 2930
+crates/sources/src/connectors.rs,1,timestamp characters used for date parsing
+crates/teacher/src/goals.rs,2,slug and title used for queue matching
+crates/teacher/src/teacher.rs,2,step kind is a working label; hints are a list
+crates/tutor/src/lib.rs,1,date parsing slug and card identifier only
 crates/voice/src/bin/eval-cases.rs,2,test tool that reads public eval files
 crates/voice/src/frozen.rs,1,cuts a skill file hash
 crates/voice/src/http.rs,1,cuts request bytes to the stated length
-crates/voice/src/judge.rs,1,not yet moved to the shared cut see 2930
-crates/web/src/actions_run.rs,1,not yet moved to the shared cut see 2930
-crates/web/src/acts.rs,2,tags stay raw; one cut see 2930
-crates/web/src/drill_views.rs,1,not yet moved to the shared cut see 2930
+crates/web/src/actions_run.rs,1,web view keeps private terms (US-138)
+crates/web/src/acts.rs,1,tag values stay raw for matching
 crates/web/src/focus_views.rs,2,cuts a list or number, not text
-crates/web/src/goals_act.rs,1,not yet moved to the shared cut see 2930
 crates/web/src/jobs_views.rs,2,a fixed file error and company ids
-crates/web/src/plan_views.rs,1,not yet moved to the shared cut see 2930
-crates/web/src/profession/mod.rs,2,not yet moved to the shared cut see 2930
-crates/web/src/profession/public.rs,1,slug made as a public id
+crates/web/src/profession/public.rs,2,slug made as a public id; the caches are a list
 crates/web/src/profession/view.rs,1,cuts the location of a public job posting
-crates/web/src/pyjson.rs,1,not yet moved to the shared cut see 2930
+crates/web/src/pyjson.rs,1,test oracle formats synthetic JSON errors only
 crates/web/src/reads.rs,1,cuts a list or number, not text
-crates/web/src/server.rs,4,not yet moved to the shared cut see 2930
+crates/web/src/server.rs,2,route names used as telemetry keys only
 crates/web/src/setting_values.rs,1,echoes the setting value the owner just typed
-crates/web/src/teach_view.rs,1,not yet moved to the shared cut see 2930
-crates/web/src/views.rs,1,not yet moved to the shared cut see 2930
 crates/web/src/work_page.rs,1,cuts a list or number, not text
-crates/web/src/work_rest/indie/local.rs,2,not yet moved to the shared cut see 2930
-crates/workday/src/steps.rs,3,not yet moved to the shared cut see 2930
+crates/web/src/work_rest/indie/local.rs,1,classify the license from raw text
+crates/workday/src/steps.rs,2,raw front matter parsing limit preserves workflow flags; description hidden before sentence cut
 crates/workexec/src/lib.rs,1,cuts a digest hash to short form
-crates/workexec/src/watch.rs,1,not yet moved to the shared cut see 2930

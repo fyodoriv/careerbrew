@@ -28,7 +28,7 @@ export function ReportsView({ id }: { id?: string }) {
                   <li key={r.id}>
                     <a href={`#/reports/${encodeURIComponent(r.id)}`} aria-current={r.id === current ? "page" : undefined}><span>{keepDates(r.title)}</span></a>
                     <div className="muted small">
-                      <span className={`tag ${r.status === "blocked" ? "tag-no" : "tag-yes"}`}>{r.status}</span>
+                      <span className={`tag ${r.status === "blocked" ? "tag-no" : "tag-yes"}`}>{r.status_label ?? r.status}</span>
                       {keepDates(localStamp(r.at))}, {r.done.length} done, {r.blockers.length} blocker{r.blockers.length === 1 ? "" : "s"}, {r.next.length} next
                     </div>
                   </li>

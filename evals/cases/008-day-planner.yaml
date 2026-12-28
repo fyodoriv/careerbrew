@@ -44,3 +44,12 @@ skill: careerbrew-day-planner
 should: act
 cli: ["signals"]
 expect_regex: "no decisions yet"
+---
+id: day-planner-agent-task-waits-and-study-block-closes
+suite: regression
+skill: careerbrew-day-planner
+should: act
+input: "add 'write the retry note' to today's plan, and mark my study block goal:cards done"
+expect:
+  - "Adds the task with `careerbrew work task` and `--why`, and says it waits in the inbox until the owner accepts it, not that it is in today's plan"
+  - "Does not run `careerbrew work done` on goal:cards: says the block closes at its planned end and points to `careerbrew teach next`"

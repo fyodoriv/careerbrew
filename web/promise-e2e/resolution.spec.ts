@@ -7,8 +7,8 @@ test("owner reviews and reopens a promise through the real app", async ({ page }
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`/#/actions&token=${token}`);
   await page.getByLabel("Filter actions").fill("work.promise.accept");
-  await page.getByRole("button", { name: "work.promise.accept", exact: true }).click();
-  const form = page.getByRole("form", { name: "Run work.promise.accept" });
+  await page.getByRole("button", { name: "Work promise accept", exact: true }).click();
+  const form = page.getByRole("form", { name: "Run Work promise accept", exact: true });
   await expect(form.getByText(/prior moved, due Wed Nov 4; current open, due Wed Nov 4/)).toBeVisible();
   await expect(form.getByRole("radio", { name: /Keep the prior decision, due Wed Nov 4/ })).toBeVisible();
   await expect(form.getByRole("radio", { name: /Reopen, due Mon Nov 2; create a separate promise due Wed Nov 4/ })).toBeVisible();

@@ -1,7 +1,7 @@
 //! The saved profession-switch report as the Job hunt page reads it
 //! (`jobs/profession.py`, US-131): the view, and the marks on a sample.
 //!
-//! `check`, which reads job boards, O*NET and exchange rates, stays in Python.
+//! The web crate collects job boards, O*NET and exchange rates for both entry points.
 //! None means Python answers: a damaged file, or a value Python would read
 //! another way or crash on. Every None comes before the first data write.
 
@@ -101,21 +101,7 @@ fn strings(value: &Canon) -> Option<Vec<String>> {
 }
 
 use crate::stored::truthy;
-
-/// Python's `casefold`, or None for a letter it folds another way.
-fn folded(value: &str) -> Option<String> {
-    for c in value.chars().filter(|c| !c.is_ascii()) {
-        let lower = c.to_lowercase().collect::<String>();
-        if lower.to_uppercase().to_lowercase() != lower {
-            return None;
-        }
-    }
-    Some(careerbrew_tutor::casefold(value))
-}
-
-fn company(name: &str) -> Option<String> {
-    Some(company_key(&folded(name)?))
-}
+use careerbrew_tutor::casefold;
 
 fn put(items: &mut Pairs, key: &str, value: Canon) {
     match items
@@ -198,11 +184,9 @@ fn row(value: &Canon) -> Option<Row> {
     Some(Row {
         id: string(value, "id")?,
         meaning: string(value, "meaning")?,
-        key: company(&company_name)?,
+        key: company_key(&company_name),
         company: company_name,
-        // A title Python casefolds another way would merge other jobs.
-        title: string(value, "title")
-            .filter(|t| folded(t).is_some() && !rules::places_differ(t))?,
+        title: string(value, "title").filter(|t| !rules::places_differ(t))?,
         url: string(value, "url")?,
         location: string(value, "location").filter(|t| !rules::reads_apart(t))?,
         workplace: string(value, "workplace")?,
@@ -817,7 +801,7 @@ fn gaps(
         }
     }
     if checked.contains("tools") && !texted.is_empty() {
-        let skills = folded(&strings(field(&report.me, "skills")?)?.join(" | "))?;
+        let skills = casefold(&strings(field(&report.me, "skills")?)?.join(" | "));
         let misread = wrong(report).remove("tools")?;
         let mut asked = counter(
             texted
@@ -830,7 +814,7 @@ fn gaps(
         for (tool, n) in asked {
             let mut known = false;
             for name in tool_names(tool) {
-                known |= skills.contains(&folded(&name)?);
+                known |= rules::names_skill(&skills, &casefold(&name));
             }
             if !known && missing < 5 {
                 missing += 1;
@@ -1144,7 +1128,12 @@ fn compute(report: &Report) -> Option<Computed> {
         if !(openings.found > 0 || !again.is_empty() || !ask.is_empty()) {
             said = format!("{}: no opening found here in the sources read, so there is no estimate. It does not mean that there are no jobs.", m.name);
         } else if !stopped.is_empty() {
-            said = format!("{}: not shown. 6 or more sample rows were wrong for {}. Change the job titles of this meaning and check again.", m.name, stopped.join(", "));
+            said = format!(
+                "{}: not shown. 6 or more sample rows were wrong for {}. {}",
+                m.name,
+                stopped.join(", "),
+                rules::after_wrong_rows(&stopped)
+            );
         } else if !waiting.is_empty() {
             said = format!(
                 "{}: not checked. Label the samples first: {}.",
@@ -1226,12 +1215,21 @@ fn compute(report: &Report) -> Option<Computed> {
                 if person.floor.is_some() && inputs.iter().any(|(k, _)| *k == "pay_floor") {
                     clauses.push("posted base pay at or above your floor".into());
                 }
-                said = format!(
-                    "Estimate: {} chance of at least one offer as {} ({}).",
-                    rules::range_text(found.low, found.high),
-                    m.name,
-                    clauses.join("; ")
-                );
+                said = if rules::wide(found.low, found.high) {
+                    rules::wide_verdict(
+                        &m.name,
+                        (offer.low, offer.high),
+                        (n_low as f64, n_high as f64),
+                        SWITCH,
+                    )
+                } else {
+                    format!(
+                        "Estimate: {} chance of at least one offer as {} ({}).",
+                        rules::range_text(found.low, found.high),
+                        m.name,
+                        clauses.join("; ")
+                    )
+                };
                 // Python raises here: a condition with no input behind it.
                 if m.name.is_empty() || rules::unmodelled(&said.replace(&m.name, ""), modelled) {
                     return None;
@@ -1534,7 +1532,13 @@ fn tables(report: &Report, result: &Computed) -> Option<Vec<Canon>> {
             text(&v.name),
             text(v.estimate.map_or_else(
                 || v.state.to_owned(),
-                |e| format!("{} (estimate)", rules::range_text(e.low, e.high)),
+                |e| {
+                    if rules::wide(e.low, e.high) {
+                        "Too uncertain".into()
+                    } else {
+                        format!("{} (estimate)", rules::range_text(e.low, e.high))
+                    }
+                },
             )),
             text(&v.openings_text),
             text(&v.text),
@@ -1614,7 +1618,14 @@ fn tables(report: &Report, result: &Computed) -> Option<Vec<Canon>> {
                     general(s.hours_application)?
                 )),
                 text(format!("{} to {}", s.jobs_low, s.jobs_high)),
-                text(format!("{FORMULA}{limited}")),
+                text(if rules::wide(est.low, est.high) {
+                    format!(
+                        "{FORMULA}{limited} = {}",
+                        rules::range_text(est.low, est.high)
+                    )
+                } else {
+                    format!("{FORMULA}{limited}")
+                }),
             ]);
         }
     }
@@ -1737,6 +1748,7 @@ fn page(report: &Report, result: &Computed) -> Option<Canon> {
                 (
                     "estimate",
                     v.estimate
+                        .filter(|e| !rules::wide(e.low, e.high))
                         .map_or(Canon::Null, |e| text(rules::range_text(e.low, e.high))),
                 ),
             ])
@@ -1812,6 +1824,7 @@ pub struct Printed {
     /// What `--json` prints: id, at, question, result and sources.
     pub document: Canon,
     pub verdicts: Vec<String>,
+    pub board_source: Option<String>,
     /// The tables of `runs.profession_switch`, sample tables last.
     pub tables: Vec<Canon>,
     pub samples: Vec<Sampled>,
@@ -1917,6 +1930,10 @@ fn printed(report: &Report) -> Option<Printed> {
         id: report.id.clone(),
         document,
         verdicts: result.verdicts.iter().map(|v| v.text.clone()).collect(),
+        board_source: list_of(field_or_empty(report, "sources"))?
+            .iter()
+            .filter_map(|source| string(source, "name"))
+            .find(|name| name.contains("portals.example.yml") || name.contains("portals.yml")),
         tables: shown,
         samples,
         rows: report.rows.len(),
@@ -2099,12 +2116,49 @@ pub enum Marked {
     /// A `ProfessionError`: the message of the 400, with nothing written.
     Refused(String),
     Saved {
+        id: String,
         view: Canon,
         rows: usize,
         meanings: usize,
         checked: usize,
         rules: usize,
     },
+}
+
+/// Lock the directory because a save replaces the report file. This also
+/// works for older reports without a lock file and leaves refusals unchanged.
+pub fn lock_reports(root: &Path) -> Result<std::fs::File, &'static str> {
+    use std::io::ErrorKind;
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let path = root.join("jobs/profession/.reports.lock");
+    careerbrew_vault::lock::acquire_parent_unless(&path, || {
+        if Instant::now() >= deadline {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        Ok(())
+    })
+    .map_err(|error| match error.kind() {
+        ErrorKind::TimedOut => "Another save is in progress. Wait a moment and try again.",
+        _ => "Cannot lock the report folder. Check its permissions and try again.",
+    })
+}
+
+enum Marks<'a> {
+    Rows(&'a BTreeMap<String, String>),
+    Letters(&'a str),
+}
+
+/// Resolve positional CLI labels against the same rows we will update.
+pub fn label(
+    root: &Path,
+    vault: &Context,
+    reference: &str,
+    rule: &str,
+    letters: &str,
+) -> Option<Marked> {
+    save_marks(root, vault, reference, rule, Marks::Letters(letters), || {})
 }
 
 /// `profession.mark()` and the view after it. `marks` maps row ids to
@@ -2130,7 +2184,29 @@ pub fn mark_then(
     marks: &BTreeMap<String, String>,
     after_write: impl FnOnce(),
 ) -> Option<Marked> {
+    save_marks(
+        root,
+        vault,
+        reference,
+        rule,
+        Marks::Rows(marks),
+        after_write,
+    )
+}
+
+fn save_marks(
+    root: &Path,
+    vault: &Context,
+    reference: &str,
+    rule: &str,
+    marks: Marks<'_>,
+    after_write: impl FnOnce(),
+) -> Option<Marked> {
     let refused = |message: &str| Some(Marked::Refused(message.to_owned()));
+    let guard = match lock_reports(root) {
+        Ok(guard) => guard,
+        Err(message) => return refused(message),
+    };
     let me = my_inputs(root, vault)?;
     let (folder, ids) = saved(root)?;
     let named = ids.iter().position(|id| id == reference);
@@ -2151,6 +2227,36 @@ pub fn mark_then(
     let rows: &[Row] = match sample {
         Some(i) => &reports[target].samples[i].1,
         None => &[],
+    };
+    let positional;
+    let marks = match marks {
+        Marks::Rows(marks) => marks,
+        Marks::Letters(letters) => {
+            if sample.is_none() {
+                let rules: Vec<_> = reports[target]
+                    .samples
+                    .iter()
+                    .map(|(name, _)| name.as_str())
+                    .collect();
+                return refused(&format!("rule must be one of: {}", rules.join(", ")));
+            }
+            let count = rows.len();
+            if letters.chars().count() != count || letters.chars().any(|c| !"rw-".contains(c)) {
+                return refused(&format!(
+                    "give {count} letters for {rule}: r (right), w (wrong) or - (not read)"
+                ));
+            }
+            positional = rows
+                .iter()
+                .zip(letters.chars())
+                .map(|(row, letter)| (row.id.clone(), letter.to_string()))
+                .collect::<BTreeMap<_, _>>();
+            // Two rows with one id would share a mark.
+            if positional.len() != count {
+                return None;
+            }
+            &positional
+        }
     };
     if marks.is_empty() {
         return refused("mark at least one row first");
@@ -2232,11 +2338,13 @@ pub fn mark_then(
         return None;
     }
     vault.store().write_json(&path, &written).ok()?;
+    drop(guard);
     after_write();
     // Python reads the files again, so a report saved meanwhile shows. The mark
     // is saved: when Rust cannot read them, it answers from what it held.
     let again = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| view(root, vault)));
     Some(Marked::Saved {
+        id: reports[target].id.clone(),
         view: again.ok().flatten().unwrap_or(held),
         rows,
         meanings,

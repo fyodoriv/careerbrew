@@ -49,7 +49,7 @@ fn jobs(root: &Path, args: &[&str], expected: i32) -> String {
     cmd.env_clear()
         .env("PATH", root.join("empty-bin"))
         .env("HOME", root)
-        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(root))
         .env("CAREERBREW_EVENTS", "off")
         .env("DO_NOT_TRACK", "1")
         .env("CAREERBREW_NOW", "2026-12-07T10:00:00")

@@ -71,17 +71,22 @@ p a:hover, li > a:not(.tree a):not(.report-list a):hover, dd a:hover { text-deco
 .app { background: linear-gradient(to right, var(--side) 215px, var(--line) 215px 216px, transparent 216px); }
 /* the sidebar scrolls on a short screen (its links pass 720 px); no scrollbar, so the layout keeps its width */
 .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-3); background: var(--side); border-right: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-half) var(--space-2); font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
+.brand { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-half) var(--space-2); font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 .brand:hover { text-decoration: none; }
 .brand-mark { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-control); background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
 .menu-toggle { display: none; }
 nav { display: flex; flex-direction: column; gap: var(--space-4); }
 .nav-group { display: flex; flex-direction: column; gap: var(--space-half); }
 .nav-label { padding: 0 var(--space-2) var(--space-1); font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
-nav a { padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); color: var(--text); }
+nav a { display: flex; align-items: center; min-height: 44px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); color: var(--text); }
 nav a:hover { background: var(--hover); text-decoration: none; }
 nav a:active { background: var(--press); }
 nav a[aria-current="page"] { background: var(--active); font-weight: 600; }
+/* a desktop window too low for every link at 44 px gets compact rows, so no view hides below the edge */
+@media (min-width: 761px) and (max-height: 1099px) {
+  .brand, nav a { min-height: 32px; }
+  nav a { padding-block: 0; }
+}
 .side-foot { margin: auto 0 0; padding: 0 var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
 main { width: 100%; max-width: 1240px; padding: var(--space-8) var(--space-8) var(--space-16); }
 .page-head { margin-bottom: var(--space-4); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line-strong); }
@@ -175,17 +180,18 @@ summary:hover { color: var(--text); }
 .skeleton-label { font-size: var(--fs-sm); color: var(--muted); }
 .block-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-2); }
 .block-error p { margin: 0; flex: 1 1 240px; }
-.updated { margin: 0 0 var(--space-2); }
+.updated, [data-note-space] { margin: 0 0 var(--space-2); }
+[data-note-space]::before { content: attr(data-note-space); visibility: hidden; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 
 /* ---------- forms ---------- */
 /* app controls: at least 44 px on desktop and phone; the field edge holds 3:1 against its fill */
 input, select, button { font: inherit; font-size: var(--fs-body); padding: var(--space-2) var(--space-3); min-height: 44px; border-radius: var(--radius-control); border: 1px solid var(--field-edge); background: var(--card); color: var(--text); }
-form[aria-label="Run work.project.set"] input, form[aria-label="Run work.project.set"] select, form[aria-label="Run work.project.set"] button { min-height: 44px; }
-:is(form[aria-label="Run work.project.rules"], form[aria-label="Run work.project.rules-set"]) :is(input:not([type="checkbox"]), select, button) { min-height: 44px; }
-:is(form[aria-label="Run work.project.rules"], form[aria-label="Run work.project.rules-set"]) label:has(> input[type="checkbox"]) { min-height: 44px; min-width: 44px; }
-:is(form[aria-label="Run work.project.rules"], form[aria-label="Run work.project.rules-set"]) .field input:not([type="checkbox"]) { flex: 1; min-width: 0; }
+form[data-action="work.project.set"] input, form[data-action="work.project.set"] select, form[data-action="work.project.set"] button { min-height: 44px; }
+:is(form[data-action="work.project.rules"], form[data-action="work.project.rules-set"]) :is(input:not([type="checkbox"]), select, button) { min-height: 44px; }
+:is(form[data-action="work.project.rules"], form[data-action="work.project.rules-set"]) label:has(> input[type="checkbox"]) { min-height: 44px; min-width: 44px; }
+:is(form[data-action="work.project.rules"], form[data-action="work.project.rules-set"]) .field input:not([type="checkbox"]) { flex: 1; min-width: 0; }
 input:focus, select:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 input:focus-visible, select:focus-visible { outline-offset: -1px; }
 button { cursor: pointer; font-weight: 500; border-color: var(--line-strong); box-shadow: inset 0 -1px 0 var(--line); }
@@ -209,8 +215,8 @@ button.primary:disabled { background: var(--disabled-fill); color: var(--muted);
 .quick-add .error { flex-basis: 100%; }
 .field { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
 .field input[type="number"] { width: 76px; }
-.field:has(> input[aria-label="event_on"]) { flex-wrap: wrap; }
-.field > input[aria-label="event_on"] { width: min(100%, 16rem); }
+.field:has(> input[data-arg="event_on"]) { flex-wrap: wrap; }
+.field > input[data-arg="event_on"] { width: min(100%, 16rem); }
 .field.many-field { flex-wrap: wrap; }
 .many-field > input, .many-row input { flex: 1; min-width: 0; }
 .many-field legend { padding: 0; font-size: var(--fs-sm); color: var(--muted); }
@@ -220,8 +226,8 @@ button.primary:disabled { background: var(--disabled-fill); color: var(--muted);
 /* a checklist the person ticks (the voice grade proposal, #770): no bullets, the box beside its text */
 .checks { list-style: none; margin: 0; padding: 0; }
 .checks .field { color: var(--text); }
-form[aria-label="Run data.set"] input, form[aria-label="Run data.set"] button { min-height: 44px; }
-form[aria-label="Run work.promise.accept"] label.field { min-height: 44px; }
+form[data-action="data.set"] input, form[data-action="data.set"] button { min-height: 44px; }
+form[data-action="work.promise.accept"] label.field { min-height: 44px; }
 .search { margin-bottom: var(--space-3); }
 kbd { display: inline-block; min-width: 18px; padding: 0 var(--space-1); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--radius-small); background: var(--card); color: var(--muted); font-size: var(--fs-sm); line-height: 20px; text-align: center; }
 
@@ -391,18 +397,23 @@ input.filter { width: 100%; margin-bottom: var(--space-2); }
   .reader { padding: var(--space-4); }
   .hero { padding: var(--space-4); }
   .study { padding: var(--space-4); }
-  /* every control is at least 44 px to tap; an inline link gets an invisible tap area that does not move the text */
-  button, input, select, a.button { min-height: 44px; }
-  button { min-width: 44px; }
-  input[type="checkbox"], input[type="radio"] { min-height: 0; }
-  label:has(> input[type="checkbox"], > input[type="radio"]) { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; min-width: 44px; }
   summary { padding: var(--space-3) 0; }
-  main a:not(.button):not(.brand) { display: inline-block; min-width: 44px; min-height: 44px; padding: var(--space-3) 0; margin: calc(-1 * var(--space-3)) 0; vertical-align: top; }
-  /* a link inside a sentence keeps its 44 px height but not the width: a wide box pushed "Goals" away from its comma
-     (WCAG 2.5.8 exempts targets in a sentence) */
-  main p a:not(.button), main dd a:not(.button), main .callout a:not(.button) { min-width: 0; }
-  main .tree a:not(.button), main .report-list a:not(.button) { display: flex; align-items: center; min-height: 44px; padding: var(--space-2); margin: 0; }
 }
+/* Every control is at least 44 px to click or tap, on every screen (issue #284); an inline link gets an invisible
+   area that does not move the text. */
+a.button { min-height: 44px; }
+button { min-width: 44px; }
+input[type="checkbox"], input[type="radio"] { min-height: 0; }
+label:has(> input[type="checkbox"], > input[type="radio"]) { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; min-width: 44px; }
+main a:not(.button):not(.brand) { display: inline-block; min-width: 44px; min-height: 44px; padding: var(--space-3) 0; margin: calc(-1 * var(--space-3)) 0; vertical-align: top; }
+/* a link inside a sentence keeps its 44 px height but not the width: a wide box pushed "Goals" away from its comma
+   (WCAG 2.5.8 exempts targets in a sentence) */
+main p a:not(.button), main dd a:not(.button), main .callout a:not(.button) { min-width: 0; }
+main .tree a:not(.button), main .report-list a:not(.button) { display: flex; align-items: center; min-height: 44px; padding: var(--space-2); margin: 0; }
+/* a link that starts a list row gets a row of its own: the areas of stacked links would cover each other */
+main .list li > a:first-child:not(.button), main .task-links a:not(.button) { margin: 0; vertical-align: baseline; baseline-source: first; }
+/* the job switch and guide links have 44 px rows of their own, so they reach into no neighbour row */
+main .switch :is(td, li) a:not(.button), main .guides a:not(.button) { display: inline-flex; margin: 0; padding: 0; vertical-align: baseline; }
 .explain { margin-top: 0; }
 .report { margin-top: var(--space-4); }
 .report .search { margin-top: var(--space-2); }
@@ -421,7 +432,7 @@ textarea:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .horizon .why { margin-top: var(--space-1); line-height: 1.4; }
 /* Issue #143: a task's links and its own why. Long URLs wrap, so a row never scrolls sideways. */
 .task-why { margin-top: var(--space-half); line-height: 1.4; overflow-wrap: anywhere; }
-.task-links { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-half) var(--space-3); margin: var(--space-half) 0 0; padding: 0; overflow-wrap: anywhere; }
+.task-links { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-half) var(--space-3); margin: var(--space-half) 0 0; padding: 0; overflow-wrap: anywhere; }
 .task-links li { min-width: 0; }
 
 .pm-body { width: 100%; font: inherit; padding: var(--space-2) var(--space-3); border: 1px solid var(--field-edge); border-radius: var(--radius-control); background: var(--card); color: var(--text); margin-bottom: var(--space-2); }
@@ -494,7 +505,7 @@ dl.explain dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------- folds and compact rows (blind design judge, goal 2026-10-22) ---------- */
 /* Library: a long section folds to its heading and count */
-.tree > summary { list-style-position: inside; min-height: 32px; padding: var(--space-1) 0; }
+.tree > summary { list-style-position: inside; }
 .tree > summary h3 { display: inline; margin: 0; }
 /* Setup: settings fold by topic; in a narrow box a setting is one row of name and value, its help and source under it */
 .settings-group { margin-top: 0; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
@@ -516,9 +527,6 @@ dl.explain dd { margin: 0; overflow-wrap: anywhere; }
 /* Notifications: the actions stay one row of equal buttons, wrapping as a group */
 li[data-notification] > .quick-add { gap: var(--space-2); }
 li[data-notification] > .quick-add > * { flex: 0 0 auto; }
-@media (max-width: 760px) {
-  .tree > summary, .settings-group > summary { min-height: 44px; padding: var(--space-3) 0; }
-}
 /* a block says what it is (issue #147): a quiet "What is this?" line under its title */
 .about { margin: 0 0 var(--space-2); }
 .about > summary { display: inline-block; font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
@@ -547,8 +555,8 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .report-reader > .about { padding: var(--space-3) var(--space-4) 0; }
 
 /* Actions: the name on its own line, the help under it, so a tall button never stretches the help's line spacing */
-.rows li > button.link { display: block; min-height: 0; padding: var(--space-half) 0; }
-@media (max-width: 760px) { .rows li > button.link { min-height: 44px; width: 100%; } }
+.rows li > button.link { display: block; margin: calc(-1 * var(--space-2)) 0; padding: var(--space-half) 0; }
+@media (max-width: 760px) { .rows li > button.link { margin: 0; width: 100%; } }
 
 /* a block with no card of its own (Standup's rows and groups): its title, then its "What is this?" line */
 .block-head { display: grid; gap: var(--space-1); }
@@ -585,3 +593,14 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .guides a:hover { background-color: var(--hover); }
 .guides a:active { opacity: 0.7; }
 @media (prefers-reduced-motion: reduce) { .guides a { transition: none; } }
+
+/* Issues #1 and #2: the Work day view. A fold fades in, and a link is a 44px target. */
+.workday .workday-open { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+.workday .workday-failed, .workday .workday-blocked { color: var(--pivot); background: var(--pivot-soft); border-color: transparent; }
+.workday .workday-stale { color: var(--watch); background: var(--watch-soft); border-color: transparent; }
+.workday .workday-done { color: var(--keep); background: var(--keep-soft); border-color: transparent; }
+.workday details[open] > :not(summary) { animation: workday-in 160ms ease-out; }
+@keyframes workday-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .workday details[open] > :not(summary) { animation: none; } }
+/* a low desktop window: less space between the side bar groups, so every link stays in view with compact rows */
+@media (min-width: 761px) and (max-height: 1099px) { .side, nav { gap: var(--space-2); } .side { padding-block: var(--space-2); } }

@@ -956,6 +956,11 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     for name in reinstall {
         let plugin = state.plugins.iter().find(|plugin| plugin.name == name)?;
         let source = plugin.entry.get("local_path")?.as_str()?;
+        if let Err(message) =
+            super::plugin_install::add_settings_preflight(ctx, &store, Path::new(source))?
+        {
+            return Some(super::rust05::settings_refusal(message));
+        }
         let first = plugin.entry.get("first_installed_at")?.as_str()?;
         let allow_exec = plugin.entry.get("exec_allowed")?.as_bool()?;
         let others = super::plugin_install::InstalledState {
@@ -1274,6 +1279,14 @@ fn removable_tree(path: &Path) -> Option<bool> {
         }
         _ => Some(false),
     }
+}
+
+/// A removal that worked, or that had nothing to remove.
+fn gone(removal: std::io::Result<()>) -> bool {
+    removal.map_or_else(
+        |error| error.kind() == std::io::ErrorKind::NotFound,
+        |()| true,
+    )
 }
 
 /// Every entry under `dir` (relative to `base`), each folder before its
@@ -1885,6 +1898,28 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Err(_) => return failed(),
     }
+    // The data a person asked to delete goes first and the lock is saved
+    // last: a stopped removal leaves the plugin installed, so a second run
+    // finishes it (#3073).
+    if let Some(inbox_edit) = inbox_edit {
+        if store.write_json(&inbox, &inbox_edit).is_err() {
+            return failed();
+        }
+    }
+    for (path, rows) in record_edits {
+        if store.write_jsonl(&path, &rows).is_err() {
+            return failed();
+        }
+    }
+    // A file that stays stops the removal: it must not be reported as gone.
+    for derived in ["out", "cache"] {
+        if !gone(std::fs::remove_dir_all(ctx.root.join(derived))) {
+            return failed();
+        }
+    }
+    if !gone(std::fs::remove_file(&strategy)) {
+        return failed();
+    }
     let previous = scratch.path().join("previous");
     let removed = match std::fs::rename(&folder, &previous) {
         Ok(()) => true,
@@ -1907,20 +1942,6 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return failed();
         }
     }
-    if let Some(inbox_edit) = inbox_edit {
-        if store.write_json(&inbox, &inbox_edit).is_err() {
-            return failed();
-        }
-    }
-    for (path, rows) in record_edits {
-        if store.write_jsonl(&path, &rows).is_err() {
-            return failed();
-        }
-    }
-    for derived in ["out", "cache"] {
-        let _ = std::fs::remove_dir_all(ctx.root.join(derived));
-    }
-    let _ = std::fs::remove_file(&strategy);
     plugin_event(
         &ctx.root,
         "plugin.remove",
@@ -2049,6 +2070,7 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let installed = checked_plugins(ctx, &vault)?;
+    let terms = super::machine_facts::terms_for(ctx, &installed)?;
     let plugins = ctx.root.join("plugins");
     std::fs::create_dir_all(&plugins).ok()?;
     let scratch = plugins.join(format!(".clone-{}", std::process::id()));
@@ -2063,11 +2085,8 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let stderr = String::from_utf8(cloned.stderr).ok()?;
-    let detail: String = stderr
-        .trim_matches(careerbrew_setup::redaction::py_space)
-        .chars()
-        .take(200)
-        .collect();
+    let detail =
+        careerbrew_policy::outputs::cut(careerbrew_policy::text::strip(&stderr), 200, &terms);
     let message =
         format!("could not clone plugin source (fix: check the URL and your git access): {detail}");
     plugin_error(ctx, "plugin.add", "pluginerror", &installed, &message)

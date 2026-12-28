@@ -972,6 +972,14 @@ fn day_loop_dispatch_matches_python() {
     ] {
         let measure = |side| {
             restore(&home);
+            // An agent's pass waits 600 s by default (#57), an intentional
+            // difference from Python: the lowest setting keeps its 60 s.
+            if matches!(side, Side::Native) {
+                let path = home.data.join("settings.yaml");
+                let mut text = std::fs::read_to_string(&path).unwrap();
+                text.push_str("work_loop_min_seconds: 60\n");
+                std::fs::write(path, text).unwrap();
+            }
             let state = home.data.join("day/loops.json");
             let stop = (action == "run").then(|| {
                 let state = state.clone();
@@ -1002,8 +1010,9 @@ fn day_loop_dispatch_matches_python() {
             }
             saved["passes"][0] = 0.into();
             saved["last"]["seconds"] = 0.into();
-            got.files
-                .retain(|line| !line.starts_with("day/loops.json "));
+            got.files.retain(|line| {
+                !line.starts_with("day/loops.json ") && !line.starts_with("settings.yaml ")
+            });
             let duration =
                 regex::Regex::new(r#""?seconds": [0-9.]+|[0-9.]+ s; next pass"#).unwrap();
             got.stdout = duration.replace_all(&got.stdout, "<seconds>").into_owned();
@@ -1012,9 +1021,17 @@ fn day_loop_dispatch_matches_python() {
             }
             (oracle::result(&got), saved)
         };
-        let python = python_side(&home, &["day", "loop", action], || {
+        let mut python = python_side(&home, &["day", "loop", action], || {
             json!(measure(Side::Python))
         });
+        // The setting line is the one file the two sides hold differently.
+        if let Some(files) = python[0]["files"].as_array_mut() {
+            files.retain(|line| {
+                !line
+                    .as_str()
+                    .is_some_and(|line| line.starts_with("settings.yaml "))
+            });
+        }
         assert_eq!(
             json!(measure(Side::Native)),
             python,
@@ -1096,7 +1113,7 @@ printf "%s\n" "2026-11-20T12:00:01" > "$CAREERBREW_HOME/watch-clock"
     std::fs::write(
         home.data.join("settings.yaml"),
         format!(
-            "timezone: Etc/UTC\nwork_end: '18:00'\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
+            "timezone: Etc/UTC\nwork_end: '18:00'\nwork_loop_min_seconds: 60\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
             cycle.display()
         ),
     )
@@ -1438,7 +1455,11 @@ fn assert_due_wrap(
             "work/sessions.json",
         ]
         .map(record);
-        let day_record = mask_log_time(&saved[0], &home.data.join("day/log-2026-11-20.md"));
+        // Only native stamps the schema version and write time (#1).
+        let day_record = before_schema(&mask_log_time(
+            &saved[0],
+            &home.data.join("day/log-2026-11-20.md"),
+        ));
         let (repeat, events) = pass(false);
         assert_eq!(once, events);
         assert_eq!(
@@ -1533,6 +1554,83 @@ fn day_loop_runs_a_review_ask_step_like_python() {
         json!(measure(Side::Python))
     });
     assert_eq!(json!(measure(Side::Native)), want);
+}
+
+// Queue both commands behind the day lock, with the owner first.
+#[cfg(target_os = "linux")]
+#[test]
+fn owner_wins_the_clock_end_race() {
+    use std::{fs, process::Stdio};
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "owner-before-clock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:25"},"wrapup":{"at":"2026-11-20T08:25+00:00","reminded":"off"},"rows":[],"handled":{}}"#,
+            ),
+            ("work/live/state.json", r#"{"running":true}"#),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    let mut owner_first = 0;
+    for _ in 0..20 {
+        restore(&home);
+        // A busy cycle is skipped. An unconfigured feed would exit 1.
+        let cycle = fs::File::create(home.data.join("work/live/.cycle.lock")).unwrap();
+        cycle.lock().unwrap();
+        let lock = home.data.join("day/.work-2026-11-20.json.lock");
+        let day = fs::File::create(&lock).unwrap();
+        day.lock().unwrap();
+        let queue = |args: &[&str]| {
+            let mut child = native_command(&home, args)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            if !waiting_on_lock(&child, &lock) {
+                let _ = child.kill();
+                panic!(
+                    "{args:?} did not open the day lock: {:?}",
+                    child.wait_with_output().unwrap()
+                );
+            }
+            child
+        };
+        // The watcher has read the unended record when it opens the lock
+        // for its wrap check. Its clock claim comes after that check.
+        let owner = queue(&["day", "end"]);
+        let watcher = queue(&["day", "loop", "pass", "--json"]);
+        drop(day);
+        let owner = owner.wait_with_output().unwrap();
+        let watcher = watcher.wait_with_output().unwrap();
+        assert_eq!(owner.status.code(), Some(0), "{owner:?}");
+        assert_eq!(watcher.status.code(), Some(0), "{watcher:?}");
+        let pass: Value = serde_json::from_slice(&watcher.stdout).unwrap();
+        assert_eq!(pass["wrap_up"]["ended"], true);
+        let record: Value =
+            serde_json::from_slice(&fs::read(home.data.join("day/work-2026-11-20.json")).unwrap())
+                .unwrap();
+        // A file lock keeps no order, so the watcher can pass the owner. Then
+        // the clock ends the day, and the owner reads that nothing changed.
+        let said = String::from_utf8_lossy(&owner.stdout);
+        let passed = said.contains("already ended at");
+        let by = if passed { "clock" } else { "owner" };
+        assert_eq!(record["end"]["by"], by, "{said}");
+        owner_first += usize::from(!passed);
+        let events = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap();
+        assert_eq!(
+            events
+                .lines()
+                .filter(|line| line.contains("workday.end"))
+                .count(),
+            1
+        );
+    }
+    assert!(owner_first > 0, "the owner never ended the day first");
 }
 
 #[test]
@@ -1729,7 +1827,8 @@ fn assert_clock_end(fixture: ClockEndHome) {
         let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
         let first = std::fs::read_to_string(&path).unwrap();
         let log = home.data.join("day/log-2026-11-20.md");
-        let day: serde_json::Value = serde_json::from_str(&mask_log_time(&first, &log)).unwrap();
+        let day: serde_json::Value =
+            serde_json::from_str(&before_schema(&mask_log_time(&first, &log))).unwrap();
         assert_eq!(day["end"]["by"], "clock");
         assert_eq!(day["end"]["pm"]["updated_at"], "log mtime");
         let loops: serde_json::Value = serde_json::from_str(&saved("day/loops.json")).unwrap();
@@ -1920,7 +2019,7 @@ fn day_loop_ends_a_due_day_with_default_settings_like_python() {
             let got = observe(&home, &["day", "loop", action], &side);
             let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
             let mut day: serde_json::Value =
-                serde_json::from_str(&saved("day/work-2026-11-20.json")).unwrap();
+                serde_json::from_str(&before_schema(&saved("day/work-2026-11-20.json"))).unwrap();
             assert_eq!(day["end"]["by"], "clock", "{action}: {got:?}");
             // The time the log file was written.
             day["end"]["pm"]["updated_at"] = "log mtime".into();

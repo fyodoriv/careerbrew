@@ -194,6 +194,37 @@ fn last_stone_weight_tolerates_one_slow_endpoint_but_rejects_quadratic_growth() 
 }
 
 #[test]
+fn stairs_growth_is_independent_of_a_slow_endpoint() {
+    let ex = exercise("climbing-stairs");
+    let out = runner::run(&language(), &ex, reference::REFERENCE_CODE, true).unwrap();
+    assert_answers(&ex, &out);
+    let mut rows = out["scale"].as_array().unwrap().clone();
+    assert_eq!(rows.len(), 3);
+    // Reproduce the reported 1.93 timing slope and increase the load.
+    for load in 1..=20 {
+        for row in &mut rows {
+            let n = row["n"].as_u64().unwrap();
+            let slowdown = if n == 20_000 { load as f64 } else { 1.0 };
+            row["ms"] = ((n as f64 / 2000.0).powf(1.93) * slowdown).into();
+        }
+        let cx = decide::complexity(ex.get("scale"), &rows).unwrap();
+        assert_eq!(cx["ok"], true, "{cx}");
+        assert_eq!(cx["slope"], 1.0);
+        for row in &rows {
+            assert_eq!(row["steps"], row["n"].as_u64().unwrap() - 1);
+        }
+    }
+    // The same slow timings must still fail for uninstrumented solutions.
+    for row in &mut rows {
+        row.as_object_mut().unwrap().remove("steps");
+    }
+    assert_eq!(
+        decide::complexity(ex.get("scale"), &rows).unwrap()["ok"],
+        false
+    );
+}
+
+#[test]
 fn every_native_reference_passes_its_exercise_content_check() {
     let catalog = catalog();
     let exercises: Vec<_> = reference::all()
@@ -209,30 +240,13 @@ fn every_native_reference_passes_its_exercise_content_check() {
         })
         .collect();
 
-    for batch in 1..=10 {
-        let queue = std::sync::Mutex::new(exercises.iter());
-        std::thread::scope(|scope| {
-            // Each worker starts fresh limited children for tests and scaling.
-            let queue = &queue;
-            for _ in 0..8 {
-                scope.spawn(move || loop {
-                    let Some(ex) = queue.lock().unwrap().next() else {
-                        break;
-                    };
-                    let problems = runner::validate(&language(), ex).unwrap();
-                    assert!(
-                        problems.is_empty(),
-                        "batch {batch}, {}: {problems:?}",
-                        ex["id"]
-                    );
-                    if batch == 1 {
-                        let out =
-                            runner::run(&language(), ex, reference::REFERENCE_CODE, false).unwrap();
-                        assert_answers(ex, &out);
-                    }
-                });
-            }
-        });
+    // One at a time: the check times each reference, and children that run
+    // side by side share the runner's caches and change the growth it sees.
+    for ex in &exercises {
+        let problems = runner::validate(&language(), ex).unwrap();
+        assert!(problems.is_empty(), "{}: {problems:?}", ex["id"]);
+        let out = runner::run(&language(), ex, reference::REFERENCE_CODE, false).unwrap();
+        assert_answers(ex, &out);
     }
 }
 
@@ -514,6 +528,116 @@ fn growth_is_fitted_from_three_sizes_and_noise_stays_in_its_class() {
     assert!(accepts("O(n)", linear));
     let quadratic = [(2000, 10.0), (6325, 100.0), (20000, 1000.0)];
     assert!(!accepts("O(n)", quadratic));
+}
+
+/// One exercise's decision on fixed timings: per size, the median and the lowest run.
+/// The lowest run is the one at place `at` of five.
+fn accepts(id: &str, at: usize, sizes: Value, rows: [(f64, f64); 3]) -> bool {
+    let mut ex = exercise(id);
+    ex["scale"]["sizes"] = sizes;
+    let sizes = decide::scale_sizes(&[
+        ex["scale"]["sizes"][0].as_i64().unwrap(),
+        ex["scale"]["sizes"][1].as_i64().unwrap(),
+    ]);
+    let rows: Vec<_> = sizes
+        .iter()
+        .zip(rows)
+        .map(|(n, (median, lowest))| {
+            let mut runs = [median; 5];
+            runs[at] = lowest;
+            serde_json::json!({"n": n, "ms": median, "runs": runs})
+        })
+        .collect();
+    decide::complexity(ex.get("scale"), &rows).unwrap()["ok"] == true
+}
+
+/// #3026: a busy runner slowed most runs of the smallest size of a quadratic
+/// solution, and the medians gave slope 1.56 under the limit of 1.6.
+#[test]
+fn a_slow_small_size_does_not_hide_quadratic_growth() {
+    assert!(!accepts(
+        "last-stone-weight",
+        2,
+        serde_json::json!([1000, 10000]),
+        [(13.8, 5.0), (50.0, 50.0), (500.0, 500.0)],
+    ));
+}
+
+/// #431: the same noise on the largest size rejected an O(n) solution, with
+/// slope 1.74 from the medians.
+#[test]
+fn a_slow_large_size_does_not_reject_linear_growth() {
+    assert!(accepts(
+        "longest-consecutive-sequence",
+        4,
+        serde_json::json!([2000, 200000]),
+        [(1.0, 1.0), (10.0, 10.0), (3020.0, 100.0)],
+    ));
+}
+
+/// A slow spell covers some seconds. Each size is timed once per round, so
+/// one spell cannot cover all runs of one size only (#431, #3026).
+#[test]
+fn the_practice_runner_times_the_sizes_in_turns() {
+    let practice = runner::PythonPractice {
+        interpreter: common::interpreter(),
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let log = folder.path().join("calls");
+    let mut ex = exercise("contains-duplicate");
+    ex["scale"] = serde_json::json!({
+        "expected": "O(n)",
+        "sizes": [10, 1000],
+        "max_batch": 1,
+        "generator": format!(
+            "def make(n):\n    with open({:?}, 'a') as log:\n        log.write(f'{{n}} ')\n    return [list(range(n))]\n",
+            log.to_str().unwrap()
+        ),
+    });
+    let code = ex["solution"].as_str().unwrap().to_owned();
+    let out = practice.run(&ex, &code).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        "10 100 1000 ".repeat(5)
+    );
+    let rows = out["scale"].as_array().unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|row| row["n"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [10, 100, 1000]
+    );
+    assert!(rows
+        .iter()
+        .all(|row| row["runs"].as_array().unwrap().len() == 5));
+}
+
+/// The first run of a size is dropped when the batch grows. A later size that
+/// raises in the first round must not take the rows of the earlier sizes.
+#[test]
+fn a_raising_third_size_keeps_the_rows_of_the_earlier_sizes() {
+    let practice = runner::PythonPractice {
+        interpreter: common::interpreter(),
+    };
+    let mut ex = exercise("contains-duplicate");
+    ex["scale"] = serde_json::json!({
+        "expected": "O(n)",
+        "sizes": [10, 1000],
+        "generator": "def make(n):\n    if n == 1000:\n        raise ValueError\n    return [list(range(n))]\n",
+    });
+    let code = ex["solution"].as_str().unwrap().to_owned();
+    let out = practice.run(&ex, &code).unwrap();
+    let rows = out["scale"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert!(rows[..2]
+        .iter()
+        .all(|row| row["runs"].as_array().unwrap().len() == 1));
+    assert_eq!(rows[0]["n"], 10);
+    assert_eq!(rows[1]["n"], 100);
+    assert_eq!(
+        rows[2],
+        serde_json::json!({"n": 1000, "error": "ValueError"})
+    );
 }
 
 /// The naive answer scans the whole list for the two heaviest stones in every

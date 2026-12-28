@@ -62,8 +62,7 @@ cards:
     framing, not only the technical one.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-efbd841bd566
   question: What is an SLA (service level agreement)?
@@ -95,9 +94,7 @@ cards:
     \ it with SLO and SLI, and show the downtime arithmetic. Follow-ups: how you would choose the target\
     \ (user needs and cost of each extra nine), and how an SLA shapes engineering work such as redundancy\
     \ and on-call.\n"
-  match:
-  - d257a330cb05
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bc8a10357b01
   question: What is an SLO (service level objective)?
@@ -161,9 +158,7 @@ cards:
     on targets.
 
     '
-  match:
-  - 7f34978554fa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-172d6cc19a66
   question: What is your favourite product, and why?
@@ -230,9 +225,7 @@ cards:
     success?". Prepare two products in different categories.
 
     '
-  match:
-  - 121617d13282
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b8c4fad54a6f
   question: What makes a product AI-native?
@@ -298,7 +291,5 @@ cards:
     (task completion, time saved), not just usage.
 
     '
-  match:
-  - b8c4fad54a6f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

@@ -1,5 +1,5 @@
 
-import json, sys, time, traceback
+import __future__, json, sys, time, traceback
 from collections import deque
 
 class ListNode:
@@ -69,7 +69,8 @@ import typing
 ns.update({k: getattr(typing, k) for k in ("List", "Optional", "Dict", "Tuple", "Set")})
 results = []
 try:
-    exec(compile(payload["code"], "solution.py", "exec"), ns)
+    # Annotations stay unevaluated, so `dict | None` in a signature runs on Python 3.9 (#3066).
+    exec(compile(payload["code"], "solution.py", "exec", __future__.annotations.compiler_flag), ns)
 except Exception as e:
     print(json.dumps({"error": f"{type(e).__name__}: {e}", "line": getattr(e, "lineno", None)})); sys.exit(0)
 target = ns.get(payload["function"])
@@ -99,10 +100,18 @@ if payload.get("scale"):
     exec(payload["scale"]["generator"], ns)
     import gc, statistics
     max_batch = payload["scale"].get("max_batch", 50)
-    for n in payload["scale"]["sizes"]:
-        runs = []; k = 1
-        try:
-            while len(runs) < payload["scale"].get("repeats", 1):
+    repeats = payload["scale"].get("repeats", 1)
+    sizes = payload["scale"]["sizes"]
+    timed = [[[], 1] for _ in sizes]  # the runs and the batch size k of each input size
+    first = [[] for _ in sizes]  # the run dropped for a bigger batch: its row, when a later size raises before the next run
+    error = None
+    # One run of each size per round: a slow spell of the machine then reaches every size, not all runs of one size (#431, #3026).
+    while error is None and any(len(runs) < repeats for runs, _ in timed):
+        for at, n in enumerate(sizes):
+            runs, k = timed[at]
+            if len(runs) >= repeats:
+                continue
+            try:
                 batch = [ns["make"](n) for _ in range(k)]  # a new input per call: a solution may mutate one (a generator that caches must still return a new top object)
                 gc.collect(); gc.disable()
                 # CPU time, not wall time (a busy machine's waits read as growth, 2026-10-22). A short run repeats k times: a CPU clock can tick in 1 ms steps.
@@ -111,10 +120,14 @@ if payload.get("scale"):
                     for args in batch: target(*args)
                 finally:
                     runs.append((time.process_time() - t0) * 1000 / k); gc.enable()
-                del args  # Release the loop reference before the next batch is replaced.
-                if k == 1 and max_batch > 1 and runs[-1] < 20: k = min(max_batch, int(20 / max(runs[-1], 0.5)) + 1); runs.clear()
-        except Exception as e:
-            scale.append({"n": n, "error": type(e).__name__}); break
-        # One unusually fast small sample can inflate the fitted growth exponent.
-        scale.append({"n": n, "ms": statistics.median(runs), "runs": runs})
+                del args, batch  # Release the inputs before the next size is built.
+                if k == 1 and max_batch > 1 and runs[-1] < 20: timed[at][1] = min(max_batch, int(20 / max(runs[-1], 0.5)) + 1); first[at] = runs[:]; runs.clear()
+            except Exception as e:
+                error = (at, type(e).__name__); break
+    for at, n in enumerate(sizes[:len(sizes) if error is None else error[0]]):
+        runs = timed[at][0] or first[at]
+        if runs:
+            scale.append({"n": n, "ms": statistics.median(runs), "runs": runs})
+    if error is not None:
+        scale.append({"n": sizes[error[0]], "error": error[1]})
 print(json.dumps({"results": results, "scale": scale}))

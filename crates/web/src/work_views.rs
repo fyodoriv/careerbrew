@@ -292,7 +292,7 @@ fn promise_row(name: &str, p: &Pairs, today: &str) -> Option<Row> {
         .find(|step| mget(steps, step).is_none())
         .unwrap_or("status");
     let overdue = !due.is_empty() && due.as_str() < today;
-    let body = J::Obj(vec![
+    let mut body = J::Obj(vec![
         ("name".into(), json::s(name)),
         ("due".into(), json::s(due.clone())),
         ("overdue".into(), J::Bool(overdue)),
@@ -306,6 +306,11 @@ fn promise_row(name: &str, p: &Pairs, today: &str) -> Option<Row> {
         ("title".into(), field(p, "title")?),
         ("to".into(), field(pr, "to")?),
     ]);
+    if matches!(mget(pr, "ask"), Some(Canon::Bool(true))) {
+        if let J::Obj(pairs) = &mut body {
+            pairs.push(("ask".into(), J::Bool(true)));
+        }
+    }
     Some(Row {
         due,
         made_at,
