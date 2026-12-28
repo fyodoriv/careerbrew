@@ -753,3 +753,23 @@ fn next_task(lines: Option<&[String]>, active_id: &str) -> J {
         Task::action,
     )
 }
+
+#[test]
+fn local_goal_masks_a_split_term_but_license_detection_uses_raw_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let prefix = "q".repeat(195);
+    std::fs::write(path.join("VISION.md"), format!("- {prefix} Zorblatt")).unwrap();
+    std::fs::write(path.join("LICENSE"), "MIT License").unwrap();
+    assert_eq!(license(path), Some("MIT"));
+    // Intentional difference from Python at the 200 character boundary.
+    assert_eq!(
+        vision(path),
+        Some(Some(fact(
+            json::s(format!("{prefix} [RED")),
+            "VISION.md",
+            "",
+            vec![]
+        )))
+    );
+}
