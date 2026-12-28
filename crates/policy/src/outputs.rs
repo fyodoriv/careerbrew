@@ -95,6 +95,45 @@ pub fn redact_union(text_in: &str, terms: &[String]) -> String {
     Rules::python().redact_union(text_in, terms)
 }
 
+/// Whether a cut after `at` chars of `text_in` leaves part of a term behind:
+/// the kept part, hidden alone, is not where the hidden whole text starts.
+pub fn splits_term(text_in: &str, at: usize, terms: &[String]) -> bool {
+    let kept: String = text_in.chars().take(at).collect();
+    if kept.len() == text_in.len() {
+        return false;
+    }
+    let whole = redact_union(text_in, terms);
+    whole != text_in
+        && !text::normalize(&whole).starts_with(&text::normalize(&redact_union(&kept, terms)))
+}
+
+/// The first `limit` chars of `text_in`. A term that lies on the cut is hidden
+/// in the whole text first, so no part of it stays. Python cuts first, so the
+/// two differ only then.
+pub fn cut(text_in: &str, limit: usize, terms: &[String]) -> String {
+    if splits_term(text_in, limit, terms) {
+        redact_union(text_in, terms).chars().take(limit).collect()
+    } else {
+        text_in.chars().take(limit).collect()
+    }
+}
+
+/// `text_in`, longer than `limit`, cut at its last space within the limit, with
+/// `edge` marks trimmed and "…" added. Hides first, as `cut` does.
+pub fn cut_at_word(text_in: &str, limit: usize, edge: &str, terms: &[String]) -> String {
+    let short = |t: &str| {
+        let head: String = t.chars().take(limit).collect();
+        let kept = head.rsplit_once(' ').map_or(head.as_str(), |(a, _)| a);
+        kept.trim_end_matches(|c| edge.contains(c)).to_owned()
+    };
+    let kept = short(text_in);
+    if splits_term(text_in, limit, terms) || splits_term(text_in, kept.chars().count(), terms) {
+        format!("{}…", short(&redact_union(text_in, terms)))
+    } else {
+        format!("{kept}…")
+    }
+}
+
 /// `re` `\w` in a str pattern: `isalnum` or `_`.
 fn is_word(c: char) -> bool {
     c == '_' || text::is_alnum(c)

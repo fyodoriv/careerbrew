@@ -10,6 +10,7 @@
 //! `Stop::Refuse` names an input this port cannot read like Python does.
 
 use crate::signals;
+use careerbrew_policy::outputs::cut;
 use careerbrew_projects::{priorities, project_priority};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
@@ -155,7 +156,7 @@ fn head(text: &str, max: usize) -> String {
 }
 
 /// Read a task's legacy single link the way Python loads it.
-pub fn migrate_task_link(task: &mut Pairs) -> R<()> {
+pub fn migrate_task_link(task: &mut Pairs, root: &Path) -> R<()> {
     let Some(index) = task
         .iter()
         .position(|(key, _)| matches!(key, Canon::Str(key) if key == "link"))
@@ -185,10 +186,19 @@ pub fn migrate_task_link(task: &mut Pairs) -> R<()> {
         url == Some(previous.as_str())
     });
     if !previous.is_empty() && !linked {
-        let legacy = map(vec![
-            ("label", ctext("")),
-            ("url", ctext(head(&previous, 300))),
-        ]);
+        // The terms are read only for a link that the cut shortens.
+        let url = if previous.chars().count() > 300 {
+            let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(|message| {
+                Stop::Raise {
+                    class: "ValueError",
+                    message,
+                }
+            })?;
+            cut(&previous, 300, &terms)
+        } else {
+            previous.clone()
+        };
+        let legacy = map(vec![("label", ctext("")), ("url", ctext(url))]);
         let links = std::iter::once(legacy)
             .chain(links.iter().cloned())
             .collect();
@@ -411,13 +421,18 @@ pub fn feed_rule_item(found: &careerbrew_feed::feed::RuleProposal) -> R<(String,
 
 /// A Jira issue assigned to the owner that has no task in the plan.
 /// `said` is the summary in the text, `titled` the one in the title.
-pub fn assigned_ticket_item(key: &str, said: &str, titled: &str) -> R<(String, Pairs)> {
+pub fn assigned_ticket_item(
+    key: &str,
+    said: &str,
+    titled: &str,
+    terms: &[String],
+) -> R<(String, Pairs)> {
     let id = item_id("new-task", key)?;
     let text = format!(
         "Add a task for {key}, assigned to you: {}",
-        head(&join_words(said), TEXT_MAX)
+        cut(&join_words(said), TEXT_MAX, terms)
     );
-    let title = head(&join_words(&format!("{key}: {titled}")), TEXT_MAX);
+    let title = cut(&join_words(&format!("{key}: {titled}")), TEXT_MAX, terms);
     let why =
         format!("{key} is assigned to you in Jira and still open, but no task in Week tracks it");
     Ok((
@@ -437,8 +452,8 @@ pub fn assigned_ticket_item(key: &str, said: &str, titled: &str) -> R<(String, P
 }
 
 /// `inbox._agent_task_item` for a task an agent added: its id and fields.
-pub fn agent_task_item(tid: &str, title: &str, why: &str) -> R<(String, Pairs)> {
-    let full = |text: &str| head(&join_words(text), TEXT_MAX);
+pub fn agent_task_item(tid: &str, title: &str, why: &str, terms: &[String]) -> R<(String, Pairs)> {
+    let full = |text: &str| cut(&join_words(text), TEXT_MAX, terms);
     let why_full = match full(why) {
         why if why.is_empty() => "no reason given".to_owned(),
         why => why,
@@ -486,6 +501,7 @@ pub fn suggestion(
     plugin: &str,
     given: [&str; 6],
     at: &str,
+    terms: &[String],
 ) -> R<std::result::Result<Suggestion, String>> {
     let [what, why, accept, reference, task, link] = given.map(join_words);
     let missing: Vec<&str> = [("--what", &what), ("--why", &why), ("--accept", &accept)]
@@ -496,16 +512,18 @@ pub fn suggestion(
     if !missing.is_empty() {
         return Ok(Err(missing.join(", ")));
     }
-    let reference = head(
+    let reference = cut(
         if reference.is_empty() {
             &what
         } else {
             &reference
         },
         120,
+        terms,
     );
-    let (what, why, accept) = (head(&what, 200), head(&why, 300), head(&accept, 300));
-    let (task, link) = (head(&task, 200), head(&link, 300));
+    let hidden = |text: &str, max| cut(text, max, terms);
+    let (what, why, accept) = (hidden(&what, 200), hidden(&why, 300), hidden(&accept, 300));
+    let (task, link) = (hidden(&task, 200), hidden(&link, 300));
     let origin = format!("plugin:{plugin}");
     let data = vec![
         ("plugin", ctext(plugin)),
@@ -850,7 +868,7 @@ impl Context {
             let Canon::Map(mut task) = task.clone() else {
                 return Err(Stop::Refuse("a stored task that is not a map"));
             };
-            migrate_task_link(&mut task)?;
+            migrate_task_link(&mut task, root)?;
             tasks.insert(id.to_owned(), Canon::Map(task));
         }
         let mut task_projects = BTreeMap::new();
@@ -1589,7 +1607,7 @@ impl<'s> Plan<'s> {
                         let Canon::Map(task) = task else {
                             return Err(shape);
                         };
-                        migrate_task_link(task)?;
+                        migrate_task_link(task, &self.root)?;
                     }
                     tasks
                 }
@@ -1636,6 +1654,7 @@ impl<'s> Plan<'s> {
         for (_, url) in &links {
             web_links += usize::from(web(url)?);
         }
+        let terms = self.terms()?;
         let tasks = self.tasks()?;
         let ids = tasks.iter().filter_map(|t| cstr(t, "id"));
         let id = priorities::next_id(ids).ok_or(Stop::Refuse("a task number too large"))?;
@@ -1650,7 +1669,7 @@ impl<'s> Plan<'s> {
             ("status", ctext("open")),
             ("source", ctext("proposal")),
             ("added_at", ctext(now)),
-            ("why", ctext(head(why.trim(), 300))),
+            ("why", ctext(cut(why.trim(), 300, &terms))),
             (
                 "links",
                 Canon::List(
@@ -2091,7 +2110,7 @@ impl<'s> Plan<'s> {
         };
         let kind = cstr(&self.items[at], "kind").unwrap_or("").to_owned();
         match kind.as_str() {
-            "impact" => self.note(&need("title")?, &head(&text, 300))?,
+            "impact" => self.note(&need("title")?, &cut(&text, 300, &self.terms()?))?,
             "project" => self.add_source(&text, &need("kind")?, &need("ref")?, false)?,
             "competency" => self.competencies(&need("task")?, &text)?,
             "memory" => self.set_memory(&need("project")?, &text)?,
@@ -2104,6 +2123,14 @@ impl<'s> Plan<'s> {
     }
 
     /// `evidence.note(title, [], impact=...)`.
+    /// The private terms a saved text is cut with.
+    fn terms(&self) -> R<Vec<String>> {
+        careerbrew_setup::redaction::terms_for_print(&self.root).map_err(|message| Stop::Raise {
+            class: "ValueError",
+            message,
+        })
+    }
+
     fn note(&mut self, title: &str, impact: &str) -> R<()> {
         let id = digest(&[ctext(title), ctext(&self.now)]).map_err(store_error)?;
         let tags: BTreeSet<String> = careerbrew_career::evidence::tags_for(title)

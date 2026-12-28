@@ -285,6 +285,14 @@ fn time_baseline_matches_python() {
             ["time", "baseline", "evidence", "7.5"],
             "time.baseline fraction",
         ),
+        (
+            ["time", "baseline", "pm_update", "١٢"],
+            "time.baseline digits outside ASCII",
+        ),
+        (
+            ["time", "baseline", "pm_update", "７００"],
+            "time.baseline digits out of range",
+        ),
     ] {
         same(&home, &args, label);
     }
@@ -685,7 +693,15 @@ fn confirmed_rules_only_change_the_named_project() {
         files: &[PLAIN, (FILE, FIRST)],
     });
     let limit = "x".repeat(1000);
+    // Twice as many bytes as characters: the limit counts characters.
+    let accented = "é".repeat(1000);
     for (before, value, expected) in [
+        (
+            FIRST,
+            Some("\u{a0}Règle — café 🚀\u{3000}"),
+            "Règle — café 🚀",
+        ),
+        (NEXT, Some(accented.as_str()), accented.as_str()),
         (FIRST, Some("Synthetic rule"), "Synthetic rule"),
         (NEXT, Some("  New  instruction  "), "New  instruction"),
         (NEXT, None, ""),
@@ -716,7 +732,7 @@ fn confirmed_rules_only_change_the_named_project() {
         assert_eq!(saved["projects"]["alpha"]["standing_rules"], expected);
         assert_eq!(saved["projects"]["beta"]["standing_rules"], "Other");
     }
-    for text in ["multiple\nlines", "non-ASCII é", "one\tline"] {
+    for text in ["multiple\nlines", "two\u{2028}lines", "one\tline"] {
         let args = [
             "work",
             "project",
@@ -1258,7 +1274,7 @@ fn project_update_checks_sealed_and_unsupported_inputs() {
         &["work", "project", "update", "alpha", "approval", "Ready"],
         "sealed project update",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "update", "alpha", "other", "révision"],
         "non-ASCII label",
@@ -5321,13 +5337,13 @@ fn deep_explanation_requires_a_command() {
     let heading = "## Invariants and boundaries";
     let run = "## How it runs\n\n- Start everything with `uv run careerbrew`: it starts the watcher and the web app [S1].\n\n";
     let deep = example.replace(heading, &format!("{run}{heading}"));
-    assert!(check(&example, false, false).is_empty());
-    assert!(check(&deep, false, true).is_empty());
-    assert!(check(&example, false, true)
+    assert!(check(&example, false, false, &[]).is_empty());
+    assert!(check(&deep, false, true, &[]).is_empty());
+    assert!(check(&example, false, true, &[])
         .iter()
         .any(|p| p.contains("How it runs") && p.contains("headings")));
     let vague = deep.replace("with `uv run careerbrew`", "with the start command");
-    assert!(check(&vague, false, true)
+    assert!(check(&vague, false, true, &[])
         .iter()
         .any(|p| p.contains("How it runs: name the command")));
 }
@@ -5417,7 +5433,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         "ref-control",
         "out-link",
         "out-directory",
-        "non-ascii",
         "cr",
         "vertical-tab",
         "form-feed",
@@ -5464,7 +5479,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
                 }
                 _ => {
                     let split = match case {
-                        "non-ascii" => "é",
                         "cr" => "\r\n",
                         "vertical-tab" => "\x0b",
                         "form-feed" => "\x0c",
@@ -6662,5 +6676,322 @@ fn work_collect_records_a_connector_the_policy_leaves_out() {
             &[("gh", "printf '%s\\n' 'synthetic gh failure' >&2; exit 1")],
         );
         assert_same(&h, &["work", "collect"], true, id);
+    }
+}
+
+/// #2767: a title, a group, and an update outside ASCII stay native.
+#[test]
+fn project_text_outside_ascii_matches_python() {
+    strict(NOW);
+    let home = writers_home("accents");
+    let added = added_as_python(
+        &home,
+        &[
+            "work",
+            "project",
+            "add",
+            "delta",
+            "--title",
+            "\u{a0}Étude — café 🚀 ",
+            "--group",
+            "équipe",
+        ],
+    );
+    assert_eq!(added.0, Some(0), "{added:?}");
+    // 200 characters pass and 201 fail, however many bytes they are.
+    let (fits, long) = ("é".repeat(200), "é".repeat(201));
+    for args in [
+        &["work", "project", "set", "beta", "--title", "Über Beta"][..],
+        &["work", "project", "set", "beta", "--group", "Équipe 東京"],
+        &["work", "project", "set", "beta", "--title", &fits],
+        &["work", "project", "set", "beta", "--title", &long],
+        &["work", "project", "update", "beta", "team", "Prêt — relu"],
+        &[
+            "work",
+            "project",
+            "update",
+            "beta",
+            "team",
+            "Première ligne\nDeuxième\u{a0}ligne 🚀\n",
+        ],
+    ] {
+        same(&home, args, "project text outside ASCII");
+    }
+    // Each command restores the fixture: plant the accented records to show.
+    plant(
+        &home,
+        "work/projects.yaml",
+        "projects:\n  delta:\n    title: Étude — café 🚀\n    group: équipe 東京\n    sources: []\n    tasks: []\n",
+    );
+    same(
+        &home,
+        &["work", "project", "show", "delta"],
+        "project text outside ASCII",
+    );
+    // `show` has no `--json`: `list` has, and it names the group.
+    let list = ["work", "project", "list", "--json"];
+    same(&home, &list, "project text outside ASCII");
+    restore(&home);
+    let seen = observe_current(&home, &list, &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    let rows: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(rows[0]["group"], "équipe 東京", "{seen:?}");
+}
+
+/// #2767: an update whose write receipt fails is saved once and never goes to
+/// Python, which would save it again.
+#[test]
+fn an_update_with_a_failed_receipt_is_saved_once() {
+    strict(NOW);
+    let mut home = writers_home("update-receipt");
+    with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", ".");
+    restore(&home);
+    let seen = observe_current(
+        &home,
+        &[
+            "work",
+            "project",
+            "update",
+            "beta",
+            "team",
+            "synthetic once",
+        ],
+        &Side::Native,
+    );
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    let text = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    assert_eq!(text.matches("synthetic once").count(), 1, "{text}");
+}
+
+/// #2767: the same for `time baseline`, which wrote the settings file.
+#[test]
+fn a_baseline_with_a_failed_receipt_is_saved_once() {
+    strict(NOW);
+    let mut home = writers_home("baseline-receipt");
+    with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", ".");
+    restore(&home);
+    let seen = observe_current(
+        &home,
+        &["time", "baseline", "pm_update", "12"],
+        &Side::Native,
+    );
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(seen.stdout.contains("12 min (measured)"), "{seen:?}");
+}
+
+/// #2767: `--prd --check` reads any decimal digit, and names source rows in the
+/// order of the table; the last row of a doubled id wins.
+#[test]
+fn prd_numbers_and_sources_are_checked_as_python_checks_them() {
+    strict(NOW);
+    let home = writers_home("prd-digits");
+    let doc = "Plan slot: ٢ dev weeks\n\n## Problem\n\nUn café [S1].\n\n\
+        ## Requirements\n\n| Id | Requirement | Estimate | Source |\n|---|---|---|---|\n\
+        | R1 | Un | ５ dev weeks | [S1] |\n\n## Sources\n\n\
+        | Id | Kind | Locator | Read |\n|---|---|---|---|\n\
+        | S2 | rumor | b.md | 2026-10-27 |\n| S1 | rumor | a.md | 2026-10-27 |\n\
+        | S3 | primary | c.md | 2026-10-27 |\n| S3 | rumor | c.md | 2026-10-27 |\n";
+    plant(&home, "draft.md", doc);
+    let path = home.data.join("draft.md");
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "prd",
+            "alpha",
+            "--check",
+            path.to_str().unwrap(),
+        ],
+        "work.project.prd digits and sources",
+    );
+}
+
+/// #2767: a saved quiet date in any form `date.fromisoformat` reads.
+#[test]
+fn a_compact_or_week_quiet_date_is_read_as_python_reads_it() {
+    strict(NOW);
+    let home = writers_home("quiet-forms");
+    // Each saved day is in the future: no new random generation is made.
+    for saved in ["20991201", "2099-W10-2", "2099W10"] {
+        plant(
+            &home,
+            "work/projects.yaml",
+            &format!(
+                "projects:\n  alpha:\n    quiet_until: '{saved}'\n    \
+                 quiet_generation: ffffffffffffffffffffffffffffffff\n"
+            ),
+        );
+        same(
+            &home,
+            &[
+                "work",
+                "project",
+                "set",
+                "alpha",
+                "--quiet-until",
+                "2099-12-31",
+            ],
+            saved,
+        );
+    }
+}
+
+/// #2767: `--check` reads a document with accents and emoji as Python does.
+/// The selector U+FE0F is not a word character in Python, so the acronym after
+/// it is checked, and a combining accent is not part of a path there.
+#[test]
+fn documents_outside_ascii_are_checked_as_python_checks_them() {
+    strict(NOW);
+    let home = writers_home("accented-documents");
+    // The documents are written here: a shipped example could differ between
+    // the recording tree and this one.
+    for (command, heading) in [("explain", "One-minute version"), ("prd", "Problem")] {
+        let doc = format!(
+            "## {heading}\n\nRésumé ✔\u{fe0f}QZX — café 東京.\n- Un point — prêt [S1].\n\n\
+             ## Sources\n\n| Id | Kind | Locator | Read |\n|---|---|---|---|\n\
+             | S1 | primary | cafe\u{301}.md | 2026-10-27 |\n"
+        );
+        plant(&home, "draft.md", &doc);
+        let path = home.data.join("draft.md");
+        same(
+            &home,
+            &[
+                "work",
+                "project",
+                command,
+                "alpha",
+                "--check",
+                path.to_str().unwrap(),
+            ],
+            command,
+        );
+    }
+}
+
+// ---------- #2901: normal inputs that still started Python ----------
+
+/// Row 12: a file path outside ASCII in `explain`, `prd`, `memory` and
+/// `reference`.
+#[test]
+fn a_file_path_outside_ascii_matches_python() {
+    strict(NOW);
+    let home = writers_home("path-outside-ascii");
+    let notes = home._dir.path().join("nötes");
+    std::fs::create_dir(&notes).unwrap();
+    let file = notes.join("idée.md");
+    std::fs::write(&file, "# synthetic\n").unwrap();
+    let file = file.to_str().unwrap().to_owned();
+    for command in ["explain", "prd"] {
+        same(
+            &home,
+            &["work", "project", command, "alpha", "--check", &file],
+            command,
+        );
+    }
+    plant(&home, "nötes/keep.md", "synthetic\n");
+    let folder = home.data.join("nötes").display().to_string();
+    for (path, label) in [
+        ("/nonexistent-synthetic/gámma.md", "memory a file"),
+        ("/nonexistent-synthetic/gámma/MEMORY.md", "memory an index"),
+        (folder.as_str(), "memory a folder"),
+    ] {
+        same(&home, &["work", "project", "memory", "gamma", path], label);
+    }
+    let saved = "/nonexistent-synthetic/référence.md";
+    let reference = ["work", "project", "reference", "alpha", saved];
+    same(&home, &reference, "reference no source");
+    // Saved by hand: `source` is not one of the commands of row 12.
+    let records = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let with_source = records.replacen(
+        "sources: []",
+        &format!("sources:\n    - kind: doc\n      ref: {saved}"),
+        1,
+    );
+    assert_ne!(with_source, records);
+    plant(&home, "work/projects.yaml", &with_source);
+    same(&home, &reference, "reference a saved source");
+}
+
+/// Row 13: the data folder spelled with `/` at the end or with `//`, or
+/// outside ASCII.
+#[test]
+fn an_unusual_data_folder_path_matches_python() {
+    strict(NOW);
+    for (id, spelling) in [
+        ("root-slash-end", "slash"),
+        ("root-double-slash", "double"),
+        ("root-outside-ascii", "outside-ascii"),
+    ] {
+        let mut home = writers_home(id);
+        plant(&home, "logs/events.jsonl", TIMED_LOG);
+        let base = home._dir.path().display().to_string();
+        let name = home.data.file_name().unwrap().to_str().unwrap().to_owned();
+        match spelling {
+            "slash" => {
+                let spelled = format!("{}/", home.data.display());
+                with_env(&mut home, "CAREERBREW_HOME", &spelled);
+            }
+            "double" => with_env(&mut home, "CAREERBREW_HOME", &format!("{base}//{name}")),
+            _ => {
+                let moved = home.data.with_file_name("dàta");
+                std::fs::rename(&home.data, &moved).unwrap();
+                home.data = moved;
+            }
+        }
+        for args in [
+            &["work", "project", "explain", "gamma"][..],
+            &["work", "project", "prd", "alpha", "--slot", "2"],
+            &["drill", "progress"],
+            &["metrics", "time-saved"],
+            &["metrics", "time-saved", "--json"],
+        ] {
+            same(&home, args, spelling);
+        }
+    }
+}
+
+/// Row 18: `work project source NAME` with no kind or no reference.
+#[test]
+fn a_source_without_kind_or_reference_matches_python() {
+    strict(NOW);
+    let home = writers_home("source-bare");
+    for args in [
+        &["work", "project", "source", "alpha"][..],
+        &["work", "project", "source", "alpha", "doc"],
+        &["work", "project", "source", "nope"],
+    ] {
+        same(&home, args, "source without kind or reference");
+    }
+}
+
+/// Row 26: an invalid project name outside ASCII gets Python's name error.
+#[test]
+fn an_invalid_project_name_outside_ascii_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "name-outside-ascii",
+        cli: &[
+            &["work", "project", "add", "old-beta"],
+            &[
+                "work",
+                "project",
+                "deactivate",
+                "old-beta",
+                "--reason",
+                "synthetic",
+            ],
+        ],
+        files: &[PLAIN, ZONE],
+    });
+    for args in [
+        &["work", "project", "add", "café"][..],
+        // Its word `beta` overlaps the inactive project: a warning first.
+        &["work", "project", "add", "café-beta"],
+        // Invalid in ASCII too: the warning still comes first.
+        &["work", "project", "add", "Old-beta"],
+        &["work", "project", "show", "café"],
+    ] {
+        same(&home, args, "name outside ASCII");
     }
 }

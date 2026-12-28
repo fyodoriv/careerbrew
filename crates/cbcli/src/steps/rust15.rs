@@ -377,7 +377,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     if find(&ask_sessions(root)?, target).is_none() {
         let terms = ctx.say_terms()?;
-        let message = careerbrew_policy::outputs::redact(&no_session(target)?, &terms);
+        let message = no_session(&hidden_target(target, &terms))?;
         return store_error(root, message);
     }
     if !root.join("work/sessions.json").exists()
@@ -489,7 +489,7 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Python prints repr() of at most 40 characters. Printable ASCII
     // needs only the chosen quote and backslash escaped.
-    let id = raw.trim().chars().take(40).collect::<String>();
+    let id = careerbrew_policy::outputs::cut(raw.trim(), 40, &ctx.say_terms().unwrap_or_default());
     let quote = if id.contains('\'') && !id.contains('"') {
         '"'
     } else {
@@ -685,6 +685,11 @@ pub(super) fn refused_session(message: String) -> Option<Outcome> {
 pub(super) fn no_session(target: &str) -> Option<String> {
     let shown: String = target.chars().take(64).collect();
     Some(no_session_text(&plain_repr(&shown)?))
+}
+
+/// The target with its saved terms hidden, before `no_session` cuts it.
+fn hidden_target(target: &str, terms: &[String]) -> String {
+    careerbrew_policy::outputs::redact(target, terms)
 }
 
 /// The text of `sessions._must` around the target's `repr`.
@@ -941,7 +946,8 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let sessions = ask_sessions(root)?;
     // `live`: `_must`, then `state`, then `projects.quiet`.
     let Some(session) = find(&sessions, target) else {
-        return session_error(root, no_session(target)?);
+        let target = hidden_target(target, &ctx.say_terms()?);
+        return session_error(root, no_session(&target)?);
     };
     let sid = string(session, "id")?;
     let day = string(session, "day")?;
@@ -1337,6 +1343,15 @@ pub(super) fn day_input(rel: &str) -> bool {
     }
 }
 
+/// A copy a sync tool leaves beside a handoff, such as
+/// `handoff-2026-12-20.sync-conflict-1.json`. Python's commands never open it;
+/// only the morning check reads every handoff name, and it refuses there.
+pub(super) fn handoff_copy(rel: &str) -> bool {
+    rel.strip_prefix("day/handoff-")
+        .and_then(|rest| rest.strip_suffix(".json"))
+        .is_some_and(|stem| stem.len() > 10)
+}
+
 /// The inputs that `plan.build` and the commands on it never open, except the
 /// goals and the job search settings (`mode.job_search_active`), which must
 /// still parse (#1995).
@@ -1616,7 +1631,12 @@ fn plan_home_with(
             }
             continue;
         }
-        if day_input(rel) && !plan_file_ok(rel) && !initial_list_ok(root, rel) && !extra(rel) {
+        if day_input(rel)
+            && !handoff_copy(rel)
+            && !plan_file_ok(rel)
+            && !initial_list_ok(root, rel)
+            && !extra(rel)
+        {
             return None;
         }
     }
@@ -3942,7 +3962,8 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     read_json(&ctx.root, "work/sessions.json")?;
     let store = sessions::load(&ctx.root).ok()?;
     if sessions::find(&store, target, true).is_none() {
-        return store_error(&ctx.root, no_session(target)?);
+        let target = hidden_target(target, &ctx.say_terms()?);
+        return store_error(&ctx.root, no_session(&target)?);
     }
     super::rust16::pin_local_clock(&ctx.root)?;
     // Resolve again under the session lock. A reused id can also name an

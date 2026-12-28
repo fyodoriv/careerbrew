@@ -365,7 +365,7 @@ fn only_the_owners_channel_posts_and_exact_meeting_notes_count() {
         let events = [
             json!({"id": "notes:1", "kind": "meeting-notes", "thread": thread, "personal": personal}),
         ];
-        let got = log_parts::meeting_notes(&rows, &events, &originals).unwrap();
+        let got = log_parts::meeting_notes(&rows, &events, &originals, &[]).unwrap();
         let want = found.then_some("goal: Agree scope, outcome: Approved pilot");
         assert_eq!(
             got.get("meeting:1").map(String::as_str),

@@ -91,6 +91,9 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // `goals` is not a personal-only group: Python reads no machine role.
     if name == "goals.show" {
+        if let Some(out) = unknown_zone(name, ctx, &vault) {
+            return Some(out);
+        }
         // One `say` per goal; a title may hold a line break.
         return super::said(goals_show(&vault)?, &terms, Said::Unknown);
     }
@@ -112,13 +115,22 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "goals.set" | "goals.remove" | "goals.add-long-term") {
         let out = match not_owner(ctx) {
             Some(refusal) => refusal,
-            None => owner_goal(name, args, ctx, &vault)?,
+            None => match (name == "goals.set")
+                .then(|| unknown_zone(name, ctx, &vault))
+                .flatten()
+            {
+                Some(out) => return Some(out),
+                None => owner_goal(name, args, ctx, &vault)?,
+            },
         };
         return super::said(out, &terms, Said::One);
     }
-    personal(&vault)?;
+    // Python's role guard names `drill`, not `teach`.
+    if name.starts_with("drill.") {
+        personal(&vault)?;
+    }
     let (out, how) = match name {
-        "teach.feedback" => (feedback(args, &vault)?, Said::One),
+        "teach.feedback" => (feedback(args, &vault, &terms)?, Said::One),
         // One `say` per proposal, and no write.
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         "drill.answer" => return drill_answer(args, ctx, &vault, &terms),
@@ -202,31 +214,37 @@ impl careerbrew_vault::events::Clock for NowClock {
 }
 
 /// `teacher.feedback(text, step)`: one row in `teach/feedback.jsonl`.
-fn feedback(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+fn feedback(
+    args: &Parsed,
+    vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
+) -> Option<Outcome> {
     let text = args.text("text")?;
     let step = args.text("step").unwrap_or("");
     if odd_space(text) || odd_space(step) {
         return None;
     }
     let at = careerbrew_teacher::stamp(&vault.root);
-    let words: String = text
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(2000)
-        .collect();
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words = careerbrew_policy::outputs::cut(&words, 2000, terms);
     let row = Canon::Map(vec![
         (Canon::Str("at".into()), Canon::Str(at)),
         (Canon::Str("text".into()), Canon::Str(words)),
         (
             Canon::Str("step".into()),
-            Canon::Str(step.chars().take(30).collect()),
+            Canon::Str(careerbrew_policy::outputs::cut(step, 30, terms)),
         ),
         (Canon::Str("rating".into()), Canon::Null),
     ]);
     let path = vault.root.join("teach/feedback.jsonl");
-    vault.store().append_jsonl(&path, &[row]).ok()?;
+    // The append makes the folder and the lock first and can write a part of
+    // the row, so a failure ends here: a hand-over would write it again.
+    if vault.store().append_jsonl(&path, &[row]).is_err() {
+        return ok(
+            "error: could not save the feedback; check teach/feedback.jsonl, then retry\n".into(),
+            1,
+        );
+    }
     let fields = Canon::Map(vec![(
         Canon::Str("status".into()),
         Canon::Str("written".into()),
@@ -384,10 +402,20 @@ fn owner_goal(
         careerbrew_vault::synthetic::key_for_data(&ctx.root, &vault.key_file, false).ok()?;
     }
     if command == "goals.add-long-term" {
+        let text = args.text("text")?;
+        let by = args.text("by").filter(|by| !by.is_empty());
+        let day = by.map(super::rust16::iso_date);
+        // `set_long_term` reads no date of a goal without text.
+        if day == Some(None) && text.split_whitespace().next().is_some() {
+            if !careerbrew_web::goals_act::long_term_list(vault) {
+                return None;
+            }
+            return ctx.python_error(command, "goalerror", "by must be a date like 2026-11-05");
+        }
         return match careerbrew_web::goals_act::append_owner_goal(
             vault,
-            args.text("text")?,
-            args.text("by"),
+            text,
+            day.flatten().as_deref().or(by),
             || {},
             || {
                 #[cfg(test)]
@@ -395,6 +423,8 @@ fn owner_goal(
             },
         )? {
             Ok(count) => ok(format!("long-term goals: {count}\n"), 0),
+            // A saved value that Python refuses too. Nothing was written.
+            Err((400, message)) => return ctx.python_error(command, "goalerror", &message),
             Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),
         };
     }
@@ -418,27 +448,37 @@ fn owner_goal(
     if raw.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
         return None;
     }
+    let title = args.text("title")?;
+    let minutes = args.int("minutes")?;
+    let date = args.text("date").filter(|date| !date.is_empty());
+    // Python saves every form that `date.fromisoformat` takes as one form.
+    let day = date.map(super::rust16::iso_date);
     let goal = serde_json::json!({
-        "title":args.text("title")?,
+        "title":title,
         "kind":args.text("kind")?,
-        "date":args.text("date"),
+        "date":day.clone().flatten(),
         "company":args.text("company"),
         "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
-        "minutes_per_day":args.int("minutes")?,
+        "minutes_per_day":minutes,
     });
-    // GoalError is printed by the owner command before a queue edit.
-    if args
-        .text("date")
-        .is_some_and(|date| !date.is_empty() && super::rust16::iso_date(date).is_none())
-        && !args.text("title")?.trim().is_empty()
-        && (10..=600).contains(&args.int("minutes")?)
-    {
-        return ok("date must be a date like 2026-11-05\n".into(), 1);
+    // GoalError is printed by the owner command before a queue edit, in the
+    // order `goals._clean` reads the fields.
+    let problem = if title.split_whitespace().next().is_none() {
+        Some("give the goal a title")
+    } else if !(10..=600).contains(&minutes) {
+        Some("minutes_per_day must be between 10 and 600")
+    } else if day == Some(None) {
+        Some("date must be a date like 2026-11-05")
+    } else {
+        None
+    };
+    if let Some(problem) = problem {
+        return ok(format!("{problem}\n"), 1);
     }
     if matches!(goal["kind"].as_str(), Some("interview" | "job-search"))
         && matches!(vault.role(), Ok(careerbrew_vault::sync::Role::Corporate))
     {
-        return ok("This is a work machine, so job-hunt goals are not saved here; set this goal on your personal machine.\n".to_owned(),1);
+        return ok("interview and job-search goals are personal-only and this machine's role is corporate. Set them on your personal machine (job-hunt data never goes on employer hardware).\n".to_owned(),1);
     }
     match careerbrew_web::goals_act::set_owner_goal(
         vault,
@@ -527,10 +567,9 @@ fn pin_shape(pin: &str) -> Option<bool> {
     }
 }
 
-/// A zone name that Python's `ZoneInfo` (the system zone files) and the
-/// domain crate both resolve to the same zone.
-fn zone_ok(name: &str, resolved: &str) -> bool {
-    let plain = !name.is_empty()
+/// A relative zone path with plain parts: `ZoneInfo` looks it up as it is.
+fn plain_zone(name: &str) -> bool {
+    !name.is_empty()
         && !name.starts_with('/')
         && name.split('/').all(|part| {
             !part.is_empty()
@@ -539,8 +578,67 @@ fn zone_ok(name: &str, resolved: &str) -> bool {
                 && part
                     .chars()
                     .all(|ch| ch.is_ascii_alphanumeric() || "_-+".contains(ch))
-        });
-    plain && resolved == name && Path::new("/usr/share/zoneinfo").join(name).is_file()
+        })
+}
+
+/// A zone name that Python's `ZoneInfo` (the system zone files) and the
+/// domain crate both resolve to the same zone.
+fn zone_ok(name: &str, resolved: &str) -> bool {
+    // A disk that ignores case finds the file under any case, as `ZoneInfo`
+    // does; the clock then resolves the same zone.
+    plain_zone(name)
+        && resolved.eq_ignore_ascii_case(name)
+        && Path::new("/usr/share/zoneinfo").join(name).is_file()
+}
+
+/// Python's answer for an unknown zone, or a known one in the wrong case,
+/// where no zone file has that name (`ZoneInfo` then raises
+/// `ZoneInfoNotFoundError`).
+fn unknown_zone(
+    command: &str,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Outcome> {
+    match careerbrew_vault::clock::read() {
+        Err(std::env::VarError::NotPresent) => {}
+        Ok(pin) if !pin_shape(&pin)? => {}
+        _ => return None,
+    }
+    let read = |file: &str| {
+        vault
+            .store()
+            .read_yaml(&vault.root.join(file), Canon::Null, false)
+            .ok()
+    };
+    // Python reads the goals before the clock.
+    let goals = read("goals.yaml")?;
+    if !falsy(&goals) && !matches!(goals, Canon::Map(_)) {
+        return None;
+    }
+    let settings = read("settings.yaml")?;
+    let Canon::Str(name) = get(&settings, "timezone")? else {
+        return None;
+    };
+    let known = chrono_tz::TZ_VARIANTS
+        .iter()
+        .any(|zone| zone.name() == name);
+    // `zoneinfo.TZPATH`.
+    let found = [
+        "/usr/share/zoneinfo",
+        "/usr/lib/zoneinfo",
+        "/usr/share/lib/zoneinfo",
+        "/etc/zoneinfo",
+    ]
+    .iter()
+    .any(|dir| Path::new(dir).join(name).exists());
+    if known || !plain_zone(name) || found {
+        return None;
+    }
+    ctx.python_error(
+        command,
+        "zoneinfonotfounderror",
+        &format!("'No time zone found with key {name}'"),
+    )
 }
 
 /// `calendar.now().date()` as `YYYY-MM-DD`, or None for any clock or zone
@@ -674,6 +772,31 @@ fn focus_why(goal: &Goal) -> Option<&'static str> {
     })
 }
 
+/// `str()` of a long-term goal's `by`, typed by hand: YAML reads an unquoted
+/// day, time or number as such. None inside for a value Python calls false.
+fn long_term_by(item: &Canon) -> Option<Option<String>> {
+    let by = match get(item, "by") {
+        Some(Canon::Date(day)) => day.clone(),
+        Some(Canon::DateTime(at)) => at.replacen('T', " ", 1),
+        Some(Canon::Int(n)) if n.to_string() != "0" => n.to_string(),
+        // Python and Rust write a float in this range the same way.
+        Some(Canon::Float(n)) if (1e-4..1e16).contains(&n.abs()) => format!("{n:?}"),
+        Some(Canon::Int(_)) => return Some(None),
+        Some(Canon::Float(n)) if *n == 0.0 => return Some(None),
+        _ => return optional_text(item, "by"),
+    };
+    Some(Some(by))
+}
+
+/// `goals show` prints `minutes_per_day` as the file holds it.
+fn shown_minutes(goal: &Canon) -> Option<String> {
+    match get(goal, "minutes_per_day")? {
+        Canon::Int(minutes) => Some(minutes.to_string()),
+        Canon::Str(minutes) => Some(minutes.clone()),
+        _ => None,
+    }
+}
+
 /// `careerbrew goals show`.
 fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let today = today(vault)?;
@@ -708,7 +831,7 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
         }
         let words = text(item, "text")?;
         out.push_str(&format!("long-term: {words}"));
-        if let Some(by) = optional_text(item, "by")? {
+        if let Some(by) = long_term_by(item)? {
             out.push_str(&format!(" (by {by})"));
         }
         out.push('\n');
@@ -742,10 +865,7 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     }
     match upcoming {
         Some(up) => {
-            let minutes = match get(&up.raw, "minutes_per_day")? {
-                Canon::Int(minutes) => minutes.to_string(),
-                _ => return None,
-            };
+            let minutes = shown_minutes(&up.raw)?;
             let why = shown_why(vault, up)?;
             out.push_str(&format!("upcoming: {} [{}]", up.title, up.kind));
             if let Some(date) = &up.date {
@@ -763,9 +883,7 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let weak = upcoming.is_none_or(|g| ["promotion", "custom"].contains(&g.kind.as_str()));
     if weak && matches!(vault.role().ok()?, careerbrew_vault::sync::Role::Corporate) {
         if let Some(study) = queue.iter().find(|goal| goal.kind == "grow") {
-            let Canon::Int(minutes) = get(&study.raw, "minutes_per_day")? else {
-                return None;
-            };
+            let minutes = shown_minutes(&study.raw)?;
             out.push_str(&format!(
                 "lessons follow: {} [grow] \u{b7} {minutes} min/day \u{b7} {}\n",
                 study.title,
@@ -1098,7 +1216,12 @@ fn teach_complete(
         None if piped > 0 => return refused("this step could not run here; pass a file, not -"),
         None => return None,
     };
-    let next = full_teacher(vault)?;
+    // The step is saved: a hand-over here would record it a second time.
+    let Some(next) = full_teacher(vault) else {
+        return refused(
+            "the step is saved, but the next step cannot be read; run `careerbrew teach next`",
+        );
+    };
     if let Some(J::Obj(fields)) = field_of(&mut done, "next") {
         fields.push(("id".into(), J::Str(next.id.clone())));
     }

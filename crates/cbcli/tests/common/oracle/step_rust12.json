@@ -722,6 +722,57 @@
       "served": true,
       "start": "612bdad70431285eaa36621f0319985203a6e4ed5fa1a3e663352a565aaa6d36"
     },
+    "learn_concepts_with_a_byte_order_mark_match_python#1": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/bom.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts bom check",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true,
+      "start": "2c6156e9d8c9f27ba67eafc682e1f0cbf90b41c0bfaa68193b377c7db5668976"
+    },
+    "learn_concepts_with_a_byte_order_mark_match_python#2": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/bom.yaml",
+        "--consume"
+      ],
+      "label": "learn.concepts bom",
+      "python": {
+        "code": 0,
+        "events": [
+          "concepts\": 3;event\": \"learn.concepts\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 562 1bdd0d10df18c710",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/srs/decks/concepts.yaml 346 134dbec82d3c3177"
+        ],
+        "stdout": "imported 3 concept(s) in 2 section(s); each is a card with spaced reviews\n"
+      },
+      "served": true,
+      "start": "4236a7a682731d724138d0e0af4bec4ba49c80e51e32e608f1f8b7d96d7bce35"
+    },
     "learn_lines_are_redacted_as_say_does#1": {
       "args": [
         "learn",
@@ -1061,6 +1112,127 @@
       "served": false,
       "start": "d8bc98148a65d41888dd12110cc1e061cb0bb2399d2d5a5e4e7bbe057cf47f1c"
     },
+    "learn_missing_file_names_print_as_python_prints_them#1": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "//no-such.md"
+      ],
+      "label": "learn.note two slashes",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '//no-such.md'\n"
+      },
+      "served": true,
+      "start": "c0abc5ab5b5cd73358d33395e3db07fdc1b26a281bd343de095b2a757a45dfc0"
+    },
+    "learn_missing_file_names_print_as_python_prints_them#2": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "///no-such.md"
+      ],
+      "label": "learn.note three slashes",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '/no-such.md'\n"
+      },
+      "served": true,
+      "start": "7a0d2e179fe5b6854ab5dbd872d9bb40329c364150d7eac8160cd93f4679e6e4"
+    },
+    "learn_missing_file_names_print_as_python_prints_them#3": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "./no such.md"
+      ],
+      "label": "learn.note no-break space",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: 'no\\xa0such.md'\n"
+      },
+      "served": true,
+      "start": "b9fb8e5b831ede8732ca7b93efb34781e380fd3dc3300bd1d8a4f162e679c1e0"
+    },
+    "learn_missing_file_names_print_as_python_prints_them#4": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "//no-such.yaml"
+      ],
+      "label": "learn.concepts two slashes",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '//no-such.yaml'\n"
+      },
+      "served": true,
+      "start": "0aefc99d224aad88ac5855f78a3f74c7c7163cadc68640296476697a2bc2720d"
+    },
+    "learn_missing_file_names_print_as_python_prints_them#5": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "no such.yaml"
+      ],
+      "label": "learn.concepts no-break space",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: 'no\\xa0such.yaml'\n"
+      },
+      "served": true,
+      "start": "c2148a94897c8e1ac2975b6b22ec3765a2a5af2d485c94365751b1f050194bcb"
+    },
     "learn_note_matches_python#2": {
       "args": [
         "learn",
@@ -1345,6 +1517,107 @@
       },
       "served": true,
       "start": "5c92e3af0382f8608b43ff575ae1d02eaa368ead2fbc36631aa55b7039f2061e"
+    },
+    "learn_note_set_with_a_dot_path_matches_python#1": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "<home>/in/./note.md",
+        "--consume"
+      ],
+      "label": "learn.note dot",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/notes/01-core.md 16 38194c098322c0dc"
+        ],
+        "stdout": "saved note 01-core.md\n"
+      },
+      "served": true,
+      "start": "c4927dd6214ca9c81e40d2c2e3851a639c158878f92a3e445a9d601603fa128f"
+    },
+    "learn_note_set_with_a_dot_path_matches_python#2": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "./LICENSE"
+      ],
+      "label": "learn.note relative",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/notes/01-core.md 1074 ef0c18ae3a72c140"
+        ],
+        "stdout": "saved note 01-core.md\n"
+      },
+      "served": true,
+      "start": "9e823148fb94cc63080833cc5c5fe36917888db26ce1322b42ac2d3d397ea179"
+    },
+    "learn_note_set_with_a_dot_path_matches_python#3": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "./no-such.md"
+      ],
+      "label": "learn.note missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: 'no-such.md'\n"
+      },
+      "served": true,
+      "start": "91c3f9f4b3947e37d99b513844132fb4f15d2757fc96b79d1d771ce3671a55ae"
+    },
+    "learn_note_set_with_a_dot_path_matches_python#4": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "./no-such.yaml"
+      ],
+      "label": "learn.concepts missing dot path",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: 'no-such.yaml'\n"
+      },
+      "served": true,
+      "start": "0628a1c1db45cf420b1c245b8f6c2cff8216a68484296446ba3daaeab6b78e1c"
     },
     "learn_status_and_next_match_python#15": {
       "args": [
@@ -2810,6 +3083,37 @@
       },
       "start": "abd7690109b33464230445b7a53f5e32c7e52c8c62c6c0ad0a6e73f0780cd844"
     },
+    "setup/learn_concepts_with_a_byte_order_mark_match_python#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "16ad8c89eaa8c591d0e922c711c0ec8fc8dded892431a20ac7dffb91b4fb9f9a"
+    },
     "setup/learn_lines_are_redacted_as_say_does#0": {
       "answer": {
         "files": {
@@ -3362,6 +3666,37 @@
       },
       "start": "f8f88cc88c83679d5124dda8aceb5f96e767732ced5e7ba21ba98babfe34ceb3"
     },
+    "setup/learn_missing_file_names_print_as_python_prints_them#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "609b79e9acc7e5c1fd29ea08f82b105a38f2ab29dabff6e0c576d25ddf693a96"
+    },
     "setup/learn_note_matches_python#0": {
       "answer": {
         "files": {
@@ -3460,6 +3795,37 @@
         }
       },
       "start": "897890c77eddb58440c93ed762e068f9f010c2aa3ddf283ca3864faa20a75759"
+    },
+    "setup/learn_note_set_with_a_dot_path_matches_python#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "learn/alpha/inputs/file/readme.md": {
+            "sealed": false,
+            "text": "# Synthetic queue\n"
+          },
+          "learn/alpha/manifest.json": {
+            "sealed": false,
+            "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "learn",
+              "start",
+              "alpha",
+              "--file",
+              "readme:README.md"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "a5e2d931211c79c4d635ea1943fbf3bb1ad7cfea692d78fd77a7670364d9313c"
     },
     "setup/learn_status_and_next_match_python#0": {
       "answer": {

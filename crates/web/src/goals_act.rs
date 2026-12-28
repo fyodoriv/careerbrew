@@ -85,7 +85,13 @@ fn plain_goal(goal: &Value) -> bool {
         "title" => plain_text(value),
         "date" => plain_date(value),
         "topics" => value.is_null() || value.as_array().is_some_and(|a| a.iter().all(plain_text)),
-        "minutes_per_day" => value.as_i64().is_some(),
+        // A quoted whole number, typed by hand: `int()` reads it.
+        "minutes_per_day" => {
+            value.as_i64().is_some()
+                || value.as_str().is_some_and(|text| {
+                    (1..=4).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
+                })
+        }
         _ => true,
     })
 }
@@ -144,6 +150,69 @@ fn jsonable(value: &Canon) -> bool {
     }
 }
 
+/// The file without a YAML day or time as a long-term goal's `by`: the
+/// owner can type one, and a queue edit writes it back as it is.
+fn without_long_term_dates(data: &Canon) -> Canon {
+    let mut data = data.clone();
+    if let Canon::Map(pairs) = &mut data {
+        for (key, rows) in pairs {
+            let (Canon::Str(key), Canon::List(rows)) = (key, rows) else {
+                continue;
+            };
+            if key != "long_term" {
+                continue;
+            }
+            for row in rows {
+                let Canon::Map(fields) = row else { continue };
+                for (name, value) in fields {
+                    if matches!(name, Canon::Str(name) if name == "by")
+                        && matches!(value, Canon::Date(_) | Canon::DateTime(_))
+                    {
+                        *value = Canon::Null;
+                    }
+                }
+            }
+        }
+    }
+    data
+}
+
+/// The long-term goals as a JSON answer shows them: Python writes a YAML day
+/// or time there as its text (`default=str`).
+pub(crate) fn long_term_shown(rows: &Canon) -> Canon {
+    let mut rows = rows.clone();
+    if let Canon::List(rows) = &mut rows {
+        for row in rows {
+            let Canon::Map(fields) = row else { continue };
+            for (name, value) in fields {
+                if !matches!(name, Canon::Str(name) if name == "by") {
+                    continue;
+                }
+                match value {
+                    Canon::Date(day) => *value = Canon::Str(day.clone()),
+                    Canon::DateTime(at) => *value = Canon::Str(at.replacen('T', " ", 1)),
+                    _ => {}
+                }
+            }
+        }
+    }
+    rows
+}
+
+/// Python's text of a saved YAML time is no `date.fromisoformat`, so it
+/// refuses to save the long-term goals again. It drops a goal without text
+/// before it reads the date.
+fn saved_time_refusal(rows: &[Canon]) -> Option<(u16, String)> {
+    let cut = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
+    rows.iter()
+        .any(|row| {
+            matches!(get(row, "by"), Some(Canon::DateTime(_)))
+                && get(row, "text")
+                    .is_some_and(|t| !matches!(t, Canon::Str(t) if t.chars().all(cut)))
+        })
+        .then(|| (400, "by must be a date like 2026-11-05".to_owned()))
+}
+
 /// `goals.load()` of the saved file.
 struct Saved {
     long_term: Canon,
@@ -159,7 +228,7 @@ fn load(ctx: &Context, path: &Path, today: NaiveDate) -> Option<Saved> {
     } else {
         Canon::Map(Vec::new())
     };
-    if !matches!(data, Canon::Map(_)) || !jsonable(&data) {
+    if !matches!(data, Canon::Map(_)) || !jsonable(&without_long_term_dates(&data)) {
         return None;
     }
     let queue = match get(&data, "queue") {
@@ -213,7 +282,7 @@ fn save(ctx: &Context, path: &Path, text: &str) -> Result<(), (u16, String)> {
 
 fn saved_fields(data: &Saved) -> Option<Vec<(&'static str, J)>> {
     Some(vec![
-        ("long_term", cj(&data.long_term)?),
+        ("long_term", cj(&long_term_shown(&data.long_term))?),
         ("queue", cj(&Canon::List(data.queue.clone()))?),
         (
             "upcoming",
@@ -237,8 +306,39 @@ fn updated(ctx: &Context, status: &str, items: usize) {
     );
 }
 
+/// `goals._date` takes every form of `date.fromisoformat` and saves one form.
+/// A value it refuses stays as it was sent.
+fn iso_in(row: &mut Value, field: &str) {
+    let Some(value) = row.get_mut(field) else {
+        return;
+    };
+    let text = match value {
+        Value::String(text) => text.clone(),
+        Value::Number(n) if n.is_i64() => n.to_string(),
+        _ => return,
+    };
+    if let Some(day) = crate::day_views::iso_day(&text) {
+        *value = Value::String(day.format("%Y-%m-%d").to_string());
+    }
+}
+
+/// The body with each sent goal date in the saved form.
+fn with_iso_dates(body: &Map<String, Value>) -> Map<String, Value> {
+    let mut body = body.clone();
+    for (key, value) in &mut body {
+        match (key.as_str(), value) {
+            ("queue", Value::Array(rows)) => rows.iter_mut().for_each(|r| iso_in(r, "date")),
+            ("long_term", Value::Array(rows)) => rows.iter_mut().for_each(|r| iso_in(r, "by")),
+            ("upcoming", goal) => iso_in(goal, "date"),
+            _ => {}
+        }
+    }
+    body
+}
+
 /// The served body shapes; None forwards the request.
 pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> Option<Answer> {
+    let body = &with_iso_dates(body);
     let teacher = teacher(&repo)?;
     if teacher.root != ctx.root {
         return None;
@@ -249,7 +349,15 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let data = load(ctx, &path, now.date_naive())?;
     if body.len() == 2 {
         let queue = body.get("queue")?.as_array()?;
-        let long_term = long_term_rows(body.get("long_term")?.as_array()?)?;
+        let items = body.get("long_term")?.as_array()?;
+        let long_term = long_term_rows(items)?;
+        if job_hunt_on_work_machine(ctx, &teacher, &kept_dates(queue, &data.queue)) {
+            // Python saves the long-term goals, then refuses the queue.
+            let read = || reload_long_term(ctx, &path, &data, now.date_naive());
+            if let Err(e) = set_long_term(ctx, &path, read, items)? {
+                return Some(Err(e));
+            }
+        }
         return set_queue(ctx, &teacher, data, queue, Some(long_term), &now);
     }
     if body.len() != 1 {
@@ -444,6 +552,13 @@ pub fn remove_owner_goal(
     Some(line.map(Ok))
 }
 
+/// The saved file is one that `append_owner_goal` can read.
+pub fn long_term_list(ctx: &Context) -> bool {
+    let today = careerbrew_teacher::today(&ctx.root);
+    load(ctx, &ctx.root.join("goals.yaml"), today)
+        .is_some_and(|data| matches!(data.long_term, Canon::List(_)))
+}
+
 /// Append to the same list that the Goals page replaces. The command
 /// counts the requested entries, while the event counts saved entries.
 pub fn append_owner_goal(
@@ -457,8 +572,12 @@ pub fn append_owner_goal(
     let path = ctx.root.join("goals.yaml");
     // Validate the list before taking the lock, then use only the
     // locked snapshot. Another writer may replace any of the three lists.
-    if !matches!(load(ctx, &path, today)?.long_term, Canon::List(_)) {
+    let seen = load(ctx, &path, today)?;
+    let Canon::List(rows) = &seen.long_term else {
         return None;
+    };
+    if let Some(refusal) = saved_time_refusal(rows) {
+        return Some(Err(refusal));
     }
     before_lock();
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
@@ -466,6 +585,9 @@ pub fn append_owner_goal(
     let Canon::List(saved) = &data.long_term else {
         return None;
     };
+    if let Some(refusal) = saved_time_refusal(saved) {
+        return Some(Err(refusal));
+    }
     let mut items = saved
         .iter()
         .map(careerbrew_setup::value::from_canon)

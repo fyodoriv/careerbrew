@@ -1,0 +1,309 @@
+{
+  "cases": {
+    "day_log_skips_a_handoff_copy#0": {
+      "args": [
+        "day",
+        "log"
+      ],
+      "label": "daily-copy-log",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.log\";event\": \"cli.run\";saves\": \"day_log\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/handoff-2026-11-19 2.json 3 c735ad1983dc7ddd",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "log for 2026-11-20: 0 done, 0 planned for 2026-11-23, 0 blocker(s), 0 question(s)\n"
+      },
+      "served": true,
+      "start": "c9e27994c5e0067079fbb4ebc3a64cad5983f1085f5dc625cb291fe68878ccbf"
+    },
+    "day_next_skips_a_handoff_copy#0": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "daily-copy-next",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/handoff-2026-11-19 2.json 3 c735ad1983dc7ddd",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true,
+      "start": "46e69e337950d68734aa0200638160022f9139caef0bf0ecc1e39654d1351393"
+    },
+    "day_send_skips_a_handoff_copy#0": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "daily-copy-send",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19 2.json 3 c735ad1983dc7ddd",
+          "day/log-2026-11-20.md 316 c13550e55d58845d",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "day/pm-shown-2026-11-20.json 72 a05f93dc807f8490",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "8c737e37f93fd1da3cf48778e7c6ea646d8a924c5cdb8de5b593d4561cbef09e"
+    },
+    "machine_show_refuses_json_like_python#0": {
+      "args": [
+        "machine",
+        "show",
+        "--json"
+      ],
+      "label": "machine.show json",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "f778c66396683366309c5870831ce53cc91ad34866a0fafd442656b36d2546ef"
+    },
+    "ops_coverage_names_a_missing_checkout_like_python#0": {
+      "args": [
+        "ops",
+        "coverage",
+        "--checkout",
+        "/nonexistent-synthetic"
+      ],
+      "label": "ops.coverage missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ops.coverage\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '/nonexistent-synthetic/package.json'\n"
+      },
+      "served": true,
+      "start": "d5fc9dccbd49dfd3f89f05fecd9bbd9b7dcb0aeab8536da874442725f5f93105"
+    },
+    "ops_coverage_names_a_missing_checkout_like_python#1": {
+      "args": [
+        "ops",
+        "coverage",
+        "--checkout",
+        "/nonexistent-synthétique"
+      ],
+      "label": "ops.coverage missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ops.coverage\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '/nonexistent-synthétique/package.json'\n"
+      },
+      "served": true,
+      "start": "1b1250b666b017042750775dbd88d3db0d6b8913e18ecd00d05413777abf9e38"
+    },
+    "question_add_keeps_a_non_english_recheck#0": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "synthetic question",
+        "--recheck",
+        "/bin/test -n café"
+      ],
+      "label": "day.question.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"command\";source\": \"agent\";v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 377 e0b2892487f2498d",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "question q-2326b376 saved for /careerbrew (command recheck); ask it after the last step: careerbrew day question recheck\n"
+      },
+      "served": true,
+      "start": "223d7a867e94aeac587fb5d5efc15fafa3ba65e429abc9af92850fd0516e9034"
+    },
+    "split_plugin_evidence_reads_a_linked_work_folder#0": {
+      "args": [
+        "machine",
+        "split-plugin-evidence",
+        "--dry-run"
+      ],
+      "label": "machine.split-plugin-evidence linked",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"machine.split_evidence\";left\": 0;moved\": 0;skipped\": 0;status\": \"dry_run\";v\": \"0.1.0\";",
+          "command\": \"machine.split-plugin-evidence\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "kept-work/sources.yaml 46 3a930f227586e1c9",
+          "work/sources.yaml 46 3a930f227586e1c9"
+        ],
+        "stdout": "nothing to move: no plugin folder here holds per-person sources or connectors\nyour work/sources.yaml: 1 -> 1 source(s); work/connectors.yaml: 0 -> 0 connector(s)\nevidence sources work collect reads: 1 -> 1\ndry run: nothing written; rerun without --dry-run to move them\n"
+      },
+      "served": true,
+      "start": "df023ea8a62226f54ef733bddac6bb0bf08e3f1fbf5dfb1cbbc482fc248b8680"
+    },
+    "team_feed_answers_before_the_first_event#0": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "work.team.feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 64 35b29168c5043d25"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "01836a5866b8bde8de775db199ae8f4d6a84fbdc4069fda6864cf2e031b8c7bb"
+    },
+    "team_feed_answers_before_the_first_event#1": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "work.team.feed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "e709c33efedc5e7c5e11e7090c165110f5571680eeae2de2ab2dab9a6ef4ad0d"
+    },
+    "watch_once_skips_a_handoff_copy#0": {
+      "args": [
+        "watch",
+        "--once"
+      ],
+      "label": "daily-copy-watch",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/handoff-2026-11-19 2.json 3 c735ad1983dc7ddd",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "335f48bc0f11916ca9acd20c083b52ac0477e95731dd16c3dc70c640161bf038"
+    },
+    "work_collect_runs_in_a_new_home_with_no_key#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect no key",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 0 source error(s)\n"
+      },
+      "served": true,
+      "start": "c1f66d4defc6655e579e07ff0b6a8bc49d0bddea27f2becb9b9481d22f952acb"
+    },
+    "work_focus_skips_a_handoff_copy#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "daily-copy-focus",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/handoff-2026-11-19 2.json 3 c735ad1983dc7ddd",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "220c95120f8529d7801b9399defdabb2e092d6baf447998c64fd15e992ba8677"
+    }
+  },
+  "revision": "58dc01c8a3fecd46336dd1c3c5a0012a3809b2b1"
+}

@@ -110,6 +110,26 @@ fn native_replies(h: &Home, args: &[&str], replies: &str) -> Observed {
             Ok(read) => read,
         };
         out.extend_from_slice(&chunk[..read]);
+        // A hidden prompt: type once the echo is off, as a person would.
+        if sent == 0 && out.ends_with(b"(hidden): ") {
+            let started = std::time::Instant::now();
+            loop {
+                // SAFETY: tcgetattr initializes the termios of the open terminal.
+                let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
+                assert_eq!(
+                    unsafe { libc::tcgetattr(master.as_raw_fd(), &mut attrs) },
+                    0
+                );
+                if attrs.c_lflag & libc::ECHO == 0 {
+                    break;
+                }
+                assert!(started.elapsed().as_secs() < 30, "the echo stayed on");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let reply = replies.first().copied().unwrap_or("");
+            master.write_all(format!("{reply}\n").as_bytes()).unwrap();
+            sent = 1;
+        }
         let prompts = out.windows(6).filter(|part| part == b"Enter=").count();
         while out.ends_with(b") ") && prompts > sent {
             let reply = replies.get(sent).copied().unwrap_or("");

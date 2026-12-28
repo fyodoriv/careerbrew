@@ -312,6 +312,8 @@ fn build_in(
     is_workday: Workdays,
     staged: StagedInputs<'_>,
 ) -> Result<(Vec<String>, BTreeMap<String, String>)> {
+    // Every caller that shows the draft loads the same list and stops without it.
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(crate::value_error)?;
     check_input(d)?;
     let details = map(d, "details");
     let planned = rows(field(details, "planned"))?;
@@ -395,7 +397,7 @@ fn build_in(
         let line = groups.at(pm_text::label(b, title, &ticket));
         line.parts.late.push(format!(
             "{} (due {due})",
-            pm_text::plain(title, 70, &ticket)
+            pm_text::plain_hiding(title, 70, &ticket, &terms)
         ));
         line.tasks.push(task_of(b));
         named.insert(ident(b)?);
@@ -416,7 +418,7 @@ fn build_in(
             continue;
         }
         let title = need_str(p, "title")?;
-        let plain = pm_text::plain(title, 70, &ticket);
+        let plain = pm_text::plain_hiding(title, 70, &ticket, &terms);
         if plain.is_empty() {
             continue;
         }
@@ -470,7 +472,7 @@ fn build_in(
     let mut lines = Vec::new();
     let mut notes = BTreeMap::new();
     for (name, line) in &order {
-        let written = log_detail::line(name, &line.parts, &ticket)?;
+        let written = log_detail::line(name, &line.parts, &ticket, &terms)?;
         if written.is_empty() {
             continue;
         }

@@ -312,11 +312,16 @@ pub struct Group {
 }
 
 /// `_line(label, g, ticket)`: done, next and overdue; "" with nothing to say.
-pub fn line(label: &str, group: &Group, ticket: &pm_text::Ticket) -> Result<String> {
+pub fn line(
+    label: &str,
+    group: &Group,
+    ticket: &pm_text::Ticket,
+    terms: &[String],
+) -> Result<String> {
     let review = Re::new(r"^review\b", true);
     let mut next = group.next.clone();
     next.sort_by_key(|title| review.search(title));
-    let mut parts = vec![pm_text::done_phrase(&group.done, label, ticket)?];
+    let mut parts = vec![pm_text::done_phrase(&group.done, label, ticket, terms)?];
     if !next.is_empty() {
         parts.push(format!("next: {}", pm_text::few(&next)));
     }

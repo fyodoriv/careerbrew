@@ -1198,8 +1198,11 @@ pub fn check_idle(root: &Path) -> Result<bool> {
     }
     locked(root, || {
         let state = load(root)?;
+        // The lock exists now, so the caller must not hand over.
         if state != json!({"items": [], "popups": []}) {
-            return Ok(false);
+            return Err(crate::notify_error(
+                "another program filled the notification queue; run the command again",
+            ));
         }
         save(root, &state)?;
         Ok(true)
@@ -3185,6 +3188,29 @@ mod snooze_tests {
     use super::*;
 
     static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// The caller of `check_idle` may hand over only before the lock.
+    #[test]
+    fn a_queue_filled_by_another_program_is_an_error_not_a_hand_over() {
+        let _environment = ENVIRONMENT.lock().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(root.join(".plaintext"), "").unwrap();
+        std::fs::write(
+            root.join("day/notifications.json"),
+            r#"{"items": [{"id": "synthetic"}], "popups": []}"#,
+        )
+        .unwrap();
+        let previous = std::env::var_os("CAREERBREW_HOME");
+        std::env::set_var("CAREERBREW_HOME", root);
+        let got = check_idle(root);
+        match previous {
+            Some(value) => std::env::set_var("CAREERBREW_HOME", value),
+            None => std::env::remove_var("CAREERBREW_HOME"),
+        }
+        assert!(got.unwrap_err().message.contains("another program"));
+    }
 
     #[test]
     fn a_detached_presenter_that_exits_without_confirming_is_not_started_again() {

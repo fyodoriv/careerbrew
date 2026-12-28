@@ -560,6 +560,8 @@ fn save<T>(
         _ => read_cfg()?,
     };
     let cfg_days = cfg.inputs.days;
+    // Unread terms hand over here, before any write. Never an empty list.
+    let (terms, _) = ctx.scan_terms()?;
     let repo = crate::steps::rust21::repo();
     let mut today = given.map_or_else(|| DayPlan::new(wall), |day| *day);
     // The watcher rebuilds the log with the same saved due dates as its plan.
@@ -605,6 +607,8 @@ fn save<T>(
             || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
+            // Python never opens a sync copy of a handoff file for a log.
+            || crate::steps::rust15::handoff_copy(rel)
             // A goal can use both exercise records. home() has already
             // checked them in python_reads before it asks about extra files.
             || matches!(rel, "tutor/exercise-attempts.jsonl" | "tutor/synced-solved.json")
@@ -634,6 +638,7 @@ fn save<T>(
             },
             SavedPlan::Rebuilt,
             false,
+            web,
         )
     };
     let log_home = load_home(report_clock.day)?;
@@ -763,6 +768,7 @@ fn save<T>(
         questions,
         advice: &advice,
         zone: careerbrew_tutor::local_zone(root),
+        terms: &terms,
     })
     .ok()?;
     let text = log_view::render(&log_build::log_day(&built));

@@ -127,19 +127,23 @@ fn bet_id(name: &str) -> String {
     out.chars().take(40).collect()
 }
 
-/// `str(Path(text))`: no empty or `.` part, no trailing slash.
+/// `str(Path(text))`: no empty or `.` part, no trailing slash. Exactly two
+/// leading slashes stay; three or more are one.
 pub(super) fn py_path(text: &str) -> String {
     let parts: Vec<&str> = text
         .split('/')
         .filter(|part| !part.is_empty() && *part != ".")
         .collect();
     let joined = parts.join("/");
-    if text.starts_with('/') {
-        format!("/{joined}")
-    } else if joined.is_empty() {
+    let root = match text.len() - text.trim_start_matches('/').len() {
+        0 => "",
+        2 => "//",
+        _ => "/",
+    };
+    if root.is_empty() && joined.is_empty() {
         ".".to_owned()
     } else {
-        joined
+        format!("{root}{joined}")
     }
 }
 
@@ -147,7 +151,7 @@ pub(super) fn py_path(text: &str) -> String {
 fn child(folder: &str, name: &str) -> String {
     match folder {
         "." => name.to_owned(),
-        "/" => format!("/{name}"),
+        "/" | "//" => format!("{folder}{name}"),
         _ => format!("{folder}/{name}"),
     }
 }

@@ -15,8 +15,8 @@ documentation, source, story, leak, secret, task and merge checks. Only then
 can the matrix be skipped. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
 A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
-and `e2e-2`. It skips `native`, the three `native-cli` jobs, and `xtask`. A mixed or
-empty diff runs all eight jobs. Pushes to `main`, scheduled CI, manual
+and `e2e-2`. It skips `native`, the four `native-cli` jobs, and `xtask`. A mixed or
+empty diff runs all nine jobs. Pushes to `main`, scheduled CI, manual
 `part=all` dispatches, and macOS nightly retain full coverage. A missing decision
 fails the required check.
 
@@ -71,7 +71,7 @@ can follow.
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
-| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its three jobs, `broken-inputs` its six); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` its four jobs, `broken-inputs` its six); `native-cli` takes [`suites`](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
@@ -149,8 +149,7 @@ answers in the full gate of a train.
 
 ### Run only some suites
 
-A whole `native-cli` part is three jobs that run at the same time: the replay without Python
-and two shares of the tests. `suites` names test programs
+A whole `native-cli` part runs four jobs in parallel. They cover the replay without Python, the settings census and two shares of the remaining tests. `suites` names test programs
 of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by
 spaces:
 
@@ -280,6 +279,10 @@ Each had a wall-clock limit that a paused run exceeds. The rules now are:
   The opt-in native gate (`xtask/src/check_steps.rs`) has no retry yet.
 
 ### Isolated native test fixtures (#303)
+
+For day-start replay, check that a push to a synthetic upstream leaves the source checkout at its original commit (#2926).
+Run the binary inside the temporary checkout. Built-in step files resolve from its location even when the launcher names another checkout.
+For random IDs, check a numeric machine ID and a numeric task suffix alongside an eight-digit date.
 
 Use `xtask/tests/support/synthetic_home.rs` in Rust integration tests.
 Each `Home::new()` owns a temporary directory. Its `command` starts
@@ -548,7 +551,7 @@ A changed argument must fail the planted stale-record test. See the
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `native`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
+Linux `native`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
 `SETUP_SKIP_RELEASE=1`. Setup still fetches the locked Rust dependencies, and
 each part builds its test binaries. Normal setup and all other gate parts
 build the release CLI.
@@ -564,7 +567,8 @@ rules and the native action registry without starting a Python process.
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
-| `native-cli-1` and `native-cli-2` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user, in two shares; doc tests in share 1 |
+| `native-cli-1` and `native-cli-2` (Linux only) | `rust-test` | Remaining CLI tests in two shares, including new-user and doc tests in share 1 |
+| `native-cli-census` (Linux only) | `rust-test` | The settings census on its own runner |
 | `broken-inputs-1` to `broken-inputs-6` (Linux only; the schedule of `main` and `part=broken-inputs` only) | `rust-test` | The [damaged input files](rust-migration.md#damaged-input-files-2073) suite, a sixth of the copies each. A pull request runs no damaged copy |
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
@@ -578,8 +582,9 @@ Its two halves do not need each other, so they run at the same time.
 `NATIVE_SHARD=i/n` makes the `cli-nextest` group run one share with nextest's
 [`--partition hash:i/n`](https://nexte.st/docs/ci-features/partitioning/).
 nextest puts each test in one share by its name.
-The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, so the three jobs add up to the whole run.
+The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four jobs add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
+A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
 The replay builds all suites in one `cargo` call and runs as many suites at a time as the machine has processors (`REPLAY_JOBS`).
 The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`); it needs `timeout` or `gtimeout`, so a plain Mac has no limit.
@@ -588,7 +593,7 @@ A test refuses these other questions on a `.venv` path, direct or through a plai
 It does not see other forms, such as a second `.join` before the question, `fs::metadata(..)` or a `let` with a type.
 On a replay that finds stale inputs, the test prints each signed input by name and short hash.
 An empty list fails the share.
-To compare, add the counts of the two `Summary [` lines.
+To compare, add the counts of the `Summary [` lines from both shares and the settings job.
 The two shares use one Rust cache key.
 `native-cli-replay` reads that key and never saves it.
 
@@ -636,7 +641,24 @@ the number of newly recorded rows and accepts new ports. Mark closed rows
 because the remote baseline can move.
 The same command checks that each row of `config/python-need.csv` has a command,
 a home, `native` or `python`, and a reason. The draft quick job runs it too, so
-a broken row fails before the census, which takes about 20 minutes (#2204).
+a broken row fails before the census (#2204).
+
+**Parallel census timing (#2894)**
+
+The settings job reserves four nextest slots. Each worker takes a separate range of inputs.
+The test checks the combined count after joining all ranges. An empty test selection fails the job.
+Four workers first check which commands read settings, then run the variations and extra work-file keys.
+Each worker restores its own snapshot before each command and stops any writers for that home.
+The plugin, seeded and used censuses each run commands on two independent homes and reserve two slots each.
+Results keep the registry order. The watcher runs after the workers finish.
+The settings probe count includes one unknown setting and four work files per command, plus every variation for each reader.
+
+- **Hypothesis**: Independent temporary homes let CLI probes overlap and cut the second job from 29m38s to at most 20 minutes.
+- **Measurement**: Compare `gh run view 52144998028 --json jobs` with the first complete native-cli run on this branch. Use job start and end times and the nextest times for each census.
+- **Success**: At most 1200 seconds for native-cli-2 with 0 case changes and 0 new failures.
+- **Pivot**: If at least 2 cases fail only in parallel, keep them serial and split the others.
+- **Anchor**: Issue #2894 and [nextest partitioning](https://nexte.st/docs/ci-features/partitioning/) (2026).
+
 macOS has no nextest and runs
 `careerbrew-xtask`. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
@@ -996,6 +1018,8 @@ It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
 including absolute paths. Before replay, a synthetic Python child must
 trigger exit 64 with the control label. The trace stays in temporary storage.
+If the last line reports a PTRACE_LISTEN input/output error before the test summary, replay retries the affected suite once (#2919).
+A failed test or panic prevents the retry. Both attempts must pass the trace checks.
 Before upload, the recorder scans JSON keys and values for Linux and Mac
 home paths and temporary folders. A match stops the entire batch. The error names only the file and
 the number of affected strings.

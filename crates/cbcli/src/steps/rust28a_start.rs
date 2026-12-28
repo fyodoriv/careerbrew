@@ -379,7 +379,12 @@ fn supported_sources(text: &str) -> bool {
     match careerbrew_vault::json_yaml::yaml_read(text) {
         Ok(Canon::Null) => true,
         Ok(saved @ Canon::Map(_)) => {
-            matches!(super::field(&saved, "sources"), None | Some(Canon::List(_)))
+            match super::field(&saved, "sources") {
+                None | Some(Canon::List(_)) => true,
+                // `for s in {}` gives Python no source.
+                Some(Canon::Map(pairs)) => pairs.is_empty(),
+                _ => false,
+            }
         }
         _ => false,
     }
@@ -447,6 +452,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             code: 2,
             emit_event: false,
         });
+    }
+    // Python lists the handoffs by name before anything else. Only a copy
+    // needs the redaction words here.
+    let copy_stop = |terms: &[String]| {
+        crate::steps::rust28b::day::handoff_copy_stop(&ctx.root, terms, "US-102")
+    };
+    if copy_stop(&[]).is_some() {
+        let stop = copy_stop(&ctx.say_terms()?);
+        args.accept(&["no_refresh", "no_watch", "no_web"]);
+        return stop;
     }
     if !review_clock_ok() {
         return None;

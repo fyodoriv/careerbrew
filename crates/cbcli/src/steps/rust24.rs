@@ -37,8 +37,8 @@
 //!   `--title` and `--group` when the project graph has no problem; each
 //!   one's `ProjectError` lines too;
 //! - `work project explain`: the outline of a project with no source, the
-//!   unknown-project error, and `--check` of an ASCII file outside the data
-//!   root;
+//!   unknown-project error, and `--check` of a file under any path whose
+//!   text reads the same in Python;
 //! - wave 6: `metrics time-saved` (text and `--json`) when every event row
 //!   and baseline setting it reads has a shape Python reads the same way; it
 //!   writes `out/time-saved.json` (a plaintext-by-design folder) only when
@@ -49,6 +49,9 @@
 //!   public deck goes to Python: it dumps YAML at width 100, which
 //!   `pyyaml::safe_dump` does not port.
 //!
+//! - outside ASCII (with UTF-8 output): file paths, the data folder path,
+//!   and an invalid name in `add` and `show`, which gets Python's error.
+//!   A `source` with no kind or reference gets its error line too;
 //! - wave 7: the `ProjectError` lines of `work project add` (a new record
 //!   holds a random id, so a successful add goes to Python); `work project
 //!   show` of a project whose sources have no
@@ -83,7 +86,7 @@
 //!
 //! The settings helpers (`settings_op` to `written_yaml`) are private copies
 //! of the ones in `rust05.rs`, which keeps them private.
-use super::rust05::{edit_setting, editable_settings, set_plan, SetPlan};
+use super::rust05::{edit_setting_checked, editable_settings, set_plan, SetPlan};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::handover::blame;
@@ -270,9 +273,21 @@ pub(super) fn printable(text: &str) -> bool {
     text.chars().all(|c| (' '..='~').contains(&c))
 }
 
+/// One line that Python and Rust read the same: no control character or line
+/// separator. A letter outside ASCII also needs UTF-8 output.
+pub(super) fn typed_line(text: &str) -> bool {
+    printable(text) || (one_line(text) && super::unowned::utf8_stdout())
+}
+
 fn printable_name(args: &Parsed) -> Option<&str> {
     args.text("name")
         .filter(|name| !name.is_empty() && printable(name))
+}
+
+/// The name for a command that answers an invalid one with an error.
+fn typed_name(args: &Parsed) -> Option<&str> {
+    args.text("name")
+        .filter(|name| !name.is_empty() && typed_line(name))
 }
 
 /// Appends one row as `events.emit` writes it: `ts`, `v` and the id
@@ -638,11 +653,12 @@ fn writer_early_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
 /// `projects.label`'s check of printable ASCII text: the stripped text, or
 /// the error when it is longer than `limit`.
 fn label(text: &str, what: &str, limit: usize) -> Option<Result<String, String>> {
-    if !printable(text) {
+    if !typed_line(text) {
         return None;
     }
-    let value = text.trim_matches(' ');
-    Some(if value.len() > limit {
+    // `str.strip` and `len`: the same spaces, counted in characters.
+    let value = text.trim();
+    Some(if value.chars().count() > limit {
         Err(format!("{what} is one line of at most {limit} characters"))
     } else {
         Ok(value.to_owned())
@@ -1002,7 +1018,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     // Python refuses a second line with its own sentence.
-    if text.trim_matches([' ', '\n']).contains('\n') && text.split('\n').all(printable) {
+    if text.trim().contains('\n') && text.split('\n').all(typed_line) {
         return writer_early_error(ctx, "an update is one line of at most 200 characters");
     }
     let value = match label(text, "an update", 200)? {
@@ -1034,7 +1050,7 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     save_yaml(&every)?;
     store.prepare_write_key().ok()?;
-    let stamp = under_lock(ctx, || {
+    let (stamp, saved) = under_lock(ctx, || {
         if load_projects(&store, &ctx.root)? != every {
             return None;
         }
@@ -1051,11 +1067,14 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "updates",
             Canon::List(updates),
         );
-        store
-            .write_text(&ctx.root.join("work/projects.yaml"), &save_yaml(&every)?)
-            .ok()?;
-        Some(stamp)
+        let file = ctx.root.join("work/projects.yaml");
+        Some((stamp, save_confirmed(&store, &file, &save_yaml(&every)?)))
     })??;
+    match saved {
+        Saved::Yes => {}
+        Saved::Denied => return denied(ctx),
+        Saved::Unknown => return project_error(ctx, UNCONFIRMED),
+    }
     emit(
         ctx,
         "work.project",
@@ -1092,8 +1111,12 @@ fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return edit_source(ctx, name, SourceEdit::Restore(token));
     }
-    let kind = args.text("kind")?;
-    args.text("ref")?;
+    let (Some(kind), Some(_)) = (args.text("kind"), args.text("ref")) else {
+        return project_error(
+            ctx,
+            "give <kind> <ref> to add a source, or --remove <ref> to remove one",
+        );
+    };
     if !printable(kind) {
         return None;
     }
@@ -1417,8 +1440,9 @@ pub(super) struct ItemTarget {
 pub(super) fn github_item_notes(
     vault: &Context,
     reference: &str,
+    terms: &[String],
 ) -> Option<Result<GithubItem, String>> {
-    Some(github_item_target(vault, reference)?.and_then(|target| target.send()))
+    Some(github_item_target(vault, reference)?.and_then(|target| target.send(terms)))
 }
 
 /// Everything [`github_item_notes`] decides before its request.
@@ -1484,7 +1508,7 @@ pub(super) fn github_item_target(
 }
 
 impl ItemTarget {
-    pub(super) fn send(&self) -> Result<GithubItem, String> {
+    pub(super) fn send(&self, terms: &[String]) -> Result<GithubItem, String> {
         let data = self.api.get("url", &self.url)?;
         let (kind, number, reference) = (&self.kind, &self.number, self.reference.as_str());
         let label = if kind == "pull" { "PR" } else { "issue" };
@@ -1498,12 +1522,8 @@ impl ItemTarget {
             data["state"].as_str().unwrap_or("unknown")
         };
         let title = data["title"].as_str().unwrap_or(reference);
-        let short = data["title"]
-            .as_str()
-            .unwrap_or("")
-            .chars()
-            .take(120)
-            .collect::<String>();
+        let short =
+            careerbrew_policy::outputs::cut(data["title"].as_str().unwrap_or(""), 120, terms);
         Ok(GithubItem {
             title: title.to_owned(),
             notes: vec![format!("{label} #{number} {state}: {short}")],
@@ -1584,9 +1604,10 @@ pub(super) fn project_network_read(
     kind: &str,
     reference: &str,
     stamp: Option<&str>,
+    terms: &[String],
 ) -> Option<Result<ProjectReading, String>> {
     match network_target(vault, kind, reference)? {
-        Ok(target) => target.read(stamp),
+        Ok(target) => target.read(stamp, terms),
         Err(reason) => Some(Err(reason)),
     }
 }
@@ -1668,7 +1689,11 @@ pub(super) fn source_target(
 
 impl NetworkTarget {
     /// None when the answer has a shape only Python reads.
-    pub(super) fn read(&self, stamp: Option<&str>) -> Option<Result<ProjectReading, String>> {
+    pub(super) fn read(
+        &self,
+        stamp: Option<&str>,
+        terms: &[String],
+    ) -> Option<Result<ProjectReading, String>> {
         use careerbrew_sources::connectors::quote;
         let (kind, reference) = (self.kind.as_str(), self.reference.as_str());
         macro_rules! fetch {
@@ -1825,14 +1850,10 @@ impl NetworkTarget {
                     open.len()
                 )];
                 notes.extend(open.iter().take(7).map(|comment| {
+                    let content = comment["content"].as_str().unwrap_or("");
                     format!(
                         "comment: {}",
-                        comment["content"]
-                            .as_str()
-                            .unwrap_or("")
-                            .chars()
-                            .take(160)
-                            .collect::<String>()
+                        careerbrew_policy::outputs::cut(content, 160, terms)
                     )
                 }));
                 (
@@ -1963,7 +1984,7 @@ fn repo_read(target: RepoTarget, stamp: &str) -> SinceRead {
 fn item_read(target: NetworkTarget, stamp: &str) -> SinceRead {
     let stamp = stamp.to_owned();
     Box::new(move || {
-        let read = target.read(Some(&stamp))?;
+        let read = target.read(Some(&stamp), &[])?;
         Some(read.map(|reading| reading.changed))
     })
 }
@@ -2246,6 +2267,47 @@ enum Change {
     },
 }
 
+enum Saved {
+    Yes,
+    Denied,
+    Unknown,
+}
+
+/// Saves the records under the caller's lock. A trace receipt can fail after
+/// the atomic rename, so a failed write is checked against the committed text:
+/// a write never goes to Python, which would save it again.
+fn save_confirmed(store: &Store, file: &std::path::Path, yaml: &str) -> Saved {
+    // Only create a key under the lock.
+    let Err(error) = store
+        .prepare_write_key()
+        .and_then(|()| store.write_text(file, yaml))
+    else {
+        return Saved::Yes;
+    };
+    if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        return Saved::Denied;
+    }
+    let committed = store.read_text(file, None, false).ok().flatten();
+    if committed.as_deref() == Some(yaml) {
+        Saved::Yes
+    } else {
+        Saved::Unknown
+    }
+}
+
+const UNCONFIRMED: &str =
+    "could not confirm the project write; check work project show before trying again";
+
+fn denied(ctx: &Ctx) -> Option<Outcome> {
+    cli_error(
+        ctx,
+        "work.project",
+        "permissionerror",
+        "permission denied saving work/projects.yaml",
+    )
+}
+
 /// Runs a writer the way `@_writes` does: decide before any write (a
 /// refusal leaves the folder alone), then take the lock, decide again from
 /// the records read under it, and save only when both agree.
@@ -2294,37 +2356,16 @@ fn project_write_event(
                         .into(),
                 ));
             }
-            // Only create a key under the lock. A trace receipt can fail
-            // after the atomic rename. Check the committed text under this
-            // same lock and never ask the launcher to repeat a write.
-            if let Err(error) = store
-                .prepare_write_key()
-                .and_then(|()| store.write_text(&file, yaml))
-            {
-                if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
-                {
-                    return Some(Change::PermissionDenied);
-                }
-                if store
-                    .read_text(&file, None, false)
-                    .ok()
-                    .flatten()
-                    .as_deref()
-                    != Some(yaml.as_str())
-                {
-                    return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
-                }
+            match save_confirmed(&store, &file, yaml) {
+                Saved::Yes => {}
+                Saved::Denied => return Some(Change::PermissionDenied),
+                Saved::Unknown => return Some(Change::Error(UNCONFIRMED.into())),
             }
         }
         Some(again)
     })??;
     match done {
-        Change::PermissionDenied => cli_error(
-            ctx,
-            "work.project",
-            "permissionerror",
-            "permission denied saving work/projects.yaml",
-        ),
+        Change::PermissionDenied => denied(ctx),
         Change::Error(message) => project_error(ctx, &message),
         Change::Save { out, event, .. } => {
             if let Some(fields) = event {
@@ -2876,7 +2917,9 @@ fn reference_targets(sources: &[Canon], wanted: &str) -> Option<Result<Vec<usize
 /// `work project reference <name> <ref> [--off]`: `projects.set_reference`.
 fn project_reference(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    let wanted = nonempty_text(args, "ref")?;
+    let wanted = args
+        .text("ref")
+        .filter(|text| !text.is_empty() && typed_line(text))?;
     let off = args.flag("off");
     project_write(ctx, |store| {
         let mut every = load_projects(store, &ctx.root)?;
@@ -2979,7 +3022,7 @@ fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
         || typed.ends_with('/')
         || typed == "."
         || typed.starts_with('~');
-    if odd || !printable(typed) {
+    if odd || !typed_line(typed) {
         return None;
     }
     let last = typed.rsplit('/').next()?;
@@ -3189,7 +3232,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let title = args.text("title");
     let group = args.text("group");
-    if [title, group].iter().flatten().any(|text| !printable(text)) {
+    if [title, group]
+        .iter()
+        .flatten()
+        .any(|text| !typed_line(text))
+    {
         return None;
     }
     project_write(ctx, |store| {
@@ -3292,7 +3339,8 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         "quiet until must be a date like 2026-11-03, or none".into(),
                     ));
                 };
-                if !previous.is_empty() && !super::rust28absorb::valid_day(&previous) {
+                let saved = super::rust16::iso_date(&previous);
+                if !previous.is_empty() && saved.is_none() {
                     return Some(Change::Error(
                         "saved quiet date is invalid; set it again with --quiet-until".into(),
                     ));
@@ -3300,7 +3348,7 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let today = careerbrew_teacher::now_local(&ctx.root)
                     .date_naive()
                     .to_string();
-                if previous.is_empty() || previous <= today {
+                if saved.is_none_or(|day| day <= today) {
                     put(record, "quiet_generation", Canon::Str(generation.clone()));
                 }
                 pop(record, "quiet_resumed");
@@ -3316,7 +3364,11 @@ fn project_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         };
         let parent = shown("parent")?;
-        let group = shown("group")?;
+        // The owner types a group in any language.
+        let group = match get(record, "group") {
+            Some(Canon::Str(text)) if !text.is_empty() && typed_line(text) => text.clone(),
+            _ => shown("group")?,
+        };
         let links = match get(record, "links") {
             Some(Canon::List(items)) => items
                 .iter()
@@ -3421,9 +3473,7 @@ fn project_explain(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// Python uses the store for documents in the data root and plain text elsewhere.
 fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
     let command = doc.command();
-    if !printable(check) {
-        return None;
-    }
+    // The path is read and never printed: any spelling will do.
     let file = Path::new(check);
     if !std::fs::metadata(file).ok()?.is_file() {
         return None;
@@ -3444,17 +3494,16 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
         std::fs::read_to_string(real).ok()?
     };
     // Python splitlines and strip recognize more separators than Rust.
-    if text
-        .bytes()
-        .any(|b| !matches!(b, b'\n' | b'\t' | b' '..=b'~'))
-    {
+    if !text.split(['\n', '\t']).all(typed_line) {
         return None;
     }
     let problems = match doc {
-        Document::Explain { short, deep } => careerbrew_learn::explain::check(&text, short, deep),
+        Document::Explain { short, deep } => {
+            careerbrew_learn::explain::check(&text, short, deep, &ctx.say_terms()?)
+        }
         Document::Prd(_) => careerbrew_learn::prd::check(&text),
     };
-    if !problems.iter().all(|p| printable(p)) {
+    if !problems.iter().all(|p| typed_line(p)) {
         return None;
     }
     let mut out = String::new();
@@ -3603,7 +3652,7 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             "could not confirm the outline write; check the output file before retrying",
         );
     }
-    let shown = out.display();
+    let shown = super::pathlib_str(&out.to_string_lossy());
     emit_json(
         ctx,
         &format!("work.{command}"),
@@ -3697,7 +3746,8 @@ fn checklist(ctx: &Ctx) -> Option<Outcome> {
 fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let action = args.text("action")?;
     let raw = args.text("minutes")?;
-    if !printable(action) || !printable(raw) {
+    // `int()` reads any decimal digit; an error echoes the text.
+    if !printable(action) || (!raw.is_ascii() && !super::unowned::utf8_stdout()) {
         return None;
     }
     let key = format!("time_baseline_{action}");
@@ -3723,8 +3773,24 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Err(message) = careerbrew_vault::settings::rewrite_preflight(&ctx.root, &store)? {
         return Some(super::rust05::settings_refusal(message));
     }
-    let before = editable_settings(&ctx.root, &store)?;
-    edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
+    let saved = edit_setting_checked(&ctx.root, &store, None, &key, Some(value.clone()))?;
+    // The receipt of a write can fail after the file changed: a failed save
+    // is checked on disk and never goes to Python, which would save again.
+    let committed = || {
+        editable_settings(&ctx.root, &store).is_some_and(|items| {
+            items.iter().any(|(name, stored)| {
+                matches!(name, Canon::Str(name) if *name == key) && *stored == value
+            })
+        })
+    };
+    if saved.is_err() && !committed() {
+        return cli_error(
+            ctx,
+            "time.baseline",
+            "oserror",
+            super::rust05::SETTING_RETRY,
+        );
+    }
     emit(ctx, "config.set", &[("status", "ok")]);
     said(line, 0)
 }
@@ -4019,7 +4085,8 @@ fn time_saved_text(data: &Pairs, path: &str) -> Option<String> {
         int_of(get(data, "measured_baselines"))?,
         baselines.len(),
     ));
-    printable_lines(&out).then_some(out)
+    // The path may hold letters outside ASCII; the counted lines may not.
+    (typed_line(path) && printable_lines(&out.replace(path, ""))).then_some(out)
 }
 
 fn time_saved(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -4652,8 +4719,32 @@ fn add_record(
     Some(Ok(fresh))
 }
 
+const OVERLAP_WARNING: &str = "warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.\n";
+
+/// `projects.overlaps_inactive`.
+fn overlaps_inactive(every: &[(String, Canon)], name: &str, parent: &str) -> Option<bool> {
+    let words: Vec<_> = name.split('-').filter(|word| !word.is_empty()).collect();
+    let parent = if parent == "none" { "" } else { parent.trim() };
+    let mut overlap = false;
+    for (existing, record) in every {
+        let record = plain_map(record)?;
+        if shown_text(record, "kind")? == "promise" {
+            continue;
+        }
+        if !get(record, "archived_at").is_some_and(truthy)
+            && shown_text(record, "status")? != "inactive"
+        {
+            continue;
+        }
+        overlap |= existing.split('-').any(|word| words.contains(&word))
+            || (!parent.is_empty()
+                && (existing == parent || shown_text(record, "parent")? == parent));
+    }
+    Some(overlap)
+}
+
 fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let name = printable_name(args)?;
+    let name = typed_name(args)?;
     let text = |key: &str| args.text(key).unwrap_or("");
     let (stale, title, group, parent, kind, event_on) = (
         args.text("stale_after")?,
@@ -4664,8 +4755,11 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         text("event_on"),
     );
     let links = args.list("link");
-    let every_text = [stale, title, group, parent, kind, event_on];
-    if !every_text.iter().all(|t| printable(t)) || !links.iter().all(|t| printable(t)) {
+    let every_text = [stale, parent, kind, event_on];
+    if !every_text.iter().all(|t| printable(t))
+        || ![title, group].iter().all(|t| typed_line(t))
+        || !links.iter().all(|t| printable(t))
+    {
         return None;
     }
     let vault = vault_context()?;
@@ -4676,10 +4770,17 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if !valid_name(name) {
-        return writer_early_error(
+        // `cmd_work_project` warns about an overlap before `add` refuses.
+        let every = load_projects(&store, &ctx.root)?;
+        let overlap = overlaps_inactive(&every, name, parent)?;
+        let mut said = writer_early_error(
             ctx,
             "a project name uses lowercase letters, digits, and dashes (max 40)",
-        );
+        )?;
+        if overlap {
+            said.stdout.insert_str(0, OVERLAP_WARNING);
+        }
+        return Some(said);
     }
     let typed = text("memory");
     let expanded = match typed.strip_prefix('~') {
@@ -4704,23 +4805,8 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx,
         |store| {
             let mut every = load_projects(store, &ctx.root)?;
-            let words: Vec<_> = name.split('-').filter(|word| !word.is_empty()).collect();
+            let overlap = overlaps_inactive(&every, name, parent)?;
             let parent = if parent == "none" { "" } else { parent.trim() };
-            let mut overlap = false;
-            for (existing, record) in &every {
-                let record = plain_map(record)?;
-                if shown_text(record, "kind")? == "promise" {
-                    continue;
-                }
-                if !get(record, "archived_at").is_some_and(truthy)
-                    && shown_text(record, "status")? != "inactive"
-                {
-                    continue;
-                }
-                overlap |= existing.split('-').any(|word| words.contains(&word))
-                    || (!parent.is_empty()
-                        && (existing == parent || shown_text(record, "parent")? == parent));
-            }
             let fields = match add_record(
                 &every, name, stale, title, group, parent, links, kind, event_on,
             )? {
@@ -4763,7 +4849,7 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             record.extend(fields);
             let mut out = String::new();
             if overlap {
-                out.push_str("warning: the name or parent overlaps an inactive project. Use --parent for related work, or resume the original with careerbrew work project activate <name>.\n");
+                out.push_str(OVERLAP_WARNING);
             }
             out.push_str(&format!("project {name} added (stale after {days}d)\n"));
             if kind == "prep" {
@@ -5143,7 +5229,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
-    let name = printable_name(args)?;
+    let name = typed_name(args)?;
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -5193,7 +5279,10 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let proposed = proposed_of(record)?;
-    let group = shown_text(record, "group")?;
+    let group = owner_text(record, "group")?;
+    if !typed_line(&group) {
+        return None;
+    }
     let parent = shown_text(record, "parent")?;
     let links = links_of(&Canon::Map(record.clone()))?;
     if !links.iter().all(|link| printable(link)) {
@@ -5640,11 +5729,8 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
 fn printed_root(ctx: &Ctx) -> Option<String> {
     let root_text = ctx.root.to_str()?;
     let given = std::env::var("CAREERBREW_HOME").ok()?;
-    let odd = root_text.contains("//")
-        || root_text.contains("/./")
-        || root_text.ends_with("/.")
-        || root_text.ends_with('/');
-    (given == root_text && !odd && printable(root_text)).then(|| root_text.to_owned())
+    // Python prints the root as `pathlib` spells it.
+    (given == root_text && typed_line(root_text)).then(|| super::pathlib_str(root_text))
 }
 
 /// The topics of `tutor.items()` in first-seen order, from the base bank
@@ -6037,6 +6123,19 @@ pub(super) fn json_map(store: &Store, path: &Path) -> Option<Pairs> {
         Canon::Map(pairs) => Some(pairs),
         other if !truthy(&other) => Some(Vec::new()),
         _ => None,
+    }
+}
+
+/// `telemetry._state()`: Python takes a `telemetry.json` that holds something
+/// other than a map as empty.
+pub(super) fn telemetry_state(store: &Store, path: &Path) -> Option<Pairs> {
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return None;
+    }
+    match store.read_json(path, Canon::Map(Vec::new()), false).ok()? {
+        value @ Canon::Map(_) if !distinct_keys(&value) => None,
+        Canon::Map(pairs) => Some(pairs),
+        _ => Some(Vec::new()),
     }
 }
 
@@ -7059,7 +7158,7 @@ fn send_of(
     let settings = plain_map(&settings)?.clone();
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let refusal = destination_refusal(ctx)?;
     let stamp = refusal.is_none()
         && matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(a)) if a == "yes")
@@ -7070,7 +7169,7 @@ fn send_of(
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
-        state = json_map(&store, &path)?;
+        state = telemetry_state(&store, &path)?;
     }
     let miss = |missing: bool| {
         if missing {
@@ -7088,7 +7187,7 @@ fn send_of(
         _ => random_install_id()?,
     };
     let save = |name: &str, value: Canon| -> Option<()> {
-        let mut state = json_map(&store, &path)?;
+        let mut state = telemetry_state(&store, &path)?;
         put(&mut state, name, value);
         store
             .write_json_if_changed(&path, &Canon::Map(state))
@@ -7156,7 +7255,7 @@ fn send_of(
     // Python's gate, read again: an answer or a plugin can change mid-send.
     let gate = || -> Option<String> {
         let settings = stored_settings(&store)?;
-        let state = json_map(&store, &path)?;
+        let state = telemetry_state(&store, &path)?;
         if plugin_sink_named()? {
             return Some(SINK_SET.to_owned());
         }
@@ -7166,7 +7265,7 @@ fn send_of(
     };
     let stop = |why: String| done(format!("nothing sent: {why}\n"), 0);
     // Read under the lock: a send that just ended has moved the cursor.
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let (items, end) = pending_events(&state, &log, &install)?;
     let mut seen = careerbrew_web::consent::cursor(&state, "telemetry_consent_time");
     let mut move_to = |offset: usize| -> Option<()> {
@@ -7319,7 +7418,7 @@ fn daily(ctx: &Ctx) -> Option<()> {
         .map(|at| at.date_naive())
         .unwrap_or_else(|| chrono::Local::now().date_naive());
     let path = ctx.root.join("telemetry.json");
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let today = now.to_string();
     if matches!(get(&state, "last_attempt_day"), Some(Canon::Str(day)) if *day == today) {
         return None;
@@ -7339,13 +7438,13 @@ fn daily(ctx: &Ctx) -> Option<()> {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
     }
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let consent = telemetry_consent(refusal.is_some(), settings, &state)?;
     if !telemetry_blocked(refusal, role_consent(ctx, consent)?)?.is_empty() {
         return None;
     }
     let patch = |name: &str, value: String| -> Option<()> {
-        let mut state = json_map(&store, &path)?;
+        let mut state = telemetry_state(&store, &path)?;
         put(&mut state, name, Canon::Str(value));
         store
             .write_json_if_changed(&path, &Canon::Map(state))
@@ -7503,7 +7602,7 @@ pub(super) fn brief_line(ctx: &Ctx) -> Option<String> {
     let store = vault.store();
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?;
-    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+    let state = telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
     if telemetry_env_off()?.is_empty() && plugin_sink_named().is_none() {
         return Some(format!("telemetry: off ({UNREADABLE_SINK})"));
     }
@@ -7573,7 +7672,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?.clone();
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let refusal = destination_refusal(ctx)?;
     // A yes saved with `config set` has no time yet: Python stamps one.
     let stamp = refusal.is_none()
@@ -7607,7 +7706,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     if stamp {
         make_dirs(&ctx.root, &["logs"])?;
         accept_consent(&store, &path)?;
-        state = json_map(&store, &path)?;
+        state = telemetry_state(&store, &path)?;
     }
     let since = match state_text(&state, "telemetry_consent_time", "")? {
         text if text.is_empty() => String::new(),
@@ -7648,7 +7747,7 @@ fn status_of(ctx: &Ctx) -> Option<Outcome> {
     for _ in 0..early {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
-    let pending = pending_events(&json_map(&store, &path)?, &log, &install)?
+    let pending = pending_events(&telemetry_state(&store, &path)?, &log, &install)?
         .0
         .len();
     for _ in early..misses {
@@ -7704,7 +7803,7 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<Result<StartQuestion, String>>
     }
     match get(saved, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "yes" => {
-            let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
+            let state = telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
             if destination_refusal(ctx)?.is_some()
                 || get(&state, "telemetry_consent_time").is_some_and(truthy)
             {
@@ -7733,7 +7832,7 @@ pub(super) fn start_question(ctx: &Ctx) -> Option<Result<StartQuestion, String>>
         return Some(Err(message));
     }
     editable_settings(&ctx.root, &store)?;
-    json_map(&store, &ctx.root.join("telemetry.json"))?;
+    telemetry_state(&store, &ctx.root.join("telemetry.json"))?;
     consent_offset(&ctx.root.join("logs/events.jsonl"))?;
     Some(Ok(StartQuestion::Ask))
 }
@@ -7776,7 +7875,7 @@ fn ask_locked(ctx: &Ctx) -> Option<()> {
         return None;
     }
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let asked = match get(&state, "ask_count") {
         Some(Canon::Int(n)) => n.to_string().parse::<u64>().ok()?,
@@ -7842,7 +7941,7 @@ fn answer_yes(ctx: &Ctx, store: &Store, path: &Path) -> Option<()> {
         return Some(());
     }
     save_consent(ctx, store, "yes")?;
-    let state = json_map(store, path)?;
+    let state = telemetry_state(store, path)?;
     if !get(&state, "install_sent").is_some_and(truthy)
         && matches!(get(&state, "install"), Some(Canon::Map(_)))
         && ctx.env.caps.events_on
@@ -7867,7 +7966,7 @@ pub(super) fn consent_open(ctx: &Ctx) -> Option<bool> {
 /// `telemetry._emit_install()`: the one install event, after a yes, then
 /// the mark that stops a second one.
 fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()> {
-    let state = json_map(store, path)?;
+    let state = telemetry_state(store, path)?;
     let install = match get(&state, "install") {
         Some(Canon::Map(install)) if !get(&state, "install_sent").is_some_and(truthy) => install,
         _ => return Some(()),
@@ -7887,7 +7986,7 @@ fn emit_install(ctx: &Ctx, store: &Store, path: &Path, tier: &str) -> Option<()>
             ("story", Canon::Str("us-89".to_owned())),
         ],
     );
-    let mut next = json_map(store, path)?;
+    let mut next = telemetry_state(store, path)?;
     put(&mut next, "install_sent", Canon::Bool(true));
     store.write_json_if_changed(path, &Canon::Map(next)).ok()?;
     Some(())
@@ -7910,7 +8009,7 @@ pub(super) fn record_install(ctx: &Ctx, started: i64, ok: bool) -> Option<Outcom
     let vault = vault_context()?;
     let store = vault.store();
     let path = ctx.root.join("telemetry.json");
-    let mut state = json_map(&store, &path)?;
+    let mut state = telemetry_state(&store, &path)?;
     let saved = "install numbers saved locally (they leave only after a yes)\n";
     let kept = match get(&state, "install") {
         Some(Canon::Map(install)) => Some((
@@ -8047,7 +8146,7 @@ fn turn_on(ctx: &Ctx) -> Option<Outcome> {
     let settings = editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
-    let state = json_map(&store, &path)?;
+    let state = telemetry_state(&store, &path)?;
     let accept = !matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
         || !get(&state, "telemetry_consent_time").is_some_and(truthy);
     if accept {
