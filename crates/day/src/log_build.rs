@@ -65,6 +65,8 @@ pub struct Sources<'a> {
     pub questions: &'a [String],
     pub advice: &'a [String],
     pub zone: chrono_tz::Tz,
+    /// The private terms, hidden before a title or a note is cut.
+    pub terms: &'a [String],
 }
 
 /// `normalize(title)`: a merged PR title and its commit subject are one line.
@@ -124,7 +126,7 @@ type Done = (Map<String, Value>, Map<String, Value>);
 /// The `done` titles and their detail rows, one change one line.
 fn done(sources: &Sources) -> Result<Done> {
     let mut rows = work_rows(sources)?;
-    let notes = log_parts::meeting_notes(&rows, sources.events, sources.originals)?;
+    let notes = log_parts::meeting_notes(&rows, sources.events, sources.originals, sources.terms)?;
     let mut titles: [Vec<Value>; 4] = Default::default();
     let mut details: [Vec<Value>; 4] = Default::default();
     let mut seen = BTreeSet::new();
@@ -145,7 +147,7 @@ fn done(sources: &Sources) -> Result<Done> {
         if title.is_empty() || !seen.insert(normalize(&title)) {
             continue;
         }
-        let title = title.chars().take(160).collect::<String>();
+        let title = careerbrew_policy::outputs::cut(&title, 160, sources.terms);
         let mut detail = log_detail::done_detail(row, &title, sources.links, sources.ranked);
         let id = field(row, "ref")
             .filter(|value| truthy(Some(value)))

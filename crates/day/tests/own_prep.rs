@@ -36,6 +36,7 @@ fn a_study_block_or_prep_gate_never_reaches_the_log() {
         housekeeping: &[],
         questions: &[],
         advice: &[],
+        terms: &[],
         zone: chrono_tz::UTC,
     })
     .unwrap();

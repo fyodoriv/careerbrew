@@ -3498,7 +3498,9 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
         return None;
     }
     let problems = match doc {
-        Document::Explain { short, deep } => careerbrew_learn::explain::check(&text, short, deep),
+        Document::Explain { short, deep } => {
+            careerbrew_learn::explain::check(&text, short, deep, &ctx.say_terms()?)
+        }
         Document::Prd(_) => careerbrew_learn::prd::check(&text),
     };
     if !problems.iter().all(|p| typed_line(p)) {

@@ -5337,13 +5337,13 @@ fn deep_explanation_requires_a_command() {
     let heading = "## Invariants and boundaries";
     let run = "## How it runs\n\n- Start everything with `uv run careerbrew`: it starts the watcher and the web app [S1].\n\n";
     let deep = example.replace(heading, &format!("{run}{heading}"));
-    assert!(check(&example, false, false).is_empty());
-    assert!(check(&deep, false, true).is_empty());
-    assert!(check(&example, false, true)
+    assert!(check(&example, false, false, &[]).is_empty());
+    assert!(check(&deep, false, true, &[]).is_empty());
+    assert!(check(&example, false, true, &[])
         .iter()
         .any(|p| p.contains("How it runs") && p.contains("headings")));
     let vague = deep.replace("with `uv run careerbrew`", "with the start command");
-    assert!(check(&vague, false, true)
+    assert!(check(&vague, false, true, &[])
         .iter()
         .any(|p| p.contains("How it runs: name the command")));
 }

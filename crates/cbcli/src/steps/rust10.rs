@@ -1191,7 +1191,10 @@ pub(crate) mod work {
         };
         if !names_open_session(&st, session) {
             let message = if session.is_ascii() {
-                super::super::rust15::no_session(session)?
+                let terms = ctx.say_terms()?;
+                super::super::rust15::no_session(&careerbrew_policy::outputs::cut(
+                    session, 64, &terms,
+                ))?
             } else {
                 super::super::rust15::no_session_text(&cut_repr(session, 64, ctx)?)
             };

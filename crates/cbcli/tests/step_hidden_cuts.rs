@@ -3,6 +3,8 @@
 //! has no answer to compare: it cuts first. No Python runs.
 mod port_home;
 
+use careerbrew_web::http::Request;
+use careerbrew_web::server::Outcome;
 use port_home::{Home, Ran};
 use serde_json::{json, Value};
 use std::io::Write;
@@ -372,5 +374,62 @@ fn the_library_readers_stop_when_the_terms_cannot_be_read() {
     assert!(
         format!("{error:?}").contains("CAREERBREW_HOME"),
         "{error:?}"
+    );
+}
+
+/// The front's status for a POST with a JSON body.
+fn post(home: &Home, path: &str, body: &Value) -> u16 {
+    let body = body.to_string();
+    let request = Request {
+        method: "POST".into(),
+        target: path.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:4173".into()),
+            ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+            ("Content-Length".into(), body.len().to_string()),
+        ],
+        http09: false,
+    };
+    match home.front(NOW).handle(&request, body.as_bytes()) {
+        Outcome::Answer(response) => response.status,
+        Outcome::Forward(_) => panic!("{path}: forwarded"),
+    }
+}
+
+// One test: the front reads process-wide variables.
+#[test]
+fn web_feedback_titles_and_card_notes_hold_no_part_of_a_term() {
+    let cards = "cards:\n- id: me-x\n  match: []\n";
+    let home = home(&[("tutor/private-explanations.yaml", cards)]);
+    let feedback = json!({"text": across(2000), "step": across(30)});
+    assert_eq!(post(&home, "/api/teach/feedback", &feedback), 200);
+    assert_eq!(
+        post(&home, "/api/tasks", &json!({"title": across(200)})),
+        200
+    );
+    let note = json!({"note": across(500)});
+    assert_eq!(post(&home, "/api/explanations/me-x/flag", &note), 200);
+    for file in [
+        "teach/feedback.jsonl",
+        "work/tasks.yaml",
+        "tutor/explanation-flags.json",
+    ] {
+        let saved = home.read(file);
+        assert!(saved.contains("qqqqqqqq"), "{file}: {saved}");
+        assert!(!saved.to_lowercase().contains("zorb"), "{file}: {saved}");
+    }
+}
+
+#[test]
+fn a_day_log_title_holds_no_part_of_a_term() {
+    let row = json!({"id": "pr:1", "at": "2026-10-20T08:00", "kind": "pr",
+        "title": across(160), "source": "github", "origin": "user"});
+    let rows = format!("{row}\n");
+    let home = home(&[("day/2026-10-20.jsonl", &rows)]);
+    hidden_in(
+        &home,
+        &["day", "log"],
+        "day/log-2026-10-20.md",
+        &["day/2026-10-20.jsonl"],
     );
 }
