@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
@@ -34,6 +35,9 @@ fn ics(start: &str, end: &str) -> String {
 struct Home {
     dir: tempfile::TempDir,
     zone: &'static str,
+    /// The subscribed calendar's address, which the settings name by a
+    /// variable: a plain address is not a link the reader takes.
+    link: OnceLock<String>,
 }
 
 impl Home {
@@ -42,6 +46,7 @@ impl Home {
         let home = Home {
             dir: tempfile::tempdir().unwrap(),
             zone: "UTC",
+            link: OnceLock::new(),
         };
         home.write(".plaintext", "");
         for name in [
@@ -104,10 +109,12 @@ impl Home {
             .env("TZ", self.zone)
             .env("COLUMNS", "80")
             .stdin(Stdio::null());
+        if let Some(link) = self.link.get() {
+            cmd.env("SYNTHETIC_ICS", link);
+        }
         cmd
     }
 
-    /// One watcher pass at `now` on 3 December; returns its log.
     /// A calendar subscription on this machine; the count of reads.
     fn subscribe(&self, start: &str, end: &str) -> Arc<AtomicUsize> {
         self.subscribe_after(0, start, end)
@@ -139,13 +146,33 @@ impl Home {
                 );
             }
         });
+        self.link.set(url).unwrap();
         self.write(
             "day/calendars.yaml",
-            &format!("calendars:\n  - {{kind: ics, url: '{url}'}}\n"),
+            "calendars:\n  - {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
         );
         asked
     }
 
+    /// A watcher that runs until `done`, then is stopped. Outside work hours
+    /// no turn counts, so `--turns` cannot end it.
+    fn watch_until(&self, now: &str, done: impl Fn() -> bool) {
+        let mut child = self
+            .command(&format!("2026-12-03T{now}"), &["__day-watch"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let end = Instant::now() + Duration::from_secs(60);
+        while !done() && Instant::now() < end && child.try_wait().unwrap().is_none() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let in_time = done();
+        let _ = child.kill();
+        child.wait().unwrap();
+        assert!(in_time, "the watcher did not get there");
+    }
+
+    /// One watcher pass at `now` on 3 December; returns its log.
     fn pass(&self, now: &str) -> String {
         let log = self.dir.path().join("pass.log");
         let mut child = self
@@ -292,8 +319,10 @@ fn off_by_default_and_silent_with_no_standup() {
 /// after that hand-over, so it has written nothing when Python starts.
 #[test]
 fn a_turn_handed_to_python_builds_the_page_only_after_it() {
-    // A name the interval loop does not serve.
-    let home = Home::new(&format!("{ON}zz_unserved: true\n"));
+    // The cycle reads this switch and only Python takes a text there.
+    let home = Home::new(&format!(
+        "{ON}watch_weekends: maybe\nwatch_interval_s: 3600\n"
+    ));
     home.meeting("1000", "1015");
     let script = home.dir.path().join("python");
     fs::write(
@@ -302,59 +331,43 @@ fn a_turn_handed_to_python_builds_the_page_only_after_it() {
          else echo before; fi >> \"$HOME/python.log\"\n",
     )
     .unwrap();
-    let status = home
-        .command(
-            "2026-12-03T09:30:00+00:00",
-            &["__day-watch", "--interval=1", "--turns=1"],
-        )
-        .stdout(Stdio::null())
-        .status()
-        .unwrap();
-    assert!(status.success());
+    home.watch_until("09:30:00+00:00", || home.page().exists());
     let python = fs::read_to_string(home.dir.path().join("python.log")).unwrap();
     assert_eq!(python, "before\n");
-    assert!(home.took_page());
 }
 
 /// A calendar subscription is asked at most once in the calendar source's
-/// gap, also outside work hours, where no cycle runs.
+/// gap, also outside work hours, where no cycle runs, and after a restart.
 #[test]
 fn repeated_passes_ask_a_remote_calendar_once() {
-    let home = Home::new(&format!("{ON}work_start: '23:00'\nwork_end: '23:59'\n"));
+    let home = Home::new(&format!(
+        "{ON}work_start: '23:00'\nwork_end: '23:59'\nwatch_interval_s: 1\n"
+    ));
     let asked = home.subscribe("1000", "1015");
-    for now in ["07:00:00", "07:05:00", "07:10:00", "09:30:00"] {
-        let status = home
-            .command(
-                &format!("2026-12-03T{now}+00:00"),
-                &["__day-watch", "--turns=1"],
-            )
-            .stdout(Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success());
-    }
+    let started = Instant::now();
+    // About three passes, one second apart.
+    home.watch_until("07:00:00+00:00", || {
+        asked.load(Ordering::SeqCst) > 0 && started.elapsed() > Duration::from_secs(4)
+    });
     assert_eq!(asked.load(Ordering::SeqCst), 1);
-    assert!(home.took_page(), "the saved read did not give the time");
+    home.watch_until("09:30:00+00:00", || home.page().exists());
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        1,
+        "the saved read was not used"
+    );
+    assert!(!home.dir.path().join("python.log").exists());
 }
 
 /// A failed read is not the answer for the next 15 minutes.
 #[test]
 fn a_calendar_read_that_failed_is_tried_again_at_the_next_pass() {
-    let home = Home::new(&format!("{ON}work_start: '23:00'\nwork_end: '23:59'\n"));
+    let home = Home::new(&format!(
+        "{ON}work_start: '23:00'\nwork_end: '23:59'\nwatch_interval_s: 1\n"
+    ));
     let asked = home.subscribe_after(1, "1000", "1015");
-    for now in ["09:30:00", "09:31:00"] {
-        let status = home
-            .command(
-                &format!("2026-12-03T{now}+00:00"),
-                &["__day-watch", "--turns=1"],
-            )
-            .stdout(Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success());
-    }
+    home.watch_until("09:30:00+00:00", || home.page().exists());
     assert_eq!(asked.load(Ordering::SeqCst), 2);
-    assert!(home.took_page(), "the failed read hid the standup");
 }
 
 /// In work hours the cycle reads the calendar, and the page step uses that
