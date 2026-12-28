@@ -264,6 +264,8 @@ The native exercise reference runner covers only the classic curriculum, so `car
 `careerbrew exercises check` validates reference solutions and their scaling.
 Practice runs your own Python: the checkout's `.venv`, else `python3` from `PATH`.
 With neither, the command says to install Python 3.
+Python 3.9, the system Python of macOS, is enough: the runner leaves annotations such as `dict | None` unevaluated.
+A run that prints more than 4 MB ends at once with "too much output".
 The runner program is `crates/exercises/src/harness.txt`; Python reads the same file.
 The growth estimate uses the lowest of five CPU timings at each input size: a busy machine only adds time.
 The runner times each size once, then each size again, so a slow spell reaches all sizes and not one.

@@ -17424,3 +17424,9 @@ A list that stops earlier prints one `note:` line.
 - `work feed show` shows the feed when a plugin or the saved team sets the working hours. The program refused before.
 - Two questions with one shared pull request, ticket, number or URL are one saved question only when their words are the same, in the same order. Python joined them, so the second was lost. The check before an ask still finds a saved question in other words by its shared name.
 - The watcher reads a source when its saved time is in the future, for example after the clock moved back. Python waited until that time.
+
+## Bets and exercises: intentional differences from Python (#3073, #3066)
+
+- `indie bet --users=-1` or `--mrr=-1` names the argument and saves nothing. Python saves the bet and then fails.
+- `indie decide` refuses when the direction of the bet changed while its baseline ran.
+- An exercise run that prints more than 4 MB ends with "too much output". Python keeps it all until the time limit.

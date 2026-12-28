@@ -359,3 +359,17 @@ fn each_agent_platform_topic_has_a_concept_with_a_source_from_the_library() {
         }
     }
 }
+
+#[test]
+fn endless_output_is_named_and_the_run_ends() {
+    let language = runner::Language {
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), "exec cat /dev/zero".into()],
+    };
+    let start = std::time::Instant::now();
+    let out = runner::child(&language, &json!({"scale": null}), Some(30), None).unwrap();
+    let error = out["error"].as_str().unwrap();
+    assert!(error.starts_with("too much output"), "{error}");
+    assert_eq!(out["diagnostic"]["category"], "output_limit");
+    assert!(start.elapsed() < std::time::Duration::from_secs(20));
+}
