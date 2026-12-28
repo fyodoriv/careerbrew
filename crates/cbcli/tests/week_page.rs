@@ -1,0 +1,172 @@
+//! Issue #11: the items of the last sent update reach the week page of the
+//! one-to-one once, and a draft that claims more than the record is corrected
+//! before it is sent. New in Rust, so no recorded Python answer exists.
+//! Synthetic work and links only.
+
+use std::path::Path;
+use std::process::Command;
+
+fn put(home: &Path, name: &str, text: &str) {
+    let path = home.join("data").join(name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn read(home: &Path, name: &str) -> String {
+    std::fs::read_to_string(home.join("data").join(name)).unwrap()
+}
+
+/// The exit code and everything the command said.
+fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(args)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", home)
+        .env("CAREERBREW_HOME", home.join("data"))
+        .env("CAREERBREW_KEY_FILE", home.join("synthetic.key"))
+        .env("CAREERBREW_LLM", "off")
+        // A Friday; its week starts on 2026-11-16.
+        .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
+        .env("DO_NOT_TRACK", "1")
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (out.status.code(), said)
+}
+
+const PAGE: &str = "work/one-to-one/week-2026-11-16.md";
+
+/// A led, shipped item and an item still in review.
+const PROOFS: &str = r#"[
+ {"claim":"synthetic importer","date":"2026-11-10","status":"shipped","role":"led",
+  "co_owners":["Sam Example"],"url":"https://example.com/pull/1",
+  "fetched_at":"2026-11-10","snapshot":"synthetic","verdict":"pass"},
+ {"claim":"synthetic search","date":"2026-11-11","status":"in-review","role":"executed",
+  "url":"https://example.com/pull/2","fetched_at":"2026-11-11","snapshot":"synthetic",
+  "verdict":"pass"}
+]"#;
+
+const SENT: &str = "Today
+- importer: shipped the synthetic importer https://example.com/pull/1
+- search: In draft: synthetic search change https://example.com/pull/2
+- notes: wrote synthetic notes
+Tomorrow
+- next: synthetic later item https://example.com/pull/3
+";
+
+const DRAFT: &str = "Today
+- search: Shipped the synthetic search change https://example.com/pull/2
+- importer: released the synthetic importer https://example.com/pull/1
+Tomorrow
+- search: launched next https://example.com/pull/2
+";
+
+fn home(on: bool) -> tempfile::TempDir {
+    let temp = tempfile::tempdir().unwrap();
+    put(temp.path(), ".plaintext", "");
+    let settings = format!("timezone: Etc/UTC\nrun_pages: false\none_to_one_week_page: {on}\n");
+    put(temp.path(), "settings.yaml", &settings);
+    let file = temp.path().join("proofs.json");
+    std::fs::write(&file, PROOFS).unwrap();
+    let (code, said) = run(
+        temp.path(),
+        &["work", "proofs", "save", "--file", file.to_str().unwrap()],
+    );
+    assert_eq!(code, Some(0), "{said}");
+    temp
+}
+
+fn sync(home: &Path) -> String {
+    let (code, said) = run(home, &["work", "proofs", "list", "--week-page"]);
+    assert_eq!(code, Some(0), "{said}");
+    said
+}
+
+#[test]
+fn the_step_is_off_by_default() {
+    let home = home(false);
+    put(home.path(), "day/pm-2026-11-20.md", DRAFT);
+    let (code, said) = run(home.path(), &["work", "proofs", "list", "--week-page"]);
+    assert_eq!(code, Some(2), "{said}");
+    assert!(
+        said.contains("config set one_to_one_week_page true"),
+        "{said}"
+    );
+    assert!(!home.path().join("data").join(PAGE).exists());
+    assert_eq!(read(home.path(), "day/pm-2026-11-20.md"), DRAFT);
+}
+
+#[test]
+fn an_update_line_and_its_page_item_stay_one_claim() {
+    let home = home(true);
+    put(home.path(), "day/pm-sent-2026-11-19.md", SENT);
+    put(home.path(), "work/rating.json", "synthetic rating stays");
+    let said = sync(home.path());
+    assert!(
+        said.contains("3 added, 0 changed, from the update of 2026-11-19"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("synthetic"),
+        "no titles in the answer: {said}"
+    );
+    let page = read(home.path(), PAGE);
+    assert_eq!(
+        page,
+        "# One-to-one, week of 2026-11-16\n\n## How I led\n\
+         - [done, led] importer: shipped the synthetic importer https://example.com/pull/1\n\n\
+         ## Done\n\
+         - [in progress, helped] search: In draft: synthetic search change https://example.com/pull/2\n\
+         - [self-reported] notes: wrote synthetic notes\n"
+    );
+
+    // The same update again changes nothing, and a user's line stays.
+    put(home.path(), PAGE, &format!("{page}My own synthetic note\n"));
+    let said = sync(home.path());
+    assert!(said.contains("0 added, 0 changed"), "{said}");
+    assert_eq!(
+        read(home.path(), PAGE),
+        format!("{page}My own synthetic note\n")
+    );
+
+    // A newer update changes the item and never repeats it.
+    put(
+        home.path(),
+        "day/pm-sent-2026-11-20.md",
+        "Today\n- search: synthetic search change, reviewed https://example.com/pull/2\n",
+    );
+    let said = sync(home.path());
+    assert!(said.contains("0 added, 1 changed"), "{said}");
+    let page = read(home.path(), PAGE);
+    assert_eq!(
+        page.matches("https://example.com/pull/2").count(),
+        1,
+        "{page}"
+    );
+    assert!(page.contains("synthetic search change, reviewed"), "{page}");
+    assert_eq!(
+        read(home.path(), "work/rating.json"),
+        "synthetic rating stays"
+    );
+}
+
+#[test]
+fn a_draft_that_claims_more_than_the_record_is_corrected() {
+    let home = home(true);
+    put(home.path(), "day/pm-sent-2026-11-19.md", SENT);
+    put(home.path(), "day/pm-2026-11-20.md", DRAFT);
+    let said = sync(home.path());
+    assert!(said.contains("corrected lines 2 "), "{said}");
+    assert_eq!(
+        read(home.path(), "day/pm-2026-11-20.md"),
+        DRAFT.replace("- search: Shipped the", "- In draft: search: worked on the")
+    );
+    let said = sync(home.path());
+    assert!(said.contains("nothing to correct"), "{said}");
+}

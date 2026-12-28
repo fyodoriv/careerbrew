@@ -17148,6 +17148,13 @@ New in Rust, with no Python form and no recorded answer:
 - `work proofs save --file` reads a `prediction` or an `outcome` mapping.
 - The `one_to_one_predict` setting is off. The settings listing names it only after `config set` stored it.
 
+## Week page of the one-to-one (#11)
+
+New in Rust, with no Python form and no recorded answer:
+
+- `work proofs list` takes `--week-page`.
+- The `one_to_one_week_page` setting is off. The settings listing names it only after `config set` stored it.
+
 ## Intentional project notes differences from Python (#3023)
 
 - `work collect` imports an unread owner edit natively.

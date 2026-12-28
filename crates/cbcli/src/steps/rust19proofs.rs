@@ -34,6 +34,13 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let said = super::one_to_one::show(ctx, &store, visible);
         return super::said(said, &terms, super::Said::One);
     }
+    if args.flag("week-page") {
+        return super::said(
+            super::week_page::run(ctx, &store)?,
+            &terms,
+            super::Said::One,
+        );
+    }
     if let Some(draft) = args.text("check") {
         return super::claim_draft::check(args, ctx, &store, draft);
     }

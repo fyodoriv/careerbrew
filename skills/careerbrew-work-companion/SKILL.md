@@ -77,6 +77,9 @@ Calibrate after the 1:1 close step: save the real rating and feedback with a rea
 Both records are saved with `careerbrew work proofs save --file <file>` ([shapes](../../docs/proofs.md#predict-a-one-to-one)).
 Never put a prediction or a miss into a shared document or message.
 
+When the setting `one_to_one_week_page` is on, run `careerbrew work proofs list --week-page` once a day, after the PR checks and before the PM send.
+Tell the user each draft line it corrected ([rules](../../docs/proofs.md#week-page-of-the-one-to-one)).
+
 ## Agent host contract
 
 Use `careerbrew where` to locate this source checkout, then read

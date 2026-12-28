@@ -141,6 +141,18 @@ outcome:
 A pipe shows counts only, unless a plugin sets `agent_may_read_business: true`.
 The command refuses a new prediction until `misses_read` names the count of logged misses.
 
+## Week page of the one-to-one
+
+Off by default: `careerbrew config set one_to_one_week_page true`.
+Run `careerbrew work proofs list --week-page` once a day, before you send the daily update.
+
+- It reads the last sent update, up to 7 days back. Lines under Tomorrow, Next, Plan and Blockers are left out.
+- Each item goes into `work/one-to-one/week-<monday>.md` in your data folder. Led items go under "How I led", the rest under "Done".
+- The status is the label of the judged proof of the link. Without a proof, "In draft" or "almost done" means in progress.
+- An item with the same link is changed, never repeated. Your own lines stay.
+- When today's unsent draft says "shipped" (or a similar word) for an item that is not done, the line is rewritten to "In draft: … worked on …". Check the named lines before you send.
+- Ratings and predictions are never changed. Nothing is written to a shared document.
+
 ## Check a draft
 
 ```bash

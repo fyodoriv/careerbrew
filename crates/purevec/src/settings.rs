@@ -166,6 +166,12 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
         P::Bool,
         "predict the manager's review before a one-to-one and keep each miss (private data only)",
     ),
+    (
+        "one_to_one_week_page",
+        D::Bool(false),
+        P::Bool,
+        "put the last sent update on the week page and correct a draft that claims more",
+    ),
 ];
 
 /// The actions whose `time_baseline_<action>` keys follow `DEFAULTS`.
@@ -1293,6 +1299,7 @@ const BASELINE: P = P::Int(0, 600);
 const HIDDEN: &[&str] = &[
     "daily_lesson",
     "one_to_one_predict",
+    "one_to_one_week_page",
     "operator_sends_drafts",
     "pm_standup_draft",
     "work_session_reopen",
