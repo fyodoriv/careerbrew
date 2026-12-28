@@ -135,6 +135,19 @@ fn rows(expected: &[(&str, u64, Option<u64>)]) -> Vec<(String, u64, Option<u64>)
 }
 
 #[test]
+fn priority_counts_a_legacy_task_link_without_rewriting_the_file() {
+    let tasks = "tasks:\n- id: t001\n  title: Review changes\n  link: https://github.example.com/example/agentbrew/pull/1\n";
+    let home = Home::new(&[("settings.yaml", RANKED), ("work/tasks.yaml", tasks)]);
+    let server = serve(&home, NOW);
+    for _ in 0..2 {
+        let view = get(&server, "/api/priority");
+        assert_eq!(view["projects"][0]["open_tasks"], 0);
+        assert_eq!(view["projects"][1]["open_tasks"], 1);
+        assert_eq!(home.read("work/tasks.yaml"), tasks);
+    }
+}
+
+#[test]
 fn the_ranked_view_has_the_numbers_of_priority_show() {
     let home = ranked();
     let server = serve(&home, NOW);

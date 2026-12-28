@@ -16478,6 +16478,19 @@ The inbox and `goals add-long-term` read such a file natively since #2921 (below
 - **Pivot**: if 1 or more cases of an input cannot match Python, that case gets a clear refusal.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
 
+## Web priority and profession checks without the Python package (#2767)
+
+Older task files store one URL in `link`.
+Priority must count that URL in memory and leave the saved task alone.
+A profession check without career-ops must give the install command before the user retries.
+Both answers should match the previous web server.
+
+- **Hypothesis**: Reading the old link and detecting a missing posting reader will restore both web responses.
+- **Measurement**: Hosted `native-cli` runs `step_map_c4_web` and `native` runs `profession_public`.
+- **Success**: 2 priority reads count 1 matching task with 0 file changes. A missing reader returns HTTP 400 with the install command and both retries return 200.
+- **Pivot**: If 1 count, file comparison or response differs, isolate that input before extending the reader.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://dl.acm.org/doi/10.5555/1110647.1110656).
+
 ## Dated long-term goals in the inbox and add-long-term (#2921)
 
 | Saved `by` in `goals.yaml` | Native answer |
