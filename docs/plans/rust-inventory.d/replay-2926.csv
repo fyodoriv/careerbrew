@@ -1,1 +1,2 @@
 crates/cbcli/tests/common/day_checkout.rs,keep-native,rust-00,Day start checkout fixture
+crates/cbcli/tests/common/map_ids.rs,keep-native,rust-00,Shared ID masks for replay flows

@@ -97,7 +97,8 @@ fn day_start_leaves_the_source_checkout_at_the_tested_commit() {
     day_checkout::copy_inputs(&repo(), &source);
     let before = git(&source, &["rev-parse", "HEAD"]);
     let mut h = home("map-260-source", "timezone: Etc/UTC\n");
-    day_checkout::use_checkout(&mut h, &source);
+    let checkout = day_checkout::isolated(&h, &source);
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
 
     let other = clone(&root, &bare, "other");
     commit(&other, "later.txt");

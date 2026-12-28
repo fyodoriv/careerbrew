@@ -3,6 +3,8 @@
 //! file that it has just made, a `day run` prints the commit of its checkout,
 //! and the GitHub recheck cases serve from a random local port.
 mod common;
+#[path = "common/day_checkout.rs"]
+mod day_checkout;
 #[path = "common/facts.rs"]
 mod facts;
 #[path = "python_need/used.rs"]
@@ -752,9 +754,7 @@ fn the_day_run_and_day_update_read_a_recent_day_file_that_is_not_a_map_as_empty(
     }
 }
 
-/// Drops what `day start` reads from the host: the shell checks, whether the
-/// checkout that runs the test is on a branch or detached, and whether that
-/// branch got a new commit during the run.
+/// Ignore shell checks and the no-upstream status of the temporary checkout.
 fn without_host_state(got: &mut common::Observed) {
     if let Ok(mut plan) = serde_json::from_str::<serde_json::Value>(&got.stdout) {
         plan["start_of_day"]["preflight"] = serde_json::Value::Null;
@@ -769,16 +769,13 @@ fn without_host_state(got: &mut common::Observed) {
                     "  <repo>".to_owned()
                 } else {
                     line.replace(" 1 not touched", " 0 not touched")
-                        .replace(" 1 fast-forwarded", " 0 fast-forwarded")
                 }
             })
             .collect::<Vec<_>>()
             .join("\n");
     }
     for event in &mut got.events {
-        *event = event
-            .replace("not_touched\": 1;", "not_touched\": 0;")
-            .replace("fast_forwarded\": 1;", "fast_forwarded\": 0;");
+        *event = event.replace("not_touched\": 1;", "not_touched\": 0;");
     }
     for line in &mut got.files {
         if line.starts_with("day/work-2026-11-20.json ") {
@@ -797,7 +794,7 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
         long = "\u{e9}".repeat(300),
         wide = "\u{e9}".repeat(150),
     );
-    let home = facts::prepare(&Setup {
+    let mut home = facts::prepare(&Setup {
         id: "work-day-accepted-plugin",
         cli: &[],
         files: Box::leak(Box::new([
@@ -813,6 +810,16 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
         ])),
     });
     for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
+        if argv[1] == "start" {
+            let checkout = day_checkout::isolated(&home, &common::repo());
+            home.aliases
+                .insert(0, (checkout.display().to_string(), "<repo>"));
+            common::with_env(
+                &mut home,
+                "CAREERBREW_NATIVE_REPO",
+                checkout.to_str().unwrap(),
+            );
+        }
         let native = facts::check_run(
             &home,
             "a plugin Python accepts",

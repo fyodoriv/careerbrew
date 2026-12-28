@@ -1,5 +1,5 @@
-use crate::common::{with_env, Home};
-use std::path::Path;
+use crate::common::Home;
+use std::path::{Path, PathBuf};
 
 pub fn copy_inputs(source: &Path, target: &Path) {
     std::fs::create_dir_all(target).unwrap();
@@ -17,6 +17,19 @@ pub fn copy_inputs(source: &Path, target: &Path) {
     assert!(copy.arg(target).status().unwrap().success());
 }
 
-pub fn use_checkout(home: &mut Home, source: &Path) {
-    with_env(home, "CAREERBREW_NATIVE_REPO", source.to_str().unwrap());
+/// Keep workflow sources inside their checkout, with no link to the runner's
+/// Git metadata. Reuse the same checkout for every start in this home.
+pub fn isolated(home: &Home, source: &Path) -> PathBuf {
+    let target = home._dir.path().join("day-checkout");
+    if !target.exists() {
+        copy_inputs(source, &target);
+        assert!(std::process::Command::new("git")
+            .env_clear()
+            .args(["init", "--quiet", "--template="])
+            .arg(&target)
+            .status()
+            .unwrap()
+            .success());
+    }
+    target.canonicalize().unwrap()
 }

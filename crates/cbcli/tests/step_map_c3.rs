@@ -8,6 +8,9 @@
 //! to that day of 2026.
 mod common;
 #[allow(dead_code)]
+#[path = "common/map_ids.rs"]
+mod map_ids;
+#[allow(dead_code)]
 #[path = "common/oracle.rs"]
 mod oracle;
 
@@ -30,13 +33,6 @@ fn words(line: &str) -> Vec<String> {
         }
     }
     out
-}
-
-fn hex_id(word: &str) -> bool {
-    word.len() >= 8
-        && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        && word.bytes().any(|b| b.is_ascii_digit())
-        && word.bytes().any(|b| b.is_ascii_alphabetic())
 }
 
 /// Hides the temporary folder, the repository and the random project ids.
@@ -152,8 +148,7 @@ fn play(files: &[(&str, &str)], script: &str, side: &Side) -> (Value, Home) {
         let handed = got.events.iter().any(|e| e.contains("cli.native_fallback"));
         let native = matches!(side, Side::Native);
         assert!(!(native && handed), "{line} handed over to Python");
-        let shown = got.stdout.split(|ch: char| !ch.is_ascii_alphanumeric());
-        if let Some(id) = shown.into_iter().find(|word| hex_id(word)) {
+        if let Some(id) = map_ids::first(&got.stdout) {
             last = id.into();
         }
         said.push(match args[..] {

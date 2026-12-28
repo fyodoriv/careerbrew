@@ -1006,6 +1006,8 @@ It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
 including absolute paths. Before replay, a synthetic Python child must
 trigger exit 64 with the control label. The trace stays in temporary storage.
+If the last line reports a PTRACE_LISTEN input/output error before the test summary, replay retries the affected suite once (#2919).
+A failed test or panic prevents the retry. Both attempts must pass the trace checks.
 Before upload, the recorder scans JSON keys and values for Linux and Mac
 home paths and temporary folders. A match stops the entire batch. The error names only the file and
 the number of affected strings.
