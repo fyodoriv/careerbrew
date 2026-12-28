@@ -2814,10 +2814,18 @@ fn inbox_decide_checked(
                         return Err(notify_error("goal suggestions are approved in the web app only (careerbrew, then the Today view)"));
                     };
                     let mut goals = read_yaml(root, "goals.yaml", json!({"queue": []}))?;
-                    goals["queue"]
+                    let new = clean_goal(&data);
+                    let queue = goals["queue"]
                         .as_array_mut()
-                        .ok_or_else(|| crate::error("ValueError", "invalid goal queue"))?
-                        .push(clean_goal(&data));
+                        .ok_or_else(|| crate::error("ValueError", "invalid goal queue"))?;
+                    // A try that failed after this write left the goal here.
+                    if !queue.iter().any(|old| {
+                        ["id", "title", "date"]
+                            .iter()
+                            .all(|key| old[key] == new[key])
+                    }) {
+                        queue.push(new);
+                    }
                     crate::write_yaml(root, "goals.yaml", &goals)?;
                     replan_goal(root, schedule)?;
                     std::fs::create_dir_all(root.join("tutor"))?;
@@ -3271,6 +3279,11 @@ mod snooze_tests {
         let before = inbox_load(root);
         std::fs::remove_file(damaged).unwrap();
         std::env::set_var("CAREERBREW_NOW", "2026-11-30T09:00:00+00:00");
+        // A damaged plan of today fails after the goal is saved.
+        let today = root.join("day/plan-2026-11-30.json");
+        std::fs::write(&today, "{").unwrap();
+        let late = inbox_decide_ui(root, "offer");
+        std::fs::remove_file(today).unwrap();
         let accept = inbox_decide_ui(root, "offer");
         let items = inbox_load(root);
         let retry = inbox_decide_ui(root, "offer");
@@ -3284,6 +3297,7 @@ mod snooze_tests {
         assert!(failed.is_err());
         assert!(!saved_early);
         assert_eq!(before.unwrap()[0]["status"], "open");
+        assert!(late.is_err());
         accept.unwrap();
         assert_eq!(items.unwrap()[0]["status"], "accepted");
         assert!(retry.is_err());
