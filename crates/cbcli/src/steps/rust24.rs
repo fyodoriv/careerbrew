@@ -7688,10 +7688,9 @@ fn record_week(
         return None;
     };
     let accepted = careerbrew_vault::clock::aware_at(yes)?;
-    let monday = start
-        .and_hms_opt(0, 0, 0)?
-        .and_local_timezone(*clock.at.offset())
-        .single()?;
+    // The offset of that Monday: today's can be another one after a clock change.
+    let monday =
+        careerbrew_memory::memory_sync::local_naive(clock.local, start.and_hms_opt(0, 0, 0)?)?;
     if monday < accepted {
         return None;
     }
