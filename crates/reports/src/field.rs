@@ -68,7 +68,7 @@ pub fn compute(log: &Path, machine: &dyn MachineLabel) -> Result<Value> {
     let saved = crate::time_saved::compute(log)?;
     // The local day, as the weeks of the saved time are.
     let zone = crate::local_tz()?;
-    let since = timed
+    let since: Option<String> = timed
         .iter()
         .map(|row| {
             let ts = row.get("ts").and_then(Value::as_str).unwrap_or_default();
@@ -77,7 +77,7 @@ pub fn compute(log: &Path, machine: &dyn MachineLabel) -> Result<Value> {
                 |at| at.with_timezone(&zone).date_naive().to_string(),
             )
         })
-        .min::<String>();
+        .min();
     let mut by_week = Map::new();
     for week in saved["weeks"].as_array().into_iter().flatten() {
         by_week.insert(
