@@ -70,6 +70,8 @@ Tomorrow
 fn home(on: bool) -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     put(temp.path(), ".plaintext", "");
+    // Without this mark the program drops `CAREERBREW_NOW` (#1577).
+    std::fs::write(temp.path().join(".data.careerbrew-test-owner"), "").unwrap();
     let settings = format!("timezone: Etc/UTC\nrun_pages: false\none_to_one_week_page: {on}\n");
     put(temp.path(), "settings.yaml", &settings);
     let file = temp.path().join("proofs.json");
