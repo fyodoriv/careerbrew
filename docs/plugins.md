@@ -95,6 +95,13 @@ reads it as a string. A plugin with
 `telemetry: false` also stops sends. If two plugins name different sinks,
 careerbrew stops sends and names the conflict.
 
+The sink is the only opt-in of a company: `policy.telemetry: true` alone sends
+nothing from a corporate machine, and `telemetry`, `public_metrics` and
+`metrics_share` stay off there until the company approves each one.
+On a corporate machine `careerbrew machine ready` prints one failed row when a
+plugin's `allowed_hosts` names a PostHog host; `careerbrew checkup` shows it only
+in the readiness count.
+
 `careerbrew telemetry status` names the active host and the plugin that
 set it. With `consent: ask`, run `careerbrew telemetry on` to accept that
 destination. With `consent: managed`, the first send sets the starting point

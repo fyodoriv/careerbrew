@@ -17550,3 +17550,8 @@ The report files are written through a temporary file and a rename.
 A new report never takes the name of a file that is there, and a write number saved as text counts.
 A dated file in `day/` with more after its date, such as `log-2026-12-27 2.md`, is a sync copy, and no day command reads it.
 The day walkers open only the folders with day input, ignore a link in any other place, and follow a linked `settings.yaml`.
+
+## A PostHog host in a plugin is a readiness finding (#117)
+
+On a corporate machine `machine ready` adds one failed row that Python does not have when a plugin names a PostHog host in `allowed_hosts`, and `checkup` counts it.
+The message for a set company sink no longer says that delivery comes later, because it is built.
