@@ -80,6 +80,8 @@ pub struct Home {
     /// (`fake_tools`).
     pub path: String,
     pub console_bin: PathBuf,
+    /// A test may run day start from a checkout with no upstream.
+    pub day_start_bin: PathBuf,
     /// Synthetic inputs before the setup commands change the home.
     pub fixture: String,
     /// Temporary values specific to this synthetic home, for portable records.
@@ -631,6 +633,7 @@ fn prepare_with(
         path: std::env::var("CAREERBREW_TEST_TOOL_PATH")
             .unwrap_or_else(|_| "/usr/bin:/bin".to_owned()),
         console_bin: BIN.into(),
+        day_start_bin: BIN.into(),
         fixture: serde_json::to_string(&(scenario.id, scenario.files, scenario.cli)).unwrap(),
         aliases: Vec::new(),
         env: Vec::new(),
@@ -877,6 +880,17 @@ pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
     observe_configured(home, args, side, |_| {})
 }
 
+pub fn native_command(home: &Home, args: &[&str]) -> Command {
+    let mut cmd = if args.starts_with(&["day", "start"]) {
+        Command::new(&home.day_start_bin)
+    } else {
+        Command::new(BIN)
+    };
+    cmd.args(args);
+    base(&mut cmd, home);
+    cmd
+}
+
 /// Configure a single child process after applying the shared test environment.
 pub fn observe_configured(
     home: &Home,
@@ -905,12 +919,7 @@ pub fn observe_configured(
             }
             cmd
         }
-        Side::Native => {
-            let mut cmd = Command::new(BIN);
-            cmd.args(args);
-            base(&mut cmd, home);
-            cmd
-        }
+        Side::Native => native_command(home, args),
     };
     configure(&mut cmd);
     observation(home, cmd.output().unwrap())
@@ -1353,6 +1362,19 @@ pub fn parser_output(
             "{args:?}"
         );
         assert_eq!(after, expected, "{args:?}");
+    }
+    out
+}
+
+/// The draft's save time comes from the file clock, so no record holds it.
+#[allow(dead_code)]
+pub fn still(body: &str) -> String {
+    const KEY: &str = "\"updated_at\": \"";
+    let mut parts = body.split(KEY);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = part.find('"').map_or("", |at| &part[at..]);
+        out = format!("{out}{KEY}<saved>{rest}");
     }
     out
 }

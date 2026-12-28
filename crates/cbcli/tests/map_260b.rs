@@ -3,6 +3,8 @@
 //! tests assert. Every repository here is a temporary one with a local bare
 //! remote.
 mod common;
+#[path = "common/day_checkout.rs"]
+mod day_checkout;
 #[allow(dead_code)]
 use common::*;
 use serde_json::{json, Value};
@@ -85,6 +87,29 @@ fn ok(h: &Home, args: &[&str]) -> Observed {
 
 fn parsed(text: &str) -> Value {
     serde_json::from_str(text.trim()).unwrap_or_else(|why| panic!("{why}: {text}"))
+}
+
+#[test]
+fn day_start_leaves_the_source_checkout_at_the_tested_commit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let (bare, source) = remote_with_clone(&root, "source");
+    day_checkout::copy_inputs(&repo(), &source);
+    let before = git(&source, &["rev-parse", "HEAD"]);
+    let mut h = home("map-260-source", "timezone: Etc/UTC\n");
+    day_checkout::isolate(&mut h, &source);
+
+    let other = clone(&root, &bare, "other");
+    commit(&other, "later.txt");
+    git(&other, &["push", "-q", "origin", "main"]);
+    assert_ne!(git(&other, &["rev-parse", "HEAD"]), before);
+    let out = ok(&h, &["day", "start"]);
+    assert_eq!(git(&source, &["rev-parse", "HEAD"]), before);
+    assert!(
+        out.stdout
+            .contains("1 checkout(s), 0 fast-forwarded, 1 not touched"),
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -173,13 +198,14 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
     git(&folder, &["commit", "-q", "-m", "plugin"]);
     git(&folder, &["push", "-q"]);
     let managed = clone(&root, &bare, "managed-clone");
-    let h = home(
+    let mut h = home(
         "map-260-sources",
         &format!(
             "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\nwork_steps: [/notes]\n",
             tools.display()
         ),
     );
+    let start_repo = day_checkout::isolate(&mut h, &repo());
     let skills = h.home.join(".claude/skills");
     fs::create_dir_all(&skills).unwrap();
     std::os::unix::fs::symlink(managed.join("skills/notes"), skills.join("notes")).unwrap();
@@ -254,7 +280,12 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
         );
         assert!(out.stdout.contains("plugin:start-co"), "{args:?}");
         assert!(out.stdout.contains("setting"), "{args:?}");
-        assert!(out.stdout.contains(repo.to_str().unwrap()), "{args:?}");
+        let expected = if args[1] == "start" {
+            &start_repo
+        } else {
+            &repo
+        };
+        assert!(out.stdout.contains(expected.to_str().unwrap()), "{args:?}");
     }
 }
 

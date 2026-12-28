@@ -349,7 +349,9 @@ pub fn project_explain(
     deep: bool,
 ) -> Result<Invocation> {
     if let Some(path) = check {
-        let problems = explain::check(&document(root, path)?, short, deep);
+        let terms = careerbrew_setup::redaction::terms_for_print(root)
+            .map_err(|message| error("ValueError", message))?;
+        let problems = explain::check(&document(root, path)?, short, deep, &terms);
         let mut out = problems
             .iter()
             .map(|problem| format!("problem: {problem}\n"))

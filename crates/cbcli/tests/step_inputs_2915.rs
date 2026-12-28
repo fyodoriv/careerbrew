@@ -10,8 +10,8 @@ use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use common::{
-    base, keep, mark_test_owner, native_checkout, normalize, observe, repo, restore, strict, walk,
-    with_env, Home, Setup, Side, BIN,
+    base, keep, mark_test_owner, native_checkout, normalize, observe, repo, restore, still, strict,
+    walk, with_env, Home, Setup, Side, BIN,
 };
 use oracle::{assert_same, prepare_setup};
 use serde_json::{json, Value};
@@ -201,6 +201,10 @@ fn events(home: &Home) -> Vec<String> {
 
 /// The status and body the Python handler answers.
 fn python_ask(home: &Home, method: &str, body: &str) -> (u16, String) {
+    python_request(home, method, "/api/goals", body)
+}
+
+fn python_request(home: &Home, method: &str, target: &str, body: &str) -> (u16, String) {
     let mut cmd = Command::new(repo().join(".venv/bin/python"));
     cmd.args(["-c", SERVE, TOKEN]);
     base(&mut cmd, home);
@@ -218,7 +222,7 @@ fn python_ask(home: &Home, method: &str, body: &str) -> (u16, String) {
     let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
     write!(
         stream,
-        "{method} /api/goals HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        "{method} {target} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     )
     .unwrap();
@@ -305,4 +309,88 @@ fn the_goals_page_reads_and_saves_a_yaml_date() {
             "{method} {body}"
         );
     }
+}
+
+/// A day stays a day. A saved time is refused in Python's words, unless its
+/// goal has no text, which Python drops first (#2921).
+#[test]
+fn goals_add_long_term_reads_a_yaml_date() {
+    const DAY: &str = "long_term:\n- {id: lead, text: Lead a team, by: 2027-06-01}\nqueue: []\n";
+    const UNTITLED: &str = "long_term:\n- {id: a, by: 2027-06-01 10:30:00}\n- {id: b, text: '  ', by: 2027-06-01 00:00:00}\n- {id: c, text: Give a talk, by: 2027-06-02}\n";
+    strict(NOW);
+    const HOMES: [(&str, &[(&str, &str)]); 3] = [
+        ("add-long-term-day", &[PLAIN, ("goals.yaml", DAY)]),
+        ("add-long-term-time", &[PLAIN, DATED]),
+        ("add-long-term-untitled", &[PLAIN, ("goals.yaml", UNTITLED)]),
+    ];
+    for (id, files) in HOMES {
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        native_checkout(&mut home);
+        with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+        mark_test_owner(&home._dir.path().join("snap/data"));
+        for args in [
+            &["goals", "add-long-term", "Mentor"][..],
+            &["goals", "add-long-term", "Mentor", "--by", "2028-01-01"],
+            &["goals", "add-long-term", "  "],
+        ] {
+            assert_same(&home, args, true, id);
+        }
+    }
+}
+
+/// The status, the answer, goals.yaml and the events of a native inbox accept.
+fn native_accept(home: &Home, target: &str) -> Value {
+    let mut cmd = Command::new(BIN);
+    cmd.args(["__web-inbox", target]);
+    base(&mut cmd, home);
+    let mut child = cmd
+        .env("TZ", "UTC")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"{}").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "forwarded: {out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    let (status, body) = text.split_once('\n').unwrap();
+    accepted(
+        home,
+        status.parse().unwrap(),
+        body.trim_end_matches('\n').to_owned(),
+    )
+}
+
+fn accepted(home: &Home, status: u16, answer: String) -> Value {
+    let goals = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
+    // The web server logs `web.act`, not the inbox process the native side runs.
+    let rows: Vec<String> = events(home)
+        .into_iter()
+        .filter(|row| !row.contains("web.act"))
+        .collect();
+    json!([status, still(&answer), goals, rows])
+}
+
+#[test]
+fn an_inbox_goal_keeps_a_yaml_date() {
+    const INBOX: &str = r#"{"items": [{"id": "goal-1", "type": "proposal", "kind": "goal", "status": "open", "text": "synthetic goal", "why": "synthetic why", "created_at": "2026-11-19T09:00:00+00:00", "data": {"kind": "learn", "title": "Evals", "date": "2026-12-04", "minutes_per_day": 30}}]}"#;
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-goal-dated",
+        cli: &[],
+        files: &[PLAIN, PERSONAL, DATED, ("day/inbox.json", INBOX)],
+    });
+    let target = "/api/inbox/goal-1/accept";
+    restore(&home);
+    let inputs = json!([target, PLAIN.1, PERSONAL.1, DATED.1, INBOX]);
+    let want = oracle::answer(&oracle::next_case(), inputs, || {
+        let (status, answer) = python_request(&home, "POST", target, "{}");
+        accepted(&home, status, answer)
+    });
+    restore(&home);
+    assert_eq!(native_accept(&home, target), want);
 }

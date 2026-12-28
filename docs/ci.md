@@ -280,6 +280,10 @@ Each had a wall-clock limit that a paused run exceeds. The rules now are:
 
 ### Isolated native test fixtures (#303)
 
+For day-start replay, check that a push to a synthetic upstream leaves the source checkout at its original commit (#2926).
+Run the binary inside the temporary checkout. Built-in step files resolve from its location even when the launcher names another checkout.
+For random IDs, check a numeric machine ID and a numeric task suffix alongside an eight-digit date.
+
 Use `xtask/tests/support/synthetic_home.rs` in Rust integration tests.
 Each `Home::new()` owns a temporary directory. Its `command` starts
 with an empty environment and adds synthetic paths and test tools.
@@ -1003,6 +1007,8 @@ It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
 including absolute paths. Before replay, a synthetic Python child must
 trigger exit 64 with the control label. The trace stays in temporary storage.
+If the last line reports a PTRACE_LISTEN input/output error before the test summary, replay retries the affected suite once (#2919).
+A failed test or panic prevents the retry. Both attempts must pass the trace checks.
 Before upload, the recorder scans JSON keys and values for Linux and Mac
 home paths and temporary folders. A match stops the entire batch. The error names only the file and
 the number of affected strings.
