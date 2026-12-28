@@ -139,6 +139,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
+    ("work_weekly_maintenance", D::Bool(false), P::Bool, "day run starts `dotfiles maintenance work-session` and does not wait; dotfiles runs one pass in seven days (#1167; off, and never on a corporate machine)"),
     ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
@@ -1289,6 +1290,7 @@ const HIDDEN: &[&str] = &[
     "operator_sends_drafts",
     "pm_standup_draft",
     "work_session_reopen",
+    "work_weekly_maintenance",
 ];
 
 fn rows() -> Vec<Row> {

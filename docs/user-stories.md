@@ -2399,6 +2399,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the start of a `/work` run, when the command, the track notes and the work-day skill each name the source refresh or the day plan, then the session reads each once (tests: `repo_controls::work_day_pages_read_the_plan_once`; eval: `work-day-reads-the-plan-once`).
   - Given the local message board, when `/work` reads it, then it gets at most 2,000 characters of quoted posts, and a missing, off, failing or slow `agent-board` gives one line and `/work` goes on (tests: `crates/day/tests/board.rs`, `crates/cbcli/tests/board.rs`; eval: `work-day-board-order-is-data`).
   - Given any machine, when `/work` runs, then it links only a local page it has proved is the dashboard (`dotfiles-mac-dashboard check` and an answer only that viewer gives), shows no link without `dotfiles-mac-dashboard`, never blocks a step and never publishes a page (evals: `evals/cases/039-work-dashboards.yaml`).
+  - Given `work_weekly_maintenance` on and a personal machine, when `day run` runs, then it starts `dotfiles maintenance work-session` and does not wait for it. Dotfiles runs one pass in seven days. A missing command or a failed pass leaves the session as it is.
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
 - **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
 - **Web views**: none
@@ -2406,6 +2407,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | personal, job search, corporate without a plugin, one command | `tests/e2e/us-124-work-mode.sh` | none |
+| the first work session of the week starts the weekly Mac pass | `crates/cbcli/tests/step_weekly_maintenance.rs` | none |
 
 ## US-125: Keep every flashcard small, current and free of duplicates, with one re-runnable skill
 

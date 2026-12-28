@@ -17191,3 +17191,9 @@ No shell reads a saved measure, so `$HOME` reaches the program as text.
 This covers unquoted and double-quoted paths, and `${HOME}`.
 The script after `-c` is left alone, because a shell reads it.
 Python refuses `~` only.
+
+## The weekly Mac pass starts from a work session (#1167)
+
+The setting `work_weekly_maintenance` is new and off by default. `config list` names it only after `config set` stored it.
+On a personal machine, native `day run` then starts `dotfiles maintenance work-session` and does not wait.
+Python does not have this.
