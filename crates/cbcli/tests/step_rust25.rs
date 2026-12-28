@@ -765,6 +765,8 @@ fn a_measure_with_a_home_path_is_refused_when_it_is_saved() {
         // `-c` is a script only for a shell, and only right after the flag.
         ("node x.mjs -c \"$HOME/settings\"", "$HOME"),
         ("sh -c true $HOME/x", "$HOME"),
+        // An escaped space joins words, in the check as in the argument list.
+        ("node a\\ b\\ c\\ d $HOME/x", "$HOME"),
     ] {
         let got = save(command);
         assert_ne!(got.code, Some(0), "{command}: {}", got.stdout);
@@ -779,6 +781,8 @@ fn a_measure_with_a_home_path_is_refused_when_it_is_saved() {
         "bash -lc '$HOME/bin/metric'",
         "/bin/zsh -ec \"${HOME}/bin/metric\"",
         "env dash -c $HOME/bin/metric",
+        "ksh -c '$HOME/bin/metric'",
+        "node a\\ b\\ c\\ d",
         "node x.mjs '$HOMEPAGE'",
     ] {
         let got = save(command);

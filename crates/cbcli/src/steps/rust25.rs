@@ -1297,7 +1297,7 @@ fn measure_syntax(command: &str, argv: &[String]) -> Option<String> {
         };
         let shell = |word: &String| {
             let name = word.rsplit('/').next().unwrap_or(word);
-            ["sh", "bash", "zsh", "dash"].contains(&name)
+            ["sh", "bash", "zsh", "dash", "ksh"].contains(&name)
         };
         at >= 2 && flag(&argv[at - 1]) && argv[..at - 1].iter().any(shell)
     };
