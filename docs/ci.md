@@ -586,6 +586,13 @@ Both checkup suites use one synthetic architecture probe. They compare the
 check name and outcome and replace only the matching CPU names in its detail.
 A missing probe or a failed check still changes the result.
 
+In replay, `step_calendar_notes` reads recorded answers in order and overlaps
+four slow requests to its loopback server. Each request has its own home.
+`step_rust28a` runs eight lookup timeouts in four pairs with separate homes
+and ports. Both tests wait for all workers and keep the real timeout limits.
+Time both suites with `-f part=native-cli -f suites="step_calendar_notes step_rust28a"`
+and compare the two replay summaries before setup.
+
 `native-cli` was one job of 40 minutes, the longest of the gate (issue #2061).
 Its two halves do not need each other, so they run at the same time.
 `NATIVE_SHARD=1/2` and `2/2` select Cargo targets before the build.
