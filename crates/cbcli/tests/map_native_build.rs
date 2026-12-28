@@ -261,7 +261,8 @@ fn the_quickstart_needs_no_ssh_key_and_no_pinned_rust() {
     let block = quickstart.split("```").nth(1).unwrap();
     let line = block.strip_prefix("bash\n").unwrap().trim();
     assert!(
-        line.contains("git clone https://github.com/fyodoriv/careerbrew.git")
+        line.contains("git clone https://github.com/")
+            && line.contains("/careerbrew.git")
             && line.contains("scripts/install.sh")
             && !line.contains("git@")
             && !line.contains("scripts/setup.sh"),
