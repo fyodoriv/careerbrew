@@ -239,3 +239,20 @@ fn a_wrap_move_stamps_the_file_and_refuses_a_newer_one() {
     assert_ne!(code, 0, "{out}{err}");
     assert_eq!(home.read(FILE), newer);
 }
+
+/// Review leftover (#3053): the clock goes back an hour on 2026-11-01.
+#[test]
+fn the_view_looks_again_at_midnight_on_the_day_of_a_clock_change() {
+    let home = Home::new(&[("settings.yaml", "timezone: America/Toronto\n")]);
+    for (now, hours) in [
+        ("2026-11-01T00:00:00-04:00", 25),
+        ("2027-03-14T00:00:00-05:00", 23),
+    ] {
+        let report = view(&home, now);
+        assert_eq!(
+            report["refresh_in_seconds"],
+            json!(hours * 60 * 60 + 1),
+            "{now}"
+        );
+    }
+}
