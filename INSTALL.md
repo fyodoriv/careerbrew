@@ -298,20 +298,48 @@ Update an older launcher with `scripts/install-launcher.sh`.
 If the binary is missing or cannot run, the launcher exits with code 1. Run `scripts/native-program.sh` in the checkout and retry.
 Unsupported inputs return exit 64 and print a repair message. The launcher never retries a command through uv.
 The watcher retries unsupported turns at the configured interval. Quiet, successful turns increase the wait. Web requests receive the refusal as JSON.
-To restore the earlier Python launcher, use a separate checkout with uv installed.
+### Roll back to the previous release
 
-```sh
-git worktree add --detach ../careerbrew-rollback e282cc78b
-cd ../careerbrew-rollback
-uv sync --locked
-CAREERBREW_LAUNCHER_FORCE=1 scripts/install-launcher.sh --python
+Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
+Use Bash in the original checkout with uv installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
+The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
+
+```bash
+(
+  set -eu
+  original=$(cd "${CAREERBREW_HOME:-$PWD/private}" && pwd -P)
+  export CAREERBREW_HOME="$original"
+  bin=${CAREERBREW_BIN_DIR:-$HOME/.local/bin}
+  launcher="$bin/careerbrew"
+  git worktree add --detach ../careerbrew-rollback e282cc78b
+  cd ../careerbrew-rollback
+  uv sync --locked
+  CAREERBREW_LAUNCHER_FORCE=1 scripts/install-launcher.sh --python
+  grep -Fxq "root='$(pwd -P)'" "$launcher"
+  grep -Fxq 'mode=python' "$launcher"
+  tmp=$(mktemp "$bin/.rollback.XXXXXX")
+  {
+    printf '#!/bin/bash\nexport CAREERBREW_HOME=%q\n' "$original"
+    tail -n +2 "$launcher"
+  } > "$tmp"
+  chmod 700 "$tmp"
+  mv "$tmp" "$launcher"
+)
 ```
 
-Keep that worktree while using its launcher. To switch back, run `scripts/install-launcher.sh --native` from the original checkout.
+Keep the worktree. Restart the web app and watcher through the installed `careerbrew` command.
+Restart agents with that same launcher on PATH. For a service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it.
+Check that the web app shows your existing records before writing anything.
+To switch back, stop those processes, run `scripts/install-launcher.sh --native` in the original checkout and restart them.
 A failed start check during a local build restores the previous executable.
 
-For LinkedIn, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
-The default launcher checks package metadata before starting the server. An explicit `CAREERBREW_LINKEDIN_UPSTREAM` selects a custom command.
+### LinkedIn
+
+Keep `uvx` on PATH if you already use it. The launcher runs `uvx mcp-server-linkedin@4.31.0` when it cannot find a verified installation of that version.
+To install the server directly, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
+An explicit `CAREERBREW_LINKEDIN_UPSTREAM` takes precedence.
+
+### Before removal
 
 Let each machine take one daily update before the Python files leave. Older launchers can still try to run the removed package.
 An old `.venv` is then only a note in `scripts/doctor.sh`: you can delete the folder.

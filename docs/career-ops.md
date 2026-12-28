@@ -146,7 +146,7 @@ A feature is an npm script (`script:scan`), a routable mode (`mode:oferta`,
 `mode:interview/practice`, `mode:eu-swe`) or a language mode set (`lang:de`).
 Upstream's `modes/_*.md` files are shared context, not modes, with one
 exception: `_onboarding.md` is the first-run mode and is routed as
-`mode:onboarding` (`PRIVATE_MODES` in `src/careerbrew/jobs/career_ops.py`).
+`mode:onboarding` (`crates/cbcli/src/steps/rust19ops.rs`).
 
 `careerbrew ops coverage` compares the two files. It exits 1 on an unmapped,
 stale or invalid feature. `crates/cbcli/tests/ops_rows.rs` runs it in the gate.
@@ -535,7 +535,7 @@ explicit brought the second evaluation to 9/9.
 
 **Three-month check.** After each job-search PR, run
 `careerbrew ops coverage` to check the map. Each month, compare new
-modules under `src/careerbrew/jobs/` with the mapped features. Coverage checks
+job-search modules under `crates/career/src/` with the mapped features. Coverage checks
 the manifest and cannot detect a second implementation. The target is zero
 duplicates over three months. If one lands, require a mapping note for each
 new job-search module in CI.

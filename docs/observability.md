@@ -5,7 +5,7 @@ reading user data. Built in from the first commit, not added later.
 
 ## Logs
 
-- Gate and e2e timings: `.metrics/events.jsonl`. App events: `private/logs/events.jsonl` (writer: `src/careerbrew/events.py`). Neither is committed.
+- Gate and e2e timings: `.metrics/events.jsonl`. App events: `private/logs/events.jsonl` (writer: `crates/vault/src/events.rs`). Neither is committed.
 - Fields: `ts`, `event` (`component.action`, for example `setup.done`), `story`
   (the user story id, such as `US-01`, when the event belongs to one), `ok`,
   `seconds`, and ids or counts only.

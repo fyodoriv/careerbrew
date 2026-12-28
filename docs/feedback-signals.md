@@ -1,6 +1,6 @@
 # Feedback signals: what each of your decisions changes
 
-careerbrew stores what you decide, and reads it back so a later decision changes (issue #185). `careerbrew signals [--json]` lists each signal your decisions made and what it changes now; `careerbrew signals reset <kind> <source>` forgets one signal's decisions so far. The reader is `src/careerbrew/signals.py`.
+careerbrew stores what you decide, and reads it back so a later decision changes (issue #185). `careerbrew signals [--json]` lists each signal your decisions made and what it changes now; `careerbrew signals reset <kind> <source>` forgets one signal's decisions so far. The reader is `crates/day/src/signals.rs`.
 
 The native reset accepts labels such as `Café` on UTF-8 output. It records the current UTC time, so a decision saved after the reset can count again that same day.
 

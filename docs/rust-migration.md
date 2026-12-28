@@ -14,13 +14,19 @@ The seeded day test checks the raw response. Replay maps the exact advisory back
 On a corporate machine, `interview` returns exit 2 and directs the user to a personal machine.
 The same refusal applies with `--show`, `--no-sources` or both. No guide or sources are loaded.
 
+### Upgrade compatibility (#2767)
+
+The external LinkedIn server keeps its pinned uvx launch path. It does not load the careerbrew package.
+A rollback launcher exports the original data folder before starting any process. See [rollback instructions](../INSTALL.md#roll-back-to-the-previous-release).
+Historical Python links below point to the source at the time of the comparison. The current checkout runs the native commands.
+
 ### Removal checks
 
 The removal covers the application package, its type marker and the root Python manifests.
 Keep the exercise interpreter and grader separate. Recording still uses the pinned archive.
 The story runner sends python3 to the hosted guard only when the guard is mounted.
 It checks the story, arguments and exercise harness before allowing a grade.
-The ledger uses command and sentence as the row key. Step 12 migrates six exact keys to repairs that work without Python package files.
+The ledger uses command and sentence as the row key. Step 12 migrates five exact keys to repairs that work without Python package files.
 The check still rejects a missing replacement, a second use of the same replacement or any other renamed row.
 The hosted checks, native, native-cli, xtask and e2e parts must all pass without the package.
 Stop on one broken command or unapproved interpreter call.
@@ -1070,7 +1076,7 @@ A ladder or target level that cannot be used leaves its three horizons empty, ea
 - **Measurement** — Compare the 22 cases for #649, #712 and #834 with `cargo test --locked -p careerbrew-cli --test career_ops_contracts` and the Rust CLI argument and career strategy unit tests.
 - **Success** — Match all 14 scores in both formats, both dry-run flags in order and all three stage aliases. Keep both excluded files byte-identical through encryption and restore. Seal the neighboring record. Remove three Python suites.
 - **Pivot** — Retain the affected suite on one missed assertion, unexpected fallback or byte difference.
-- **Anchor** — [Career-ops score and tracker reader](../src/careerbrew/jobs/career_ops.py#L321-L438) at `0f5ed5964` (2026).
+- **Anchor** — [Career-ops score and tracker reader](https://github.com/fyodoriv/careerbrew/blob/0f5ed596419bb09b4fef671545224bea4891b4b6/src/careerbrew/jobs/career_ops.py#L321-L438) at `0f5ed5964` (2026).
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
 ports resume, in parallel with the rest of the revamp plan, so milestone M11
@@ -1160,7 +1166,7 @@ reads `pro_data_url` only from local settings.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test ladder_evidence` on hosted Linux. Compare the checks with the two Python suites.
 - **Success** — Preserve all 15 cases. Three graded lines must add three records on the first pass and zero on the second. No line text may reach the agent. Retire two Python files.
 - **Pivot** — Keep the affected suite if one assertion needs Python, a record repeats or an agent sees a line.
-- **Anchor** — The [ladder grader](../src/careerbrew/work/ladder_grade.py) and [promotion matcher](../src/careerbrew/work/promo.py) at `49a1ad70b` (2026).
+- **Anchor** — The [ladder grader](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/src/careerbrew/work/ladder_grade.py) and [promotion matcher](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/src/careerbrew/work/promo.py) at `49a1ad70b` (2026).
 
 Four isolated cases cover the two original suites. The privacy check first
 finds the synthetic task in the saved draft. It then checks that the agent
@@ -3336,7 +3342,7 @@ through the native CLI.
 - **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust07` compares the native binary and console with Python on synthetic homes, including a changed local source, permission retention, private terms and refusal controls. Use the shared pinned clock, file digests and normalized event times. Run `heavy-run cargo xtask migration verify --step rust-07 --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/verify-287.json"` for the nine setup groups.
 - **Success**: 100% output, exit, state and event agreement, 9/9 setup groups and 0 disclosures or writes on refusal.
 - **Pivot**: Any mismatch, 1 unsafe write or 1 disclosure keeps that case on Python. A paired CPU or RSS p95 ratio above 1.10 blocks wider activation.
-- **Anchor**: [Python refresh contract, 2026](../src/careerbrew/plugins.py#L481-L496) and Kalibera and Jones (2013), [Rigorous Benchmarking in Reasonable Time](https://doi.org/10.1145/2464157.2464160).
+- **Anchor**: [Python refresh contract, 2026](https://github.com/fyodoriv/careerbrew/blob/7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a/src/careerbrew/plugins.py#L481-L496) and Kalibera and Jones (2013), [Rigorous Benchmarking in Reasonable Time](https://doi.org/10.1145/2464157.2464160).
 
 - **Component slice (native adapters, no production dispatch):**
   - `crates/setup/` holds manifest validation, strictest policy merge, plugin
@@ -3712,7 +3718,7 @@ bytes in the home and data folders before and after the refusal.
 - **Measurement** — Run `cargo test --locked -p careerbrew-memory --test component` in hosted `native`. Inspect the two project records after competing writes and after import.
 - **Success** — Both updates and both source statuses survive. A nested write finishes. One waiting import keeps the edited title and adds one project. Retire one Python file.
 - **Pivot** — Keep the Python suite if a writer finishes under another process's lock, times out, loses one field or duplicates an update.
-- **Anchor** — [Project import transaction](../src/careerbrew/work/project_import.py) at `011bda764` (2026).
+- **Anchor** — [Project import transaction](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/project_import.py) at `011bda764` (2026).
 
 The [native import test](../crates/memory/tests/component.rs) starts two
 project writers and one CSV import while the parent holds the project lock.
@@ -3860,7 +3866,7 @@ The live rust-10 comparison still imports the Python reference.
 - **Measurement** — Run `cargo test --locked -p careerbrew-workday --test component` on hosted Linux. Compare exit codes, messages and the stored session list.
 - **Success** — The first open and repeat both return 0 and leave one session. Both conflicts return 2. The cross-project refusal names zero other projects. Remove one Python file.
 - **Pivot** — Keep the Python test if a status, message or record differs, or if the refusal reveals a project.
-- **Anchor** — The [project session implementation](../src/careerbrew/work/sessions.py) at `49a1ad70b` (2026).
+- **Anchor** — The [project session implementation](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/src/careerbrew/work/sessions.py) at `49a1ad70b` (2026).
 
 The new component check calls `work_session::open_cli` against an encrypted
 temporary home. It reads the session list after reuse and again after the
@@ -4079,7 +4085,7 @@ Keep the Python coverage if any of those conditions fails.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted `native-cli`. Compare output, status, file bytes and `work.prd` events. Run the skill and document checks in the same suite.
 - **Success** — The outline lists the saved sources and plan slot. Writing it exits 0, checking it exits 1 and the completed example exits 0. Keep all #223 checks and remove one Python file.
 - **Pivot** — Keep Python coverage for any missing check, different output, event or saved byte.
-- **Anchor** — [Reference document checker and outline](../src/careerbrew/work/prd.py) at `011bda764` (2026).
+- **Anchor** — [Reference document checker and outline](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/prd.py) at `011bda764` (2026).
 
 The [command comparisons](../crates/cbcli/tests/step_rust24.rs) cover
 the #223 document rules, skill links, public hosts, deep explanations and
@@ -4551,7 +4557,7 @@ decision was `activate`. Fetch the four records with
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-session-validation -f part=native-cli`. Compare the native binary, launcher and Python on unknown projects, whitespace, punctuation, quotes and both sides of the 64-character limit.
 - **Success** — All rejection messages, exits and event rows agree. Zero files change for rejected IDs and no valid ID fails the new guard.
 - **Pivot** — Hand unsupported text and session admission to Python before any state change. Keep tests for the session writers.
-- **Anchor** — [Python session admission](../src/careerbrew/work/sessions.py) at `011bda764` (2026).
+- **Anchor** — [Python session admission](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/sessions.py) at `011bda764` (2026).
 
 The command checks the project before the supplied ID. For printable
 ASCII, an invalid ID shows at most 40 characters. Other text, a missing
@@ -4612,7 +4618,7 @@ installed files unchanged. Retire the third suite.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test day_active` on hosted Linux. Check exit codes, silent output for valid calls and the action catalog.
 - **Success** — Match all eight Python cases, including the last active second before the window ends, without changing the action row. Retire one Python test.
 - **Pivot** — Keep the original test if one case falls back to Python, a window boundary moves or the row changes.
-- **Anchor** — [Activity window semantics](../src/careerbrew/workday/status.py) at `49a1ad70b` (2026).
+- **Anchor** — [Activity window semantics](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/src/careerbrew/workday/status.py) at `49a1ad70b` (2026).
 
 A nonpositive window gets the CLI usage error before reading the start
 record. A date alone, a value without a four-digit year and a parsed
@@ -4647,7 +4653,7 @@ outside the native parser still go to Python.
     0 duplicate dispatches in 1,000 lock interleavings.
   - **Pivot:** At 1 difference or unsafe write, keep the affected case on
     Python. A component result does not qualify the full activation closure.
-  - **Anchor:** [Python watch lifecycle (2026)](../src/careerbrew/workday/watch.py#L262-L282).
+  - **Anchor:** [Python watch lifecycle (2026)](https://github.com/fyodoriv/careerbrew/blob/7d2f2cbf99b08dab9946fc46ac1d83f75ff9cf0a/src/careerbrew/workday/watch.py#L262-L282).
 - **Self-rearming loop prediction (#290, 2026-12-14).** At `74bdfa1dd`
   the harness supplies a fake command runner and never enters the wait loop.
   - **Hypothesis:** A bounded subprocess with null streams and a child-only
@@ -4661,7 +4667,7 @@ outside the native parser still go to Python.
     1 five-second sleep, 0 dispatches after end and 0 child output bytes.
   - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
     loops on Python and fix the executor before enabling them.
-  - **Anchor:** [Python run and wait loop (2026)](../src/careerbrew/workday/watch.py#L507-L523).
+  - **Anchor:** [Python run and wait loop (2026)](https://github.com/fyodoriv/careerbrew/blob/74bdfa1dd550ee0e97ce651d8b2f7f241e07b6e5/src/careerbrew/workday/watch.py#L507-L523).
 - **Loop dispatch prediction (#1664, 2026-12-23).**
   - **Hypothesis:** Reusing the Rust executor removes Python from a free pass,
     a self-rearming run and an overdue catch-up in supported synthetic homes.
@@ -4671,7 +4677,7 @@ outside the native parser still go to Python.
   - **Success:** 3/3 cases complete with 0 Python starts and 0 parity differences.
   - **Pivot:** At 1 required step with no parity-ready Rust implementation,
     leave that configuration on Python before the first write.
-  - **Anchor:** [Python loop lifecycle (2026)](../src/careerbrew/workday/watch.py).
+  - **Anchor:** [Python loop lifecycle (2026)](https://github.com/fyodoriv/careerbrew/blob/94d34d2f257d25530c789978fd8ce85dcef2f1b1/src/careerbrew/workday/watch.py).
   - Review-round prediction: the same hosted CLI suite should show 0 replayed
     cycles, 0 lost shutdown markers, and 0 unsupported path or review
     dispatches. Pivot at 1 replay or lost marker.
@@ -4749,7 +4755,7 @@ outside the native parser still go to Python.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test story_outcomes` in hosted `native-cli`. Check the list, empty and populated metrics, review decisions and first install time.
 - **Success** — Show one plugin suggestion. Count one completed planner suggestion even across UTC midnight. Preserve all seven story metrics, both decisions and a nonnegative setup time after reinstall. Retire two Python files.
 - **Pivot** — Keep the corresponding suite for any missing check, wrong value or status, command refusal or change to the first install time.
-- **Anchor** — [Story metrics in the Python review](../src/careerbrew/review.py) at `011bda764` (2026).
+- **Anchor** — [Story metrics in the Python review](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/review.py) at `011bda764` (2026).
 
 The [story outcomes test](../crates/cbcli/tests/story_outcomes.rs) complements
 `test_issue_186.py` and `test_story_metrics.py`. It runs the native plugin
@@ -4879,7 +4885,7 @@ It writes the shown draft, as Python does.
 - **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust17` on hosted CI. Compare output, exit code, files and events against Python for current, stale, edited and owner-entered records.
 - **Success**: 2/2 handlers serve the supported cases with 100% parity, 0 stale proposals and 0 extra writes.
 - **Pivot**: At 1 mismatch or 1 stale proposal, keep the affected input on Python and revise the receipt reader.
-- **Anchor**: [Python sent-day binding and revision check (2026)](../src/careerbrew/day/pm_learn.py#L151-L165).
+- **Anchor**: [Python sent-day binding and revision check (2026)](https://github.com/fyodoriv/careerbrew/blob/b1c19f36d6979319d2ced9f337d9b255492357c5/src/careerbrew/day/pm_learn.py#L151-L165).
 
 The existing native `work promise outcomes` and `work promise stats`
 handlers can read current observations and accepted decisions. They check
@@ -4895,7 +4901,7 @@ promise writes, production routing and retirement decisions unchanged.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust16 day_handoff`. Compare decrypted synthetic handoffs, statuses, events and file inventories directly and through the console script.
 - **Success**: 2 of 2 actions match Python with 0 plaintext records and 0 fallback attempts after a write.
 - **Pivot**: Keep the affected action on Python at 1 discrepancy or leak.
-- **Anchor**: [Python handoff records (2026)](../src/careerbrew/day/handoff.py).
+- **Anchor**: [Python handoff records (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/day/handoff.py).
 
 #### Watch source checkpoints (#929, 2026-12-15)
 
@@ -4903,7 +4909,7 @@ promise writes, production routing and retirement decisions unchanged.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day watch::` and `heavy-run cargo test --locked -p careerbrew-cli --test step_rust23` with synthetic sources, a fixed clock, a prior mail failure, a pause and a repeat.
 - **Success**: 100% of expected cursors and counts agree, 0 duplicate results and 0 source calls after pause.
 - **Pivot**: At 1 lost checkpoint, duplicate row or early retry keep the cycle on Python.
-- **Anchor**: [Python cycle (2026)](../src/careerbrew/day/watch.py#L327-L381).
+- **Anchor**: [Python cycle (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/day/watch.py#L327-L381).
 
 #### Stored cycle, plan and log records (#929, 2026-12-15)
 
@@ -4911,7 +4917,7 @@ promise writes, production routing and retirement decisions unchanged.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust16 --test step_rust18 --test step_rust23 --test step_rust28c`. Compare output, status, files and event rows with Python directly and via console dispatch.
 - **Success**: 100% parity on supported records, 0 private titles in restricted output and 0 fallbacks after writes.
 - **Pivot**: At 1 mismatch, privacy leak or duplicate event, keep the affected path on Python.
-- **Anchor**: [Python daily commands (2026)](../src/careerbrew/cli.py#L2631-L2748).
+- **Anchor**: [Python daily commands (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/cli.py#L2631-L2748).
 
 Handoff edits keep the stored record encrypted. A lock or save failure
 ends the invocation without starting a second writer.
@@ -5169,7 +5175,7 @@ The watcher shares the `goals.yaml` rule.
   records keep theirs.
 - **Pivot**: At 1 mismatch, send that form back to Python and fix the record
   builder.
-- **Anchor**: [Python `promises.add` and `projects.add_promise` (2026)](../src/careerbrew/work/promises.py#L206-L224).
+- **Anchor**: [Python `promises.add` and `projects.add_promise` (2026)](https://github.com/fyodoriv/careerbrew/blob/912014984586ccb93f58c75974ec7a3d671fab06/src/careerbrew/work/promises.py#L206-L224).
 
 The native handler serves adds in a plaintext data folder whose
 `work/projects.yaml` is what `safe_dump` writes back. Any due day must be a
@@ -5246,7 +5252,7 @@ The read of the inbox before the writes had pinned the clock in a form that the 
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust13` on synthetic task, evidence and inbox stores. Compare output, saved files, events and exit code with Python directly and through console dispatch. Force an inbox write failure after the task save.
 - **Success**: 100% agreement on supported inputs, 0 duplicate tasks and 0 automatic closures on weak evidence.
 - **Pivot**: At 1 mismatch, duplicate or mistaken closure, keep the unverified input on Python and revise the merge.
-- **Anchor**: [Python inbox merge (2026)](../src/careerbrew/day/inbox.py#L385-L420) and [completion evidence (2026)](../src/careerbrew/day/done_elsewhere.py#L159-L200).
+- **Anchor**: [Python inbox merge (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/day/inbox.py#L385-L420) and [completion evidence (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/day/done_elsewhere.py#L159-L196).
 
 The inbox refresh reuses the proposal built by `work task` in plaintext
 and encrypted homes.
@@ -5272,7 +5278,7 @@ ignore the empty task lock when computing `/api/changes`. Saving
 - **Measurement**: Run `heavy-run --exclusive cargo xtask migration baseline --step rust-17`, `heavy-run cargo xtask migration verify --step rust-17`, `heavy-run --exclusive cargo xtask migration measure --step rust-17 --pairs 30` and `cargo xtask migration decide --step rust-17` on the expanded workload. Compare project records after validating random identities and binding observation revisions to the exact saved day. Count replay writes.
 - **Success**: Both fixtures agree with Python for 100% of cases with 0 duplicate records, idle writes or privacy violations. Paired CPU p95 and peak RSS must each stay within 1.10 times Python in both regimes.
 - **Pivot**: At 1 mismatch, unintended write or leak, or either ratio above 1.10, hold activation and revise the transaction.
-- **Anchor**: [Sent promise observations and replay rules (2026)](../src/careerbrew/day/pm_promises.py#L256-L336) and [project sync (2026)](../src/careerbrew/work/projects.py#L817-L862).
+- **Anchor**: [Sent promise observations and replay rules (2026)](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/day/pm_promises.py#L256-L336) and [project sync (2026)](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/projects.py#L817-L862).
 
 The component reads the configured workweek for each invocation. It takes
 the project lock under the sent-day lock and saves only changed records.
@@ -5287,8 +5293,8 @@ with zero successful replays or accepts after a source edit. Both handoff
 views should agree on every item with zero live text in the restricted
 view. Use the same measurement and hold on any mismatch. Compare the
 decision revision against the saved binding before masking the random
-value. See [acceptance (2026)](../src/careerbrew/work/projects.py#L965-L984)
-and [live handoffs (2026)](../src/careerbrew/day/handoff.py#L123-L130).
+value. See [acceptance (2026)](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/projects.py#L965-L984)
+and [live handoffs (2026)](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/day/handoff.py#L123-L130).
 
 The synthetic component now applies confirmed done and moved decisions.
 It holds the sent-day and feed locks while it checks the receipt and
@@ -5304,7 +5310,7 @@ stale decisions and activation of the full writer remain separate work.
 - **Measurement**: Run `heavy-run cargo xtask migration verify --step rust-17` on synthetic histories and `scripts/migration-records.sh run rust-17 30 "$out"` on the same revision. Compare project rows, live and restricted handoffs, replay writes and privacy controls.
 - **Success**: 100% agreement for all three inputs, 0 wrong parents, duplicates, idle writes or leaks, and cold and warm CPU p95 and peak RSS ratios at most 1.10.
 - **Pivot**: At 1 mismatch, extra write or leak, or any ratio above 1.10, retain Python for the transaction and revise the adapter.
-- **Anchor**: [Python PM identity and project rules (2026)](../src/careerbrew/day/pm_promises.py#L57-L228) and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+- **Anchor**: [Python PM identity and project rules (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/day/pm_promises.py#L57-L228) and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
 
 #### Corrected PM decisions (#929, 2026-12-15)
 
@@ -5312,7 +5318,7 @@ stale decisions and activation of the full writer remain separate work.
 - **Measurement**: Run `heavy-run cargo xtask migration verify --step rust-17` against corrected done and moved histories. Compare history, status, due date, replacement projects, replay and write counts. Validate prior revision identity before normalizing it.
 - **Success**: 100% parity for keep, reopen and drop, 0 repeated writes or stale accepts, and CPU p95 and peak RSS ratios at most 1.10 over 30 pairs.
 - **Pivot**: At 1 disagreement, duplicate or leak, or a ratio above 1.10, hold activation and correct the transaction.
-- **Anchor**: [Python PM decision resolution (2026)](../src/careerbrew/work/projects.py#L958-L1039).
+- **Anchor**: [Python PM decision resolution (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/work/projects.py#L958-L1039).
 
 #### Terminal confirmation for PM outcomes (#929, 2026-12-15)
 
@@ -5320,7 +5326,7 @@ stale decisions and activation of the full writer remain separate work.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust17`. Compare status, stdout, events and saved files with Python, direct and via console dispatch, in a synthetic terminal and with pipes.
 - **Success**: Both dispatch paths match Python for 100% of tested requests with 0 unconfirmed writes and 0 fallbacks after mutation.
 - **Pivot**: At 1 mismatch, retain Python dispatch for the affected transaction until corrected.
-- **Anchor**: [Python owner confirmation (2026)](../src/careerbrew/cli.py#L3272-L3278).
+- **Anchor**: [Python owner confirmation (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/cli.py#L3272-L3278).
 
 #### Shown PM drafts and events (#929, 2026-12-15)
 
@@ -5328,7 +5334,7 @@ stale decisions and activation of the full writer remain separate work.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust17` with direct and console dispatch. Compare output, records, history and event fields after masking the random project identity and validating its shape.
 - **Success**: 100% agreement for shown drafts and replays, 0 private event values and 0 duplicate promise events.
 - **Pivot**: At 1 discrepancy keep the affected input on Python.
-- **Anchor**: [Python sent draft handler (2026)](../src/careerbrew/cli.py#L1898-L1911).
+- **Anchor**: [Python sent draft handler (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/cli.py#L1898-L1911).
 
 The sent-day writer folds prose separately from each link. It keeps the
 URL path, query, fragment, user info and zone case. A project link must
@@ -5373,7 +5379,7 @@ for 08:00 UTC on November 20, even on a UTC runner.
 - **Measurement** — Run the day results checks in hosted `native-cli`. Compare the five #334 time examples, rows with mixed offsets, missing or malformed dates, and the same rows on a pipe.
 - **Success** — All five times match. Two different offsets sort by instant. Both undated rows stay visible on the terminal, zero titles appear on a pipe and one Python test file retires.
 - **Pivot** — Keep Python coverage for any wrong order, lost row, leaked title or unexpected refusal.
-- **Anchor** — [Python daily results command](../src/careerbrew/cli.py) at `011bda764` (2026).
+- **Anchor** — [Python daily results command](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/cli.py) at `011bda764` (2026).
 
 #### Reading a linked sealed results log (#1608, #303)
 
@@ -5636,7 +5642,7 @@ an unsupported field sends the entire batch to Python before any record changes.
     leaves files unchanged, and native routes rise from 16 to 17 of 18.
   - **Pivot**: Defer uncertain float or percent formatting to Python.
     Keep the route on Python at two or more mismatches.
-  - **Anchor**: [Python strategy at the baseline](../src/careerbrew/jobs/strategy.py#L244),
+  - **Anchor**: [Python strategy at the baseline](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/jobs/strategy.py#L244),
     2026. Munafò et al. (2017), doi:10.1038/s41562-016-0021.
 
 #### Proof queries and history (#302)
@@ -5676,7 +5682,7 @@ Python writer and its test.
 - **Measurement** — Compare the five #780 Python tests with `cargo test --locked -p careerbrew-cli --test interview_focus` and the native rust-19 guide replay.
 - **Success** — Keep exactly two sourced steps for the partial loop, retain coding and behavioral practice, honor the complete flag, and require design only at the higher level. Retire one Python suite.
 - **Pivot** — Retain the suite on any missed assertion or change to a study list, step list or warning.
-- **Anchor** — [Interview loop selection at the train revision](../src/careerbrew/interview.py) (2026).
+- **Anchor** — [Interview loop selection at the train revision](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/interview.py) (2026).
 
 #### Job-switch skill checks (#1511, #303)
 
@@ -5978,7 +5984,7 @@ saved queue. The owner CLI still uses Python for goal writes and replanning.
 - **Measurement** — Run the first-grade comparison in `cargo test --locked -p careerbrew-cli --test parity` on hosted `native-cli`. Use the same clock and a short first interval so scheduling needs no random adjustment. Validate each generated card ID separately.
 - **Success** — Both sides exit 0 with matching feedback, attempt, readiness, event rows and card state apart from the generated ID. A repeated item forwards with zero writes.
 - **Pivot** — Forward an unsupported input before writing. Keep the Python suite for any difference or double attempt.
-- **Anchor** — [Python tutor record and feedback](../src/careerbrew/tutor/engine.py) at `011bda764` (2026).
+- **Anchor** — [Python tutor record and feedback](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/tutor/engine.py) at `011bda764` (2026).
 
 For a first grade, the CLI checks that the tutor can preserve every
 existing card before it writes. It delegates an existing item, a plugin
@@ -6007,7 +6013,7 @@ require zero visible fragments of a sensitive phrase across a line break.
 - **Measurement** — On hosted native-cli, run `cargo test --locked -p careerbrew-cli --test parity concurrent_first_grades`. Start two Python writers, two Rust writers and a mixed pair ten times each. Pause a writer at the readiness append to check the directory lock. Queue two native writers for the same card.
 - **Success** — All 30 pairs finish with two distinct cards, two matching attempts and two readiness rows. Neither writer releases the lock before saving readiness. For one shared card, one writer exits 0 and one exits 64 with only one attempt and one readiness row.
 - **Pivot** — If one pair loses a row or stalls, keep the writers on one serialized path until they agree.
-- **Anchor** — [Python tutor grade writer](../src/careerbrew/tutor/engine.py) at `011bda764` (2026).
+- **Anchor** — [Python tutor grade writer](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/tutor/engine.py) at `011bda764` (2026).
 
 #### Weekly drill guide (#1551, #303)
 
@@ -6177,7 +6183,7 @@ Keep the Python cases if any confirmation fails that check.
 - **Measurement** — Run `cargo test --locked -p careerbrew-exercises --test references` in hosted `native`. Count runner calls and compare the saved file byte for byte.
 - **Success** — Both cache settings must show a pass then a failure, two validations, zero saved-file changes and the same four ordered errors for duplicate rows. Retire one Python test file.
 - **Pivot** — Keep the suite if either mode skips one validation, writes one byte or reorders an error.
-- **Anchor** — The [exercise validator](../src/careerbrew/tutor/exercises.py) at `49a1ad70b` (2026).
+- **Anchor** — The [exercise validator](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/src/careerbrew/tutor/exercises.py) at `49a1ad70b` (2026).
 
 The native reference test starts with the real Sudoku reference. It then
 changes a marker outside the temporary checkout. The second validation
@@ -6264,7 +6270,7 @@ checks how often unchanged YAML files are parsed.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test voice_grade` on hosted Linux and compare the six cases in `test_voice_grade.py`.
 - **Success** — Match all nine cue examples. Proposals and four rejected web confirmations add zero attempts. Each valid confirmation saves exactly the selected criteria. Retire one Python suite.
 - **Pivot** — Keep the suite if any cue, command hint, status or saved attempt differs.
-- **Anchor** — [Voice proposals and confirmations](../src/careerbrew/tutor/voice.py) at `c5c5e5f0b` (2026).
+- **Anchor** — [Voice proposals and confirmations](https://github.com/fyodoriv/careerbrew/blob/c5c5e5f0b78d697a71accebdb077a17f25bcef63/src/careerbrew/tutor/voice.py) at `c5c5e5f0b` (2026).
 
 The native check uses two temporary homes. It reads back the attempt log
 after the command, after each rejected confirmation and after valid writes.
@@ -6469,7 +6475,7 @@ Evidence limits (not observable as a differential case):
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted `native-cli`. Compare stdout, status, events and saved files with Python on new and previously archived records.
 - **Success** — Both commands save ordinary projects with zero differences. Repeating archive keeps the original date. Unsupported kinds perform zero native writes.
 - **Pivot** — Forward any case with different output, stored status or events to Python before the write.
-- **Anchor** — [Project archive rules](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+- **Anchor** — [Project archive rules](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/projects.py) at `011bda764` (2026).
 
 The CLI saves archive and unarchive changes under the same project lock
 as activation and deactivation. Archiving an already inactive project
@@ -6483,7 +6489,7 @@ kinds to Python before changing the file, including when given `--force`.
 - **Measurement** — In hosted `native-cli`, compare the real command with Python on synthetic project files. Check exit codes, messages, events and YAML after normalizing only the generated token. Replay the printed undo command.
 - **Success** — All four #424 cases agree. Each removal saves one version 4 token. Undo preserves the checked status, reference and order. Ambiguous, stale, repeated and duplicate requests make zero project changes.
 - **Pivot** — Keep Python assertions for any mismatch or command that still forwards. Refuse unsupported files before any write.
-- **Anchor** — [Python source removal and restoration](../src/careerbrew/work/projects.py#L510-L547) at `011bda764` (2026).
+- **Anchor** — [Python source removal and restoration](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/projects.py#L510-L547) at `011bda764` (2026).
 
 The Rust handler for `work project source --remove` matches the exact saved
 reference. It asks for a kind if that reference occurs more than once.
@@ -6503,7 +6509,7 @@ file and both command paths with Python.
 - **Measurement** — Compare Python, the launcher and the native command in hosted `native-cli`. Exercise both Pages links from #424, a checked source, archived and inactive records, a private status reason and an update.
 - **Success** — All served outputs and events match exactly. Zero title, status, private reason or update text values leak. Both links keep their full path, query and fragment. Retire the remaining Python test file for #424.
 - **Pivot** — Keep Python for unsupported records and retain the test file for any missing assertion or mismatch.
-- **Anchor** — [Python project watch list](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+- **Anchor** — [Python project watch list](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/projects.py) at `011bda764` (2026).
 
 The restricted JSON list uses the Work page reader for active projects.
 Python handles prep projects so the JSON keeps their readiness gates.
@@ -6655,8 +6661,8 @@ refuses before any write. Production routes are unchanged:
 - **Pivot**: Keep a case on Python on one discrepancy, one privacy violation
   or either ratio above 1.10. The component benchmark alone does not prove
   the CLI path's speed.
-- **Anchor**: [Python check and pivot (2026)](../src/careerbrew/changes.py)
-  and [prep marks](../src/careerbrew/prep.py) at 7a036b661.
+- **Anchor**: [Python check and pivot (2026)](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/changes.py)
+  and [prep marks](https://github.com/fyodoriv/careerbrew/blob/7a036b6616cac2b36ffd8691d82c685231740fba/src/careerbrew/prep.py) at 7a036b661.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
 **Encrypted folder extension (same base and thresholds)**. Predict that
@@ -6704,8 +6710,8 @@ command so a second implementation cannot replay a partial update.
   fields. Component CPU p95 and peak RSS each stay within 1.10 times Python.
 - **Pivot**: Keep Python after one mismatch, any privacy violation or either
   ratio above 1.10. Component timing does not measure this CLI route.
-- **Anchor**: [Python pivot (2026)](../src/careerbrew/changes.py) and
-  [strategy builder](../src/careerbrew/jobs/strategy.py) at 1c3718c44.
+- **Anchor**: [Python pivot (2026)](https://github.com/fyodoriv/careerbrew/blob/1c3718c4439ca235220f204453b908fc38e5e3c6/src/careerbrew/changes.py) and
+  [strategy builder](https://github.com/fyodoriv/careerbrew/blob/1c3718c4439ca235220f204453b908fc38e5e3c6/src/careerbrew/jobs/strategy.py) at 1c3718c44.
   Kalibera and Jones 2013, doi:10.1145/2464157.2464160.
 
 When a page disappears and evaluation reports exist, `changes` prepares
@@ -6739,8 +6745,8 @@ refusal for page removals with reports in `apply_pivots`.
 - **Pivot**: Keep sealed baselines on Python after one mismatch, one
   privacy violation or either ratio above 1.10. Component timing does not
   measure this CLI route.
-- **Anchor**: [Python key setup (2026)](../src/careerbrew/keyfile.py) and
-  [snapshot write](../src/careerbrew/changes.py) at 6d1395f50.
+- **Anchor**: [Python key setup (2026)](https://github.com/fyodoriv/careerbrew/blob/6d1395f50cd36a6003e077e0cd463c6f13487633/src/careerbrew/keyfile.py) and
+  [snapshot write](https://github.com/fyodoriv/careerbrew/blob/6d1395f50cd36a6003e077e0cd463c6f13487633/src/careerbrew/changes.py) at 6d1395f50.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
 In an encrypted folder, a run without pivots loads the key before it
@@ -6776,8 +6782,8 @@ case, restore the encrypted-folder refusal before the snapshot write in
 - **Pivot**: Keep ladder changes on Python after one mismatch, one privacy
   violation or either ratio above 1.10. Component timing does not measure
   this CLI route.
-- **Anchor**: [Python pivot (2026)](../src/careerbrew/changes.py) and
-  [`promo.assess`](../src/careerbrew/work/promo.py) at 4a8efac57.
+- **Anchor**: [Python pivot (2026)](https://github.com/fyodoriv/careerbrew/blob/4a8efac57e679b5c95eb39dbde0bed0923caf484/src/careerbrew/changes.py) and
+  [`promo.assess`](https://github.com/fyodoriv/careerbrew/blob/4a8efac57e679b5c95eb39dbde0bed0923caf484/src/careerbrew/work/promo.py) at 4a8efac57.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
 The handler keeps the levels of each ladder it hashes. For a ladder
@@ -6806,8 +6812,8 @@ To roll back the attention case, restore the `same_section` check for
 - **Success**: 3/3 kinds served with 100% agreement, one metrics row per
   pivot, and zero writes on repeat or refusal.
 - **Pivot**: Keep the case on Python after 1 mismatch or extra write.
-- **Anchor**: [Python pivot](../src/careerbrew/changes.py) and
-  [day planner](../src/careerbrew/day/planner.py) at `8d142e8f2`.
+- **Anchor**: [Python pivot](https://github.com/fyodoriv/careerbrew/blob/8d142e8f2cbe0e64e6baa6231a4337d9af906d88/src/careerbrew/changes.py) and
+  [day planner](https://github.com/fyodoriv/careerbrew/blob/8d142e8f2cbe0e64e6baa6231a4337d9af906d88/src/careerbrew/day/planner.py) at `8d142e8f2`.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
 The native `changes` command rebuilds the
@@ -6846,9 +6852,9 @@ from the assessable arm in `ladder_pivot`.
   p95 and peak RSS each at most 1.10 times Python.
 - **Pivot**: Keep the sealed case on Python after 1 parity or privacy
   failure, or either resource ratio above 1.10.
-- **Anchor**: [Python pivot](../src/careerbrew/changes.py),
-  [`promo.write_doc`](../src/careerbrew/work/promo.py) and
-  [`store.append_jsonl`](../src/careerbrew/store.py) at `2f5fd1f07`.
+- **Anchor**: [Python pivot](https://github.com/fyodoriv/careerbrew/blob/2f5fd1f07297abeef8fc6a53338b7496bd83c00f/src/careerbrew/changes.py),
+  [`promo.write_doc`](https://github.com/fyodoriv/careerbrew/blob/2f5fd1f07297abeef8fc6a53338b7496bd83c00f/src/careerbrew/work/promo.py) and
+  [`store.append_jsonl`](https://github.com/fyodoriv/careerbrew/blob/2f5fd1f07297abeef8fc6a53338b7496bd83c00f/src/careerbrew/store.py) at `2f5fd1f07`.
   Munaf\u00f2 et al. (2017), doi:10.1038/s41562-016-0021. Kalibera and
   Jones (2013), doi:10.1145/2464157.2464160.
 
@@ -6872,7 +6878,7 @@ promotion case.
 - **Success**: 2/2 input kinds served and 0 differences from Python.
 - **Pivot**: Keep a kind on Python after 1 difference, or when it needs more
   than 600 changed lines of source.
-- **Anchor**: [Python pivot](../src/careerbrew/changes.py) at `3dfebeb06`.
+- **Anchor**: [Python pivot](https://github.com/fyodoriv/careerbrew/blob/3dfebeb06ef8c6cf0e904810e07af2a286342f87/src/careerbrew/changes.py) at `3dfebeb06`.
   Munafò et al. 2017, doi:10.1038/s41562-016-0021.
 
 Some parts still return to Python before the first write: a home the native
@@ -6938,7 +6944,7 @@ Hand-written ladder forms (#2274), with what Python does:
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-project-rules -f part=native-cli`. Compare the launcher, Rust and Python on create, replace, clear and the length boundary.
 - **Success** — All four edits match. Zero rule text in output or events, zero changes on handover and zero changes to other projects.
 - **Pivot** — Forward any text whose Python validation Rust cannot match before writing. Keep the #438 tests while session reuse and owner actions can call Python.
-- **Anchor** — [Python standing rules](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+- **Anchor** — [Python standing rules](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/projects.py) at `011bda764` (2026).
 
 A concurrent edit to a second project must survive the rules change.
 Insert the edit between reads and expect zero overwrites. A shared YAML
@@ -6965,7 +6971,7 @@ A denied native save reports `permissionerror` and exits 2, even when the old an
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-project-remove -f part=native-cli`. Compare messages, exits, files and events against Python for a missing confirmation, a missing project, a ranked project with notes, an unranked project and a project in use.
 - **Success** — Zero differences in the five cases. No task or note changes. No writes on an unsupported shape.
 - **Pivot** — Hand unsupported references or priority settings to Python before deleting anything. Keep any Python tests that still exercise a fallback.
-- **Anchor** — [Python project removal](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+- **Anchor** — [Python project removal](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/projects.py) at `011bda764` (2026).
 
 Rust checks the other records twice, including once under the project lock.
 If a team plugin can set priorities and there is no local list, Python
@@ -7008,7 +7014,7 @@ same 09:00 update must save a 14:00 UTC timestamp.
 - **Measurement** — On hosted `native-cli`, run `cargo test --locked -p careerbrew-cli --test step_rust24` against synthetic projects. Compare real writes, a full history, unknown projects and bad inputs.
 - **Success** — Each supported update exits 0 with one matching `work.project` event and zero differences in stdout, stderr or saved files. A full history loses exactly the oldest row.
 - **Pivot** — Keep a case on Python if a message, row or event differs, or if a refusal writes an update.
-- **Anchor** — [Project update writer](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+- **Anchor** — [Project update writer](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/work/projects.py) at `011bda764` (2026).
 
 The CLI saves printable ASCII project updates through the same locked
 writer as project source checks. It keeps the latest 20 changes and reports
@@ -9227,7 +9233,7 @@ Python can redact a sensitive term that spans both lines in a single message.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted native-cli. Compare synthetic reports with Python, including the work.project event and the saved files.
 - **Success** — All compared cases agree on output, exit, files and events. Zero changed timestamps. Zero reader calls or writes before a handover.
 - **Pivot** — Keep any case with a difference or an uncertain reader policy on the Python path. Keep its Python tests.
-- **Anchor** — [Python source report](../src/careerbrew/work/research.py) at `cddd66370` (2026).
+- **Anchor** — [Python source report](https://github.com/fyodoriv/careerbrew/blob/cddd663702e1cb1ddc79df03c00cab36c775a9d1/src/careerbrew/work/research.py) at `cddd66370` (2026).
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) unreadable terms, a plugin lock, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
 
@@ -10082,7 +10088,7 @@ strategy, goals and practice history. A missing ID prints the drill list
 hint and exits 1. An empty ID uses the scheduler as in Python.
 
 **Closed-input drill sessions (#1727).** Compare the session prompt
-with the [Python loop](../src/careerbrew/cli.py) (2026) in hosted
+with the [Python loop](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/cli.py) (2026) in hosted
 `native-cli`. The native scheduler should match the due review, pre-due
 lesson, staff topic and AI track with zero grades saved. Keep any case
 that differs on the Python path. A malformed attempt must exit 64
@@ -10367,7 +10373,7 @@ stdout and output files in `report_public_matches_python`.
 events. All five ordinary export controls keep matching Python. **Pivot.**
 Stop the port for any accepted unsafe report or any changed clean result.
 
-**Anchor.** The [Python export validator](../src/careerbrew/repo_health.py#L230-L244) (2026).
+**Anchor.** The [Python export validator](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/repo_health.py#L230-L244) (2026).
 
 ### Replaying a terminal
 
@@ -10517,11 +10523,10 @@ below either have their own task issues
 (`rust-00-measure-noise-floors`, `rust-00-inventory-process-observation`) or
 say why they block nothing; none blocks `rust-01`.
 
-Noise-floor runs (2026-11-20): the manual workflow
-[`noise-floor.yml`](../.github/workflows/noise-floor.yml) (`gh workflow run
-noise-floor.yml -f step=rust-03`) runs the step's baseline twice on a clean
+Noise-floor runs (2026-11-20): the retired manual workflow
+[`noise-floor.yml`](https://github.com/fyodoriv/careerbrew/blob/b24f7b64ce69aba99a7a06fa7a68a5aa21f9399a/.github/workflows/noise-floor.yml) ran the step's baseline twice on a clean
 checkout on `ubuntu-24.04` and `macos-15`, then `migration noise-floor` on each
-record, and prints the two proposals per OS with the run id and commit in the
+record, and printed the two proposals per OS with the run id and commit in the
 job summary, plus the paired A/A ratio of the two baselines' oracle statistics
 (baseline 2 as the candidate, baseline 1 as the oracle; the ratio `decide`
 judges). A local Mac run is not a source, because `decide` judges hosted
@@ -12295,7 +12300,7 @@ An unassessable ladder also refuses.
 - **Measurement** — Compare #422 and #1137 with `cargo test --locked -p careerbrew-cli --test startup_checks` and the native connector unit tests.
 - **Success** — Preserve the three-line tail, 200-character limit, repair order, exit codes and text and JSON details. Reject malformed responses and 4,097 bytes. Accept 4,096 bytes. Leave no live child after timeout or overflow. Retire two Python suites.
 - **Pivot** — Keep the affected suite for any lost assertion, surviving child, exposed value or unexpected lookup.
-- **Anchor** — [Original repair behavior](../src/careerbrew/workday/self_update.py) and [connector checks](../src/careerbrew/workday/mcp_check.py) at `3efe58ea1` (2026).
+- **Anchor** — [Original repair behavior](https://github.com/fyodoriv/careerbrew/blob/3efe58ea1e5fe4496008083a61e96b90eed124d4/src/careerbrew/workday/self_update.py) and [connector checks](https://github.com/fyodoriv/careerbrew/blob/3efe58ea1e5fe4496008083a61e96b90eed124d4/src/careerbrew/workday/mcp_check.py) at `3efe58ea1` (2026).
 
 The desktop connector rows run on macOS. Linux skips them in normal day start.
 The native unit tests supply the desktop values and fake command on both platforms.
@@ -13578,7 +13583,7 @@ the command without retrying the edit.
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-queue -f part=native-cli`. Compare CLI output, the saved queue, history, plan and events with Python for the six #828 cases.
 - **Success** — All six cases match, zero files change on hand-over and one Python test file retires.
 - **Pivot** — Keep the Python suite if any case still needs Python. Forward unsupported plans before writing.
-- **Anchor** — [Python queue decisions](../src/careerbrew/goals.py) at `011bda764` (2026).
+- **Anchor** — [Python queue decisions](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/goals.py) at `011bda764` (2026).
 
 The native goal writers share the goals directory lock. Insert a task after
 the queue save in the hosted check. The new plan must include that task
@@ -13603,7 +13608,7 @@ The other writer’s file must survive byte for byte.
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-long-term -f part=native-cli`. Compare output, exits, events and files for a new list, an existing list, a blank entry and an encrypted home.
 - **Success** — All four cases agree with Python. Zero changed files on an unsupported date or malformed list. No plan rewrite.
 - **Pivot** — Keep unsupported inputs in Python before any write. Retain the shared goals suite while it covers other Python commands.
-- **Anchor** — [Python owner commands](../src/careerbrew/cli.py) at `011bda764` (2026).
+- **Anchor** — [Python owner commands](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/cli.py) at `011bda764` (2026).
 
 Test a competing queue change just before the long-term edit takes the lock.
 The locked save must preserve the new queue and history and append exactly

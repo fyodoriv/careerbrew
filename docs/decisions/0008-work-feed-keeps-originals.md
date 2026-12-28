@@ -8,7 +8,7 @@ careerbrew collected git, gh, and Jira results only. Most of the workday (Slack 
 
 ## Decision
 
-careerbrew has one core event store, the work feed (`src/careerbrew/work/feed.py`), that connectors and plugins write into.
+careerbrew has one core event store, the work feed (`crates/feed/src/feed.rs`), that connectors and plugins write into.
 
 - Each event is stored twice, apart. The original (the tool's payload, including a Slack message's text) goes to `work/feed/originals.jsonl`. The analysis (facts, triage, personal flag, the deciding rule) goes to `work/feed/events.jsonl`. Both are encrypted at rest like every data file.
 - Originals are kept `feed_keep_days` days (default 30, at most 365). Then they are dropped and the analysis stays.

@@ -111,14 +111,14 @@ When a native CLI step gains a helper source file, register its path in
 before running `cargo xtask migration inventory --check`. The check reads
 tracked paths and reports only “unassigned tracked source path” for an omission.
 
-When adding a console script to `pyproject.toml`, assign its name in
+When adding a workflow run step, register its command in
 `docs/plans/2026-11-17-rust-embedded-sites.csv` (#357). Stage both files.
 Run `cargo xtask migration inventory --check` before pushing. Use
 `cargo xtask migration inventory --sites-list` to locate an unassigned entry.
 
 - PRs use Linux only. The hosted `local-gate` includes public readiness. Markdown-only changes on the docs allowlist run the short checks. Main pushes, nightly and manual runs run the full macOS matrix ([`ci.md`](ci.md)).
 
-- CI setup (#911) must expose the warm uv cache at the path returned by `uv --no-config cache dir` with a cleared environment. A child with a cleared environment cannot read the runner’s `UV_CACHE_DIR`. Register new scripts and workflow commands in the [migration inventories](rust-migration.md).
+- Register new scripts and workflow commands in the [migration inventories](rust-migration.md).
 - A checkout alias in the Python import path can leave the module origin canonical while the function filename and search path retain the alias (#1135). The DATA driver resolves the function filename before source validation and bootstrap call counting. The DATA observer resolves absolute search paths before retention. The Rust checks still require the pinned source path and hash and refuse unknown paths.
 
 For exercise timing failures, check the sizes used by `_scale_sizes`. With two
