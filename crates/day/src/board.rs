@@ -244,7 +244,7 @@ fn cap(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_owned();
     }
-    let mut kept = careerbrew_setup::redaction::cut_hidden_or_reason(text, max - 1);
+    let mut kept: String = text.chars().take(max - 1).collect();
     kept.push('…');
     kept
 }

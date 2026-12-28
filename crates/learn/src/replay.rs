@@ -24,10 +24,11 @@ fn git(repo: &Path, args: &[&str], check: bool) -> Result<String> {
         .output()?;
     if check && !out.status.success() {
         let shown = args.iter().take(2).copied().collect::<Vec<_>>().join(" ");
-        let message = careerbrew_setup::redaction::cut_hidden_or_reason(
-            String::from_utf8_lossy(&out.stderr).trim(),
-            200,
-        );
+        let message = String::from_utf8_lossy(&out.stderr)
+            .trim()
+            .chars()
+            .take(200)
+            .collect::<String>();
         return Err(error(
             "RuntimeError",
             format!(
@@ -418,7 +419,7 @@ pub fn runnable(repo: &Path, candidate: &Value, python: Option<&str>) -> Result<
             false,
             format!(
                 "the tests fail on the PR itself: {}",
-                careerbrew_setup::redaction::cut_hidden_or_reason(&last, 80)
+                last.chars().take(80).collect::<String>()
             ),
         ))
     }

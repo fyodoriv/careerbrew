@@ -537,7 +537,7 @@ pub fn failure_detail(code: &str, output: &[u8]) -> String {
             line = line.replace(&home, "~");
         }
         if !line.is_empty() {
-            lines.push(crate::redaction::cut_hidden_or_reason(&line, LINE_CHARS));
+            lines.push(line.chars().take(LINE_CHARS).collect());
         }
     }
     let keep = lines.len().saturating_sub(TAIL_LINES);

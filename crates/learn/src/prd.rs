@@ -101,7 +101,7 @@ pub fn check(text: &str) -> Vec<String> {
             if citations.is_empty() {
                 problems.push(format!(
                     "{name}: no citation on: {}",
-                    careerbrew_setup::redaction::cut_hidden_or_reason(&claim, 60)
+                    claim.chars().take(60).collect::<String>()
                 ));
             } else if citations
                 .iter()
@@ -123,7 +123,7 @@ pub fn check(text: &str) -> Vec<String> {
             }) {
                 problems.push(format!(
                     "{name}: backed only by leads: {}",
-                    careerbrew_setup::redaction::cut_hidden_or_reason(&claim, 60)
+                    claim.chars().take(60).collect::<String>()
                 ));
             }
         }
@@ -194,7 +194,7 @@ pub fn check(text: &str) -> Vec<String> {
                 if !bullet.to_lowercase().contains("who:") {
                     problems.push(format!(
                         "Open questions: each question names who can answer (Who: ...): {}",
-                        careerbrew_setup::redaction::cut_hidden_or_reason(&bullet, 60)
+                        bullet.chars().take(60).collect::<String>()
                     ));
                 }
             }

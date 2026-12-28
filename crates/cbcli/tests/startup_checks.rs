@@ -3,8 +3,6 @@ use careerbrew_setup::preflight::{failure_detail, repair, repair_detail};
 
 #[test]
 fn failure_summary_limits_output_and_strips_controls() {
-    // No term source in this folder, so the long lines are cut as they are.
-    std::env::set_var("CAREERBREW_HOME", "/no/such/careerbrew-home");
     let raw = "one\ntwo\r\n\x1b[31mthree\x1b[0m\n\n   \nfour\x07\n\x1b[2K\nfive\n";
     assert_eq!(
         failure_detail("3", raw.as_bytes()),

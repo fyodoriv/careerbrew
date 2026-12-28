@@ -1,8 +1,8 @@
 //! Draft-only live follow-up: replies, links, reviews, projects and goal lines.
 
 use crate::{
-    digest, emit, field, local_day, now, one_line, read_json, read_yaml, setting_bool, stamp, text,
-    truthy, write_json, FeedError, Result,
+    chars, digest, emit, field, local_day, now, one_line, read_json, read_yaml, setting_bool,
+    stamp, text, truthy, write_json, FeedError, Result,
 };
 use careerbrew_feed::feed;
 use careerbrew_sessions::drafts;
@@ -323,7 +323,7 @@ fn summary_of(html: &str, reference: &str) -> String {
         .map(|found| found[1].to_owned())
         .unwrap_or_else(|| reference.to_owned());
     let head = one_line(&title);
-    let head = careerbrew_setup::redaction::cut_hidden_or_reason(&head, 120);
+    let head = chars(&head, 120);
     let stripped = Regex::new(r"<[^>]+>")
         .expect("HTML tags")
         .replace_all(html, "\n");
@@ -496,7 +496,7 @@ pub(crate) fn research_with_reader(
                 } else if kind == "url"
                     && careerbrew_memory::research::github_item(&reference).is_none()
                 {
-                    entry = json!({"url": url, "opened": true, "summary": careerbrew_setup::redaction::cut_hidden_or_reason(&read_url(&url)?, 200), "by": "cycle"});
+                    entry = json!({"url": url, "opened": true, "summary": chars(&read_url(&url)?, 200), "by": "cycle"});
                 } else {
                     let got = read_research(root, &kind, &reference)?;
                     let title = one_line(&got.0);
@@ -510,7 +510,7 @@ pub(crate) fn research_with_reader(
                     } else {
                         format!("{title}: {}", one_line(&got.1[0]))
                     };
-                    entry = json!({"url": url, "opened": true, "summary": careerbrew_setup::redaction::cut_hidden_or_reason(&summary, 200), "by": "cycle"});
+                    entry = json!({"url": url, "opened": true, "summary": chars(&summary, 200), "by": "cycle"});
                 }
             }
             Ok(entry.clone())
@@ -523,10 +523,7 @@ pub(crate) fn research_with_reader(
             }
         };
         if !truthy(field(&entry, "opened")) {
-            entry["reason"] = json!(careerbrew_setup::redaction::cut_hidden_or_reason(
-                &text(field(&entry, "reason")),
-                120
-            ));
+            entry["reason"] = json!(chars(&text(field(&entry, "reason")), 120));
         }
         out.push(entry);
     }
@@ -673,7 +670,7 @@ fn project_updates(root: &Path, touched: &BTreeMap<String, Vec<(String, Value)>>
             root,
             name,
             "project",
-            &careerbrew_setup::redaction::cut_hidden_or_reason(&one_line(&text_), 200),
+            &chars(&one_line(&text_), 200),
         )
         .is_err()
         {

@@ -52,14 +52,14 @@ pub fn is_web(url: &str) -> bool {
 pub fn parse_link(value: &str) -> Value {
     let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
     if is_web(&value) {
-        return json!({"label": "", "url": careerbrew_setup::redaction::cut_hidden_or_reason(&value, 300)});
+        return json!({"label": "", "url": crate::chars(&value, 300)});
     }
     if let Some((label, rest)) = value.split_once('=') {
         if !label.trim().is_empty() && is_web(rest) {
-            return json!({"label": careerbrew_setup::redaction::cut_hidden_or_reason(label.trim(), 80), "url": careerbrew_setup::redaction::cut_hidden_or_reason(rest.trim(), 300)});
+            return json!({"label": crate::chars(label.trim(), 80), "url": crate::chars(rest.trim(), 300)});
         }
     }
-    json!({"label": "", "url": careerbrew_setup::redaction::cut_hidden_or_reason(&value, 300)})
+    json!({"label": "", "url": crate::chars(&value, 300)})
 }
 
 /// `priorities._short`: the host and the last path part, as `urlsplit` reads
@@ -168,7 +168,7 @@ pub fn migrate_link(task: &mut Value) {
             text(field(link, "url")) == old || (link.is_string() && text(Some(link)) == old)
         })
     {
-        links.insert(0, json!({"label": "", "url": careerbrew_setup::redaction::cut_hidden_or_reason(&old, 300)}));
+        links.insert(0, json!({"label": "", "url": crate::chars(&old, 300)}));
         task["links"] = Value::Array(links);
     }
 }
@@ -615,7 +615,7 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
                 if !value.is_empty() {
                     plan.insert(
                         key.into(),
-                        json!(careerbrew_setup::redaction::cut_hidden_or_reason(
+                        json!(crate::chars(
                             &value.split_whitespace().collect::<Vec<_>>().join(" "),
                             300
                         )),
@@ -631,8 +631,7 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
                 .unwrap_or_default();
             if !result.is_empty() {
                 let normalized = result.split_whitespace().collect::<Vec<_>>().join(" ");
-                let normalized =
-                    careerbrew_setup::redaction::cut_hidden_or_reason(&normalized, 300);
+                let normalized = crate::chars(&normalized, 300);
                 let normalized = if unsure && !result.starts_with("Not sure:") {
                     format!("Not sure: {normalized}")
                 } else {

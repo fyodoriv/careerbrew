@@ -560,10 +560,7 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
             .take(10)
             .collect(),
         // Iterating a text gives its characters.
-        Some(Value::String(s)) => careerbrew_policy::outputs::cut(s, 10, &terms)
-            .chars()
-            .map(|c| text(&c.to_string()))
-            .collect(),
+        Some(Value::String(s)) => s.chars().take(10).map(|c| text(&c.to_string())).collect(),
         Some(_) => return None,
     };
     let due = match body.get("due") {

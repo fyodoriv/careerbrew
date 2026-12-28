@@ -398,15 +398,22 @@ fn post(home: &Home, path: &str, body: &Value) -> u16 {
 
 // One test: the front reads process-wide variables.
 #[test]
-fn web_feedback_and_task_titles_hold_no_part_of_a_term() {
-    let home = home(&[]);
+fn web_feedback_titles_and_card_notes_hold_no_part_of_a_term() {
+    let cards = "cards:\n- id: me-x\n  match: []\n";
+    let home = home(&[("tutor/private-explanations.yaml", cards)]);
     let feedback = json!({"text": across(2000), "step": across(30)});
     assert_eq!(post(&home, "/api/teach/feedback", &feedback), 200);
     assert_eq!(
         post(&home, "/api/tasks", &json!({"title": across(200)})),
         200
     );
-    for file in ["teach/feedback.jsonl", "work/tasks.yaml"] {
+    let note = json!({"note": across(500)});
+    assert_eq!(post(&home, "/api/explanations/me-x/flag", &note), 200);
+    for file in [
+        "teach/feedback.jsonl",
+        "work/tasks.yaml",
+        "tutor/explanation-flags.json",
+    ] {
         let saved = home.read(file);
         assert!(saved.contains("qqqqqqqq"), "{file}: {saved}");
         assert!(!saved.to_lowercase().contains("zorb"), "{file}: {saved}");

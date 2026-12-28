@@ -1253,13 +1253,13 @@ fn flag(
     if !known.contains(card_id) {
         return key_error(format!("unknown explanation {card_id}"));
     }
-    let mut note = note
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(500)
-        .collect::<String>();
+    // Read before the write: unread terms stop the save.
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(message) => return Some(Err((500, message))),
+    };
+    let note = note.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut note = careerbrew_policy::outputs::cut(&note, 500, &terms);
     if note.is_empty() {
         note = "unclear or wrong".into();
     }

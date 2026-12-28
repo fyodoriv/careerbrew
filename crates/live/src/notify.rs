@@ -2652,7 +2652,7 @@ pub fn task_record(
         "status": status,
         "source": source,
         "added_at": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
-        "why": careerbrew_setup::redaction::cut_hidden_or_reason(why.trim(), 300),
+        "why": why.trim().chars().take(300).collect::<String>(),
         "links": links,
     });
     Ok(careerbrew_projects::priorities::insert_task(root, task)?)

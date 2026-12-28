@@ -1,6 +1,8 @@
-//! `config/direct-cuts.csv`: a new `.chars().take(N)` cannot slip in (#2924).
+//! `config/direct-cuts.csv`: a new direct cut cannot slip in (#2924).
 //! A direct cut can leave part of a private term, so a new one needs
-//! `careerbrew_setup::redaction::cut_hidden` or a row here that says why not.
+//! `careerbrew_policy::outputs::cut` or a row here that says why not.
+//! It counts `.chars().take(` and `.truncate(`; a search cannot tell a list
+//! from a text, so a list cut needs a row too.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -9,7 +11,11 @@ use std::path::Path;
 /// The direct cuts of one source text, also when rustfmt splits the chain.
 fn cuts(source: &str) -> usize {
     let joined: String = source.chars().filter(|c| !c.is_whitespace()).collect();
-    joined.matches("chars().take(").count()
+    let count = |needle| joined.matches(needle).count();
+    // `OpenOptions::truncate` takes a flag and cuts no text.
+    count("chars().take(") + count(".truncate(")
+        - count(".truncate(true)")
+        - count(".truncate(false)")
 }
 
 #[test]
@@ -43,7 +49,7 @@ fn no_source_file_gains_a_direct_cut() {
     }
     assert!(
         grown.is_empty(),
-        "cut with careerbrew_setup::redaction::cut_hidden, or list the file in \
+        "cut with careerbrew_policy::outputs::cut, or list the file in \
          config/direct-cuts.csv with a reason:\n{}",
         grown.join("\n")
     );
@@ -52,4 +58,5 @@ fn no_source_file_gains_a_direct_cut() {
 #[test]
 fn a_split_chain_counts_as_one_cut() {
     assert_eq!(cuts("a.chars()\n    .take(3)"), 1);
+    assert_eq!(cuts("text.truncate(3); options.truncate(true)"), 1);
 }

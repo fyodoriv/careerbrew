@@ -22,7 +22,7 @@ pub fn parse_url(url: &str) -> Result<Value> {
     let Some(found) = pattern.captures(url.trim()) else {
         return Err(review_error(format!(
             "not a pull request link: {} (fix: pass https://<host>/<owner>/<repo>/pull/<number>)",
-            careerbrew_setup::redaction::cut_hidden_or_reason(url, 80)
+            url.chars().take(80).collect::<String>()
         )));
     };
     let number = found["number"]

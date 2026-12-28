@@ -189,7 +189,7 @@ fn citation_ids(value: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
+pub fn check(text: &str, short: bool, deep: bool, terms: &[String]) -> Vec<String> {
     let want = if short {
         SHORT
     } else if deep {
@@ -249,7 +249,7 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
             if ids.is_empty() {
                 problems.push(format!(
                     "{name}: no citation on: {}",
-                    careerbrew_setup::redaction::cut_hidden_or_reason(&claim, 60)
+                    careerbrew_policy::outputs::cut(&claim, 60, terms)
                 ));
                 continue;
             }
@@ -267,7 +267,7 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
             {
                 problems.push(format!(
                     "{name}: backed only by leads: {}",
-                    careerbrew_setup::redaction::cut_hidden_or_reason(&claim, 60)
+                    careerbrew_policy::outputs::cut(&claim, 60, terms)
                 ));
             }
         }
@@ -325,7 +325,7 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
                 if !command.is_match(bullet) {
                     problems.push(format!(
                         "How it runs: name the command each step ran, in backticks: {}",
-                        careerbrew_setup::redaction::cut_hidden_or_reason(bullet, 60)
+                        careerbrew_policy::outputs::cut(bullet, 60, terms)
                     ));
                 }
             }
@@ -335,7 +335,7 @@ pub fn check(text: &str, short: bool, deep: bool) -> Vec<String> {
                 if !bullet.to_lowercase().contains("who:") {
                     problems.push(format!(
                         "Current state: each open question names who can answer (Who: ...): {}",
-                        careerbrew_setup::redaction::cut_hidden_or_reason(bullet, 60)
+                        careerbrew_policy::outputs::cut(bullet, 60, terms)
                     ));
                 }
             }

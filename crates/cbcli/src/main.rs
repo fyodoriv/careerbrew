@@ -190,9 +190,6 @@ fn internal(command: &str, rest: &[String], env: &Env) {
         }
         // The message board as `/work` reads it (#1959): no command of its own.
         ("__board", []) => {
-            // A post is cut with the private terms of this data folder hidden.
-            let caps = events::Caps::from_env(|key| std::env::var(key).ok());
-            careerbrew_cli::routed::export_entry_home(&caps);
             let board = careerbrew_day::board::text(
                 &[careerbrew_day::board::PROGRAM],
                 careerbrew_day::board::DEADLINE,

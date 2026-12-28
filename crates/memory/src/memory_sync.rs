@@ -310,7 +310,7 @@ fn parse(text: &str, tracked: &BTreeSet<String>, own: &BTreeSet<String>) -> Resu
             if name == "status" {
                 let status = value.split_whitespace().collect::<Vec<_>>().join(" ");
                 if !status.is_empty() {
-                    out.status = careerbrew_setup::redaction::cut_hidden_or_reason(&status, 200);
+                    out.status = status.chars().take(200).collect();
                 }
             } else if name.starts_with("tracker") {
                 for word in values {
@@ -1040,11 +1040,13 @@ fn note_line(root: &Path, item: &Value) -> String {
     let day = when
         .map(|value| value.date_naive().to_string())
         .unwrap_or_default();
-    let joined = text(field(item, "title"))
+    let mut title = text(field(item, "title"))
         .split_whitespace()
         .collect::<Vec<_>>()
-        .join(" ");
-    let mut title = careerbrew_setup::redaction::cut_hidden_or_reason(&joined, 160);
+        .join(" ")
+        .chars()
+        .take(160)
+        .collect::<String>();
     let team = strings(item.get("team"));
     if !team.is_empty() {
         title = format!("{}: {title}", team.join(", "));

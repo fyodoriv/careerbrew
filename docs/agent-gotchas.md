@@ -90,9 +90,10 @@ Read-only Git commands use `GIT_OPTIONAL_LOCKS=0` so a status refresh cannot rep
 
 ### A cut can leave part of a private term (#2924)
 
-Cut a text that can hold a private term with `careerbrew_setup::redaction::cut_hidden` (or `cut_hidden_or_reason` where the caller cannot fail), never with `.chars().take(N)`.
-`xtask/tests/direct_cuts.rs` counts the direct cuts against `config/direct-cuts.csv` and names a file whose count grew.
-Keep a direct cut only for ids, dates, hashes, fixed texts, comparisons or already hidden texts, and give the reason in that table.
+Cut a shown text that can hold a private term with `careerbrew_policy::outputs::cut(text, limit, &terms)`, with the terms of the caller's data folder.
+Cut a working value (an id, a tag, a link, a value used to compare or look up) raw, and never change it.
+`xtask/tests/direct_cuts.rs` counts `.chars().take(` and `.truncate(` against `config/direct-cuts.csv` and names a file whose count grew.
+Keep a direct cut only with a reason in that table.
 
 The recorded source warnings include ages in days. Keep the two synthetic
 dates relative to the test day and pass the same time zone to the isolated
