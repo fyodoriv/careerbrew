@@ -30,7 +30,9 @@ for all its repos, a macOS minute counts 10 times, and on 2026-12-13 about 300
 runs queued for hours behind them.
 [`macos-nightly.yml`](../.github/workflows/macos-nightly.yml) runs the full
 five-part macOS matrix at 07:23 UTC and
-on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
+on demand. Its summary, `nightly (macos-15)`, is never a required check. It says
+why it failed ([`scripts/nightly-verdict.sh`](../scripts/nightly-verdict.sh)):
+`A part failed: <names>.`, or `No free Mac: <names> never started.` For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
 `xtask/tests/gate_parts.rs` fails when a workflow with a `pull_request`,

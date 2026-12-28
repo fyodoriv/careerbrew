@@ -800,10 +800,13 @@ fn each_os_has_one_required_check_name_that_waits_for_all_its_parts() {
     assert_eq!(words(&macos["needs"]), ["macos", "transport-repeat"]);
     assert!(text(&linux["if"]).contains("always()"));
     assert!(text(&macos["if"]).contains("!cancelled()"));
-    for job in [linux, macos] {
+    for (job, verdict) in [
+        (linux, "= success ]"),
+        (macos, "scripts/nightly-verdict.sh"),
+    ] {
         assert!(list(&job["steps"])
             .iter()
-            .any(|s| s["run"].as_str().unwrap_or("").contains("= success ]")));
+            .any(|s| s["run"].as_str().unwrap_or("").contains(verdict)));
     }
     for name in ["linux", "linux-rust"] {
         let condition = text(&ci["jobs"][name]["if"]);
@@ -2519,6 +2522,78 @@ fn a_failed_xtask_group_does_not_hide_the_new_user_tests() {
             assert!(ran.contains(command), "{broken}: {ran}");
         }
     }
+}
+
+/// The Mac night says why it failed: a part, or no free Mac (#2191).
+#[test]
+fn the_nightly_verdict_names_each_outcome() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    executable(
+        &dir.join("gh"),
+        "#!/bin/sh\necho \"$*\" >> asked\ncat jobs.json\n",
+    );
+    let job = |name: &str, conclusion: &str, runner: u64| serde_json::json!({"name": name, "conclusion": conclusion, "runner_id": runner});
+    let verdict = |full: &str, jobs: &str| {
+        write(&dir.join("jobs.json"), jobs);
+        let out = Command::new(root().join("scripts/nightly-verdict.sh"))
+            .current_dir(dir)
+            .env(
+                "PATH",
+                format!("{}:{}", dir.display(), env::var("PATH").unwrap()),
+            )
+            .env("FULL", full)
+            .env("REPEATS", "success")
+            .env("GITHUB_REPOSITORY", "example/repo")
+            .env("GITHUB_RUN_ID", "7")
+            .env("GITHUB_RUN_ATTEMPT", "2")
+            .output()
+            .unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let night = |jobs: &[Value]| serde_json::json!({ "jobs": jobs }).to_string();
+    // The verdict job itself is still running and is not a part.
+    let own = serde_json::json!({"name": "nightly (macos-15)", "conclusion": null, "runner_id": 9});
+
+    assert_eq!(
+        verdict("success", "not read"),
+        (Some(0), "Every part passed.\n".into())
+    );
+    assert!(!dir.join("asked").exists());
+
+    let failed = night(&[
+        job("native (macos-15) / part", "failure", 1),
+        job("e2e-1 (macos-15) / part", "cancelled", 2),
+        job("checks (macos-15) / part", "success", 3),
+        own.clone(),
+    ]);
+    assert_eq!(
+        verdict("failure", &failed),
+        (Some(1), "A part failed: native, e2e-1.\n".into())
+    );
+    assert_eq!(
+        lines(&dir.join("asked")),
+        ["api repos/example/repo/actions/runs/7/attempts/2/jobs?per_page=100"]
+    );
+
+    // As run 51802410598: the cancelled parts never got a runner.
+    let abandoned = night(&[
+        job("native (macos-15) / part", "success", 1),
+        job("checks (macos-15) / part", "cancelled", 0),
+        job("e2e-2 (macos-15) / part", "cancelled", 0),
+        own,
+    ]);
+    assert_eq!(
+        verdict("cancelled", &abandoned),
+        (
+            Some(1),
+            "No free Mac: checks, e2e-2 never started.\n".into()
+        )
+    );
+
+    let (code, out) = verdict("failure", "");
+    assert_eq!(code, Some(1));
+    assert!(out.contains("the job list does not say which"), "{out}");
 }
 
 #[test]
