@@ -444,22 +444,50 @@ pub(super) fn reader_missing(ctx: &Context, repo: &Path) -> bool {
 }
 
 fn enabled_boards(yaml: &str) -> Option<Vec<Value>> {
-    if yaml.trim().is_empty() {
-        return Some(Vec::new());
-    }
     let portals =
         careerbrew_setup::value::from_canon(&careerbrew_vault::json_yaml::yaml_read(yaml).ok()?);
-    let companies = portals["tracked_companies"].as_array()?;
-    if !companies.iter().all(Value::is_object) {
-        return None;
+    if portals.is_null() {
+        return Some(Vec::new());
     }
-    Some(
-        companies
-            .iter()
-            .filter(|entry| entry["enabled"].as_bool().unwrap_or(true))
-            .cloned()
-            .collect(),
-    )
+    let portals = portals.as_object()?;
+    let mut entries = Vec::new();
+    for key in ["tracked_companies", "job_boards"] {
+        let Some(rows) = portals.get(key).filter(|rows| !rows.is_null()) else {
+            continue;
+        };
+        for entry in rows.as_array()? {
+            entry.as_object()?;
+            if entry["enabled"].as_bool().unwrap_or(true) {
+                entries.push(entry.clone());
+            }
+        }
+    }
+    Some(entries)
+}
+
+// A board can have both a public page and an API. Match either address,
+// even when the two lists use different display names.
+fn board_keys(entry: &Value) -> Vec<String> {
+    let field = |key: &str| entry[key].as_str().unwrap_or("").trim();
+    let mut keys = ["api", "careers_url", "url"]
+        .into_iter()
+        .map(field)
+        .filter(|url| !url.is_empty())
+        .map(|url| format!("url:{}", url.trim_end_matches('/')))
+        .collect::<Vec<_>>();
+    for key in ["slug", "channel"] {
+        if !field(key).is_empty() {
+            keys.push(format!("{}:{key}:{}", field("provider"), field(key)));
+        }
+    }
+    if keys.is_empty() {
+        keys.push(format!(
+            "{}:name:{}",
+            field("provider"),
+            field("name").to_lowercase()
+        ));
+    }
+    keys
 }
 
 fn posting_request(
@@ -467,23 +495,49 @@ fn posting_request(
     home: &Path,
     country: &str,
     meanings: &[Meaning],
-) -> Option<(Value, String)> {
-    let mut entries = match fs::read_to_string(root.join("career-ops/portals.yml")) {
-        Ok(yaml) => enabled_boards(&yaml)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(_) => return None,
-    };
-    let example = entries.is_empty();
-    if example {
-        entries =
-            enabled_boards(&fs::read_to_string(home.join("templates/portals.example.yml")).ok()?)?;
+) -> ApiResult<(Value, String)> {
+    let mut entries = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut followed = 0;
+    for (path, file, optional) in [
+        (root.join("career-ops/portals.yml"), "portals.yml", true),
+        (
+            home.join("templates/portals.example.yml"),
+            "portals.example.yml",
+            false,
+        ),
+    ] {
+        let yaml = match fs::read_to_string(path) {
+            Ok(yaml) => yaml,
+            Err(error) if optional && error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                return Err(refuse(format!(
+                    "Could not read {file}. Check its permissions."
+                )))
+            }
+        };
+        let boards = enabled_boards(&yaml).ok_or_else(|| {
+            refuse(format!(
+                "Could not read {file}. Check the tracked_companies and job_boards lists."
+            ))
+        })?;
+        for board in boards {
+            let keys = board_keys(&board);
+            if !keys.iter().any(|key| seen.contains(key)) {
+                entries.push(board);
+            }
+            seen.extend(keys);
+        }
+        if optional {
+            followed = entries.len();
+        }
     }
-    let count = entries.len();
-    let noun = if count == 1 { "board" } else { "boards" };
-    let source = if example {
-        format!("You follow no boards. The example list (portals.example.yml) has {count} {noun}, so counts are a lower bound.")
+    let extra = entries.len() - followed;
+    let noun = |n| if n == 1 { "board" } else { "boards" };
+    let source = if followed == 0 {
+        format!("You follow no boards. The example list (portals.example.yml) has {extra} {}, so counts are a lower bound.", noun(extra))
     } else {
-        format!("{count} {noun} you follow (portals.yml)")
+        format!("{followed} {} you follow (portals.yml) and {extra} additional {} from the example list (portals.example.yml)", noun(followed), noun(extra))
     };
     let phrases = meanings
         .iter()
@@ -505,7 +559,7 @@ fn posting_request(
         }
         entries.push(json!({"name":national,"provider":national,(national):{"keywords":titles},"max_pages":2}));
     }
-    Some((
+    Ok((
         json!({"entries":entries,"phrases":phrases,"hn_months":1}),
         source,
     ))
@@ -627,7 +681,10 @@ pub(super) fn collect(
     let at = crate::token::local_now(ctx)
         .with_timezone(&chrono::Utc)
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    let (request, board_source) = posting_request(&ctx.root, &home, &query.2, &meanings)?;
+    let (request, board_source) = match posting_request(&ctx.root, &home, &query.2, &meanings) {
+        Ok(request) => request,
+        Err(error) => return Some(Err(error)),
+    };
     let kept = reads.caches.len();
     let reply = match reads.cached(json!(["profession-postings", commit, request]), DAY, |_| {
         postings(repo, &home, &request, read)
