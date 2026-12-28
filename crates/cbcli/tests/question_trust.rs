@@ -136,3 +136,69 @@ fn a_recheck_over_its_time_limit_leaves_the_question_open() {
     assert_eq!(state, "unknown", "{why}");
     assert!(why.contains("timed out"), "{why}");
 }
+
+#[test]
+fn a_running_session_loop_adds_its_question_as_a_session_does() {
+    let home = home();
+    let (_, recheck) = flag(&home, "loop-waits");
+    let ask = [
+        "work",
+        "session",
+        "ask",
+        "loop-41",
+        "Synthetic loop ask",
+        "--recheck",
+        &recheck,
+    ];
+    let (code, out, err) = home.run(NOW, &ask);
+    assert_ne!(code, 0, "no such loop yet: {out}{err}");
+
+    home.ok(
+        NOW,
+        &["day", "loop", "add", "--kind", "session", "--id", "loop-41"],
+    );
+    let out = home.ok(NOW, &ask);
+    assert!(out.contains("saved for loop:loop-41"), "{out}");
+    assert_eq!(ids(&batched(&home)["ask"]), [saved_id(&out)]);
+}
+
+#[test]
+fn the_capped_ask_shows_the_blocking_and_then_the_oldest_questions() {
+    let home = home();
+    let (_, recheck) = flag(&home, "waiting");
+    let newer = add_at(
+        &home,
+        "2026-12-03T09:00:00+00:00",
+        "Synthetic newer",
+        &recheck,
+    );
+    let older = add_at(
+        &home,
+        "2026-12-03T08:00:00+00:00",
+        "Synthetic older",
+        &recheck,
+    );
+    home.ok(
+        NOW,
+        &["day", "loop", "add", "--kind", "session", "--id", "loop-9"],
+    );
+    let ask = [
+        "work",
+        "session",
+        "ask",
+        "loop-9",
+        "Synthetic blocking",
+        "--recheck",
+        &recheck,
+    ];
+    let blocking = saved_id(&home.ok(NOW, &ask));
+
+    let all = batched(&home);
+    assert_eq!(ids(&all["ask"]).len(), 3, "no cap by default: {all}");
+    assert!(all.get("waiting").is_none(), "{all}");
+
+    home.write("settings.yaml", &format!("{SETTINGS}batched_ask_cap: 2\n"));
+    let capped = batched(&home);
+    assert_eq!(ids(&capped["ask"]), [&blocking, &older], "{capped}");
+    assert_eq!(capped["waiting"], serde_json::json!([newer]), "{capped}");
+}

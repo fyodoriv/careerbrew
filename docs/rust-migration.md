@@ -16994,3 +16994,4 @@ These answers differ on purpose:
 - A stored recheck command runs only when a command on this machine saved it. Python ran each stored command.
 - `day start` and `day end` run each open recheck and print each question that closed.
 - A person at a terminal may leave the recheck out of `day question add` and `work session ask`.
+- `work session ask` takes the id of a running session loop (#41).

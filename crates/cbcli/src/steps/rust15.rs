@@ -944,28 +944,43 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     super::rust16::pin_naive_clock(root)?;
     let (stamp, today) = ask_clock()?;
     let sessions = ask_sessions(root)?;
-    // `live`: `_must`, then `state`, then `projects.quiet`.
-    let Some(session) = find(&sessions, target) else {
-        let target = hidden_target(target, &ctx.say_terms()?);
-        return session_error(root, no_session(&target)?);
+    // `live`: `_must`, then `state`, then `projects.quiet`. A running day
+    // loop that records a session asks the same way (#41).
+    let session = find(&sessions, target);
+    let step = match session {
+        Some(session) => {
+            let sid = string(session, "id")?;
+            let day = string(session, "day")?;
+            if !printable(sid) {
+                return None;
+            }
+            if day != today {
+                return session_error(
+                    root,
+                    format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
+                );
+            }
+            if quiet(root, string(session, "project")?, &today)? {
+                return session_error(
+                    root,
+                    "this project is quiet until its saved date; clear --quiet-until to resume it"
+                        .into(),
+                );
+            }
+            format!("session:{sid}")
+        }
+        None => match open_loop(root, target) {
+            Some(id) => format!("loop:{id}"),
+            None => {
+                let target = hidden_target(target, &ctx.say_terms()?);
+                return session_error(root, no_session(&target)?);
+            }
+        },
     };
-    let sid = string(session, "id")?;
-    let day = string(session, "day")?;
-    if !printable(sid) {
-        return None;
-    }
-    if day != today {
-        return session_error(
-            root,
-            format!("session {sid} was opened on {day}: end it (careerbrew work session end {sid}) and open today's"),
-        );
-    }
-    if quiet(root, string(session, "project")?, &today)? {
-        return session_error(
-            root,
-            "this project is quiet until its saved date; clear --quiet-until to resume it".into(),
-        );
-    }
+    // The asker must still be there when the question is saved.
+    let unchanged = |latest: &[Canon]| {
+        find(latest, target) == session && (session.is_some() || open_loop(root, target).is_some())
+    };
     // `questions.record`: its `ValueError` reaches `cli.main`, which prints
     // it plainly (no story suffix) with one `cli.error` row.
     let (text, opts, pick) = match ask_record(raw, options, pick) {
@@ -1009,7 +1024,6 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let store = context.store();
     let base = day_number(&today)?;
     let day = careerbrew_workday::day(&today).ok()?;
-    let step = format!("session:{sid}");
     let qid = careerbrew_workday::questions::qid(&step, &text);
     // Refuse malformed carried records before opening the project lock.
     for n in 0..=CARRY_DAYS {
@@ -1049,7 +1063,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             let Some(latest) = ask_sessions(root) else {
                 return Some(day_write_recovery());
             };
-            if find(&latest, target) != Some(session) {
+            if !unchanged(&latest) {
                 return refused_session(
                     "session changed while the question was being saved; list sessions and retry"
                         .into(),
@@ -1077,7 +1091,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let Some(latest) = ask_sessions(root) else {
         return Some(day_write_recovery());
     };
-    if find(&latest, target) != Some(session) {
+    if !unchanged(&latest) {
         return refused_session(
             "session changed while the question was being saved; list sessions and retry".into(),
         );
@@ -1137,6 +1151,23 @@ fn person_at_terminal(ctx: &Ctx) -> bool {
         && !["CLAUDECODE", "CODEX_SANDBOX"]
             .iter()
             .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
+}
+
+/// The id of a running day loop that records a session.
+fn open_loop(root: &Path, target: &str) -> Option<String> {
+    let store =
+        careerbrew_workday::read_json(root, "day/loops.json", serde_json::json!({})).ok()?;
+    store
+        .get("loops")?
+        .as_array()?
+        .iter()
+        .find(|lp| {
+            lp["id"].as_str() == Some(target)
+                && lp["kind"] == "session"
+                && lp["stopped"].as_str().is_none_or(str::is_empty)
+        })
+        .map(|_| target.to_owned())
+        .filter(|id| printable(id))
 }
 
 // ---------- wave 8: the work-day plan (`day check`, `day update`, `day question add`) ----------
