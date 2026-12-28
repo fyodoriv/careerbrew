@@ -157,6 +157,27 @@ Run `careerbrew work proofs list --week-page` once a day, before you send the da
 - A line that may name more than one piece of work (two links, a comma, "and", "after" and the like) is left as it is. Its number is reported for you to check.
 - Ratings and predictions are never changed. Nothing is written to a shared document.
 
+### Directions of the period
+
+The page can follow your directions, sorted by career priority.
+Write them with `careerbrew data edit work/one-to-one/directions.yaml`:
+
+```yaml
+- name: Synthetic reliability      # the heading on the page
+  projects: [synthetic-importer]   # a line that names one of these belongs here
+  words: [retry]                   # without projects and words, the name is used
+```
+
+careerbrew reads this file and never writes or sorts it. Change the order only after a 1:1 agrees on a new one.
+Without the file the page is as above. With it:
+
+- Each direction gets "How I led", "Done" and "Next", in the order of the file. A week page that already exists keeps the order of its sections.
+- A line belongs to the first direction whose word it names, as a whole word, in any letter case. The rest go under "Other".
+- "Next" holds the lines under Tomorrow, Next and Plan of the last sent update, marked `[next]`. A newer update replaces them. Blockers are left out.
+- A week with a record in the [one-to-one log](#predict-a-one-to-one) gets "Notes" and "Action items" headings. careerbrew never changes the text under them.
+- `work/one-to-one/index.md` links each week page, newest first. careerbrew only adds missing links, so your lines and notes beside a link stay.
+- Lines under "Notes" and "Action items" are never moved, changed or removed.
+
 ## Check a draft
 
 ```bash
