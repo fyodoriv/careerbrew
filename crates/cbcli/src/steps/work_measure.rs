@@ -82,9 +82,9 @@ fn measure_slots() -> Value {
     )
 }
 
-fn set(report: &mut Value, key: &str, value: Option<impl serde::Serialize>) {
+fn set(report: &mut Value, key: &str, value: Option<impl Into<Value>>) {
     if let Some(value) = value {
-        report[key] = json!(value);
+        report[key] = value.into();
     }
 }
 
@@ -245,8 +245,27 @@ fn start_tokens(root: &Path, first: NaiveDate, last: NaiveDate) -> Option<u64> {
 
 fn baseline_read(root: &Path) -> Option<Value> {
     let value = data::read_json(root, BASELINE, Value::Null).ok()?;
-    (value["from"] == FIRST && value["through"] == LAST && value["metrics"].is_object())
-        .then_some(value)
+    if value["from"] != FIRST || value["through"] != LAST {
+        return None;
+    }
+    let metrics = value["metrics"].as_object()?;
+    if metrics.len() != FIELDS.len()
+        || !FIELDS.iter().all(|field| {
+            let entry = &value["metrics"][field];
+            entry.is_number()
+                || entry == NO_DATA
+                || (*field == "surface"
+                    && entry.as_object().is_some_and(|surface| {
+                        surface.len() == 5
+                            && ["groups", "views", "skills", "commands", "agent_commands"]
+                                .iter()
+                                .all(|name| surface.get(*name).is_some_and(Value::is_u64))
+                    }))
+        })
+    {
+        return None;
+    }
+    Some(json!({"from": FIRST, "through": LAST, "metrics": metrics}))
 }
 
 fn cost_report(source: &Path, report: &mut Value) -> Option<()> {
@@ -272,11 +291,16 @@ fn cost_report(source: &Path, report: &mut Value) -> Option<()> {
     set(report, "long_chat_percent", percent(big, cost));
     set(report, "coordinator_percent", percent(coordinator, cost));
     let delivered = historical_merges(source)?;
-    set(report, "cost_per_merge", Some(cost / delivered));
+    let plan: Value =
+        serde_json::from_slice(&std::fs::read(source.join("baseline.json")).ok()?).ok()?;
+    if plan["merged_prs"].as_u64()? != delivered {
+        return None;
+    }
+    set(report, "cost_per_merge", Some(cost / delivered as f64));
     Some(())
 }
 
-fn historical_merges(source: &Path) -> Option<f64> {
+fn historical_merges(source: &Path) -> Option<u64> {
     // S29's worker filter selects turns. Its denominator covers the configured repos.
     let script = tooling()?.join("token-usage.mjs");
     let baseline = format!("{FIRST}..{LAST}");
@@ -300,7 +324,7 @@ fn historical_merges(source: &Path) -> Option<f64> {
     if reading["from"] != FIRST || reading["through"] != LAST {
         return None;
     }
-    reading["merged"].as_f64().filter(|n| *n > 0.0)
+    reading["merged"].as_u64().filter(|n| *n > 0)
 }
 
 fn waiting_changes(today: NaiveDate) -> Option<u64> {
@@ -407,7 +431,7 @@ fn save_baseline(ctx: &Ctx, source: &Path, repo: Option<&Path>) -> Option<()> {
         "surface",
         repo.and_then(|repo| work_measure_surface::read(repo, ctx.reg)),
     );
-    let _ = cost_report(source, &mut report);
+    cost_report(source, &mut report)?;
     // Require all four weeks from the shared owner meter; an unreadable
     // week or a conflicting independent reading cannot become a number.
     let owner = tooling()
@@ -448,27 +472,48 @@ fn record_merge(root: &Path, repo: &Path, step: i64, today: NaiveDate) -> Option
     }
     let output = Command::new("git")
         .current_dir(repo)
-        .args(["show", "-s", "--format=%H%n%cI", "HEAD"])
+        .args(["show", "-s", "--format=%H%n%cI%n%B", "HEAD"])
         .output()
         .ok()?;
     if !output.status.success() {
         return None;
     }
     let info = std::str::from_utf8(&output.stdout).ok()?;
-    let (commit, merged_at) = info.trim().split_once('\n')?;
+    let (commit, info) = info.trim().split_once('\n')?;
+    let (merged_at, message) = info.split_once('\n')?;
     let merged_at = careerbrew_vault::clock::aware_at(merged_at)?;
+    let reference = format!("Refs #{issue}");
+    let title_suffix = format!("(#{issue})");
+    if !message.lines().any(|line| line.trim() == reference)
+        && !message
+            .lines()
+            .next()
+            .is_some_and(|title| title.ends_with(&title_suffix))
+    {
+        return None;
+    }
     let receipt = std::env::var_os("HOME")
         .map(PathBuf::from)
         .and_then(|home| {
             std::fs::read_to_string(home.join(".local/state/revamp/workers.tsv")).ok()
         });
     let issue = format!("careerbrew#{issue}");
-    let inside = receipt.as_ref().map(|receipt| {
-        receipt.lines().any(|line| {
-            let fields: Vec<_> = line.split('\t').collect();
-            matches!(fields.as_slice(), [date, _, task, "working"]
-            if *task == issue && date.parse::<NaiveDate>().is_ok_and(|date| date <= today))
-        })
+    let merge_day = merged_at
+        .with_timezone(&data::local_zone(root))
+        .date_naive();
+    let inside = receipt.as_ref().and_then(|receipt| {
+        let first = receipt
+            .lines()
+            .filter_map(|line| {
+                let fields: Vec<_> = line.split('\t').collect();
+                match fields.as_slice() {
+                    [date, _, task, "working"] if *task == issue => date.parse::<NaiveDate>().ok(),
+                    _ => None,
+                }
+            })
+            .min()?;
+        // A date-only receipt cannot prove ordering for a start and merge on the same day.
+        (first < merge_day && merge_day <= today).then_some(true)
     });
     let _lock = careerbrew_vault::lock::acquire_parent(&root.join(MERGES)).ok()?;
     let mut rows = merge_rows(root)?;
