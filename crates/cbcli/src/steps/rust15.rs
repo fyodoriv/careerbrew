@@ -2409,10 +2409,14 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .get("selected_team")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let (found, skipped) = careerbrew_workday::gate::apply(root, found, team).ok()?;
+    // Read before the gate: it starts the on-call command (issue #35).
+    let signin = opts.after_start() && signin_failed(root, day)?;
+    let (found, skipped) =
+        careerbrew_workday::gate::apply(root, found, team, &crate::handover::program_started)
+            .ok()?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
-    if opts.after_start() && signin_failed(root, day)? {
+    if signin {
         for step in &found {
             let browser = step
                 .get("uses")

@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 struct Prepared {
     steps: Vec<Value>,
+    skipped: Vec<careerbrew_workday::gate::Skipped>,
     prior: String,
     live: Feed,
     reviews: Option<rust15::ReviewAsks>,
@@ -151,12 +152,40 @@ fn prepare(
     }
     let sets = rust15::plugin_steps(&plugins);
     let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    // Every refusal check that can run early is here, so the on-call command
+    // of the gate starts only for a pass that can run (issue #35).
+    let other_home = found.iter().any(|step| {
+        step["watch"].as_array().is_some_and(|watches| {
+            watches.iter().any(|item| {
+                let input = item.as_str().unwrap_or_default();
+                ["file:", "repo:"].iter().any(|kind| {
+                    input.strip_prefix(kind).is_some_and(|path| {
+                        path.starts_with('~') && path != "~" && !path.starts_with("~/")
+                    })
+                })
+            })
+        })
+    });
+    if other_home {
+        return None;
+    }
+    let signin = rust15::signin_failed(root, day)?;
+    let mut inputs = careerbrew_day::planner::Inputs::default();
+    if let Some(days) = settings.get("work_days") {
+        inputs.set_work_days(&careerbrew_setup::value::to_canon(days))?;
+    }
+    let today = (day - chrono::NaiveDate::default()).num_days();
+    let prior = careerbrew_day::planner::iso_day(
+        inputs.previous_workdays(today).next().unwrap_or(today - 1),
+    );
     // A step of another team or on-call week runs no cycle (issue #35).
     let team = settings.get("selected_team").and_then(Value::as_str);
     let team = team.unwrap_or_default();
-    let (found, _) = careerbrew_workday::gate::apply(root, found, team).ok()?;
+    let (found, skipped) =
+        careerbrew_workday::gate::apply(root, found, team, &crate::handover::program_started)
+            .ok()?;
     let mut late = BTreeSet::new();
-    if rust15::signin_failed(root, day)? {
+    if signin {
         for step in &found {
             if step["uses"].as_array()?.iter().any(|value| {
                 value
@@ -170,17 +199,6 @@ fn prepare(
     let (steps, _) = careerbrew_workday::stages::build(&found, &late).ok()?;
     let mut reviews = None;
     for step in &steps {
-        let watches = step["watch"].as_array()?;
-        if watches.iter().any(|item| {
-            let input = item.as_str().unwrap_or_default();
-            ["file:", "repo:"].iter().any(|kind| {
-                input.strip_prefix(kind).is_some_and(|path| {
-                    path.starts_with('~') && path != "~" && !path.starts_with("~/")
-                })
-            })
-        }) {
-            return None;
-        }
         if reviews.is_none()
             && step["review_ask_cycle"].is_string()
             && careerbrew_workexec::gate::may_run(root, step["from"].as_str()?).ok()?
@@ -188,14 +206,6 @@ fn prepare(
             reviews = Some(rust15::ReviewAsks::prepare(ctx)?);
         }
     }
-    let mut inputs = careerbrew_day::planner::Inputs::default();
-    if let Some(days) = settings.get("work_days") {
-        inputs.set_work_days(&careerbrew_setup::value::to_canon(days))?;
-    }
-    let today = (day - chrono::NaiveDate::default()).num_days();
-    let prior = careerbrew_day::planner::iso_day(
-        inputs.previous_workdays(today).next().unwrap_or(today - 1),
-    );
     // Last: this check can refresh a sign-in, so nothing after it may hand over.
     let links = Links::default();
     if also_ends {
@@ -206,6 +216,7 @@ fn prepare(
     }
     Some(Ok(Prepared {
         steps,
+        skipped,
         prior,
         live,
         reviews,
@@ -278,6 +289,11 @@ impl Prepared {
         let started_at = now();
         let mut closed = Vec::new();
         let deliver = self.deliver;
+        let skipped: Vec<Value> = self
+            .skipped
+            .iter()
+            .map(|row| json!({"step": row.step, "why": row.why}))
+            .collect();
         let mut pass = watch::run_pass_with(
             root,
             || {
@@ -324,6 +340,10 @@ impl Prepared {
         )?;
         if !closed.is_empty() {
             pass["sessions"] = json!(closed);
+        }
+        // The reason a step ran no cycle (issue #35).
+        if !skipped.is_empty() {
+            pass["skipped"] = Value::Array(skipped);
         }
         if !matches!(pass["status"].as_str(), Some("ended" | "skipped")) {
             documents(ctx, deliver, &mut pass);
@@ -658,6 +678,11 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
         push(&format!("  {name} {state}{why}"));
         failed += usize::from(state == "failed");
     }
+    for row in pass["skipped"].as_array().into_iter().flatten() {
+        let step = row["step"].as_str().unwrap_or_default();
+        let why = row["why"].as_str().unwrap_or_default();
+        push(&format!("  skipped {step}: {why}"));
+    }
     for row in pass["documents"].as_array().into_iter().flatten() {
         let text = |key: &str| row[key].as_str().unwrap_or_default().to_owned();
         let (project, reference) = (text("project"), text("ref"));
@@ -742,6 +767,7 @@ fn pass_json(pass: &Value) -> String {
         "interval",
         "next_at",
         "steps",
+        "skipped",
         "stale",
         "phase",
         "wrap_up",
@@ -758,6 +784,16 @@ fn pass_json(pass: &Value) -> String {
                     .into_iter()
                     .flatten()
                     .map(|row| ordered(row, &["step", "result", "why"]))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            "skipped" => format!(
+                "[{}]",
+                value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|row| ordered(row, &["step", "why"]))
                     .collect::<Vec<_>>()
                     .join(", ")
             ),

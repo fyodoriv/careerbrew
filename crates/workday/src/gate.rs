@@ -32,7 +32,7 @@ enum OnCall {
 /// Runs `check:` of `oncall.yaml` without a shell. Exit 0 is on call and
 /// exit 1 is off call. A missing or unreadable file, any other exit, a
 /// signal or a timeout says nothing about the schedule.
-fn on_call(root: &Path) -> OnCall {
+fn on_call(root: &Path, on_launch: &dyn Fn()) -> OnCall {
     let Ok(config) = crate::read_yaml(root, ONCALL_FILE, json!({})) else {
         return OnCall::Unknown;
     };
@@ -40,6 +40,7 @@ fn on_call(root: &Path) -> OnCall {
     if command.trim().is_empty() {
         return OnCall::Unknown;
     }
+    on_launch();
     match crate::questions::run_verify(&command) {
         Ok((true, _)) => OnCall::Yes,
         Ok((false, why)) if why == "exit 1" => OnCall::No,
@@ -48,8 +49,14 @@ fn on_call(root: &Path) -> OnCall {
 }
 
 /// The steps that may run for `team`, and the skipped ones. The check runs
-/// at most once, and only when a step asks for on-call.
-pub fn apply(root: &Path, found: Vec<Value>, team: &str) -> Result<(Vec<Value>, Vec<Skipped>)> {
+/// at most once, and only when a step asks for on-call. `on_launch` is
+/// called before the owner's command starts.
+pub fn apply(
+    root: &Path,
+    found: Vec<Value>,
+    team: &str,
+    on_launch: &dyn Fn(),
+) -> Result<(Vec<Value>, Vec<Skipped>)> {
     let mut state = None;
     let (mut kept, mut skipped) = (Vec::new(), Vec::new());
     for mut step in found {
@@ -68,7 +75,7 @@ pub fn apply(root: &Path, found: Vec<Value>, team: &str) -> Result<(Vec<Value>, 
             }
         }
         if why.is_none() && needs_oncall {
-            why = match *state.get_or_insert_with(|| on_call(root)) {
+            why = match *state.get_or_insert_with(|| on_call(root, on_launch)) {
                 OnCall::Yes => None,
                 OnCall::No => Some(OFF_CALL),
                 OnCall::Unknown => Some(UNREADABLE),
