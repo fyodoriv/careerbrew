@@ -133,6 +133,7 @@ __pycache__/
 /crates/tutor/*
 !/crates/tutor/src/
 /crates/tutor/src/*
+!/crates/tutor/src/links.rs
 !/crates/tutor/src/refresh.rs
 !/crates/tutor/src/refresh/
 /crates/tutor/src/refresh/*
@@ -143,6 +144,7 @@ __pycache__/
 !/crates/tutor/tests/
 /crates/tutor/tests/*
 !/crates/tutor/tests/ai_drill.rs
+!/crates/tutor/tests/public_links.rs
 !/crates/tutor/tests/card_refresh.rs
 !/crates/tutor/tests/study_order.rs
 !/crates/day/

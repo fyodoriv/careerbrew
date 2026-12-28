@@ -101,9 +101,16 @@ pub fn private_cards(root: &Path) -> Result<Vec<Value>> {
         .unwrap_or_default())
 }
 
-fn by_match(public_dir: &Path) -> Result<BTreeMap<String, Value>> {
+/// The public cards with the private links of this user.
+pub fn load_linked(root: &Path, public_dir: &Path) -> Result<Vec<Value>> {
+    let mut cards = load(public_dir)?;
+    crate::links::overlay(&mut cards, &crate::links::read(root, public_dir)?);
+    Ok(cards)
+}
+
+fn by_match(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
     let mut out = BTreeMap::new();
-    for card in load(public_dir)? {
+    for card in load_linked(root, public_dir)? {
         for hash in strings(field(&card, "match")) {
             out.insert(hash, card.clone());
         }
@@ -119,7 +126,7 @@ pub fn explanation_for(root: &Path, public_dir: &Path, question: &str) -> Result
     {
         return Ok(Some(card));
     }
-    if let Some(card) = by_match(public_dir)?.get(&hash) {
+    if let Some(card) = by_match(root, public_dir)?.get(&hash) {
         return Ok(Some(card.clone()));
     }
     Ok(load(public_dir)?
@@ -274,10 +281,10 @@ pub fn explain_queue(
     repo_root: &Path,
     limit: Option<usize>,
 ) -> Result<Vec<Value>> {
-    let public = load(public_dir)?;
+    let public = load_linked(root, public_dir)?;
     let terms =
         careerbrew_setup::redaction::terms_for_print(root).map_err(crate::TutorError::value)?;
-    let mut covered = by_match(public_dir)?;
+    let mut covered = by_match(root, public_dir)?;
     for card in &public {
         covered.insert(qhash(&text(field(card, "question"))), card.clone());
     }
@@ -379,7 +386,9 @@ pub fn explain_queue(
     }
     for card in &public {
         let id = text(field(card, "id"));
-        let mut why = if text(field(card, "prompt")) == version {
+        // A public card names it `explainer`, a private one `prompt`.
+        let written = field(card, "explainer").or_else(|| field(card, "prompt"));
+        let mut why = if text(written) == version {
             String::new()
         } else {
             "written with an older prompt".into()
@@ -573,7 +582,7 @@ pub fn publish(
 ) -> Result<Value> {
     let version = prompt_version(repo_root)?;
     let mut public: Vec<(String, Value)> = Vec::new();
-    for card in load(public_dir)? {
+    for card in load_linked(root, public_dir)? {
         upsert(&mut public, text(field(&card, "id")), card);
     }
     let by_q = public
@@ -727,6 +736,8 @@ pub fn publish(
     if !new_private.is_empty() {
         write_private(root, mine, &new_private)?;
     }
+    // The links go to the private store before the files that do not hold them.
+    crate::links::save(root, public_dir, merged.iter().map(|(_, card)| card))?;
     let mut files = BTreeMap::<PathBuf, Vec<Value>>::new();
     for (_, card) in &merged {
         files
@@ -771,7 +782,7 @@ fn take_sources(card: &mut Value, row: &Value) {
 /// first; any other key follows in sorted order (Python keeps its file
 /// order, which a parsed `Value` has lost: an evidence limit in
 /// `docs/rust-migration.md`, rust-20).
-const CARD_KEYS: [&str; 8] = [
+const CARD_KEYS: [&str; 9] = [
     "id",
     "question",
     "answer",
@@ -780,7 +791,35 @@ const CARD_KEYS: [&str; 8] = [
     "explanation",
     "match",
     "prompt",
+    "explainer",
 ];
+
+/// The keys a public card file may hold. Any other key can carry a value from
+/// a private card, so the public check fails on it (#3).
+const PUBLIC_KEYS: [&str; 9] = [
+    "id",
+    "question",
+    "answer",
+    "topic",
+    "tags",
+    "explanation",
+    "explainer",
+    "refreshed",
+    "sources",
+];
+
+/// The card as a public file holds it: no link to a private card, and the
+/// version of the public explainer prompt under the name `explainer`.
+fn public_card(card: &Value) -> Value {
+    let mut card = card.clone();
+    if let Some(items) = card.as_object_mut() {
+        items.remove("match");
+        if let Some(version) = items.remove("prompt") {
+            items.insert("explainer".into(), version);
+        }
+    }
+    card
+}
 
 /// A card with its keys in the order `publish` builds them.
 fn ordered_card(card: &Value) -> Canon {
@@ -814,7 +853,10 @@ fn ordered_card(card: &Value) -> Canon {
 /// width=100)`: insertion key order and PyYAML's fold at 100 columns, so a
 /// native publish leaves an unchanged deck file byte for byte.
 pub(crate) fn public_yaml(cards: &[Value]) -> Result<String> {
-    let ordered = cards.iter().map(ordered_card).collect::<Vec<_>>();
+    let ordered = cards
+        .iter()
+        .map(|card| ordered_card(&public_card(card)))
+        .collect::<Vec<_>>();
     let document = Canon::Map(vec![(Canon::Str("cards".into()), Canon::List(ordered))]);
     crate::pyyaml::safe_dump_width(&document, 100)
         .ok_or_else(|| publish_error("cannot encode public cards"))
@@ -910,7 +952,73 @@ pub fn check_with(public_dir: &Path, samples: &BTreeSet<String>) -> Result<Vec<S
             format!("{id}: {problem} (fix: reword it to 'this company' or remove the card)")
         }));
     }
+    problems.extend(private_values(public_dir)?);
     Ok(problems)
+}
+
+/// One line for each value of a public card file that may come from a private
+/// card, with its file and line. The value itself is never in the line.
+fn private_values(public_dir: &Path) -> Result<Vec<String>> {
+    let mut files = std::fs::read_dir(public_dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
+        .collect::<Vec<_>>();
+    files.sort();
+    let mut out = Vec::new();
+    for path in files {
+        let folder = public_dir.file_name().unwrap_or_default();
+        let name = Path::new(folder).join(path.file_name().unwrap_or_default());
+        let name = name.display();
+        let body = std::fs::read_to_string(&path)?;
+        // The line of each key, in file order.
+        let lines = body
+            .lines()
+            .enumerate()
+            .map(|(at, line)| {
+                let line = line.trim_start();
+                (at + 1, line.strip_prefix("- ").unwrap_or(line))
+            })
+            .collect::<Vec<_>>();
+        let mut from = 0;
+        let data = read_yaml_abs(&path, json!({}))?;
+        for card in field(&data, "cards")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let id = text(field(card, "id"));
+            let start = lines
+                .iter()
+                .skip(from)
+                .position(|(_, line)| line.starts_with("id:") && line.contains(&id))
+                .map_or(from, |at| from + at);
+            from = start + 1;
+            let line_of = |key: &str| {
+                let key = format!("{key}:");
+                lines
+                    .iter()
+                    .skip(start)
+                    .find(|(_, line)| line.starts_with(&key))
+                    .map_or(1, |(number, _)| *number)
+            };
+            if id.starts_with("me-") || id.starts_with("mine-") {
+                out.push(format!("{name}:{}: a private card id", line_of("id")));
+            }
+            for key in card.as_object().into_iter().flatten().map(|(key, _)| key) {
+                if !PUBLIC_KEYS.contains(&key.as_str()) {
+                    out.push(format!(
+                        "{name}:{}: `{key}` can carry a value from a private card (fix: remove it)",
+                        line_of(key)
+                    ));
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn page(card: &Value, section: &str) -> Value {
@@ -969,7 +1077,7 @@ mod tests {
         assert_eq!(card["sources"], sources);
         assert_eq!(
             public_yaml(&[card]).unwrap(),
-            "cards:\n- id: kb-1\n  prompt: p\n  sources:\n  - checked: '2000-01-01'\n    url: https://docs.example.com/a\n"
+            "cards:\n- id: kb-1\n  explainer: p\n  sources:\n  - checked: '2000-01-01'\n    url: https://docs.example.com/a\n"
         );
         let mut bare = json!({"id": "kb-2"});
         take_sources(&mut bare, &json!({"sources": []}));

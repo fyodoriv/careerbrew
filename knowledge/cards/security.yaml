@@ -36,9 +36,7 @@ cards:
     \ OWASP Top 10 and then add Node specifics (event loop, npm supply chain, prototype pollution). Mention\
     \ tooling (linters, audits, dependency bots) and process (threat modelling, security review in CI).\
     \ Trade-off: more dependencies speed up delivery but widen the attack surface.\n"
-  match:
-  - ab28fa5f1e7f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-17ded5c6bfc2
   question: How does authentication work in web applications?
@@ -71,9 +69,7 @@ cards:
     \ describe the login flow and how state is kept, and compare sessions with tokens (easy revocation\
     \ versus stateless scaling). Follow-ups: MFA and passkeys, OAuth versus OIDC, rate limiting and lockouts\
     \ against credential stuffing, and logout and revocation.\n"
-  match:
-  - 30d02e93fd98
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1bbd84136769
   question: How should a system store and protect user passwords?
@@ -108,9 +104,7 @@ cards:
     \ Then cover the surrounding defences. Follow-ups: why slowness matters (offline brute force), how\
     \ to migrate old hashes, and password reset security. Mention that delegating to an identity provider\
     \ is often the best option.\n"
-  match:
-  - '122679650804'
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3f4a3864731b
   question: How would you prepare for and respond to a DDoS attack?
@@ -146,9 +140,7 @@ cards:
     \ respond and learn. Mention the three attack layers and where each is stopped. Signals interviewers\
     \ look for: calm process, measurement, communication, and trade-offs between blocking attackers and\
     \ hurting real users.\n"
-  match:
-  - 962dc09ac147
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b472e61e1f58
   question: What are cookies?
@@ -180,9 +172,7 @@ cards:
     \n## In the interview\nExplain the round trip and each security attribute. Follow-ups: cookies versus\
     \ tokens in headers, how `SameSite` affects CSRF, third-party cookie deprecation, and session fixation\
     \ (rotate the ID on login).\n"
-  match:
-  - b472e61e1f58
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-eafe7f162963
   question: What are JWTs (JSON Web Tokens)?
@@ -252,9 +242,7 @@ cards:
     signing key), refresh token rotation, and where to store tokens in a browser.
 
     '
-  match:
-  - eafe7f162963
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-82aab5c16fa6
   question: What are session tokens?
@@ -331,9 +319,7 @@ cards:
     instead.
 
     '
-  match:
-  - 82aab5c16fa6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-453014a6ade6
   question: What are XSS (cross-site scripting) attacks?
@@ -364,9 +350,7 @@ cards:
     \ and URLs need different escaping from HTML text.\n\n## In the interview\nName the three types, show\
     \ one vulnerable line and its fix, and list layered defences. Follow-ups: how CSP nonces work, why\
     \ `HttpOnly` limits damage but does not stop XSS, and the difference between XSS and CSRF.\n"
-  match:
-  - a5fac86b68de
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a57ae0487e1e
   question: What is a CSRF token, and why can a forged cross-site request not include it?
@@ -399,9 +383,7 @@ cards:
     \ in URLs.\n\n## In the interview\nExplain the attack first, then why the token works. Mention framework\
     \ support (most web frameworks have built-in CSRF middleware), `SameSite` cookies as a modern layer,\
     \ and the double-submit cookie pattern for stateless setups.\n"
-  match:
-  - 0afb25849989
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-17b9d8af84a4
   question: What is a man-in-the-middle (MITM) attack?
@@ -432,9 +414,7 @@ cards:
     \ interview\nDefine it, give a realistic scenario, then list defences in layers. Follow-ups: how TLS\
     \ certificates prevent impersonation, SSL stripping and HSTS, and why corporate TLS inspection is\
     \ a sanctioned MITM with its own risks.\n"
-  match:
-  - 8b3158193631
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ed7507250692
   question: What is hashing in cryptography?
@@ -465,9 +445,7 @@ cards:
     \n## In the interview\nDefine the properties, then give uses and good algorithm choices. Follow-ups:\
     \ hashing versus encryption versus encoding, why password hashing must be slow, HMAC, and how collisions\
     \ in MD5 enabled real attacks.\n"
-  match:
-  - ed7507250692
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-700bb892c258
   question: What is HTTPS?
@@ -536,9 +514,7 @@ cards:
     re-encrypt to backends, and the low performance cost of TLS 1.3.
 
     '
-  match:
-  - 700bb892c258
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9a768e3ed383
   question: What is salting in cryptography?
@@ -608,9 +584,7 @@ cards:
     how to raise the work factor over time (rehash on next login), and why constant-time comparison matters.
 
     '
-  match:
-  - 9a768e3ed383
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e8885fbb6792
   question: What is the Content Security Policy (CSP) header?
@@ -642,9 +616,7 @@ cards:
     \ encoding.\n\n## In the interview\nExplain it as defence in depth against XSS, name key directives\
     \ and the nonce approach, and describe a safe rollout with report-only mode. Trade-off: strict policies\
     \ need changes to inline scripts and third-party tags.\n"
-  match:
-  - b5ac0e987fd8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1cfae3def904
   question: What is UI redressing (clickjacking)?
@@ -673,9 +645,7 @@ cards:
     \n## In the interview\nExplain the trick in one sentence, then give the header fix. Follow-ups: how\
     \ it differs from CSRF (the user really clicks), how to allow trusted embedding safely, and other\
     \ UI deception such as cursor spoofing.\n"
-  match:
-  - d78398201a6f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8a5a230a6704
   question: Why are passkeys phishing-resistant when passwords plus one-time codes are not?
@@ -744,6 +714,5 @@ cards:
     and https://fidoalliance.org/passkeys/.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

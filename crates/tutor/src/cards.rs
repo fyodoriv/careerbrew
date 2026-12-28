@@ -348,7 +348,7 @@ fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Re
         .values()
         .map(|card| crate::public::qhash(&text(field(card, "question"))))
         .collect::<BTreeSet<_>>();
-    let public = crate::public::load(public_dir)?;
+    let public = crate::public::load_linked(root, public_dir)?;
     for card in &public {
         let mut matches = strings(field(card, "match"));
         matches.push(crate::public::qhash(&text(field(card, "question"))));

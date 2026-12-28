@@ -266,7 +266,10 @@ fn merging_keeps_both_sets_of_matches() {
     let cards = c.deck("computer-science");
     assert_eq!(cards.as_array().unwrap().len(), 1);
     assert_eq!(cards[0]["id"], a["id"]);
-    assert_eq!(cards[0]["match"], json!(["aaa", "bbb"]));
+    // The joined links are private: the public file holds none.
+    assert_eq!(cards[0].get("match"), None);
+    let links = c.records("tutor/public-links.json");
+    assert_eq!(links[a["id"].as_str().unwrap()], json!(["aaa", "bbb"]));
     assert_eq!(cards[0]["refreshed"], rules());
 }
 
@@ -408,7 +411,7 @@ fn new_public_card_requires_explanation_and_current_prompt() {
     let added = &c.deck("leetcode")[0];
     assert_eq!(added["question"], question);
     assert_eq!(added["id"], format!("kb-{}", public::qhash(question)));
-    assert_eq!(added["prompt"], public::prompt_version(repo()).unwrap());
+    assert_eq!(added["explainer"], public::prompt_version(repo()).unwrap());
 }
 
 #[test]

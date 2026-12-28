@@ -717,7 +717,7 @@ fn known_cards(io: &Io, public: &Path) -> Option<Vec<String>> {
             mine.push(careerbrew_tutor::public::qhash(question));
         }
     }
-    for card in careerbrew_tutor::public::load(public).ok()? {
+    for card in careerbrew_tutor::public::load_linked(&io.root, public).ok()? {
         let question = card.get("question")?.as_str()?;
         let shared = mine.contains(&careerbrew_tutor::public::qhash(question))
             || card

@@ -1092,15 +1092,18 @@ fn exercises_view(ctx: &Context, dist: &Path) -> Option<J> {
 
 /// `public.load()`: every public card, each a plain map with a text `id`,
 /// `question`, `answer` and `topic`, and `tags` and `match` lists of text.
-fn public_cards(dist: &Path) -> Option<Vec<Canon>> {
+fn public_cards(ctx: &Context, dist: &Path) -> Option<Vec<Canon>> {
     let mut out = Vec::new();
-    for path in yaml_files(&public_dir(dist)?, false)? {
-        for card in rows_of(&repo_yaml(&path)?, "cards")? {
+    let dir = public_dir(dist)?;
+    let links = careerbrew_tutor::links::read(&ctx.root, &dir).ok()?;
+    for path in yaml_files(&dir, false)? {
+        for mut card in rows_of(&repo_yaml(&path)?, "cards")? {
             for key in ["id", "question", "answer", "topic"] {
                 text(&card, key)?;
             }
             texts_or_absent(&card, "tags")?;
             texts_or_absent(&card, "match")?;
+            careerbrew_tutor::links::overlay_canon(&mut card, &links);
             out.push(card);
         }
     }
@@ -1134,7 +1137,7 @@ fn page(card: &Canon, section: String) -> Option<Fields> {
 
 /// `public.library_entries()`: id of each page with its full page.
 fn library_entries(ctx: &Context, dist: &Path) -> Option<Vec<(Canon, Fields)>> {
-    let mut public = public_cards(dist)?;
+    let mut public = public_cards(ctx, dist)?;
     let mut keyed = Vec::new();
     for card in public.drain(..) {
         let topic = text(&card, "topic")?.to_owned();
@@ -1238,7 +1241,10 @@ fn flag(
         return None;
     }
     let mut known = HashSet::new();
-    for card in public_cards(dist)?.iter().chain(private_cards(ctx)?.iter()) {
+    for card in public_cards(ctx, dist)?
+        .iter()
+        .chain(private_cards(ctx)?.iter())
+    {
         match field(card, "id")? {
             Canon::Str(id) => known.insert(id.clone()),
             _ => return None,
@@ -1745,7 +1751,7 @@ fn stats(d: &Deck) -> Option<J> {
 }
 
 fn cards_view(ctx: &Context, dist: &Path) -> Option<J> {
-    let public = public_cards(dist)?;
+    let public = public_cards(ctx, dist)?;
     let d = deck(ctx, &public)?;
     let topics = crate::teach_view::practice_topics(ctx, repo(dist)?, public_dir(dist)?)?;
     let queue = queue(ctx, &d, &public, &topics)?;
@@ -1761,7 +1767,7 @@ pub const BAD_STUDY: &str = "The study records cannot be read, so check tutor/ca
 /// such view. It reads the card files and writes nothing.
 fn study_view(ctx: &Context, dist: &Path) -> Option<J> {
     const WEEK: i64 = 7 * 86_400 * 1_000_000;
-    let d = deck(ctx, &public_cards(dist)?)?;
+    let d = deck(ctx, &public_cards(ctx, dist)?)?;
     let topics = crate::teach_view::practice_topics(ctx, repo(dist)?, public_dir(dist)?)?;
     let queued = picked(&d, &topics)?;
     let open = queued.first().map(|(id, _)| id);
@@ -1884,7 +1890,7 @@ fn card_review(
             plain_repr(&rating)?
         )));
     }
-    let public = public_cards(dist)?;
+    let public = public_cards(ctx, dist)?;
     deck(ctx, &public)?;
     // The core writes into the meta map: any other shape is Python's. Python
     // also fails on a `lapse_base` that is not a whole number.
@@ -2080,7 +2086,7 @@ fn improvements_view(ctx: &Context, dist: &Path) -> Option<J> {
             ),
         ));
     }
-    let public = public_cards(dist)?;
+    let public = public_cards(ctx, dist)?;
     let d = deck(ctx, &public)?;
     // `cards.stats()` runs whole in Python: check it reads every row the same way.
     stats(&d)?;

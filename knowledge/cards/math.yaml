@@ -28,7 +28,5 @@ cards:
     \ power\" and as \"number of halvings\", then connect it to algorithm complexity. Follow-ups: why\
     \ a balanced tree has height `O(log n)`, why comparison sorting needs `Ω(n log n)`, and estimating\
     \ `log_2` of common sizes quickly.\n"
-  match:
-  - 68fb71c2f563
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

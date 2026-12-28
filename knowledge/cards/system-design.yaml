@@ -64,9 +64,7 @@ cards:
     with client-side dedup by message id, presence via heartbeats, and the cost of fan-out for large groups.
 
     '
-  match:
-  - 07a4d702fc66
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-25434df15249
   question: During database failover, how do you prevent two primaries (split brain)?
@@ -100,9 +98,7 @@ cards:
     \ failover, so it fails when needed.\n\n## In the interview\nWalk through detect, decide, promote,\
     \ redirect, fence. Discuss synchronous vs asynchronous replication (data loss vs latency), split brain,\
     \ and RTO/RPO targets.\n"
-  match:
-  - 25434df15249
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cdd3e6b71ee5
   question: For a Twitter-like home timeline, when do you fan out on write and when on read?
@@ -167,9 +163,7 @@ cards:
     ranking, inactive users (do not fan out to them), and cache memory sizing.
 
     '
-  match:
-  - 6ace9cf85004
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7226aaf83b2c
   question: For a video platform, why transcode uploads into short segments at several bitrates?
@@ -234,9 +228,7 @@ cards:
     parallelism, and how you would deduplicate or moderate uploads.
 
     '
-  match:
-  - 6776f0ea207a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0440c237106d
   question: For distributed IDs, when would you choose Snowflake-style IDs over UUIDs?
@@ -269,9 +261,7 @@ cards:
     \ sequential ids publicly, which leaks business volume.\n\n## In the interview\nAsk about required\
     \ size, ordering, and throughput. Compare the three options in a table, then pick Snowflake for sortable\
     \ 64-bit ids. Discuss clock skew and machine id assignment.\n"
-  match:
-  - 8914f69465df
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7b74ef682aa6
   question: For nested comments, when would you pick an adjacency list, a materialized path, or a closure
@@ -305,9 +295,7 @@ cards:
     \ from application code (one query per level per comment).\n- Hard deleting a comment and orphaning\
     \ its replies.\n\n## In the interview\nPick a tree model and justify it from the read pattern. Discuss\
     \ sorting (top, newest), pagination inside the tree, counts, hot posts, and moderation.\n"
-  match:
-  - 9950a3007941
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7170f02909c8
   question: How do RPO and RTO targets decide your disaster recovery strategy?
@@ -341,9 +329,7 @@ cards:
     \ without the business saying how much downtime and data loss it can accept.\n\n## In the interview\n\
     Separate HA from DR, define RTO and RPO, and match the strategy to the cost the business accepts.\
     \ Mention zones vs regions and regular drills.\n"
-  match:
-  - a0f54ccd902d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b9435cf3cadc
   question: How do snapshots speed up recovery in a log-based system, and what decides how often you take
@@ -407,9 +393,7 @@ cards:
     time (RTO) and data loss (RPO), storage cost, and consistency across several services.
 
     '
-  match:
-  - b9435cf3cadc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-013665d3ae4a
   question: How do you answer when an interviewer asks about the largest system you have worked on?
@@ -469,9 +453,7 @@ cards:
     is small-scale, say so and explain how you would scale it.
 
     '
-  match:
-  - 34172390102f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7bb24dfba68c
   question: How do you choose a heartbeat timeout for failure detection, and what is the trade-off?
@@ -506,9 +488,7 @@ cards:
     \ heartbeats on a different path than real traffic, hiding real failures.\n\n## In the interview\n\
     Explain the interval and timeout trade-off, give a use (leader election or membership), and mention\
     \ false positives and how fencing protects against them.\n"
-  match:
-  - dde634382b79
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e616ace7ea15
   question: How do you choose a shard key, and how do you rebalance shards as data grows?
@@ -571,8 +551,7 @@ cards:
     log, switch routing, then delete the old copy.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-01534cb1e6c1
   question: How do you compute the availability of a service whose dependencies are in series or redundant?
@@ -606,9 +585,7 @@ cards:
     - Redundant components that share one hidden dependency (same power, same config push).\n\n## In the\
     \ interview\nDefine it with numbers, show the serial and parallel math, and list techniques. Connect\
     \ it to SLOs, error budgets, and the cost of each extra nine.\n"
-  match:
-  - 19cb97a6087b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ef5064abeedc
   question: How do you design a good API?
@@ -688,9 +665,7 @@ cards:
     vs gRPC trade-offs, and how you would keep old clients working.
 
     '
-  match:
-  - 60c30620f99b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b06aabaebbb7
   question: How do you find a scaling bottleneck and pick the fix?
@@ -759,10 +734,7 @@ cards:
     type of bottleneck and the usual fixes (caching, indexing, async work, sharding, batching).
 
     '
-  match:
-  - 090727afbb31
-  - c63683d483ee
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-13d865e272f5
   question: How do you get effectively exactly-once processing from an at-least-once message queue?
@@ -838,8 +810,7 @@ cards:
     as an idempotency key.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-194a2b75154a
   question: How do you guarantee a unique username when two users in different regions register the same
@@ -871,9 +842,7 @@ cards:
     \ which silently overwrites one account.\n- Forgetting case and Unicode normalization.\n\n## In the\
     \ interview\nName it as a uniqueness problem that eventual consistency cannot solve. Compare global\
     \ consensus vs key-based ownership, mention latency costs at sign-up, and cover the reservation TTL.\n"
-  match:
-  - d85b7358f602
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9be2f0dddd5e
   question: How do you prevent a cache stampede when a hot key expires?
@@ -935,8 +904,7 @@ cards:
     Mention hot-key replication or a local in-process cache for extreme keys.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-3292e4dcdc31
   question: How do you retry failed calls between services without causing a retry storm?
@@ -970,8 +938,7 @@ cards:
     \ timeouts, idempotency, and circuit breakers as one resilience package. Explain retry amplification\
     \ across layers and how a budget prevents it. A strong follow-up: load shedding on the server side,\
     \ rejecting low-priority work early when overloaded.\n"
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-fd567bf54691
   question: How do you update a database and publish an event reliably without a distributed transaction?
@@ -1033,8 +1000,7 @@ cards:
     CDC has lower latency and no polling load, but more infrastructure.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-083ae91cc956
   question: How would you implement ETag caching on a backend when the data can change in the database?
@@ -1070,9 +1036,7 @@ cards:
     \ vs strong ETags confusion with byte-range requests.\n\n## In the interview\nExplain the request\
     \ flow with headers, how writes invalidate naturally, and how this works with CDNs. Compare with `Last-Modified`\
     \ and with time-based caching.\n"
-  match:
-  - c3984af2d11e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6afaa2c8c8d5
   question: In a collaborative editor like Google Docs, why route each document to one session server?
@@ -1143,9 +1107,7 @@ cards:
     editing, failover of session servers, history, and access control.
 
     '
-  match:
-  - 28d6a6f2cf42
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bedefa8da0c0
   question: In a collaborative spreadsheet, how do you recalculate formulas efficiently after an edit?
@@ -1212,9 +1174,7 @@ cards:
     servers, presence cursors, permissions, and OT vs CRDT trade-offs.
 
     '
-  match:
-  - 943e8614a911
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7ebb454572df
   question: In a file sync service like Dropbox, why split files into content-addressed chunks?
@@ -1280,9 +1240,7 @@ cards:
     and how you would handle offline edits.
 
     '
-  match:
-  - df1e42733360
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9113b81d3969
   question: In a map-heavy app, how do you answer "what is near me" queries fast, and what is the trade-off?
@@ -1352,9 +1310,7 @@ cards:
     on mobile, battery use from GPS, and caching with a CDN.
 
     '
-  match:
-  - 647fefe9ee4b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1ec57824f149
   question: In a music streaming service like Spotify, how do you make playback start almost instantly?
@@ -1419,9 +1375,7 @@ cards:
     prefetching, royalties accuracy (no double counting), and recommendation freshness.
 
     '
-  match:
-  - de6246d84a00
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8ed77d60e4f4
   question: In a package registry like npm, why must a published version be immutable?
@@ -1487,9 +1441,7 @@ cards:
     Discuss conflict handling, reproducibility, scale of downloads, and supply-chain security.
 
     '
-  match:
-  - 55349c79399c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4e02b4c8a066
   question: In a payment system, how do you avoid charging a customer twice when a request times out?
@@ -1556,9 +1508,7 @@ cards:
     finds mismatches.
 
     '
-  match:
-  - 885f154de679
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-318a376d9c38
   question: In a photo service like Instagram, how do uploads reach users fast without loading the app
@@ -1622,9 +1572,7 @@ cards:
     when a post is deleted, and sharding by user id (and the hot-shard problem).
 
     '
-  match:
-  - 0a609aa6e462
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-df369144294b
   question: In a rate limiter, when would you choose a token bucket over a sliding window?
@@ -1661,10 +1609,7 @@ cards:
     \ limit instead of per-client limits.\n\n## In the interview\nClarify the limits and scale, pick token\
     \ bucket, and explain the shared store. Discuss multi-region limits, clock issues, and returning useful\
     \ headers to clients.\n"
-  match:
-  - 2b1ba4c1ced3
-  - 5c3416fb385b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ed31bfcf98b7
   question: In a reservation system such as a parking garage, how do you prevent double booking?
@@ -1733,9 +1678,7 @@ cards:
     today''s reservations locally), and reporting.
 
     '
-  match:
-  - f221231d3789
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-44f972ce8008
   question: In a ride-hailing service like Uber, where do you keep live driver locations, and why?
@@ -1800,9 +1743,7 @@ cards:
     happens when a driver goes offline, and how to shard by geography with hot cities.
 
     '
-  match:
-  - a67e37097368
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a94c75bdc43e
   question: In a search system, when do you shard the inverted index by document and when by term?
@@ -1866,9 +1807,7 @@ cards:
     then ranking. Expect follow-ups on reindexing without downtime and personalization.
 
     '
-  match:
-  - 6ddfeed365f5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7e1b38fe36f7
   question: In a system design interview, which back-of-envelope numbers do you estimate first, and how
@@ -1932,8 +1871,7 @@ cards:
     grows 100 times?", and name which component breaks first.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d35ed06f10c5
   question: In a text-sharing service like Pastebin, where do you store paste text, and why?
@@ -1996,9 +1934,7 @@ cards:
     content. Mention caching hot pastes and abuse prevention.
 
     '
-  match:
-  - e5115bc091aa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-95cb6da6ec17
   question: In a ticketing system like Ticketmaster, how do you hold seats during checkout without overselling?
@@ -2060,9 +1996,7 @@ cards:
     and distributed locks. Mention fairness, bots, and idempotent payment retries.
 
     '
-  match:
-  - f3ef134af6a7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a82d2d1abd00
   question: In a URL shortener, would you generate short keys from a counter or at random?
@@ -2094,9 +2028,7 @@ cards:
     \ bottleneck.\n- Allowing redirects to malicious sites with no checks.\n\n## In the interview\nEstimate\
     \ traffic and key space, compare key strategies, and show the read path with caching. Discuss custom\
     \ aliases, expiry, and abuse protection.\n"
-  match:
-  - 692e27b232e5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-09cb66e3d77d
   question: In a web crawler, how do you stay polite to each site while crawling fast overall?
@@ -2162,9 +2094,7 @@ cards:
     Discuss politeness, prioritization, traps, and distributing hosts across workers by hashing the hostname.
 
     '
-  match:
-  - 9018ad5a3e98
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-af0491df4060
   question: In an A/B testing system, how do you assign users to variants, and what can go wrong?
@@ -2232,9 +2162,7 @@ cards:
     experiments at once (layering), and why you choose the metric and sample size before starting.
 
     '
-  match:
-  - d9fadee13233
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-75f4f7d2bf2c
   question: In an authentication platform, when would you use short-lived JWT access tokens instead of
@@ -2304,9 +2232,7 @@ cards:
     MFA recovery, account takeover protections, and multi-region availability of the auth service.
 
     '
-  match:
-  - 128e5742e4a7
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e4e10a15d8ad
   question: In an inventory system, why record stock as a ledger of movements instead of only updating
@@ -2371,9 +2297,7 @@ cards:
     reservation, eventual consistency with the storefront, and how to handle hot SKUs.
 
     '
-  match:
-  - 6786f7f62d3c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0b508771dfe9
   question: 'In an online store, when do you reserve inventory: at add-to-cart, at checkout, or at payment?'
@@ -2439,9 +2363,7 @@ cards:
     discuss overselling, flash sales, and how search stays in sync with the catalog.
 
     '
-  match:
-  - b5f1a74e9e82
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0bc34605363c
   question: In cache-aside, why delete the cache entry on write instead of updating it?
@@ -2475,9 +2397,7 @@ cards:
     \ by lookups for missing keys.\n\n## In the interview\nWalk through read and write paths, explain\
     \ why you delete rather than update on write, and cover TTLs, stampedes, and when you would choose\
     \ write-through instead.\n"
-  match:
-  - b10aed8b819d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d39a64689e3c
   question: In distributed tracing at high traffic, when would you choose tail sampling over head sampling?
@@ -2547,9 +2467,7 @@ cards:
     (event details). Mention sampling trade-offs and using traces to find latency bottlenecks.
 
     '
-  match:
-  - d39a64689e3c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-416f856ba371
   question: In what order do you scale a relational database, and what does each step cost?
@@ -2619,9 +2537,7 @@ cards:
     shard key choice, resharding, and cross-shard queries.
 
     '
-  match:
-  - 54364c6bd5fc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b7650b59665a
   question: What is MTTR, and how do you lower it?
@@ -2654,9 +2570,7 @@ cards:
     \ stays slow.\n- Letting one huge outage hide in an average; report the distribution too.\n\n## In\
     \ the interview\nDefine which MTTR you mean, connect it to MTTD and DORA, and give practical levers.\
     \ Strong answers stress \"mitigate first, root-cause later\".\n"
-  match:
-  - 2d563a735b96
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0756002257b4
   question: What is OAuth and how does it work?
@@ -2692,9 +2606,7 @@ cards:
     \ do.\n\n## In the interview\nName the four roles, walk through the authorization code flow with PKCE,\
     \ and explain scopes and token lifetimes. Expect follow-ups on refresh token rotation, JWT vs opaque\
     \ tokens, and OIDC.\n"
-  match:
-  - 396029448dff
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2c4b9a30e365
   question: What is the best strategy for cache invalidation?
@@ -2767,9 +2679,7 @@ cards:
     race, and mention CDC and versioned keys for CDNs.
 
     '
-  match:
-  - 2a62a09f8264
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-1f4d8ed8987b
   question: What is the CAP theorem?
@@ -2805,9 +2715,7 @@ cards:
     \n## In the interview\nDefine each letter precisely, explain that the choice applies during partitions,\
     \ then map business needs: payments and inventory lean CP; feeds, carts, and likes lean AP. Mention\
     \ PACELC and quorum tuning.\n"
-  match:
-  - eb5140be5920
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c320dd23194e
   question: What is the write-ahead logging (WAL) pattern?
@@ -2879,9 +2787,7 @@ cards:
     same idea.
 
     '
-  match:
-  - 3bf4ed02bc6b
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9f96d435800e
   question: What structure do you follow to deliver a 45-minute system design interview?
@@ -2947,8 +2853,7 @@ cards:
     Reference: https://www.hellointerview.com/learn/system-design/in-a-hurry/delivery
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8cedf9df1c47
   question: When is last-writer-wins acceptable for concurrent edits, and when do you need merging?
@@ -3020,9 +2925,7 @@ cards:
     presence, optimistic locking for records, OT or CRDTs for text, manual merge for files.
 
     '
-  match:
-  - d287c6817dc3
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-ff663d48fb67
   question: When recording user audio, why upload in small chunks instead of one file at the end?
@@ -3053,9 +2956,7 @@ cards:
     \ 10 MB per minute) without need.\n- Running transcription inside the upload request.\n\n## In the\
     \ interview\nAsk whether processing must be real time. Discuss codecs and bandwidth, chunk ordering\
     \ and resume, async processing, and privacy controls.\n"
-  match:
-  - a057d0cf12dc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e57821cdf763
   question: When would a load balancer use least connections or consistent hashing instead of round robin?
@@ -3124,10 +3025,7 @@ cards:
     hashing for stateful backends such as caches.
 
     '
-  match:
-  - 325f34262bd6
-  - e58615c10863
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6c81e967fa06
   question: When would you choose a layer 4 load balancer over a layer 7 one?
@@ -3192,10 +3090,7 @@ cards:
     and how you scale the balancer layer (DNS round robin or anycast in front).
 
     '
-  match:
-  - 4fbf11985766
-  - 55e0e13253f6
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-79af9d4d89c7
   question: When would you choose a log-based stream like Kafka over a message queue like SQS or RabbitMQ?
@@ -3252,8 +3147,7 @@ cards:
     once a message is consumed. Many systems use both.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5f099919150a
   question: When would you choose cursor pagination over offset pagination, and what do you give up?
@@ -3288,9 +3182,7 @@ cards:
     \ public APIs for huge datasets.\n- Counting all rows on every request to show total pages.\n\n##\
     \ In the interview\nCompare offset and cursor approaches on speed, consistency, and UX. Recommend\
     \ cursors for infinite scroll and APIs, offsets for small admin tables, and mention opaque tokens.\n"
-  match:
-  - c4c7ae07fdf9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cb233a5c9b2d
   question: When would you choose gRPC over REST for an API, and what do you give up?
@@ -3322,9 +3214,7 @@ cards:
     \ versioning and backward compatibility in either style.\n\n## In the interview\nCompare on coupling,\
     \ performance, tooling, caching, and audience. A common answer: REST (or GraphQL) at the edge for\
     \ external clients, gRPC between internal services.\n"
-  match:
-  - fdf370842eaa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-5aa48c2acaa0
   question: When would you choose microservices over a modular monolith, and what do you give up?
@@ -3359,9 +3249,7 @@ cards:
     \ constantly.\n\n## In the interview\nAvoid a one-sided answer. Tie the choice to team size, domain\
     \ clarity, scaling needs, and operational maturity, and mention migrating gradually (the strangler\
     \ fig pattern).\n"
-  match:
-  - 87c9b19bfff8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0d5f3c79fd5c
   question: When would you choose operational transformation over CRDTs for collaborative editing?
@@ -3398,10 +3286,7 @@ cards:
     \ each character a unique ordered id.\n\n## In the interview\nExplain the position-shift idea with\
     \ a tiny example, the role of the server in ordering, and compare with CRDTs (offline support, metadata\
     \ cost). Mention undo and cursor positions as follow-ups.\n"
-  match:
-  - 0d5f3c79fd5c
-  - 5e16173c218d
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8937bc93f595
   question: When would you choose optimistic over pessimistic concurrency control, and what do you give
@@ -3436,9 +3321,7 @@ cards:
     \ data.\n- Using pessimistic locks across user think time.\n\n## In the interview\nName the lost update\
     \ problem, then compare optimistic and pessimistic approaches with when each fits. Mention ETags with\
     \ `If-Match` for APIs and merge strategies for collaborative editing.\n"
-  match:
-  - 57e7b2a42ef2
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-dd1bd8948692
   question: When would you choose stream processing over batch processing, and what do you give up?
@@ -3503,9 +3386,7 @@ cards:
     late data, backfills, and how to reprocess history after a bug fix.
 
     '
-  match:
-  - b2ce4db0cdac
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-22f53fc855c7
   question: When would you choose strong consistency over eventual consistency, and what do you give up?
@@ -3564,8 +3445,7 @@ cards:
     their own writes. Expect follow-ups on quorum sizes and on what happens during a partition.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0ba6eeda293d
   question: When would you choose write-through over write-back caching, and what do you give up?
@@ -3600,9 +3480,7 @@ cards:
     \ after the cache write, they diverge.\n- Forgetting eviction policies and TTLs.\n\n## In the interview\n\
     Compare latency, durability, and consistency, and match each to a use case. Mention write-around and\
     \ cache-aside, and how replication or a persistent log reduces write-back risk.\n"
-  match:
-  - e93674199871
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c6ce93bd9bb2
   question: When would you put a message queue between two services instead of calling directly?
@@ -3636,9 +3514,7 @@ cards:
     \ forever.\n- Using a queue for a call that needs an immediate answer.\n\n## In the interview\nExplain\
     \ why you add a queue (spikes, decoupling, slow work) and the guarantees you need. Compare a queue\
     \ (SQS, RabbitMQ) with a log (Kafka), and discuss ordering, retries, and monitoring queue depth.\n"
-  match:
-  - c6125c7bf721
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-2460f4b35313
   question: When would you query a data warehouse instead of your production database?
@@ -3708,9 +3584,7 @@ cards:
     vs streaming, ETL vs ELT) and freshness requirements.
 
     '
-  match:
-  - c5e2a310af06
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-890e8a4fc057
   question: When would you run a service active-active across regions instead of active-passive, and what
@@ -3772,8 +3646,7 @@ cards:
     failover.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-530801522922
   question: When would you scale up instead of scaling out, and what do you give up?
@@ -3807,11 +3680,7 @@ cards:
     \ more connections to the database; use connection pooling.\n\n## In the interview\nContrast with\
     \ vertical scaling, explain the statelessness requirement, and describe how the data layer scales\
     \ (replicas, sharding). Mention cost, operational complexity, and when vertical scaling is good enough.\n"
-  match:
-  - '530801522922'
-  - 8a5cab21f285
-  - bf5600b16f01
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6731d4b6a0c7
   question: When would you use a saga instead of two-phase commit for a transaction across services?
@@ -3874,8 +3743,7 @@ cards:
     semantic locks such as a "pending" status to limit isolation problems.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-828d559d0c3b
   question: Why run game days (planned failure drills), and what do they test?
@@ -3943,9 +3811,7 @@ cards:
     and follow-up. Connect it to MTTD, MTTR, and disaster recovery objectives.
 
     '
-  match:
-  - ea9427de5810
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7be6c4127f0e
   question: Why should alerts page on SLO burn rate rather than on causes like high CPU?
@@ -3978,9 +3844,7 @@ cards:
     ## In the interview\nExplain SLIs, SLOs, and error budgets, and symptom-based alerting. Mention the\
     \ tools you would use (Prometheus, Grafana, OpenTelemetry) and how monitoring connects to incident\
     \ response.\n"
-  match:
-  - 46b6646936f0
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-e1958de44d2e
   question: Why should clients upload large files directly to object storage with pre-signed URLs?
@@ -4044,9 +3908,7 @@ cards:
     scanning, quotas, and CDN caching with access control for private files.
 
     '
-  match:
-  - 2cc4d4c9981f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c80e9ac3a864
   question: Why store file contents in object storage and metadata in a database, and what does the split
@@ -4115,10 +3977,7 @@ cards:
     and discuss scaling the metadata tier.
 
     '
-  match:
-  - 6451c6462ec3
-  - bb50b8960fae
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-13a2f88cf8df
   question: Your backend must read and write data in a huge JSON file. How do you speed it up?
@@ -4153,7 +4012,5 @@ cards:
     \ so a crash leaves a half-written, invalid file.\n\n## In the interview\nAsk about size, access pattern,\
     \ and who writes. Offer quick wins (caching, streaming, faster parser, JSON Lines) and the real fix\
     \ (a database), and mention atomic writes and concurrency.\n"
-  match:
-  - 4adeae8bf87c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

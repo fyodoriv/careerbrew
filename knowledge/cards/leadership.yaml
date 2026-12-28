@@ -67,8 +67,7 @@ cards:
     wait or go to others.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-92841c6b9fef
   question: How do you build trust with your team and peers?
@@ -130,10 +129,7 @@ cards:
     safety: people speak up when they trust it is safe.
 
     '
-  match:
-  - 796cab1a6b89
-  - c9df2f2eb1fe
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7883ca1387da
   question: How do you cultivate a healthy culture in a team?
@@ -194,11 +190,7 @@ cards:
     or remote team?"
 
     '
-  match:
-  - 6abc35ca0195
-  - c73346939334
-  - db390eafa140
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-8aaa33e7b414
   question: How do you define good metrics for a team or product?
@@ -259,9 +251,7 @@ cards:
     developer experience?" (combine surveys with system data).
 
     '
-  match:
-  - 67045ce8bfee
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b074ad8b6d94
   question: How do you delegate effectively?
@@ -325,10 +315,7 @@ cards:
     hard decisions you own).
 
     '
-  match:
-  - d389f6a27655
-  - ebe4a40bc3aa
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-76144b78b48a
   question: How do you get a design doc or RFC adopted by teams you do not lead?
@@ -397,8 +384,7 @@ cards:
     Mention the trade-off: a wider review takes longer but produces decisions that stick.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-034f7432121c
   question: How do you grow other engineers as a staff engineer, beyond one-on-one mentoring?
@@ -469,10 +455,7 @@ cards:
     trade-off: delegating slows delivery in the short term and builds capacity in the long term.
 
     '
-  match:
-  - 24782f4e09cc
-  - 4caa3fe6c8ac
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d450359dfb3c
   question: How do you handle a team that is underperforming?
@@ -500,9 +483,7 @@ cards:
     \ the plan to stakeholders.\n\n## In the interview\nScored signals: systems thinking, use of data,\
     \ and ability to turn things around. Mention a 30-day plan and how you protect morale. Expect \"and\
     \ if one person really is the problem?\"\n"
-  match:
-  - 13fab534f945
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-222ed9d40479
   question: How do you handle conflict or disagreement with a colleague or your manager?
@@ -567,10 +548,7 @@ cards:
     still think they were wrong?"
 
     '
-  match:
-  - 1333716c3ed5
-  - 168a759a7175
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-b626c0e46d99
   question: How do you improve a team's bus factor and documentation?
@@ -600,9 +578,7 @@ cards:
     Scored signals: practical risk thinking and sustainable habits. Mention a knowledge matrix, runbooks,\
     \ and decision records. Expect \"how do you get engineers to actually write docs?\" (make it part\
     \ of done, keep templates short).\n"
-  match:
-  - 3f64040e26e9
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-cf0c32167296
   question: How do you lead a project from start to finish?
@@ -674,9 +650,7 @@ cards:
     real project with a measurable result. Expect "what went wrong and how did you recover?"
 
     '
-  match:
-  - 16f7892f94ef
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-62b561edc282
   question: How do you make a trade-off between teams whose goals conflict?
@@ -745,10 +719,7 @@ cards:
     decision.
 
     '
-  match:
-  - 0c2b0cb35777
-  - 797026249fa8
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-c6518487fed4
   question: How do you make an engineering organization more mature?
@@ -778,9 +749,7 @@ cards:
     \ diagnosis before prescription, pragmatism, and change management. Mention a maturity model and pilots.\
     \ Expect \"how do you get buy-in from engineers who hate process?\" (start with their pain, keep it\
     \ light).\n"
-  match:
-  - 5222b7998d71
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-65b2ffce9df4
   question: How do you motivate your team?
@@ -838,9 +807,7 @@ cards:
     "how do you motivate people on boring work?" (connect to purpose, rotate, automate, keep it short).
 
     '
-  match:
-  - 65b2ffce9df4
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-0628ef23ca21
   question: How do you organize people in a large engineering group?
@@ -901,9 +868,7 @@ cards:
     Expect "how do you handle a shared component that many teams change?"
 
     '
-  match:
-  - 16346a048acc
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-a5a06f5815d5
   question: How do you prevent burnout on your team?
@@ -965,9 +930,7 @@ cards:
     plan recovery).
 
     '
-  match:
-  - 4fc43a9d0372
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-f258d0d2215e
   question: How do you recruit and hire good engineers?
@@ -1032,9 +995,7 @@ cards:
     diversity in the pipeline?"
 
     '
-  match:
-  - 1646490b5eec
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-111e3e120d6c
   question: How do you run an effective one-on-one?
@@ -1101,10 +1062,7 @@ cards:
     a 1:1?"
 
     '
-  match:
-  - 14078b5aaabc
-  - c5c761167823
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-eb3fc8fc9b06
   question: How do you set goals for an engineering team?
@@ -1169,10 +1127,7 @@ cards:
     Expect "how do you handle a goal that becomes irrelevant mid-quarter?" (change it openly).
 
     '
-  match:
-  - e9e2ddab8536
-  - f4252a042043
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-7548535e2238
   question: How do you write and run OKRs well?
@@ -1245,9 +1200,7 @@ cards:
     exercise.
 
     '
-  match:
-  - 9cdad3d93c9f
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-4594fce1225a
   question: How should a leader help team members who are struggling, without taking over?
@@ -1307,9 +1260,7 @@ cards:
     ask for help?"
 
     '
-  match:
-  - 5b7ab7559c1e
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-9225c3222fe7
   question: How should you measure developer productivity?
@@ -1369,11 +1320,7 @@ cards:
     not dashboards).
 
     '
-  match:
-  - 1d5418169937
-  - 298f9c1671d8
-  - c3248a164a8a
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-81f88e1fe5b3
   question: How would you describe your management or leadership style, with examples?
@@ -1433,9 +1380,7 @@ cards:
     to about two minutes and let them dig in.
 
     '
-  match:
-  - cac5addaa218
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-bfc5e30c1541
   question: Tell me about a time you helped an underperformer improve. What did you do?
@@ -1496,10 +1441,7 @@ cards:
     the next steps you were ready to take).
 
     '
-  match:
-  - 021bd30231e4
-  - c8031722509c
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-edf6e06aa923
   question: Tell me about a time you were unhappy with the status quo. What did you change, and did it
@@ -1558,11 +1500,7 @@ cards:
     did you handle it?" and "would you do it the same way again?"
 
     '
-  match:
-  - 27615b1cbc22
-  - 86f91fb2b09b
-  - fdce17920d11
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d01720bce91d
   question: Tell me about someone you mentored who leveled up. What did you do?
@@ -1624,12 +1562,7 @@ cards:
     (creating opportunities).
 
     '
-  match:
-  - 2e73b9a28d2b
-  - a02f1cd5afb6
-  - d5954b5be54f
-  - e8456ad41710
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-6d724132938a
   question: What are the four team types in Team Topologies, and when do you use each?
@@ -1692,9 +1625,7 @@ cards:
     solving the same infra problem badly) and how you would measure that it helps (lead time, adoption).
 
     '
-  match:
-  - 63c3b9d595b5
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-d21d99b36f38
   question: What is Domain-Driven Design (DDD)?
@@ -1728,9 +1659,7 @@ cards:
     \ without talking to domain experts.\n\n## In the interview\nExplain bounded contexts first, then\
     \ a few tactical terms. Leaders often link DDD to team boundaries and microservices: one team per\
     \ bounded context. Expect \"when is DDD overkill?\" (simple domains with little business logic).\n"
-  match:
-  - d21d99b36f38
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa
 - id: kb-40290b1de686
   question: Why do you want a staff engineer role rather than an engineering manager role?
@@ -1797,6 +1726,5 @@ cards:
     and say which fits you best.
 
     '
-  match: []
-  prompt: 1f344914
+  explainer: 1f344914
   refreshed: 835056fa

@@ -17099,6 +17099,23 @@ These answers differ on purpose:
 - A person at a terminal may leave the recheck out of `day question add` and `work session ask`.
 - `work session ask` takes the id of a running session loop (#41).
 
+## Public study cards hold nothing private (#3)
+
+New in Rust. These answers differ from Python on purpose:
+
+- Python wrote a `match` list on each public card: hashes of private questions. `cards publish`
+  and the card refresh now write no `match`. The links are in `tutor/public-links.json` in the
+  private store, and each reader adds them to the cards in memory.
+- A public card names the version of the explainer prompt `explainer`, not `prompt`.
+- `cards public-check` also fails, with file and line, on any other key and on a `me-` or `mine-` id.
+- The first read in a checkout that held the links takes them from the git history of the card
+  files. A shallow clone has no such history, so there a linked public card can show as new.
+- The replay test `step_map_b` removes `match` and renames `prompt` in the recorded public card
+  files before it compares them. It adds the new check line for a `match` key.
+- The replay snapshot leaves out `tutor/public-links.json`.
+- The card files changed, so two tests no longer compare the recorded Python digests of them.
+  `committed_deck_fields` and `every_committed_card_passes_the_public_check` check the new files.
+
 ## Intentional practice differences from Python
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
