@@ -1713,10 +1713,32 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `plugins.remove(name)` without `--purge-data`: the error for a plugin
-/// that is not installed, or the removal when `name` is the only plugin
-/// and owns no command. Its folder goes, the lock keeps no plugin, and the
-/// derived outputs (`out/`, `cache/`, `jobs/strategy.json`) are deleted.
+/// An editable source can outlive its registration. Recognize it even
+/// during later removals, including a checkout with a deleted manifest.
+fn source_folder(path: &Path) -> Option<bool> {
+    Some(!absent(&path.join("careerbrew-plugin.yaml"))? || !absent(&path.join(".git"))?)
+}
+
+/// Remove derived files but keep source trees and their ancestors.
+fn clear_outputs(path: &Path) -> std::io::Result<()> {
+    if !path.try_exists()? || source_folder(path).ok_or(std::io::ErrorKind::InvalidData)? {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            clear_outputs(&entry.path())?;
+        } else {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    if std::fs::read_dir(path)?.next().transpose()?.is_none() {
+        std::fs::remove_dir(path)?;
+    }
+    Ok(())
+}
+
+/// Remove the installed copy and clear derived outputs.
 fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !env_is_plain() {
         return None;
@@ -1913,7 +1935,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // A file that stays stops the removal: it must not be reported as gone.
     for derived in ["out", "cache"] {
-        if !gone(std::fs::remove_dir_all(ctx.root.join(derived))) {
+        if !gone(clear_outputs(&ctx.root.join(derived))) {
             return failed();
         }
     }

@@ -17507,3 +17507,4 @@ Measurement: run `plugin_init_native` on hosted Linux with one synthetic regress
 Success: 5 of 5 pass with zero lost sources or settings.
 Pivot: split a repair over 150 changed lines into a separate issue.
 Anchor: Beck (2002), [issue #3140](https://github.com/fyodoriv/careerbrew/issues/3140).
+Intentional difference from Python. Removal clears derived files around editable Git or plugin trees, even after their registration is gone.
