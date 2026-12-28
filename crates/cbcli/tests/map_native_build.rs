@@ -252,6 +252,58 @@ fn the_guides_give_the_same_time_limit() {
     );
 }
 
+/// A new person has no SSH key and no pinned Rust (#3188): the Quickstart is the install line that
+/// the top of the README gives.
+#[test]
+fn the_quickstart_needs_no_ssh_key_and_no_pinned_rust() {
+    let readme = std::fs::read_to_string(repo().join("README.md")).unwrap();
+    let quickstart = readme.split("## Quickstart").nth(1).unwrap();
+    let block = quickstart.split("```").nth(1).unwrap();
+    let line = block.strip_prefix("bash\n").unwrap().trim();
+    assert!(
+        line.contains("git clone https://github.com/fyodoriv/careerbrew.git")
+            && line.contains("scripts/install.sh")
+            && !line.contains("git@")
+            && !line.contains("scripts/setup.sh"),
+        "{line}"
+    );
+    assert_eq!(
+        readme.matches(line).count(),
+        2,
+        "one install line, shown twice"
+    );
+}
+
+/// The launcher holds the checkout path as shell text (#3188): a quote in the path must not end it.
+#[test]
+fn a_checkout_path_with_an_apostrophe_gives_a_working_launcher() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    let checkout = home.join("it's a $HOME checkout");
+    std::fs::create_dir(&checkout).unwrap();
+    let run = |program: &Path, args: &[&std::ffi::OsStr]| {
+        let out = Command::new(program)
+            .args(args)
+            .env_clear()
+            .envs(env(&home))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let script = repo().join("scripts/install-launcher.sh");
+    run(
+        Path::new("/bin/bash"),
+        &[script.as_os_str(), checkout.as_os_str()],
+    );
+    let out = run(&home.join(".local/bin/careerbrew"), &["where".as_ref()]);
+    assert_eq!(out, format!("{}\n", checkout.display()));
+}
+
 /// The daily refresh after a pull runs the script through `preflight::repair_detail`. That the later
 /// repairs still run, and that a failure is retried, is proven in step_rust28b.rs.
 #[test]

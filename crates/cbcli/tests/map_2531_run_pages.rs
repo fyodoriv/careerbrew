@@ -248,6 +248,8 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
     let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
     let pivot = item(&summary, "blockers", "estimate_ratio");
     assert_eq!(pivot["label"], "estimate_ratio is PIVOT");
+    // The next step is never the command that just ran (#3188).
+    assert_eq!(pivot["command"], "careerbrew open --view week");
     assert!(
         pivot["why"].as_str().unwrap().contains("Split tasks"),
         "{pivot}"
@@ -273,6 +275,36 @@ fn a_review_page_puts_a_pivot_metric_under_blockers() {
             .starts_with("Act on estimate_ratio")),
         "{summary}"
     );
+}
+
+#[test]
+fn one_practice_answer_is_no_retention_data_and_no_dead_end() {
+    let home = initialised();
+    home.ok(NOW, &["drill", "next"]);
+    home.ok(
+        NOW,
+        &[
+            "drill",
+            "answer",
+            "arrays-two-pointers-1",
+            "--met",
+            "clarify",
+        ],
+    );
+    let (_, out, err) = home.run(NOW, &["review"]);
+    let summary = home.json(NOW, &["report", "latest", "--run", "review", "--json"]);
+    // No question was asked a second time, so nothing shows what stayed.
+    let blockers = summary["blockers"].as_array().unwrap();
+    assert!(
+        blockers.iter().all(|b| b["id"] != "retention"),
+        "{summary} {out}{err}"
+    );
+    assert!(
+        blockers.iter().all(|b| b["command"] != "careerbrew review"),
+        "{summary}"
+    );
+    let readiness = item(&summary, "blockers", "readiness");
+    assert_eq!(readiness["command"], "careerbrew drill next");
 }
 
 #[test]

@@ -104,7 +104,7 @@ fn meetings(
         return Some(found);
     };
     if !calendar.connected {
-        found.next = "No calendar is connected (`careerbrew setup`).".into();
+        found.next = "No calendar is connected (`careerbrew connect outlook`).".into();
         return Some(found);
     }
     found.read = calendar.errors.is_empty();
@@ -298,7 +298,7 @@ fn build(
     if priorities == 0 {
         missing.push("tasks");
         let line = if tasks.is_some() {
-            "No open task to propose (`careerbrew work add`)."
+            "No open task to propose (`careerbrew work task \"<title>\"`)."
         } else {
             "The open tasks cannot be read (`careerbrew data show work/tasks.yaml --keys`)."
         };

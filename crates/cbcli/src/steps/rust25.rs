@@ -125,7 +125,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(out, &terms, how)
 }
 
-const UNREADABLE: &str = "error: a saved indie or peer record or setting holds a value careerbrew cannot read; fix it with careerbrew data edit, then run careerbrew doctor\n";
+const UNREADABLE: &str = "error: a saved indie or peer record or setting holds a value careerbrew cannot read; check a file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`\n";
 
 fn answered(out: Option<Outcome>) -> Option<Outcome> {
     Some(out.unwrap_or_else(|| Outcome {

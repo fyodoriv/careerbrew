@@ -17781,6 +17781,19 @@ A command that saves stops before its first write and names the file: `learn ans
 A command that only shows keeps its answer and adds what it cannot read: `day handoff show`, `learn list`, `work priority show`, `work tokens` and `teach next`.
 An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.
 
+## Commands a text names (#3188)
+
+Intentional differences from Python: an error text names only a command that exists.
+An error over a damaged file says to check a file with `careerbrew data show <file> --keys`, not with `careerbrew doctor`.
+The `verify` error of a work step shows `careerbrew checkup` as its example.
+The replay compare maps that one example back to the recorded spelling.
+The web app's refused write and the meeting prep page name existing commands too.
+`data edit` makes a missing file for four names that texts send a person to: `jobs/preferences-2027.yaml`, `jobs/target.yaml`, `jobs/market.yaml` and `work/feed-rules.yaml`.
+The editor opens a commented example, and an untouched example makes no file.
+It edits `prep/stories.yaml` and `work/feed-rules.yaml` under the lock of the command that writes them.
+`review` counts `retention` only over answers to a question asked before; Python also counts first answers. The value, its status and the shared `keep_share` can differ from Python.
+A metric whose goal names no command suggests the command that moves it, never `careerbrew review` itself.
+
 ## Two commands at the same time keep both changes (#3142): intentional differences from Python
 
 A command that asked questions or worked for a while saved the file it had read before. Each of these commands now does the slow part first, takes the lock the other writers of the file use, reads the file again, changes its own part and saves.

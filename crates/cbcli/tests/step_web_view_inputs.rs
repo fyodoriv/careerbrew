@@ -124,6 +124,17 @@ fn native(home: &Home, path: &str) -> Value {
     json!([status, serde_json::from_str::<Value>(body).unwrap()])
 }
 
+/// Intentional difference (#3188): the fixture asks no question a second
+/// time, so retention has no value and no action.
+fn no_repeated_question(view: &mut Value) {
+    let rows = view[1]["metrics"].as_array_mut().unwrap();
+    let row = rows.iter_mut().find(|row| row["metric"] == "retention");
+    let row = row.unwrap();
+    row["value"] = Value::Null;
+    row["status"] = json!("no-data");
+    row["action"] = json!("");
+}
+
 /// One test: the handlers read the data folder from the process environment.
 #[test]
 fn populated_views_answer_as_python() {
@@ -143,7 +154,10 @@ fn populated_views_answer_as_python() {
         "/api/checklist",
     ] {
         let (old, new) = (home("web-views"), home("web-views"));
-        let expected = recorded_view(&old, path);
+        let mut expected = recorded_view(&old, path);
+        if path == "/api/review" {
+            no_repeated_question(&mut expected);
+        }
         let got = native(&new, path);
         assert_eq!(got, expected, "{path}");
     }

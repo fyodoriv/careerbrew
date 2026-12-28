@@ -87,7 +87,7 @@ fn strings(value: Option<&Value>, field_name: &str, where_: &str) -> Result<Vec<
 fn check_verify(verify: &str, where_: &str) -> Result<()> {
     if strip(verify).is_empty() {
         return Err(step_error(format!(
-            "{where_}: `verify` must be a command, such as `careerbrew feed check`"
+            "{where_}: `verify` must be a command, such as `careerbrew checkup`"
         )));
     }
     if verify.chars().count() > MAX_VERIFY
@@ -248,7 +248,7 @@ pub fn entry(raw: &Value, origin: &str) -> Result<Value> {
     if let Some(verify) = fields.get("verify").filter(|value| !value.is_null()) {
         let Some(verify) = verify.as_str() else {
             return Err(step_error(format!(
-                "{where_}: `verify` must be a command, such as `careerbrew feed check`"
+                "{where_}: `verify` must be a command, such as `careerbrew checkup`"
             )));
         };
         check_verify(verify, &where_)?;

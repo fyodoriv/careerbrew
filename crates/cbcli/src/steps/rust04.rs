@@ -455,7 +455,11 @@ fn data_file_found(root: &std::path::Path, name: &str) -> Option<bool> {
 fn data_edit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use std::io::IsTerminal;
     let name = args.text("file")?;
-    if !data_file_found(&ctx.root, name)? {
+    let found = data_file_found(&ctx.root, name)?;
+    let new = super::data_edit::starting_text(name).is_some()
+        && std::fs::symlink_metadata(ctx.root.join(name))
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+    if !found && !new {
         return served(
             format!(
                 "no such data file: {name} (paths are relative to the data root, e.g. profile.yaml)\n"
