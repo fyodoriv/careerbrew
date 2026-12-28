@@ -2,6 +2,8 @@
 
 #[path = "../draft_judge_gate.rs"]
 mod draft_judge_gate;
+#[path = "../skill_gaps.rs"]
+mod skill_gaps;
 #[path = "../strategy_contracts.rs"]
 mod strategy_contracts;
 #[path = "../task_lock_proofs.rs"]
@@ -26,5 +28,3 @@ mod wrong_answers;
 mod wrong_answers_1812c;
 #[path = "../z_pin.rs"]
 mod z_pin;
-#[path = "../skill_gaps.rs"]
-mod skill_gaps;
