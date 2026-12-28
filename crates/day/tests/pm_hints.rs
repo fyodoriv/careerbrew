@@ -1,6 +1,6 @@
 //! Hints of the daily update draft that read saved records (#44, #252). One
 //! test owns this binary's environment.
-use careerbrew_day::{pm_checks::Check, pm_hints};
+use careerbrew_day::{pm_checks, pm_checks::Check, pm_hints};
 use serde_json::json;
 use std::{env, fs, path::Path, path::PathBuf};
 
@@ -101,7 +101,7 @@ fn the_standup_board_is_the_backbone_of_the_draft() {
         [
             "Yesterday's promise: kept.",
             "billing: export (1 PR).",
-            "search: I have Rank the search results at Review.",
+            "search: I have rank the search results at review.",
             "tooling: lint fixes (2 commits).",
         ]
     );
@@ -114,7 +114,7 @@ fn the_standup_board_is_the_backbone_of_the_draft() {
         ),
         [
             "Yesterday's promise: kept.",
-            "search: I have Rank the search results at Review.",
+            "search: I have rank the search results at review.",
             "billing: export (1 PR).",
             "tooling: lint fixes (2 commits).",
         ]
@@ -124,11 +124,63 @@ fn the_standup_board_is_the_backbone_of_the_draft() {
         lines()
     );
 
+    owners_match_as_the_standup_report_does(&home);
+    a_made_line_passes_the_day_send_check(&home);
+
     let old = board("2026-10-20T09:00:00+00:00");
     let root = root_in(&home, "old", &[("work/standup.json", &old)]);
     assert!(left_out(&root, "Other: 3 meetings.").is_empty());
 
     a_plugin_format_names_each_difference(&home);
+}
+
+/// One board of the day with the given `(title, owner, status)` rows.
+fn board_of(rows: &[(&str, &str, &str)]) -> String {
+    let rows = rows
+        .iter()
+        .map(|(title, owner, status)| {
+            json!({"title": title, "owner": owner, "project": "billing", "status": status,
+                   "keys": [], "repos": [], "aliases": [], "url": "", "mine": false})
+        })
+        .collect::<Vec<_>>();
+    json!({"saved_at": "2026-10-21T09:00:00+00:00", "groups": [], "ticket_projects": [],
+           "rows": rows})
+    .to_string()
+}
+
+/// Lower case, as the standup report compares: `Gross` is not `Groß`.
+fn owners_match_as_the_standup_report_does(home: &Path) {
+    let saved = board_of(&[
+        ("Close the ledger books", "Groß", "Review"),
+        ("Rank the search results", "GROSS", "Review"),
+    ]);
+    let root = root_in(
+        home,
+        "owners",
+        &[
+            ("work/standup.json", &saved),
+            ("settings.yaml", "standup_me: [Gross]\n"),
+        ],
+    );
+    assert_eq!(
+        left_out(&root, "Other: 3 meetings."),
+        ["Rank the search results"]
+    );
+}
+
+fn a_made_line_passes_the_day_send_check(home: &Path) {
+    let saved = board_of(&[("PROJ-12: fix export #42", "me", "Review (#7)")]);
+    let root = root_in(
+        home,
+        "refs",
+        &[
+            ("work/standup.json", &saved),
+            ("settings.yaml", "pm_standup_draft: true\n"),
+        ],
+    );
+    let made = pm_hints::arrange(&root, DAY, &[], Vec::new());
+    assert_eq!(made, ["billing: I have fix export at review."]);
+    assert!(pm_checks::unlinked_lines(&made.join("\n"), &[]).is_empty());
 }
 
 fn rules(root: &Path, text: &str) -> Vec<(&'static str, String)> {
