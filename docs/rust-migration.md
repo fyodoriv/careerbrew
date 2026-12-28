@@ -17273,5 +17273,6 @@ Python does not have this.
 - `work project explain` and `prd` keep a document that holds your text and answer `kept <file>`. An outline nobody touched is still written again. A number you wrote in the plan slot counts as your text. Python overwrote the file.
 - `work project check --since` reads a saved notes path with letters outside ASCII.
 - A project write that meets a concurrent write saves the plan made under the lock.
+- `work project show` prints a control character in a saved status as text, such as `\x1b`. Python printed it raw.
 
 The cases are in `crates/cbcli/tests/step_project_any_language.rs` and in `rust24::competing_writer`.

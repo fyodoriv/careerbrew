@@ -5148,6 +5148,17 @@ fn status_line(text: &str) -> bool {
     !text.contains('\n')
 }
 
+/// A status can hold copied text: each control character is printed as text,
+/// so an escape sequence cannot clear or change the terminal.
+fn visible(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            c if c.is_control() => format!("\\x{:02x}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
 /// Stored text only the owner's terminal prints: any language, one line.
 fn one_line(text: &str) -> bool {
     !text
@@ -5463,7 +5474,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             age_text(row.age)
         ));
         if !row.status.is_empty() {
-            out.push_str(&format!("  {}", row.status));
+            out.push_str(&format!("  {}", visible(&row.status)));
         }
         out.push('\n');
         if !row.reference_reason.is_empty() {

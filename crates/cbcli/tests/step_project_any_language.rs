@@ -122,13 +122,6 @@ fn check_status_counts_characters_of_any_language() {
         let saved = read(&home, "work/projects.yaml");
         assert!(saved.contains(&status), "{saved}");
     }
-    // A tab is no line break: it is saved and shown again.
-    let done = check("ready\tfor review");
-    assert_eq!(done.status.code(), Some(0), "{done:?}");
-    let saved = read(&home, "work/projects.yaml");
-    assert!(saved.contains("ready\\tfor review"), "{saved}");
-    let shown = ok(&home, &["work", "project", "show", "alpha"]);
-    assert!(shown.contains("ready\tfor review"), "{shown}");
     let before = read(&home, "work/projects.yaml");
     assert_eq!(check("two\nlines").status.code(), Some(2));
     let done = check(&"é".repeat(201));
@@ -136,6 +129,54 @@ fn check_status_counts_characters_of_any_language() {
     let error = String::from_utf8_lossy(&done.stdout);
     assert!(error.contains("at most 200 characters"), "{error}");
     assert_eq!(read(&home, "work/projects.yaml"), before);
+}
+
+#[test]
+fn show_prints_a_control_character_in_a_status_as_text() {
+    let home = empty_home("status-controls");
+    let add = ["work", "project", "add", "alpha", "--memory", "notes.md"];
+    ok(&home, &add);
+    // A tab is no line break either: it is saved as it is.
+    let status = "a\u{1b}[2Jb\tc\rd";
+    ok(
+        &home,
+        &["work", "project", "check", "alpha", "--status", status],
+    );
+    let saved = read(&home, "work/projects.yaml");
+    assert!(saved.contains(r#"status: "a\e[2Jb\tc\rd""#), "{saved}");
+    // Only the owner's terminal prints the status.
+    let shown = terminal_current(&home, &["work", "project", "show", "alpha"]);
+    assert_eq!(shown.code, Some(0), "{}", shown.stdout);
+    assert!(
+        shown.stdout.contains(r"a\x1b[2Jb\x09c\x0dd"),
+        "{:?}",
+        shown.stdout
+    );
+}
+
+#[test]
+fn absorb_matches_a_long_lower_case_name_and_reports_a_tie() {
+    let home = empty_home("absorb-tie");
+    ok(&home, &["work", "project", "add", "alpha"]);
+    ok(&home, &["work", "project", "add", "istanbul"]);
+    let absorb = |name: &str, text: &str| {
+        let path = home.home.join(name);
+        std::fs::write(&path, text).unwrap();
+        terminal_current(
+            &home,
+            &["work", "project", "absorb", path.to_str().unwrap()],
+        )
+    };
+    // The lower-case form of the first letter is longer than the letter.
+    let done = absorb("one.md", "notes on İstanbul\n");
+    assert_eq!(done.code, Some(0), "{}", done.stdout);
+    let done = absorb("two.md", "İstanbul and alpha\n");
+    assert_eq!(done.code, Some(2), "{}", done.stdout);
+    assert!(
+        done.stdout.contains("matches alpha, istanbul equally"),
+        "{}",
+        done.stdout
+    );
 }
 
 #[test]
