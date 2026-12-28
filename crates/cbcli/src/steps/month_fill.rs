@@ -12,7 +12,7 @@ use careerbrew_policy::outputs::cut;
 use careerbrew_setup::value::from_canon;
 use careerbrew_vault::clock::aware_at;
 use careerbrew_vault::store::Store;
-use chrono::{DateTime, Duration, FixedOffset, Months, NaiveDate};
+use chrono::{DateTime, FixedOffset, Months, NaiveDate};
 use chrono_tz::Tz;
 use serde_json::{json, Value};
 use std::process::{Command, Stdio};
@@ -153,7 +153,7 @@ fn gh_items(sources: &[Source], from: NaiveDate, to: NaiveDate) -> (Vec<Value>, 
 }
 
 /// The pull requests merged from the month before up to today. The list of
-/// the last 24 hours is used again; a fetch that fails leaves the saved list.
+/// this local day is used again; a fetch that fails leaves the saved list.
 fn merged(
     ctx: &Ctx,
     store: &Store,
@@ -184,7 +184,9 @@ fn merged(
     let fresh = saved
         .as_ref()
         .and_then(|saved| aware_at(saved["fetched_at"].as_str()?))
-        .is_some_and(|at| (Duration::zero()..Duration::hours(24)).contains(&(now - at)));
+        .is_some_and(|at| {
+            at.with_timezone(&zone).date_naive() == now.with_timezone(&zone).date_naive()
+        });
     if let (true, true, Some(rows)) = (fresh, errors.is_empty(), kept) {
         return Some((items(rows), errors));
     }
