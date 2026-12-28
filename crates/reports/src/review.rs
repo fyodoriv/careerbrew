@@ -501,8 +501,8 @@ pub fn evidence_time_error(r: &Reader, clock: &Clock) -> Option<&'static str> {
     error
 }
 
-/// Prefer the saved target over previews. A legacy history has no target
-/// labels. Keep it usable without mixing it into a known target's series.
+/// Keep the legacy baseline until the first score for the saved target.
+/// A later preview or unlabelled row must not replace that target's score.
 fn promotion_history<'a>(r: &Reader, rows: &'a [Pairs]) -> Option<Vec<&'a Pairs>> {
     let mut history: Vec<_> = rows
         .iter()
@@ -519,11 +519,12 @@ fn promotion_history<'a>(r: &Reader, rows: &'a [Pairs]) -> Option<Vec<&'a Pairs>
     let level = settings["target_level"].as_str().unwrap_or("senior");
     let matches =
         |row: &Pairs| str_of(row, "ladder") == Some(ladder) && str_of(row, "level") == Some(level);
-    if history.iter().any(|row| matches(row)) {
-        history.retain(|row| matches(row));
-    } else {
-        history.retain(|row| unlabelled(row));
-    }
+    let mut seen_target = false;
+    history.retain(|row| {
+        let current = matches(row);
+        seen_target |= current;
+        current || (!seen_target && unlabelled(row))
+    });
     Some(history)
 }
 

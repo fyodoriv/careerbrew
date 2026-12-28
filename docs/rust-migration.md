@@ -3,15 +3,17 @@
 ## Promotion documents and weekly reviews (#3133)
 
 Intentional differences from Python. The recorded answers stay unchanged.
-`work promo` refuses shared or read-only document and chart files before asking the model.
-It publishes each completed file by rename. An interrupted write leaves the previous file intact.
+`work promo` names the linked or unwritable document or chart before asking the model.
+Remove the link before retrying. A hard link could otherwise overwrite a task list.
+Both `work promo` and `changes` publish completed documents by rename and use local evidence dates.
+An interrupted write leaves the previous file intact. Replacements keep existing access permissions.
+New files use the normal creation mask. A replan keeps a valid symbolic link and replaces its target.
 The two files and the coverage row are separate writes.
-`work promo` shows the evidence day in the configured time zone.
 For example, July 1 at 03:30 UTC is June 30 in Toronto. Scoring still uses the original timestamp.
 
 The weekly review uses the configured ladder and level for both coverage values and the chart.
-Previewing staff no longer changes senior progress. When no row matches the target, the review
-can still use older rows without either label. It never compares those rows with labeled scores.
+Previewing staff no longer changes senior progress. Older rows without labels supply the baseline
+until the first score for the configured target. Later unlabeled scores cannot replace it.
 
 When the review cutoff falls in a missing hour, Rust uses the offset before the clock change
 and shows the resulting instant in local time. In Toronto, March 14, 2027 at 02:30 becomes 03:30.
