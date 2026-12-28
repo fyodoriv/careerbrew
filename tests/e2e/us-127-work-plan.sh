@@ -18,6 +18,7 @@ expect "$out" 'runs only when asked: `/work plan <plan>`' "the skipped plan trac
 # 3. A corporate machine refuses it and keeps its own plan.
 corp="$SCRATCH/corporate"
 mkdir -p "$corp"
+: > "$SCRATCH/.corporate.careerbrew-test-owner"  # #1577: test-only switches need the mark
 CAREERBREW_HOME="$corp" cb init >/dev/null
 CAREERBREW_HOME="$corp" cb machine set corporate --label synthetic >/dev/null
 out="$(CAREERBREW_HOME="$corp" CAREERBREW_WORK_ARGS="plan" cb day run --json)"

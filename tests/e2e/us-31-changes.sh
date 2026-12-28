@@ -20,6 +20,7 @@ expect "$out" "promotion case re-assessed" "pivot: promo re-assessed and plan re
 (
   export CAREERBREW_HOME="$SCRATCH/offline" CAREERBREW_NOW="2026-11-20T10:00:00"
   mkdir -p "$CAREERBREW_HOME/ladders"
+  : > "$SCRATCH/.offline.careerbrew-test-owner"  # #1577: test-only switches need the mark
   : > "$CAREERBREW_HOME/.plaintext"
   cb changes >/dev/null
   cp "$FIX/plugin-acme/ladders/acme-eng.yaml" "$CAREERBREW_HOME/ladders/acme-eng.yaml"
