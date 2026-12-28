@@ -868,3 +868,48 @@ fn offer_cost_uses_saved_offers_without_rewriting_the_plan() {
     assert_eq!(week["change_pct"]["hours-per-offer"], Value::Null);
     assert_eq!(home.read(path), before);
 }
+
+#[test]
+fn before_the_first_offer_the_page_and_metric_use_the_rule_limits() {
+    let home = Home::new(&[(
+        "jobs/search.json",
+        r#"{"started":"2026-11-30","baseline_hours":300,"baseline_funnel":{"applied":10,"screen":8,"onsite":4,"offer":2}}"#,
+    )]);
+    hours(&home, &[("2026-12-01", 10.0); 10]);
+    let day = "2026-12-11";
+    let week = jobs(&home, day, &["week"]);
+    let metric = jobs(&home, day, &["metric", "hours-per-offer"]);
+    assert_eq!(number(&metric["value"]), 100.0);
+    assert_eq!(metric["change_pct"], Value::Null);
+    assert_eq!(tripped(&week, "past-target-hours")["tripped"], false);
+    assert_eq!(tripped(&week, "past-pivot-hours")["tripped"], false);
+    assert_eq!(number(&metric["comparison"]["pivot"]), 150.0);
+    assert_eq!(metric["comparison"], week["comparisons"]["hours-total"]);
+    assert_eq!(metric["unit"], "hours");
+    home.ok(&at(day), &["jobs", "week"]);
+    let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let row = &page["done"][0];
+    assert_eq!(
+        row["label"],
+        "Hours so far: 100.0 (baseline 300 for the whole search, target 100, pivot over 150)"
+    );
+    assert!(!row.to_string().contains("per offer"), "{row}");
+}
+
+#[test]
+fn multiple_offers_do_not_relabel_an_unknown_previous_offer_count() {
+    let home = Home::new(&[STARTED]);
+    hours(&home, &[("2026-12-01", 10.0)]);
+    apps(
+        &home,
+        &[("a", "offer", "2026-12-02"), ("b", "offer", "2026-12-03")],
+    );
+    home.ok(&at("2026-12-04"), &["jobs", "week"]);
+    let page: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let label = page["done"][0]["label"].as_str().unwrap();
+    assert!(
+        label.contains("Hours per offer: 5")
+            && label.contains("baseline 234 for the whole earlier search"),
+        "{label}"
+    );
+}
