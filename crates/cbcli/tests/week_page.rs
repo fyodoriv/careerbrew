@@ -566,3 +566,81 @@ fn an_item_still_moves_out_of_a_renamed_direction() {
         "{page}"
     );
 }
+
+/// #3141: a status under a heading of the person says nothing about the draft.
+#[test]
+fn a_status_copied_under_a_heading_of_a_person_does_not_judge_the_draft() {
+    let said = "Shipped the synthetic change https://example.com/pull/9";
+    let draft = format!("Today\n- {said}\n");
+    for (copied, ours, softened) in [
+        ("in progress", "self-reported", false),
+        ("self-reported", "in progress", true),
+    ] {
+        let home = home(true);
+        put(
+            home.path(),
+            PAGE,
+            &format!(
+                "# One-to-one, week of 2026-11-16\n\n## Reflections\n- [{copied}] {said}\n\n\
+                 ## Done\n- [{ours}] {said}\n"
+            ),
+        );
+        put(home.path(), "day/pm-2026-11-20.md", &draft);
+        sync(home.path());
+        let now = read(home.path(), "day/pm-2026-11-20.md");
+        assert_eq!(now != draft, softened, "{copied} over {ours}: {now}");
+    }
+}
+
+/// #3141: the refresh copies no blocker to a done line, so a blocker says
+/// nothing about which words of a done line it wrote.
+#[test]
+fn a_blocker_does_not_claim_the_words_of_a_done_line() {
+    let url = "https://example.com/pull/9";
+    let home = home(true);
+    put(
+        home.path(),
+        "day/pm-sent-2026-11-19.md",
+        &format!("Today\n- Fix {url}\n"),
+    );
+    sync(home.path());
+    let own = read(home.path(), PAGE).replace("/pull/9\n", "/pull/9 — ask Sam\n");
+    put(home.path(), PAGE, &own);
+    put(
+        home.path(),
+        "day/pm-sent-2026-11-20.md",
+        &format!("Today\n- Fix again {url}\nBlockers\n- Fix {url} — ask Sam\n"),
+    );
+    sync(home.path());
+    let page = read(home.path(), PAGE);
+    assert!(
+        page.contains("Fix again https://example.com/pull/9 — ask Sam\n"),
+        "{page}"
+    );
+}
+
+/// #3141: a planned line comes from the planned part only.
+#[test]
+fn a_blocker_does_not_claim_the_words_of_a_planned_line() {
+    let home = home(true);
+    put(home.path(), DIRECTIONS_FILE, DIRECTIONS);
+    put(
+        home.path(),
+        "day/pm-sent-2026-11-19.md",
+        "Tomorrow\n- Review synthetic change\n",
+    );
+    sync(home.path());
+    let own = read(home.path(), PAGE).replace("synthetic change\n", "synthetic change with Sam\n");
+    put(home.path(), PAGE, &own);
+    put(
+        home.path(),
+        "day/pm-sent-2026-11-20.md",
+        "Tomorrow\n- other synthetic step\nBlockers\n- Review synthetic change with Sam\n",
+    );
+    sync(home.path());
+    let page = read(home.path(), PAGE);
+    assert!(
+        page.contains("- [next] Review synthetic change with Sam\n"),
+        "{page}"
+    );
+}
