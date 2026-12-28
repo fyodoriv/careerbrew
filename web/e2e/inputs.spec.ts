@@ -2,7 +2,10 @@ import { expect, test } from "@playwright/test";
 import type { Page, Request, Route } from "@playwright/test";
 import { NOW, OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import { friendlyDay } from "../src/dates";
-import { disconnectedSlackServer } from "./pm-slack-fixture";
+import type { Teach } from "../src/api";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { disconnectedSlackServer, isolatedServer } from "./pm-slack-fixture";
 
 // US-72: every control does what it says. Each test drives controls the other files do not reach and checks the
 // real effect: the server's state (read back through the API), the view, or an error that names the fix.
@@ -491,114 +494,161 @@ test("Teach me: a card step: Show answer, report its explanation, grade Again an
   }
 });
 
-// Steps the shared seed does not reach by itself (a card you wrote, a chosen job's resume) come from a patched
-// GET /api/teach; each button's POST goes to the real server, which records it and answers with the next step.
-async function showStep(page: Page, step: Record<string, unknown>) {
-  await page.route("**/api/teach", async (route) => {
-    if (route.request().method() !== "GET") return route.fallback();
-    const res = await route.fetch();
-    await route.fulfill({ response: res, json: { ...(await res.json()), step: { ...step, started: new Date().toISOString() } } });
+// Teach me checks the offered step on save. Give each scenario a fresh
+// schedule so previous tests cannot consume its cards, drills or jobs.
+async function withTeacher(page: Page, files: Record<string, string>, run: (origin: string, setLimit: (n: number) => void) => Promise<void>) {
+  let settings = "";
+  const setLimit = (n: number) => writeFileSync(settings, `timezone: UTC\ncards_new_per_day: ${n}\nweb_cache_seconds: 0\n`);
+  const server = await isolatedServer(NOW, ({ CAREERBREW_HOME: root }) => {
+    const seed = {
+      ".plaintext": "",
+      "goals.yaml": "queue:\n- {id: g, kind: promotion, title: Promotion packet, minutes_per_day: 90}\n",
+      ...files,
+    };
+    for (const [name, contents] of Object.entries(seed)) {
+      const file = join(root, name);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, contents);
+    }
+    settings = join(root, "settings.yaml");
+    setLimit(0);
   });
-  // The page's cache shows the last answer first (issue #142), maybe this same step from the last call: wait for
-  // the patched fresh answer, so the real one never replaces it after the unroute.
-  const fresh = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/teach" && r.request().method() === "GET");
-  await page.goto("about:blank");
-  await page.goto("/#/teach");
-  await fresh;
-  await expect(page.getByRole("heading", { name: String(step.title) })).toBeVisible();
-  await expect(page.locator(".updated")).toHaveCount(0);
-  await page.unroute("**/api/teach");
+  try {
+    await run(server.origin, setLimit);
+  } finally {
+    try { await page.goto("about:blank"); } finally { await server.stop(); }
+  }
+}
+
+async function openTeacher(page: Page, origin: string, kind: string) {
+  const fresh = page.waitForResponse((r) => r.url() === origin + "/api/teach" && r.request().method() === "GET");
+  await page.goto(`${origin}/#/teach&token=${TOKEN}`);
+  const response = await fresh;
+  expect(response.ok()).toBe(true);
+  const { step } = await response.json() as Teach;
+  expect(step.kind).toBe(kind);
+  await expect(page.getByRole("heading", { name: step.title, exact: true })).toBeVisible();
+  return step;
 }
 
 test("Teach me: a failed exercise draft save says Not saved with the fix, and the next keystroke saves it", async ({ page }) => {
-  await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
-  const exercise = {
-    id: "draft-save-e2e", order: 1, pattern: "arrays", difficulty: "easy", title: "Draft save check",
-    statement: "Return the first item.", signature: "def first(items):", lesson: "",
-    starter: "def first(items):\n    pass\n", hints: [], tests: [],
-  };
-  await showStep(page, { kind: "exercise", title: "Draft save check", why: "synthetic draft save check", exercise });
-  let fail = true;
-  await page.route("**/api/teach/draft", async (route) => {
-    if (fail) await route.fulfill({ status: 500, json: { error: "synthetic broken drafts file" } });
-    else await route.fallback();
+  await withTeacher(page, {
+    "goals.yaml": "queue:\n- {id: g, kind: interview, title: Study, minutes_per_day: 90}\n",
+    "teach/state.json": JSON.stringify({ confirmed_patterns: ["arrays and hashing"] }),
+  }, async (origin) => {
+    await openTeacher(page, origin, "exercise");
+    let fail = true;
+    await page.route("**/api/teach/draft", async (route) => {
+      if (fail) await route.fulfill({ status: 500, json: { error: "synthetic broken drafts file" } });
+      else await route.fallback();
+    });
+    const editor = page.getByLabel("Your solution");
+    await editor.fill("def first(items):\n    return items[0]\n");
+    const alert = page.getByRole("alert").filter({ hasText: "Not saved:" });
+    await expect(alert).toContainText("synthetic broken drafts file");
+    await expect(alert).toContainText("Fix:");
+    await expect(editor).toHaveValue("def first(items):\n    return items[0]\n");
+    fail = false;
+    const saved = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/teach/draft" && r.request().method() === "POST" && r.ok());
+    await editor.fill("def first(items):\n    return items[0] or None\n");
+    await saved;
+    await expect(alert).toHaveCount(0);
   });
-  const editor = page.getByLabel("Your solution");
-  await editor.fill("def first(items):\n    return items[0]\n");
-  const alert = page.getByRole("alert").filter({ hasText: "Not saved:" });
-  await expect(alert).toContainText("synthetic broken drafts file");
-  await expect(alert).toContainText("Fix:");
-  await expect(editor).toHaveValue("def first(items):\n    return items[0]\n");
-  fail = false;
-  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/teach/draft" && r.request().method() === "POST" && r.ok());
-  await editor.fill("def first(items):\n    return items[0] or None\n");
-  await saved;
-  await expect(alert).toHaveCount(0);
 });
 
 test("Teach me: your own card: keep it, fix it, or drop it", async ({ page }) => {
-  await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
-  const added = await action(page, "cards.add", { question: "What does an index cost on writes?", answer: "Nothing", tags: "databases", deck: "notion" });
-  expect(added.exit).toBe(0);
-  const view = await get<{ queue: { id: string; question: string; answer: string; topic: string; tags: string[]; deck: string }[]; stats: { total: number } }>(page, "/api/cards");
-  const found = view.queue.find((c) => c.question === "What does an index cost on writes?");
-  expect(found?.deck).toBe("notion");
-  const card = { ...found!, mode: "new" };
-  const step = { kind: "validate", title: `Check your card: ${card.question}`, why: "cards you wrote are checked once", card };
-  const before = view.stats.total;
+  const question = "What does an index cost on writes?";
+  // Each decision consumes its card. Use the same starting state for all three.
   for (const [button, said] of [["It is right: keep", "Validated."], ["Save my fix", "Fixed and validated."], ["Drop it", "Dropped from your review."]]) {
-    await showStep(page, step);
-    if (button === "Save my fix") {
-      await expect(page.getByRole("button", { name: button })).toBeDisabled();
-      await page.getByLabel("Corrected answer").fill("Every write also updates the index");
-    }
-    const sent = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
-    await page.getByRole("button", { name: button }).click();
-    expect((body(await sent).step as { kind: string }).kind).toBe("validate");
-    await expect(page.locator(".teacher-says")).toContainText(said);
-    if (button === "Save my fix") {
-      const fixed = await get<{ queue: { id: string; answer: string }[] }>(page, "/api/cards");
-      expect(fixed.queue.find((c) => c.id === card.id)?.answer).toBe("Every write also updates the index");
-    }
+    await withTeacher(page, {}, async (origin, setLimit) => {
+      const values = { question, answer: "Nothing", tags: "databases", deck: "notion" };
+      const added = await post<{ exit: number }>(page, origin + "/api/actions/cards.add", { values, confirm: false });
+      expect(added.exit).toBe(0);
+      const cards = () => get<{ queue: { id: string; question: string; answer: string; deck: string }[]; stats: { total: number } }>(page, origin + "/api/cards");
+      // Let the cards view list new cards, then let Teach me reach validation before review.
+      setLimit(1);
+      const view = await cards();
+      const card = view.queue.find((c) => c.question === question)!;
+      expect(card?.deck).toBe("notion");
+      const before = view.stats.total;
+      setLimit(0);
+      const offered = await openTeacher(page, origin, "validate");
+      expect(offered.card?.id).toBe(card.id);
+      if (button === "Save my fix") {
+        await expect(page.getByRole("button", { name: button })).toBeDisabled();
+        await page.getByLabel("Corrected answer").fill("Every write also updates the index");
+      }
+      const sent = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
+      await page.getByRole("button", { name: button }).click();
+      expect((body(await sent).step as { kind: string }).kind).toBe("validate");
+      await expect(page.locator(".teacher-says")).toContainText(said);
+      setLimit(1);
+      if (button === "Save my fix") {
+        const fixed = await cards();
+        expect(fixed.queue.find((c) => c.id === card.id)?.answer).toBe("Every write also updates the index");
+      }
+      // #846: fixing the Notion card in place must not add a second card.
+      expect((await cards()).stats.total).toBe(before);
+    });
   }
-  // #846: the fix updates the Notion card in place, never adding a second card
-  expect((await get<{ stats: { total: number } }>(page, "/api/cards")).stats.total).toBe(before);
 });
 
 test("Teach me: a drill: send your answer, then tick what it covered; or skip it", async ({ page }) => {
-  await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
-  const criteria = [
-    { id: "scope", text: "Stated the goal, what counts as a failure, and what is out of scope" },
-    { id: "scoring", text: "Said how answers are scored before and after launch" },
-  ];
-  const drill = { id: "ai-debug-loop-1", topic: "ai debugging", teach: "Read the trace first.", prompt: "An agent repeats one search. How do you fix it?", minutes: 15, criteria };
-  const step = { kind: "drill", title: "Drill: ai debugging", why: "one AI drill a week", drill };
-  await showStep(page, step);
-  const show = page.getByRole("button", { name: "Show checklist" });
-  await expect(show).toBeDisabled();
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
-  await page.getByLabel("Your answer").fill("Find the first wrong step, then add a step limit.");
-  await show.click();
-  await page.getByRole("checkbox", { name: criteria[0].text }).check();
-  const scored = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
-  await page.getByRole("button", { name: "Save score" }).click();
-  expect(body(await scored).result).toEqual({ answer: "Find the first wrong step, then add a step limit.", met: ["scope"] });
-  await expect(page.locator(".teacher-says")).toBeVisible();
+  const plan = { version: 1, weeks: [{ date: TODAY, main: "drill ai-debug-loop-1 then ai-sd-evals-1" }] };
+  await withTeacher(page, { [`out/reports/job-switch-${TODAY}.json`]: JSON.stringify(plan) }, async (origin) => {
+    const step = await openTeacher(page, origin, "drill");
+    expect(step.drill?.id).toBe("ai-debug-loop-1");
+    const show = page.getByRole("button", { name: "Show checklist" });
+    await expect(show).toBeDisabled();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await page.getByLabel("Your answer").fill("Find the first wrong step, then add a step limit.");
+    await show.click();
+    await page.getByRole("checkbox", { name: "Stated the goal, what counts as a failure, and what is out of scope" }).check();
+    const scored = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
+    await page.getByRole("button", { name: "Save score" }).click();
+    expect(body(await scored).result).toEqual({ answer: "Find the first wrong step, then add a step limit.", met: ["scope"] });
+    await expect(page.locator(".teacher-says")).toBeVisible();
 
-  await showStep(page, step);
-  const skipped = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
-  await page.getByRole("button", { name: "Skip this drill" }).click();
-  expect(body(await skipped).result).toEqual({ skip: true });
+    await expect(page.getByRole("heading", { name: "Drill: llm system design" })).toBeVisible();
+    const skipped = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
+    await page.getByRole("button", { name: "Skip this drill" }).click();
+    expect(body(await skipped).result).toEqual({ skip: true });
+    await expect(page.locator(".teacher-says")).toContainText("Skipped for now.");
+  });
 });
 
+const chosenJobs = {
+  "jobs/strategy.json": JSON.stringify({ tiers: { target: ["Fabrikam", "Contoso", "Northwind"].map((company, i) => ({
+    company, title: "Platform engineer", want: 4, p_offer: 0.2, ev: 1, url: `https://careers.example.com/f-${i}`, posting_id: `job-${i}`, skills: ["python"],
+  })) } }),
+};
+
 test("Teach me: a chosen job's resume: I sent it, or Skip for now", async ({ page }) => {
-  const job = { company: "Fabrikam", title: "Platform engineer", want: 4, p_offer: 0.2, ev: 1, url: "https://careers.example.com/f-1", posting_id: "ashby:Fabrikam:f-1", skills: ["python"] };
-  const step = { kind: "resume", tier: "target", title: "Send your resume to Fabrikam", why: "you chose this target job", job, checklist: ["Open the posting and re-read the requirements."] };
-  for (const [button, said] of [["I sent it", "Logged: applied to Fabrikam. Good luck."], ["Skip for now", "Skipped for now."]]) {
-    await showStep(page, step);
-    await page.getByRole("button", { name: button }).click();
-    await expect(page.locator(".teacher-says")).toContainText(said);
-  }
+  await withTeacher(page, chosenJobs, async (origin) => {
+    await openTeacher(page, origin, "resume");
+    for (const [button, said] of [["I sent it", "Logged: applied to Fabrikam. Good luck."], ["Skip for now", "Skipped for now."]]) {
+      await page.getByRole("button", { name: button }).click();
+      await expect(page.locator(".teacher-says")).toContainText(said);
+    }
+  });
+});
+
+test("Teach me: a stale submission shows the refusal and offers the new step", async ({ page }) => {
+  await withTeacher(page, chosenJobs, async (origin) => {
+    await openTeacher(page, origin, "resume");
+    await page.getByRole("button", { name: "I sent it" }).click();
+    await expect(page.getByRole("heading", { name: "Send your resume to Contoso" })).toBeVisible();
+    // Another tab finishes the step returned by the first submission.
+    const { step } = await get<Teach>(page, origin + "/api/teach");
+    expect(step.job?.company).toBe("Contoso");
+    await post(page, origin + "/api/teach/complete", { step, result: { sent: false } });
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "This is no longer the current step" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Send your resume to Northwind" })).toBeVisible();
+    await expect(page.locator(".teacher-says")).toHaveCount(0);
+    await page.getByRole("button", { name: "Skip for now" }).click();
+    await expect(page.locator(".teacher-says")).toContainText("Skipped for now.");
+  });
 });
 
 test("Teach me: written feedback reaches the teacher's list", async ({ page }) => {

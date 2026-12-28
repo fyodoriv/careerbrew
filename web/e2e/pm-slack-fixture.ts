@@ -7,7 +7,16 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 
 export async function disconnectedSlackServer(now: string) {
-  const root = mkdtempSync(join(tmpdir(), "careerbrew-pm-slack-"));
+  return isolatedServer(now, (env) => {
+    execFileSync(join(repo, "target/release/careerbrew-native"), ["config", "set", "pm_slack", "#e2e-disconnected"], {
+      cwd: repo, env, stdio: "ignore",
+    });
+  });
+}
+
+// Start a native server on its own port and remove only its synthetic home.
+export async function isolatedServer(now: string, seedHome: (env: Record<string, string> & { CAREERBREW_HOME: string }) => void) {
+  const root = mkdtempSync(join(tmpdir(), "careerbrew-web-fixture-"));
   const home = join(root, "home");
   mkdirSync(home);
   const env = {
@@ -37,12 +46,10 @@ export async function disconnectedSlackServer(now: string) {
   const seed = process.env.CAREERBREW_WEB_SEED_BIN;
   const front = join(seed ? dirname(seed) : join(repo, "target/debug"), "web-component");
   try {
-    execFileSync(join(repo, "target/release/careerbrew-native"), ["config", "set", "pm_slack", "#e2e-disconnected"], {
-      cwd: repo, env, stdio: "ignore",
-    });
-  } catch {
+    seedHome(env);
+  } catch (error) {
     rmSync(root, { recursive: true, force: true });
-    throw new Error("Could not configure disconnected Slack fixture");
+    throw error;
   }
   const child = spawn(front, ["serve", "--port", "0", "--dist", join(repo, "web/dist")], {
     cwd: repo, env,
@@ -63,7 +70,7 @@ export async function disconnectedSlackServer(now: string) {
       if (!closed && child.pid !== undefined && child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
       if (!await waitForClose(2_000)) {
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-        if (!await waitForClose(2_000)) throw new Error("Disconnected Slack fixture did not close");
+        if (!await waitForClose(2_000)) throw new Error("Native fixture did not close");
       }
       rmSync(root, { recursive: true, force: true });
     })();
@@ -72,9 +79,9 @@ export async function disconnectedSlackServer(now: string) {
   try {
     const port = await new Promise<number>((resolve, reject) => {
       let line = "";
-      const timer = setTimeout(() => reject(new Error("Disconnected Slack fixture readiness timed out")), 10_000);
-      child.once("error", () => { clearTimeout(timer); reject(new Error("Could not start disconnected Slack fixture")); });
-      child.once("close", () => { clearTimeout(timer); reject(new Error("Disconnected Slack fixture closed before readiness")); });
+      const timer = setTimeout(() => reject(new Error("Native fixture readiness timed out")), 10_000);
+      child.once("error", () => { clearTimeout(timer); reject(new Error("Could not start native fixture")); });
+      child.once("close", () => { clearTimeout(timer); reject(new Error("Native fixture closed before readiness")); });
       child.stdout.on("data", (data: Buffer) => {
         line += data.toString();
         const match = /^careerbrew web app \(native\): http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\//m.exec(line);

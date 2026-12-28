@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { About } from "./about";
-import { api, localStamp } from "./api";
+import { api, ApiError, localStamp } from "./api";
 import type { Goal, Goals, GrowthReport, Rating, Step, SubmitResult, Teach } from "./api";
 import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
@@ -267,7 +267,20 @@ export function TeachView() {
   const fbAct = useAct();
   const done = async (r: Record<string, unknown>) => {
     if (!current) return;
-    const reply = await act.run(() => api.teachComplete(current, r));
+    const reply = await act.run(async () => {
+      try {
+        return await api.teachComplete(current, r);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 400 && error.message.includes("This is no longer the current step")) {
+          // The previous reply takes precedence over the GET until we clear it.
+          setStep(null);
+          setMessage("");
+          setResult(null);
+          q.reload();
+        }
+        throw error;
+      }
+    });
     if (!reply) return;
     setMessage(reply.message);
     setResult(reply.result ?? null);
