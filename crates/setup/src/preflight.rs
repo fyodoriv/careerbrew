@@ -723,13 +723,7 @@ fn command_report_ready(report: &Value, source: &Path, required: &BTreeSet<Strin
     let expected = source
         .canonicalize()
         .unwrap_or_else(|_| source.to_path_buf());
-    let rows = commands
-        .iter()
-        .filter(|row| {
-            value::get(row, "sourcePath").and_then(Value::as_str)
-                == Some(expected.to_string_lossy().as_ref())
-        })
-        .collect::<Vec<_>>();
+    let rows = crate::workflow::command_rows(commands, &expected.to_string_lossy());
     if rows.is_empty() {
         return false;
     }
@@ -759,17 +753,11 @@ fn reported_bodies(report: &Value, source: &Path, required: &BTreeSet<String>) -
     let expected = source
         .canonicalize()
         .unwrap_or_else(|_| source.to_path_buf());
-    for row in report
+    let commands = report
         .get("commands")
         .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        if value::get(row, "sourcePath").and_then(Value::as_str)
-            != Some(expected.to_string_lossy().as_ref())
-        {
-            continue;
-        }
+        .map_or(&[][..], Vec::as_slice);
+    for row in crate::workflow::command_rows(commands, &expected.to_string_lossy()) {
         for target in value::get(row, "targets")
             .and_then(Value::as_array)
             .into_iter()

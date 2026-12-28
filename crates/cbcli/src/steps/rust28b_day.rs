@@ -130,7 +130,8 @@ fn truthy(value: &Value) -> bool {
 
 /// `subprocess.run(argv, capture_output=True, stdin=DEVNULL,
 /// timeout=seconds)`: (exit code, stdout, stderr), or None when the command
-/// cannot start or runs past `seconds` (it is killed; its pipes are left).
+/// cannot start or runs past `seconds`, also when it ended but a child of its
+/// own still holds an output open (#704).
 fn capture(argv: &[&str], cwd: Option<&Path>, seconds: u64) -> Option<(i32, Vec<u8>, Vec<u8>)> {
     use std::os::unix::process::ExitStatusExt;
     let mut command = Command::new(argv[0]);
@@ -143,47 +144,13 @@ fn capture(argv: &[&str], cwd: Option<&Path>, seconds: u64) -> Option<(i32, Vec<
         command.current_dir(dir);
     }
     let mut child = command.spawn().ok()?;
-    let reader = |pipe: Option<Box<dyn Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
-            }
-            bytes
-        })
-    };
-    let out = reader(
-        child
-            .stdout
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
-    let err = reader(
-        child
-            .stderr
-            .take()
-            .map(|p| Box::new(p) as Box<dyn Read + Send>),
-    );
     let deadline = Instant::now() + Duration::from_secs(seconds);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    };
-    let out = out.join().unwrap_or_default();
-    let err = err.join().unwrap_or_default();
-    let code = status
+    let done = careerbrew_vault::capture::read_within(&mut child, deadline).ok()??;
+    let code = done
+        .status
         .code()
-        .unwrap_or_else(|| -status.signal().unwrap_or(0));
-    Some((code, out, err))
+        .unwrap_or_else(|| -done.status.signal().unwrap_or(0));
+    Some((code, done.stdout, done.stderr))
 }
 
 /// `start._run`: (exit code, stripped stdout or else stderr); 127 and ""
@@ -968,10 +935,7 @@ pub(crate) fn report_ready(report: &Value, source: &str, required: &[&str]) -> b
     let Some(commands) = map.get("commands").and_then(Value::as_array) else {
         return false;
     };
-    let rows: Vec<&Value> = commands
-        .iter()
-        .filter(|row| row.get("sourcePath").and_then(Value::as_str) == Some(source))
-        .collect();
+    let rows = careerbrew_setup::workflow::command_rows(commands, source);
     if rows.len() != 1 {
         return false;
     }
@@ -1034,10 +998,7 @@ fn reported_bodies(report: &Value, source: &str, required: &[&str]) -> Option<Ve
     if !one {
         return Some(texts);
     }
-    for row in commands {
-        if row.get("sourcePath").and_then(Value::as_str) != Some(source) {
-            continue;
-        }
+    for row in careerbrew_setup::workflow::command_rows(commands, source) {
         let Some(targets) = row.get("targets").and_then(Value::as_array) else {
             continue;
         };
@@ -2339,6 +2300,25 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
 
 #[cfg(test)]
 mod workflow_tests {
+    #[test]
+    fn capture_ends_at_its_limit_when_a_child_keeps_the_output() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pid = tmp.path().join("pid");
+        let script = "sleep 60 & echo $! > \"$1\"; echo started";
+        let argv = ["/bin/sh", "-c", script, "sh", pid.to_str().unwrap()];
+        let start = std::time::Instant::now();
+        let result = super::capture(&argv, None, 1);
+        let elapsed = start.elapsed();
+        let left = fs::read_to_string(pid).unwrap();
+        let killed = std::process::Command::new("/bin/kill")
+            .arg(left.trim())
+            .status()
+            .unwrap();
+        assert!(result.is_none());
+        assert!(killed.success());
+        assert!(elapsed.as_secs() < 10, "{elapsed:?}");
+    }
+
     use super::{to_value, workflow_rows_with_report, Value};
     use serde_json::json;
     use std::fs;

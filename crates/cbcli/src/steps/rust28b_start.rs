@@ -14,7 +14,6 @@ use crate::steps::{say_union, Ctx};
 use crate::Outcome;
 use careerbrew_setup::preflight::{failure_output, repair_output, RepairDetail};
 use careerbrew_vault::canon::Canon;
-use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -65,33 +64,13 @@ pub(crate) fn git(where_: &Path, args: &[&str], seconds: u64) -> (i32, String) {
     let Ok(mut child) = cmd.spawn() else {
         return (1, String::new());
     };
-    let mut pipe = child.stdout.take().unwrap();
-    let reader = std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        let _ = pipe.read_to_end(&mut bytes);
-        bytes
-    });
     let deadline = Instant::now() + Duration::from_secs(seconds);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-        }
-    };
-    let bytes = reader.join().unwrap_or_default();
-    match status {
-        Some(status) => (
-            status.code().unwrap_or(-1),
-            String::from_utf8_lossy(&bytes).trim().to_owned(),
+    match careerbrew_vault::capture::read_within(&mut child, deadline) {
+        Ok(Some(done)) => (
+            done.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&done.stdout).trim().to_owned(),
         ),
-        None => (1, String::new()),
+        _ => (1, String::new()),
     }
 }
 

@@ -1661,19 +1661,16 @@ fn mark_launched(root: &Path, popup_id: &str, claim: &str) -> Result<()> {
 
 fn output_with_timeout(mut child: Child, seconds: u64) -> Result<Output> {
     let deadline = Instant::now() + Duration::from_secs(seconds);
-    loop {
-        if let Some(_status) = child.try_wait()? {
-            return child.wait_with_output().map_err(Into::into);
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(crate::error(
-                "TimeoutExpired",
-                "notifier exceeded its bound",
-            ));
-        }
-        std::thread::sleep(Duration::from_millis(10));
+    match careerbrew_vault::capture::read_within(&mut child, deadline)? {
+        Some(done) => Ok(Output {
+            status: done.status,
+            stdout: done.stdout,
+            stderr: done.stderr,
+        }),
+        None => Err(crate::error(
+            "TimeoutExpired",
+            "notifier exceeded its bound",
+        )),
     }
 }
 

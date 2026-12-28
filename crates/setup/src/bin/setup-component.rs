@@ -1,7 +1,6 @@
 //! Synthetic-only rust-07 component transport. No production route selects it.
 
 use careerbrew_setup::{cli, synthetic, Result, SetupError};
-use std::io::Read;
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
@@ -24,34 +23,13 @@ fn github_header_helper(gh: &Path) -> Result<String> {
         .spawn()
         .map_err(|_| SetupError::io())?;
     let deadline = Instant::now() + Duration::from_secs(8);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(SetupError::io());
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(SetupError::io());
-            }
-        }
-    };
-    if !status.success() {
+    let done = careerbrew_vault::capture::read_within(&mut child, deadline)
+        .map_err(|_| SetupError::io())?
+        .ok_or_else(SetupError::io)?;
+    if !done.status.success() {
         return Err(SetupError::io());
     }
-    let mut bytes = Vec::new();
-    child
-        .stdout
-        .take()
-        .ok_or_else(SetupError::io)?
-        .take(4097)
-        .read_to_end(&mut bytes)?;
+    let bytes = done.stdout;
     if bytes.len() > 4096 {
         return Err(SetupError::io());
     }

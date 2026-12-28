@@ -8558,9 +8558,7 @@ fn review_logged(store: &Store, root: &Path, active: &[ReviewBet]) -> Option<Vec
 /// `indie._adapter_hours`: Some(None) where Python reads no data, None
 /// where it would raise or the answer is of another shape.
 fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
-    use std::io::Read;
     use std::process::{Command, Stdio};
-    use wait_timeout::ChildExt;
     if days <= 0 {
         return Some(Some(0.0));
     }
@@ -8583,23 +8581,11 @@ fn adapter_hours(command: &str, ident: &str, days: i64) -> Option<Option<f64>> {
     let Ok(mut child) = spawned else {
         return Some(None);
     };
-    let mut pipe = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        pipe.read_to_end(&mut out).map(|_| out)
-    });
-    if child
-        .wait_timeout(std::time::Duration::from_secs(60))
-        .ok()?
-        .is_none()
-    {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Some(None);
-    }
-    let Ok(Ok(out)) = reader.join() else {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let Ok(Some(done)) = careerbrew_vault::capture::read_within(&mut child, deadline) else {
         return Some(None);
     };
+    let out = done.stdout;
     let Ok(text) = String::from_utf8(out) else {
         return Some(None);
     };
