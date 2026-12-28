@@ -281,7 +281,7 @@ fn local_scans_still_work_without_rust_or_a_writable_cache() {
     shell(
         r#"
         mkdir -p crates/{setup,vault,policy,purevec,sources}/src crates/cbcli/registry
-        touch crates/cbcli/build.rs
+        touch crates/cbcli/build.rs crates/{setup,vault,policy,purevec,sources}/Cargo.toml
         cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
         cp "$REPO/scripts/native.sh" scripts/
         scan() { bash scripts/native.sh privacy scan --staged; }
@@ -316,7 +316,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
     fixture(
         r#"
         mkdir -p crates/{setup,vault,policy,purevec,sources,teacher}/src crates/cbcli/registry
-        touch crates/*/Cargo.toml crates/{setup,vault,policy,purevec,sources,teacher}/src/lib.rs
+        touch crates/{setup,vault,policy,purevec,sources,teacher}/{Cargo.toml,src/lib.rs}
         touch crates/setup/src/leak_check.rs crates/cbcli/{build.rs,registry/registry.json}
         cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
         cp "$REPO/scripts/native.sh" scripts/
@@ -346,6 +346,7 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
             exit "${SCAN_STATUS:-0}"'
         scan() { bash scripts/native.sh privacy scan --staged; }
         cache="$HOME/.cache/careerbrew/leak-check"
+        mkdir -p "$cache"
         touch "$cache/.run-99999999" "$cache/.build-99999999" "$cache/.run-$$"
         # The full program of the main checkout never scans for this one (#3179).
         [ "$(scan)" = "privacy scan --staged" ]
@@ -465,7 +466,7 @@ fn scanner_key_covers_terms_plugins_storage_and_settings_but_no_command() {
     shell(&format!(
         r#"
         mkdir -p crates/{{setup,vault,policy,purevec,sources,teacher}}/src crates/cbcli/registry
-        touch crates/*/Cargo.toml
+        touch crates/{{setup,vault,policy,purevec,sources,teacher}}/Cargo.toml
         for file in {files}; do mkdir -p "$(dirname "$file")"; touch "$file"; done
         key=$(build --scan-key)
         [ -n "$key" ]
@@ -481,6 +482,10 @@ fn scanner_key_covers_terms_plugins_storage_and_settings_but_no_command() {
             echo unrelated >>"$file"
             [ "$key" = "$(build --scan-key)" ]
         done
+        rm crates/vault/Cargo.toml  # a missing input is named
+        rc=0; out="$(build --scan-key 2>&1)" || rc=$?
+        [ "$rc" != 0 ]
+        grep -qF "scan key: crates/vault/Cargo.toml is missing" <<<"$out"
     "#,
         files = files.join(" ")
     ));

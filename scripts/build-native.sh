@@ -32,6 +32,9 @@ scan_key() {
   for path in rust-toolchain .cargo/config .cargo/config.toml; do
     if [ -e "$path" ]; then inputs+=("$path"); fi
   done
+  for path in "${inputs[@]}"; do
+    [ -e "$path" ] || { echo "scan key: $path is missing; run: git status" >&2; return 1; }
+  done
   export LC_ALL=C
   { uname -sm && find -L "${inputs[@]}" -type f -print0 |
     xargs -0 shasum -a 256 | sort; } | shasum -a 256 | cut -d' ' -f1

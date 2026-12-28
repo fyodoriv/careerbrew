@@ -11,6 +11,7 @@ use std::process::Command;
 fn output(command: &mut Command) -> io::Result<String> {
     let result = command.output()?;
     if !result.status.success() {
+        eprint!("{}", String::from_utf8_lossy(&result.stderr));
         return Err(Error::other("cannot verify scanner inputs"));
     }
     Ok(String::from_utf8_lossy(&result.stdout)
