@@ -179,7 +179,10 @@ moved=0
 while read -r sha ref; do
   name="${ref#refs/heads/}"
   # A name can clash with a ref an earlier run parked (foo, then foo/bar): add the time stamp then.
-  git update-ref "refs/pre-public/$name" "$sha" 2>/dev/null || git update-ref "refs/pre-public/$name-$stamp" "$sha"
+  # Create only, so a tip recovered under this name stays. A rerun finds the same commit there.
+  git update-ref "refs/pre-public/$name" "$sha" "" 2>/dev/null ||
+    [ "$(git rev-parse --verify --quiet "refs/pre-public/$name")" = "$sha" ] ||
+    git update-ref "refs/pre-public/$name-$stamp" "$sha" ""
   [ "$name" = "$branch" ] || drop_ref "$ref"
   moved=$((moved + 1))
 done < <(old_refs refs/heads/)
