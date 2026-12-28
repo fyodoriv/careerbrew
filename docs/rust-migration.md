@@ -17792,3 +17792,19 @@ A command that asked questions or worked for a while saved the file it had read 
 - `cards unsuspend` reads the suspended list under the grading lock, so a card suspended meanwhile stays suspended.
 - `work live stop` stays in force when a cycle ends at the same time: the end of a cycle reads the switch under the `work/live/` lock that `start` and `stop` take. Lock order: cycle lock, then this one.
 - `learn concepts` and `learn answer` take the lock of the project folder, so an import keeps the retests an answer earned meanwhile. A pretest holds it too, from its first read to its last write. Lock order: project folder, then `srs/`.
+
+## Nothing is dropped without a word: intentional differences from Python (#3146)
+
+`approvals request` keeps the whole title, detail and name. Python cut them at 200, 4,000 and 60 characters.
+`approvals decide` refuses a note over 1,000 characters before it records the decision. Python saved the first 1,000.
+`import notion` gives two pages that share a file name (title and the first 8 characters of the ID) the whole ID each. Python wrote both to one file, so one text was lost.
+`import notion --check` counts a page only when its file holds its text. Python counted the index rows.
+`work feed add` keeps two events apart when their IDs share the first 200 characters: the second keeps its whole ID. Python replaced the first with the second. A row whose ID was cut records the whole ID as `full_id`.
+`day log` keeps two rows with one title apart when they name different pull requests. Python kept one row for each title.
+An old single `link` of a task keeps its whole address when the next write moves it to `links`. Python cut it at 300 characters.
+- A lesson explanation is saved whole. Python saved its first 4000 characters and said it was saved.
+- Teach feedback is saved whole by the command, the web page and the teacher. Python saved the first 2,000 characters.
+- A feed event keeps the record of its whole ID through `work feed retriage`.
+- An event ID of exactly 200 characters and a longer ID with the same start are two events.
+  Python stored one row.
+- A plugin name goes before the whole event ID, so two long IDs of one plugin stay apart.

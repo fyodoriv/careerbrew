@@ -112,6 +112,68 @@ fn short(value: &Value, limit: usize) -> String {
         .collect()
 }
 
+const ID_MAX: usize = 200;
+
+/// The whole of an event's id, before it is cut to the stored length.
+pub fn whole_id(value: &Value) -> String {
+    short(value, usize::MAX)
+}
+
+/// An id over 200 characters is stored cut. Where another event holds that cut
+/// id, the longer event keeps its whole id, so that neither replaces the other.
+/// An id of exactly 200 characters is its own cut id, so a longer event that
+/// holds it moves back to its whole id.
+/// Returns the whole id behind each cut id, for its row to record.
+fn part_shared_ids(
+    rows: &mut BTreeMap<String, Value>,
+    originals: &mut BTreeMap<String, Value>,
+    items: &[Value],
+    cleaned: &mut [Value],
+) -> BTreeMap<String, String> {
+    let wholes = items
+        .iter()
+        .map(|item| whole_id(item.get("id").unwrap_or(&Value::Null)))
+        .collect::<Vec<_>>();
+    let exact = wholes
+        .iter()
+        .filter(|whole| whole.chars().count() == ID_MAX)
+        .collect::<BTreeSet<_>>();
+    let mut owners = BTreeMap::new();
+    for (item, whole) in cleaned.iter_mut().zip(&wholes) {
+        let cut = text(field(item, "id"));
+        if cut.chars().count() < ID_MAX {
+            continue;
+        }
+        // A row saved before this record holds no whole id: the next event
+        // with its cut id is taken for the same one, as before.
+        let held = rows.get(&cut).and_then(|row| row.get("full_id"));
+        let held = held.and_then(Value::as_str).map(str::to_owned);
+        if *whole == cut {
+            if let Some(longer) = held.filter(|held| *held != cut) {
+                for map in [&mut *rows, &mut *originals] {
+                    if let Some(mut row) = map.remove(&cut) {
+                        row["id"] = json!(longer);
+                        if let Some(row) = row.as_object_mut() {
+                            row.remove("full_id");
+                        }
+                        map.insert(longer.clone(), row);
+                    }
+                }
+            }
+            owners.insert(cut, whole.clone());
+        } else if rows.contains_key(whole)
+            || exact.contains(&cut)
+            || held.is_some_and(|held| held != *whole)
+            || owners.get(&cut).is_some_and(|owner| owner != whole)
+        {
+            item["id"] = json!(whole);
+        } else {
+            owners.insert(cut, whole.clone());
+        }
+    }
+    owners
+}
+
 pub fn project_label(value: Option<&Value>) -> String {
     let value = match value {
         Some(Value::Object(project)) => project
@@ -839,6 +901,9 @@ pub fn analyze(
 
 fn keep_old(row: &mut Value, old: Option<&Value>) {
     if let Some(old) = old {
+        if let Some(whole) = old.get("full_id") {
+            row["full_id"] = whole.clone();
+        }
         if let Some(research) = old.get("research").and_then(Value::as_array) {
             let links = row
                 .get("links")
@@ -1081,7 +1146,7 @@ pub fn ingest_with_terms(
 ) -> Result<Value> {
     let rule_list = rules(root)?;
     let team_rows = roster(root)?;
-    let cleaned = items
+    let mut cleaned = items
         .iter()
         .enumerate()
         .map(|(index, item)| clean_with_terms(item, &format!("event {}", index + 1), terms))
@@ -1093,21 +1158,22 @@ pub fn ingest_with_terms(
     for source in sources {
         stored_now.insert(source_name(source)?);
     }
-    let ids = cleaned
-        .iter()
-        .map(|item| text(field(item, "id")))
-        .collect::<Vec<_>>();
     let (new, updated, pruned, fresh) = careerbrew_vault::lock::with_exact_lock(
         &feed_dir(root).join(".lock"),
         || -> Result<IngestOutcome> {
-            if !stored_now.is_empty() {
-                note_stored(root, &stored_now, &ids, components)?;
-            }
             let mut rows = load(root)?
                 .into_iter()
                 .map(|row| (text(field(&row, "id")), row))
                 .collect::<BTreeMap<_, _>>();
             let mut originals = originals(root)?;
+            let cut_ids = part_shared_ids(&mut rows, &mut originals, items, &mut cleaned);
+            if !stored_now.is_empty() {
+                let ids = cleaned
+                    .iter()
+                    .map(|item| text(field(item, "id")))
+                    .collect::<Vec<_>>();
+                note_stored(root, &stored_now, &ids, components)?;
+            }
             let mut new = 0usize;
             let mut updated = 0usize;
             let mut fresh = Vec::new();
@@ -1120,6 +1186,9 @@ pub fn ingest_with_terms(
                     .and_then(Value::as_bool);
                 let mut row = analyze(item, &rule_list, origin, mark, &team_rows);
                 keep_old(&mut row, old.as_ref());
+                if let Some(whole) = cut_ids.get(&id) {
+                    row["full_id"] = json!(whole);
+                }
                 let original = json!({"id": id, "origin": origin, "at": text(field(item, "at")), "text": text(field(item, "text")), "original": field(item, "original").cloned().unwrap_or_else(|| json!({}))});
                 if old.as_ref() == Some(&row) && originals.get(&id) == Some(&original) {
                     continue;
@@ -1559,7 +1628,8 @@ fn add_lines_inner(
         })?;
         let cleaned = clean_with_terms(&item, &format!("line {}", index + 1), terms)?;
         if !plugin.is_empty() && !text(field(&cleaned, "id")).starts_with(&format!("{plugin}:")) {
-            item["id"] = json!(format!("{plugin}:{}", text(field(&cleaned, "id"))));
+            let whole = whole_id(item.get("id").unwrap_or(&Value::Null));
+            item["id"] = json!(format!("{plugin}:{whole}"));
         }
         if item.get("original").is_none() {
             let mut original = item.as_object().cloned().unwrap_or_default();

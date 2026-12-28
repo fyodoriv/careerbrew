@@ -123,7 +123,7 @@ fn deep_ok(value: &Canon) -> bool {
 }
 
 /// `row.get(key) or ""` for text or nothing; None refuses any other type.
-fn opt_text<'a>(row: &'a Canon, key: &str) -> Option<&'a str> {
+pub(super) fn opt_text<'a>(row: &'a Canon, key: &str) -> Option<&'a str> {
     match get(row, key) {
         None | Some(Canon::Null) => Some(""),
         Some(Canon::Str(value)) => Some(value),
@@ -407,6 +407,8 @@ fn jsonl_text(rows: &[Canon]) -> Option<String> {
 /// One Library page as `_write_library` writes it.
 struct Page {
     name: String,
+    /// The whole id: two pages can share the short one in `name`.
+    id: String,
     markdown: String,
     index: Canon,
 }
@@ -414,7 +416,8 @@ struct Page {
 /// A Library entry: `{k: e.get(k) for k in INDEX_KEYS} | {"file": name}`.
 fn page(entry: &Canon) -> Option<Page> {
     let title = text(entry, "title")?;
-    let id: String = text(entry, "id")?.chars().take(8).collect();
+    let whole = text(entry, "id")?;
+    let id: String = whole.chars().take(8).collect();
     if id.contains(['/', '\0']) {
         return None;
     }
@@ -427,9 +430,35 @@ fn page(entry: &Canon) -> Option<Page> {
     pairs.push(("file", s(&name)));
     Some(Page {
         name,
+        id: whole.to_owned(),
         markdown,
         index: map(pairs),
     })
+}
+
+/// Give each of two pages that share a file name its whole id, so that neither
+/// replaces the other. A name that one id holds stays as it was.
+fn part_shared_names(pages: &mut [Page]) -> Option<()> {
+    let mut owners: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+        Default::default();
+    for page in pages.iter() {
+        let ids = owners.entry(page.name.to_lowercase()).or_default();
+        ids.insert(page.id.clone());
+    }
+    for page in pages {
+        let short: String = page.id.chars().take(8).collect();
+        if owners[&page.name.to_lowercase()].len() < 2 || short == page.id {
+            continue;
+        }
+        let stem = page.name.strip_suffix(&format!("-{short}.md"))?;
+        let name = format!("{stem}-{}.md", page.id);
+        if name.len() > 255 || name.contains(['/', '\0']) {
+            return None;
+        }
+        page.index = with(&page.index, "file", s(&name));
+        page.name = name;
+    }
+    Some(())
 }
 
 /// `{**row, key: value}`.
@@ -640,6 +669,7 @@ pub(super) fn run(files: &Files, folder: &Path, data: Vec<Vec<Canon>>) -> Option
             ("markdown", field(job, "markdown")),
         ]))?);
     }
+    part_shared_names(&mut library)?;
     let library_dir = files.root.join("library/notion");
     let old = old_pages(&library_dir)?;
 

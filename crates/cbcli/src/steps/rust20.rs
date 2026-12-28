@@ -2494,8 +2494,6 @@ fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
         names.push(careerbrew_tutor::casefold(text(skill, "name")?));
     }
 
-    let lib_ids: std::collections::BTreeSet<&str> =
-        library.iter().filter_map(|e| text(e, "id")).collect();
     let board_ids: std::collections::BTreeSet<&str> =
         board.iter().filter_map(|e| text(e, "id")).collect();
     let in_set = |rows: &[Canon], set: &std::collections::BTreeSet<&str>| {
@@ -2512,14 +2510,34 @@ fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .filter_map(|row| text(row, "id").map(str::to_owned))
         .collect();
+    // A page is present when the file of its index row holds its text: two
+    // rows can point at one file, and then one text is gone.
+    let store = files.vault.store();
+    let lines = |text: &str| text.replace("\r\n", "\n").replace('\r', "\n");
+    let holds = |entry: &Canon, file: &str| {
+        let path = files.root.join("library/notion").join(file);
+        !file.contains(['/', '\0'])
+            && matches!(store.read_text(&path, None, false), Ok(Some(saved))
+                if lines(&saved) == lines(import::opt_text(entry, "markdown").unwrap_or_default()))
+    };
+    let pages_in = |rows: &[Canon]| {
+        rows.iter()
+            .filter(|row| {
+                library.iter().any(|entry| {
+                    text(entry, "id") == text(row, "id")
+                        && text(entry, "file").is_some_and(|file| holds(row, file))
+                })
+            })
+            .count()
+    };
     let present = [
-        in_set(&bundle[0], &lib_ids),
+        pages_in(&bundle[0]),
         in_set(&bundle[1], &board_ids),
         notion_in(&filled, &deck),
-        in_set(&bundle[3], &lib_ids),
+        pages_in(&bundle[3]),
         names.iter().filter(|name| skills.contains(*name)).count(),
         notion_in(&story_ids, &stories),
-        in_set(&bundle[6], &lib_ids),
+        pages_in(&bundle[6]),
     ];
     let mut expected: Vec<usize> = bundle.iter().map(Vec::len).collect();
     expected[2] -= blank;
