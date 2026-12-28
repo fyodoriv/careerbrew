@@ -88,7 +88,10 @@ impl Home {
             .env_clear()
             .env("PATH", path)
             .env("HOME", &self.1)
-            .env("CAREERBREW_HOME", &self.1)
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(&self.1),
+            )
             .env("CAREERBREW_KEY_FILE", self.0.path().join("key/backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")

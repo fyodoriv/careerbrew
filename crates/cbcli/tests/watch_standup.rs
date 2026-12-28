@@ -101,7 +101,10 @@ impl Home {
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("HOME", self.dir.path())
-            .env("CAREERBREW_HOME", self.data())
+            .env(
+                "CAREERBREW_HOME",
+                careerbrew_vault::test_home::marked(self.data()),
+            )
             .env("CAREERBREW_NATIVE_REPO", repo())
             .env("CAREERBREW_NATIVE_PYTHON", self.dir.path().join("python"))
             .env("CAREERBREW_NOTIFY", "off")

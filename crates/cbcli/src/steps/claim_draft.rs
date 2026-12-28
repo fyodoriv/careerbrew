@@ -2,6 +2,7 @@
 //! saved by `work proofs save` (issue #9). Both are new in Rust. The answer
 //! holds line numbers and rule names, never a line of the draft.
 
+use super::rust10::work::{emit, quote};
 use super::rust16::out;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
@@ -11,15 +12,6 @@ use serde_json::{json, Value};
 
 fn fail(message: &str, story: &str) -> Outcome {
     out(format!("error: {message} (breaks {story})\n"), 2)
-}
-
-fn event(ctx: &Ctx, action: &str) {
-    use super::rust10::work::{emit, quote};
-    emit(
-        ctx,
-        "work.proofs",
-        &[("action", quote(action)), ("status", quote("ok"))],
-    );
 }
 
 pub(super) fn save_rating(ctx: &Ctx, store: &Store, value: &Value, json: bool) -> Outcome {
@@ -35,7 +27,11 @@ pub(super) fn save_rating(ctx: &Ctx, store: &Store, value: &Value, json: bool) -
     if !saved {
         return fail("could not save the rating", "US-129");
     }
-    event(ctx, "rating");
+    emit(
+        ctx,
+        "work.proofs",
+        &[("action", quote("save")), ("status", quote("ok"))],
+    );
     let said = if json {
         format!("{}\n", json!({"rating_saved":rating.date}))
     } else {
@@ -92,7 +88,11 @@ fn answer(args: &Parsed, ctx: &Ctx, store: &Store, draft: &str, show: bool) -> O
             format!("Manager rating of {}: shown to the owner only", r.date)
         }
     });
-    event(ctx, "check");
+    emit(
+        ctx,
+        "work.proofs",
+        &[("action", quote("check")), ("status", quote("ok"))],
+    );
     if args.flag("json") {
         let rows: Vec<Value> = found
             .iter()
