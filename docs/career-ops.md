@@ -391,6 +391,9 @@ careerbrew ops run liveness --no-fallback --no-record --file <data root>/career-
 
 ## Raw postings for the profession-switch report
 
+The Job hunt page and `careerbrew jobs profession label` take turns saving sample marks.
+If the report folder stays busy for two seconds, wait a moment and try the save again.
+
 `careerbrew jobs profession check` (US-131) needs the postings themselves, not career-ops's scores.
 career-ops's own providers read every board. `crates/web/src/profession/career_ops_postings.mjs` calls them and adds only what career-ops v1.41.0 leaves out:
 

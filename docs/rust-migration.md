@@ -16486,6 +16486,14 @@ Both reads of `goals add-long-term`, before and after the lock, make the same ch
 
 ## Concurrent profession marks (#1568)
 
+Rust intentionally differs from Python when saves overlap.
+The web page and CLI lock the report directory before they read the sample.
+They release it after the atomic write, before refreshing the view.
+After two seconds of contention they refuse the save and tell the person to try again.
+The command still labels a whole rule, including clearing rows marked `-`.
+The test saves web and CLI marks in separate rules of one report, then sends two web requests for distinct rows of one rule.
+The recorded Python answers stay unchanged.
+
 - **Hypothesis**: A report directory lock covering each read, change and write keeps independent web and command marks.
 - **Measurement**: Run `gh workflow run ci.yml -f part=native-cli -f suites=rows_2088_profession` on the branch. Count rounds with both marks after concurrent saves.
 - **Success**: 100 of 100 rounds keep both marks. A held lock gives retry guidance within 5 seconds.
