@@ -27,6 +27,7 @@ expect "$out" "Work on t002" "a higher-ranked task due today beats the saved tas
 expect "$out" "why: due 2026-10-19" "the new suggestion explains the deadline"
 # A fresh data root keeps the preceding tasks and calendar out of this fallback.
 export CAREERBREW_HOME="$SCRATCH/next-step"
+: > "$SCRATCH/.next-step.careerbrew-test-owner"
 export CAREERBREW_NOW="2026-10-19T17:16:00"
 cb config set work_end 17:30 >/dev/null
 cb work feed add "$FIX/feed/next-step-ask.jsonl" >/dev/null

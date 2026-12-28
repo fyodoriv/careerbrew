@@ -86,6 +86,13 @@ fn until_the_cut(line: &str, both: &str) -> String {
     }
 }
 
+/// Intentional difference: `plugin new` saves its setting defaults under the
+/// settings lock, so it leaves that empty lock file. The saved fact lacks it.
+fn no_settings_lock(got: &mut Observed) {
+    got.files
+        .retain(|file| !file.starts_with(".settings.yaml.lock "));
+}
+
 #[test]
 fn scaffold_retains_the_signed_release_and_its_terms() {
     common::strict("2026-12-03T10:00:00");
@@ -93,7 +100,8 @@ fn scaffold_retains_the_signed_release_and_its_terms() {
     let serial = "18446744073709551617";
     change_release(&h, "serial", serde_json::from_str(serial).unwrap());
     let args = ["plugin", "new", "Samplekit", "--no-prompt"];
-    let out = facts::check(&h, &args, "second plugin");
+    let run = || common::observe(&h, &args, &Side::Native);
+    let out = facts::check_run(&h, "second plugin", run, no_settings_lock);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let listed = observe_current(&h, &["plugin", "list"], &Side::Native);
     assert!(listed.stdout.contains("demo"), "{}", listed.stdout);
@@ -138,7 +146,7 @@ fn scaffold_prompts_and_stores_or_skips_a_connector_token() {
                 restore(&h);
                 answered(&h, &args, response)
             },
-            |_| {},
+            no_settings_lock,
         );
         assert_eq!(got.code, Some(0), "{got:?}");
         assert!(got.stdout.contains("Enter to skip"));
