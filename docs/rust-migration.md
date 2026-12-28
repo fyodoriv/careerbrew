@@ -17246,7 +17246,7 @@ The native program now serves this text. Before, it refused the command. Where a
 - A draft also prints to a pipe when the terminal encoding is UTF-8.
 - A channel id and a teammate id are compared exactly as given.
 - `plugin new` accepts a company name such as "Nestlé". The short name uses the possible letters only.
-- A project name with such letters is an unknown project, not an unsupported command.
+- A project name with such letters is an unknown project, not an unsupported command. A tab or a line end in the name prints as one space.
 - `signals` and `signals reset` accept a source name with such letters.
 - `tests/step_text_any_language.rs` is the table of cases.
 

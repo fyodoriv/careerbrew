@@ -48,8 +48,8 @@ reading user data. Built in from the first commit, not added later.
 | `careerbrew.week` | at most once per ISO week, for the last finished week, just before the watcher's daily send (US-89) | `days_active` (days with a user-run command), `cards_reviewed`, `exercises_solved` (distinct exercises), `work_days_started`, `evidence_items` (counts only; a count that cannot be read is left out), `story` |
 | `growth.idea`, `growth.day` | `careerbrew work growth --propose` put one idea in the inbox; `careerbrew day end` kept the day's counts for a `grow` goal (US-133) | `status`; `ai_h`, `hours`, `target` (numbers); never a title |
 | `jobs.strategy`, `jobs.application` | job-hunt steps (career-ops scans and scores jobs) | `status`, `tier` |
-| `jobs.levels` | `jobs levels` ran with a levels.fyi sign-in (issue #414) | `auth` (`sign-in`), `bands` (`saved`, `reused`, `failed`); never a company or a token |
-| `jobs.levels_sign_in` | `jobs levels-sign-in` signed in or out (issue #414) | `result` (`signed-in`, `revoked`) |
+| `jobs.levels` | `jobs levels` ran with a levels.fyi sign-in (issue #414) | `status`: the pay bands were `kept`, `reused` or `failed`; never a company or a token |
+| `jobs.levels_sign_in` | `jobs levels-sign-in` signed in or out (issue #414) | `status` (`login` or `ended`) |
 | `jobs.profession` | a profession-switch report was saved (US-131) | `rows`, `meanings`, `rules`, `checked` |
 | `jobs.scan.daily` | the day watcher ran career-ops's scan for the day, with `jobs_scan_daily` on (US-126, issue #644) | `status` (`ok`, `failed`), `error` (`not-installed`, `timeout`, `cannot-start`, `no-receipt`), `added` (new postings that passed the filters), `story`; never a URL or a company |
 | `search.start`, `search.hours`, `search.plan`, `search.week` | the job-search measure (US-116): the search clock started, hours logged, the week plan written, the weekly page shown | `action`, and numbers only: `baseline_hours`, `baseline_weeks`, `hours_per_week`, `hours`, `weeks`, `offers`, `applied`, `screen`, `onsite`, `lines` (pivot lines crossed); never a company, a kind of hour, or a note |

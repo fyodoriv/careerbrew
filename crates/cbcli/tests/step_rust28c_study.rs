@@ -6,7 +6,8 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::{assert_refused, observe, strict, Setup, Side};
-use oracle::{assert_same, prepare_setup};
+use oracle::{assert_same, compare, prepare_setup, replay_case};
+use serde_json::{json, Value};
 
 const FORMS: &[&[&str]] = &[&["day", "plan"], &["day", "next"], &["work", "focus"]];
 
@@ -242,9 +243,62 @@ fn study_blocks_follow_the_gates() {
     serve("study-zone-eve", &[PLAIN, ZONE, TASKS, GRAPHS]);
     strict("2027-03-14T09:00:00");
     serve("study-clock-change", &[PLAIN, ZONE, TASKS, GRAPHS]);
-    // Work from 01:00: the first block crosses the hour that the clock skips.
+    // Work from 01:00, across the hour that the clock skips.
     strict("2027-03-14T00:30:00");
-    serve("block-over-the-change", &[PLAIN, NIGHT, TASKS]);
+    no_block_in_the_missing_hour();
+}
+
+/// Intentional difference (#3059): the hour that the clock skips is not free
+/// and holds no block. Python counted it and put the two-hour task over it.
+/// Everything else equals the record.
+fn no_block_in_the_missing_hour() {
+    const ID: &str = "block-over-the-change";
+    const PLAN: &str = "day/plan-2027-03-14.json";
+    let home = prepare_setup(&Setup {
+        id: ID,
+        cli: &[],
+        files: &[PLAIN, NIGHT, TASKS],
+    });
+    for args in FORMS {
+        let mut case = replay_case(&home, args, ID);
+        let files = case["python"]["files"].as_array_mut().unwrap();
+        let saved = files
+            .iter_mut()
+            .find(|row| **row == format!("{PLAN} 703 3f2669a30752f028"))
+            .unwrap();
+        *saved = format!("{PLAN} 703 712bbe83da9ea0d4").into();
+        if args == &["day", "plan"] {
+            let mut said = case["python"]["stdout"].as_str().unwrap().to_owned();
+            for (python, native) in [
+                ("990 free min, 792 focus min", "930 free min, 744 focus min"),
+                ("01:00-03:00  t001", "03:00-05:00  t001"),
+                ("03:05-04:05  t002", "01:00-02:00  t002"),
+            ] {
+                assert_eq!(said.matches(python).count(), 1, "{said}");
+                said = said.replace(python, native);
+            }
+            case["python"]["stdout"] = said.into();
+        }
+        compare(&case, &observe(&home, args, &Side::Native), true, ID);
+        // The same plan as the digest above, in clear text.
+        let plan = std::fs::read_to_string(home.data.join(PLAN)).unwrap();
+        let plan: Value = serde_json::from_str(&plan).unwrap();
+        assert_eq!(plan["free_minutes"], 930, "{args:?}");
+        let blocks: Vec<Value> = plan["schedule"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|block| json!([block["task"], block["start"], block["end"]]))
+            .collect();
+        assert_eq!(
+            blocks,
+            [
+                json!(["t001", "2027-03-14T03:00-04:00", "2027-03-14T05:00-04:00"]),
+                json!(["t002", "2027-03-14T01:00-05:00", "2027-03-14T02:00-05:00"]),
+            ],
+            "{args:?}"
+        );
+    }
 }
 
 /// A goal with no date.

@@ -1345,14 +1345,21 @@ fn a_memory_file_that_is_not_written_yet_stays_native() {
     assert!(!memory.exists(), "{out}");
 }
 
-/// The synchronizer writes, so a day whose clock is refused is refused before
-/// the first request.
+/// The synchronizer writes, so a clock it cannot read is refused before the
+/// first request. #3059 intentional difference: a day on which the clocks
+/// change is answered.
 #[test]
 fn a_synced_source_checks_the_clock_before_any_request() {
     let dir = tempfile::tempdir().unwrap();
     let memory = outside(&dir, "billing.md", "status: on track\n");
     // Without the synced source nothing writes, and the page is asked for.
-    for (synced, refused) in [(true, true), (false, false)] {
+    for (now, synced, refused) in [
+        ("2026-11-01T09:00:00", true, false),
+        ("2026-11-01T09:00:00", false, false),
+        // The last day of the calendar has no next day.
+        ("9999-12-31T09:00:00", true, true),
+        ("9999-12-31T09:00:00", false, false),
+    ] {
         let (address, asked) = proxy(|_| "nothing");
         let home = synced_home();
         home.write(
@@ -1371,13 +1378,16 @@ fn a_synced_source_checks_the_clock_before_any_request() {
             );
         }
         let env = [("http_proxy", address.as_str())];
-        // The clocks change on this day.
-        let (code, out, err) = home.run_with("2026-11-01T09:00:00", &env, &["checkup"]);
-        assert_eq!(code == 64, refused, "{synced} exit {code}: {out}{err}");
+        let (code, out, err) = home.run_with(now, &env, &["checkup"]);
+        assert_eq!(
+            code == 64,
+            refused,
+            "{now} {synced} exit {code}: {out}{err}"
+        );
         assert_eq!(
             asked.lock().unwrap().is_empty(),
             refused,
-            "{synced}: {out}{err}"
+            "{now} {synced}: {out}{err}"
         );
     }
 }

@@ -20,7 +20,10 @@ export const MODES = [
   { id: "desktop-dark", viewport: { width: 1440, height: 900 }, colorScheme: "dark" as const, hasTouch: false },
 ];
 type Ready = { port: number; raw: string; kept: string; labels: string[] };
-type Proof = { attempts: string[]; pending: Set<Request>; records: unknown[]; measured: boolean; ready: Ready | null };
+type Proof = { attempts: string[]; saves: string[]; pending: Set<Request>; records: unknown[]; measured: boolean; ready: Ready | null };
+
+const UNLABELLED = "an unlabelled nonblank paragraph";
+const SAVED = "Your edits are saved for this day.";
 
 function bytes(root: string): Record<string, unknown> {
   const result: Record<string, unknown> = {};
@@ -51,7 +54,7 @@ export const test = base.extend<{ proof: Proof }>({
     await runContext({ ...contextOptions, viewport: mode.viewport, colorScheme: mode.colorScheme, hasTouch: mode.hasTouch, reducedMotion: "reduce" });
   },
   proof: async ({ page, context }, runTest, info) => {
-    const proof: Proof = { attempts: [], pending: new Set(), records: [], measured: false, ready: null };
+    const proof: Proof = { attempts: [], saves: [], pending: new Set(), records: [], measured: false, ready: null };
     const errors: string[] = [];
     const observe = (p: Page) => {
       p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -73,7 +76,16 @@ export const test = base.extend<{ proof: Proof }>({
       const timingOpen = !proof.measured && request.method() === "POST" && url.pathname === "/api/timing"
         && request.postDataJSON()?.saves === "pm_update" && request.postDataJSON()?.step === "open";
       const sessionSetup = !proof.measured && request.method() === "POST" && url.pathname === "/api/session" && request.postData() === "{}";
-      proof.records.push({ method: request.method(), path: url.pathname, phase: proof.measured ? "measured" : "settling", allowed: Boolean(same && (staticRead || apiRead || timingOpen || sessionSetup)) });
+      // The PM box saves typed text after a short pause. The two texts this file types get their answer here, in the
+      // browser: the page settles as it does for a person, and the server's state stays as it was.
+      const typed: unknown = proof.measured && request.method() === "POST" && url.pathname === "/api/pm/draft" ? request.postDataJSON()?.text : null;
+      const boxSave = typed === UNLABELLED || (proof.saves.length > 0 && typed === proof.ready?.kept);
+      proof.records.push({ method: request.method(), path: url.pathname, phase: proof.measured ? "measured" : "settling", allowed: Boolean(same && (staticRead || apiRead || timingOpen || sessionSetup)), answeredHere: Boolean(same && boxSave) });
+      if (same && boxSave) {
+        proof.saves.push(String(typed));
+        await route.fulfill({ json: { saved: true, edited: true } });
+        return;
+      }
       if (!same || !(staticRead || apiRead || timingOpen || sessionSetup)) {
         proof.attempts.push(`${request.method()} ${url.origin}${url.pathname}`);
         await route.abort("blockedbyclient");
@@ -88,7 +100,12 @@ export const test = base.extend<{ proof: Proof }>({
       // server past this route. Put the server's text back first, so that blur saves nothing.
       for (const p of context.pages()) {
         const box = p.getByLabel("PM update", { exact: true });
-        if (proof.ready && (await box.count()) === 1 && (await box.inputValue()) !== proof.ready.kept) await box.fill(proof.ready.kept);
+        if (!proof.ready || (await box.count()) !== 1) continue;
+        if ((await box.inputValue()) !== proof.ready.kept) await box.fill(proof.ready.kept);
+        // Once the page has saved a typed text, the server's text counts as an edit until it is saved too.
+        if (proof.saves.length === 0) continue;
+        await expect.poll(() => proof.saves.at(-1)).toBe(proof.ready.kept);
+        await expect(p.getByText(SAVED, { exact: true })).toBeVisible();
       }
       // The deny/record route stays installed through page shutdown. No blur,
       // Copy, Send or navigation is used to satisfy the display oracle.
@@ -127,10 +144,12 @@ export async function open(page: Page, proof: Proof): Promise<Ready> {
   return ready;
 }
 
-// Text with no label: the page cannot say which cut labels are absent, and says so.
+// Text with no label: the page cannot say which cut labels are absent, and says so. The box then saves the text; the
+// saved line is the last change of the layout, so a measurement after this sees a page that stays still.
 export async function typeUnlabelled(page: Page) {
-  await page.getByLabel("PM update", { exact: true }).fill("an unlabelled nonblank paragraph");
+  await page.getByLabel("PM update", { exact: true }).fill(UNLABELLED);
   await expect(page.getByText("Cannot verify which previously cut labels are absent from this text.", { exact: true })).toBeVisible();
+  await expect(page.getByText(SAVED, { exact: true })).toBeVisible();
 }
 
 export function state(): Record<string, unknown> {

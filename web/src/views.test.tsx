@@ -330,11 +330,30 @@ describe("views", () => {
     await waitFor(() => expect(page.queryByRole("region", { name: "Active now" })).toBeNull());
   });
 
-  it("Practice leaves browser shortcuts and focused controls their keys (issue #3079)", async () => {
+  // One due card for Practice.
+  const oneCard = () => {
     const card = { id: "c1", topic: "arrays", mode: "review", question: "Synthetic question?", answer: "Synthetic answer" };
     const cards = { queue: [card], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
     const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => Promise.resolve(new Response(JSON.stringify(String(url).includes("/api/study") ? { reviews_total: 0, weeks: [] } : cards))));
     vi.stubGlobal("fetch", fetch);
+    return fetch;
+  };
+
+  it("Practice shows the answer on Space while the sidebar link that opened it keeps the focus", async () => {
+    oneCard();
+    const { container } = render(<><a href="#/practice">Synthetic link</a><PracticeView /></>);
+    const page = within(container);
+    await page.findByText("Synthetic question?");
+    const link = page.getByRole("link", { name: "Synthetic link" });
+    expect(fireEvent.keyDown(link, { key: "Enter" })).toBe(true);  // Enter presses the link
+    expect(page.queryByText("Synthetic answer")).toBeNull();
+    fireEvent.keyDown(link, { key: " " });
+    expect(page.getByText("Synthetic answer")).toBeInTheDocument();
+    cleanup();  // the next test counts every alert on the page
+  });
+
+  it("Practice leaves browser shortcuts and focused controls their keys (issue #3079)", async () => {
+    const fetch = oneCard();
     const { container } = render(<PracticeView />);
     const page = within(container);
     const summary = await page.findByText("All numbers");

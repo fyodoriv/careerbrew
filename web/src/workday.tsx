@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api, localDate } from "./api";
 import type { WorkDay, WorkDayStep } from "./api";
+import { friendlyDay } from "./dates";
+import { keepDates } from "./text";
 import { useData } from "./useData";
 import { Empty, Section, State } from "./views";
 
@@ -28,7 +30,7 @@ function Age({ day }: { day: WorkDay }) {
     return () => window.clearInterval(timer);
   }, []);
   const at = Date.parse(day.updated_at);
-  if (Number.isNaN(at)) return <p className="muted" role="status">No update time is saved for {day.day}. The next <code>careerbrew day update</code> adds it.</p>;
+  if (Number.isNaN(at)) return <p className="muted" role="status">No update time is saved for {friendlyDay(day.day)}. The next <code>careerbrew day update</code> adds it.</p>;
   const minutes = Math.max(0, Math.floor((now - at) / 60_000));
   const text = `Updated ${clock(day.updated_at)}, ${minutes} min ago`;
   return minutes >= day.stale_after_minutes
@@ -113,7 +115,7 @@ function Goals() {
       {(d) => d.upcoming || d.long_term.length ? (
         <ul className="rows">
           {d.upcoming && <li><strong>{d.upcoming.title}</strong>{d.days_left !== null && <span className="muted small"> · {d.days_left} days left</span>}</li>}
-          {d.long_term.map((g) => <li key={g.text}>{g.text}{g.by && <span className="muted small"> · by {g.by}</span>}</li>)}
+          {d.long_term.map((g) => <li key={g.text}>{g.text}{g.by && <span className="muted small"> · by {friendlyDay(g.by)}</span>}</li>)}
         </ul>
       ) : <Empty>No goal saved: <a href="#/goals">set one</a>.</Empty>}
     </State>
@@ -132,7 +134,7 @@ function Commitments({ day }: { day: WorkDay }) {
             {rows.map((p) => (
               <li key={p.name}>
                 <strong>{p.title}</strong>
-                <span className="muted small">{p.to && ` · to ${p.to}`}{p.due && ` · due ${p.due}`}</span>
+                <span className="muted small">{p.to && ` · to ${p.to}`}{p.due && ` · due ${friendlyDay(p.due)}`}</span>
                 {p.overdue && <span className="tag tag-no">overdue</span>} <Open link={p.url} />
               </li>
             ))}
@@ -153,7 +155,7 @@ function Projects({ day }: { day: WorkDay }) {
       {(d) => {
         const active = d.projects.filter((p) => p.status === "active");
         if (!active.length) return <Empty>No active project: <a href="#/work/projects">add one</a>.</Empty>;
-        const list = (rows: typeof active) => <ul className="rows">{rows.map((p) => <li key={p.name}>{p.title}<span className="muted small"> · last update {p.last_update ?? "never"}</span></li>)}</ul>;
+        const list = (rows: typeof active) => <ul className="rows">{rows.map((p) => <li key={p.name}>{p.title}<span className="muted small"> · last update {p.last_update ? keepDates(localDate(p.last_update)) : "never"}</span></li>)}</ul>;
         const groups = byGoal(active, day.goal_of);
         if (!groups) return <details><summary>Active projects ({active.length})</summary>{list(active)}</details>;
         // A goal with no status line and no project update today stays folded.

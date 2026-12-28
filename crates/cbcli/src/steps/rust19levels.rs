@@ -287,10 +287,9 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
         None => None,
     };
     // Content-free, for the share of scans that keep pay bands (#414).
-    let note = |bands: &str| {
+    let note = |status: &str| {
         if signed_in.is_some() {
-            let fields = [("auth", "sign-in"), ("bands", bands)];
-            super::rust24::emit(ctx, "jobs.levels", &fields);
+            super::rust24::emit(ctx, "jobs.levels", &[("status", status)]);
         }
     };
     if let Some(session) = signed_in.as_ref().filter(|_| requested) {
@@ -333,7 +332,7 @@ pub(super) fn fetch(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Result
             return stop(why.as_deref().unwrap_or(message));
         }
     }
-    note(if requested { "saved" } else { "reused" });
+    note(if requested { "kept" } else { "reused" });
     Some(Ok(()))
 }
 

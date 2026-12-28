@@ -212,11 +212,6 @@ fn the_command_center_answers_like_python_or_forwards() {
             "\u{1c}",
         ),
         (
-            "a date Python cannot compare",
-            "goals.yaml",
-            "queue: [{kind: job-search, date: 2027-01-01}]\n",
-        ),
-        (
             "a row with no company",
             "jobs/applications.jsonl",
             "{\"stage\": \"applied\"}\n",
@@ -228,6 +223,7 @@ fn the_command_center_answers_like_python_or_forwards() {
         assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");
         assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
     }
+    a_date_without_quotes_is_that_date(&recorded, filled);
     practice_time_counts(&recorded, filled);
     // Pay saved as text counts, as Python reads it: 96000 / (40 x 48).
     let worded = home(&recorded, filled);
@@ -358,6 +354,28 @@ fn switch_files_that_python_refuses(recorded: &Value) {
         None,
         "a damaged sealed file"
     );
+}
+
+/// A person writes a goal date without quotes, and YAML reads it as a date.
+/// The page then equals the page of the same date in quotes.
+fn a_date_without_quotes_is_that_date(recorded: &Value, filled: &Value) {
+    let now = recorded["cases"][0]["now"].as_str().unwrap();
+    let page = |date: &str| {
+        let home = home(recorded, filled);
+        let goals = format!("queue: [{{kind: job-search, date: {date}}}]\n");
+        write(&home.data, "goals.yaml", &goals);
+        let answer = ask(&front(recorded, now, &home)).expect(date);
+        only_read_rows(&home, date);
+        let saved = fs::read_to_string(home.data.join("goals.yaml")).unwrap();
+        assert_eq!(saved, goals, "{date}");
+        answer
+    };
+    let (status, body, cache) = page("2027-01-01");
+    assert_eq!((status, cache.as_str()), (200, "miss"), "{body}");
+    let said: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(said["target"]["start"], "2027-01-01", "{body}");
+    assert_eq!(said["target"]["weeks_left"], 6.0, "{body}");
+    assert_eq!((status, body, cache), page("'2027-01-01'"));
 }
 
 /// Timed practice counts toward the week's search hours, and an empty deck

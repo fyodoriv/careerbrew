@@ -6,8 +6,8 @@
     "Actions: checkbox fix": "mcp-repair.spec.ts › Actions: GitHub repair honors confirmation and preserves configuration",
     "Actions: textbox Filter actions": "inputs.spec.ts › Actions: the filter ignores case, and each action in the list opens its generated form",
     "Actions: textbox quiet_until": "project-quiet.spec.ts › Actions: set and clear a project's quiet date",
-    "Actions: form Run Work project rules": "project-rules.spec.ts › Actions: project rules require confirmation and read the saved value",
-    "Actions: form Run Work project rules set": "project-rules.spec.ts › Actions: project rules require confirmation and read the saved value",
+    "Actions: form Run work.project.rules": "project-rules.spec.ts › Actions: project rules require confirmation and read the saved value",
+    "Actions: form Run work.project.rules-set": "project-rules.spec.ts › Actions: project rules require confirmation and read the saved value",
     "Dashboard: button Close": "inputs.spec.ts › Today and Dashboard: a refused clipboard shows the update to copy by hand, and Close hides it",
     "Dashboard: button Copy update": "pm-copy.spec.ts › Copy update on Dashboard puts the subject first for email",
     "Dashboard: button Hide checklist": "inbox.spec.ts › Dashboard: Getting started ticks each step from data, links to where to do it, and Hide checklist hides it",
@@ -152,6 +152,7 @@
     "Week: form submits \"Add task\"": "app.spec.ts › Week plans ahead: a new task lands in the schedule",
     "Week: spinbutton Hours": "inputs.spec.ts › Week: a new task's hours and due date reach the planner, and Add task waits for a title",
     "Week: textbox New task": "app.spec.ts › Week plans ahead: a new task lands in the schedule",
+    "Work day: button Retry": "blocks.spec.ts › Work day: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Work: button Retry": "blocks.spec.ts › Work: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Job hunt: button Check this switch": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
     "Job hunt: combobox Country": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
@@ -222,7 +223,7 @@
       "why": "names the pm_email address (pm_send_via email)"
     },
     {
-      "match": "^Today: button (All|[a-z][a-z0-9-]*) \\(\\d+\\)$",
+      "match": "^Today: button (All|[a-z][a-z0-9-]*|[A-Z][A-Za-z0-9]*( [A-Za-z0-9]+)*) \\(\\d+\\)$",
       "test": "order-paging.spec.ts › a list longer than its page shows one page and Showing 1–10 of N, and the URL keeps its page and filter across a reload",
       "why": "the suggestions filter: All, then one button per kind, each with its count"
     },
@@ -287,7 +288,7 @@
       "why": "the confirm box of an action that changes or sends something hard to undo"
     },
     {
-      "match": "^Actions: checkbox [a-z0-9 ]+( \\(required\\))?$",
+      "match": "^Actions: checkbox [a-z0-9_]+$",
       "test": "inputs.spec.ts › Actions: generated fields of every kind reach the command: text, list, number, whole number, flag, choice, confirm",
       "why": "a generated flag field"
     },

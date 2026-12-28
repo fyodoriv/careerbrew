@@ -1263,13 +1263,14 @@ fn a_repeated_save_on_an_old_store_counts_no_new_snapshot() {
 #[test]
 fn a_list_that_is_handed_over_moves_nothing_first() {
     let fx = open();
-    // A project that is not ASCII is answered by Python.
+    // A project that is not text is refused. #3060 intentional difference: a
+    // project name in any language is answered.
     let (_, name, row) = legacy();
-    let row = row.replace("\"parser\"", "\"pars\u{e9}r\"");
+    let row = row.replace("\"parser\"", "7");
     fx.0.write("work/proofs/records.jsonl", &row);
     fx.0.write(&format!("work/proofs/snapshots/{name}.txt"), SNAP);
     let before = stored(&fx);
-    fx.run(&["list"]);
+    assert_eq!(fx.run(&["list"]).0, 64);
     assert_eq!(stored(&fx), before);
 }
 

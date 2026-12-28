@@ -59,6 +59,25 @@ describe("Work day view", () => {
     expect(await promises.findByRole("heading", { level: 3 })).toHaveProperty("textContent", "Ship search · index built");
   });
 
+  it("shows every date as a friendly day, never as an ISO date (US-76)", async () => {
+    const dated: Record<string, unknown> = {
+      "/api/workday": { ...DAY, day: "2021-01-05", updated_at: "" },
+      "/api/goals": { upcoming: null, long_term: [{ text: "Synthetic goal", by: "2021-03-01" }], days_left: null },
+      "/api/promises": { promises: [{ name: "p1", title: "Synthetic promise", to: "", due: "2021-01-08", overdue: false, url: "", closed: "" }] },
+      "/api/work/projects": { projects: [{ name: "synthetic", title: "Synthetic project", status: "active", last_update: "2021-01-04T12:00:00+00:00" }] },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown) => {
+      const path = Object.keys(dated).find((p) => String(url).endsWith(p));
+      return new Response(JSON.stringify(path ? dated[path] : answer(String(url))), { status: 200 });
+    }));
+    const { container } = render(<WorkDayView />);
+    expect(await screen.findByText(/No update time is saved for Tue Jan 5, 2021\./)).toBeTruthy();
+    expect(await screen.findByText("· by Mon Mar 1, 2021")).toBeTruthy();
+    expect(await screen.findByText("· due Fri Jan 8, 2021")).toBeTruthy();
+    expect(await screen.findByText("Mon Jan 4, 2021")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
   it("looks again when the server says, at most once a minute", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetched = vi.fn(async (url: unknown) => new Response(JSON.stringify(answer(String(url))), { status: 200 }));
