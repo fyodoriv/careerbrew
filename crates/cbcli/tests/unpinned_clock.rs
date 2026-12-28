@@ -94,7 +94,7 @@ fn live_status_as_json_with_no_source_says_how_to_start() {
         "careerbrew work live start --sources <file.yaml>"
     );
     let as_of = health["as_of"].as_str().unwrap();
-    chrono::DateTime::parse_from_rfc3339(as_of).unwrap();
+    careerbrew_vault::clock::aware_at(as_of).unwrap();
 }
 
 #[test]
