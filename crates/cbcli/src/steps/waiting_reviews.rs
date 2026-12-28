@@ -5,13 +5,20 @@
 //! a new command needs a Python parser entry, and no new Python is allowed.
 use super::super::{recovery, said, Ctx, Said};
 use crate::Outcome;
-use careerbrew_live::{digest, waiting};
+use careerbrew_live::{digest, listen, waiting};
 
 pub(super) fn run(ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     let terms = ctx.say_terms()?;
-    let sweep = match waiting::sweep(&ctx.root, &[]) {
-        Ok(sweep) => sweep,
+    // A request that only the chat holds is in the day's saved links.
+    let links = listen::queued_links(&ctx.root);
+    let sweep = match waiting::sweep(&ctx.root, links.as_deref().unwrap_or_default()) {
+        Ok(mut sweep) => {
+            if links.is_err() {
+                sweep.unread.push("the saved chat links".to_owned());
+            }
+            sweep
+        }
         Err(_) => {
             return Some(recovery(
                 "the review settings could not be read (fix: careerbrew config show)",

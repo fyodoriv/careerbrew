@@ -45,6 +45,8 @@ pub struct Sweep {
     pub unread: Vec<String>,
     /// Pull request link to the reason it was left out.
     pub skipped: BTreeMap<String, &'static str>,
+    /// Pull request link to the reason it waits for nothing.
+    pub done: BTreeMap<String, &'static str>,
     /// Reviewed, with no commit since.
     pub current: usize,
 }
@@ -212,9 +214,12 @@ pub fn sweep(root: &Path, links: &[String]) -> Result<Sweep> {
         let (nodes, more) = if alias.starts_with('p') {
             let pr = &found["pullRequest"];
             match pr["state"].as_str() {
-                // A closed or merged pull request waits for nothing.
                 Some("OPEN") => (Some(vec![pr.clone()]), false),
-                Some(_) => (Some(Vec::new()), false),
+                // A closed or merged pull request waits for nothing.
+                Some(_) => {
+                    out.done.insert(text(field(pr, "url")), "closed or merged");
+                    (Some(Vec::new()), false)
+                }
                 None => (None, false),
             }
         } else {
@@ -381,6 +386,7 @@ fn classify(
         Some(_) if by_name => ASKED_AGAIN,
         Some(_) => {
             out.current += 1;
+            out.done.insert(url, "already reviewed");
             return;
         }
     };

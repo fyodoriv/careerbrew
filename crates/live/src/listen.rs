@@ -97,6 +97,7 @@ fn keep_session(root: &Path, key: &str, event: &str, url: &str) -> Result<bool> 
 struct Ask {
     at: usize,
     row: Value,
+    row_text: String,
     url: String,
 }
 
@@ -105,9 +106,50 @@ impl Ask {
         Self {
             at,
             row: row.clone(),
+            row_text: original_text.to_owned(),
             url: ask_url(row, original_text),
         }
     }
+}
+
+/// `.../pull/2/files` is pull request 2; `.../pull/20` is not.
+fn points_at(link: &str, pr: &str) -> bool {
+    link.to_lowercase()
+        .strip_prefix(&pr.to_lowercase())
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+fn links_key() -> String {
+    format!("review-links:{}", local_day(&stamp()).unwrap_or_default())
+}
+
+/// The pull request links that chat asks of today brought to the queue.
+pub fn queued_links(root: &Path) -> Result<Vec<String>> {
+    Ok(review_sessions(root)?[links_key()]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|link| text(field(link, "url")))
+        .filter(|url| !url.is_empty())
+        .collect())
+}
+
+/// Keeps the link and its time, never the chat text.
+fn keep_links(root: &Path, links: &[String]) -> Result<()> {
+    let mut sessions = review_sessions(root)?;
+    let key = links_key();
+    let mut saved = sessions[&key].as_array().cloned().unwrap_or_default();
+    let before = saved.len();
+    for url in links {
+        if !saved.iter().any(|link| text(field(link, "url")) == *url) {
+            saved.push(json!({"url": url, "at": stamp()}));
+        }
+    }
+    if saved.len() > before {
+        sessions[&key] = Value::Array(saved);
+        write_json(root, "work/live/review-sessions.json", &sessions)?;
+    }
+    Ok(())
 }
 
 /// The prefix of the one session key of `live_review_queue`.
@@ -115,8 +157,9 @@ pub const QUEUE_KEY: &str = "review-session:queue-";
 /// The record that holds what the list adds to a cycle. It is not an event.
 pub const QUEUE_RECORD: &str = "review-queue";
 
-/// Reads the list once, leaves out the asks it skips, and keeps one review
-/// session a day for everything that waits.
+/// Reads the list once and keeps one review session a day for everything that
+/// waits. Only an ask whose pull request waits gets review notes. An ask with
+/// no pull request link has its own session, as with the queue off.
 fn review_queue(root: &Path, asks: &[Ask], out: &mut Vec<Value>) -> Result<()> {
     let links: Vec<String> = asks
         .iter()
@@ -125,22 +168,37 @@ fn review_queue(root: &Path, asks: &[Ask], out: &mut Vec<Value>) -> Result<()> {
         .collect();
     let sweep = crate::waiting::sweep(root, &links)?;
     let mut kept = 0;
+    let mut chat = Vec::new();
     for ask in asks {
         let Some(rec) = out.get_mut(ask.at) else {
             continue;
         };
-        // `.../pull/2/files` is pull request 2; `.../pull/20` is not.
-        let link = ask.url.to_lowercase();
-        let skipped = sweep.skipped.iter().find(|(url, _)| {
-            link.strip_prefix(&url.to_lowercase())
-                .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
-        });
-        let action = match skipped {
-            Some((_, reason)) => format!("review left out: {reason}"),
-            None => {
+        if !ask.url.contains("/pull/") {
+            review_followup(root, rec, &ask.row, &ask.row_text)?;
+            continue;
+        }
+        let row = sweep.rows.iter().find(|row| points_at(&ask.url, &row.url));
+        let left = sweep
+            .skipped
+            .iter()
+            .chain(&sweep.done)
+            .find(|(url, _)| points_at(&ask.url, url));
+        let action = match (row, left) {
+            (Some(row), _) if row.state == crate::waiting::STALE => {
+                chat.push(row.url.clone());
+                "review left out: stale".to_owned()
+            }
+            (Some(row), _) if row.state != crate::waiting::UNREAD => {
                 kept += 1;
+                chat.push(row.url.clone());
                 save_notes(root, rec, &ask.row);
                 "review queued for the review session".to_owned()
+            }
+            (None, Some((_, reason))) => format!("review left out: {reason}"),
+            // The list reads it again.
+            _ => {
+                chat.push(ask.url.clone());
+                "review not checked".to_owned()
             }
         };
         rec["actions"]
@@ -148,6 +206,7 @@ fn review_queue(root: &Path, asks: &[Ask], out: &mut Vec<Value>) -> Result<()> {
             .expect("actions")
             .push(json!(action));
     }
+    keep_links(root, &chat)?;
     let mut actions = Vec::new();
     let day = crate::local_day(&stamp()).unwrap_or_default();
     let key = format!("{QUEUE_KEY}{day}");
