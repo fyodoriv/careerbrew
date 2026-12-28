@@ -171,6 +171,9 @@ export interface IndieBoard {
   totals: { projects: number; users: number | null; mrr: number | null; revenue: number | null; open_source: number; ci_green: number; rust: number; open_tasks: number; outcomes: number; agent_hours: number | null; needs_you: number };
 }
 
+// Issues #1 and #2: the work day that `day update` writes. `sections` is the page order.
+export interface WorkDayStep { step: string; status: string; summary: string; needs_you: string; link: string; started: string; ended: string; next: string; seconds: number | null }
+export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; sections: { id: string; title: string }[]; needs_you: { step: string; text: string; link: string; age: string }[]; steps: WorkDayStep[] }
 export interface Promises { promises: PromiseRow[]; steps: Record<string, string> }
 export interface ChecklistStep { id: string; title: string; why: string; view: string; command: string; done: boolean }
 export interface Checklist { steps: ChecklistStep[]; done: number; total: number; hidden: boolean; show: boolean }
@@ -419,6 +422,7 @@ export const api = {
   reports: view<{ reports: RunSummary[] }>("/api/reports"),
   report: (id: string) => call<{ summary: RunSummary; html: string }>(`/api/reports/${encodeURIComponent(id)}`),
   setup: view<Setup>("/api/setup"),
+  workday: view<WorkDay>("/api/workday"),
   cards: view<Cards>("/api/cards"),
   study: view<Study>("/api/study"),
   reviewCard: (id: string, rating: Rating, seconds?: number) => call<{ review: { due: string; leech: boolean } }>(`/api/cards/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ rating, seconds }) }),

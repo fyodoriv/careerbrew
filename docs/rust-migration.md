@@ -17018,3 +17018,11 @@ These answers differ on purpose:
 
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
+
+## Intentional work day differences from Python (issues 1 and 2)
+
+- Each write of `day/work-<day>.json` adds `version` (1) and `updated_at`.
+  The replay tests take both fields out before they compare.
+  A file without `version` still loads; a newer version is refused.
+- `day update --skip "<reason>"` writes the status `skipped`.
+- `GET /api/workday` and the web Work day view exist in the Rust program only.

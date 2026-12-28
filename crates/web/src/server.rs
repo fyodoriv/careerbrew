@@ -159,6 +159,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/tab-key", Native),
     get("/api/ping", Native),
     get("/api/handovers", Native),
+    get("/api/workday", Native),
     get("/api/checks", Ported("rust-32")),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Ported("rust-17")),
@@ -328,6 +329,7 @@ pub struct State {
 /// `telemetry.VIEW_ROUTES`: the web app's views by route name.
 pub const VIEW_ROUTES: &[&str] = &[
     "today",
+    "workday",
     "focus",
     "feed.asks",
     "week",
@@ -1264,6 +1266,16 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                     return self.profession_get(t0);
                 }
                 let native = match owner("GET", &path) {
+                    // Native only, so a damaged day file is an error here.
+                    Some(Native) if path == "/api/workday" => {
+                        let day = careerbrew_workday::now().date_naive();
+                        match crate::workday_view::view(self.root(), day) {
+                            Ok(data) => Some(data),
+                            Err(words) => {
+                                return Outcome::Answer(send_json(500, &json::error(words), &[]))
+                            }
+                        }
+                    }
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),
                     Some(Ported(step)) => {
                         if let Some(view) = crate::response_cache::View::from_path(&path) {

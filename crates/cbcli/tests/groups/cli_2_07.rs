@@ -2,6 +2,8 @@
 
 #[path = "../draft_judge_gate.rs"]
 mod draft_judge_gate;
+#[path = "../step_work_day_view.rs"]
+mod step_work_day_view;
 #[path = "../strategy_contracts.rs"]
 mod strategy_contracts;
 #[path = "../task_lock_proofs.rs"]
