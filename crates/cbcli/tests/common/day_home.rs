@@ -1,6 +1,6 @@
 //! The day start home of the `day run` cases: a fake git, uv and bash, a
 //! ready launcher and no Python behind the native binary.
-use crate::common::*;
+use super::common::*;
 
 /// A fake git: careerbrew's own checkout (`FAKE_TOP`, origin `FAKE_URL`),
 /// and a second one at `FAKE_OTHER` (origin `FAKE_OTHER_URL`), told apart

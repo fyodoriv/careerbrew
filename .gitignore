@@ -325,6 +325,9 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/groups/
+/crates/cbcli/tests/groups/*
+!/crates/cbcli/tests/groups/*.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/day_damaged.rs
 !/crates/cbcli/tests/map_signal_rules.rs

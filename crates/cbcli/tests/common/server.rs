@@ -1,6 +1,6 @@
 //! Local stand-ins for a watcher holding its lock and an HTTP health endpoint.
 //! Each child exits with its temporary home or after a bounded lifetime.
-use crate::common::Home;
+use super::common::Home;
 use std::{
     fs,
     io::{Read, Write},

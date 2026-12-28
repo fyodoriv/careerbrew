@@ -165,7 +165,7 @@ answers in the full gate of a train.
 
 A manual `native-cli` run starts three jobs in parallel by default.
 They cover the replay without Python and two shares of the remaining tests.
-`suites` names test programs
+`suites` names file suites
 of `careerbrew-cli` (files `crates/cbcli/tests/<name>.rs`), separated by
 spaces:
 
@@ -177,7 +177,7 @@ gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites="step_rust28a
   Its nextest `Summary [` line is in that job's log.
 - The replay without Python runs the named suites that have recorded answers.
   It still fails on a recorded answer that no test of such a suite read.
-- The gate part runs only the named programs. It skips doc tests and library
+- The gate part runs only the named modules or standalone suites. It skips doc tests and library
   tests. The YAML emitter comparison runs only with `pyyaml_emitter`.
 - A wrong name fails before setup and lists the near names.
 - An empty value or `all` runs the whole part. Every part but `native-cli` and
@@ -585,9 +585,24 @@ A missing probe or a failed check still changes the result.
 
 `native-cli` was one job of 40 minutes, the longest of the gate (issue #2061).
 Its two halves do not need each other, so they run at the same time.
-`NATIVE_SHARD=i/n` makes the `cli-nextest` group run one share with nextest's
-[`--partition hash:i/n`](https://nexte.st/docs/ci-features/partitioning/).
-nextest puts each test in one share by its name.
+`NATIVE_SHARD=1/2` and `2/2` select Cargo targets before the build.
+The first share also runs library, binary and doc tests.
+The initial split uses test counts and durations from [main run 52227497491](https://github.com/fyodoriv/careerbrew/actions/runs/52227497491).
+To add a suite, keep its file in `crates/cbcli/tests` and add these lines in alphabetical order to one file in `tests/groups` of that crate:
+
+```rust
+#[path = "../example.rs"]
+mod example;
+```
+
+Use a `replay_*` group for replay-only suites and a `cli_1_*` or `cli_2_*` group for other suites.
+Keep helpers relative to the suite with `super::`.
+Suites that relaunch themselves by exact test name, use a binary-specific timeout or have an external caller can keep a standalone `[[test]]` entry under the appropriate hosted part heading in `crates/cbcli/Cargo.toml`.
+The broken-input and settings jobs continue to select their individual targets.
+`scripts/native-suites.sh routes` lists file names, Cargo targets and parts.
+It rejects missing or duplicate files. Each share also checks the replay-only list against its assignments.
+For a grouped suite, use the target and module prefix together, for example `cargo test --locked -p careerbrew-cli --test replay_01 ai_track::`.
+The recorder keeps the original file name and strips the outer module from case keys.
 The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four jobs add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
 A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.

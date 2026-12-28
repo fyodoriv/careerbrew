@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# The test programs of careerbrew-cli that a short `native-cli` run names (docs/ci.md, "Run only some suites").
+# The file suites of careerbrew-cli (docs/ci.md, "Run only some suites").
+#   routes           print suite, Cargo target and hosted part, one row per suite
+#   share 1|2        print the Cargo targets for a full Linux share
 #   check SUITE...   fail with near names when a name is no suite
 #   replay SUITE...  print the named suites that replay recorded answers
 #   recorded [DIR]   print every suite with recorded answers: the replay job runs them
@@ -20,6 +22,63 @@ all_suites() {
         file=${file##*/}
         echo "${file%.rs}"
     done
+}
+
+# Read only registered targets. A group left out of Cargo.toml cannot count
+# towards coverage. Reject a stale path, a duplicate or an unassigned suite.
+routes() {
+    local rows
+    # Standalone replay fixtures have no Cargo manifest.
+    if [[ ! -f crates/cbcli/Cargo.toml ]]; then
+        all_suites | awk '{ print $1, $1, "standalone" }'
+        return
+    fi
+    rows=$(awk -F'"' '
+        /^# native-cli-(1|2|replay)$/ { part = substr($0, 3) }
+        /^\[\[test\]\]$/ { target = 1; next }
+        target && /^name = / { name = $2 }
+        target && /^path = / {
+            target = 0
+            if (!part || !name) exit 1
+            if ($2 == "tests/" name ".rs") print name, name, part
+            else {
+                if ($2 != "tests/groups/" name ".rs") exit 1
+                file = "crates/cbcli/" $2
+                while ((getline line < file) > 0) {
+                    if (!line) continue
+                    if (line !~ /^#\[path = "/) exit 1
+                    split(line, path, /"/)
+                    if ((getline line < file) <= 0 || line !~ /^mod [[:alnum:]_]+;$/) exit 1
+                    suite = substr(line, 5, length(line)-5)
+                    if (path[2] != "../" suite ".rs") exit 1
+                    # libtest matches a substring. No other module in this
+                    # program may end with the same suite name.
+                    for (other in group) {
+                        if (group[other] == name && (other ~ suite "$" || suite ~ other "$")) {
+                            print "Ambiguous suite filter: " other ", " suite > "/dev/stderr"
+                            exit 1
+                        }
+                    }
+                    group[suite] = name
+                    print suite, name, part
+                }
+                close(file)
+            }
+            name = ""
+        }
+    ' crates/cbcli/Cargo.toml) || { echo 'Invalid CLI suite target or module path' >&2; return 1; }
+    diff -u <(all_suites | sort) <(awk '{print $1}' <<< "$rows" | sort) >&2 ||
+        { echo 'Register every CLI suite exactly once in a test target' >&2; return 1; }
+    echo "$rows"
+}
+
+share() {
+    local rows only
+    rows=$(routes) || return 1
+    only=$(replay_only) || return 1
+    diff -u <(sort <<< "$only") <(awk '$3 == "native-cli-replay" {print $1}' <<< "$rows" | sort) >&2 ||
+        { echo 'Move the changed suite to its current replay or live group' >&2; return 1; }
+    awk -v part="native-cli-$1" '$3 == part && !seen[$2]++ { print $2 }' <<< "$rows"
 }
 
 has_answers() { grep -Eq '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$1"; }
@@ -163,6 +222,8 @@ changed() {
 mode=${1:-}
 [[ $# == 0 ]] || shift
 case "$mode" in
+    routes) routes ;;
+    share) [[ ${1:-} =~ ^[12]$ ]] || usage; share "$1" ;;
     check) read_names "$@" ;;
     replay)
         read_names "$@"

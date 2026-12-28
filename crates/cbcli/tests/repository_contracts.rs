@@ -153,6 +153,7 @@ fn reservation_matches_the_single_local_route() {
 /// (#1681): plain `json` sends them into the pipe, and the filter drops them.
 #[test]
 fn scripts_that_read_cargo_json_keep_compile_errors_visible() {
+    cli_suites_have_explicit_targets();
     let scripts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
     let plain = Regex::new(r"--message-format[= ]json([^-\w]|$)").expect("pattern");
     let hidden: Vec<String> = std::fs::read_dir(scripts)
@@ -212,9 +213,44 @@ fn one_file_reads_the_pinned_clock() {
     );
 }
 
-#[test]
 fn cli_suites_have_explicit_targets() {
     let manifest = include_str!("../Cargo.toml");
     assert!(manifest.contains("autotests = false"));
     assert!(manifest.contains("[[test]]"));
+
+    // Exercise the same inventory the two hosted shares use. A new test
+    // outside the manifest must fail even when all listed targets build.
+    let dir = tempfile::tempdir().unwrap();
+    let cli = dir.path().join("crates/cbcli");
+    let tests = cli.join("tests");
+    std::fs::create_dir_all(tests.join("groups")).unwrap();
+    std::fs::write(
+        cli.join("Cargo.toml"),
+        "# native-cli-1\n[[test]]\nname = \"demo\"\npath = \"tests/groups/demo.rs\"\n",
+    )
+    .unwrap();
+    std::fs::write(tests.join("listed.rs"), "").unwrap();
+    std::fs::write(
+        tests.join("groups/demo.rs"),
+        "#[path = \"../listed.rs\"]\nmod listed;\n",
+    )
+    .unwrap();
+    let routes = || {
+        std::process::Command::new("bash")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../scripts/native-suites.sh"
+            ))
+            .arg("routes")
+            .current_dir(dir.path())
+            .output()
+            .unwrap()
+    };
+    let listed = routes();
+    assert!(listed.status.success(), "{listed:?}");
+    assert_eq!(listed.stdout, b"listed demo native-cli-1\n");
+    std::fs::write(tests.join("forgotten.rs"), "").unwrap();
+    let missing = routes();
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("forgotten"));
 }

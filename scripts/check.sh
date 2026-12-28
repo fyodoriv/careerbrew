@@ -303,25 +303,56 @@ if [ -f Cargo.toml ]; then
       ;;
     cli-nextest)
         if [ -n "${NATIVE_SUITES:-}" ]; then
-          # A short run (docs/ci.md, "Run only some suites"): the named test programs, nothing else.
+          # Short runs select whole standalone targets or anchored module names.
           scripts/native-suites.sh check "$NATIVE_SUITES" || return 1
-          local suites suite tests=()
+          local suites suite tests=() rows target filter='' selected=' '
           read -r -a suites <<< "$NATIVE_SUITES"
-          for suite in "${suites[@]}"; do tests+=(--test "$suite"); done
+          rows=$(scripts/native-suites.sh routes) || return 1
+          for suite in "${suites[@]}"; do
+            target=$(awk -v s="$suite" '$1 == s {print $2}' <<< "$rows")
+            [[ -n $target ]] || return 1
+            if [[ $selected != *" $target "* ]]; then
+              tests+=(--test "$target")
+              selected+="$target "
+            fi
+            if [[ $suite == "$target" ]]; then
+              filter+="${filter:+ | }binary(=$target)"
+            else
+              filter+="${filter:+ | }(binary(=$target) and test(/^$suite::/))"
+            fi
+          done
+          [[ $filter != *'test('* ]] || tests+=(-E "$filter")
           cargo nextest run -p careerbrew-cli --no-fail-fast "${tests[@]}"
           return
         fi
         if [ -n "${NATIVE_SHARD:-}" ]; then
-          # One share of the tests, split by nextest; the doc tests run in the first share only.
+          # Select targets before compilation. Keep hash splitting for other shard counts.
           if ! [[ $NATIVE_SHARD =~ ^([1-9])/([1-9])$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
             echo "check.sh: NATIVE_SHARD must be i/n with 1 <= i <= n <= 9, got '$NATIVE_SHARD'" >&2
             return 1
           fi
           local share="${BASH_REMATCH[1]}"
+          if [[ $NATIVE_SHARD == */2 && -f crates/cbcli/Cargo.toml ]]; then
+            local targets target tests=()
+            targets=$(scripts/native-suites.sh share "$share") || return 1
+            [[ -n $targets ]] || return 1
+            for target in $targets; do tests+=(--test "$target"); done
+            [[ $share != 1 ]] || tests+=(--lib --bins)
+            if grep -qx python_need <<< "$targets"; then
+              tests+=(-E 'not (binary(=python_need) and test(=census_settings))')
+            fi
+            cargo nextest run -p careerbrew-cli --no-fail-fast "${tests[@]}" || return 1
+            [[ $share != 1 ]] || cargo test --doc -p careerbrew-cli
+            return
+          fi
           # The replay job of the same gate runs the suites with recorded answers. A suite with a
           # live comparison stays here too, because only a share has Python (docs/ci.md).
           local recorded suite replayed=''
-          recorded="$(scripts/native-suites.sh replay-only)" || return 1
+          if [[ -f crates/cbcli/Cargo.toml ]]; then
+            recorded=$(scripts/native-suites.sh routes | awk '$3 == "native-cli-replay" && !seen[$2]++ {print $2}') || return 1
+          else
+            recorded="$(scripts/native-suites.sh replay-only)" || return 1
+          fi
           [ -n "$recorded" ] || { echo 'check.sh: the list of suites that only the replay job runs is empty' >&2; return 1; }
           for suite in $recorded; do replayed+="${replayed:+ | }binary(=$suite)"; done
           cargo nextest run -p careerbrew-cli --no-fail-fast --partition "hash:$NATIVE_SHARD" -E "not ($replayed) and not (binary(=python_need) and test(=census_settings))" || return 1

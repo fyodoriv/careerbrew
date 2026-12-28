@@ -1,0 +1,24 @@
+#[path = "../strategy_contracts.rs"]
+mod strategy_contracts;
+#[path = "../task_lock_proofs.rs"]
+mod task_lock_proofs;
+#[path = "../voice_grade.rs"]
+mod voice_grade;
+#[path = "../watch_signal.rs"]
+mod watch_signal;
+#[path = "../web_actions.rs"]
+mod web_actions;
+#[path = "../web_build.rs"]
+mod web_build;
+#[path = "../web_daylog_links.rs"]
+mod web_daylog_links;
+#[path = "../web_indie_board.rs"]
+mod web_indie_board;
+#[path = "../web_sign_in.rs"]
+mod web_sign_in;
+#[path = "../wrong_answers.rs"]
+mod wrong_answers;
+#[path = "../wrong_answers_1812c.rs"]
+mod wrong_answers_1812c;
+#[path = "../z_pin.rs"]
+mod z_pin;

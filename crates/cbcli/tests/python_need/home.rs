@@ -1,5 +1,5 @@
 //! One clean snapshot per home. Only the fixture tools run with a system PATH.
-use crate::common::{self, Home};
+use super::common::{self, Home};
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use std::fs::{self, File};
 use std::io::{self, IsTerminal};
