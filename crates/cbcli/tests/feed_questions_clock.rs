@@ -129,7 +129,7 @@ fn a_live_list_with_no_required_source_says_so() {
             ("work/live-sources.yaml", sources),
         ]);
         let (code, said) = ends(&home, &["work", "feed", "cycle"]);
-        assert_eq!(code, Some(1), "{sources}: {said}");
+        assert_eq!(code, Some(2), "{sources}: {said}");
         assert!(said.contains("no required sources"), "{sources}: {said}");
     }
 }

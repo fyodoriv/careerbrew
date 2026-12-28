@@ -822,9 +822,18 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
     ] {
         assert_same(&mapped, args, false, label);
     }
-    // The record of "work.feed.cycle live sources": native now answers it
-    // (#3072, feed_questions_clock.rs). Retiring it keeps the later numbers.
-    oracle::retired(&oracle::next_case());
+    // A live list with no required source: native answers as Python did (#3072).
+    let live = prepare_setup(&Setup {
+        id: "feed-refuse-live",
+        cli: &[],
+        files: &[PLAIN, ("work/live-sources.yaml", "sources: []\n")],
+    });
+    assert_same(
+        &live,
+        &["work", "feed", "cycle"],
+        true,
+        "work.feed.cycle live sources",
+    );
     // Python's `say` cannot read the terms of a profile that is not a map.
     let redact = prepare_setup(&Setup {
         id: "feed-refuse-redact",
