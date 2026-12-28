@@ -4,10 +4,12 @@
 //! draft is corrected when it claims more than that. New in Rust, so no
 //! recorded Python answer exists.
 //!
-//! It writes only `work/one-to-one/week-<monday>.md` and today's
-//! `day/pm-<day>.md`. It never writes a rating or a prediction.
+//! It writes only `work/one-to-one/week-<monday>.md`, today's
+//! `day/pm-<day>.md` and, with a directions file, `work/one-to-one/index.md`.
+//! It never writes a rating or a prediction.
 
 use super::rust16::{out, pin_clock};
+use super::week_directions::{self as directions, Direction};
 use super::Ctx;
 use crate::Outcome;
 use careerbrew_career::claims::{self, Proof};
@@ -17,8 +19,8 @@ use chrono::{Datelike, Days, NaiveDate};
 const SETTING: &str = "one_to_one_week_page";
 /// How far back the last sent update is looked for: one week.
 const LOOK_BACK: u64 = 7;
-const LED: &str = "How I led";
-const DONE: &str = "Done";
+pub(super) const LED: &str = "How I led";
+pub(super) const DONE: &str = "Done";
 const UNKNOWN: &str = "[self-reported]";
 const BULLETS: [&str; 4] = ["- ", "* ", "• ", "◦ "];
 /// Words that say the work went out ("rolled out" is read as two words).
@@ -43,25 +45,43 @@ fn fail(message: &str) -> Outcome {
     out(format!("error: {message} (breaks US-129)\n"), 2)
 }
 
+/// The part of an update that a bullet stands in.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Now,
+    Planned,
+    Blocker,
+}
+
 /// The bullets of an update that are not about later, with their line numbers.
 fn items(text: &str) -> Vec<(usize, &str)> {
-    let mut later = false;
+    bullets(text)
+        .into_iter()
+        .filter(|(part, _, _)| *part == Part::Now)
+        .map(|(_, number, item)| (number, item))
+        .collect()
+}
+
+fn bullets(text: &str) -> Vec<(Part, usize, &str)> {
+    let mut part = Part::Now;
     let mut found = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let line = line.trim();
         if let Some(item) = BULLETS.iter().find_map(|b| line.strip_prefix(b)) {
             let item = item.trim();
-            if !later && !item.is_empty() && !item.starts_with("Yesterday's promise:") {
-                found.push((index + 1, item));
+            if !item.is_empty() && !item.starts_with("Yesterday's promise:") {
+                found.push((part, index + 1, item));
             }
             continue;
         }
         let head = line.trim_matches(|c| "#*_ :".contains(c)).to_lowercase();
         let starts = |words: &[&str]| words.iter().any(|w| head.starts_with(w));
-        if starts(&["tomorrow", "next", "blocker", "plan"]) {
-            later = true;
+        if starts(&["tomorrow", "next", "plan"]) {
+            part = Part::Planned;
+        } else if starts(&["blocker"]) {
+            part = Part::Blocker;
         } else if starts(&["today", "done", "yesterday", "this week"]) {
-            later = false;
+            part = Part::Now;
         }
     }
     found
@@ -115,7 +135,12 @@ fn item(line: &str) -> Option<(String, &str)> {
 
 /// Put one item on the page. True when it changed the page, and whether the
 /// item is new.
-fn put(page: &mut Vec<String>, proofs: &[Proof], text: &str) -> Option<bool> {
+fn put(
+    page: &mut Vec<String>,
+    proofs: &[Proof],
+    own: Option<&[Direction]>,
+    text: &str,
+) -> Option<bool> {
     let wanted = key(text);
     let old = page
         .iter()
@@ -134,16 +159,26 @@ fn put(page: &mut Vec<String>, proofs: &[Proof], text: &str) -> Option<bool> {
         DONE
     };
     let line = format!("- {status} {text}");
+    // With directions, the section is the direction and `section` its part.
+    let name = own.map(|own| directions::of(own, text));
     if let Some(at) = old {
-        if page[at] == line {
-            return None;
-        }
-        let under = page[..at].iter().rev().find_map(|l| l.strip_prefix("## "));
-        if under == Some(section) {
+        let (under, part) = directions::over(page, at);
+        let same = match name {
+            Some(name) => under == Some(name) && part == Some(section),
+            None => page[at] == line || under == Some(section),
+        };
+        if same {
+            if page[at] == line {
+                return None;
+            }
             page[at] = line;
             return Some(false);
         }
         page.remove(at);
+    }
+    if let (Some(own), Some(name)) = (own, name) {
+        directions::add(page, own, name, section, line);
+        return Some(old.is_none());
     }
     let heading = format!("## {section}");
     let start = match page.iter().position(|l| *l == heading) {
@@ -281,34 +316,72 @@ fn sync(ctx: &Ctx, store: &Store, today: NaiveDate) -> Outcome {
     let Ok(sent) = last_sent(ctx, today) else {
         return fail("the sent update cannot be read");
     };
+    let own = match directions::load(&ctx.root) {
+        Ok(own) => own,
+        Err(why) => return fail(&why),
+    };
+    let met = match own
+        .as_ref()
+        .map(|_| super::one_to_one::load(store, &ctx.root))
+    {
+        None => false,
+        Some(Some(rows)) => directions::met(&rows, monday),
+        Some(None) => return fail("work/one-to-one/log.jsonl cannot be read"),
+    };
     let relative = format!("work/one-to-one/week-{monday}.md");
     let path = ctx.root.join(&relative);
     let Ok(saved) = store.read_text(&path, None, false) else {
         return fail("the week page cannot be read");
     };
-    let start = format!("# One-to-one, week of {monday}\n\n## {LED}\n\n## {DONE}\n");
+    let start = match &own {
+        Some(_) => format!("# One-to-one, week of {monday}\n"),
+        None => format!("# One-to-one, week of {monday}\n\n## {LED}\n\n## {DONE}\n"),
+    };
     let mut page: Vec<String> = saved
         .as_deref()
         .unwrap_or(&start)
         .lines()
         .map(str::to_owned)
         .collect();
-    let mut said = match &sent {
-        None => "no sent update in the last 7 days; the week page is unchanged\n".to_owned(),
-        Some((day, text)) => {
-            let done: Vec<bool> = items(text)
+    let before = page.clone();
+    if let Some(own) = &own {
+        directions::prepare(&mut page, own);
+    }
+    let done: Vec<bool> = sent
+        .iter()
+        .flat_map(|(_, text)| items(text))
+        .filter_map(|(_, text)| put(&mut page, &proofs, own.as_deref(), text))
+        .collect();
+    if let Some(own) = &own {
+        if let Some((_, text)) = &sent {
+            let planned: Vec<&str> = bullets(text)
                 .iter()
-                .filter_map(|(_, text)| put(&mut page, &proofs, text))
+                .filter(|(part, _, _)| *part == Part::Planned)
+                .map(|(_, _, item)| *item)
                 .collect();
-            let added = done.iter().filter(|new| **new).count();
-            if !done.is_empty() && store.write_text(&path, &(page.join("\n") + "\n")).is_err() {
-                return fail("could not save the week page");
-            }
-            format!(
-                "week page {relative}: {added} added, {} changed, from the update of {day}\n",
-                done.len() - added
-            )
+            directions::plan(&mut page, own, &planned);
         }
+        if met {
+            directions::notes(&mut page);
+        }
+    }
+    let write = !done.is_empty() || (own.is_some() && (saved.is_none() || page != before));
+    if write && store.write_text(&path, &(page.join("\n") + "\n")).is_err() {
+        return fail("could not save the week page");
+    }
+    if own.is_some() && directions::index(store, &ctx.root).is_none() {
+        return fail("could not save the index of the week pages");
+    }
+    let added = done.iter().filter(|new| **new).count();
+    let mut said = match &sent {
+        None if write => format!(
+            "no sent update in the last 7 days; week page {relative} holds your directions\n"
+        ),
+        None => "no sent update in the last 7 days; the week page is unchanged\n".to_owned(),
+        Some((day, _)) => format!(
+            "week page {relative}: {added} added, {} changed, from the update of {day}\n",
+            done.len() - added
+        ),
     };
     // A sent update can no longer be corrected.
     if sent.as_ref().is_some_and(|(day, _)| *day == today) {
