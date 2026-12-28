@@ -16896,3 +16896,41 @@ A watcher or checkup turn counts nothing and writes no totals.
 - **Success**: 2 of 2 cases pass, with 1 warning for 1 smaller total and exit code 0.
 - **Pivot**: if a normal collect gives 3 or more false warnings in 7 days, warn only for a total of 0.
 - **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Rare wrong answers in posting reads (#1276)
+
+These are intentional differences from the answers recorded from Python.
+
+| Case | Native answer |
+|---|---|
+| "equity" stands shortly before a range that a salary label introduces ("equity, salary range: …") | The range is read as salary. It stays hidden when the label only measures the equity ("equity on top of your salary: …"). |
+| The location names two countries or more, and a sentence ties the job to places without yours ("This role is based in …") | The posting asks first, with that sentence as the reason. One country in the location: the sentence is not read, as before. |
+
+The third point of the issue, two saves of profession marks, is "Concurrent profession marks (#1568)" above.
+
+- **Hypothesis**: the two narrow rules show the hidden ranges and flag the tied jobs, and change no other recorded answer.
+- **Measurement**: `a_salary_label_shows_the_range_after_the_word_equity`, `with_two_countries_in_the_label_the_text_can_tie_the_job_to_one` and `profession_parity` on hosted CI.
+- **Success**: both new tests pass, and 0 recorded parity answers change.
+- **Pivot**: if a rule changes more than 5 other answers per 1000 postings, keep the old rule. Public postings are not measured here, so both rules stay narrow.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.
+
+## Rare wrong answers in bet saves (#1793)
+
+These are intentional differences from the answers recorded from Python.
+
+| Case | Native answer |
+|---|---|
+| Two bet commands run at once | Every native bet writer (`indie bet`, `decide`, `scan`, `run`, `data edit`) takes one lock. The owner question reads the stored bet under the lock of the save. |
+| The bets change while `indie decide` runs the measure command | The decision is written onto the stored bet. The edit stays. |
+| The bet is deleted in that time | The decision is refused. The bet stays deleted. |
+| The command, path or lines of the bet change in that time | An activation is refused and no reading is saved. |
+| The bets change while `data edit` is open | The save is refused and the file stays. |
+| `data edit` changes a measure command or a success or pivot line | The answer names the bet. |
+| The web app gets an empty measure field for `indie.bet` | The measure command is cleared, after the same confirm. The web form sends no field that was typed and erased. |
+| The web API gets `confirm` as text or a number | It is no confirm. Only the Boolean `true` is. |
+
+- **Hypothesis**: one lock and the stored values stop the lost and unasked changes.
+- **Measurement**: `indie_rows`, `web_actions` and `actions.test.tsx` on hosted CI.
+- **Success**: 4 of 4 points of the issue have a passing test.
+- **Pivot**: if 1 or more bet commands wait more than 5 seconds for the lock, move the slow work outside it.
+- **Anchor**: McKeeman 1998, differential testing, <https://dl.acm.org/doi/10.5555/1110647.1110656>.

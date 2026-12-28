@@ -91,6 +91,11 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     let vault = rust24::vault_context()?;
     let store = vault.store();
     let original = store.read_text(&target, None, true).ok()?;
+    let read_bets = || {
+        let empty = careerbrew_vault::canon::Canon::Map(Vec::new());
+        store.read_yaml(&target, empty, false).ok()
+    };
+    let old_bets = name.ends_with("bets.yaml").then(read_bets).flatten();
     // Python edits and saves a file with a second byte-order mark.
     if yaml(&target)
         && original
@@ -193,24 +198,35 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     }
 
     let save = || store.write_text(&target, &text).is_ok();
+    let is_target =
+        |path: &Path| target == path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    // Under the file's lock: saved only when nothing saved it meanwhile.
+    let save_unchanged = || {
+        let unchanged = store
+            .read_text(&target, None, false)
+            .is_ok_and(|now| now == original);
+        unchanged.then(save)
+    };
     let projects = root.join("work").join("projects.yaml");
-    let saved = if target == projects.canonicalize().unwrap_or_else(|_| projects.clone()) {
-        rust24::under_lock(ctx, || {
-            let unchanged = projects.canonicalize().is_ok_and(|now| now == target)
-                && store
-                    .read_text(&target, None, false)
-                    .is_ok_and(|now| now == original);
-            unchanged.then(save)
-        })
+    let bets = root.join("indie").join("bets.yaml");
+    let is_bets = is_target(&bets);
+    let (what, saved) = if is_target(&projects) {
+        let kept = || {
+            let there = projects.canonicalize().is_ok_and(|now| now == target);
+            there.then(save_unchanged).flatten()
+        };
+        ("projects", rust24::under_lock(ctx, kept))
+    } else if is_bets {
+        let lock = super::rust25::lock_bets(&root);
+        ("bets", lock.map(|_bets| save_unchanged()))
     } else {
-        Some(Some(save()))
+        ("", Some(Some(save())))
     };
     match saved {
         Some(Some(true)) => {}
         Some(None) => {
             return Some(answer(
-                "projects changed while the editor was open. Reopen the file and apply your edit again."
-                    .to_owned(),
+                format!("{what} changed while the editor was open. Reopen the file and apply your edit again."),
                 1,
             ))
         }
@@ -228,6 +244,17 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     } else {
         ""
     };
-    let line = super::say_text(&format!("saved {name}{sealed}"), &terms);
+    let mut said = format!("saved {name}{sealed}");
+    let new_bets = is_bets.then(read_bets).flatten();
+    if let (Some(old), Some(new)) = (&old_bets, &new_bets) {
+        let changed = super::rust25::changed_lines(old, new);
+        if !changed.is_empty() {
+            said.push_str(&format!(
+                "\nchanged the measure command or a line of bet {}",
+                changed.join(", ")
+            ));
+        }
+    }
+    let line = super::say_text(&said, &terms);
     Some(answer(line.trim_end_matches('\n').to_owned(), 0))
 }
