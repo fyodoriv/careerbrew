@@ -692,3 +692,64 @@ fn default_launcher_names_the_rollback_and_counts_each_refusal_once() {
     let report = run(&launcher, &["__handovers"]);
     assert_eq!(String::from_utf8_lossy(&report.stdout), "Hand-overs: 33% of 3 calls stayed native in the last 7 days; 2 went to Python.\n    1  backup create\n    1  other\n");
 }
+
+/// #3158: an agent sandbox can read the data folder but not write to it. The
+/// day commands then name that cause and the fix, not a list of other causes.
+#[test]
+fn a_day_command_names_a_data_folder_it_cannot_write() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &std::path::Path, bits| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).unwrap();
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(data.join("day")).unwrap();
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+            .args(args)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", &data)
+            .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("DO_NOT_TRACK", "1")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (
+            output.status.code(),
+            text(output.stdout),
+            text(output.stderr),
+        )
+    };
+    let commands: [&[&str]; 2] = [
+        &["day", "run", "--json"],
+        &["day", "start", "--update-only", "--json"],
+    ];
+    mode(&data.join("day"), 0o500);
+    mode(&data, 0o500);
+    let closed = commands.map(run);
+    mode(&data, 0o700);
+    mode(&data.join("day"), 0o700);
+    for (args, (code, out, err)) in commands.iter().zip(closed) {
+        assert_eq!(code, Some(2), "{args:?}: {out}{err}");
+        assert!(
+            out.contains("cannot write to its data folder")
+                && out.contains("outside the agent sandbox"),
+            "{args:?}: {out}{err}"
+        );
+        assert!(!err.contains("possible causes"), "{args:?}: {err}");
+    }
+    // The check leaves nothing behind, and a folder that opens again works.
+    let (code, out, err) = run(commands[0]);
+    assert_eq!(code, Some(0), "{out}{err}");
+    let left = std::fs::read_dir(&data).unwrap().flatten();
+    assert!(!left.into_iter().any(|entry| entry
+        .file_name()
+        .to_string_lossy()
+        .starts_with(".write-check")));
+}
