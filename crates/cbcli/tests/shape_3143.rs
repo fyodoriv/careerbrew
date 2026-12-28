@@ -163,3 +163,17 @@ fn an_answer_keeps_a_damaged_schedule_file() {
     assert!(error.contains("card-state.json"), "{said}{error}");
     assert_eq!(home.read(file), damaged);
 }
+
+#[test]
+fn a_retest_keeps_a_damaged_retest_log() {
+    let home = Home::project();
+    let file = "learn/alpha/model.json";
+    let damaged = r#"{"retests":{"queue":[{"kind":"+1d","due":"2020-01-01T00:00:00+00:00"}]},"retest_log":{"kind":"+7d","result":"correct"}}"#;
+    home.write(file, damaged);
+
+    let (code, said, error) = home.run(NOW, &answer("wrong", "retest"));
+
+    assert_ne!(code, 0, "{said}{error}");
+    assert!(error.contains("retest_log"), "{said}{error}");
+    assert_eq!(home.read(file), damaged);
+}

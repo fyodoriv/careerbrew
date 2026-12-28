@@ -782,6 +782,16 @@ pub fn answer_with(
             .cloned()
             .collect::<Vec<_>>();
         if !model["retest_log"].is_array() {
+            // A new list would drop the history that another shape holds.
+            if careerbrew_setup::value::bool_value(model.get("retest_log")) {
+                let file = format!("learn/{}/model.json", slug(project));
+                let message = careerbrew_vault::damaged::file_message(
+                    &file,
+                    "key retest_log is not a list",
+                    &format!("correct it with careerbrew data edit {file}"),
+                );
+                return Err(error("ValueError", message.trim_start_matches("error: ")));
+            }
             model["retest_log"] = json!([]);
         }
         model["retest_log"]
