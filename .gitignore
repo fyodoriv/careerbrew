@@ -358,6 +358,7 @@ __pycache__/
 !/crates/cbcli/tests/claim_check.rs
 !/crates/cbcli/tests/honest_claims.rs
 !/crates/cbcli/tests/day_damaged.rs
+!/crates/cbcli/tests/coach_page.rs
 !/crates/cbcli/tests/session_ids.rs
 !/crates/cbcli/tests/session_contract.rs
 !/crates/cbcli/tests/map_signal_rules.rs

@@ -17209,3 +17209,12 @@ Intentional differences from Python in `work session handoff` and `work session 
 - A contract handoff over a limit is refused with that limit: 200 characters for the day item, 1,000 for the whole text.
 - The work-day contract of `day run` asks for the title `<emoji> <project>: <goal>` and for the contract lines in the handoff. The recorded answers and `work/sessions.py` keep the two old phrases, and the tests map them.
 - The day's handoff item holds the text before the first contract line of such a contract. The session record and the next brief hold the whole text, up to 1,000 characters. Python refused a text over 200.
+
+## Career coach page check (#199)
+
+This is an intentional difference from the recorded Python answers, which have no such check.
+Three settings are new: `coach_page_id`, `coach_source_file` and `coach_published_at`.
+`config show` and the `known:` list name one only after it is set, so the recorded answers stay as they are.
+With the page id and source file set, `work session handoff` and `work session end` of a `career-coach` session exit 1 while the page is older than the last change.
+Such a handoff is saved with `page_stale`, so `end` and the next-day sweep leave the session open until a new handoff.
+`end --all` ends every other session.

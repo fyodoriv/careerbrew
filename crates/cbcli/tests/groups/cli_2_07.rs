@@ -2,6 +2,8 @@
 
 #[path = "../claim_check.rs"]
 mod claim_check;
+#[path = "../coach_page.rs"]
+mod coach_page;
 #[path = "../daily_lesson.rs"]
 mod daily_lesson;
 #[path = "../draft_judge_gate.rs"]

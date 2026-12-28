@@ -967,7 +967,7 @@ pub fn status_part(raw: &str) -> String {
 }
 
 pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) -> Result<Value> {
-    write_handoff_with_start(root, target, handoff_text, link, None)
+    write_handoff_with_start(root, target, handoff_text, link, None, false)
 }
 
 pub fn write_handoff_with_start(
@@ -976,6 +976,7 @@ pub fn write_handoff_with_start(
     handoff_text: &str,
     link: &str,
     actual: Option<(&str, &str)>,
+    page_stale: bool,
 ) -> Result<Value> {
     let status = status_part(handoff_text);
     let handoff_text = crate::one_line(handoff_text);
@@ -1048,12 +1049,19 @@ pub fn write_handoff_with_start(
             at = later(at, requested + Duration::microseconds(1));
         }
         current["handoff_at"] = json!(micro_stamp(at));
+        if page_stale {
+            current["page_stale"] = json!(true);
+        } else if let Some(row) = current.as_object_mut() {
+            row.remove("page_stale");
+        }
         Ok(current.clone())
     })
 }
 
+/// A handoff saved over a stale coach page (#199) keeps its text but never
+/// counts as current, so neither `end` nor the sweep archives the session.
 pub fn fresh_handoff(session: &Value) -> bool {
-    if text(field(session, "handoff")).is_empty() {
+    if text(field(session, "handoff")).is_empty() || session["page_stale"] == true {
         return false;
     }
     let Some(requested) = field(session, "wrap_requested_at").and_then(Value::as_str) else {
@@ -1199,6 +1207,11 @@ fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
 }
 
 pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
+    end_except(root, target, every, None)
+}
+
+/// `end`, where `--all` leaves the sessions of the project `keep` open.
+pub fn end_except(root: &Path, target: &str, every: bool, keep: Option<&str>) -> Result<Value> {
     changing(root, |state| {
         let rows = if every {
             state["sessions"]
@@ -1208,6 +1221,7 @@ pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
                 .filter(|row| text(field(row, "ended")).is_empty())
                 // #49: a saved empty id never holds up `--all`; `end local_` still works.
                 .filter(|row| text(field(row, "id")) != EMPTY_ID || fresh_handoff(row))
+                .filter(|row| Some(text(field(row, "project")).as_str()) != keep)
                 .cloned()
                 .collect::<Vec<_>>()
         } else {

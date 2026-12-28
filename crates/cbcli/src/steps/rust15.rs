@@ -483,8 +483,17 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !day_file_ok(root, &day) {
         return None;
     }
+    // Checked before the handoff is saved, so that it is never recorded as done.
+    let stale = (project == super::coach_page::SESSION)
+        .then(|| super::coach_page::stale(root))
+        .flatten();
     let saved = match careerbrew_sessions::sessions::write_handoff_with_start(
-        root, target, raw, link, actual,
+        root,
+        target,
+        raw,
+        link,
+        actual,
+        stale.is_some(),
     ) {
         Ok(saved) => saved,
         Err(_) => return Some(workday_fail("could not save the session handoff", "US-106")),
@@ -500,7 +509,10 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         "work.session",
         vec![
             ("action", Canon::Str("handoff".into())),
-            ("status", Canon::Str("ok".into())),
+            (
+                "status",
+                Canon::Str(if stale.is_some() { "stale_page" } else { "ok" }.into()),
+            ),
         ],
     );
     let line = format!(
@@ -508,6 +520,12 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     );
     let mut answer = written(ctx, "work.session", started, line);
     answer.stderr = handoff_note(&text);
+    if let Some(reason) = stale {
+        answer.stderr.push_str(&format!(
+            "careerbrew: handoff saved, but the session is not done: {reason}; then write the handoff again\n"
+        ));
+        answer.code = 1;
+    }
     Some(answer)
 }
 
