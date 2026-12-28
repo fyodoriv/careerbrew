@@ -13,7 +13,7 @@ import { TaskLinks, TaskWhy } from "./links";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
 import { useHashState } from "./router";
-import { keepDates, withCode, withIds } from "./text";
+import { cardKey, keepDates, withCode, withIds } from "./text";
 import { useData } from "./useData";
 import { FeedHealthNotice, SourceAge } from "./feedHealth";
 import { useFeedHealth } from "./useFeedHealth";
@@ -1274,9 +1274,9 @@ export function PracticeView() {
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (!shown && (e.key === " " || e.key === "Enter")) { e.preventDefault(); setShown(true); return; }
-      const g = GRADES.find((x) => x.key === e.key);
+      const key = cardKey(e);
+      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); setShown(true); return; }
+      const g = GRADES.find((x) => x.key === key);
       if (shown && g) void grade(g.rating);
     };
     window.addEventListener("keydown", on);

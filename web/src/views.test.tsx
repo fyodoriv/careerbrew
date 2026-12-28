@@ -347,6 +347,23 @@ describe("views", () => {
     cleanup();  // the next test counts every alert on the page
   });
 
+  it("Practice leaves browser shortcuts and focused controls their keys (issue #3079)", async () => {
+    const card = { id: "c1", topic: "arrays", mode: "review", question: "Synthetic question?", answer: "Synthetic answer" };
+    const cards = { queue: [card], stats: { total: 1, new: 0, reviewed_today: 0, retention_30d: null, streak_days: 0, new_per_day: 10, suspended: [], by_topic: {} } };
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>((url) => Promise.resolve(new Response(JSON.stringify(String(url).includes("/api/study") ? { reviews_total: 0, weeks: [] } : cards))));
+    vi.stubGlobal("fetch", fetch);
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    const summary = await page.findByText("All numbers");
+    for (const key of ["Enter", " "]) expect(fireEvent.keyDown(summary, { key })).toBe(true);
+    expect(page.queryByText("Synthetic answer")).toBeNull();
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(page.getByText("Synthetic answer")).toBeInTheDocument();
+    for (const held of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }]) fireEvent.keyDown(document.body, { key: "1", ...held });
+    expect(fetch.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
+    cleanup();  // the next test counts every alert on the page
+  });
+
   it("Today says how to start the work feed when it is empty", async () => {
     mockApi(TODAY);
     render(<TodayView />);

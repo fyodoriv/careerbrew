@@ -17442,3 +17442,9 @@ Intentional differences from Python:
   `cycle`, `review_ask_cycle`, `watch` and `operator_turn` do not stop a day command.
 - A Codex settings file with non-ASCII letters is read as UTF-8, and its servers are checked.
 - `day loop pass`, `run` and `catch-up` name an unreadable `work_steps`, `work_step_timeout`, `work_end`, `work_wrap_minutes` or `work_days` value and its repair, not exit code 64.
+
+## Goals saves name the list they were built on (#3079)
+
+An intentional difference from the Python handler: `POST /api/goals` takes `seen`, the queue or long-term list the page showed.
+It answers 409 and writes nothing when the saved list is different.
+A request without `seen` is not checked.
