@@ -276,7 +276,6 @@ fn action_rows(
         .env("CAREERBREW_LLM", "off")
         .env("CAREERBREW_NOTIFY", "off")
         .env("CAREERBREW_POSTHOG_KEY", "")
-        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
         .env(
             "CAREERBREW_NOW",
             if mode == "naive" {
@@ -607,7 +606,6 @@ fn changes_track_a_write_but_not_a_second_read() {
             .env("CAREERBREW_HOME", careerbrew_vault::test_home::marked(home))
             .env("CAREERBREW_SERVE_TOKEN", token)
             .env("CAREERBREW_EVENTS", "off")
-            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
             .env("TZ", std::env::var_os("TZ").unwrap_or_else(|| "UTC".into()))
             .env("PATH", home)
             .stdout(std::process::Stdio::piped())

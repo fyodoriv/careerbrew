@@ -59,7 +59,7 @@ fn compiled_rows_match_the_current_catalog() {
 }
 
 #[test]
-fn every_command_has_help_a_route_and_the_live_policy_notes() {
+fn every_command_has_help_and_a_native_route() {
     let registry = Registry::load().unwrap();
     let names: Vec<_> = registry
         .rows
@@ -78,26 +78,39 @@ fn every_command_has_help_a_route_and_the_live_policy_notes() {
         assert!(registry.help(&name.replace('.', " ")).is_some(), "{name}");
     }
     assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), names.len());
-    let expected = committed();
-    let notes = &expected["notes"];
-    for row in expected["rows"].as_array().unwrap() {
-        let name = row["name"].as_str().unwrap();
-        for (key, field) in [
-            ("terminal_only", "terminal_only"),
-            ("confirm", "confirm"),
-            ("agent_notes", "agent_note"),
-        ] {
-            assert_eq!(row[field], notes[key][name], "{name}: {field}");
-        }
-        if let Some(route) = row.get("route") {
-            assert!(!names.contains(&name));
-            assert_eq!(route.as_str().unwrap(), format!("/api/actions/{name}"));
-            assert!(registry.help(&name.replace('.', " ")).is_none());
-        }
+}
+
+#[test]
+fn policy_notes_match_the_frozen_catalog() {
+    let catalog: Vec<Value> = serde_json::from_str(catalog::ACTIONS).unwrap();
+    let registry = committed();
+    let notes = &registry["notes"];
+    for (key, field) in [
+        ("terminal_only", "terminal_only"),
+        ("confirm", "confirm"),
+        ("agent_notes", "agent_note"),
+    ] {
+        let expected: serde_json::Map<String, Value> = catalog
+            .iter()
+            .filter(|row| !row[field].is_null())
+            .map(|row| (row["name"].as_str().unwrap().to_owned(), row[field].clone()))
+            .collect();
+        assert_eq!(notes[key], Value::Object(expected), "{key}");
     }
-    for name in notes["yes_from_confirm"].as_array().unwrap() {
-        assert!(names.contains(&name.as_str().unwrap()));
-    }
+    let mut confirmed: Vec<_> = catalog
+        .iter()
+        .filter(|row| {
+            !row["confirm"].is_null()
+                && row["args"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|arg| arg["flag"] == "--yes")
+        })
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    confirmed.sort_unstable();
+    assert_eq!(notes["yes_from_confirm"], json!(confirmed));
 }
 
 fn retired<'a>(kept: &'a str, table: &[(String, String)]) -> BTreeSet<&'a str> {
