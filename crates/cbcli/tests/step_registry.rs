@@ -60,10 +60,12 @@ fn without_levels_sign_in(mut text: String) -> String {
 
 /// The recorded count of rows.
 fn with_the_old_count(text: String) -> String {
-    let rows = committed()["rows"].as_array().unwrap().len();
+    let rows = serde_json::from_str::<Value>(REGISTRY).unwrap()["meta"]["rows"]
+        .as_u64()
+        .unwrap();
     text.replacen(
         &format!("\"rows\": {rows},"),
-        &format!("\"rows\": {},", rows - NEW_COMMANDS.len()),
+        &format!("\"rows\": {},", rows - NEW_COMMANDS.len() as u64),
         1,
     )
 }

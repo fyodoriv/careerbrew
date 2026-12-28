@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 291,
+  "rows": 292,
   "list_options": {
    "jobs.profession": {
     "meaning": "append",
