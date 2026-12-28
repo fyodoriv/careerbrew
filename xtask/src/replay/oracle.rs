@@ -234,16 +234,16 @@ mod tests {
     fn only_a_day_after_its_history_changes_place() {
         let owned = |name: &str| format!("<owned>/day/{name}");
         let (day, history) = (owned("work-2026-11-02.json"), owned("work-history.json"));
-        let mut operations = vec![day.clone(), history.clone(), day.clone(), history.clone()];
+        let mut operations = [&day, &history, &day, &history].map(String::clone);
         day_before_history(&mut operations);
-        assert_eq!(operations, [&day, &day, &history, &history]);
+        assert_eq!(operations.each_ref(), [&day, &day, &history, &history]);
         for other in [
             owned("handoff-2026-11-02.json"),
             "<owned>/other/work-2026-11-02.json".to_owned(),
         ] {
-            let mut operations = vec![history.clone(), other.clone()];
+            let mut operations = [&history, &other].map(String::clone);
             day_before_history(&mut operations);
-            assert_eq!(operations, [&history, &other]);
+            assert_eq!(operations.each_ref(), [&history, &other]);
         }
     }
 
