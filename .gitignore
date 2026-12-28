@@ -210,6 +210,7 @@ __pycache__/
 !/crates/vault/Cargo.toml
 !/crates/vault/src/
 /crates/vault/src/*
+!/crates/vault/src/test_home.rs
 !/crates/vault/src/lib.rs
 !/crates/vault/src/keyfile.rs
 !/crates/vault/src/atomic.rs
@@ -325,6 +326,7 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/test_switches.rs
 !/crates/cbcli/tests/opt_in.rs
 !/crates/cbcli/tests/day_damaged.rs
 !/crates/cbcli/tests/map_signal_rules.rs
