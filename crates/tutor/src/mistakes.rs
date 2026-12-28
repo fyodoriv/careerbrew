@@ -1,6 +1,6 @@
 //! Mistake records, prevention cards, repeat metrics, and exercise helpers.
 
-use crate::{chars, field, now, read_jsonl, stamp_at, text, Result};
+use crate::{field, now, read_jsonl, stamp_at, text, Result};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -35,6 +35,8 @@ pub fn record(
     detail: &str,
     custom_tip: Option<&str>,
 ) -> Result<Value> {
+    let terms =
+        careerbrew_setup::redaction::terms_for_print(root).map_err(crate::TutorError::value)?;
     let seen = load(root)?
         .into_iter()
         .filter(|mistake| {
@@ -46,7 +48,7 @@ pub fn record(
         "source": source,
         "pattern": pattern,
         "kind": kind,
-        "detail": chars(detail, 300),
+        "detail": careerbrew_policy::outputs::cut(detail,300,&terms),
         // `tip or TIPS[kind]`: an empty custom tip takes the default too.
         "tip": custom_tip.filter(|custom| !custom.is_empty()).unwrap_or_else(|| tip(kind)),
         "repeat": !seen.is_empty(),
@@ -56,7 +58,7 @@ pub fn record(
         let question = format!(
             "[{pattern}] You made a {} mistake ({}). What do you do to prevent it?",
             kind.replace('-', " "),
-            chars(detail, 120)
+            careerbrew_policy::outputs::cut(detail, 120, &terms)
         );
         crate::cards::add(
             root,

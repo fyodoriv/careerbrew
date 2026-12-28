@@ -317,7 +317,11 @@ const BAD_INPUT: &[&str] = &[
 /// The answer and, for a real failure, the `web.api` row `do_POST` writes.
 /// The teacher may have written by now, so the request never goes to Python.
 fn failed(root: &Path, class: &str, message: &str, since: Instant) -> (u16, String) {
-    let cut = |text: String| text.chars().take(300).collect::<String>();
+    let terms = match careerbrew_setup::redaction::terms_for_print(root) {
+        Ok(terms) => terms,
+        Err(reason) => return (500, reason),
+    };
+    let cut = |text: String| careerbrew_policy::outputs::cut(&text, 300, &terms);
     if BAD_INPUT.contains(&class) {
         return (400, cut(format!("bad request: {message}")));
     }

@@ -246,8 +246,8 @@ pub fn loop_id_ok(value: &str) -> bool {
         .is_match(value)
 }
 
-fn py_repr_prefix(value: &str, limit: usize) -> String {
-    format!("'{}'", value.chars().take(limit).collect::<String>())
+fn py_repr_prefix(value: &str, limit: usize, terms: &[String]) -> String {
+    careerbrew_policy::approvals::py_repr(&careerbrew_policy::outputs::cut(value, limit, terms))
 }
 
 /// Record a loop the agent started, so end of day can check it stopped.
@@ -258,17 +258,18 @@ pub fn add(
     step: &str,
     session_record: &str,
 ) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(watch_error)?;
     if !KINDS.contains(&kind) {
         return Err(watch_error(format!(
             "loop kind {}: use one of {}",
-            py_repr_prefix(kind, 20),
+            py_repr_prefix(kind, 20, &terms),
             KINDS.join(", ")
         )));
     }
     if !loop_id_ok(loop_id) {
         return Err(watch_error(format!(
             "loop id {}: use the tool's own id, 1 to 64 letters, digits, . _ : - (no spaces)",
-            py_repr_prefix(loop_id, 40)
+            py_repr_prefix(loop_id, 40, &terms)
         )));
     }
     let step = if step.is_empty() {
@@ -294,6 +295,7 @@ pub fn add(
 
 /// Mark a loop stopped after the agent stopped it with its own tool.
 pub fn stop(root: &Path, loop_id: &str, session_record: &str, missing_ok: bool) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(watch_error)?;
     let n = changing(root, |state| {
         if session_record.is_empty() {
             return Ok(stop_id(state, loop_id));
@@ -315,7 +317,7 @@ pub fn stop(root: &Path, loop_id: &str, session_record: &str, missing_ok: bool) 
     if n == 0 && !missing_ok {
         return Err(watch_error(format!(
             "no running loop has id {} (careerbrew day loop status lists them)",
-            py_repr_prefix(loop_id, 40)
+            py_repr_prefix(loop_id, 40, &terms)
         )));
     }
     Ok(json!({"id": loop_id, "stopped": n}))

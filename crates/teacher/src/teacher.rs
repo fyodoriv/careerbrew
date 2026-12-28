@@ -805,10 +805,10 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
                     .split(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
                     .filter(|word| !word.is_empty())
                     .collect::<Vec<_>>()
-                    .join(" ")
-                    .chars()
-                    .take(4000)
-                    .collect::<String>();
+                    .join(" ");
+                let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+                    .map_err(crate::TutorError::value)?;
+                let words = careerbrew_policy::outputs::cut(&words, 4000, &terms);
                 let saved = if words.is_empty() {
                     ""
                 } else {
@@ -1211,10 +1211,12 @@ pub fn summary(ctx: &Ctx) -> Result<Value> {
 
 /// `feedback`.
 pub fn feedback(ctx: &Ctx, words: &str, step_kind: &str, rating: Option<i64>) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(&ctx.root)
+        .map_err(crate::TutorError::value)?;
     let line = words.split_whitespace().collect::<Vec<_>>().join(" ");
     let row = json!({
         "at": stamp(&ctx.root),
-        "text": line.chars().take(2000).collect::<String>(),
+        "text": careerbrew_policy::outputs::cut(&line,2000,&terms),
         "step": step_kind.chars().take(30).collect::<String>(),
         "rating": rating,
     });

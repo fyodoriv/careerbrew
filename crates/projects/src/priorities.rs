@@ -578,6 +578,7 @@ pub struct ImpactInput<'a> {
 }
 
 pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Value> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(ProjectError::value)?;
     let ImpactInput {
         expected,
         who,
@@ -615,9 +616,10 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
                 if !value.is_empty() {
                     plan.insert(
                         key.into(),
-                        json!(crate::chars(
+                        json!(careerbrew_policy::outputs::cut(
                             &value.split_whitespace().collect::<Vec<_>>().join(" "),
-                            300
+                            300,
+                            &terms
                         )),
                     );
                 }
@@ -631,7 +633,7 @@ pub fn record_impact(root: &Path, id: &str, input: ImpactInput<'_>) -> Result<Va
                 .unwrap_or_default();
             if !result.is_empty() {
                 let normalized = result.split_whitespace().collect::<Vec<_>>().join(" ");
-                let normalized = crate::chars(&normalized, 300);
+                let normalized = careerbrew_policy::outputs::cut(&normalized, 300, &terms);
                 let normalized = if unsure && !result.starts_with("Not sure:") {
                     format!("Not sure: {normalized}")
                 } else {

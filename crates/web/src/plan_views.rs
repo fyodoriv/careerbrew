@@ -318,7 +318,7 @@ fn parse_qs_word(word: &str) -> String {
 }
 
 /// The day count, as `parse_qs` and Python's `int` read it, or Python's 400.
-pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
+pub(crate) fn asked_days(target: &str, terms: &[String]) -> Option<Result<i64, String>> {
     let query = target.split_once('?').map_or("", |(_, query)| query);
     let value = query
         .split('&')
@@ -341,10 +341,9 @@ pub(crate) fn asked_days(target: &str) -> Option<Result<i64, String>> {
         .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
     if !number {
         // `int` cuts the text it names at 200 characters.
-        let named: String = careerbrew_career::py::repr(&value)
-            .chars()
-            .take(200)
-            .collect();
+        let hidden = careerbrew_policy::outputs::redact_union(&value, terms);
+        let named =
+            careerbrew_policy::outputs::cut(&careerbrew_career::py::repr(&hidden), 200, terms);
         return refuse(format!("invalid literal for int() with base 10: {named}"));
     }
     let digits = body.replace('_', "");
@@ -704,8 +703,17 @@ mod asked_days_tests {
     /// Catches a day count that Python reads and native hands over, and a
     /// refusal in other words than Python's.
     #[test]
+    fn invalid_days_hide_the_term_before_repr_is_cut() {
+        let target = format!("/api/week?days={}+Zorblatt", "q".repeat(194));
+        let error = asked_days(&target, &["Zorblatt".into()])
+            .unwrap()
+            .unwrap_err();
+        assert!(error.contains("qqqq") && !error.contains("Zorb"));
+    }
+
+    #[test]
     fn asked_days_reads_every_value_as_python_does() {
-        let days = |query: &str| asked_days(&format!("/api/week?{query}")).unwrap();
+        let days = |query: &str| asked_days(&format!("/api/week?{query}"), &[]).unwrap();
         for (query, want) in [
             ("", 7),
             ("days=", 7),

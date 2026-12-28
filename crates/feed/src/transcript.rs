@@ -85,7 +85,7 @@ pub fn since_cut(value: &str) -> Result<String> {
 }
 
 fn since(given: &str) -> Result<String> {
-    let value = given.trim();
+    let value = careerbrew_policy::text::strip(given);
     if let Some(capture) = Regex::new(r"^(\d+)([mhd])$")
         .expect("since regex")
         .captures(value)
@@ -101,9 +101,11 @@ fn since(given: &str) -> Result<String> {
         };
         return Ok((now_utc() - delta).format("%Y-%m-%dT%H:%M:%SZ").to_string());
     }
+    let terms =
+        careerbrew_setup::redaction::terms_for_print(&crate::root()?).map_err(FeedError::value)?;
     feed::utc(&json!(value)).map_err(|_| {
         // `{value!r}` of the first 40 characters, as given.
-        let shown = given.chars().take(40).collect::<String>();
+        let shown = careerbrew_policy::outputs::cut(given, 40, &terms);
         FeedError::feed(format!(
             "--since {}: use an ISO time or a duration such as 30m, 2h, 1d",
             careerbrew_policy::approvals::py_repr(&shown)
@@ -253,14 +255,19 @@ pub fn event(object: &Value, source: &str) -> Result<Option<Value>> {
     );
     item.insert("source".into(), json!(source));
     item.insert("at".into(), at(&timestamp)?);
+    let terms =
+        careerbrew_setup::redaction::terms_for_print(&crate::root()?).map_err(FeedError::value)?;
+    let title = careerbrew_policy::outputs::redact_union(&text(Some(&title)), &terms);
     item.insert(
         "title".into(),
-        json!(python_lines(&text(Some(&title))).next().unwrap_or_default()),
+        json!(python_lines(&title).next().unwrap_or_default()),
     );
     item.insert("text".into(), body);
     item.insert("original".into(), object.clone());
     let item = Value::Object(item);
-    Ok(feed::clean(&item, "event").ok().map(|_| item))
+    Ok(feed::clean_with_terms(&item, "event", &terms)
+        .ok()
+        .map(|_| item))
 }
 
 /// The line with each lone surrogate escape, such as a cut emoji, as U+FFFD.

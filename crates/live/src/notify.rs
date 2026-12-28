@@ -2642,6 +2642,8 @@ pub fn task_record(
         .filter(|link| link["url"].as_str().is_some_and(|url| !url.is_empty()))
         .take(8)
         .collect();
+    let terms = careerbrew_setup::redaction::terms_for_print(root)
+        .map_err(careerbrew_feed::FeedError::value)?;
     let task = json!({
         "title": title,
         "impact": 3,
@@ -2652,7 +2654,7 @@ pub fn task_record(
         "status": status,
         "source": source,
         "added_at": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
-        "why": why.trim().chars().take(300).collect::<String>(),
+        "why": careerbrew_policy::outputs::cut(careerbrew_policy::text::strip(why),300,&terms),
         "links": links,
     });
     Ok(careerbrew_projects::priorities::insert_task(root, task)?)

@@ -1,8 +1,8 @@
 //! Draft-only live follow-up: replies, links, reviews, projects and goal lines.
 
 use crate::{
-    chars, digest, emit, field, local_day, now, one_line, read_json, read_yaml, setting_bool,
-    stamp, text, truthy, write_json, FeedError, Result,
+    digest, emit, field, local_day, now, one_line, read_json, read_yaml, setting_bool, stamp, text,
+    truthy, write_json, FeedError, Result,
 };
 use careerbrew_feed::feed;
 use careerbrew_sessions::drafts;
@@ -316,14 +316,14 @@ pub fn private_reason(url: &str) -> Result<String> {
     Ok(String::new())
 }
 
-fn summary_of(html: &str, reference: &str) -> String {
+fn summary_of(html: &str, reference: &str, terms: &[String]) -> String {
     let title = Regex::new(r"(?is)<title>(.*?)</title>")
         .expect("HTML title")
         .captures(html)
         .map(|found| found[1].to_owned())
         .unwrap_or_else(|| reference.to_owned());
     let head = one_line(&title);
-    let head = chars(&head, 120);
+    let head = careerbrew_policy::outputs::cut(&head, 120, terms);
     let stripped = Regex::new(r"<[^>]+>")
         .expect("HTML tags")
         .replace_all(html, "\n");
@@ -380,6 +380,12 @@ fn resolve_public(
 }
 
 pub fn read_url(url: &str) -> Result<String> {
+    let terms =
+        careerbrew_setup::redaction::terms_for_print(&crate::root()?).map_err(FeedError::value)?;
+    read_url_with_terms(url, &terms)
+}
+
+fn read_url_with_terms(url: &str, terms: &[String]) -> Result<String> {
     use careerbrew_sources::{allowed_hosts, transport::Transport};
     use std::time::Duration;
 
@@ -395,7 +401,7 @@ pub fn read_url(url: &str) -> Result<String> {
         .public_page(url, allowed.as_deref(), MAX_PAGE_BYTES, resolve_public)
         .map_err(page_read_error)?;
     let bytes = &bytes[..bytes.len().min(MAX_PAGE_BYTES)];
-    Ok(summary_of(&String::from_utf8_lossy(bytes), url))
+    Ok(summary_of(&String::from_utf8_lossy(bytes), url, terms))
 }
 
 fn page_read_error(error: careerbrew_sources::SourceError) -> FeedError {
@@ -475,8 +481,10 @@ pub(crate) fn research_with_reader(
     root: &Path,
     row: &Value,
     read_allowed: bool,
-    mut read_research: impl FnMut(&Path, &str, &str) -> Result<(String, Vec<String>)>,
+    mut read_research: impl FnMut(&Path, &str, &str, &[String]) -> Result<(String, Vec<String>)>,
 ) -> Result<Vec<Value>> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root)
+        .map_err(careerbrew_feed::FeedError::value)?;
     let refs = references(root)?;
     let mut out = Vec::new();
     for url in feed::needs_research(row) {
@@ -496,9 +504,9 @@ pub(crate) fn research_with_reader(
                 } else if kind == "url"
                     && careerbrew_memory::research::github_item(&reference).is_none()
                 {
-                    entry = json!({"url": url, "opened": true, "summary": chars(&read_url(&url)?, 200), "by": "cycle"});
+                    entry = json!({"url": url, "opened": true, "summary": careerbrew_policy::outputs::cut(&read_url_with_terms(&url,&terms)?, 200,&terms), "by": "cycle"});
                 } else {
-                    let got = read_research(root, &kind, &reference)?;
+                    let got = read_research(root, &kind, &reference, &terms)?;
                     let title = one_line(&got.0);
                     let title = if title.is_empty() {
                         reference.clone()
@@ -510,7 +518,7 @@ pub(crate) fn research_with_reader(
                     } else {
                         format!("{title}: {}", one_line(&got.1[0]))
                     };
-                    entry = json!({"url": url, "opened": true, "summary": chars(&summary, 200), "by": "cycle"});
+                    entry = json!({"url": url, "opened": true, "summary": careerbrew_policy::outputs::cut(&summary, 200,&terms), "by": "cycle"});
                 }
             }
             Ok(entry.clone())
@@ -523,14 +531,23 @@ pub(crate) fn research_with_reader(
             }
         };
         if !truthy(field(&entry, "opened")) {
-            entry["reason"] = json!(chars(&text(field(&entry, "reason")), 120));
+            entry["reason"] = json!(careerbrew_policy::outputs::cut(
+                &text(field(&entry, "reason")),
+                120,
+                &terms
+            ));
         }
         out.push(entry);
     }
     Ok(out)
 }
 
-fn read_research(root: &Path, kind: &str, reference: &str) -> Result<(String, Vec<String>)> {
+fn read_research(
+    root: &Path,
+    kind: &str,
+    reference: &str,
+    terms: &[String],
+) -> Result<(String, Vec<String>)> {
     if matches!(kind, "url" | "repo")
         && careerbrew_memory::research::github_item(reference).is_some()
     {
@@ -546,7 +563,7 @@ fn read_research(root: &Path, kind: &str, reference: &str) -> Result<(String, Ve
         }
     }
     if kind == "url" {
-        return Ok((read_url(reference)?, Vec::new()));
+        return Ok((read_url_with_terms(reference, terms)?, Vec::new()));
     }
     Err(crate::error(
         "ReadError",
@@ -637,7 +654,11 @@ pub fn attach(root: &Path, row: &Value) -> String {
     }
 }
 
-fn project_updates(root: &Path, touched: &BTreeMap<String, Vec<(String, Value)>>) -> Vec<String> {
+fn project_updates(
+    root: &Path,
+    terms: &[String],
+    touched: &BTreeMap<String, Vec<(String, Value)>>,
+) -> Vec<String> {
     let mut failed = Vec::new();
     for (name, items) in touched {
         let counts = CLASS_ORDER
@@ -670,7 +691,7 @@ fn project_updates(root: &Path, touched: &BTreeMap<String, Vec<(String, Value)>>
             root,
             name,
             "project",
-            &chars(&one_line(&text_), 200),
+            &careerbrew_policy::outputs::cut(&one_line(&text_), 200, terms),
         )
         .is_err()
         {
@@ -752,6 +773,8 @@ pub fn follow_up(
     followed: &BTreeSet<String>,
     read_allowed: bool,
 ) -> Result<(Vec<Value>, BTreeMap<String, String>)> {
+    let terms = careerbrew_setup::redaction::terms_for_print(root)
+        .map_err(careerbrew_feed::FeedError::value)?;
     let every = feed::load(root)?;
     let by_id = every
         .iter()
@@ -849,7 +872,7 @@ pub fn follow_up(
         }
         out.push(rec);
     }
-    let failed = project_updates(root, &touched);
+    let failed = project_updates(root, &terms, &touched);
     for name in failed {
         for rec in &mut out {
             if text(field(rec, "project")) == name {

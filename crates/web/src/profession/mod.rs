@@ -41,24 +41,30 @@ fn refuse(message: impl Into<String>) -> Failure {
 
 fn bad_input(message: &str, post: bool) -> Failure {
     if post {
-        refuse(
-            format!("bad request: {message}")
-                .chars()
-                .take(300)
-                .collect::<String>(),
-        )
+        let (status, message) = crate::acts::bad_request(message).expect_err("bad request");
+        Failure {
+            status,
+            message,
+            class: None,
+        }
     } else {
         server_error(message)
     }
 }
 
 fn server_error(message: &str) -> Failure {
+    let terms = careerbrew_setup::context()
+        .map_err(|err| err.message)
+        .and_then(|ctx| careerbrew_setup::redaction::terms_for_print(&ctx.root));
+    let message = match terms {
+        Ok(terms) => {
+            careerbrew_policy::outputs::cut(&format!("server error: {message}"), 300, &terms)
+        }
+        Err(reason) => reason,
+    };
     Failure {
         status: 500,
-        message: format!("server error: {message}")
-            .chars()
-            .take(300)
-            .collect(),
+        message,
         class: None,
     }
 }

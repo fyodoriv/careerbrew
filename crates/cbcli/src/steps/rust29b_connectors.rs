@@ -932,9 +932,9 @@ impl Conn {
                 }
             }
             let at = utc(&at).ok_or(Fail::Refuse)?;
+            let mut tags = tags_for(&short(&title, 200));
             let title =
                 careerbrew_policy::outputs::cut(&short(&title, usize::MAX), 200, &self.terms);
-            let mut tags = tags_for(&title);
             tags.push("ownership".to_owned());
             tags.sort();
             tags.dedup();
@@ -945,7 +945,7 @@ impl Conn {
                 pair("at", Canon::Str(at)),
                 pair(
                     "url",
-                    Canon::Str(careerbrew_policy::outputs::cut(&url, 500, &self.terms)),
+                    Canon::Str(careerbrew_policy::outputs::cut(&url, 500, &[])),
                 ),
                 pair(
                     "tags",

@@ -1,9 +1,8 @@
 //! Live source configuration, one-lock cycles, verdicts and acquisition receipts.
 
 use crate::{
-    chars, compact, emit, field, health, json_digest, listen, live_error, live_stamp, now_utc,
-    read_json, read_jsonl, setting_i64, text, truthy, typed, write_json, write_jsonl, write_yaml,
-    Result,
+    compact, emit, field, health, json_digest, listen, live_error, live_stamp, now_utc, read_json,
+    read_jsonl, setting_i64, text, truthy, typed, write_json, write_jsonl, write_yaml, Result,
 };
 use careerbrew_feed::{feed, transcript, ComponentProvider, Declaration};
 use careerbrew_vault::canon::Canon;
@@ -65,8 +64,13 @@ pub fn check_source(value: &Value, where_: &str) -> Result<Value> {
         .is_match(&name)
     {
         return Err(live_error(format!(
-            "{where_}: name {:?} must be a short lowercase name such as chat or tickets",
-            chars(&name, 40)
+            "{where_}: name {} must be a short lowercase name such as chat or tickets",
+            careerbrew_policy::approvals::py_repr(&careerbrew_policy::outputs::cut(
+                &name,
+                40,
+                &careerbrew_setup::redaction::terms_for_print(&crate::root()?)
+                    .map_err(live_error)?
+            ))
         )));
     }
     let kind = text(field(value, "kind"));
