@@ -17192,6 +17192,6 @@ A removal that finds a changed file leaves it for the next sync.
 One window is left: a save between the last read and the rename is lost.
 Closing it needs a lock that the person's editor honors.
 
-When an import leaves proposed sources, `work/memory-sync.json` gets the text's digest (`proposed_from`) before `work/projects.yaml` is saved.
-An import of the same text then adds none of them, so a stop between the two saves changes nothing.
+When an import leaves proposed sources, `work/memory-sync.json` gets one digest for each of them (`proposed_from`, tied to the text) before `work/projects.yaml` is saved.
+An import of the same text then adds none of those, so a stop between the two saves changes nothing.
 Python adds them on that second run.

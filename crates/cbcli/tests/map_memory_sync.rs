@@ -918,26 +918,40 @@ fn a_save_just_before_the_replace_is_kept() {
     );
 }
 
-/// #3035: a stop after the projects are saved and before the file hash is
-/// recorded. The next run imports the same text and adds no proposed source.
+/// #3035: a stop on either side of the save of the projects. The next run
+/// ends as one unbroken run does: 20 added and 1 proposed, also when older
+/// proposals were waiting.
 #[test]
 fn a_stop_during_the_import_adds_no_proposed_source() {
-    let fx = billing();
-    let links: String = (1..=21)
-        .map(|n| format!("https://github.com/acme/repo-{n}\n"))
-        .collect();
-    fx.append(&links);
-    fx.read();
-    let proposed = fx.project("billing")["proposed"].clone();
-    assert_eq!(proposed.as_array().map(Vec::len), Some(1), "{proposed}");
-    let sources = fx.sources("billing");
-    let record = "work/memory-sync.json";
-    let mut state = careerbrew_memory::read_json(fx.root(), record, json!({})).unwrap();
-    for file in state["files"].as_object_mut().unwrap().values_mut() {
-        file.as_object_mut().unwrap().remove("hash");
+    let links = |last: usize| -> String {
+        (1..=last)
+            .map(|n| format!("https://github.com/acme/repo-{n}\n"))
+            .collect()
+    };
+    for (older, stop_at) in [(false, 1), (false, 2), (true, 1), (true, 2)] {
+        let fx = billing();
+        if older {
+            fx.append(&links(41));
+            fx.read();
+            fx.append("One more line.\n");
+        } else {
+            fx.read();
+            fx.append(&links(21));
+        }
+        let sources = fx.sources("billing").len();
+        let mut calls = 0;
+        let stopped = memory_sync::sync_in_with(fx.root(), || {
+            calls += 1;
+            if calls == stop_at {
+                return Err(careerbrew_projects::ProjectError::value("stop"));
+            }
+            Ok(())
+        });
+        assert!(stopped.is_err());
+        fx.read();
+        let proposed = fx.project("billing")["proposed"].clone();
+        let at = format!("older {older}, stop {stop_at}: {proposed}");
+        assert_eq!(fx.sources("billing").len(), sources + 20, "{at}");
+        assert_eq!(proposed.as_array().map(Vec::len), Some(1), "{at}");
     }
-    careerbrew_memory::write_json(fx.root(), record, &state).unwrap();
-    assert_eq!(fx.read()["sources"], 0);
-    assert_eq!(fx.sources("billing"), sources);
-    assert_eq!(fx.project("billing")["proposed"], proposed);
 }

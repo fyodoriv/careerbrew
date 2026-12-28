@@ -429,14 +429,14 @@ struct Counts {
     status: usize,
 }
 
-/// `held`: this text was imported before, so what is proposed stays proposed.
+/// `held`: an earlier import of this text left this proposal waiting.
 fn apply(
     every: &mut Value,
     name: &str,
     memory: &str,
     found: Parsed,
     stamp: &str,
-    held: bool,
+    held: &dyn Fn(&str, &str) -> bool,
 ) -> Counts {
     let known_projects = every
         .as_object()
@@ -450,11 +450,14 @@ fn apply(
         .map(|source| (text(field(source, "kind")), text(field(source, "ref"))))
         .collect::<BTreeSet<_>>();
     let waits = |kind: &str, reference: &str| {
-        held && project["proposed"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|item| text(field(item, "kind")) == kind && text(field(item, "ref")) == reference)
+        held(kind, reference)
+            && project["proposed"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|item| {
+                    text(field(item, "kind")) == kind && text(field(item, "ref")) == reference
+                })
     };
     let new = found
         .refs
@@ -557,9 +560,10 @@ fn import(
     own: &BTreeSet<String>,
     stamp: &str,
     terms: &[String],
-    held: bool,
+    held: &BTreeSet<String>,
 ) -> Result<Counts> {
     let mut total = Counts::default();
+    let hash = digest(content);
     for (name, memory) in users {
         if every.get(name).is_none() {
             continue;
@@ -584,7 +588,7 @@ fn import(
             memory,
             parse(content, &tracked, own, terms)?,
             stamp,
-            held,
+            &|kind, reference| held.contains(&mark(&hash, name, kind, reference)),
         );
         total.sources += got.sources;
         total.proposed += got.proposed;
@@ -594,9 +598,9 @@ fn import(
     Ok(total)
 }
 
-/// True when the record says this text was imported with proposals.
-fn imported(rec: &Value, content: &str) -> bool {
-    rec.get("proposed_from").and_then(Value::as_str) == Some(&digest(content))
+/// One proposal that an import of the text with digest `hash` leaves waiting.
+fn mark(hash: &str, name: &str, kind: &str, reference: &str) -> String {
+    digest(&format!("{hash} {name} {kind} {reference}"))
 }
 
 fn parse_into(
@@ -605,6 +609,7 @@ fn parse_into(
     users: &[(String, String)],
     content: &str,
     state: &mut Value,
+    stop: &mut dyn FnMut() -> Result<()>,
 ) -> Result<Counts> {
     let rec = state["files"]
         .get(key)
@@ -619,23 +624,32 @@ fn parse_into(
     let terms = careerbrew_setup::redaction::terms_for_print(root)
         .map_err(careerbrew_projects::ProjectError::value)?;
     let mut rec = rec;
-    let held = imported(&rec, content);
+    let held = strings(rec.get("proposed_from")).into_iter().collect();
     projects::with_lock(root, || {
         let mut every = projects::load(root)?;
-        total = import(&mut every, users, content, &own, &stamp, &terms, held)?;
+        total = import(&mut every, users, content, &own, &stamp, &terms, &held)?;
         // A stop after the save must not add, on the next run, what this one
-        // only proposes (#3035): record the text before the projects.
-        if users.iter().any(|(name, _)| {
-            every[name]["proposed"]
-                .as_array()
-                .is_some_and(|rows| !rows.is_empty())
-        }) {
-            rec["proposed_from"] = json!(digest(content));
+        // only proposes (#3035): record those before the projects.
+        let hash = digest(content);
+        let left = users
+            .iter()
+            .flat_map(|(name, _)| {
+                let waiting = every[name]["proposed"].as_array().into_iter().flatten();
+                waiting.map(|item| {
+                    let (kind, reference) = (field(item, "kind"), field(item, "ref"));
+                    mark(&hash, name, &text(kind), &text(reference))
+                })
+            })
+            .collect::<BTreeSet<_>>();
+        if !left.is_empty() {
+            rec["proposed_from"] = json!(left);
             let mut saved = read_state(root)?;
             saved["files"][key]["proposed_from"] = rec["proposed_from"].clone();
             write_json_if_changed(root, "work/memory-sync.json", &saved)?;
         }
-        projects::save(root, &every)
+        stop()?;
+        projects::save(root, &every)?;
+        stop()
     })?;
     rec["hash"] = json!(digest(content));
     let present = splitlines(content)
@@ -667,7 +681,7 @@ fn catch_up(root: &Path, key: &str, text: Option<&str>, state: &mut Value) -> Re
         return Ok(());
     }
     if let Some((_, users)) = files(root)?.get(key) {
-        parse_into(root, key, users, text, state)?;
+        parse_into(root, key, users, text, state, &mut || Ok(()))?;
     }
     Ok(())
 }
@@ -732,8 +746,8 @@ fn preview_one(
         let own = own(&rec, &content);
         let terms = careerbrew_setup::redaction::terms_for_print(root)
             .map_err(careerbrew_projects::ProjectError::value)?;
-        let held = imported(&rec, &content);
-        import(every, users, &content, &own, "", &terms, held)?;
+        let held = strings(rec.get("proposed_from")).into_iter().collect();
+        import(every, users, &content, &own, "", &terms, &held)?;
     }
     Ok(())
 }
@@ -770,6 +784,11 @@ pub fn preview_in(root: &Path) -> Result<Value> {
 }
 
 pub fn sync_in(root: &Path) -> Result<Value> {
+    sync_in_with(root, || Ok(()))
+}
+
+/// `stop` runs on each side of the save of the projects.
+pub fn sync_in_with(root: &Path, mut stop: impl FnMut() -> Result<()>) -> Result<Value> {
     let mut out = empty_counts();
     if !enabled(root)? {
         return Ok(out);
@@ -795,7 +814,7 @@ pub fn sync_in(root: &Path) -> Result<Value> {
                 continue;
             }
             increment(&mut out, "files", 1);
-            let got = parse_into(root, &key, &users, &text, &mut state)?;
+            let got = parse_into(root, &key, &users, &text, &mut state, &mut stop)?;
             for (name, count) in [
                 ("sources", got.sources),
                 ("proposed", got.proposed),
