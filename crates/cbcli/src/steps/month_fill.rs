@@ -185,11 +185,10 @@ fn month_list(
     if !errors.is_empty() {
         return Some(kept.cloned().unwrap_or(rows));
     }
-    if !rows.is_empty() {
-        std::fs::create_dir_all(path.parent()?).ok()?;
-        let text = json!({"fetched_at":now.to_rfc3339(),"asked":asked,"sources":rows}).to_string();
-        store.write_text(path, &text).ok()?;
-    }
+    // An empty answer is saved too, or a later outage brings old rows back.
+    std::fs::create_dir_all(path.parent()?).ok()?;
+    let text = json!({"fetched_at":now.to_rfc3339(),"asked":asked,"sources":rows}).to_string();
+    store.write_text(path, &text).ok()?;
     Some(rows)
 }
 
@@ -257,13 +256,15 @@ fn bounded_jql(own: Option<&str>, from: NaiveDate, to: NaiveDate) -> String {
     }
 }
 
-/// The jira sources of `work collect`, each with the jql of these days.
+/// The jira sources of `work collect`, each with the jql of these days, and the
+/// question a saved list answers. The days are not part of it: they move.
 fn jira_sources(
     sources: &[(String, Canon)],
     from: NaiveDate,
     to: NaiveDate,
-) -> (Vec<Canon>, Vec<&'static str>) {
+) -> (Vec<Canon>, Vec<Value>, Vec<&'static str>) {
     let mut ready = Vec::new();
+    let mut asked = Vec::new();
     let mut errors = Vec::new();
     let policy = careerbrew_setup::plugins::effective_policy().ok();
     let allowed: Option<Vec<String>> = policy.as_ref().and_then(|policy| {
@@ -297,6 +298,16 @@ fn jira_sources(
             errors.push("a jira source is not valid (fix: `careerbrew config`)");
             continue;
         }
+        let text = |key: &str| match get(item, key) {
+            Some(Canon::Str(text)) => text.as_str(),
+            _ => "",
+        };
+        // The person's own filter, whole: it may hold any text of the days.
+        asked.push(json!([
+            text("base_url"),
+            text("email"),
+            own.map(without_order)
+        ]));
         let mut pairs: Vec<(Canon, Canon)> = pairs
             .iter()
             .filter(|(key, _)| !matches!(key, Canon::Str(key) if key == "jql"))
@@ -308,7 +319,7 @@ fn jira_sources(
         ));
         ready.push(Canon::Map(pairs));
     }
-    (ready, errors)
+    (ready, asked, errors)
 }
 
 /// The tickets each source closed. An error is a list that is not complete.
@@ -354,20 +365,7 @@ fn tickets(
     let plugins = careerbrew_setup::redaction::installed()?;
     let sources = super::rust28b2_collect::evidence_sources(&ctx.root, store, &plugins)?;
     let (from, to) = (list_start(month)?, now.date_naive().succ_opt()?);
-    let (ready, mut errors) = jira_sources(&sources, from, to);
-    // The days are not part of the question: they move every day.
-    let asked: Vec<Value> = ready
-        .iter()
-        .map(|source| {
-            let text = |key: &str| match get(source, key) {
-                Some(Canon::Str(text)) => text.clone(),
-                _ => String::new(),
-            };
-            let jql = text("jql");
-            let filter = jql.split("resolved >= \"").next().unwrap_or("");
-            json!([text("base_url"), text("email"), filter])
-        })
-        .collect();
+    let (ready, asked, mut errors) = jira_sources(&sources, from, to);
     let path = ctx
         .root
         .join(format!("work/proofs/months/{}-tickets.json", month.name()));
