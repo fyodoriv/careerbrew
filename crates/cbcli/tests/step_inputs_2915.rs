@@ -367,7 +367,12 @@ fn native_accept(home: &Home, target: &str) -> Value {
 
 fn accepted(home: &Home, status: u16, answer: String) -> Value {
     let goals = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
-    json!([status, answer, goals, events(home)])
+    // The web server logs `web.act`, not the inbox process the native side runs.
+    let rows: Vec<String> = events(home)
+        .into_iter()
+        .filter(|row| !row.contains("web.act"))
+        .collect();
+    json!([status, answer, goals, rows])
 }
 
 #[test]
