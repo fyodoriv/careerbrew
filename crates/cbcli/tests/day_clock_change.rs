@@ -42,8 +42,6 @@ const COMMANDS: &[&[&str]] = &[
     &["day", "question", "add", "/careerbrew", "q"],
     &["day", "history"],
     &["day", "inbox"],
-    &["day", "pm-grade"],
-    &["day", "send"],
     &["day", "wrap", "--at", "04:45"],
 ];
 

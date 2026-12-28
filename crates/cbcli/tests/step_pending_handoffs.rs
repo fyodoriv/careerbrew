@@ -219,7 +219,15 @@ fn the_template_keeps_the_early_morning_asks_east_of_utc() {
     open(&h, early, "alpha", "s-alpha");
     h.ok(
         early,
-        &["work", "session", "ask", "s-alpha", "SYNTHETIC-ASK"],
+        &[
+            "work",
+            "session",
+            "ask",
+            "s-alpha",
+            "SYNTHETIC-ASK",
+            "--recheck",
+            "https://example.com/thread",
+        ],
     );
     let (code, out) = h.tty(early, &[], &TEMPLATE);
     assert_eq!(code, 0, "{out}");

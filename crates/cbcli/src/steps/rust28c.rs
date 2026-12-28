@@ -1448,6 +1448,12 @@ fn local_now(root: &Path) -> Option<i64> {
         // Python picks the day from the pin, but compares instants against
         // local meetings and work hours. Keep both on the same day.
         let at = careerbrew_vault::clock::aware_at(pin.as_deref()?)?;
+        // `pin_clock` gives a time that the clock skips the offset before the
+        // change. Python keeps its wall time.
+        let wall = careerbrew_memory::memory_sync::local_naive(zone, at.naive_local())?;
+        if wall.offset() == at.offset() {
+            return Some(at.naive_local().and_utc().timestamp_micros());
+        }
         let local = at.with_timezone(&zone);
         (at.date_naive() == local.date_naive())
             .then(|| local.naive_local().and_utc().timestamp_micros())

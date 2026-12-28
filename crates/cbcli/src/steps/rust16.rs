@@ -190,6 +190,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.handoff" => handoff(args, ctx, &terms),
         // Each step line is one `say` text.
         "day.next" | "day.plan" => {
+            // The planner reads no naive time that the clock skips.
+            if skipped_pin(&ctx.root) {
+                pin_clock(&ctx.root)?;
+            }
             let outcome = if name == "day.next" {
                 day_next(ctx)
             } else {
@@ -4271,12 +4275,25 @@ fn hhmm_seconds(text: &str) -> i64 {
     (n(0) * 10 + n(1)) * 3600 + (n(3) * 10 + n(4)) * 60
 }
 
-/// True when the offset of `pin` is the local zone's at that instant.
+/// True when the offset of `pin` is the local zone's at that instant, or
+/// the one `pin_clock` gives its wall time (a time that the clock skips).
 fn local_offset(root: &Path, pin: &str) -> bool {
     use chrono::Offset as _;
     careerbrew_vault::clock::aware_at(pin).is_some_and(|at| {
         let zone = careerbrew_tutor::local_zone(root);
         at.with_timezone(&zone).offset().fix() == *at.offset()
+            || careerbrew_memory::memory_sync::local_naive(zone, at.naive_local())
+                .is_some_and(|wall| wall.offset() == at.offset())
+    })
+}
+
+/// True for a naive pin in the hour that a clock change skips.
+fn skipped_pin(root: &Path) -> bool {
+    use chrono::TimeZone as _;
+    let pin = careerbrew_vault::clock::read().unwrap_or_default();
+    careerbrew_vault::clock::parse(&pin).is_ok_and(|(naive, offset)| {
+        let zone = careerbrew_tutor::local_zone(root);
+        offset.is_none() && zone.from_local_datetime(&naive).earliest().is_none()
     })
 }
 
