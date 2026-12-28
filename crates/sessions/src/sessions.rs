@@ -883,6 +883,89 @@ pub fn claims(root: &Path) -> Result<Vec<Value>> {
     Ok(state["claims"].as_array().cloned().unwrap_or_default())
 }
 
+/// The lines a handoff carries (#50); a brief takes the first four.
+pub const HANDOFF_LINES: [&str; 6] = [
+    "Theory",
+    "Metric",
+    "Pivot",
+    "Ambition",
+    "Now",
+    "Pivot reached",
+];
+
+/// The most characters of one handoff, contract lines included.
+pub const HANDOFF_MAX: usize = 1000;
+
+/// Where each contract line starts, and whether it says something. A value
+/// ends at the next label. No value, or its `<placeholder>`, says nothing.
+fn contract_starts(text: &str) -> Vec<(usize, &'static str, bool)> {
+    let pattern = format!(r"(?i)(?:^|\s)({}):", HANDOFF_LINES.join("|"));
+    let regex = Regex::new(&pattern).expect("contract labels");
+    let found: Vec<_> = regex.captures_iter(text).collect();
+    let mut starts = Vec::new();
+    for (index, capture) in found.iter().enumerate() {
+        let label = capture.get(1).expect("label");
+        let name = HANDOFF_LINES
+            .iter()
+            .find(|name| name.eq_ignore_ascii_case(label.as_str()))
+            .expect("known label");
+        let end = found
+            .get(index + 1)
+            .and_then(|next| next.get(0))
+            .map_or(text.len(), |next| next.start());
+        let value = text[label.end() + 1..end].trim();
+        let filled = !value.is_empty() && !value.starts_with('<');
+        starts.push((label.start(), *name, filled));
+    }
+    starts
+}
+
+/// The contract lines that `text` does not fill in.
+pub fn contract_missing(text: &str) -> Vec<&'static str> {
+    let found = contract_starts(text);
+    HANDOFF_LINES
+        .into_iter()
+        .filter(|name| {
+            !found
+                .iter()
+                .any(|(_, label, filled)| label == name && *filled)
+        })
+        .collect()
+}
+
+/// Where the contract begins in the one-line form of `raw`. A contract has two
+/// different labels, or a label at the start of a line. One label word inside
+/// a sentence is not a contract.
+pub fn contract_start(raw: &str) -> Option<usize> {
+    let line = crate::one_line(raw);
+    let starts = contract_starts(&line);
+    let (first, name, _) = *starts.first()?;
+    if starts.iter().any(|(_, other, _)| *other != name) {
+        return Some(first);
+    }
+    let lines: Vec<&str> = raw.lines().collect();
+    let at = lines.iter().position(|text| {
+        contract_starts(text.trim_start())
+            .first()
+            .is_some_and(|(at, _, _)| *at == 0)
+    })?;
+    let before = crate::one_line(&lines[..at].join("\n"));
+    Some(before.len())
+}
+
+/// The part of a handoff before its contract, on one line: what the day's
+/// handoff item holds. A text that starts with its contract stays whole.
+pub fn status_part(raw: &str) -> String {
+    let line = crate::one_line(raw);
+    let end = contract_start(raw).unwrap_or(line.len());
+    let status = line[..end].trim_end();
+    if status.is_empty() {
+        line
+    } else {
+        status.to_owned()
+    }
+}
+
 pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) -> Result<Value> {
     write_handoff_with_start(root, target, handoff_text, link, None)
 }
@@ -894,6 +977,7 @@ pub fn write_handoff_with_start(
     link: &str,
     actual: Option<(&str, &str)>,
 ) -> Result<Value> {
+    let status = status_part(handoff_text);
     let handoff_text = crate::one_line(handoff_text);
     if handoff_text.is_empty() {
         return Err(error(
@@ -904,10 +988,16 @@ pub fn write_handoff_with_start(
     if !link.is_empty() && !(link.starts_with("https://") || link.starts_with("http://")) {
         return Err(error("SessionError", "--link must be a full http(s) URL"));
     }
+    if handoff_text.chars().count() > HANDOFF_MAX {
+        return Err(error(
+            "SessionError",
+            "keep the handoff short: at most 1000 characters",
+        ));
+    }
     changing(root, |state| {
         let session = must(state, target)?.clone();
         let project = text(field(&session, "project"));
-        let item_text = format!("{project}: {handoff_text}");
+        let item_text = format!("{project}: {status}");
         let item_id = format!(
             "h-{}",
             &crate::digest(&format!("projects\n{item_text}"))[..8]

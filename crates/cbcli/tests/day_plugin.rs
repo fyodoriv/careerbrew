@@ -147,6 +147,15 @@ fn on_terminal(mut command: Command) -> (Option<i32>, String) {
     (code, String::from_utf8_lossy(&out).replace("\r\n", "\n"))
 }
 
+/// The record is older than #50, which changed two phrases of the contract.
+fn before_session_contract(text: &str) -> String {
+    text.replace(
+        "agent session `<emoji> <project>: <goal>`",
+        "agent session `<emoji> <name>`",
+    )
+    .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+}
+
 fn masked(text: &str, base: &Path) -> String {
     let repo = repo();
     let commit = git(&repo, base, &["rev-parse", "--short=12", "HEAD"]);
@@ -350,7 +359,7 @@ fn day_commands_in_a_plugin_home_are_native_and_match_python() {
         };
         let got = json!({
             "code": code,
-            "stdout": masked(&stdout, &base),
+            "stdout": before_session_contract(&masked(&stdout, &base)),
             "written": written(&root, &base),
             "events": events(&root),
         });

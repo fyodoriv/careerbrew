@@ -12,6 +12,8 @@ mod honest_claims;
 mod lesson_save;
 #[path = "../project_levels.rs"]
 mod project_levels;
+#[path = "../session_contract.rs"]
+mod session_contract;
 #[path = "../skill_gaps.rs"]
 mod skill_gaps;
 #[path = "../step_pending_handoffs.rs"]

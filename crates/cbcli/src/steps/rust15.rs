@@ -460,8 +460,18 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             .is_some() => {}
         Some(_) => return None,
     }
-    if format!("{project}: {text}").chars().count() > MAX_TEXT {
-        return None;
+    let status = careerbrew_sessions::sessions::status_part(raw);
+    let item = format!("{project}: {status}").chars().count();
+    let whole = text.chars().count();
+    if item > MAX_TEXT || whole > careerbrew_sessions::sessions::HANDOFF_MAX {
+        // A contract handoff is new (#50): name the limit it broke.
+        careerbrew_sessions::sessions::contract_start(raw)?;
+        let message = if whole > careerbrew_sessions::sessions::HANDOFF_MAX {
+            format!("keep the handoff short: {whole} characters, at most 1000")
+        } else {
+            format!("keep the status before the contract lines short: {item} characters with the project name, at most 200")
+        };
+        return store_error(root, message);
     }
     let settings = read_yaml(root, "settings.yaml")?;
     if get(&settings, "agent_keep_days").is_some()
@@ -474,7 +484,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return None;
     }
     let saved = match careerbrew_sessions::sessions::write_handoff_with_start(
-        root, target, &text, link, actual,
+        root, target, raw, link, actual,
     ) {
         Ok(saved) => saved,
         Err(_) => return Some(workday_fail("could not save the session handoff", "US-106")),
@@ -496,7 +506,22 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let line = format!(
         "handoff written for session {id} (Project sessions in careerbrew day handoff show); end it: careerbrew work session end {id}\n"
     );
-    Some(written(ctx, "work.session", started, line))
+    let mut answer = written(ctx, "work.session", started, line);
+    answer.stderr = handoff_note(&text);
+    Some(answer)
+}
+
+/// A handoff with a contract line left out is saved; this note names it (#50).
+fn handoff_note(text: &str) -> String {
+    let missing = careerbrew_sessions::sessions::contract_missing(text);
+    if missing.is_empty() {
+        return String::new();
+    }
+    let lines: Vec<String> = missing
+        .iter()
+        .map(|name| format!("no `{name}:` line"))
+        .collect();
+    format!("warning: the handoff is saved, but it has {}. After the status add: Theory: ... Metric: start ..., goal ..., command ... Pivot: ... Ambition: ... Now: ... Pivot reached: yes|no\n", lines.join(", "))
 }
 
 // ---------- work session open ----------
@@ -648,6 +673,12 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
     }
     let mut answer = out(stdout, 0);
     answer.stderr = open_notes(ctx, project, args.text("id").unwrap_or("").trim())?;
+    if show
+        && !brief.is_empty()
+        && careerbrew_sessions::sessions::contract_missing(brief).contains(&"Pivot")
+    {
+        answer.stderr.push_str("warning: this brief has no `Pivot:` line. Before the work starts, agree the number that changes the approach.\n");
+    }
     Some(answer)
 }
 

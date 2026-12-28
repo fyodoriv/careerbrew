@@ -1852,3 +1852,12 @@ pub fn recorded_repair_help(text: &str) -> String {
         .replace("fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.", "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)")
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")
 }
+
+/// The recorded work-day contract is older than #50, which changed two phrases.
+pub fn before_session_contract(text: &str) -> String {
+    text.replace(
+        "agent session `<emoji> <project>: <goal>`",
+        "agent session `<emoji> <name>`",
+    )
+    .replace("<status and next step, then the Theory:, Metric:, Pivot:, Ambition:, Now: and Pivot reached: lines>", "<status and next step>")
+}
