@@ -26,7 +26,7 @@ done
 : >crates/cbcli/Cargo.toml; : >crates/cbcli/src/lib.rs; git init -q
 pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"; echo "$pin" >"$HOME/pin"
 tool() { printf '#!/bin/sh\n%s\n' "$2" >"$HOME/tools/$1"; chmod +x "$HOME/tools/$1"; }
-tool rustc 'pin="$(cat "$HOME/pin")"; case "$1" in -Vv|-vV) echo "release: $pin"; echo "host: fixture-host" ;; *) echo "rustc $pin (fixture)" ;; esac'
+tool rustc 'pin="$(cat "$HOME/pin")"; case "$1" in -Vv|-vV) echo "release: $pin"; echo "host: fixture-host" ;; --edition) cp "$HOME/selector" "$5" ;; *) echo "rustc $pin (fixture)" ;; esac'
 tool rustfmt "echo 'rustfmt 1'"; tool clippy-driver "echo 'clippy 1'"
 tool cargo 'case "$1" in --version) echo "cargo $(cat "$HOME/pin") (fixture)" ;;
 fetch) echo "$*" >>"$HOME/fetches"; [ ! -f "$HOME/no-network" ] || exit 101 ;;
@@ -73,7 +73,21 @@ fn env(home: &Path) -> [(&'static str, String); 4] {
 }
 
 fn shell(case: &str) -> tempfile::TempDir {
+    fixture(case, false)
+}
+
+fn fixture(case: &str, compile_selector: bool) -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
+    if compile_selector {
+        assert!(Command::new("rustc")
+            .args(["--edition", "2021"])
+            .arg(repo().join("crates/cbcli/src/scan_cache.rs"))
+            .arg("-o")
+            .arg(temp.path().join("selector"))
+            .status()
+            .unwrap()
+            .success());
+    }
     let mut command = Command::new("bash");
     command
         .args(["-c", &format!("{SETUP}{case}")])
@@ -260,6 +274,147 @@ fn entries(folder: &Path) -> impl Iterator<Item = PathBuf> {
         .into_iter()
         .flatten()
         .map(|entry| entry.unwrap().path())
+}
+
+#[test]
+fn a_linked_checkout_runs_only_its_own_verified_scanner() {
+    fixture(
+        r#"
+        mkdir -p crates/{setup,vault,policy,purevec,sources,teacher}/src crates/cbcli/registry
+        touch crates/*/Cargo.toml crates/{setup,vault,policy,purevec,sources,teacher}/src/lib.rs
+        touch crates/setup/src/leak_check.rs crates/cbcli/{build.rs,registry/registry.json}
+        cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
+        cp "$REPO/scripts/native.sh" scripts/
+        git add .
+        git -c user.name=fixture -c user.email=test@example.com commit -qm initial
+        git worktree add --detach "$HOME/linked"
+        build
+        builds 1
+        # Git omits empty directories. Restore the fixture-only release inputs.
+        cd "$HOME/linked"
+        for name in ${listed%%)*}; do
+            if [ -d "$REPO/$name" ]; then mkdir -p "$name"; fi
+        done
+        tool rustc 'exit 93'
+        tool cargo 'echo build >>"$HOME/builds"
+            mkdir -p target/debug
+            cp "$HOME/tools/scanner" target/debug/careerbrew-native'
+        tool scanner 'if [ "$1" = --version ]; then exit 0; fi
+            [ "$CAREERBREW_NATIVE_REPO" = "$PWD" ] || exit 9
+            echo "$*"
+            exit "${SCAN_STATUS:-0}"'
+        scan() { bash scripts/native.sh privacy scan --staged; }
+        start=$SECONDS
+        [ "$(scan)" = built ]
+        [ "$((SECONDS-start))" -lt 5 ]
+        echo edit >>crates/teacher/src/lib.rs
+        start=$SECONDS
+        [ "$(scan)" = built ]
+        [ "$((SECONDS-start))" -lt 5 ]
+        builds 1
+        echo edit >>crates/setup/src/leak_check.rs
+        [ "$(scan)" = "privacy scan --staged" ]
+        builds 2
+        rc=0; SCAN_STATUS=64 scan || rc=$?
+        [ "$rc" = 64 ]
+        builds 2
+        cache="$HOME/.cache/careerbrew/leak-check"
+        cp "$HOME/checkout/$P" "$cache/$(build --scan-key).bin"
+        [ "$(scan)" = "privacy scan --staged" ]
+        builds 3
+        for i in 1 2 3; do echo "$i" >>Cargo.lock; scan; done
+        builds 6
+        set -- "$cache"/*.bin
+        [ "$#" = 3 ]
+        git restore Cargo.lock crates/setup/src/leak_check.rs
+        echo damaged >>"$HOME/checkout/$P"
+        [ "$(scan)" = "privacy scan --staged" ]
+        builds 7
+        build_marker="$(scan)"
+        [ "$build_marker" = "privacy scan --staged" ]
+        builds 7
+    "#,
+        true,
+    );
+}
+
+#[test]
+fn scanner_key_covers_dispatch_terms_plugins_storage_and_settings() {
+    let inputs = [
+        "Cargo.lock",
+        "Cargo.toml",
+        "rust-toolchain.toml",
+        "config/native-routes.txt",
+        "crates/cbcli/build.rs",
+        "crates/cbcli/registry/registry.json",
+        "crates/cbcli/src/main.rs",
+        "crates/cbcli/src/scan_cache.rs",
+        "crates/cbcli/src/routed.rs",
+        "crates/cbcli/src/lib.rs",
+        "crates/cbcli/src/args.rs",
+        "crates/cbcli/src/steps/mod.rs",
+        "crates/cbcli/src/steps/rust04.rs",
+        "crates/cbcli/src/steps/rust28a.rs",
+        "crates/setup/src/leak_check.rs",
+        "crates/setup/src/redaction.rs",
+        "crates/setup/src/plugins.rs",
+        "crates/setup/src/team_settings.rs",
+        "crates/vault/src/checkout.rs",
+        "crates/vault/src/store.rs",
+        "crates/vault/src/settings.rs",
+        "crates/policy/src/canary.rs",
+        "crates/policy/src/outputs.rs",
+        "crates/purevec/src/settings.rs",
+        "crates/sources/src/lib.rs",
+    ];
+    // A new local dependency of the step or its libraries must also affect
+    // the real key, even if the named regression cases above stay unchanged.
+    let root = repo();
+    let step = fs::read_to_string(root.join("crates/cbcli/src/steps/rust04.rs")).unwrap();
+    let mut pending: Vec<String> = regex::Regex::new(r"careerbrew_(\w+)::")
+        .unwrap()
+        .captures_iter(&step)
+        .map(|m| m[1].to_owned())
+        .collect();
+    let mut libraries = std::collections::BTreeSet::new();
+    while let Some(name) = pending.pop() {
+        if !libraries.insert(format!("crates/{name}/src/lib.rs")) {
+            continue;
+        }
+        let manifest = fs::read_to_string(root.join(format!("crates/{name}/Cargo.toml"))).unwrap();
+        let manifest: toml::Table = toml::from_str(&manifest).unwrap();
+        if let Some(deps) = manifest.get("dependencies").and_then(toml::Value::as_table) {
+            pending.extend(deps.values().filter_map(|dep| {
+                Some(dep.get("path")?.as_str()?.strip_prefix("../")?.to_owned())
+            }));
+        }
+    }
+    assert!(libraries.contains("crates/vault/src/lib.rs"));
+    let files = inputs
+        .into_iter()
+        .chain(libraries.iter().map(String::as_str))
+        .collect::<Vec<_>>();
+    for input in &files {
+        assert!(root.join(input).is_file(), "{input}");
+    }
+    shell(&format!(
+        r#"
+        mkdir -p crates/{{setup,vault,policy,purevec,sources,teacher}}/src crates/cbcli/registry
+        touch crates/*/Cargo.toml
+        for file in {files}; do mkdir -p "$(dirname "$file")"; touch "$file"; done
+        key=$(build --scan-key)
+        [ -n "$key" ]
+        for file in {files} crates/setup/Cargo.toml crates/setup/src/new.rs; do
+            echo change >>"$file"
+            next=$(build --scan-key)
+            [ "$key" != "$next" ]
+            key=$next
+        done
+        echo unrelated >crates/teacher/src/lib.rs
+        [ "$key" = "$(build --scan-key)" ]
+    "#,
+        files = files.join(" ")
+    ));
 }
 
 #[test]

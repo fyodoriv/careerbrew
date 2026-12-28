@@ -205,6 +205,18 @@ Rust uses the same repository scanner as `cargo xtask leak-check`.
 A finding or an incomplete scan exits 1.
 The report identifies matches by term ID and line number.
 
+Local `scripts/leak-check.sh` runs the scan in the invoking checkout.
+It tries the primary worktree's release first, then up to three programs in
+`${XDG_CACHE_HOME:-~/.cache}/careerbrew/leak-check`.
+Each needs a matching SHA-256 digest, a successful version probe and the same
+`scripts/build-native.sh --scan-key` as this checkout.
+The key covers the CLI and registry, setup, vault, policy, purevec and sources
+code, crate manifests, Cargo.lock, toolchain, host and embedded release inputs.
+An older release without a scan stamp cannot qualify.
+On a miss the local Rust launcher builds this checkout's scanner.
+It reads terms and settings each time. It never caches findings or personal data.
+Hosted CI uses its own checkout and skips this cache.
+
 One kind of match warns and does not block (`WARN` line, issue #4).
 All of these must be true:
 - the match is the term spelled plainly, letters only, inside a longer ordinary word (no digit, no capital after the first letter);
