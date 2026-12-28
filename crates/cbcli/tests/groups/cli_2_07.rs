@@ -2,6 +2,8 @@
 
 #[path = "../draft_judge_gate.rs"]
 mod draft_judge_gate;
+#[path = "../honest_claims.rs"]
+mod honest_claims;
 #[path = "../strategy_contracts.rs"]
 mod strategy_contracts;
 #[path = "../task_lock_proofs.rs"]
@@ -18,8 +20,6 @@ mod web_build;
 mod web_daylog_links;
 #[path = "../web_indie_board.rs"]
 mod web_indie_board;
-#[path = "../honest_claims.rs"]
-mod honest_claims;
 #[path = "../web_sign_in.rs"]
 mod web_sign_in;
 #[path = "../wrong_answers.rs"]
