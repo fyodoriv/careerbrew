@@ -3923,17 +3923,22 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let json = super::rust28b::day::run::ended_json(end, running, hidden, &plan.steps)?;
         Some(out(json, status))
     } else if running.is_empty() {
-        Some(out(
-            say_text(
-                &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
+        let mut said = say_text(
+            &format!("end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard"),
+            terms,
+        );
+        for id in careerbrew_sessions::sessions::unsaved(root).unwrap_or_default() {
+            said.push_str(&say_text(
+                &careerbrew_sessions::sessions::rebuild_line(&id),
                 terms,
-            ),
-            0,
-        ))
+            ));
+        }
+        Some(out(said, 0))
     } else if get(end, "pm").is_none() {
         None
     } else {
         Some(end_first::ended_text(
+            root,
             end,
             running,
             hidden,

@@ -819,8 +819,14 @@ fn finish(
             business_hidden(ctx),
             &plan.steps,
         )?;
+        let mut missing = String::new();
+        let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
+        if !unsaved.is_empty() {
+            let ids: Vec<String> = unsaved.iter().map(|id| quoted(id)).collect();
+            missing = format!(", \"handoff_missing\": [{}]", ids.join(", "));
+        }
         let text = format!(
-            "{{\"at\": {}, \"by\": \"owner\", \"handoff\": {{\"prs\": {prs}, \"questions\": {questions}, \"other\": {other}}}, \"page\": {}, \"dashboard\": {}, \"pm\": {{\"edited\": {edited}, \"lines\": {lines}, \"checks\": {checks}, \"unlinked\": {unlinked}, \"updated_at\": {}}}, \"loops\": {loops}}}\n",
+            "{{\"at\": {}, \"by\": \"owner\", \"handoff\": {{\"prs\": {prs}, \"questions\": {questions}, \"other\": {other}}}, \"page\": {}, \"dashboard\": {}, \"pm\": {{\"edited\": {edited}, \"lines\": {lines}, \"checks\": {checks}, \"unlinked\": {unlinked}, \"updated_at\": {}}}, \"loops\": {loops}{missing}}}\n",
             quoted(at),
             quoted(&shown_page),
             quoted(DASHBOARD),
@@ -829,7 +835,9 @@ fn finish(
         return Some(out(text, status));
     }
     let hidden = business_hidden(ctx);
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let report = EndText {
+        unsaved: &unsaved,
         edited,
         lines,
         checks,
@@ -850,6 +858,8 @@ fn finish(
 }
 
 struct EndText<'a> {
+    /// Ids of sessions archived in the app without a handoff (#60).
+    unsaved: &'a [String],
     edited: bool,
     lines: usize,
     checks: usize,
@@ -860,6 +870,7 @@ struct EndText<'a> {
 }
 
 pub(super) fn ended_text(
+    root: &std::path::Path,
     end: &Canon,
     running: &[Value],
     hidden: bool,
@@ -881,7 +892,9 @@ pub(super) fn ended_text(
     } else {
         [0; 3]
     };
+    let unsaved = careerbrew_sessions::sessions::unsaved(root).unwrap_or_default();
     let report = EndText {
+        unsaved: &unsaved,
         edited,
         lines: count(pm, "lines")?,
         checks: count(pm, "checks")?,
@@ -909,6 +922,7 @@ fn end_text(
     terms: &[String],
 ) -> Option<Outcome> {
     let EndText {
+        unsaved,
         edited,
         lines,
         checks,
@@ -932,6 +946,12 @@ fn end_text(
     said.push(format!(
         "  handoff for tomorrow: {prs} open PR(s), {questions} open question(s), {other} other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today"
     ));
+    for id in unsaved {
+        said.push(format!(
+            "  {}",
+            careerbrew_sessions::sessions::rebuild_line(id)
+        ));
+    }
     let names = super::super::rust28b::day::run::end_loop_labels(running, hidden, steps);
     for lp in stopped {
         said.push(format!(

@@ -1351,3 +1351,54 @@ fn claim_expiry_compares_times_across_utc_offsets_not_text() {
     at(&home, "2026-10-28T14:00:00+01:00", take, 1);
     at(&home, "2026-10-28T15:00:00+01:00", take, 0);
 }
+
+/// #60: a session archived in the desktop app without a handoff is named.
+#[test]
+fn an_archived_app_session_without_a_handoff_is_marked() {
+    let home = sessions_home(false);
+    open(&home, "billing", "local_a1");
+    open(&home, "ledger", "cli-b2");
+    open(&home, "search", "local_c3");
+    on(&home, "work session handoff local_c3 next:~merge", 0);
+    let folder = home
+        .dir
+        .path()
+        .join("Library/Application Support/Claude/claude-code-sessions/acct/org");
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, record) in [
+        (
+            "local_a1",
+            json!({"sessionId": "local_a1", "isArchived": true}),
+        ),
+        (
+            "local_b2",
+            json!({"sessionId": "local_b2", "cliSessionId": "cli-b2", "isArchived": false}),
+        ),
+        (
+            "local_c3",
+            json!({"sessionId": "local_c3", "isArchived": true}),
+        ),
+    ] {
+        std::fs::write(folder.join(format!("{name}.json")), record.to_string()).unwrap();
+    }
+
+    let rows = listed(&home, NINE);
+    let marked: Vec<&str> = rows
+        .iter()
+        .filter(|row| row["handoff_missing"] == true)
+        .filter_map(|row| row["id"].as_str())
+        .collect();
+    assert_eq!(marked, ["local_a1"], "{rows:?}");
+    says(
+        &on(&home, "work session list", 0),
+        &["handoff MISSING (archived in the app)"],
+    );
+    says(
+        &on(&home, "day wrap", 0),
+        &["handoff missing: session local_a1", "session transcript"],
+    );
+    assert_eq!(
+        json_of(&home, NINE, "day wrap --json")["handoff_missing"],
+        json!(["local_a1"])
+    );
+}
