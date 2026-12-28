@@ -52,7 +52,7 @@ fn work_collect_asks_github_once_when_a_later_source_stops_the_run() {
             PLAIN,
             (
                 "work/sources.yaml",
-                "sources:\n- kind: gh\n- kind: git\n  repo: ~/synth-repo\n",
+                "sources:\n- kind: gh\n- kind: git\n  path: ~/synth-repo\n",
             ),
         ],
     });
