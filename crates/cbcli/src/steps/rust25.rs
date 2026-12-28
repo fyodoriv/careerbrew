@@ -1051,9 +1051,10 @@ fn indie_bet(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let mut typed = Vec::new();
     for field in ["users", "mrr"] {
         if let Some(value) = float_arg(args, field)? {
-            // Python fails after it saved the bet: left to it.
+            // Nothing is saved yet: the whole command is refused (#3073).
             if !value.is_finite() || value < 0.0 {
-                return None;
+                files.touch("indie")?;
+                return indie_error(&format!("--{field} must be a number, 0 or more"));
             }
             typed.push((field, value));
         }

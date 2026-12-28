@@ -968,6 +968,25 @@ fn only_the_owner_changes_a_stored_command_or_line() {
 }
 
 #[test]
+fn a_wrong_count_is_named_and_nothing_is_saved() {
+    let indie = Indie::new("indie-wrong-count");
+    indie.scan();
+    indie.activate("alpha");
+    let before = std::fs::read_to_string(indie.home.data.join("indie/bets.yaml")).unwrap();
+    for (arg, want) in [
+        ("--users=-1", "--users must be a number, 0 or more"),
+        ("--mrr=-1", "--mrr must be a number, 0 or more"),
+    ] {
+        let args = ["indie", "bet", "alpha", "--kind", "sponsors", arg];
+        let said = indie.refused(&args, want);
+        assert!(!said.contains("damaged"), "{said}");
+    }
+    let after = std::fs::read_to_string(indie.home.data.join("indie/bets.yaml")).unwrap();
+    assert_eq!(after, before);
+    assert!(!indie.home.data.join("indie/facts.jsonl").exists());
+}
+
+#[test]
 fn a_first_or_unchanged_command_and_line_need_no_yes() {
     let indie = Indie::new("indie-first");
     indie.scan();
