@@ -566,7 +566,7 @@ careerbrew work standup --talk talk.json --extra extra.json --proof proof.json
 
 Project priority is a core setting, not plugin content: a plugin skill ranks projects with `careerbrew work priority set <project> --rank <n> --match <glob>` (stored as `project_priority`), never with its own priority file. The PM update, the plan, and Next step read only that setting.
 
-After you edit a local plugin folder, run `careerbrew plugin refresh` to reinstall it. The folder path stays in the private lock.
+After you edit a local plugin folder, run `careerbrew plugin refresh` to reinstall it. `careerbrew day start` runs the same command when every plugin is a local folder, so it also ends the usage data choice for a new destination and deploys plugin commands. The folder path stays in the private lock.
 
 `careerbrew plugin add <folder>` can also reinstall a local plugin with a name-and-version manifest in an encrypted home. It keeps the original install time and leaves the installed copy and lock intact if the key cannot open the lock.
 
