@@ -157,3 +157,25 @@ fn a_draft_claimed_while_a_replace_waits_is_not_replaced() {
     assert!(said.contains("claimed by session sess-1"), "{out:?}");
     assert!(text(&draft).contains("Looks good"), "{}", text(&draft));
 }
+
+/// The synthetic pairing key and bundle of `step_rust06.rs`: the bundle sets
+/// `ladder: generic-swe` and `target_level: senior`.
+const PAIR_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+const BUNDLE_TOKEN: &str = "gAAAAABrCk8VrawBtXrKv-XKzm3zpEi_Xj1BviNvXm_pum1ysLSlcpkScYs1zgYKO2Efwxa8iD1nIrChIY4sJtFOHtNdAf6sCfbHWqfhem5xsrhevOH5ouA5lFMxCREiB3Qx40nYPiryZOQFOr-AFlQr_HM-7LwdaYemQwD_WZDrvVuEI95Ibse-InDPNcB9NzLSvO01J6zN_tX3xvF7uLGwnblwmpwXbSbcpeW_Vt94NNS08DW_QoJjMNReSnEELnJhycIZnpOE";
+
+#[test]
+fn a_sync_import_keeps_a_setting_saved_meanwhile() {
+    let h = home(&[("in.cbsync", BUNDLE_TOKEN)]);
+    run(&h, &["pair", "join", PAIR_KEY]);
+    run(&h, &["machine", "set", "corporate"]);
+    let settings = h.data.join("settings.yaml");
+    let file = h.data.join("in.cbsync");
+    let argv = ["sync", "import", file.to_str().unwrap()];
+    let out = behind(&h, file_lock(&settings), &argv, || {
+        fs::write(&settings, "ladder: generic-swe\nwork_end: '16:30'\n").unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&settings);
+    assert!(saved.contains("work_end: '16:30'"), "{saved}");
+    assert!(saved.contains("target_level: senior"), "{saved}");
+}
