@@ -437,13 +437,21 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
     }
-    // The short draft below prints no impact record and grades only the
-    // built-in ladder at `senior`; the saved day's does both.
-    // Only the saved day's draft follows the standup board.
+    // The short draft below takes only plain titles (`plain_tasks`), prints no
+    // impact record and grades only the built-in ladder at `senior`; the saved
+    // day's draft does all of these. Only it follows the standup board.
+    let odd_tasks =
+        (sender || grading) && home.files.tasks && plain_tasks(&ctx.root) == Some(false);
     if impact
-        || (sender && (other_target || careerbrew_day::pm_hints::draft_follows_standup(&ctx.root)))
+        || (sender
+            && (odd_tasks
+                || other_target
+                || careerbrew_day::pm_hints::draft_follows_standup(&ctx.root)))
     {
         return send_saved_day(args, ctx, cfg, &terms, started);
+    }
+    if odd_tasks {
+        return grade_saved_day(args, ctx, owner, cfg, &terms);
     }
     let pending_calendar = saved_focus && day_plan.calendar_snapshot.is_none();
     if pending_calendar {
@@ -1477,8 +1485,8 @@ fn planner_with_sources(
     inputs: plan::Inputs,
     plain: bool,
 ) -> Option<(plan::Planner, Option<Canon>)> {
-    if home.files.tasks && plain {
-        plain_tasks(&ctx.root)?;
+    if home.files.tasks && plain && !plain_tasks(&ctx.root)? {
+        return None;
     }
     let repo = super::rust21::repo();
     let at = careerbrew_teacher::now_local(&ctx.root);
@@ -3740,16 +3748,18 @@ fn holds_impact(store: &Store, root: &Path) -> bool {
     })
 }
 
-/// Refuses (None) a task list this port could draft differently: a task
-/// with a field the planner does not read (links, a source, an impact
-/// record), or an open task whose title is not plain words.
-fn plain_tasks(root: &Path) -> Option<()> {
+/// Whether the short draft can name every task: none has a field the planner
+/// does not read (links, a source, an impact record), and each open title is
+/// plain words. None: the task list cannot be read.
+fn plain_tasks(root: &Path) -> Option<bool> {
     for t in careerbrew_projects::priorities::load(root).ok()? {
         let obj = t.as_object()?;
         let open = obj.get("status").is_none_or(|s| s.as_str() == Some("open"));
-        plain_task(obj, open)?;
+        if plain_task(obj, open).is_none() {
+            return Some(false);
+        }
     }
-    Some(())
+    Some(true)
 }
 
 /// One task of `plain_tasks`; `open` when its title reaches the draft.

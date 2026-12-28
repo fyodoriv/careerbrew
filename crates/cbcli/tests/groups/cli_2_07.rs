@@ -16,6 +16,8 @@ mod lesson_save;
 mod month_row;
 #[path = "../one_to_one.rs"]
 mod one_to_one;
+#[path = "../planner_ordinary_files.rs"]
+mod planner_ordinary_files;
 #[path = "../project_levels.rs"]
 mod project_levels;
 #[path = "../session_contract.rs"]
