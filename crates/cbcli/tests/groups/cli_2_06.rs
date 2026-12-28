@@ -32,3 +32,5 @@ mod step_rust32;
 mod step_task_links;
 #[path = "../story_outcomes.rs"]
 mod story_outcomes;
+#[path = "../step_rust33.rs"]
+mod step_rust33;

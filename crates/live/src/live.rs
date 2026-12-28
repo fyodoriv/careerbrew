@@ -891,7 +891,12 @@ fn actions(
         .iter()
         .filter(|action| action.starts_with("review session opened"))
         .count();
-    if opened > 0 {
+    let queued = acts
+        .iter()
+        .any(|action| action.starts_with(&format!("review session opened: {}", listen::QUEUE_KEY)));
+    if queued {
+        out.push("1 review session for every review that waits: start one fresh reviewer for the list of `careerbrew work review-ask waiting` (skill live-feed, Review sessions); it writes each review to a file and saves a draft, and must never post or send".into());
+    } else if opened > 0 {
         out.push(format!("{opened} new review session(s): start a fresh reviewer for each (skill live-feed, Review sessions); it writes the review to a file and saves a reply draft, and must never post or send"));
     }
     if counts["answer"].as_i64().unwrap_or_default() > 0 {
@@ -1304,6 +1309,7 @@ pub fn cycle_with_publish(
             followups
                 .iter()
                 .map(|row| field(row, "id").unwrap_or(&Value::Null))
+                .filter(|id| id.as_str() != Some(listen::QUEUE_RECORD))
         )
         .cloned()
         .collect::<Vec<_>>()

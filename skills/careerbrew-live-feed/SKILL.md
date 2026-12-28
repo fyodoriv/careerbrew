@@ -77,6 +77,16 @@ When a cycle prints `N new review session(s)`, start one fresh-context reviewer 
 
 A `review session kept` line means one is already open for that request: start nothing. The owner reads and sends.
 
+### One queue instead of one session for each ask
+
+With `live_review_queue` on (default off), the cycle opens at most one session a day: `review session opened: review-session:queue-<day>`. Start one fresh reviewer for it, with the three rules above, and this order of work:
+
+1. Run `careerbrew work review-ask waiting`. It reads GitHub only and posts nothing.
+2. Review each row that is `never reviewed`, `new commits since your review` or `asked again`, one at a time. Leave `stale` rows unless the user asks.
+3. Tell the user each `could not read` line. Never count it as reviewed.
+
+The user names their teams with `careerbrew config set review_teams '["org/team"]'`. Never set it yourself.
+
 ## Status and stop
 
 For direct agent-tool intake, run every configured tool, retain supported quiet

@@ -58,28 +58,115 @@ pub fn review_sessions(root: &Path) -> Result<Value> {
 }
 
 pub fn open_review(root: &Path, row: &Value, text_: &str) -> Result<(String, bool)> {
+    let url = ask_url(row, text_);
+    let row_id = text(field(row, "id"));
+    let key = review_key(if url.is_empty() { &row_id } else { &url });
+    let new = keep_session(root, &key, &text(field(row, "id")), &url)?;
+    Ok((key, new))
+}
+
+/// The link of a review ask: the first one in its text, else the row's.
+fn ask_url(row: &Value, text_: &str) -> String {
     let url_pattern = Regex::new(r#"https?://[^\s<>"')]+"#).expect("review URL");
     let row_url = text(field(row, "url"));
     let found = url_pattern
         .find(text_)
         .or_else(|| url_pattern.find(&row_url));
-    let url = found
+    found
         .map(|found| {
             found
                 .as_str()
                 .trim_end_matches(['.', ',', ';', ':'])
                 .to_owned()
         })
-        .unwrap_or_default();
-    let row_id = text(field(row, "id"));
-    let key = review_key(if url.is_empty() { &row_id } else { &url });
+        .unwrap_or_default()
+}
+
+/// Records one session under `key`; false when it is already there.
+fn keep_session(root: &Path, key: &str, event: &str, url: &str) -> Result<bool> {
     let mut sessions = review_sessions(root)?;
-    if sessions.get(&key).is_some() {
-        return Ok((key, false));
+    if sessions.get(key).is_some() {
+        return Ok(false);
     }
-    sessions[&key] = json!({"event": text(field(row, "id")), "url": url, "status": "requested", "opened": stamp()});
+    sessions[key] = json!({"event": event, "url": url, "status": "requested", "opened": stamp()});
     write_json(root, "work/live/review-sessions.json", &sessions)?;
-    Ok((key, true))
+    Ok(true)
+}
+
+/// A review ask of this cycle, and the place of its record in the output.
+struct Ask {
+    at: usize,
+    row: Value,
+    url: String,
+}
+
+impl Ask {
+    fn new(at: usize, row: &Value, original_text: &str) -> Self {
+        Self {
+            at,
+            row: row.clone(),
+            url: ask_url(row, original_text),
+        }
+    }
+}
+
+/// The prefix of the one session key of `live_review_queue`.
+pub const QUEUE_KEY: &str = "review-session:queue-";
+/// The record that holds what the list adds to a cycle. It is not an event.
+pub const QUEUE_RECORD: &str = "review-queue";
+
+/// Reads the list once, leaves out the asks it skips, and keeps one review
+/// session a day for everything that waits.
+fn review_queue(root: &Path, asks: &[Ask], out: &mut Vec<Value>) -> Result<()> {
+    let links: Vec<String> = asks
+        .iter()
+        .filter(|ask| ask.url.contains("/pull/"))
+        .map(|ask| ask.url.clone())
+        .collect();
+    let sweep = crate::waiting::sweep(root, &links)?;
+    let mut kept = 0;
+    for ask in asks {
+        let Some(rec) = out.get_mut(ask.at) else {
+            continue;
+        };
+        // `.../pull/2/files` is pull request 2; `.../pull/20` is not.
+        let link = ask.url.to_lowercase();
+        let skipped = sweep.skipped.iter().find(|(url, _)| {
+            link.strip_prefix(&url.to_lowercase())
+                .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+        });
+        let action = match skipped {
+            Some((_, reason)) => format!("review left out: {reason}"),
+            None => {
+                kept += 1;
+                save_notes(root, rec, &ask.row);
+                "review queued for the review session".to_owned()
+            }
+        };
+        rec["actions"]
+            .as_array_mut()
+            .expect("actions")
+            .push(json!(action));
+    }
+    let mut actions = Vec::new();
+    let day = crate::local_day(&stamp()).unwrap_or_default();
+    let key = format!("{QUEUE_KEY}{day}");
+    if (kept > 0 || sweep.to_draft() > 0) && keep_session(root, &key, QUEUE_RECORD, "")? {
+        actions.push(format!("review session opened: {key}"));
+    }
+    if !sweep.rows.is_empty() {
+        actions.push(format!(
+            "reviews waiting: {} (careerbrew work review-ask waiting)",
+            sweep.rows.len()
+        ));
+    }
+    for part in &sweep.unread {
+        actions.push(format!("reviews, could not read: {part}"));
+    }
+    if !actions.is_empty() {
+        out.push(json!({"id": QUEUE_RECORD, "source": "github", "class": "review", "verdict": "review", "actions": actions, "project": Value::Null}));
+    }
+    Ok(())
 }
 
 fn thread(
@@ -783,6 +870,9 @@ pub fn follow_up(
     let entries = careerbrew_projects::project_priority::entries(root)?;
     let mut touched = BTreeMap::<String, Vec<(String, Value)>>::new();
     let mut out = Vec::new();
+    // With `live_review_queue` on, review asks wait until the list is read.
+    let queue = crate::setting_bool(root, "live_review_queue", false)?;
+    let mut asks = Vec::<Ask>::new();
     for (event_id, verdict) in verdicts {
         let Some(row) = by_id.get(event_id) else {
             continue;
@@ -836,17 +926,26 @@ pub fn follow_up(
                     let mut updated_row = (*row).to_owned();
                     updated_row["research"] = updated["research"].clone();
                     if is_review(&updated_row, verdict, &original_text) {
-                        review_followup(root, &mut rec, &updated_row, &original_text)?;
+                        if queue {
+                            asks.push(Ask::new(out.len(), &updated_row, &original_text));
+                        } else {
+                            review_followup(root, &mut rec, &updated_row, &original_text)?;
+                        }
                     }
                     attach_followup(root, &mut rec, &updated_row, &mut touched)?;
                     return Ok(());
                 }
             }
             if is_review(row, verdict, &original_text) {
-                review_followup(root, &mut rec, row, &original_text)?;
+                if queue {
+                    asks.push(Ask::new(out.len(), row, &original_text));
+                } else {
+                    review_followup(root, &mut rec, row, &original_text)?;
+                }
             }
             attach_followup(root, &mut rec, row, &mut touched)?;
-            if rec["actions"].as_array().is_none_or(Vec::is_empty) {
+            let deferred = asks.last().is_some_and(|ask| ask.at == out.len());
+            if !deferred && rec["actions"].as_array().is_none_or(Vec::is_empty) {
                 rec["actions"]
                     .as_array_mut()
                     .expect("actions")
@@ -870,6 +969,19 @@ pub fn follow_up(
             )?;
         }
         out.push(rec);
+    }
+    if queue {
+        if let Err(error) = review_queue(root, &asks, &mut out) {
+            emit(
+                root,
+                "work.live.error",
+                vec![
+                    ("source_kind", Canon::Str("listen".into())),
+                    ("error", Canon::Str(error.class.into())),
+                    ("story", Canon::Str("us-101".into())),
+                ],
+            )?;
+        }
     }
     let failed = project_updates(root, &terms, &touched);
     for name in failed {
@@ -923,6 +1035,20 @@ pub fn follow_up(
 }
 
 fn review_followup(root: &Path, rec: &mut Value, row: &Value, original_text: &str) -> Result<()> {
+    save_notes(root, rec, row);
+    let (key, opened) = open_review(root, row, original_text)?;
+    rec["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .push(json!(if opened {
+            format!("review session opened: {key}")
+        } else {
+            "review session kept: one is already open for this request".into()
+        }));
+    Ok(())
+}
+
+fn save_notes(root: &Path, rec: &mut Value, row: &Value) {
     let target = review_target(row);
     let found = row["research"].as_array().cloned().unwrap_or_default();
     match save_draft(root, &target, &review_notes(row, &found)) {
@@ -941,16 +1067,6 @@ fn review_followup(root: &Path, rec: &mut Value, row: &Value, original_text: &st
             .expect("actions")
             .push(json!(format!("review notes not saved: {}", error.class))),
     }
-    let (key, opened) = open_review(root, row, original_text)?;
-    rec["actions"]
-        .as_array_mut()
-        .expect("actions")
-        .push(json!(if opened {
-            format!("review session opened: {key}")
-        } else {
-            "review session kept: one is already open for this request".into()
-        }));
-    Ok(())
 }
 
 fn attach_followup(
