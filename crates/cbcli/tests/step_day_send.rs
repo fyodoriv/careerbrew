@@ -156,6 +156,8 @@ fn confirm_only_the_previewed_slack_update() {
         "damaged",
         "unchanged",
         "direct",
+        "next day terminal",
+        "next day restricted",
     ] {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -178,7 +180,12 @@ fn confirm_only_the_previewed_slack_update() {
             if yes {
                 args.push("--yes");
             }
-            let out = command(root, now, tty, &args).output().unwrap();
+            let at = if yes && change.starts_with("next day") {
+                "2026-12-01T10:00:00"
+            } else {
+                now
+            };
+            let out = command(root, at, tty, &args).output().unwrap();
             let stdout = String::from_utf8(out.stdout).unwrap();
             let count = events(&data)
                 .iter()
@@ -196,6 +203,12 @@ fn confirm_only_the_previewed_slack_update() {
         if change != "direct" {
             let preview = run(text, false, true, 2, 0);
             assert!(preview.contains("#synthetic") && preview.contains(text));
+        }
+        let saved = data.join("day/slack-preview.json");
+        if change.starts_with("next day") {
+            run(text, true, change == "next day terminal", 0, 1);
+            assert!(!saved.exists());
+            continue;
         }
         match change {
             "channel" => write(&data.join("settings.yaml"), "pm_slack: '#other'\n"),
@@ -226,6 +239,7 @@ fn confirm_only_the_previewed_slack_update() {
                 run(text, false, false, 2, 0);
                 let hidden = run(text, true, false, 2, 0);
                 assert!(hidden.contains("careerbrew day send"));
+                assert!(hidden.contains("owner's terminal"), "{hidden}");
                 assert!(!hidden.contains("#synthetic") && !hidden.contains("#other"));
             }
             // A refused confirmation must not become the new preview.
@@ -233,5 +247,19 @@ fn confirm_only_the_previewed_slack_update() {
             assert!(run(text, false, true, 2, 0).contains(text));
         }
         run(text, true, true, 0, 1);
+        assert!(
+            !saved.exists(),
+            "{change}: preview survived a successful post"
+        );
+        if change == "unchanged" {
+            let repeated = run(text, true, true, 2, 1);
+            let twice = record["cases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|case| case["name"] == "sent-twice")
+                .unwrap();
+            assert_eq!(repeated, twice["runs"][1]["stdout"].as_str().unwrap());
+        }
     }
 }

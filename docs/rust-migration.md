@@ -13062,7 +13062,7 @@ The replay compares the original files and events. The Rust test checks the extr
 
 **Hypothesis.** Checking the previewed channel and full Slack message prevents an unseen change from reaching Slack.
 **Measurement.** Run `cargo test --locked -p careerbrew-cli --test step_day_send` on hosted Linux and count fake Slack posts across separate commands.
-**Success.** A changed channel or message produces 0 posts. An unchanged preview, a fresh preview after refusal and a direct send each produce 1 post.
+**Success.** A changed channel or message produces 0 posts. An unchanged preview, a fresh preview after refusal and a direct send each produce 1 post. After a preview the previous day, terminal and restricted confirmation each post once in separate homes. Success leaves 0 preview files and a duplicate confirmation adds 0 posts.
 **Pivot.** If 1 stale update posts or 1 matching update is blocked, require an explicit preview identifier.
 **Anchor.** [Norman, The Design of Everyday Things](https://en.wikipedia.org/wiki/The_Design_of_Everyday_Things) (2013).
 
