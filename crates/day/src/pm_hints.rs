@@ -1,13 +1,13 @@
 //! Hints for the daily update draft that read saved records: the standup
-//! items of the day (#44). Every answer is advice; none blocks a save or a
-//! send.
+//! items of the day (#44) and a company plugin's format file (#252). Every
+//! answer is advice; none blocks a save or a send.
 //!
 //! No state: every call reads the files under its data root.
 use crate::clock::read_map_yaml;
 use crate::pm_checks::Check;
-use crate::{casefold_full, standup};
+use crate::{casefold_full, splitlines, standup, strip};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Component, Path};
 
 /// Words of a title that do not tell two items apart.
 const COMMON: &[&str] = &[
@@ -122,7 +122,155 @@ pub fn for_day(root: &Path, day: &str, text: &str) -> Vec<Check> {
     if text.trim().is_empty() {
         return Vec::new();
     }
-    left_out(&own_items(root, day), text)
+    let mut out = left_out(&own_items(root, day), text);
+    out.extend(format_checks(text));
+    out
+}
+
+/// What a plugin's `pm_format` file may ask for.
+#[derive(Default)]
+struct Format {
+    sections: Vec<String>,
+    max_lines: Option<u64>,
+    max_line_chars: Option<u64>,
+}
+
+fn format_check(rule: &'static str, line: String) -> Check {
+    let fix = match rule {
+        "format-missing-section" => "add the section your team's format asks for",
+        "format-section-order" => "move the section to its place in your team's format",
+        "format-unknown-section" => "your team's format has no such section",
+        "format-too-long" => "shorten it: your team's format sets this limit",
+        _ => "fix the plugin's pm_format file (sections, max_lines, max_line_chars); the other checks still ran",
+    };
+    Check { rule, line, fix }
+}
+
+/// The file `rel` of the plugin at `root`, or nothing when it is unsafe,
+/// unreadable or not this shape.
+fn read_format(root: &Path, rel: &Value) -> Option<Format> {
+    let rel = Path::new(rel.as_str()?);
+    let safe = !rel.as_os_str().is_empty()
+        && rel
+            .components()
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+    let file = root.join(rel);
+    if !safe
+        || !file
+            .canonicalize()
+            .ok()?
+            .starts_with(root.canonicalize().ok()?)
+    {
+        return None;
+    }
+    let text = std::fs::read_to_string(file).ok()?;
+    let value =
+        careerbrew_setup::value::from_canon(&careerbrew_vault::pyyaml_read::read(&text).ok()?);
+    let mut format = Format::default();
+    for (key, value) in value.as_object()? {
+        let limit = || value.as_u64().filter(|limit| *limit > 0);
+        match key.as_str() {
+            "sections" => {
+                for name in value.as_array()? {
+                    let name = name.as_str()?.trim();
+                    if name.is_empty() {
+                        return None;
+                    }
+                    format.sections.push(name.to_owned());
+                }
+            }
+            "max_lines" => format.max_lines = Some(limit()?),
+            "max_line_chars" => format.max_line_chars = Some(limit()?),
+            _ => return None,
+        }
+    }
+    let empty =
+        format.sections.is_empty() && format.max_lines.is_none() && format.max_line_chars.is_none();
+    (!empty).then_some(format)
+}
+
+/// The heading a line holds, and whether its marks say it is one: `# Name`,
+/// `**Name**`, `*Name*`, or a bare name.
+fn heading(line: &str) -> (String, bool) {
+    let line = line.trim_end_matches(':').trim_end();
+    let hashed = line.trim_start_matches('#');
+    let bold = line.len() > 2 && line.starts_with('*') && line.ends_with('*');
+    let marked = bold || (hashed.len() < line.len() && hashed.starts_with(' '));
+    let name = if bold { line.trim_matches('*') } else { hashed };
+    (casefold_full(name.trim().trim_end_matches(':')), marked)
+}
+
+/// Each difference between `text` and the format, with its line number.
+fn differences(format: &Format, text: &str) -> Vec<Check> {
+    let wanted = format
+        .sections
+        .iter()
+        .map(|name| casefold_full(name))
+        .collect::<Vec<_>>();
+    let mut out = Vec::new();
+    let mut found = vec![false; wanted.len()];
+    let (mut furthest, mut filled) = (0, 0);
+    for (at, raw) in splitlines(text).into_iter().enumerate() {
+        let line = strip(&raw);
+        if line.is_empty() {
+            continue;
+        }
+        let shown = || format!("line {}: {line}", at + 1);
+        filled += 1;
+        if format.max_lines.is_some_and(|limit| filled == limit + 1) {
+            out.push(format_check("format-too-long", shown()));
+        }
+        if format
+            .max_line_chars
+            .is_some_and(|limit| line.chars().count() as u64 > limit)
+        {
+            out.push(format_check("format-too-long", shown()));
+        }
+        if wanted.is_empty() {
+            continue;
+        }
+        let (name, marked) = heading(line);
+        match wanted.iter().position(|section| *section == name) {
+            Some(place) => {
+                found[place] = true;
+                if place < furthest {
+                    out.push(format_check("format-section-order", shown()));
+                }
+                furthest = furthest.max(place);
+            }
+            None if marked => out.push(format_check("format-unknown-section", shown())),
+            None => {}
+        }
+    }
+    out.extend(
+        format
+            .sections
+            .iter()
+            .zip(found)
+            .filter(|(_, found)| !found)
+            .map(|(name, _)| {
+                format_check("format-missing-section", format!("missing section: {name}"))
+            }),
+    );
+    out
+}
+
+/// The checks of the first installed plugin that declares `pm_format`.
+fn format_checks(text: &str) -> Vec<Check> {
+    let plugins = careerbrew_setup::redaction::installed().unwrap_or_default();
+    let Some((plugin, rel)) = plugins
+        .iter()
+        .find_map(|plugin| Some((plugin, plugin.manifest.get("pm_format")?)))
+    else {
+        return Vec::new();
+    };
+    match read_format(&plugin.root, rel) {
+        Some(format) => differences(&format, text),
+        None => vec![format_check(
+            "format-file",
+            format!("plugin {}: pm_format", plugin.name),
+        )],
+    }
 }
 
 /// With `pm_standup_draft` on, the draft follows the standup board: one line

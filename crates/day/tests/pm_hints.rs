@@ -1,5 +1,5 @@
-//! Hints of the daily update draft that read saved records (#44). One test
-//! owns this binary's environment.
+//! Hints of the daily update draft that read saved records (#44, #252). One
+//! test owns this binary's environment.
 use careerbrew_day::{pm_checks::Check, pm_hints};
 use serde_json::json;
 use std::{env, fs, path::Path, path::PathBuf};
@@ -110,4 +110,71 @@ fn the_standup_board_is_the_backbone_of_the_draft() {
     let old = board("2026-10-20T09:00:00+00:00");
     let root = root_in(&home, "old", &[("work/standup.json", &old)]);
     assert!(left_out(&root, "Other: 3 meetings.").is_empty());
+
+    a_plugin_format_names_each_difference(&home);
+}
+
+fn rules(root: &Path, text: &str) -> Vec<(&'static str, String)> {
+    pm_hints::for_day(root, DAY, text)
+        .into_iter()
+        .map(|check| (check.rule, check.line))
+        .collect()
+}
+
+fn a_plugin_format_names_each_difference(home: &Path) {
+    let root = root_in(home, "format", &[]);
+    let source = home.join("acme");
+    fs::create_dir_all(&source).unwrap();
+    let format = "sections: [Today, Tomorrow]\nmax_lines: 4\nmax_line_chars: 40\n";
+    fs::write(source.join("pm-format.yaml"), format).unwrap();
+    fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: acme\nversion: 1.0.0\npm_format: pm-format.yaml\n",
+    )
+    .unwrap();
+    careerbrew_setup::plugins::add(&source, false).unwrap();
+
+    for good in [
+        "Today\n- retries\nTomorrow\n- alerts",
+        "today:\n- retries\ntomorrow:\n- alerts",
+        "# Today\n- retries\n# Tomorrow\n- alerts",
+        "**Today**\n- retries\n**Tomorrow**\n- alerts",
+        "*Today:*\n- retries\n*Tomorrow:*\n- alerts",
+        "Today\n\n- retries\n\nTomorrow\n\n- alerts",
+        "Today\n- #12 is fixed\nTomorrow\n- alerts",
+        "Today\n- *bold* word inside\nTomorrow\n- alerts",
+        "Today\nTomorrow",
+        "Today\n- Tomorrow is a holiday\nTomorrow",
+    ] {
+        assert!(rules(&root, good).is_empty(), "{good}");
+    }
+
+    let long = "- a synthetic line that is far too long for the format";
+    let text = format!("Tomorrow\n- alerts\nToday\n# Extra\n{long}");
+    assert_eq!(
+        rules(&root, &text),
+        [
+            ("format-section-order", "line 3: Today".to_owned()),
+            ("format-unknown-section", "line 4: # Extra".to_owned()),
+            ("format-too-long", format!("line 5: {long}")),
+            ("format-too-long", format!("line 5: {long}")),
+        ]
+    );
+    assert_eq!(
+        rules(&root, "Today\n- retries"),
+        [(
+            "format-missing-section",
+            "missing section: Tomorrow".to_owned()
+        )]
+    );
+
+    let installed = root.join("plugins/acme/pm-format.yaml");
+    for broken in ["sections: [Today", "sections: Today\n", "order: [a]\n", ""] {
+        fs::write(&installed, broken).unwrap();
+        assert_eq!(
+            rules(&root, "Today\n- retries"),
+            [("format-file", "plugin acme: pm_format".to_owned())],
+            "{broken}"
+        );
+    }
 }
