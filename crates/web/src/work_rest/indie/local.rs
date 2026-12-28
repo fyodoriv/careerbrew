@@ -384,6 +384,7 @@ impl Facts {
         active_id: &str,
         github: super::github::Repo<'_>,
         red: Option<i64>,
+        terms: &[String],
     ) -> Option<Self> {
         let backend = task_backend(path)?;
         let task_file = read_text(&path.join("TASKS.md"))?;
@@ -498,7 +499,7 @@ impl Facts {
                 vec![("open", count)],
             ),
             open_tasks,
-            goal: vision(path)?,
+            goal: vision(path, terms)?,
             next,
             last_commit: fact(last_stamp, "git", "no commits", vec![("days", age)]),
             outcomes,
@@ -542,7 +543,7 @@ fn read_text(path: &Path) -> Option<Option<String>> {
     }
 }
 
-fn vision(path: &Path) -> Option<Option<J>> {
+fn vision(path: &Path, terms: &[String]) -> Option<Option<J>> {
     let heading = Re::new(r"goal|north star|next|mission|vision", true);
     let prefix = Re::new(r"^[-*>\d.)\s]+", false);
     for name in [
@@ -570,7 +571,7 @@ fn vision(path: &Path) -> Option<Option<J>> {
                     .iter()
                     .any(|prefix| line.starts_with(prefix))
         }) {
-            let goal = prefix.sub(line, "").chars().take(200).collect::<String>();
+            let goal = careerbrew_policy::outputs::cut(&prefix.sub(line, ""), 200, terms);
             return Some(Some(fact(json::s(goal), name, "", vec![])));
         }
     }
@@ -764,7 +765,7 @@ fn local_goal_masks_a_split_term_but_license_detection_uses_raw_text() {
     assert_eq!(license(path), Some("MIT"));
     // Intentional difference from Python at the 200 character boundary.
     assert_eq!(
-        vision(path),
+        vision(path, &["Zorblatt".into(), "MIT License".into()]),
         Some(Some(fact(
             json::s(format!("{prefix} [RED")),
             "VISION.md",

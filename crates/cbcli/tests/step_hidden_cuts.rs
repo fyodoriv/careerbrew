@@ -556,7 +556,7 @@ fn reader_cuts() {
     use careerbrew_voice::judge;
     let news = format!("<title>{}</title>", across(240));
     let plan = json!({"version":1, "before_start":across(600),
-        "measures":[{"pivot":across(600)+" 2","command":across_after("careerbrew jobs week ",600)}],
+        "measures":[{"pivot":across(600)+" 2","command":"careerbrew jobs week"}],
         "resources":[{"gap":"a","resource":"b","link":"https://example.com/Zorblatt"}]});
     let good = home(&[
         ("out/reports/job-trends-2026-10-10.html", &news),
@@ -570,15 +570,22 @@ fn reader_cuts() {
         .to_string()
         .contains("pivot has no number"));
     let reply = json!({"verdict":"PASS","evidence":across(300)}).to_string();
-    let evidence = judge::parse_verdict(&reply).evidence;
-    let fallback = judge::parse_verdict(&across_after("FAIL ", 300)).evidence;
-    let detail = careerbrew_setup::preflight::failure_detail("1", across(200).as_bytes());
+    let terms = careerbrew_setup::redaction::terms_for_print(&good.data).unwrap();
+    let evidence = judge::parse_verdict(&reply).unwrap().evidence;
+    let fallback = judge::parse_verdict(&across_after("FAIL ", 300))
+        .unwrap()
+        .evidence;
+    let detail = careerbrew_setup::preflight::failure_detail("1", across(200).as_bytes(), &terms);
     let script = format!("echo '{}'", across(199));
-    let board =
-        careerbrew_day::board::text(&["/bin/sh", "-c", &script], careerbrew_day::board::DEADLINE);
+    let board = careerbrew_day::board::text(
+        &["/bin/sh", "-c", &script],
+        careerbrew_day::board::DEADLINE,
+        &terms,
+    );
     for shown in [
         body["news"]["title"].as_str().unwrap(),
         plan["before_start"].as_str().unwrap(),
+        plan["measures"][0]["pivot"].as_str().unwrap(),
         &detail,
         &board,
         &evidence,
@@ -610,6 +617,7 @@ fn reader_cuts() {
     let bad = Home::new(&[SETTINGS]);
     std::fs::create_dir_all(bad.data.join(TERM.0)).unwrap();
     let _state = bad.front(NOW);
+    repair_message(&judge::parse_verdict(&reply).unwrap_err().message);
     for args in [&["__board"][..], &["day", "start", "--update-only"]] {
         let (code, out, err) = run(&bad, args);
         assert_ne!(code, 0);

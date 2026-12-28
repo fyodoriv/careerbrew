@@ -521,7 +521,7 @@ fn strip_escapes(text: &str) -> String {
 /// `self_update.failure_detail`: the exit code plus the last 3 non-empty output
 /// lines, scrubbed of escapes and control characters, cut to 200 characters,
 /// with the home folder shown as `~`.
-pub fn failure_detail(code: &str, output: &[u8]) -> String {
+pub fn failure_detail(code: &str, output: &[u8], terms: &[String]) -> String {
     let start = output.len().saturating_sub(TAIL_BYTES as usize);
     let text = String::from_utf8_lossy(&output[start..]);
     let home = std::env::var("HOME").unwrap_or_default();
@@ -537,7 +537,7 @@ pub fn failure_detail(code: &str, output: &[u8]) -> String {
             line = line.replace(&home, "~");
         }
         if !line.is_empty() {
-            lines.push(line.chars().take(LINE_CHARS).collect());
+            lines.push(careerbrew_policy::outputs::cut(&line, LINE_CHARS, terms));
         }
     }
     let keep = lines.len().saturating_sub(TAIL_LINES);
@@ -553,7 +553,7 @@ pub fn failure_detail(code: &str, output: &[u8]) -> String {
 /// Returns `(ok, detail)`. The detail is empty when it passed. Output goes to an
 /// unnamed temporary file, and only a scrubbed tail of a failed run is kept,
 /// because it may contain private paths.
-pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
+pub fn repair_detail(argv: &[String], cwd: &Path, terms: &[String]) -> (bool, String) {
     if argv.is_empty() {
         return (false, "could not start".into());
     }
@@ -623,7 +623,7 @@ pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
                 let code = status
                     .code()
                     .map_or_else(|| format!("-{}", signal_of(&status)), |c| c.to_string());
-                return (false, failure_detail(&code, &tail));
+                return (false, failure_detail(&code, &tail, terms));
             }
             Ok(None) if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(10));
@@ -649,7 +649,8 @@ fn signal_of(status: &std::process::ExitStatus) -> i32 {
 
 /// `self_update.repair`: whether the repair passed.
 pub fn repair(argv: &[String], cwd: &Path) -> bool {
-    repair_detail(argv, cwd).0
+    // Only the status escapes this call.
+    repair_detail(argv, cwd, &[]).0
 }
 
 fn command_report_ready(report: &Value, source: &Path, required: &BTreeSet<String>) -> bool {

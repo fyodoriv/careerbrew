@@ -41,7 +41,7 @@ enum Reply {
 
 /// The board's answer for `command` (the program and its leading arguments).
 /// It never fails: a missing, failing or slow command gives one line.
-pub fn text(command: &[&str], deadline: Duration) -> String {
+pub fn text(command: &[&str], deadline: Duration, terms: &[String]) -> String {
     let end = Instant::now() + deadline;
     let mut blocks = String::new();
     let (mut read, mut failed, mut slow) = (0, Vec::new(), false);
@@ -49,7 +49,7 @@ pub fn text(command: &[&str], deadline: Duration) -> String {
         match reply(command, thread, end) {
             Reply::Text(raw) => {
                 read += 1;
-                let posts = posts(&raw);
+                let posts = posts(&raw, terms);
                 if !posts.is_empty() {
                     blocks.push_str(&format!("[{thread}]\n{posts}"));
                 }
@@ -81,7 +81,7 @@ pub fn text(command: &[&str], deadline: Duration) -> String {
     if blocks.is_empty() {
         return note;
     }
-    cap(&format!("{HEADER}\n{note}{blocks}"), MAX_CHARS)
+    cap(&format!("{HEADER}\n{note}{blocks}"), MAX_CHARS, terms)
 }
 
 fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
@@ -150,7 +150,7 @@ fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
 /// by post: the newest always keeps its header and first lines, an older one
 /// is shown whole or not at all. `used:` replies are counts, not facts, so
 /// they take no room. The tool's own lines are dropped.
-fn posts(raw: &str) -> String {
+fn posts(raw: &str, terms: &[String]) -> String {
     let mut posts: Vec<Vec<String>> = Vec::new();
     for line in crate::splitlines(raw) {
         let clean: String = line.chars().filter(|c| visible(*c)).collect();
@@ -171,7 +171,7 @@ fn posts(raw: &str) -> String {
     let Some(newest) = posts.pop() else {
         return String::new();
     };
-    let mut shown = vec![cut_post(&newest)];
+    let mut shown = vec![cut_post(&newest, terms)];
     let mut size = shown[0].chars().count();
     for post in posts.iter().rev() {
         let whole: String = post.iter().map(|line| quoted(line)).collect();
@@ -187,7 +187,7 @@ fn posts(raw: &str) -> String {
 
 /// One post within `THREAD_CHARS`: its header, then its first lines. A cut is
 /// marked with `…`.
-fn cut_post(post: &[String]) -> String {
+fn cut_post(post: &[String], terms: &[String]) -> String {
     let mut text = String::new();
     for (index, line) in post.iter().enumerate() {
         // `> `, the line feed, and room for a last `> …` line.
@@ -201,7 +201,7 @@ fn cut_post(post: &[String]) -> String {
             text.push_str(&quoted("…"));
             break;
         }
-        text.push_str(&quoted(&cap(line, room)));
+        text.push_str(&quoted(&cap(line, room, terms)));
     }
     text
 }
@@ -240,11 +240,11 @@ fn visible(c: char) -> bool {
 }
 
 /// `text` within `max` characters; a cut one ends with `…`.
-fn cap(text: &str, max: usize) -> String {
+fn cap(text: &str, max: usize, terms: &[String]) -> String {
     if text.chars().count() <= max {
         return text.to_owned();
     }
-    let mut kept: String = text.chars().take(max - 1).collect();
+    let mut kept: String = careerbrew_policy::outputs::cut(text, max - 1, terms);
     kept.push('…');
     kept
 }

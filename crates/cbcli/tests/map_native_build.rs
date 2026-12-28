@@ -248,7 +248,7 @@ fn the_daily_refresh_rebuilds_or_says_which_rust_it_found() {
         argv.extend(env(temp.path()).map(|(name, value)| format!("{name}={value}")));
         argv.extend(["bash".to_owned(), "scripts/build-native.sh".to_owned()]);
         let root = temp.path().join("checkout");
-        let (ok, detail) = careerbrew_setup::preflight::repair_detail(&argv, &root);
+        let (ok, detail) = careerbrew_setup::preflight::repair_detail(&argv, &root, &[]);
         let built = root.join("target/release/careerbrew-native").exists();
         let got = (ok, built, detail.contains("found 1.0.0"));
         assert_eq!(got, (!old, !old, old), "{detail}");

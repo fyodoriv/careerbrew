@@ -510,7 +510,7 @@ fn write_stamp(
 
 /// Refresh local plugins without invoking the console's Python fallback
 /// after checkout updates and the previous success stamp have changed.
-fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
+fn refresh_local_plugins(ctx: &Ctx, terms: &[String]) -> (bool, String) {
     let started = std::time::Instant::now();
     // The lock `plugin add`, `remove` and `refresh` take.
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
@@ -539,7 +539,7 @@ fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
             let message = format!("error: {}\n", error.message);
             (
                 false,
-                careerbrew_setup::preflight::failure_detail("2", message.as_bytes()),
+                careerbrew_setup::preflight::failure_detail("2", message.as_bytes(), terms),
             )
         }
     }
@@ -549,7 +549,10 @@ fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let force = args.flag("force");
-    let terms = ctx.say_terms()?;
+    let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(terms) => terms,
+        Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
+    };
     let plugins = careerbrew_setup::redaction::installed()?;
     let settings = read_yaml(&ctx.root, "settings.yaml")?;
     let wanted = match get(&settings, "work_checkouts") {
@@ -847,9 +850,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     eprintln!("{name}: building; this can take several minutes");
                 }
                 let (mut good, mut detail) = if name == "plugins" && local_refresh {
-                    refresh_local_plugins(ctx)
+                    refresh_local_plugins(ctx, &terms)
                 } else {
-                    careerbrew_setup::preflight::repair_detail(&argv, &repo)
+                    careerbrew_setup::preflight::repair_detail(&argv, &repo, &terms)
                 };
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
                     (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
@@ -866,6 +869,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     (good, detail) = careerbrew_setup::preflight::repair_detail(
                         &python.map(String::from),
                         &repo,
+                        &terms,
                     );
                 }
                 repairs.push((name.to_owned(), good, detail));
@@ -912,13 +916,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
 
     let mut terms = terms;
-    if let Some(current) = ctx.say_terms() {
-        terms.extend(current);
-    } else {
-        return Some(crate::steps::rust16::fail(
-            "could not read refreshed plugin privacy settings",
-            "US-102",
-        ));
+    match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+        Ok(current) => terms.extend(current),
+        Err(reason) => return Some(crate::steps::rust16::fail(&reason, "US-102")),
     }
     let redact = |text: &str| super::day::rest::redact_paths(text, &labels);
     for file in &mut changed {

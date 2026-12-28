@@ -107,13 +107,14 @@ impl View {
         ctx: &Context,
         dist: &Path,
         target: &str,
+        search_terms: &[String],
     ) -> Option<BuildResult> {
         let data = match self {
             Self::Asks => work_rest::feed_asks(ctx, target),
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
-            Self::Search => jobs_views::search(ctx, dist),
+            Self::Search => jobs_views::search(ctx, dist, search_terms),
             Self::Week => {
                 let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
                     Ok(terms) => terms,
@@ -249,10 +250,19 @@ impl ResponseCache {
         dist: &Path,
         target: &str,
     ) -> Option<CachedResult> {
+        // A cached search must also stop when the terms become unreadable.
+        let search_terms = if matches!(view, View::Search) {
+            match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+                Ok(terms) => terms,
+                Err(reason) => return Some(Err((500, reason))),
+            }
+        } else {
+            Vec::new()
+        };
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if ttl.is_zero() {
             return Some(
-                crate::server::once(|| view.build(self, ctx, dist, target))?
+                crate::server::once(|| view.build(self, ctx, dist, target, &search_terms))?
                     .map(|body| (body, false)),
             );
         }
@@ -273,7 +283,7 @@ impl ResponseCache {
         };
         let _rebuild = lock.lock().expect("response cache rebuild");
         let version = version::cache_version(&ctx.root);
-        self.response(ctx, view, (dist, target), version, ttl)
+        self.response(ctx, view, (dist, target), version, ttl, &search_terms)
     }
 
     pub(crate) fn warm_if_changed(&self, ctx: &Context, last: &mut Option<String>) {
@@ -291,6 +301,7 @@ impl ResponseCache {
                 (Path::new(""), View::ASKS),
                 version.clone(),
                 ttl,
+                &[],
             );
         }
         if let Ok(mut warmed) = self.warmed.lock() {
@@ -366,10 +377,11 @@ impl ResponseCache {
         (dist, target): (&Path, &str),
         version: String,
         ttl: Duration,
+        search_terms: &[String],
     ) -> Option<CachedResult> {
         let clock = view.clock(ctx);
         self.cached((target, clock, version, ttl), || {
-            crate::server::once(|| view.build(self, ctx, dist, target))
+            crate::server::once(|| view.build(self, ctx, dist, target, search_terms))
         })
     }
 

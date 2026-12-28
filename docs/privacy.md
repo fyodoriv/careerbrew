@@ -221,8 +221,11 @@ Keep original identifiers, links, labels and matching inputs.
 For example, the day log matches tickets against the raw title prefix and displays the protected title.
 
 `config/direct-cuts.csv` explains each remaining direct cut.
-The board and preflight need error handling in #2935.
-Optional reports and the verdict parser need it in #2936.
+The board and update command check the terms before collecting output (#2935).
+Job search checks them before serving a cached view.
+The Indie dashboard checks them before reading local goals.
+Both views return a visible error with a repair step if the check fails.
+The judge loads the terms once per batch and protects evidence after parsing the verdict (#2936).
 
 - **Hypothesis**: Hiding terms before cutting saved text and diagnostics prevents partial disclosure while preserving raw lookup keys.
 - **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_hidden_cuts` and the native-cli replay on hosted Linux.

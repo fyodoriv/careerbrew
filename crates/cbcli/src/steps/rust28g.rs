@@ -99,9 +99,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         None => return stopped(BAD_ROLE_FILE),
     }
+    if name == "indie.dashboard" {
+        return match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
+            Ok(terms) => dashboard(args, ctx, &terms),
+            Err(reason) => stopped(&reason),
+        };
+    }
     let terms = ctx.say_terms()?;
     match name {
-        "indie.dashboard" => dashboard(args, ctx, &terms),
         "career.gains" => gains(args, ctx, &terms),
         "career.gain.judge" => super::rust28g_gains::judge(args, ctx, &terms),
         "career.gain.add" => super::rust28g_gains::add(args, ctx, &terms),
@@ -317,7 +322,11 @@ fn dashboard(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
         return stopped(BAD_INDIE);
     };
-    let board = careerbrew_web::work_rest::indie_dashboard(&vault, args.flag("refresh"));
+    let board = careerbrew_web::work_rest::indie_dashboard_with_terms(
+        &vault,
+        args.flag("refresh"),
+        Some(terms),
+    );
     let body = match board {
         Some(Ok(board)) => board.body,
         Some(Err((_, why))) => return stopped(&why),
