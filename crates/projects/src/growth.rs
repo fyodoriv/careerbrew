@@ -427,6 +427,7 @@ fn studied(root: &Path, now: DateTime<FixedOffset>) -> Result<i64> {
     let zone = crate::zone::local_zone(root);
     let seconds = read_jsonl(root, "teach/steps.jsonl")?
         .iter()
+        .filter(|row| text(field(row, "outcome")) != "skipped")
         .filter(|row| {
             careerbrew_vault::clock::aware_at(&text(field(row, "at"))).is_some_and(|at| {
                 at.with_timezone(&zone).date_naive() == now.with_timezone(&zone).date_naive()

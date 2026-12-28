@@ -82,6 +82,12 @@ impl Parsed {
     }
 }
 
+// A prefix must never reveal a card or change the legacy ambiguity diagnostics.
+// Both parsers check exact spellings before they look for abbreviations.
+fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
+    !(command == "cards.next" && option == "--answer") && option.starts_with(prefix)
+}
+
 struct Spec<'a> {
     name: &'a str,
     flag: Option<&'a str>,
@@ -109,6 +115,18 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
             required: matches!(arg.get("required"), Some(Json::Bool(true))),
             many: matches!(arg.get("many"), Some(Json::Bool(true))),
             default: arg.get("default").unwrap_or(&Json::Null),
+        });
+    }
+    // Native-only option. Keep the frozen Python action registry intact.
+    if row.get("name").and_then(Json::as_str) == Some("cards.next") {
+        out.push(Spec {
+            name: "answer",
+            flag: Some("--answer"),
+            kind: "text",
+            choices: None,
+            required: false,
+            many: false,
+            default: &Json::Null,
         });
     }
     Some(out)
@@ -355,7 +373,7 @@ pub(crate) fn parse_command(
                 None => {
                     let mut near = specs
                         .iter()
-                        .filter(|s| s.flag.is_some_and(|f| f.starts_with(flag)));
+                        .filter(|s| s.flag.is_some_and(|f| matches_prefix(name, f, flag)));
                     let Some(spec) = near.next() else {
                         // A word after it may be its value or a positional.
                         let alone = attached.is_some()
@@ -415,12 +433,23 @@ pub(crate) fn parse_command(
             }
             // Advance to the first unconsumed token in either spelling.
             i += 1;
+            // Label letters may start with `-`, an unmarked row. argparse took
+            // that for an option.
+            let row_marks = |word: &str| {
+                name == "jobs.profession"
+                    && flag == "--labels"
+                    && word != "--"
+                    && !word.is_empty()
+                    && word.bytes().all(|byte| matches!(byte, b'r' | b'w' | b'-'))
+            };
             let word = match attached {
                 Some(word) => word,
                 None => {
                     let next = rest.get(i).map(String::as_str);
                     // The end of the line or another long option.
-                    if next.is_none_or(|word| word.starts_with("--") && word != "--") {
+                    if next.is_none_or(|word| {
+                        word.starts_with("--") && word != "--" && !row_marks(word)
+                    }) {
                         if spec.many
                             || reg.exclusive.get(name).is_some()
                             || !reads_all(&positionals, &words)
@@ -448,7 +477,12 @@ pub(crate) fn parse_command(
                         | ("work.review-ask", "--check")
                         | ("work.proofs.save", "--file")
                 );
-            if word.starts_with('-') && !signed_limit && !standup_stream && !stdin_word {
+            if word.starts_with('-')
+                && !signed_limit
+                && !standup_stream
+                && !stdin_word
+                && !row_marks(word)
+            {
                 return None;
             }
             let accepts_prd_exponent = name == "work.project.prd"
@@ -792,6 +826,33 @@ mod tests {
         assert_eq!(got.int("rank"), Some(1));
         assert!(parse(&r, "day.check", &words("--json=false")).is_none());
         assert!(parse(&r, "work.project.list", &words("--status=invalid")).is_none());
+    }
+
+    #[test]
+    fn revealing_a_card_requires_the_full_flag() {
+        let r = reg();
+        for prefix in ["--", "-"] {
+            let help = if prefix == "-" {
+                "-h, --help"
+            } else {
+                "--help"
+            };
+            let input = format!("{prefix}=1");
+            assert_eq!(
+                read(&r, "cards.next", &words(&input)),
+                Some(Read::Error(format!(
+                    "ambiguous option: {input} could match {help}, --count, --json"
+                )))
+            );
+        }
+        assert!(matches!(
+            read(&r, "cards.next", &words("--ans c1")),
+            Some(Read::Error(_))
+        ));
+        for input in ["--answer c1", "--answer=c1"] {
+            let parsed = parse(&r, "cards.next", &words(input)).unwrap();
+            assert_eq!(parsed.text("answer"), Some("c1"));
+        }
     }
 
     #[test]

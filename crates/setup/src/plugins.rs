@@ -42,7 +42,7 @@ const BOOL_POLICY: &[&str] = &[
 const EXPORT_LEVELS: &[&str] = &["none", "aggregates", "redacted", "full"];
 /// `policy.telemetry_sink` (issue #282): a plugin may send usage counts to its own log
 /// system instead of PostHog. The base repository never holds a company host or token.
-const SINK_KINDS: &[&str] = &["posthog", "splunk-hec", "off"];
+const SINK_KINDS: &[&str] = &["posthog", "splunk-hec", "file", "off"];
 const SINK_CONSENT: &[&str] = &["ask", "managed"];
 const SINK_FIELDS: &[&str] = &[
     "kind",
@@ -52,6 +52,7 @@ const SINK_FIELDS: &[&str] = &[
     "sourcetype",
     "consent",
     "error_logs",
+    "path",
 ];
 const SINK_TARGET_FIELDS: &[&str] = &["url", "token", "index", "sourcetype"];
 
@@ -146,10 +147,10 @@ pub fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
         .unwrap_or_default();
     if !SINK_KINDS.contains(&kind) {
         return Err(error(
-            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec, file or off",
         ));
     }
-    for field in ["url", "token", "index", "sourcetype", "consent"] {
+    for field in ["url", "token", "index", "sourcetype", "consent", "path"] {
         if block.contains_key(field) && !block[field].is_string() {
             return Err(error(format!(
                 "policy.telemetry_sink.{field} must be a string"
@@ -180,10 +181,27 @@ pub fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
             }
         }
     }
-    if consent == "managed" && !targeted {
+    if consent == "managed" && !targeted && kind != "file" {
         return Err(error(
-            "policy.telemetry_sink.consent managed is allowed only for splunk-hec",
+            "policy.telemetry_sink.consent managed is allowed only for splunk-hec and file",
         ));
+    }
+    if kind == "file" {
+        let path = block
+            .get("path")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let named = (path.starts_with('/') || path.starts_with("~/"))
+            && path.ends_with(".jsonl")
+            && !path.ends_with("/.jsonl")
+            && !has_parent(Path::new(path));
+        if !named {
+            return Err(error(
+                "policy.telemetry_sink.path must be a .jsonl file, absolute or under ~/, without ..",
+            ));
+        }
+    } else if block.contains_key("path") {
+        return Err(error("policy.telemetry_sink.path is allowed only for file"));
     }
     if block.get("error_logs") == Some(&Value::Bool(true)) && !targeted {
         return Err(error(
@@ -873,7 +891,13 @@ pub fn team_file_problem(ctx: &Context, selected: Option<&str>) -> Option<String
             }
             Some(Err(None)) => continue,
             Some(Err(Some(line))) => (line, "invalid team_settings mapping".to_owned()),
-            None => (1, "cannot read team_settings".to_owned()),
+            None => {
+                return Some(damaged::file_message(
+                    &format!("plugins/{name}/{rel}"),
+                    "cannot read team_settings",
+                    "restore the team file from a backup",
+                ))
+            }
         };
         return Some(damaged::message(
             &format!("plugins/{name}/{rel}"),
@@ -1132,6 +1156,7 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
                     "sourcetype",
                     "consent",
                     "error_logs",
+                    "path",
                 ] {
                     if let Some(v) = sink.get(field) {
                         canonical.insert(field.to_owned(), v.clone());
@@ -1772,6 +1797,28 @@ pub fn add_source(source: &str, allow_exec: bool) -> Result<Value> {
     add_source_at(source, allow_exec, None)
 }
 
+fn checked_defaults<'a>(
+    ctx: &Context,
+    manifest: &'a Value,
+) -> Result<Option<&'a Map<String, Value>>> {
+    let defaults = value::get(manifest, "settings_defaults")
+        .filter(|_| value::get(manifest, "team_settings").is_none())
+        .and_then(Value::as_object)
+        .filter(|items| !items.is_empty());
+    if defaults.is_some() {
+        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store())
+            .ok_or_else(|| SetupError::new("OSError", "could not read settings.yaml"))?
+            .map_err(|message| SetupError::new("SettingsRewriteError", message))?;
+    }
+    Ok(defaults)
+}
+
+pub(crate) fn check_reinstall_settings(ctx: &Context, folder: &Path) -> Result<()> {
+    let source = read_manifest(ctx, folder, false)?;
+    checked_defaults(ctx, &source)?;
+    Ok(())
+}
+
 fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> Result<Value> {
     let ctx = context()?;
     let home = std::env::var_os("HOME")
@@ -1817,15 +1864,7 @@ fn add_source_at(source: &str, allow_exec: bool, installed_at: Option<&str>) -> 
             return Err(problem);
         }
     };
-    let defaults = value::get(&manifest, "settings_defaults")
-        .filter(|_| value::get(&manifest, "team_settings").is_none())
-        .and_then(Value::as_object)
-        .filter(|items| !items.is_empty());
-    if defaults.is_some() {
-        careerbrew_vault::settings::rewrite_preflight(&ctx.root, &ctx.store())
-            .ok_or_else(|| SetupError::new("OSError", "could not read settings.yaml"))?
-            .map_err(|message| SetupError::new("SettingsRewriteError", message))?;
-    }
+    let defaults = checked_defaults(&ctx, &manifest)?;
     let staging = plugins_dir(&ctx)?.join(".staging");
     let _ = std::fs::remove_dir_all(&staging);
     match std::fs::rename(&candidate, &staging) {

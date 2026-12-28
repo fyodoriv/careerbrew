@@ -5,7 +5,7 @@ use crate::seams;
 use crate::teacher::{self, list_of, step, today_rows};
 use crate::{err, field, now_local, text, truthy, Ctx, Result};
 use careerbrew_tutor::engine;
-use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
+use chrono::{Datelike, Duration, NaiveDate};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -200,23 +200,33 @@ fn local_day(ctx: &Ctx, at: &Value) -> Result<NaiveDate> {
     )
 }
 
-/// `_started`: when the learner started, to recognise the step, and the seconds
-/// to credit. Only the last saved step limits how far back a step is
-/// recognised. Credit also stops at the start of today and at two hours.
-pub fn started(ctx: &Ctx, seconds: i64) -> Result<(DateTime<FixedOffset>, i64)> {
+/// A different step limits credit without consuming the open item.
+pub fn started(
+    ctx: &Ctx,
+    rows: &[Value],
+    seconds: i64,
+) -> (chrono::DateTime<chrono::FixedOffset>, i64) {
     let now = careerbrew_tutor::now();
-    let midnight = today(ctx)
+    let zone = teacher::zone(ctx);
+    let midnight = now
+        .with_timezone(&zone)
+        .date_naive()
         .and_hms_opt(0, 0, 0)
-        .and_then(|at| at.and_local_timezone(teacher::zone(ctx)).earliest())
+        .and_then(|at| {
+            at.and_local_timezone(zone)
+                .earliest()
+                .or_else(|| chrono_tz::GapInfo::new(&at, &zone)?.end)
+        })
         .map(|at| at.fixed_offset())
         .unwrap_or(now);
-    let last = match teacher::log(ctx)?.last() {
-        Some(row) => careerbrew_tutor::parse_at(&text(field(row, "at")))?,
-        None => now - Duration::days(1),
-    };
+    let last = rows
+        .iter()
+        .rev()
+        .find_map(|row| careerbrew_tutor::parse_at(row["at"].as_str()?).ok())
+        .unwrap_or(now - Duration::days(1));
     let began = (now - Duration::seconds(seconds)).max(last).min(now);
     let paid = began.max(midnight).max(now - Duration::hours(2));
-    Ok((began, (now - paid).num_seconds()))
+    (began, (now - paid).num_seconds())
 }
 
 fn today(ctx: &Ctx) -> NaiveDate {
@@ -470,7 +480,7 @@ pub fn drill_waited(ctx: &Ctx, goal: &Value, budget: i64) -> Result<Option<Drill
     let mut days = BTreeMap::<NaiveDate, Vec<Value>>::new();
     for row in teacher::log(ctx)? {
         let day = local_day(ctx, &row["at"])?;
-        if day < today {
+        if day != NaiveDate::MIN && day < today {
             days.entry(day).or_default().push(row);
         }
     }

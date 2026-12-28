@@ -366,6 +366,15 @@ fn every_command_reads_its_arguments_as_argparse_does() {
             Read::Help => {
                 counts[2] += 1;
                 reg.help(&name.replace('.', " ")).is_some_and(|help| {
+                    // #776: compare the original help after checking the native addition.
+                    let help = if *name == "cards.next" {
+                        help.strip_suffix(
+                            "  --answer ID    show the answer and any explanation after recall\n",
+                        )
+                        .unwrap()
+                    } else {
+                        help
+                    };
                     help_matches(
                         help,
                         want,

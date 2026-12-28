@@ -411,3 +411,193 @@ sys.exit(cmd_privacy_scan(Namespace(files=[],repo=repo,staged=True,show=False)))
     assert_eq!(native().status.code(), Some(2));
     assert!(!home.path().join("key").exists());
 }
+
+// Issue #4: a plain match inside a longer word, in a file that the push does
+// not change, warns. Every other match blocks.
+
+/// A repo whose `origin/main` holds `card.md`, then one unrelated commit.
+fn published(card: &str) -> tempfile::TempDir {
+    let r = repo();
+    commit(r.path(), "card.md", card.as_bytes());
+    git(r.path(), &["branch", "-M", "main"]);
+    git(
+        r.path(),
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+    );
+    commit(r.path(), "other.md", b"unrelated\n");
+    r
+}
+
+fn exit_of(repo: &Path, tips: Option<&str>) -> (Option<i32>, String) {
+    let mut cmd = Command::new(XTASK);
+    cmd.args(["leak-check", "--repo"])
+        .arg(repo)
+        .arg("--terms-file")
+        .arg(repo.join(".terms"))
+        .env_remove("CAREERBREW_PUSH_TIPS");
+    if let Some(tips) = tips {
+        cmd.env("CAREERBREW_PUSH_TIPS", tips);
+    }
+    let out = cmd.output().unwrap();
+    (out.status.code(), stdout(&out))
+}
+
+const INSIDE: &str = "many zqxcanaryterms here\n";
+
+#[test]
+fn only_a_plain_inside_word_match_in_public_text_warns() {
+    // (public text of card.md, warns)
+    let table: &[(&str, bool)] = &[
+        (INSIDE, true),
+        ("Zqxcanaryterms\n", true),
+        ("the unzqxcanaryterm\n", true),
+        ("two qzxes\n", true),
+        ("\u{2026} and zqxcanaryterms\n", true),
+        // whole word and look-alike spelling
+        ("zqxcanaryterm\n", false),
+        ("Zqxcanaryterm.\n", false),
+        ("key: zqxcanaryterm # note\n", false),
+        ("my_zqxcanaryterm\n", false),
+        ("qzx\n", false),
+        ("zqx-canary-term\n", false),
+        ("zqxc4narytermy\n", false),
+        ("zqx-canaryterms\n", false),
+        // not an ordinary word
+        ("2zqxcanaryterm\n", false),
+        ("zqxcanaryterm42\n", false),
+        ("myZqxcanaryterm\n", false),
+        ("zqxcanarytermCorp\n", false),
+        ("ZQXCANARYTERMS\n", false),
+        ("zqxcanaryterm\u{65e5}\n", false),
+        // an escape, a hidden or a full-width character
+        ("line\\nzqxcanaryterm\n", false),
+        ("x\u{200b}zqxcanaryterm\n", false),
+        ("zqxcanaryterm\u{ff53}\n", false),
+        ("zqxcanary\u{200b}terms\n", false),
+        // spread over words or lines
+        ("azqx canaryterm\n", false),
+        ("azqxcanary\nterms\n", false),
+        // one blocking match beside a warning one
+        ("zqxcanaryterms and zqxcanaryterm\n", false),
+    ];
+    for (text, warns) in table {
+        let (code, out) = exit_of(published(text).path(), None);
+        assert_eq!(code, Some(i32::from(!warns)), "{text:?}\n{out}");
+        if *warns {
+            assert!(out.contains("WARN  card.md:1: t-"), "{text:?}\n{out}");
+            assert!(out.contains("0 finding(s)"), "{text:?}\n{out}");
+        } else {
+            assert!(out.contains("LEAK  card.md:"), "{text:?}\n{out}");
+        }
+    }
+}
+
+fn append(repo: &Path, name: &str) {
+    let mut text = std::fs::read(repo.join(name)).unwrap();
+    text.extend_from_slice(b"one more line\n");
+    std::fs::write(repo.join(name), text).unwrap();
+}
+
+#[test]
+fn a_match_in_a_changed_or_new_file_blocks() {
+    type Change = fn(&Path);
+    let table: &[(&str, Change)] = &[
+        ("working edit", |r| append(r, "card.md")),
+        ("staged edit", |r| {
+            append(r, "card.md");
+            git(r, &["add", "card.md"]);
+        }),
+        ("committed edit", |r| {
+            append(r, "card.md");
+            git(r, &["commit", "-qam", "edit"]);
+        }),
+        ("edit then revert", |r| {
+            append(r, "card.md");
+            git(r, &["commit", "-qam", "edit"]);
+            git(r, &["revert", "--no-edit", "HEAD"]);
+        }),
+        ("new committed file", |r| {
+            commit(r, "new.md", INSIDE.as_bytes())
+        }),
+        ("new staged file", |r| {
+            std::fs::write(r.join("new.md"), INSIDE).unwrap();
+            git(r, &["add", "new.md"]);
+        }),
+        ("renamed file", |r| {
+            git(r, &["mv", "card.md", "moved.md"]);
+            git(r, &["commit", "-qm", "move"]);
+        }),
+        ("mode change", |r| {
+            git(r, &["update-index", "--chmod=+x", "card.md"]);
+            git(r, &["commit", "-qm", "mode"]);
+        }),
+        ("edit hidden from git diff", |r| {
+            git(r, &["update-index", "--assume-unchanged", "card.md"]);
+            append(r, "card.md");
+        }),
+        ("edit inside a merge commit", |r| {
+            git(r, &["switch", "-qc", "side", "HEAD~1"]);
+            commit(r, "side.md", b"side\n");
+            git(r, &["switch", "-q", "main"]);
+            git(r, &["merge", "-q", "--no-commit", "side"]);
+            append(r, "card.md");
+            git(r, &["add", "card.md"]);
+            git(r, &["commit", "-qm", "merge"]);
+        }),
+    ];
+    for (name, change) in table {
+        let r = published(INSIDE);
+        change(r.path());
+        let (code, out) = exit_of(r.path(), None);
+        assert_eq!(code, Some(1), "{name}\n{out}");
+        assert!(out.contains("inside a longer word"), "{name}\n{out}");
+    }
+}
+
+#[test]
+fn a_pushed_branch_or_an_unknown_base_blocks() {
+    let r = published(INSIDE);
+    let tip = |rev: &str| {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(r.path())
+            .args(["rev-parse", rev])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    git(r.path(), &["branch", "-q", "clean"]);
+    git(r.path(), &["switch", "-qc", "side"]);
+    append(r.path(), "card.md");
+    git(r.path(), &["commit", "-qam", "side edit"]);
+    git(r.path(), &["switch", "-q", "main"]);
+    assert_eq!(exit_of(r.path(), Some(&tip("clean"))).0, Some(0));
+    assert_eq!(exit_of(r.path(), Some("")).0, Some(0));
+    for tips in [tip("side"), "unpublished-remote".into(), "0".repeat(40)] {
+        assert_eq!(exit_of(r.path(), Some(&tips)).0, Some(1), "{tips}");
+    }
+    // No origin/main.
+    git(r.path(), &["update-ref", "-d", "refs/remotes/origin/main"]);
+    assert_eq!(exit_of(r.path(), None).0, Some(1));
+}
+
+#[test]
+fn a_shallow_clone_or_a_folder_below_the_root_blocks() {
+    let r = published(INSIDE);
+    let copy = tempfile::tempdir().unwrap();
+    let url = format!("file://{}", r.path().display());
+    git(copy.path(), &["clone", "-q", "--depth", "1", &url, "c"]);
+    let clone = copy.path().join("c");
+    std::fs::copy(r.path().join(".terms"), clone.join(".terms")).unwrap();
+    assert_eq!(exit_of(&clone, None).0, Some(1));
+
+    std::fs::create_dir(r.path().join("sub")).unwrap();
+    std::fs::copy(r.path().join(".terms"), r.path().join("sub/.terms")).unwrap();
+    commit(r.path(), "sub/card.md", INSIDE.as_bytes());
+    git(
+        r.path(),
+        &["update-ref", "refs/remotes/origin/main", "HEAD"],
+    );
+    assert_eq!(exit_of(r.path(), None).0, Some(0));
+    assert_eq!(exit_of(&r.path().join("sub"), None).0, Some(1));
+}

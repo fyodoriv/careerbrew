@@ -17,8 +17,9 @@ authors = [{ name = "Fyodor Ivanischev", email = "fyodor@sent.com" }]
 [profile.dev]
 debug = "line-tables-only"
 
-# The exercise integration tests measure real growth in fresh child processes.
-[profile.test.package.careerbrew-exercises]
+# The reference solutions are timed for their growth, by the tests and by the
+# `exercises` gate step. Both use this build; the test profile inherits it.
+[profile.dev.package.careerbrew-exercises]
 opt-level = 2
 
 # The parity tests run the native privacy scan (crates/setup) from a dev build.

@@ -1,6 +1,6 @@
 //! Recorded parity for opted-in step suites. Only the pinned recorder runs
 //! the Python and console comparisons. Normal runs exercise the real CLI.
-use crate::common::{self, Home, Observed, Setup, Side};
+use super::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
@@ -43,10 +43,15 @@ fn replay_accepts_only_reviewed_revisions() {
 thread_local!(static CALL: Cell<usize> = const { Cell::new(0) });
 static WRITE: Mutex<()> = Mutex::new(());
 
+// The parent of oracle is the file suite, with or without a group above it.
+fn suite() -> &'static str {
+    module_path!().rsplit("::").nth(1).unwrap()
+}
+
 fn file() -> PathBuf {
     common::repo()
         .join("crates/cbcli/tests/common/oracle")
-        .join(format!("{}.json", env!("CARGO_CRATE_NAME")))
+        .join(format!("{}.json", suite()))
 }
 
 pub fn recording() -> bool {
@@ -362,32 +367,8 @@ fn named_gaps(value: &mut Value) {
     match value {
         Value::Array(rows) => rows.iter_mut().for_each(named_gaps),
         Value::Object(map) => map.values_mut().for_each(named_gaps),
-        Value::String(text)
-            if matches!(
-                env!("CARGO_CRATE_NAME"),
-                "step_focus_terminal" | "rows_2088_component_answers"
-            ) && text.contains("promotion bonus ") =>
-        {
-            // #816: these focus scores are for review, migration, design,
-            // shipment and a fix respectively. Keep every number unchanged.
-            *text = text
-                .replace(
-                    "urgency 1.5 + promotion bonus 1 for )",
-                    "urgency 1.5 + promotion bonus 1 for impact)",
-                )
-                .replace(
-                    "promotion bonus 1 for )",
-                    "promotion bonus 1 for collaboration)",
-                )
-                .replace(
-                    "promotion bonus 1.5 for )",
-                    "promotion bonus 1.5 for design)",
-                )
-                .replace("promotion bonus 3 for )", "promotion bonus 3 for delivery)")
-                .replace("promotion bonus 2 for )", "promotion bonus 2 for quality)");
-        }
         Value::String(text) if text.contains("closes promotion gap ;") => {
-            let suite = env!("CARGO_CRATE_NAME");
+            let suite = suite();
             let first = text.lines().next().unwrap_or_default();
             *text = text
                 .split_inclusive('\n')
@@ -430,14 +411,14 @@ fn named_gaps(value: &mut Value) {
 }
 
 fn lookup(key: &str, start: &str) -> Value {
-    let mut suite = read();
-    let case = suite["cases"]
+    let mut records = read();
+    let case = records["cases"]
         .get_mut(key)
         .unwrap_or_else(|| panic!("missing {key}, record again"));
     check_start(case, start, key);
     mark_used(key);
     // #815: the evening meeting no longer extends the workday.
-    if env!("CARGO_CRATE_NAME") == "step_rust15" && case["label"] == "used plan and end" {
+    if suite() == "step_rust15" && case["label"] == "used plan and end" {
         if let Some(text) = case["python"]["stdout"].as_str() {
             case["python"]["stdout"] = json!(text.replace("(540 min free)", "(450 min free)"));
         }
@@ -446,8 +427,8 @@ fn lookup(key: &str, start: &str) -> Value {
         named_gaps(stdout);
     }
     if matches!(
-        env!("CARGO_CRATE_NAME"),
-        "rows_2088_component_answers" | "step_day_plan_tasks" | "step_focus_terminal"
+        suite(),
+        "rows_2088_component_answers" | "step_day_plan_tasks"
     ) {
         if let Some(answer) = case.get_mut("answer") {
             named_gaps(answer);
@@ -891,6 +872,10 @@ pub fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
 pub fn next_case() -> String {
     let thread = std::thread::current();
     let name = thread.name().expect("named test");
+    let name = name
+        .strip_prefix(suite())
+        .and_then(|rest| rest.strip_prefix("::"))
+        .unwrap_or(name);
     let n = CALL.with(|count| count.replace(count.get() + 1));
     format!("{name}#{n}")
 }

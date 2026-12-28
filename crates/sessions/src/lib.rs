@@ -5,6 +5,7 @@
 //! lock providers as the Python oracle.
 
 pub mod agents;
+pub mod app;
 pub mod cli;
 pub mod drafts;
 pub mod prior_selection;

@@ -34,6 +34,86 @@ pub(super) fn watch_damage(store: &Store<'_>, root: &Path, today: &str) -> Optio
     page_damage(store, root, today, Some(Page::Focus), true)
 }
 
+/// A bad history would make a completed check look like it never ran.
+/// Plugin checks may inherit their interval and new checks have no runs.
+pub(super) fn check_damage(store: &Store<'_>, root: &Path, day: &str) -> Option<String> {
+    use careerbrew_projects::checks::{next_day, FILE};
+    let path = root.join(FILE);
+    if !path.exists() {
+        return None;
+    }
+    let today = day.parse::<NaiveDate>().ok()?;
+    // Match checks::stored. Empty and comment-only documents use the default.
+    let empty = Canon::Map(vec![(Canon::Str("checks".into()), Canon::List(Vec::new()))]);
+    let file = store.read_yaml(&path, empty, false).ok();
+    let Some(Canon::List(rows)) = file.as_ref().and_then(|doc| get(doc, "checks")) else {
+        return Some(input_problem(store, root, FILE, &["checks"], 1, "checks"));
+    };
+    for (i, row) in rows.iter().enumerate() {
+        let bad = |key: &str| {
+            Some(input_problem(
+                store,
+                root,
+                FILE,
+                &["checks", &i.to_string(), key],
+                i + 1,
+                key,
+            ))
+        };
+        if !matches!(get(row, "name"), Some(Canon::Str(name)) if !name.trim().is_empty()) {
+            return bad("name");
+        }
+        if let Some(runs) = get(row, "runs") {
+            let Canon::List(history) = runs else {
+                return bad("runs");
+            };
+            if history.iter().any(|run| !matches!(get(run, "at"), Some(Canon::Str(at) | Canon::Date(at)) if at.parse::<NaiveDate>().is_ok())) {
+                return bad("runs");
+            }
+        }
+        if let Some(every) = get(row, "every") {
+            if !matches!(every, Canon::Str(interval) if next_day(today, interval).is_some()) {
+                return bad("every");
+            }
+        }
+    }
+    None
+}
+
+/// Legacy task lists have no time blocks. A timed block needs its reason
+/// when building a log. Replanning compares the carry flag as a boolean.
+pub(super) fn saved_block_damage(
+    store: &Store<'_>,
+    root: &Path,
+    day: &str,
+    planning: bool,
+) -> Option<String> {
+    if planning {
+        return plan_damage(store, root, day, PlanUse::Replace);
+    }
+    let record = format!("day/plan-{day}.json");
+    let plan = store
+        .read_json(&root.join(record), Canon::Null, false)
+        .ok()?;
+    let Canon::List(rows) = get(&plan, "schedule")? else {
+        return None;
+    };
+    let index = rows
+        .iter()
+        .position(|row| get(row, "start").is_some() && get(row, "reason").is_none())?;
+    Some(missing_reason(store, root, day, index))
+}
+
+pub(in crate::steps) fn start_damage(store: &Store<'_>, root: &Path, day: &str) -> Option<String> {
+    let log = format!("day/log-{day}.md");
+    if store.read_text(&root.join(&log), None, false).is_err() {
+        return Some(input_problem(store, root, &log, &[], 1, "log"));
+    }
+    careerbrew_day::saved_inputs::goals(store, root)
+        .or_else(|| watch_damage(store, root, day))
+        .or_else(|| saved_block_damage(store, root, day, false))
+}
+
 fn page_damage(
     store: &Store<'_>,
     root: &Path,
@@ -185,6 +265,11 @@ fn page_damage(
         return None;
     }
     if matches!(page, Some(Page::Grade | Page::Send)) {
+        if let Some(message) = check_damage(store, root, today)
+            .or_else(|| saved_block_damage(store, root, today, false))
+        {
+            return Some(message);
+        }
         // PM promises read session listings, including their claims and
         // open questions. Focus does not read this store.
         let sessions = "work/sessions.json";
@@ -313,7 +398,12 @@ fn page_damage(
         }
         return None;
     }
-    plan_damage(store, root, today, page.is_some())
+    let usage = if page.is_some() {
+        PlanUse::Focus
+    } else {
+        PlanUse::Replan
+    };
+    plan_damage(store, root, today, usage)
 }
 
 fn input_problem(
@@ -361,7 +451,15 @@ pub(super) fn missing_reason(store: &Store<'_>, root: &Path, today: &str, index:
     )
 }
 
-fn plan_damage(store: &Store<'_>, root: &Path, today: &str, focus: bool) -> Option<String> {
+#[derive(Clone, Copy, PartialEq)]
+enum PlanUse {
+    Focus,
+    Replan,
+    Replace,
+}
+
+fn plan_damage(store: &Store<'_>, root: &Path, today: &str, usage: PlanUse) -> Option<String> {
+    let focus = usage == PlanUse::Focus;
     let problem = |rel: &str, path: &[&str], item: usize, key: &str| {
         input_problem(store, root, rel, path, item, key)
     };
@@ -370,10 +468,24 @@ fn plan_damage(store: &Store<'_>, root: &Path, today: &str, focus: bool) -> Opti
     if root.join(&record).exists() {
         let plan = match store.read_json(&root.join(&record), Canon::Null, false) {
             Ok(plan) if focus && !careerbrew_day::inbox::truthy(&plan) => return None,
+            // A replacement can start from a blank file or an empty plan.
+            Ok(Canon::Null) if usage == PlanUse::Replace => return None,
+            Ok(Canon::List(rows)) if usage == PlanUse::Replace && rows.is_empty() => return None,
+            Err(careerbrew_vault::atomic::StoreError::Codec(_))
+                if usage == PlanUse::Replace
+                    && store
+                        .read_text(&root.join(&record), None, false)
+                        .is_ok_and(|text| text.is_some_and(|s| s.trim().is_empty())) =>
+            {
+                return None
+            }
             Ok(plan @ Canon::Map(_)) => plan,
             _ => return Some(problem(&record, &[key], 1, key)),
         };
         if let Some(rows) = get(&plan, key) {
+            if usage == PlanUse::Replace && matches!(rows, Canon::Null) {
+                return None;
+            }
             if focus && items_are(rows, |_| false) {
                 return None;
             }

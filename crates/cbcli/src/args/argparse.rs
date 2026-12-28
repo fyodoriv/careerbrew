@@ -199,7 +199,7 @@ impl<'a> Parser<'a> {
                 if !long && option.0 == short {
                     Some(found(option, Some((false, &word[short.len()..]))))
                 } else {
-                    option.0.starts_with(head).then(|| found(option, value))
+                    super::matches_prefix(self.name, option.0, head).then(|| found(option, value))
                 }
             })
             .collect();

@@ -330,7 +330,7 @@ fn a_start_with_no_built_web_app_does_the_rest() {
         "rust29f-state-unbuilt-web",
         &[PLAIN, ("day/web.json", "{")],
     ));
-    assert!(said.contains("delete day/web.json"), "{said}");
+    assert!(said.contains("day/web.json and try again"), "{said}");
     // A named server cannot leave the web step out.
     let mut broken = oracle::prepare_setup(&Setup {
         id: "rust29f-state-token",

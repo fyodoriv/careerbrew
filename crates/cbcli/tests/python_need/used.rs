@@ -2,7 +2,7 @@
 //! (#1995). The fresh homes hold little, so a step that refuses a home
 //! because of one more file looks native there. `used.json` holds each file
 //! as the app wrote it, from synthetic words only.
-use crate::common::{self, Home};
+use super::common::{self, Home};
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use std::collections::BTreeMap;
 use std::path::Path;

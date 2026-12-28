@@ -360,12 +360,13 @@ fn an_invalid_age_limit_saves_nothing_and_a_valid_one_applies() {
     assert_eq!(row(&h)["max_age_minutes"], 15);
     for limit in [1, 10080] {
         let h2 = &h;
-        careerbrew_live::set_setting_text(
+        let saved = careerbrew_live::set_setting_text(
             &h2.root,
             "live_source_max_age_minutes",
             &limit.to_string(),
         )
         .unwrap();
+        assert_eq!(saved, limit);
         assert_eq!(row(h2)["max_age_minutes"], limit);
         let mut own = tickets(h2);
         own["max_age_minutes"] = json!(15);

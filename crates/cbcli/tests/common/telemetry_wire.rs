@@ -1,6 +1,6 @@
 //! Send a synthetic log to a loopback collector. Only the timestamp changes
 //! because the sender ignores rows more than 30 days old.
-use crate::port_home::Home;
+use super::port_home::Home;
 use careerbrew_voice::http::{Fixture, Reply};
 use serde_json::{json, Value};
 use std::path::Path;

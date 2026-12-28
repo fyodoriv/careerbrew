@@ -527,6 +527,8 @@ pub const ERRORS: &[&str] = &[
     "valueerror",
     "vaulterror",
     "warning",
+    // Native only: a clicked Open that did not open the web app.
+    "weblaunch",
     "zerodivisionerror",
 ];
 

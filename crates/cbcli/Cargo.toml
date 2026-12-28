@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "careerbrew-cli"
 default-run = "careerbrew-native"
 version = "0.1.0"
@@ -66,3 +67,331 @@ rand_mt = { version = "=6.1.0", default-features = false }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std", "tls12"] }
 proc-macro2 = "=1.0.107"
 syn = { version = "=2.0.119", features = ["full"] }
+
+# Suite routing for scripts/native-suites.sh. Keep each target under its share.
+
+# native-cli-replay
+
+[[test]]
+name = "argparse_parity"
+path = "tests/argparse_parity.rs"
+
+[[test]]
+name = "cli"
+path = "tests/cli.rs"
+
+[[test]]
+name = "day_end"
+path = "tests/day_end.rs"
+
+[[test]]
+name = "parity"
+path = "tests/parity.rs"
+
+[[test]]
+name = "ported_inputs"
+path = "tests/ported_inputs.rs"
+
+[[test]]
+name = "step_map_d_final"
+path = "tests/step_map_d_final.rs"
+
+[[test]]
+name = "step_registry"
+path = "tests/step_registry.rs"
+
+[[test]]
+name = "step_rust06"
+path = "tests/step_rust06.rs"
+
+[[test]]
+name = "step_rust1278"
+path = "tests/step_rust1278.rs"
+
+[[test]]
+name = "step_rust16"
+path = "tests/step_rust16.rs"
+
+[[test]]
+name = "step_rust28c"
+path = "tests/step_rust28c.rs"
+
+[[test]]
+name = "step_rust29f_changes"
+path = "tests/step_rust29f_changes.rs"
+
+[[test]]
+name = "step_rust29f_used"
+path = "tests/step_rust29f_used.rs"
+
+[[test]]
+name = "step_settings_rewrite_writers"
+path = "tests/step_settings_rewrite_writers.rs"
+
+[[test]]
+name = "replay_01"
+path = "tests/groups/replay_01.rs"
+
+[[test]]
+name = "replay_02"
+path = "tests/groups/replay_02.rs"
+
+[[test]]
+name = "replay_03"
+path = "tests/groups/replay_03.rs"
+
+[[test]]
+name = "replay_04"
+path = "tests/groups/replay_04.rs"
+
+[[test]]
+name = "replay_05"
+path = "tests/groups/replay_05.rs"
+
+[[test]]
+name = "replay_06"
+path = "tests/groups/replay_06.rs"
+
+[[test]]
+name = "replay_07"
+path = "tests/groups/replay_07.rs"
+
+[[test]]
+name = "replay_08"
+path = "tests/groups/replay_08.rs"
+
+[[test]]
+name = "replay_09"
+path = "tests/groups/replay_09.rs"
+
+[[test]]
+name = "replay_10"
+path = "tests/groups/replay_10.rs"
+
+[[test]]
+name = "replay_11"
+path = "tests/groups/replay_11.rs"
+
+[[test]]
+name = "replay_12"
+path = "tests/groups/replay_12.rs"
+
+# native-cli-1
+
+[[test]]
+name = "broken_inputs"
+path = "tests/broken_inputs.rs"
+
+[[test]]
+name = "consent_covers_after"
+path = "tests/consent_covers_after.rs"
+
+[[test]]
+name = "console_routes"
+path = "tests/console_routes.rs"
+
+[[test]]
+name = "day_log"
+path = "tests/day_log.rs"
+
+[[test]]
+name = "day_rows"
+path = "tests/day_rows.rs"
+
+[[test]]
+name = "ladder_evidence"
+path = "tests/ladder_evidence.rs"
+
+[[test]]
+name = "learn_rows"
+path = "tests/learn_rows.rs"
+
+[[test]]
+name = "map_389_outcomes"
+path = "tests/map_389_outcomes.rs"
+
+[[test]]
+name = "map_423"
+path = "tests/map_423.rs"
+
+[[test]]
+name = "map_c_quiet"
+path = "tests/map_c_quiet.rs"
+
+[[test]]
+name = "plugin_init_live"
+path = "tests/plugin_init_live.rs"
+
+[[test]]
+name = "python_need"
+path = "tests/python_need.rs"
+
+[[test]]
+name = "rows_2088_web_component"
+path = "tests/rows_2088_web_component.rs"
+
+[[test]]
+name = "rows_issue_373"
+path = "tests/rows_issue_373.rs"
+
+[[test]]
+name = "rows_map_2088_view_versions"
+path = "tests/rows_map_2088_view_versions.rs"
+
+[[test]]
+name = "rows_watch_idle"
+path = "tests/rows_watch_idle.rs"
+
+[[test]]
+name = "step_day_send"
+path = "tests/step_day_send.rs"
+
+[[test]]
+name = "step_map_b2_remaining"
+path = "tests/step_map_b2_remaining.rs"
+
+[[test]]
+name = "teach_flow"
+path = "tests/teach_flow.rs"
+
+[[test]]
+name = "watch_loop"
+path = "tests/watch_loop.rs"
+
+[[test]]
+name = "web_pm_send"
+path = "tests/web_pm_send.rs"
+
+[[test]]
+name = "work_day_live"
+path = "tests/work_day_live.rs"
+
+[[test]]
+name = "work_lane"
+path = "tests/work_lane.rs"
+
+[[test]]
+name = "cli_1_01"
+path = "tests/groups/cli_1_01.rs"
+
+[[test]]
+name = "cli_1_02"
+path = "tests/groups/cli_1_02.rs"
+
+[[test]]
+name = "cli_1_03"
+path = "tests/groups/cli_1_03.rs"
+
+[[test]]
+name = "cli_1_04"
+path = "tests/groups/cli_1_04.rs"
+
+# native-cli-2
+
+[[test]]
+name = "checkout_without_src"
+path = "tests/checkout_without_src.rs"
+
+[[test]]
+name = "day_plugin"
+path = "tests/day_plugin.rs"
+
+[[test]]
+name = "exercise_growth_rows"
+path = "tests/exercise_growth_rows.rs"
+
+[[test]]
+name = "exercise_practice"
+path = "tests/exercise_practice.rs"
+
+[[test]]
+name = "owner_rules"
+path = "tests/owner_rules.rs"
+
+[[test]]
+name = "pm_projection"
+path = "tests/pm_projection.rs"
+
+[[test]]
+name = "port_api_cache"
+path = "tests/port_api_cache.rs"
+
+[[test]]
+name = "port_map_2088_web"
+path = "tests/port_map_2088_web.rs"
+
+[[test]]
+name = "pyyaml_emitter"
+path = "tests/pyyaml_emitter.rs"
+
+[[test]]
+name = "remaining_work_live"
+path = "tests/remaining_work_live.rs"
+
+[[test]]
+name = "repository_contracts"
+path = "tests/repository_contracts.rs"
+
+[[test]]
+name = "rows_2075_teach_drills"
+path = "tests/rows_2075_teach_drills.rs"
+
+[[test]]
+name = "rows_2088_component_answers"
+path = "tests/rows_2088_component_answers.rs"
+
+[[test]]
+name = "rows_2088_profession"
+path = "tests/rows_2088_profession.rs"
+
+[[test]]
+name = "rows_2088_work_lanes"
+path = "tests/rows_2088_work_lanes.rs"
+
+[[test]]
+name = "rows_teacher"
+path = "tests/rows_teacher.rs"
+
+[[test]]
+name = "step_input_forms"
+path = "tests/step_input_forms.rs"
+
+[[test]]
+name = "step_map_c4_review"
+path = "tests/step_map_c4_review.rs"
+
+[[test]]
+name = "step_rust22_runtime"
+path = "tests/step_rust22_runtime.rs"
+
+[[test]]
+name = "web_inbox"
+path = "tests/web_inbox.rs"
+
+[[test]]
+name = "cli_2_01"
+path = "tests/groups/cli_2_01.rs"
+
+[[test]]
+name = "cli_2_02"
+path = "tests/groups/cli_2_02.rs"
+
+[[test]]
+name = "cli_2_03"
+path = "tests/groups/cli_2_03.rs"
+
+[[test]]
+name = "cli_2_04"
+path = "tests/groups/cli_2_04.rs"
+
+[[test]]
+name = "cli_2_05"
+path = "tests/groups/cli_2_05.rs"
+
+[[test]]
+name = "cli_2_06"
+path = "tests/groups/cli_2_06.rs"
+
+[[test]]
+name = "cli_2_07"
+path = "tests/groups/cli_2_07.rs"

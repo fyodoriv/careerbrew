@@ -14,7 +14,7 @@ out="$(cd "$ROOT" && { cargo test --locked -p careerbrew-web --test response_cac
 expect_tests "$out" a_view_is_reused_until_one_of_its_inputs_changes a_write_during_a_build_keeps_that_body_out_of_the_cache \
   a_build_older_than_a_write_is_dropped_and_the_entries_stay_bounded route_names_never_hold_a_path_parameter \
   the_day_log_and_the_views_that_plan_from_now_answer_from_memory a_repeated_api_daylog_read_rewrites_no_file
-out="$(cd "$ROOT" && cargo test --locked -p careerbrew-cli --test step_rust29f_changes --test rows_map_2088_view_versions --test rows_watch_idle --test port_map_2088_web --test step_map_d_more 2>&1 && cargo test --locked -p careerbrew-web --lib version 2>&1)" || { echo "$out"; fail "response cache tests"; }
+out="$(cd "$ROOT" && scripts/native-suites.sh run step_rust29f_changes rows_map_2088_view_versions rows_watch_idle port_map_2088_web step_map_d_more 2>&1 && cargo test --locked -p careerbrew-web --lib version 2>&1)" || { echo "$out"; fail "response cache tests"; }
 # Idle watcher cycles, block endpoints, the warmer and the tab key.
 expect_tests "$out" a_work_turn_keeps_new_evidence_like_python new_day_results_move_both_versions the_work_views_subscribe_to_live_changes \
   cached_and_live_views_ignore_skipped_files the_live_view_list_is_read_from_the_web_app an_idle_turn_moves_no_version_and_a_new_result_moves_both \

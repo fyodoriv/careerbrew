@@ -240,7 +240,9 @@ pub fn before_816(rel: &str, text: &str) -> String {
     }
     let report = rel.starts_with("out/reports/day-plan-")
         || matches!(rel, "out/reports/latest.html" | "out/reports/latest.json");
-    if env!("CARGO_CRATE_NAME") == "step_day_plan_tasks" && report {
+    // A grouped Cargo target contains several independent file suites.
+    let suite = module_path!().rsplit("::").nth(1).unwrap();
+    if suite == "step_day_plan_tasks" && report {
         return text
             .replace("closes promotion gap quality;", "closes promotion gap ;")
             .replace(
@@ -248,7 +250,7 @@ pub fn before_816(rel: &str, text: &str) -> String {
                 "closes promotion gap ;",
             );
     }
-    if env!("CARGO_CRATE_NAME") == "step_rust29f_used" && report {
+    if suite == "step_rust29f_used" && report {
         return text.replace("closes promotion gap delivery;", "closes promotion gap ;");
     }
     let mut original = text.to_owned();
@@ -258,7 +260,6 @@ pub fn before_816(rel: &str, text: &str) -> String {
     let Ok(plan) = serde_json::from_str::<serde_json::Value>(text) else {
         return original;
     };
-    let suite = env!("CARGO_CRATE_NAME");
     for row in plan["schedule"].as_array().into_iter().flatten() {
         let Some(title) = row["title"].as_str() else {
             continue;
@@ -1047,7 +1048,17 @@ pub fn observe_configured(
         Side::Native => native_command(home, args),
     };
     configure(&mut cmd);
-    observation(home, cmd.output().unwrap())
+    let mut got = observation(home, cmd.output().unwrap());
+    compare_python_files(args, got.code, &mut got.files);
+    got
+}
+
+// Only the Rust Slack preview writes this extra record (#1766).
+// step_day_send checks it separately against the next confirmation.
+fn compare_python_files(args: &[&str], code: Option<i32>, files: &mut Vec<String>) {
+    if args.starts_with(&["day", "send"]) && code == Some(2) && !args.contains(&"--yes") {
+        files.retain(|line| !line.starts_with("day/slack-preview.json "));
+    }
 }
 
 pub fn observed_files(home: &Home) -> Vec<String> {
@@ -1225,6 +1236,7 @@ fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
     }
     let code = child.wait().unwrap().code();
     let mut files = observed_files(home);
+    compare_python_files(args, code, &mut files);
     files.sort();
     let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
         .unwrap_or_default()

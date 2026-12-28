@@ -302,6 +302,8 @@ fn imported_titles_are_sealed_and_kept_from_a_pipe() {
     let raw = fs::read(h.data.join("work/projects.yaml")).unwrap();
     assert!(raw.starts_with(careerbrew_vault::MAGIC));
     assert!(!raw.windows(12).any(|part| part == b"PROJECTZEBRA"));
+    let title = b"Billing revamp";
+    assert!(!raw.windows(title.len()).any(|part| part == title));
 }
 
 const PORT: u16 = 8765;

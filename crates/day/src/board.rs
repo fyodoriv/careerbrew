@@ -41,7 +41,12 @@ enum Reply {
 
 /// The board's answer for `command` (the program and its leading arguments).
 /// It never fails: a missing, failing or slow command gives one line.
-pub fn text(command: &[&str], deadline: Duration) -> String {
+pub fn text(command: &[&str], deadline: Duration, terms: &[String]) -> String {
+    // Include short posts, thread headings and status-only replies in the final pass.
+    cap(&read_board(command, deadline, terms), MAX_CHARS, terms)
+}
+
+fn read_board(command: &[&str], deadline: Duration, terms: &[String]) -> String {
     let end = Instant::now() + deadline;
     let mut blocks = String::new();
     let (mut read, mut failed, mut slow) = (0, Vec::new(), false);
@@ -49,7 +54,7 @@ pub fn text(command: &[&str], deadline: Duration) -> String {
         match reply(command, thread, end) {
             Reply::Text(raw) => {
                 read += 1;
-                let posts = posts(&raw);
+                let posts = posts(&raw, terms);
                 if !posts.is_empty() {
                     blocks.push_str(&format!("[{thread}]\n{posts}"));
                 }
@@ -81,7 +86,7 @@ pub fn text(command: &[&str], deadline: Duration) -> String {
     if blocks.is_empty() {
         return note;
     }
-    cap(&format!("{HEADER}\n{note}{blocks}"), MAX_CHARS)
+    format!("{HEADER}\n{note}{blocks}")
 }
 
 fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
@@ -115,8 +120,8 @@ fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
         let mut chunk = [0u8; 4096];
         while let Ok(size @ 1..) = stdout.read(&mut chunk) {
             kept.extend_from_slice(&chunk[..size]);
-            if kept.len() > KEPT_BYTES {
-                kept.drain(..kept.len() - KEPT_BYTES);
+            if kept.len() > KEPT_BYTES + 1 {
+                kept.drain(..kept.len() - (KEPT_BYTES + 1));
             }
         }
         let _ = send.send(kept);
@@ -133,7 +138,8 @@ fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => {
-                return Reply::Text(String::from_utf8_lossy(&output).into_owned())
+                let tail = careerbrew_setup::preflight::complete_tail(&output, KEPT_BYTES);
+                return Reply::Text(String::from_utf8_lossy(tail).into_owned());
             }
             Ok(Some(_)) | Err(_) => return Reply::Failed,
             Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
@@ -150,7 +156,7 @@ fn reply(command: &[&str], thread: &str, end: Instant) -> Reply {
 /// by post: the newest always keeps its header and first lines, an older one
 /// is shown whole or not at all. `used:` replies are counts, not facts, so
 /// they take no room. The tool's own lines are dropped.
-fn posts(raw: &str) -> String {
+fn posts(raw: &str, terms: &[String]) -> String {
     let mut posts: Vec<Vec<String>> = Vec::new();
     for line in crate::splitlines(raw) {
         let clean: String = line.chars().filter(|c| visible(*c)).collect();
@@ -171,10 +177,11 @@ fn posts(raw: &str) -> String {
     let Some(newest) = posts.pop() else {
         return String::new();
     };
-    let mut shown = vec![cut_post(&newest)];
+    let mut shown = vec![cut_post(&newest, terms)];
     let mut size = shown[0].chars().count();
     for post in posts.iter().rev() {
         let whole: String = post.iter().map(|line| quoted(line)).collect();
+        let whole = careerbrew_policy::outputs::redact_union(&whole, terms);
         size += whole.chars().count();
         if size > THREAD_CHARS {
             break;
@@ -187,7 +194,7 @@ fn posts(raw: &str) -> String {
 
 /// One post within `THREAD_CHARS`: its header, then its first lines. A cut is
 /// marked with `…`.
-fn cut_post(post: &[String]) -> String {
+fn cut_post(post: &[String], terms: &[String]) -> String {
     let mut text = String::new();
     for (index, line) in post.iter().enumerate() {
         // `> `, the line feed, and room for a last `> …` line.
@@ -201,7 +208,7 @@ fn cut_post(post: &[String]) -> String {
             text.push_str(&quoted("…"));
             break;
         }
-        text.push_str(&quoted(&cap(line, room)));
+        text.push_str(&quoted(&cap(line, room, terms)));
     }
     text
 }
@@ -240,11 +247,12 @@ fn visible(c: char) -> bool {
 }
 
 /// `text` within `max` characters; a cut one ends with `…`.
-fn cap(text: &str, max: usize) -> String {
+fn cap(text: &str, max: usize, terms: &[String]) -> String {
+    let text = careerbrew_policy::outputs::redact_union(text, terms);
     if text.chars().count() <= max {
-        return text.to_owned();
+        return text;
     }
-    let mut kept: String = text.chars().take(max - 1).collect();
+    let mut kept = careerbrew_policy::outputs::cut(&text, max - 1, &[]);
     kept.push('…');
     kept
 }

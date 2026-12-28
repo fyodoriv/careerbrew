@@ -535,6 +535,19 @@ fn indie_dashboard_matches_python() {
 /// A checkout that is there: both sides read `git` and `TASKS.md`. Only the
 /// text is compared, because the cache holds the time of each run.
 #[test]
+fn a_test_repository_never_starts_background_maintenance() {
+    let dir = tempfile::tempdir().unwrap();
+    for (key, want) in [("maintenance.auto", "false"), ("gc.auto", "0")] {
+        let got = std::process::Command::new("git")
+            .current_dir(dir.path())
+            .args(["config", "--get", key])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&got.stdout).trim(), want, "{key}");
+    }
+}
+
+#[test]
 fn indie_dashboard_reads_a_checkout() {
     strict(NOW);
     let setup = Setup {

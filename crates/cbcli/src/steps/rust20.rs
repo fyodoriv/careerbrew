@@ -110,6 +110,9 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let out = match name {
         "cards.public-check" => public_check(),
+        "cards.next" if args.text("answer").is_some() => {
+            return card_answer(args, &files, &terms);
+        }
         "cards.next" => cards_next(args, &files),
         "cards.add" => cards_add(args, &files, ctx),
         "cards.grade" => cards_grade(args, &files, ctx),
@@ -515,6 +518,62 @@ impl Files<'_> {
 
 // ---------- cards ----------
 
+// Hand-edited YAML can store an unquoted numeric answer.
+fn answer_text(card: &serde_json::Value) -> Option<String> {
+    let value = card.get("answer")?;
+    (value.is_string() || value.is_number()).then(|| careerbrew_tutor::text(Some(value)))
+}
+
+/// Reveal one card without changing the queue or recording a grade.
+fn card_answer(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
+    let id = args.text("answer")?;
+    let json = args.flag("json");
+    args.accept(&["count"]);
+    let public = public_dir()?;
+    files.decks_ok()?;
+    files.public_ok(&public)?;
+    let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
+    let Some((card, answer)) = cards
+        .get(id)
+        .and_then(|card| Some((card, answer_text(card)?)))
+    else {
+        return ok(
+            say_text(
+                "No answer found. Run careerbrew cards next for a card ID.",
+                terms,
+            ),
+            1,
+        );
+    };
+    let explanation = match card.get("explanation").and_then(serde_json::Value::as_str) {
+        Some(text) if !text.trim().is_empty() => text.to_owned(),
+        _ => {
+            let found = careerbrew_tutor::public::explanation_for(
+                &files.root,
+                &public,
+                card["question"].as_str()?,
+            )
+            .ok()?;
+            careerbrew_tutor::text(found.as_ref().and_then(|row| row.get("explanation")))
+        }
+    };
+    // Redact before escaping newlines or quotes for JSON.
+    let answer = careerbrew_policy::outputs::redact(&answer, terms);
+    let explanation = careerbrew_policy::outputs::redact(&explanation, terms);
+    let text = if json {
+        let mut row = serde_json::json!({"answer": answer});
+        if !explanation.is_empty() {
+            row["explanation"] = explanation.into();
+        }
+        row.to_string()
+    } else if explanation.is_empty() {
+        answer
+    } else {
+        format!("{answer}\n{explanation}")
+    };
+    ok(format!("{text}\n"), 0)
+}
+
 fn cards_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     let count = usize::try_from(args.int("count")?).ok()?;
     let rows = queue_rows(files, count)?;
@@ -674,7 +733,7 @@ fn queue_rows(files: &Files, count: usize) -> Option<Vec<[String; 5]>> {
             get("topic")?,
             get("mode")?,
             get("question")?,
-            get("answer")?,
+            answer_text(card)?,
         ]);
     }
     Some(rows)
