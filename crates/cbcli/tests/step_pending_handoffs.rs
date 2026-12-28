@@ -252,11 +252,13 @@ fn a_template_request_never_saves_whatever_stops_it() {
     let h = home("");
     open(&h, FRI, "alpha", "s-alpha");
     h.ok(FRI, &["work", "session", "handoff", "s-alpha", NEXT]);
-    let before = h.read("work/sessions.json");
-    let unchanged = || {
-        assert_eq!(h.read("work/sessions.json"), before);
-        assert!(!h.data.join("day/handoff-2026-10-23.json").exists());
+    // The session file and the day's handoff file, as the real handoff left them.
+    let saved = || {
+        let day = std::fs::read_to_string(h.data.join("day/handoff-2026-10-23.json"));
+        (h.read("work/sessions.json"), day.ok())
     };
+    let before = saved();
+    let unchanged = || assert_eq!(saved(), before);
     // An output setting that other commands hand over on.
     let (code, out) = h.tty(FRI, &[("PYTHONIOENCODING", "utf-8")], &TEMPLATE);
     assert_eq!(code, 0, "{out}");
