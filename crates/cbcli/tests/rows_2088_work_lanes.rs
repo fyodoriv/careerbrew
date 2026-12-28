@@ -147,12 +147,10 @@ impl Home {
         match self.state.handle(&request, body.as_bytes()) {
             Outcome::Answer(reply) => {
                 let said = String::from_utf8(reply.body).unwrap();
-                if reply.status != 200 {
+                assert_eq!(reply.status, 200, "{target} {}: {said}", {
                     let sent = serde_json::from_str::<Value>(body).unwrap_or_default();
-                    let step = &sent["step"];
-                    assert_eq!(reply.status, 200, "{target} {}: {said}",
-                        careerbrew_teacher::teacher::first_id(step));
-                }
+                    careerbrew_teacher::teacher::first_id(&sent["step"])
+                });
                 serde_json::from_str(&said).unwrap()
             }
             Outcome::Forward(why) => panic!("{target}: the front forwards: {why}"),

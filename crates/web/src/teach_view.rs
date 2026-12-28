@@ -480,6 +480,11 @@ fn named_step(
     if id == sid {
         return Some(Ok(current));
     }
+    if opened && (current["card"]["mode"] == "review" || current["kind"] == "drill") {
+        if let Some(step) = teacher::interrupted_step(ctx, sid, rows).ok()? {
+            return Some(Ok(step));
+        }
+    }
     Some(Err(format!(
         "{sid} is not the current step; it is {id}. Run `careerbrew teach next --json`."
     )))

@@ -340,10 +340,21 @@ pub fn mistake_step(rep: &Value) -> Value {
 
 /// `next_step`: the single most useful thing to do now, worded for this machine.
 pub fn next_step(ctx: &Ctx) -> Result<Value> {
-    study::for_machine(ctx, next_any(ctx)?)
+    study::for_machine(ctx, next_any(ctx, None)?)
 }
 
-fn next_any(ctx: &Ctx) -> Result<Value> {
+// A review can fall due while someone is answering a card or drill.
+// Keep the open item in front only if it still qualifies today.
+pub fn interrupted_step(ctx: &Ctx, sid: &str, rows: &[Value]) -> Result<Option<Value>> {
+    if !sid.starts_with("card:") && !sid.starts_with("drill:") {
+        return Ok(None);
+    }
+    let item = sid.split_once('#').map_or(sid, |(item, _)| item);
+    let step = study::for_machine(ctx, next_any(ctx, Some(item))?)?;
+    Ok((occurrence(rows, &step) == sid).then_some(step))
+}
+
+fn next_any(ctx: &Ctx, open: Option<&str>) -> Result<Value> {
     let goal = goals::study_goal(ctx, None)?.unwrap_or(Value::Null);
     let has_goal = truthy(Some(&goal));
     let focus = goals::focus(ctx, if has_goal { Some(&goal) } else { None })?;
@@ -391,21 +402,31 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
             json!({"summary": summary(ctx)?}),
         ));
     }
-    if let Some(waited) = study::drill_waited(ctx, &goal, budget)? {
+    let open_drill = open.and_then(|id| id.strip_prefix("drill:"));
+    if let Some(waited) = study::drill_waited(ctx, &goal, budget, open_drill)? {
         return study::drill_step(ctx, &waited);
     }
-    let drill = study::week_drill(ctx, &goal, None)?;
+    let drill = study::week_drill(ctx, &goal, None, open_drill)?;
     let tags = study::work_tags(ctx)?;
     let topics = list_of(&focus, "card_topics");
-    let due = careerbrew_tutor::cards::queue_tagged(
+    let mut due = careerbrew_tutor::cards::queue_tagged(
         &ctx.root,
         &ctx.public,
         careerbrew_tutor::now(),
         None,
-        1,
+        if open.is_some() && open_drill.is_none() {
+            usize::MAX
+        } else {
+            1
+        },
         &topics,
         tags.as_ref(),
     )?;
+    if let Some(item) = open {
+        due.retain(|card| {
+            card["mode"] != "review" || item == format!("card:{}", text(field(card, "id")))
+        });
+    }
     let low = low_rated_kinds(ctx)?;
     // At work an AI goal stays on AI: its drills and cards follow the last
     // exercise, never interview puzzles.

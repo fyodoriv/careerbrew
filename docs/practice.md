@@ -54,6 +54,7 @@ A lesson asks you to explain the pattern in your own words before **I understand
 `careerbrew teach complete <id> ... --seconds N` finishes it, so a whole session can happen in a chat.
 Teach me and the command save one step at a time per data folder.
 You can finish an open lesson or exercise even if another tab skips an approval or repeated mistake.
+If a review falls due while you answer a card or drill, you can still finish that item once while it remains eligible.
 Only finishing or skipping that same lesson or exercise makes its id expire.
 You can still open Teach me while another tab saves.
 If saving stays busy for 5 seconds, wait a moment and try again.
