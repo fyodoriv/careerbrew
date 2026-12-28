@@ -10,7 +10,7 @@ import { indieBoard } from "./indie-board";
 const VIEWS = ["dashboard", "teach", "today", "standup", "notifications", "goals", "week", "search", "jobs",
   "interviews", "practice", "library", "indie", "work", "work/projects", "review", "reports", "actions", "setup"];
 const ID_FIELDS = new Set(["kind", "status", "state", "source", "level", "stage", "area", "role", "topic", "value", "reading",
-  "origin", "tier", "chosen", "metric", "health", "allowed"]);
+  "origin", "tier", "chosen", "metric", "health", "allowed", "next_topic"]);
 const PLAIN_WORDS = new Set(["none", "unknown", "yes", "no"]);
 const ID = /^[a-z][a-z0-9._-]{1,59}$/;
 const VERSION = /^v\d+(\.\d+)*$/;

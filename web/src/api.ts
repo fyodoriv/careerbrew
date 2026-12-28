@@ -12,9 +12,9 @@ export interface Meeting { start: string; end: string; title: string }
 // Issue #143: a task's links and its own why travel with every task row.
 export interface TaskLink { label: string; url: string }
 export interface TaskContext { links?: TaskLink[]; task_why?: string }
-export interface ScheduleItem extends TaskContext { task: string; title: string; start: string; end: string; carry_over: boolean; reason: string; project?: string | null }
+export interface ScheduleItem extends TaskContext { task: string; title: string; start: string; end: string; carry_over: boolean; reason: string; reason_label?: string; project?: string | null }
 export interface Plan { day: string; meetings: Meeting[]; free_minutes: number; focus_minutes: number; calibration: number; schedule: ScheduleItem[]; unplaced: string[]; unplaced_titles?: string[]; calendar_errors: string[]; calendar_connected?: boolean }
-export interface NextStep extends TaskContext { kind: string; text: string; plain?: string; task?: string; title?: string; reason?: string }
+export interface NextStep extends TaskContext { kind: string; text: string; plain?: string; task?: string; title?: string; reason?: string; reason_label?: string }
 export interface ResultRow { kind_label?: string; source_label?: string; id: string; at: string; kind: string; title: string; source: string; feed_source?: string }
 export type SourceHealthStatus = "healthy" | "missing" | "stopped" | "stale" | "error" | "unknown";
 export interface SourceHealth { health_label?: string; name: string; required: boolean; health: SourceHealthStatus; acquired_at: string | null; checked_at: string | null; age_seconds: number | null; max_age_minutes: number }
@@ -88,7 +88,7 @@ export interface JobSearch {
 export interface Flashcard { topic_label?: string; id: string; question: string; answer: string; explanation?: string; explanation_id?: string; topic: string; tags: string[]; deck: string; mode: "review" | "new" }
 export interface CardStats { total: number; new: number; due_now: number; due_today: number; reviewed_today: number; retention_30d: number | null; suspended: string[]; streak_days: number; new_per_day: number; by_topic_labels?: Record<string, string>; by_topic: Record<string, { total: number; due: number; new: number; retention: number | null }> }
 export interface Cards { queue: Flashcard[]; stats: CardStats }
-export interface Study { open_question: { id: string; topic: string; question: string } | null; due_now: number; reviews_week: number; reviews_total: number; next_topic: string | null; weeks: { from: string; reviews: number }[]; minutes_per_study_day: number | null }
+export interface Study { next_topic_label?: string; open_question: { id: string; topic: string; topic_label?: string; question: string } | null; due_now: number; reviews_week: number; reviews_total: number; next_topic: string | null; weeks: { from: string; reviews: number }[]; minutes_per_study_day: number | null }
 export type Rating = "again" | "hard" | "good" | "easy";
 export interface LibraryEntry { status_label?: string; id: string; title: string; section: string; path?: string | null; updated?: string | null; status?: string | null; truncated?: boolean | null; file: string }
 export interface Library { pages: LibraryEntry[] }

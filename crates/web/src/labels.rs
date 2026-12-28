@@ -10,9 +10,27 @@ use crate::json::{self, J};
 pub const HEADER: &str = "X-Careerbrew-Labels";
 
 /// Fields whose value is an id or a setting value. `name` counts only for an action or argument name (it holds a dot or an underscore).
-const ID_FIELDS: [&str; 19] = [
-    "id", "key", "kind", "status", "state", "source", "level", "stage", "area", "role", "topic",
-    "value", "reading", "origin", "tier", "chosen", "metric", "health", "allowed",
+const ID_FIELDS: [&str; 20] = [
+    "id",
+    "key",
+    "kind",
+    "status",
+    "state",
+    "source",
+    "level",
+    "stage",
+    "area",
+    "role",
+    "topic",
+    "value",
+    "reading",
+    "origin",
+    "tier",
+    "chosen",
+    "metric",
+    "health",
+    "allowed",
+    "next_topic",
 ];
 
 /// Words the plain rule would spell wrong.
@@ -35,6 +53,16 @@ const ID_MAPS: [&str; 5] = [
     "step_share",
     "suggested",
 ];
+
+/// A plan's reason is a sentence that ends a part with competency ids: those read as words too.
+fn reason_words(reason: &str) -> Option<String> {
+    const GAPS: &str = "closes promotion gap ";
+    let (before, rest) = reason.split_once(GAPS)?;
+    let end = rest.find("; ").unwrap_or(rest.len());
+    let (ids, after) = rest.split_at(end);
+    let words: Vec<String> = ids.split(',').map(label).collect();
+    Some(format!("{before}{GAPS}{}{after}", words.join(", ")))
+}
 
 /// An id as words: `work.feed_sync` reads "Work feed sync".
 pub fn label(id: &str) -> String {
@@ -94,6 +122,9 @@ pub fn add(value: &mut J) {
                                 || (key == "name" && id.contains(['.', '_']))) =>
                     {
                         Some((format!("{key}_label"), J::Str(label(id))))
+                    }
+                    J::Str(reason) if key == "reason" => {
+                        reason_words(reason).map(|words| (format!("{key}_label"), J::Str(words)))
                     }
                     // A map keyed by id: the words come as a second map.
                     J::Obj(entries) if ID_MAPS.contains(&key.as_str()) => Some((
@@ -170,6 +201,20 @@ mod tests {
         assert_eq!(label("ci"), "CI");
         assert_eq!(label("work.pm-update"), "Work PM update");
         assert_eq!(label("tasks-md"), "TASKS.md");
+        let mut plan = crate::reads::parse(
+            r#"{"reason": "due 2030-01-02; closes promotion gap technical_depth,scope; impact high"}"#,
+        )
+        .unwrap();
+        add(&mut plan);
+        assert!(json::dumps(&plan).contains(
+            r#""reason_label": "due 2030-01-02; closes promotion gap Technical depth, Scope; impact high""#
+        ));
+        let mut study = crate::reads::parse(r#"{"next_topic": "system_design"}"#).unwrap();
+        add(&mut study);
+        assert_eq!(
+            json::dumps(&study),
+            r#"{"next_topic": "system_design", "next_topic_label": "System design"}"#
+        );
         assert!(!id_shaped("v1.2.0"));
         assert!(id_shaped("vault.check"));
         let mut answer = crate::reads::parse(r#"{"by_source": {"gh": 2}}"#).unwrap();

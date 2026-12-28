@@ -139,7 +139,7 @@ export function Stat({ label, value, sub }: { label: string; value: ReactNode; s
 function Agenda({ meetings, schedule }: { meetings: Meeting[]; schedule: ScheduleItem[] }) {
   const blocks = [
     ...meetings.map((m) => ({ key: `m${m.start}${m.title}`, start: m.start, end: m.end, kind: "meeting", title: m.title, task: "", project: "", reason: "", carry: false, links: undefined, context: "" })),
-    ...schedule.map((s) => ({ key: `t${s.start}${s.task}`, start: s.start, end: s.end, kind: "task", title: s.title, task: s.task, project: s.project ?? "", reason: s.reason, carry: s.carry_over, links: s.links, context: s.task_why ?? "" })),
+    ...schedule.map((s) => ({ key: `t${s.start}${s.task}`, start: s.start, end: s.end, kind: "task", title: s.title, task: s.task, project: s.project ?? "", reason: s.reason_label ?? s.reason, carry: s.carry_over, links: s.links, context: s.task_why ?? "" })),
   ].sort((a, b) => a.start.localeCompare(b.start));
   if (!blocks.length) return <p className="muted small">Nothing planned.</p>;
   return (
@@ -618,7 +618,7 @@ export function TodayView() {
             <>
               <p className="next">{d.next.title ?? d.next.text}</p>
               {d.next.title && <p className="next-how">{d.next.plain ?? d.next.text}</p>}
-              {d.next.reason && <p className="muted small">Why: {keepDates(d.next.reason)}</p>}
+              {d.next.reason && <p className="muted small">Why: {keepDates(d.next.reason_label ?? d.next.reason)}</p>}
               <TaskWhy text={d.next.task_why} />
               <TaskLinks links={d.next.links} />
             </>
@@ -1278,9 +1278,9 @@ export function PracticeView() {
                 <Empty>{d.stats.total ? "No reviews yet. Answer the card to start your numbers." : <>No cards yet. Add one with <code>careerbrew cards add</code>.</>}</Empty>
               ) : (
                 <div className="stats">
-                  <Stat label="Open question" value={n.open_question?.topic ?? "None"} sub={`${n.due_now} due now`} />
+                  <Stat label="Open question" value={n.open_question?.topic_label ?? n.open_question?.topic ?? "None"} sub={`${n.due_now} due now`} />
                   <Stat label="Reviews this week" value={n.reviews_week} />
-                  <Stat label="Next topic" value={n.next_topic ?? "None"} />
+                  <Stat label="Next topic" value={n.next_topic_label ?? n.next_topic ?? "None"} />
                 </div>
               )}
             </State>
