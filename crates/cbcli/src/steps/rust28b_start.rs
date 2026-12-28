@@ -385,6 +385,10 @@ fn install_missing(
         return done;
     };
     missing.retain(|(name, command)| {
+        // An earlier install can bring this program too.
+        if which(name).is_some() {
+            return false;
+        }
         if command.is_empty() || tried.contains(name) {
             return true;
         }
@@ -401,8 +405,9 @@ fn install_missing(
             return true;
         }
         say(&format!("recommended: installing {name}: {command}"));
+        // The last output line of an installer can hold a secret: not shown.
         let (found, result) = match super::day::sync(command, seconds) {
-            Some(why) => (false, format!("failed ({why})")),
+            Some((how, _)) => (false, format!("failed ({how})")),
             None if which(name).is_some() => (true, "installed".to_owned()),
             None => (false, format!("ran, but {name} is still not found")),
         };
@@ -966,8 +971,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .flatten()
     };
     // Python takes over only before a checkout changes: each hand-over check
-    // runs before the branch return.
-    if hands_over && (returning || recent().is_none()) {
+    // runs before the branch return. The answer that decides it is kept, so no
+    // installer runs before a hand-over.
+    let before = (hands_over && !returning).then(recent).flatten();
+    if hands_over && before.is_none() {
         return None;
     }
     if step_file.is_some() {
@@ -1002,11 +1009,13 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Read before the installs: a slow one must not age the last success, or
     // this start would hand over to Python after it ran them.
-    let recent_age = recent();
+    let recent_age = before.or_else(recent);
     if matches!(
         get(&settings, "day_install_recommended"),
         Some(Canon::Bool(true))
     ) {
+        // One path redaction for stderr, the JSON answer and the plain text.
+        let hide = |text: &str| super::day::rest::redact_paths(text, &labels);
         let seconds = match get(&settings, "work_gate_seconds") {
             Some(Canon::Int(n)) => n.to_string().parse().ok(),
             _ => None,
@@ -1018,11 +1027,14 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             &today.to_string(),
             seconds.unwrap_or(super::day::SECONDS),
             &mut notes.missing,
-            |line| {
-                let line = super::day::rest::redact_paths(line, &labels);
-                eprint!("{}", say_union(&line, &terms));
-            },
+            |line| eprint!("{}", say_union(&hide(line), &terms)),
         );
+        for done in &mut notes.installs {
+            done.command = hide(&done.command);
+        }
+        for (_, command) in &mut notes.missing {
+            *command = hide(command);
+        }
     }
     if let Some(age) = recent_age {
         let mut changed = Vec::new();
@@ -1063,10 +1075,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             emit_event: true,
         });
     }
-    // Reached with `hands_over` only when nothing was returned.
-    if hands_over {
-        return None;
-    }
+
     match std::fs::remove_file(&stamp) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
