@@ -969,6 +969,51 @@ fn classified_pr_selects_parts_before_readiness_finishes() {
 }
 
 #[test]
+fn ready_pr_without_classification_skips_both_matrices_and_fails_the_gate() {
+    let ci = workflow(CI);
+    let jobs = &ci["jobs"];
+    let summary = &jobs["gate-linux"];
+    let step = named_step(summary, "name", "Require the selected checks");
+    let vars = [
+        ("EVENT", "pull_request"),
+        ("READY", "skipped"),
+        ("DOCS", ""),
+        ("WEB", ""),
+        ("RESULT", "skipped"),
+        ("RUST_RESULT", "skipped"),
+    ];
+    for result in ["failure", "cancelled", "skipped"] {
+        let context = json!({
+            "github": {"event_name": "pull_request", "event": {"pull_request": {"draft": false}}},
+            "cancelled": result == "cancelled",
+            "needs": {
+                "classify": {"result": result, "outputs": {}},
+                "readiness": {"result": "skipped"},
+                "linux": {"result": "skipped"},
+                "linux-rust": {"result": "skipped"},
+            },
+        });
+        for name in ["linux", "linux-rust"] {
+            assert!(
+                !truthy(&expr(text(&jobs[name]["if"]), &context)),
+                "{result} {name}"
+            );
+        }
+        assert!(truthy(&expr(text(&summary["if"]), &context)), "{result}");
+        assert_eq!(expr(text(&summary["name"]), &context), "local-gate");
+        for (name, expected) in vars {
+            let value = expr(text(&step["env"][name]), &context);
+            assert_eq!(
+                value.as_str().unwrap_or_default(),
+                expected,
+                "{result} {name}"
+            );
+        }
+        assert!(!summary_passes(&vars), "{result}");
+    }
+}
+
+#[test]
 fn ready_pr_requires_readiness_even_with_two_green_matrices() {
     let ci = workflow(CI);
     let jobs = &ci["jobs"];
