@@ -103,6 +103,8 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         let (action, text) = edit(rec, args, reason, &ctx.root)?;
+        // An edit saves the records below: write them once.
+        let moved = moved.map(|(key, changed)| (key, changed && action.is_none()));
         if let Err(why) = keep(&store, &ctx.root, &path, &rows, moved) {
             return Some(refused(why));
         }
