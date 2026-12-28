@@ -16507,3 +16507,13 @@ Recorded answers stay unchanged.
 
 Intentional difference from Python: a byte limit discards an incomplete first line.
 Terminal output hides the whole span of overlapping matches.
+
+### Terms changed by a repair (#2949)
+
+- **Hypothesis**: Keeping complete diagnostic lines until the final terms check hides terms installed by a failing repair, including a plugin refresh.
+- **Measurement**: Run the hosted native-cli part with the step_map_update cases and the native part with the setup checks.
+- **Success**: 0 visible fragments and 0 repair details on a failed final read.
+- **Pivot**: If 1 fragment remains, withhold the affected detail and report the repair status only.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/pull/2949
+
+Intentional difference from Python: a term added during the failing repair is protected before its own diagnostic line is shortened.
