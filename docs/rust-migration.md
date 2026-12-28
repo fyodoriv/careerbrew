@@ -1,5 +1,7 @@
 # Rust migration plan
 
+The Rust deployment doctor intentionally differs from the Python recording for #23. A known CLI login prompt prints `warn` and exits successfully if no other check failed. Combined checks carry the warning after the shell doctor’s required `ok` prefix.
+
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.
