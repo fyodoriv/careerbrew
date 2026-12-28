@@ -137,6 +137,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_prep_minutes", D::Int(0), P::Int(0, 240), "minutes before the standup of the day that the day watcher builds the standup page; 0 (the default) is off, 30 is usual. The time is today's calendar meeting with a standup title, else standup_time when set"),
     ("standup_proof_minutes", D::Int(60), P::Int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
+    ("work_loop_min_seconds", D::Int(600), P::Int(60, 3600), "the shortest time `day loop pass` asks an agent to wait for its next pass (`day loop run` keeps its own measured time)"),
     ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("work_session_reopen", D::Bool(false), P::Bool, "day start asks the agent to reopen each pending session of the last work day (off: it only offers them)"),
     ("pm_standup_draft", D::Bool(false), P::Bool, "the daily update draft gets one first-person line for each of your standup items of the day (off: the draft comes from recorded work only)"),
@@ -1289,6 +1290,7 @@ const HIDDEN: &[&str] = &[
     "operator_sends_drafts",
     "pm_standup_draft",
     "standup_prep_minutes",
+    "work_loop_min_seconds",
     "work_session_reopen",
 ];
 

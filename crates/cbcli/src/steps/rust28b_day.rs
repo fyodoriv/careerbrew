@@ -2285,6 +2285,19 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ));
     }
 
+    // #57: after the sweep, so a session it ended frees its loop. A damaged
+    // loop store never stops the day; `day loop status` names it.
+    let earlier = careerbrew_workexec::watch::close_earlier(root).unwrap_or_default();
+    if !earlier.ended.is_empty() || !earlier.archived.is_empty() {
+        record.push((
+            "earlier_loops",
+            J::M(vec![
+                ("ended", names(&earlier.ended)),
+                ("archived", names(&earlier.archived)),
+            ]),
+        ));
+    }
+
     // #32: what the last work day left, and the sessions that lost their
     // handoff (#60). The text names both first; it opens nothing.
     let carried = careerbrew_workday::morning::carried(root, day).ok()?;
@@ -2400,6 +2413,27 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
                 "  sessions: {} from an earlier day archived with their handoff; {} still open from an earlier day (listed as stale, not counted against work_session_cap)",
                 ended.len(),
                 stale.len()
+            ));
+        }
+        if let Some(loops) = jf(&got, "earlier_loops") {
+            let list = |key| {
+                let items = jl(loops, key)
+                    .iter()
+                    .filter_map(|v| match v {
+                        J::S(t) => Some(t.as_str()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                if items.is_empty() {
+                    "none".to_owned()
+                } else {
+                    items.join(", ")
+                }
+            };
+            say(&format!(
+                "  loops from earlier days: ended {}; archived {} (not started by careerbrew, so not signalled: stop one with its own tool if it still runs)",
+                list("ended"),
+                list("archived")
             ));
         }
         say_handoff(jf(&got, "handoff")?, &mut say);

@@ -22,6 +22,8 @@ pub const FACTOR: f64 = 1.2;
 pub const WINDOW: usize = 10;
 pub const DEFAULT_SECONDS: i64 = 300;
 pub const MIN_SECONDS: i64 = 60;
+/// The lower limit for a pass an agent re-arms (`work_loop_min_seconds`, #57).
+pub const AGENT_MIN_SECONDS: i64 = 600;
 pub const MAX_SECONDS: i64 = 3600;
 pub const OWNED: &[&str] = &["watch", "live-feed", "day-watcher"];
 pub const KINDS: &[&str] = &[
@@ -196,10 +198,15 @@ fn record(state: &mut Value, kind: &str, loop_id: &str, step: &str) {
             lp["stopped"] = json!(stamp());
         }
     }
-    if running(state)
-        .iter()
-        .any(|lp| text(field(lp, "id")) == loop_id)
-    {
+    // A loop added again today is today's loop, so `day start` leaves it (#57).
+    let mut same = false;
+    for lp in loops_mut(state).iter_mut() {
+        if text(field(lp, "id")) == loop_id && !field(lp, "stopped").is_some_and(truthy) {
+            lp["day"] = json!(today);
+            same = true;
+        }
+    }
+    if same {
         return;
     }
     loops_mut(state).push(json!({
@@ -821,6 +828,9 @@ pub struct PassFinish<'a> {
     pub tick: &'a mut dyn FnMut() -> Result<Value>,
     /// The review-ask cycle of one step: False when its inventory fails.
     pub review: Option<ReviewRunner<'a>>,
+    /// The shortest time to the next pass: `MIN_SECONDS` for a loop that
+    /// waits by itself, more for one an agent wakes up for.
+    pub min_seconds: i64,
 }
 
 pub(crate) fn run_pass_inner<'a>(
@@ -842,6 +852,7 @@ pub(crate) fn run_pass_inner<'a>(
             wall: &mut || now().into(),
             tick: &mut || end::tick(root, now(), true),
             review: None,
+            min_seconds: MIN_SECONDS,
         },
     )
 }
@@ -944,7 +955,7 @@ fn execute_pass<'a>(
         results.push(row);
     }
     let seconds = (clock() - start).max(0.0);
-    let (every, next_at, stale_now) = changing(root, |state| {
+    let (every, floored, next_at, stale_now) = changing(root, |state| {
         let schedule = (finish.wall)();
         let at = schedule.at;
         if let Some(stored) = state["inputs"].as_object_mut() {
@@ -956,7 +967,8 @@ fn execute_pass<'a>(
         passes.push(json!(round3(seconds)));
         let passes = passes[passes.len().saturating_sub(WINDOW)..].to_vec();
         state["passes"] = Value::Array(passes);
-        let every = interval(&passes_of(state));
+        let measured = interval(&passes_of(state));
+        let every = measured.max(finish.min_seconds.clamp(MIN_SECONDS, MAX_SECONDS));
         state["interval"] = json!(every);
         state["next_at"] = json!(rearm_at(every, schedule)?);
         let mut last_results = Map::new();
@@ -969,6 +981,7 @@ fn execute_pass<'a>(
         });
         Ok((
             every,
+            every > measured,
             text(field(state, "next_at")),
             stale_at(state, iso_day(at.date_naive())),
         ))
@@ -987,7 +1000,7 @@ fn execute_pass<'a>(
     )?;
     Ok(json!({
         "status": if failed > 0 { "failed" } else { "ok" }, "seconds": round3(seconds),
-        "interval": every, "next_at": next_at, "live": result_live, "steps": results,
+        "interval": every, "floored": floored, "next_at": next_at, "live": result_live, "steps": results,
         "stale": stale_now, "phase": clock_check["phase"], "wrap_up": clock_check,
     }))
 }
@@ -1005,6 +1018,90 @@ pub fn status(root: &Path) -> Result<Value> {
 }
 
 // ---------- turn-start catch-up ----------
+
+/// What `day start` did with the loops of earlier days.
+#[derive(Debug, Default)]
+pub struct Earlier {
+    /// careerbrew's own loops: the record is stopped, nothing was running.
+    pub ended: Vec<String>,
+    /// Loops careerbrew did not start: the record is put away, no process
+    /// gets a signal.
+    pub archived: Vec<String>,
+}
+
+/// End the records of careerbrew's own loops from earlier days, and archive
+/// the others (#57). A loop stays when something of today still owns it: an
+/// open session, a running agent run, a live feed or a day watcher that runs.
+pub fn close_earlier(root: &Path) -> Result<Earlier> {
+    let mut done = Earlier::default();
+    if !root.join(STATE).exists() || stale_at(&load(root)?, today_text()).is_empty() {
+        return Ok(done);
+    }
+    let sessions = careerbrew_sessions::sessions::load(root)?;
+    let open = sessions["sessions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|session| !field(session, "ended").is_some_and(truthy))
+        .map(|session| text(field(session, "record_id")))
+        .collect::<Vec<_>>();
+    let agents = careerbrew_sessions::agents::runs(root)?
+        .iter()
+        .filter(|run| matches!(text(field(run, "status")).as_str(), "running" | "quiet"))
+        .map(|run| text(field(run, "run")))
+        .collect::<Vec<_>>();
+    let feed = live_state(root)?["running"].as_bool().unwrap_or(false);
+    let watcher = stale_at(&load(root)?, today_text())
+        .iter()
+        .any(|lp| lp["kind"] == "day-watcher")
+        && day_watcher_running(root)?;
+    changing(root, |state| {
+        let stale = stale_at(state, today_text());
+        for lp in loops_mut(state).iter_mut() {
+            if !stale.contains(lp) {
+                continue;
+            }
+            let (kind, id) = (text(field(lp, "kind")), text(field(lp, "id")));
+            let owned = OWNED.contains(&kind.as_str());
+            let kept = match kind.as_str() {
+                "live-feed" => feed,
+                "day-watcher" => watcher,
+                "session" => open.contains(&text(field(lp, "session_record"))),
+                "watch" => false,
+                _ => agents.contains(&id),
+            };
+            // A session loop added by hand has no session record to check.
+            let kept = kept
+                || (kind == "session"
+                    && text(field(lp, "session_record")).is_empty()
+                    && sessions["sessions"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|row| {
+                            text(field(row, "id")) == id && !field(row, "ended").is_some_and(truthy)
+                        }));
+            if kept {
+                continue;
+            }
+            lp["stopped"] = json!(stamp());
+            if owned {
+                done.ended.push(id);
+            } else {
+                done.archived.push(format!("{kind}:{id}"));
+            }
+        }
+        Ok(())
+    })?;
+    if !done.ended.is_empty() || !done.archived.is_empty() {
+        emit(
+            root,
+            "workday.loop",
+            json!({"status": "ended", "stopped": done.ended.len(), "left": done.archived.len()}),
+        )?;
+    }
+    Ok(done)
+}
 
 /// The late due events at `at`: a missed re-arm and a missed wrap-up, each more than 5 minutes late.
 pub fn catchup_due(

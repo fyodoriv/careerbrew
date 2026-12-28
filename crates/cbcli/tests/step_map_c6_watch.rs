@@ -86,6 +86,7 @@ fn measured(home: &Home, seconds: f64, restart: bool) -> Value {
             wall: &mut || chrono::DateTime::parse_from_rfc3339(NOW).unwrap().into(),
             tick: &mut || Ok(json!({})),
             review: None,
+            min_seconds: watch::MIN_SECONDS,
         },
     )
     .unwrap()
@@ -466,4 +467,57 @@ fn an_agent_sees_that_a_step_has_a_cycle_not_its_command() {
 fn column_text(lines: &Value) -> String {
     let lines = lines.as_array().unwrap().iter();
     lines.filter_map(Value::as_str).collect()
+}
+
+// #57: an agent wakes up for each `day loop pass`, so its wait has a floor.
+#[test]
+fn a_pass_asks_an_agent_to_wait_ten_minutes_or_the_setting() {
+    for (settings, want) in [("", 600), ("work_loop_min_seconds: 120\n", 120)] {
+        let settings = format!("timezone: Etc/UTC\nnotify_events: false\n{settings}");
+        let home = home(&[("settings.yaml", &settings)]);
+        let _env = in_process(&home);
+        let (_, got) = pass(&home);
+        assert_eq!(got["interval"], json!(want), "{got}");
+        assert_eq!(status(&home, NOW)["interval"], json!(want));
+        // A loop that waits by itself keeps the measured time.
+        assert_eq!(measured(&home, 1.0, true)["interval"], 60);
+    }
+}
+
+// #57: `day start` closes the loops of earlier days, and keeps what a
+// session or today's caller still owns.
+#[test]
+fn day_start_closes_the_loops_of_earlier_days() {
+    const BEFORE: &str = "2026-10-28T09:00:00+00:00";
+    let home = home(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\nnotify_events: false\nwork_checkouts: []\n",
+    )]);
+    home.ok(
+        BEFORE,
+        &["work", "session", "open", "alpha", "--id", "s-alpha"],
+    );
+    for (kind, id) in [
+        ("watch", "day-loop"),
+        ("cron", "c-old"),
+        ("monitor", "m-again"),
+        ("session", "s-alpha"),
+    ] {
+        home.ok(BEFORE, &["day", "loop", "add", "--kind", kind, "--id", id]);
+    }
+    for (kind, id) in [("monitor", "m-again"), ("cron", "c-new")] {
+        home.ok(NOW, &["day", "loop", "add", "--kind", kind, "--id", id]);
+    }
+    let start = home.json(NOW, &["day", "start", "--json"]);
+    assert_eq!(
+        start["earlier_loops"]["ended"],
+        json!(["day-loop"]),
+        "{start}"
+    );
+    assert_eq!(start["earlier_loops"]["archived"], json!(["cron:c-old"]));
+    let left = column(&status(&home, NOW)["running"], "id");
+    assert_eq!(left, ["m-again", "s-alpha", "c-new"]);
+    // A second start finds nothing, so it says nothing about loops.
+    let again = home.json(NOW, &["day", "start", "--json"]);
+    assert!(again.get("earlier_loops").is_none(), "{again}");
 }
