@@ -123,8 +123,7 @@ const ALL: &[&str] = &[
 ];
 
 fn files(home: &Home) -> Vec<String> {
-    let mut out = Vec::new();
-    walk(&home.data, &home.data, &mut out);
+    let mut out = observed_files(home);
     out.sort();
     out
 }
@@ -266,7 +265,18 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[&str]) {
         let (got, answer) =
             native_post(home, zone, GOALS, body).unwrap_or_else(|| panic!("{label}: forwarded"));
         assert_eq!(got, 200, "{label}: {answer}");
-        let mut expected = step["answer"].as_str().unwrap().to_owned();
+        // #816: delivery earns a larger bonus than design for the shipment.
+        let mut expected = step["answer"]
+            .as_str()
+            .unwrap()
+            .replace(
+                "closes promotion gap ; impact 5",
+                "closes promotion gap delivery; impact 5",
+            )
+            .replace(
+                "closes promotion gap ; impact 3",
+                "closes promotion gap collaboration; impact 3",
+            );
         let mut written = files(home);
         if key == "goal_saves_match_the_python_handler#18" {
             // #2831 replaces only this subscription error with a repair.

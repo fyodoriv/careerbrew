@@ -375,6 +375,7 @@ name = "careerbrew-live"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-day",
  "careerbrew-feed",
  "careerbrew-memory",
  "careerbrew-policy",

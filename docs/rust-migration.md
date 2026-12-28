@@ -10,6 +10,34 @@ The new-user overlap fixture keeps the recorded short and long terms (#1827).
 Its temporary directory uses hexadecimal digits at the recorded path length.
 Twenty deliberately colliding names exercise the path and whole-term redaction together. Each test directory must have only hexadecimal digits after `step-`.
 
+## Day planner corrections (#815–819)
+
+- **Hypothesis**: Respecting work hours, saved workdays, calendar availability and ranked gaps prevents five misleading day answers.
+- **Measurement**: Run hosted Linux CI parts `native-cli` and `native` on the synthetic regressions and recorded comparisons.
+- **Success**: 5 of 5 cases red before and green after, 0 other recorded answers changed.
+- **Pivot**: Revisit the affected rule if fewer than 5 cases pass or at least 1 unrelated answer changes.
+- **Anchor**: [Day planner audit](https://github.com/fyodoriv/careerbrew/issues/815).
+
+Rust intentionally differs from the recorded Python answers in five places.
+The recordings stay unchanged.
+
+- **#815** Day Next and Focus stop at `work_end`. An evening meeting cannot extend a task window or cause an after-hours suggestion. A meeting at or after work end gives no “prepare” line. On a blocked day, Day Next says “You are in a meeting”.
+- **#816** The plan, reports and fallback suggestions name the promotion gap that earned the bonus. A title can supply the gap. Day Next repairs a blank gap in a saved reason when it displays the task.
+  The short reason names the winning inferred gaps. The detailed rank explanation keeps the ladder dimensions, project priority and growth adjustment used in the score.
+- **#817** Day and Week look back up to seven calendar days for the most recent plan on a configured workday. An empty workday plan ends the search. Week gives unfinished tasks priority on its first workday. Accepting a goal uses the same lookup. A damaged plan from yesterday still stops planning. The search skips damaged plans from two to seven days ago.
+  Goal acceptance checks the schedule and carry-over before saving the queue. Unrelated delivery settings do not block acceptance. With no configured workdays setting, the default week is Monday through Friday. Retrying an accepted proposal leaves the queue unchanged.
+- **#818** All-day Outlook events block each covered day when marked busy or out of office. An explicit free or tentative status takes precedence over `TRANSP:OPAQUE`. Without a busy status, an ICS event needs `TRANSP:OPAQUE` to block a day.
+- **#819** The watcher collects during its usual weekday window, even with `work_days: []`. It also collects on configured weekend workdays or with `watch_weekends` enabled. On days off it skips plan and suggestion notices. An empty workweek skips the log that needs a next workday. An explicit `--interval` ignores `watch_weekends`.
+  With no workday configured, `start` hands over before opening a run or collecting sources. This also applies to `start --no-refresh`, which would otherwise show tomorrow as the next workday.
+
+The synthetic cases in `watch_loop`, `step_web_focus` and the calendar parser check these differences.
+Replay checks the old plan digests after accounting for the inferred gap names in synthetic records.
+This includes terminal score explanations, Week responses, encrypted plan sizes and plans rebuilt after accepting inbox reviews.
+The evening Outlook fixture has 450 free minutes instead of 540.
+The Monday focus fixture ignores Sunday's plan, even with study time and gates.
+In the four-day week fixture, Friday focus picks Wednesday's unfinished review and the next week starts with the migration.
+An empty Thursday plan restores the recorded PM output.
+
 The native tests for #2754 keep the recorded answers unchanged.
 The Graph reader keeps both free and busy events. The planner intentionally keeps only busy events and counts a shared Outlook calendar once.
 If command sync succeeds but the client report cannot confirm readiness, `plugin add` now names the readiness check and suggests `careerbrew plugin refresh`.
