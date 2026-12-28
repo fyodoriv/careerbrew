@@ -17231,6 +17231,10 @@ These answers differ on purpose:
 `work project set` takes `--focus focus|background|none`, and `--window-before` with `--window-days` (#21). The recorded Python command has neither, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
 A home where no project has a level or a window gets the same output as before.
 
+## Web connector names (#3129)
+
+The Rust label response spells PagerDuty correctly and labels single-word fields and options on the Connect form. Command arguments keep their original IDs.
+
 ## Claim check and manager rating (#7, #9)
 
 Rust checks both the quantity and month in `3 November reports`. It still treats `on 3 November` as a date.
