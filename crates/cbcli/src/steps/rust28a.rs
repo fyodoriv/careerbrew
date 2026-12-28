@@ -329,6 +329,7 @@ fn cannot_start(ctx: &Ctx) -> Option<Outcome> {
     if read.is_err() {
         return refused(&saved_server(&ctx.root));
     }
+    #[cfg(not(target_os = "linux"))]
     if let Err(why) = system_lsof() {
         return refused(why);
     }
@@ -490,6 +491,7 @@ fn running_url(
     careerbrew_vault::store::keep_token_files_private(&ctx.root);
     let vault = Context::from_env().ok()?;
     let port = startup_port.or_else(|| serve_port(&vault))?;
+    #[cfg(not(target_os = "linux"))]
     if let Err(why) = system_lsof() {
         *failed = Some(why.to_owned());
         return None;
@@ -1306,6 +1308,7 @@ pub fn listener_tool(available: impl Fn(&str) -> bool) -> Result<&'static str, &
         .ok_or("the web app needs lsof to verify the server. Install lsof in /usr/bin or /usr/sbin and try again.")
 }
 
+#[cfg(not(target_os = "linux"))]
 fn system_lsof() -> Result<&'static str, &'static str> {
     use std::os::unix::fs::PermissionsExt;
     listener_tool(|path| {
@@ -1313,7 +1316,52 @@ fn system_lsof() -> Result<&'static str, &'static str> {
     })
 }
 
-fn verified_listener(port: u16, pid: i64) -> bool {
+/// Match the sole IPv4 loopback listener to an open socket of this user's
+/// process. Missing or unreadable procfs data cannot establish ownership.
+#[cfg(target_os = "linux")]
+pub fn proc_listener(port: u16, pid: i64) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    let process = PathBuf::from(format!("/proc/{pid}"));
+    if !process.metadata().is_ok_and(|meta| meta.uid() == uid) {
+        return false;
+    }
+    let Ok(tcp) = std::fs::read_to_string("/proc/net/tcp") else {
+        return false;
+    };
+    let address = format!("{:08X}:{port:04X}", u32::from_ne_bytes([127, 0, 0, 1]));
+    // Field 1 is the local address, 3 is the state (0A means LISTEN).
+    let mut listeners = tcp.lines().filter_map(|line| {
+        let mut fields = line.split_ascii_whitespace();
+        (fields.nth(1)? == address && fields.nth(1)? == "0A").then_some(fields)
+    });
+    let Some(mut fields) = listeners.next() else {
+        return false;
+    };
+    // Fields 7 and 9 are the socket uid and inode.
+    if listeners.next().is_some() || fields.nth(3).and_then(|s| s.parse().ok()) != Some(uid) {
+        return false;
+    }
+    let Some(inode) = fields
+        .nth(1)
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|&n| n != 0)
+    else {
+        return false;
+    };
+    let socket = PathBuf::from(format!("socket:[{inode}]"));
+    std::fs::read_dir(process.join("fd")).is_ok_and(|mut entries| {
+        entries.any(|entry| {
+            entry
+                .and_then(|fd| std::fs::read_link(fd.path()))
+                .is_ok_and(|link| link == socket)
+        })
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn lsof_listener(port: u16, pid: i64) -> bool {
     let Ok(program) = system_lsof() else {
         return false;
     };
@@ -1331,7 +1379,15 @@ fn verified_listener(port: u16, pid: i64) -> bool {
         ],
         PROCESS_LOOKUP,
     );
-    owners.is_some_and(|pids| pids == [pid]) && (runs_serve(pid) || runs_named_front(pid))
+    owners.is_some_and(|pids| pids == [pid])
+}
+
+fn verified_listener(port: u16, pid: i64) -> bool {
+    #[cfg(target_os = "linux")]
+    let owned = proc_listener(port, pid);
+    #[cfg(not(target_os = "linux"))]
+    let owned = lsof_listener(port, pid);
+    owned && (runs_serve(pid) || runs_named_front(pid))
 }
 
 /// Process checks have their own bounded wait. Start the I/O timer only

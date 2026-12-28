@@ -107,6 +107,19 @@ fn observe_locked(home: &Home, args: &[&str], side: &Side) -> Observed {
     observed
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn start_reuses_the_server_without_lsof() {
+    strict(NOW);
+    let peer = fake_web();
+    let mut h = home("rust28j-web", peer.port, tracked(peer.port));
+    peer.track(h._dir.path(), &mut h.aliases);
+    with_env(&mut h, "PATH", "/nonexistent");
+    let out = observe_current(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
+    assert_eq!(out.code, Some(0));
+    assert!(out.stdout.contains("web app: http://127.0.0.1:"));
+}
+
 /// A second start: the tracked web app answers, so both sides reuse it and
 /// add its step to the page. No Python on the native side.
 #[test]

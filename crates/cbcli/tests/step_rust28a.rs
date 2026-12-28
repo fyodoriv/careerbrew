@@ -1451,6 +1451,27 @@ fn open_waits_for_a_slow_tracked_server() {
     assert_eq!(lines(&h.data.join("pings")).len(), 3);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn open_starts_and_reuses_the_server_without_lsof() {
+    use careerbrew_cli::steps::rust28a::proc_listener;
+    let port = free_port();
+    let mut h = start_home("rust28a-proc", port);
+    with_env(&mut h, "PATH", "/nonexistent");
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let open = || {
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(0), "{}", out.stdout);
+        assert_eq!(out.links.len(), 1);
+        tracked_pid(&h.data).parse::<i64>().unwrap()
+    };
+    let pid = open();
+    assert!(proc_listener(port, pid));
+    assert!(!proc_listener(port, i64::from(std::process::id())));
+    assert_eq!(open(), pid);
+}
+
 /// Intentional difference from Python (#3064). An unrelated listener never
 /// receives the stored request value, even when its pid matches the record.
 #[test]
