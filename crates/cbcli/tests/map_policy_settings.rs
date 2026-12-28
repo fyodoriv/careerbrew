@@ -1463,6 +1463,60 @@ fn the_web_saves_no_job_hunt_goal_on_a_work_machine() {
     }
 }
 
+/// #3079: a Goals page opened before a goal was added elsewhere sends the old
+/// list. The save is refused and the file keeps the added goal.
+#[test]
+fn the_web_refuses_a_save_built_on_an_old_goal_list() {
+    std::env::set_var("CAREERBREW_TEST_OWNER", "1");
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    let first = json!({"id": "a", "kind": "learn", "title": "Made-up one"});
+    let added = json!({"id": "b", "kind": "learn", "title": "Made-up two"});
+    let lt = json!({"id": "x", "text": "Made-up aim", "by": null});
+    let lt_added = json!({"id": "y", "text": "Made-up second aim", "by": null});
+    let goals = "queue:\n- {id: a, kind: learn, title: Made-up one}\n- {id: b, kind: learn, title: Made-up two}\n\
+                 long_term:\n- {id: x, text: Made-up aim, by: null}\n- {id: y, text: Made-up second aim, by: null}\n";
+    let home = Home::new(&[
+        QUIET,
+        ("machine.yaml", "role: personal\nlabel: synthetic\n"),
+        ("goals.yaml", goals),
+    ]);
+    std::fs::write(home.base.join(".data.careerbrew-test-owner"), "").unwrap();
+    let post = |body: serde_json::Value| {
+        let body = body.to_string();
+        let request = Request {
+            method: "POST".into(),
+            target: "/api/goals".into(),
+            headers: vec![
+                ("Host".into(), "127.0.0.1:4173".into()),
+                ("X-Careerbrew-Token".into(), "synthetic-token".into()),
+                ("Content-Length".into(), body.len().to_string()),
+            ],
+            http09: false,
+        };
+        let Outcome::Answer(response) = home.front(NOW).handle(&request, body.as_bytes()) else {
+            panic!("handed over");
+        };
+        (response.status, String::from_utf8(response.body).unwrap())
+    };
+    let before = std::fs::read(home.data.join("goals.yaml")).unwrap();
+    for body in [
+        json!({"queue": [], "seen": {"queue": [first]}}),
+        json!({"long_term": [], "seen": {"long_term": [lt]}}),
+    ] {
+        let (status, answer) = post(body);
+        assert_eq!(status, 409, "{answer}");
+        assert!(answer.contains("nothing was saved"), "{answer}");
+        assert_eq!(std::fs::read(home.data.join("goals.yaml")).unwrap(), before);
+    }
+    // The list the page sees now is saved, labels or none.
+    let mut shown = first.clone();
+    shown["kind_label"] = json!("Learning");
+    let (status, answer) = post(json!({"queue": [added], "seen": {"queue": [shown, added]}}));
+    assert_eq!(status, 200, "{answer}");
+    let (status, answer) = post(json!({"long_term": [lt], "seen": {"long_term": [lt, lt_added]}}));
+    assert_eq!(status, 200, "{answer}");
+}
+
 #[test]
 fn a_job_hunt_goal_blocks_the_corporate_role_until_its_file_is_gone() {
     let goals = "queue:\n- {id: loop, kind: interview, title: Made-up loop, company: Example Co}\n- {id: topic, kind: learn, title: Made-up topic}\n";

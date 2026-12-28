@@ -17183,3 +17183,9 @@ Each case needs a native answer before Python leaves the program.
 It saves a handoff for each open session that was archived in the app, and then ends it.
 The pass JSON adds `sessions` (ids and actions) only when it touched one.
 `work session open` takes `--always-on` (#144): the open and the list then add `always_on`, and the pass can add a `stuck` row.
+
+## Goals saves name the list they were built on (#3079)
+
+An intentional difference from the Python handler: `POST /api/goals` takes `seen`, the queue or long-term list the page showed.
+It answers 409 and writes nothing when the saved list is different.
+A request without `seen` is not checked.

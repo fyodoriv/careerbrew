@@ -336,13 +336,54 @@ fn with_iso_dates(body: &Map<String, Value>) -> Map<String, Value> {
     body
 }
 
+const OLD_LIST: &str = "Your goals changed somewhere else, so nothing was saved";
+
+/// True when each list the page says it saw is still the saved one. A save
+/// sends a whole list, so an old list would delete what was added since.
+/// None for another shape, as for any unknown field.
+fn unchanged(data: &Saved, seen: &Value) -> Option<bool> {
+    let mut same_all = true;
+    for (key, rows) in seen.as_object()? {
+        let saved = match key.as_str() {
+            "queue" => Canon::List(data.queue.clone()),
+            "long_term" => long_term_shown(&data.long_term),
+            _ => return None,
+        };
+        same_all &= same(&careerbrew_setup::value::from_canon(&saved), rows);
+    }
+    Some(same_all)
+}
+
+/// Equal as the page reads them: a browser writes `90.0` as `90`, and it
+/// never sends back the `_label` fields the server added.
+fn same(saved: &Value, seen: &Value) -> bool {
+    match (saved, seen) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            let fields =
+                |m: &Map<String, Value>| m.keys().filter(|k| !k.ends_with("_label")).count();
+            fields(a) == fields(b)
+                && a.iter()
+                    .filter(|(k, _)| !k.ends_with("_label"))
+                    .all(|(k, v)| b.get(k).is_some_and(|w| same(v, w)))
+        }
+        _ => saved == seen,
+    }
+}
+
 /// The served body shapes; None forwards the request.
 pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> Option<Answer> {
     let terms = match careerbrew_setup::redaction::terms_for_print(&ctx.root) {
         Ok(terms) => terms,
         Err(reason) => return Some(Err((500, reason))),
     };
-    let body = &with_iso_dates(body);
+    let mut body = with_iso_dates(body);
+    // The lists the page built its save on (#3079). A caller without them is not checked.
+    let seen = body.remove("seen");
+    let body = &body;
     let teacher = teacher(&repo)?;
     if teacher.root != ctx.root {
         return None;
@@ -351,6 +392,11 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let path = sub(&ctx.root, "goals.yaml")?;
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
+    if let Some(seen) = seen {
+        if !unchanged(&data, &seen)? {
+            return Some(Err((409, OLD_LIST.to_owned())));
+        }
+    }
     // Check both POST forms before a combined request can write long-term goals.
     let today = now.date_naive().to_string();
     let queue = body

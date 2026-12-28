@@ -449,9 +449,14 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
     setEditing(-1);
     setTimeout(() => titleInput.current?.focus()); // after the form is on screen
   };
+  // Every save sends a whole list, so it names the list it was built on. An old one is refused: show the new one.
+  const save = (body: Parameters<typeof api.saveGoals>[0]) => api.saveGoals(body).catch((e: unknown) => {
+    if (e instanceof ApiError && e.status === 409) reload();
+    throw e;
+  });
   const saveQueue = async (next: Goal[]) => {
     setMsg("");
-    const r = await act.run(() => api.saveGoals({ queue: next }));
+    const r = await act.run(() => save({ queue: next, seen: { queue } }));
     if (!r) return;
     setQueue(r.queue);
     setCurrentId(r.upcoming?.id ?? null);
@@ -467,8 +472,9 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
     void saveQueue(editing !== null && editing >= 0 ? queue.map((x, i) => (i === editing ? goal : x)) : [...queue, goal]);
   };
   const saveLt = async (items: Goals["long_term"]) => {
-    if (!(await ltAct.run(() => api.saveGoals({ long_term: items })))) return false;
-    setLt(items);
+    const r = await ltAct.run(() => save({ long_term: items, seen: { long_term: lt } }));
+    if (!r) return false;
+    setLt(r.long_term);
     reload();
     return true;
   };

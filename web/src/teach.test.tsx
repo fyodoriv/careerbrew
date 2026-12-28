@@ -126,6 +126,29 @@ describe("Goals keeps typed text across the cached-to-fresh swap", () => {
   });
 });
 
+describe("Goals refuses a save on an old list (issue #3079)", () => {
+  it("names the list it saw, and after a refusal shows the newest one", async () => {
+    const [a, b] = [goal("Cloud exam"), goal("Added elsewhere")];
+    let stored = [a];
+    const posts: { seen?: { queue: Goal[] } }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/tab-key")) return json({ key: null });
+      if (init?.method === "POST") {
+        posts.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ error: "Your goals changed somewhere else, so nothing was saved" }), { status: 409 });
+      }
+      return json(String(url).endsWith("/api/goals") ? goals(stored) : {});
+    }));
+    render(<GoalsView />);
+    const remove = await screen.findByRole("button", { name: "Remove Cloud exam" });
+    stored = [a, b];
+    fireEvent.click(remove);
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed somewhere else, so nothing was saved");
+    expect(posts[0].seen?.queue).toEqual([a]);
+    expect(await screen.findByRole("button", { name: "Remove Added elsewhere" })).toBeInTheDocument();
+  });
+});
+
 describe("Teach me keeps typed text across the cached-to-fresh swap", () => {
   // The server stamps `started` on every read of the step, so the cached and the fresh answer differ only there.
   const lesson = (started: string): Teach => ({
