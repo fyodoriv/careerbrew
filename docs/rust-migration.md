@@ -16988,3 +16988,9 @@ These answers differ on purpose:
 - The recorded registry, catalog, help pages and `/api/actions` rows lack the new
   options and texts. The `step_registry`, `cli` and
   `rows_2088_component_answers` suites remove them before they compare.
+
+## Questions of the work day stay true: an intentional difference from Python (#143)
+
+- A stored recheck command runs only when a command on this machine saved it. Python ran each stored command.
+- `day start` and `day end` run each open recheck and print each question that closed.
+- A person at a terminal may leave the recheck out of `day question add` and `work session ask`.

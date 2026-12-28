@@ -861,3 +861,4 @@ __pycache__/
 !/crates/cbcli/tests/group_usage.rs
 !/crates/cbcli/tests/cli_orders.rs
 !/crates/cbcli/tests/session_ask_complete.rs
+!/crates/cbcli/tests/question_trust.rs

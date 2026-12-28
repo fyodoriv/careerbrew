@@ -185,6 +185,129 @@ fn review_pr_url(value: &str) -> Result<String> {
     Ok(url.to_owned())
 }
 
+/// Where this machine keeps the marks of the recheck commands saved here.
+/// The folder is outside the data root, so imported or synced data has none.
+fn state_dir() -> Option<std::path::PathBuf> {
+    let set = |key: &str| {
+        std::env::var_os(key)
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    set("XDG_STATE_HOME").or_else(|| set("HOME").map(|home| home.join(".local/state")))
+}
+
+fn mark(state: &Path, root: &Path, recheck: &str) -> std::path::PathBuf {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+    state
+        .join("careerbrew/rechecks")
+        .join(digest(&format!("{}\0{recheck}", root.display())))
+}
+
+/// Mark a recheck command as saved by a command on this machine. Only a
+/// command needs the mark: a link or a sign-in recheck starts no program.
+pub fn trust_in(state: &Path, root: &Path, recheck: &str) -> std::io::Result<()> {
+    if kind(recheck) != "command" {
+        return Ok(());
+    }
+    let path = mark(state, root, recheck);
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    std::fs::write(path, "")
+}
+
+/// `trust_in` for this user. A mark that cannot be written is not an error:
+/// the question then stays open until a person checks it.
+pub fn trust(root: &Path, recheck: &str) {
+    if let Some(state) = state_dir() {
+        let _ = trust_in(&state, root, recheck);
+    }
+}
+
+fn trusted(root: &Path, recheck: &str) -> bool {
+    state_dir().is_some_and(|state| mark(&state, root, recheck).is_file())
+}
+
+/// Run each open recheck, as the day's start and end do. A question that has
+/// its answer closes and says why. A recheck that fails, takes over its time
+/// limit or cannot run leaves its question open. `skip` names questions that
+/// the caller checks itself.
+pub fn sweep(
+    root: &Path,
+    day: NaiveDate,
+    provider: &dyn RecheckProvider,
+    skip: &[String],
+) -> Vec<(String, String)> {
+    let mut closed = Vec::new();
+    let today = day.format("%Y-%m-%d").to_string();
+    for question in open_records(root, day).unwrap_or_default() {
+        let id = text(field(&question, "id"));
+        let step = text(field(&question, "step"));
+        let saved_on = text(field(&question, "day"));
+        let recheck = kind(&text(field(&question, "recheck")));
+        if skip.contains(&id)
+            || matches!(recheck.as_str(), "none" | "url")
+            || quiet_question(root, &step, &saved_on, &today).unwrap_or(true)
+        {
+            continue;
+        }
+        let Ok((state, why)) = check_one(root, &question, provider, None) else {
+            continue;
+        };
+        if state != "closed" {
+            continue;
+        }
+        let expected = (recheck == "review-pr").then_some(&question);
+        let Ok(question_day) = crate::day(&saved_on) else {
+            continue;
+        };
+        if close(root, &id, &why, question_day, expected).unwrap_or(false) {
+            closed.push((id, why));
+        }
+    }
+    closed
+}
+
+/// Keep at most `limit` questions in the batched ask: the ones that stop a
+/// step first, then the ones that stop running work, the oldest first. The
+/// ids of the others go to `waiting`. A limit of 0 changes nothing.
+pub fn cap(got: &mut Value, limit: usize) {
+    let Some(ask) = got.get_mut("ask").and_then(Value::as_array_mut) else {
+        return;
+    };
+    if limit == 0 || ask.len() <= limit {
+        return;
+    }
+    ask.sort_by_cached_key(|question| {
+        let stops_steps = field(question, "steps")
+            .and_then(Value::as_array)
+            .is_some_and(|steps| !steps.is_empty());
+        let step = text(field(question, "step"));
+        let stops_work = text(field(question, "source")) == "row"
+            || step.starts_with("session:")
+            || step.starts_with("loop:");
+        let rank = if stops_steps {
+            0
+        } else if stops_work {
+            1
+        } else {
+            2
+        };
+        let created = chrono::DateTime::parse_from_rfc3339(&text(field(question, "createdAt")))
+            .map_or(i64::MAX, |at| at.timestamp());
+        (rank, created)
+    });
+    let waiting = ask
+        .split_off(limit)
+        .iter()
+        .map(|question| text(field(question, "id")))
+        .collect::<Vec<_>>();
+    if let Some(agent) = got.get_mut("agent").and_then(Value::as_array_mut) {
+        agent.retain(|id| !waiting.iter().any(|held| id.as_str() == Some(held)));
+    }
+    got["waiting"] = json!(waiting);
+}
+
 pub fn check_recheck(value: &str) -> Result<String> {
     let value = value.trim();
     if value.is_empty() || matches!(kind(value).as_str(), "url" | "signin") {
@@ -332,6 +455,7 @@ fn find(root: &Path, ident: &str, day: NaiveDate) -> Result<Option<(NaiveDate, V
 pub fn save(root: &Path, record: &Value, day: NaiveDate, reopen: bool) -> Result<Value> {
     let ident = text(field(record, "id"));
     let found = find(root, &ident, day)?;
+    trust(root, &text(field(record, "recheck")));
     if let Some((found_day, old)) = &found {
         if *found_day == day
             && !text(field(old, "closed")).is_empty()
@@ -572,6 +696,12 @@ pub fn check_one(
                     }
                 };
                 return provider.review_pr(root, &url, deadline);
+            }
+            if !trusted(root, &recheck) {
+                return Ok((
+                    "unknown".into(),
+                    "this recheck was not saved on this machine: check it by hand".into(),
+                ));
             }
             let (ok, why) = run_verify(&recheck)?;
             if ok {

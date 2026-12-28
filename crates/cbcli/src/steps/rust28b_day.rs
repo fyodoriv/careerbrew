@@ -2069,6 +2069,16 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             (false, why) => ("failed", why),
         }
     };
+    let handoff_questions = handoff
+        .items
+        .iter()
+        .filter(|item| item.get("section").and_then(Value::as_str) == Some("questions"))
+        .filter_map(|item| {
+            opt_text(item, "question")
+                .filter(|key| !key.is_empty())
+                .or_else(|| opt_text(item, "id"))
+        })
+        .collect::<Vec<_>>();
     let mut handoff = morning(root, &handoff)?;
     let J::M(fields) = &mut handoff else {
         return None;
@@ -2149,6 +2159,22 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         questions::close(root, "signin", why, day, None).ok()?;
     }
     record.push(("questions", J::L(asks)));
+    // Each other open recheck runs too. The handoff's own questions and the
+    // sign-in ask were checked above.
+    let mut checked = vec!["signin".to_owned()];
+    checked.extend(handoff_questions.iter().cloned());
+    let answered = questions::sweep(root, day, &rest::StartRechecks, &checked);
+    if !answered.is_empty() {
+        record.push((
+            "answered",
+            J::L(
+                answered
+                    .iter()
+                    .map(|(id, why)| J::M(vec![("id", s(id.clone())), ("why", s(why.clone()))]))
+                    .collect(),
+            ),
+        ));
+    }
     let moved = refresh
         .iter()
         .filter(|(r, _, _)| super::start::moved(r.status))
@@ -2284,6 +2310,15 @@ fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
             ));
         }
         say_handoff(jf(&got, "handoff")?, &mut say);
+        if jf(&got, "answered").is_some() {
+            for closed in jl(&got, "answered") {
+                say(&format!(
+                    "  question {} closed: {}",
+                    jt(closed, "id"),
+                    jt(closed, "why")
+                ));
+            }
+        }
         say(&format!(
             "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {traps} shell trap(s); sign-in {status}; {} question(s)",
             refresh.len(),

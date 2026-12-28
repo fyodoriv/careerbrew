@@ -115,6 +115,7 @@ fn prs(ctx: &Ctx, day: chrono::NaiveDate) -> Option<Vec<Value>> {
         };
         let text = format!("PR {repo}#{number} from {}", row.get("step")?.as_str()?);
         let recheck = shell(&["sh", "-c", OPEN_PR, link]);
+        careerbrew_workday::questions::trust(root, &recheck);
         let key = (repo.to_lowercase(), number);
         let item = (key.clone(), text, link.to_owned(), recheck);
         // A later row of the same PR takes its place, as a Python dict does.
@@ -134,6 +135,7 @@ fn prs(ctx: &Ctx, day: chrono::NaiveDate) -> Option<Vec<Value>> {
         }
         let text = format!("PR {repo}#{number} from {step}");
         let recheck = shell(&["sh", "-c", OPEN_PR_IN, &number, &repo]);
+        careerbrew_workday::questions::trust(root, &recheck);
         found.push((key, text, String::new(), recheck));
     }
     found
@@ -420,6 +422,17 @@ enum EndBy<'a> {
     ),
 }
 
+/// The end of the day runs each open recheck before the handoff is built,
+/// so an answered question is not handed to tomorrow.
+pub(super) fn sweep_at_end(root: &std::path::Path) -> Vec<(String, String)> {
+    careerbrew_workday::questions::sweep(
+        root,
+        careerbrew_workday::today(),
+        &crate::steps::rust28b::day::rest::StartRechecks,
+        &[],
+    )
+}
+
 /// The pass already owns its receipt. `first` is a wrap-up that is still
 /// due. It runs after every check and before the end is claimed.
 pub(in crate::steps) fn clock_end(
@@ -429,6 +442,7 @@ pub(in crate::steps) fn clock_end(
     links: Links,
     first: Option<&dyn Fn() -> bool>,
 ) -> Option<Outcome> {
+    sweep_at_end(&ctx.root);
     run_end(ctx, pages, false, EndBy::Clock(schedule, first), links)
 }
 

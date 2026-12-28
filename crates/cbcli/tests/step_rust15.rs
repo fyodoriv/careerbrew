@@ -2623,6 +2623,13 @@ fn question_check_text_uses_the_saved_command_result() {
             files: PLAIN,
         });
         plant(&home, NO_RECHECK[1].0, &day);
+        let live = home.home.parent().unwrap();
+        let snap = live.with_file_name("snap");
+        for root in [live, &snap] {
+            let user = root.join(home.home.file_name().unwrap());
+            let state = user.join(".local/state");
+            careerbrew_workday::questions::trust_in(&state, &home.data, command).unwrap();
+        }
         let (result, _) = compare_live(
             &home,
             &check_text("pick a base branch"),

@@ -1,5 +1,7 @@
 #![allow(clippy::duplicate_mod)]
 
+#[path = "../question_trust.rs"]
+mod question_trust;
 #[path = "../session_ask_complete.rs"]
 mod session_ask_complete;
 #[path = "../step_team_level.rs"]
