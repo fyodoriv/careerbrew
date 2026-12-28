@@ -539,6 +539,32 @@ fn a_decision_fetches_a_feed_once_and_saves_whatever_the_feed_holds() {
 }
 
 #[test]
+fn the_day_log_child_returns_the_repair_instead_of_forwarding_or_losing_it() {
+    for linked_file in [false, true] {
+        let home = Home::new(&[(
+            "day/calendars.yaml",
+            "calendars:\n- {kind: ics, url: 'env:SYNTHETIC_ICS'}\n",
+        )]);
+        let (mut url, requests) = feed(STRAY_END);
+        if linked_file {
+            let file = home.base.join("synthetic.ics");
+            std::fs::write(&file, STRAY_END).unwrap();
+            url = format!("file://{}", file.display());
+        }
+        let (code, body, err) =
+            home.run_with(JIRA_NOW, &[("SYNTHETIC_ICS", &url)], &["__web-daylog"]);
+        assert_eq!(
+            requests.load(std::sync::atomic::Ordering::SeqCst),
+            usize::from(!linked_file)
+        );
+        assert_eq!(code, 2, "{err}");
+        assert_eq!(body, "error: day/calendars.yaml, item 1, line 2: invalid calendar component at key END (fix: restore it from a backup). Nothing was changed.");
+        assert!(!home.data.join("day/plan-2026-10-07.json").exists());
+        assert!(!home.data.join("day/log-2026-10-07.md").exists());
+    }
+}
+
+#[test]
 fn a_damaged_subscription_stops_before_the_decision_and_names_the_repair() {
     let nested = "BEGIN:VCALENDAR\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\nEND:VCALENDAR\r\n";
     for (text, key, linked_file) in [
