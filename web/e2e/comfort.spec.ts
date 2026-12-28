@@ -1,7 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test } from "./comfort-fixtures";
+import { company, switchData } from "./switch-data";
+import type { Payload } from "./switch-data";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { OUT, TOKEN, TRACE_IN_SANDBOX } from "../playwright.config";
 import { VIEWS } from "../src/router";
@@ -193,6 +195,45 @@ for (const mode of MODES) {
     expect(errors).toEqual([]);
   });
 }
+
+// The pairs of click areas that cover each other.
+const covering = (links: Locator) => links.evaluateAll((els) => {
+  const boxes = els.map((e) => ({ name: e.textContent!.trim(), r: e.getBoundingClientRect() })).filter((b) => b.r.width);
+  return boxes.flatMap((a, i) => boxes.slice(i + 1)
+    .filter((b) => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 0.5 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 0.5)
+    .map((b) => `"${a.name}" covers "${b.name}"`));
+});
+
+// A size check cannot see a link that another link covers, so these stacked links are measured against each other.
+test("neighbour links in the job switch and the guide list do not cover each other", async ({ screen }) => {
+  for (const mode of MODES.filter((m) => m.scheme === "light")) {
+    const page = await screen({ viewport: { width: mode.width, height: mode.height }, hasTouch: mode.touch });
+    await page.route("**/api/jobs/search", async (route) => {
+      const res = await route.fetch();
+      const d = (await res.json()) as Payload;
+      const data = switchData(d.today);
+      data.ask.push(company("Fabrikam", 0, 8, "ask", { canada_note: "Names Remote, no country" }));
+      d.switch = data;
+      await route.fulfill({ response: res, json: d });
+    });
+    await page.route("**/api/teach", async (route) => {
+      const res = await route.fetch();
+      const d = (await res.json()) as { step: object };
+      const guides = ["First guide", "Second guide"].map((title, i) => ({ title, url: `https://learn.example.com/${i}` }));
+      d.step = { ...d.step, kind: "lesson", lesson: "A synthetic lesson.", prompt: "Explain it", guides, example: undefined };
+      await route.fulfill({ response: res, json: d });
+    });
+    await page.goto(`/#/search&token=${TOKEN}`);
+    const rows = page.locator("main .switch :is(td, li) a");
+    await expect(rows.filter({ hasText: "Job post" }).first()).toBeVisible();
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    expect(await covering(rows), `job switch links (${mode.name})`).toEqual([]);
+    await page.evaluate(() => { window.location.hash = "#/teach"; });
+    const guides = page.locator("main .guides a");
+    await expect(guides).toHaveCount(2);
+    expect(await covering(guides), `guide links (${mode.name})`).toEqual([]);
+  }
+});
 
 // The phone shell: one Menu button opens the grouped views, a view closes it again.
 test("on a phone, Menu opens the views, and opening one closes the menu", async ({ screen }) => {

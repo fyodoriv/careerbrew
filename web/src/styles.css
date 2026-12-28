@@ -407,8 +407,8 @@ main p a:not(.button), main dd a:not(.button), main .callout a:not(.button) { mi
 main .tree a:not(.button), main .report-list a:not(.button) { display: flex; align-items: center; min-height: 44px; padding: var(--space-2); margin: 0; }
 /* a link that starts a list row gets a row of its own: the areas of stacked links would cover each other */
 main .list li > a:first-child:not(.button) { margin: 0; vertical-align: baseline; }
-/* the job switch and guide links have 44 px rows of their own on a wide screen */
-@media (min-width: 761px) { main .switch :is(td, li) a, main .guides a { margin: 0; padding: 0; } }
+/* the job switch and guide links have 44 px rows of their own, so they reach into no neighbour row */
+main .switch :is(td, li) a:not(.button), main .guides a:not(.button) { display: inline-flex; margin: 0; padding: 0; vertical-align: baseline; }
 .explain { margin-top: 0; }
 .report { margin-top: var(--space-4); }
 .report .search { margin-top: var(--space-2); }

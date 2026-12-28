@@ -14,8 +14,8 @@ expect "$out" "2 passed" "friendly day labels"
 #    the crowded state where text spilled out of the Week columns and a number broke in Review before.
 #    (Only those three: the whole app.spec beside the gate's other stories timed out a Teach me wait.)
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS npx playwright test --reporter=line e2e/app.spec.ts e2e/comfort.spec.ts \
-  -g "Practice: recall|Goals: only the owner|goal approval in the UI|comfort budget|Menu opens the views|tap budget" 2>&1)" || { echo "$out"; fail "comfort budget e2e"; }
-expect "$out" "10 passed" "3 state builders, 4 modes within budget, the phone menu, tap budget, and context cleanup"
+  -g "Practice: recall|Goals: only the owner|goal approval in the UI|comfort budget|Menu opens the views|tap budget|do not cover each other" 2>&1)" || { echo "$out"; fail "comfort budget e2e"; }
+expect "$out" "11 passed" "3 state builders, 4 modes within budget, neighbour links, the phone menu, tap budget, and context cleanup"
 for m in phone-light phone-dark desktop-light desktop-dark; do [ -s "$CAREERBREW_E2E_OUT/comfort/$m/today.png" ] || fail "screenshot $m/today"; done
 [ -s "$CAREERBREW_E2E_OUT/phone-menu.png" ] || fail "screenshot of the phone menu"
 echo "ok US-76 comfort budget"
