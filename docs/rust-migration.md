@@ -42,6 +42,14 @@ Success: All 5 review cases pass with 0 saved readings for missing data and 0 go
 Pivot: Revisit validation if 1 case fails or an existing expired queue entry prevents a valid edit.
 Anchor: https://github.com/fyodoriv/careerbrew/issues/1928 and https://github.com/fyodoriv/careerbrew/issues/769
 
+### Follow-up review for #2953
+
+Hypothesis: A saved expired date stays editable when only the minutes change, and weekly reports distinguish empty samples from zero.
+Measurement: Hosted web checks, US-47 and native CLI argument and report tests.
+Success: 1 successful minutes edit, 0 changed past dates accepted and 0 false weekly zero scores.
+Pivot: Revisit the validation or rendering if 1 case fails.
+Anchor: https://github.com/fyodoriv/careerbrew/issues/1928 and https://github.com/fyodoriv/careerbrew/issues/769
+
 ## Explicit opt-ins (#2890)
 
 Python treated nonempty text, including `"false"`, as permission to export metrics, notify, open links or run daily job scans.

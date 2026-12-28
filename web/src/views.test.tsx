@@ -143,6 +143,16 @@ describe("views", () => {
     cleanup();
   });
 
+  it("keeps the space above the PM box when Active now refreshes", async () => {
+    mockApi({ projects: [{ name: "billing", rank: 1, match: [], open_tasks: 2, today: 1 }] });
+    const first = render(<ActiveNow />);
+    await screen.findByRole("button", { name: "Remove from ranking: billing" });
+    first.unmount();
+    const second = render(<ActiveNow />);
+    expect(second.container.querySelector(".updated")).toBeInTheDocument();
+    await waitFor(() => expect(second.container.querySelector("[data-note-space]")).toBeInTheDocument());
+  });
+
   it("Active now lists the ranked projects with their counts; Up, Remove, and Put back run work priority set and remove (issue #198)", async () => {
     let rows = [
       { name: "billing", rank: 1, match: ["BILL-*"], open_tasks: 2, today: 1 },

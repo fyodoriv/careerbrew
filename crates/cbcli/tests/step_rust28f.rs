@@ -475,10 +475,20 @@ const LESSONS: (&str, &str) = (
      {\"kind\": \"card\", \"at\": \"2026-11-26T09:00:00+00:00\", \"seconds\": 1200}\n",
 );
 
+fn check_practice_page(h: &Home, drill: &str, cards: &str) {
+    let out = observe(h, &["jobs", "week"], &Side::Native);
+    assert_eq!(out.code, Some(0));
+    for ext in ["html", "json"] {
+        let page = std::fs::read_to_string(h.data.join(format!("out/reports/latest.{ext}"))).unwrap();
+        assert!(page.contains(&format!("Practice: drill score {drill} (14 days), card retention {cards} (30 days)")));
+    }
+}
+
 #[test]
 fn empty_practice_has_no_score() {
     strict(NOW);
     let h = home("no-scores", &[ZONE, PLAIN]);
+    check_practice_page(&h, "no data yet", "no data yet");
     // Intentional Python difference (#769): an empty sample is not a failed attempt.
     for name in ["drill-score", "card-retention"] {
         let text = observe(&h, &["jobs", "metric", name], &Side::Native);
@@ -511,6 +521,7 @@ fn a_measured_zero_is_still_numeric() {
             ),
         ],
     );
+    check_practice_page(&h, "0%", "0%");
     for name in ["drill-score", "card-retention"] {
         let out = observe(&h, &["jobs", "metric", name, "--json"], &Side::Native);
         let row: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();

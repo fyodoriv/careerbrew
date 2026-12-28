@@ -44,7 +44,7 @@ fn reveal_one_card_after_recall() {
         id: "recall",
         cli: &[],
         files: &[PLAIN, TERMS, ("tutor/decks/mine.yaml",
-            "cards:\n- id: recall1\n  topic: cs\n  question: First out?\n  answer: Oldest zebrafruit item\n- id: numeric\n  topic: cs\n  question: Six times seven?\n  answer: 42\n")],
+            "cards:\n- id: recall1\n  topic: cs\n  question: First out?\n  answer: Oldest zebrafruit item\n  explanation: FIFO zebrafruit rule\n- id: numeric\n  topic: cs\n  question: Six times seven?\n  answer: 42\n")],
     });
     let run = |args: &[&str]| common::observe(&h, args, &common::Side::Native);
     let next = run(&["cards", "next", "--json"]);
@@ -54,7 +54,9 @@ fn reveal_one_card_after_recall() {
     let json = run(&["cards", "next", "--answer", "recall1", "--json"]);
     let revealed: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
     assert!(revealed["answer"].as_str().unwrap().starts_with("Oldest"));
+    assert!(revealed["explanation"].as_str().unwrap().contains("FIFO"));
     assert!(!json.stdout.contains("zebrafruit"));
+    assert!(run(&["cards", "next", "--help"]).stdout.contains("--answer ID"));
     let answer = run(&["cards", "next", "--answer", "recall1"]);
     assert_eq!(answer.code, Some(0));
     assert!(answer.stdout.contains("Oldest") && !answer.stdout.contains("zebrafruit"));

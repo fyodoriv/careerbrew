@@ -437,7 +437,16 @@ test("Goals: only the owner sets them, and the day re-plans at once", async ({ p
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText('now follow "Promotion packet"');
   await expect(page.getByText("Promotion: close one gap").first()).toBeVisible();
+  // The date has passed since the last visit. Changing only minutes must still submit.
+  await page.clock.setFixedTime(new Date(`${addDays(TODAY, 2)}T12:00:00`));
   await page.getByRole("button", { name: "Edit Promotion packet" }).click();
+  await expect(date).not.toHaveAttribute("min");
+  await page.getByLabel("Minutes a day").fill("45");
+  await page.getByRole("button", { name: "Save and re-plan" }).click();
+  await expect(date).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit Promotion packet" }).click();
+  await expect(date).toHaveValue(addDays(TODAY, 1));
+  await expect(page.getByLabel("Minutes a day")).toHaveValue("45");
   await page.getByLabel("Goal date").fill("");
   await page.getByRole("button", { name: "Save and re-plan" }).click();
   await expect(page.getByRole("status")).toContainText('now follow "Learn hashing"');
