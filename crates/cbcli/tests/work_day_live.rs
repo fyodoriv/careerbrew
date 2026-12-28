@@ -811,14 +811,9 @@ fn a_plugin_that_python_accepts_does_not_stop_the_day_run() {
     });
     for argv in [&["day", "run", "--json"][..], &["day", "start"][..]] {
         if argv[1] == "start" {
-            let checkout = day_checkout::isolated(&home, &common::repo());
+            let checkout = day_checkout::isolate(&mut home, &common::repo());
             home.aliases
                 .insert(0, (checkout.display().to_string(), "<repo>"));
-            common::with_env(
-                &mut home,
-                "CAREERBREW_NATIVE_REPO",
-                checkout.to_str().unwrap(),
-            );
         }
         let native = facts::check_run(
             &home,

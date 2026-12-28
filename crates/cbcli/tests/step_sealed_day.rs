@@ -183,20 +183,13 @@ fn full_page_matches_python() {
     oracle::assert_same(&h, &["day", "render"], true, "full page");
 }
 
-/// A home `day start` serves. The trap rows name this machine's shell
-/// tools. Fake them, so an answer recorded on macOS holds on Linux. The rest
-/// of the path stays the suite's own, which the signature writes as
-/// `<tools>`.
 fn start_checkout() -> Home {
     let mut h = home(true);
-    let checkout = day_checkout::isolated(&h, &common::repo());
-    common::with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
-    // The Python recorder uses its pinned tree. The temporary native path
-    // is not a new input to the recorded command.
-    h.unrecorded.push("CAREERBREW_NATIVE_REPO");
+    day_checkout::isolate(&mut h, &common::repo());
     h
 }
 
+/// Fake the shell tools so the recorded trap rows hold on Linux and macOS.
 fn start_home() -> Home {
     let mut h = start_checkout();
     let gnu = "echo 'sed (GNU sed) 4.9'";

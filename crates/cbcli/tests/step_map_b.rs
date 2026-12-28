@@ -316,6 +316,14 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
         cli: &[],
         files: &[],
     });
+    if matches!(side, Side::Native)
+        && flow
+            .steps
+            .iter()
+            .any(|step| step.starts_with(&words("day start")))
+    {
+        day_checkout::isolate(&mut home, &common::repo());
+    }
     if flow.steps.iter().any(|step| step[0] == "checkup") {
         synthetic_index(&mut home);
         fake_tools(&mut home, &[("sysctl", "echo 0")]);
@@ -405,18 +413,7 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
             .collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let mut cmd = match side {
-            Side::Native => {
-                let mut cmd = Command::new(BIN);
-                cmd.args(&args);
-                base(&mut cmd, &home);
-                if args.starts_with(&["day", "start"]) {
-                    cmd.env(
-                        "CAREERBREW_NATIVE_REPO",
-                        day_checkout::isolated(&home, &common::repo()),
-                    );
-                }
-                cmd
-            }
+            Side::Native => native_command(&home, &args),
             _ => {
                 let mut cmd = python(&home, &args);
                 cmd.env("CAREERBREW_NATIVE", "off");

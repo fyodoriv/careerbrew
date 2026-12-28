@@ -173,6 +173,14 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
         cli: &[],
         files: &[],
     });
+    if matches!(side, Side::Native)
+        && flow
+            .steps
+            .iter()
+            .any(|step| step.starts_with(&words("day start")))
+    {
+        day_checkout::isolate(&mut home, &common::repo());
+    }
     // `checkup` reads this machine. Give it the made-up one of the checkup tests.
     if flow.steps.iter().any(|step| step[0] == "checkup") {
         synthetic_index(&mut home);
@@ -210,12 +218,6 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
             .collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let got = observe_configured(&home, &args, side, |cmd| {
-            if matches!(side, Side::Native) && args.starts_with(&["day", "start"]) {
-                cmd.env(
-                    "CAREERBREW_NATIVE_REPO",
-                    day_checkout::isolated(&home, &common::repo()),
-                );
-            }
             cmd.env("CAREERBREW_NOW", &now);
             for (name, value) in &flow.env {
                 cmd.env(name, value.replace("<repo>", &repo).replace("$D", &data));

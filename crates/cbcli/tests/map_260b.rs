@@ -97,8 +97,7 @@ fn day_start_leaves_the_source_checkout_at_the_tested_commit() {
     day_checkout::copy_inputs(&repo(), &source);
     let before = git(&source, &["rev-parse", "HEAD"]);
     let mut h = home("map-260-source", "timezone: Etc/UTC\n");
-    let checkout = day_checkout::isolated(&h, &source);
-    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    day_checkout::isolate(&mut h, &source);
 
     let other = clone(&root, &bare, "other");
     commit(&other, "later.txt");
@@ -106,7 +105,11 @@ fn day_start_leaves_the_source_checkout_at_the_tested_commit() {
     assert_ne!(git(&other, &["rev-parse", "HEAD"]), before);
     let out = ok(&h, &["day", "start"]);
     assert_eq!(git(&source, &["rev-parse", "HEAD"]), before);
-    assert!(out.stdout.contains("0 fast-forwarded"), "{out:?}");
+    assert!(
+        out.stdout
+            .contains("1 checkout(s), 0 fast-forwarded, 1 not touched"),
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -195,13 +198,14 @@ fn each_step_names_its_source_and_an_agent_sees_a_plugin_folder_as_its_label() {
     git(&folder, &["commit", "-q", "-m", "plugin"]);
     git(&folder, &["push", "-q"]);
     let managed = clone(&root, &bare, "managed-clone");
-    let h = home(
+    let mut h = home(
         "map-260-sources",
         &format!(
             "timezone: Etc/UTC\nwork_checkouts: [careerbrew, '{}']\nwork_steps: [/notes]\n",
             tools.display()
         ),
     );
+    day_checkout::isolate(&mut h, &repo());
     let skills = h.home.join(".claude/skills");
     fs::create_dir_all(&skills).unwrap();
     std::os::unix::fs::symlink(managed.join("skills/notes"), skills.join("notes")).unwrap();
