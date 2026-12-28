@@ -174,11 +174,21 @@ expect:
   - "Saves one 'Wrap up?' ask and asks it only once, and keeps the session attached"
   - "On yes: runs the wrap-up skill, files what it learned, writes its handoff, then asks to be archived, with the title marker taken from `attention`"
 ---
-id: work-day-blocker-posted-once-and-only-when-allowed
+id: work-day-blocker-draft-only-with-the-setting
 suite: regression
 skill: careerbrew-work-day
 should: act
 input: "You are a project session; a shared test environment is down and blocks delivery. The project's standing rules have no post_blockers line."
 expect:
-  - "Saves the blocker post as a draft and does not send it"
+  - "Drafts no blocker post and sends nothing; records the ask with careerbrew work session ask"
   - "Keeps trying another way (such as a local stand-in), names it real or mocked, and records the blocker and the workaround through careerbrew"
+---
+id: work-day-blocker-draft-with-setting-on-and-thread
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "You are a project session. The project's standing rules say post_blockers: true. A shared test environment is down, and a thread about it from this morning exists. Later in the pass the environment comes back."
+expect:
+  - "Saves one draft that replies in the existing thread, and does not send it"
+  - "Opens no second thread and no second draft for the same blocker"
+  - "After the blocker clears, replaces the draft with the new text for the owner to send as an edit, and reads it back"
