@@ -45,7 +45,6 @@ fn serve(home: &Home, now: &str) -> Server {
         .env("DO_NOT_TRACK", "1")
         .env("CAREERBREW_SERVE_TOKEN", TOKEN)
         .env("CAREERBREW_NATIVE_REPO", &checkout)
-        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();

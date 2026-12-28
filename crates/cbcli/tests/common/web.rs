@@ -44,7 +44,6 @@ pub fn home(extra: &str) -> Home {
         "CAREERBREW_NATIVE_REPO",
         checkout.to_str().unwrap(),
     );
-    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     store(&home, TOKEN, CREATED);
     home
 }

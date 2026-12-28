@@ -8,6 +8,5 @@ if [[ "${CAREERBREW_HOME:-}" != "${HOME%/*}/data" ]]; then
   exit 2
 fi
 [[ ! -e "$CAREERBREW_HOME" && ! -L "$CAREERBREW_HOME" ]] || exit 2
-export CAREERBREW_NATIVE_PYTHON=off
 "$native" init >/dev/null
 exec "$native" serve --port "${1:?}"

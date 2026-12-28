@@ -2060,7 +2060,11 @@ mod tests {
 
         std::fs::write(root.join("refuse"), "").unwrap();
         let answer = read_daylog(&state, "?x=3");
-        assert!(answer.starts_with("HTTP/1.0 5"), "{answer}");
+        assert_eq!(
+            answer.lines().next(),
+            Some("HTTP/1.0 502 Bad Gateway"),
+            "{answer}"
+        );
         let (_, body) = answer.split_once("\r\n\r\n").unwrap();
         let repair: serde_json::Value = serde_json::from_str(body).unwrap();
         assert!(

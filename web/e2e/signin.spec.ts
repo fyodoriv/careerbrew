@@ -20,7 +20,7 @@ const ENV: Record<string, string | undefined> = {
   CAREERBREW_HOME: join(DIR, "data"), CAREERBREW_KEY_FILE: join(DIR, "key"), CAREERBREW_PAIR_KEY_FILE: join(DIR, "pair"),
   CAREERBREW_BACKUP_DIRS: join(DIR, "backups"), CAREERBREW_COMMANDS_DIR: join(DIR, "commands"),
   CAREERBREW_LLM: "off", CAREERBREW_NOTIFY: "off", CAREERBREW_EVENTS: "on", CAREERBREW_NOW: NOW, CAREERBREW_TEST_OWNER: "1",
-  HOME: DIR, CAREERBREW_NATIVE_PYTHON: "off", CAREERBREW_NATIVE_REPO: ROOT,
+  HOME: DIR, CAREERBREW_NATIVE_REPO: ROOT,
   BROWSER: join(DIR, "browser.sh"),
 };
 delete ENV.CAREERBREW_SERVE_TOKEN;  // the real path: no pinned token

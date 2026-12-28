@@ -69,7 +69,6 @@ export CB_SLACK="synthetic-not-a-token" CAREERBREW_HTTP_FIXTURES="${CAREERBREW_H
 case "$server" in
   standalone)
     unset CAREERBREW_WEB_BIN
-    export CAREERBREW_NATIVE_PYTHON=off
     exec "$ROOT/target/release/careerbrew-native" serve --port "${1:-8799}"
     ;;
   native)
@@ -77,7 +76,6 @@ case "$server" in
       echo "the native browser server requires CAREERBREW_SERVE_TOKEN" >&2
       exit 2
     fi
-    export CAREERBREW_NATIVE_PYTHON=off
     exec "$web" serve --port "${1:-8799}" --dist "$ROOT/web/dist"
     ;;
   *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be native or standalone" >&2; exit 2 ;;

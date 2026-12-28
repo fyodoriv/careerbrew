@@ -855,7 +855,6 @@ fn serve(home: &Home) -> Served {
         .env("CAREERBREW_NOW", NOW)
         .env("CAREERBREW_SERVE_TOKEN", TOKEN)
         .env("CAREERBREW_MODEL_SERVERS", "")
-        .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .env("DO_NOT_TRACK", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

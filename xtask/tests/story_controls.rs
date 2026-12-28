@@ -613,7 +613,7 @@ fn seeded_launcher_honors_each_backend() {
         let mut cmd = fixture(dir, "web-seed-and-serve.sh");
         stub(
             &dir.join("story-source/target/release/careerbrew-native"),
-            r#"[ "$*" = "serve --port 8799" ] && [ "$CAREERBREW_NATIVE_PYTHON" = off ] && echo standalone"#,
+            r#"[ "$*" = "serve --port 8799" ] && [ -z "${CAREERBREW_WEB_BIN:-}" ] && echo standalone"#,
         );
         // The native front: it must get the port without a forwarding handler.
         let front = dir.join("prebuilt/web-component");

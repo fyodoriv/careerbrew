@@ -90,7 +90,6 @@ BLOCK
     chmod +x "$SCRATCH/bin/$tool"
   done
 fi
-export CAREERBREW_NATIVE_PYTHON=off
 handover_cb() {
   local row
   row="$(printf "%s\t%s\t%s" "$(basename "$0" .sh)" "$(shape_of "$@")" "$E2E_WHY")"

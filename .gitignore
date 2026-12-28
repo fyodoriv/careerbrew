@@ -526,13 +526,11 @@ __pycache__/
 !/xtask/src/bin/story-pm-sent.rs
 !/xtask/src/bin/story-sink.rs
 !/xtask/src/bin/web-seed.rs
-!/xtask/src/python_growth.rs
 !/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
 !/xtask/src/gen_registry.rs
 !/xtask/src/gen_registry/
 /xtask/src/gen_registry/*
-!/xtask/src/gen_registry/export.rs
 !/xtask/src/bin/offline-doctor.rs
 !/xtask/src/bin/verify-push-context/
 !/xtask/src/bin/verify-push-context/main.rs
@@ -734,7 +732,6 @@ __pycache__/
 !/xtask/tests/pm_cut_seed_app.rs
 !/xtask/tests/repo_controls.rs
 !/xtask/tests/rust_layout.rs
-!/xtask/tests/python_growth.rs
 !/xtask/tests/public_readiness.rs
 !/xtask/tests/public_readiness_faults.rs
 !/xtask/tests/fixtures/readiness/
