@@ -204,6 +204,9 @@ fn draft_commands_refuse_what_they_cannot_match() {
         cases.push(route(&home, "ask-link.txt", directory, &["--json"]));
         cases.push(judge(&home, "draft-ok.txt", "C100", directory, &[]));
     }
+    // The case of `ask-cr.txt` is served now. Its number stays used, so the
+    // next case keeps its recorded answer.
+    oracle::retired(&oracle::next_case());
     // A path `expanduser` would change.
     let mut tilde = route(&home, "ask-link.txt", "directory.json", &[]);
     tilde[3] = "~/synthetic-ask.txt".to_owned();

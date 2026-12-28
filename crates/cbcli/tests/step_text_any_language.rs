@@ -146,7 +146,7 @@ fn a_plugin_takes_a_company_name_in_any_language() {
     // A name with no possible letter gets the message that exists.
     let home = home_of("plugin-no-letter");
     let (code, said) = run(&home, false, &["plugin", "new", "Привет", "--no-prompt"]);
-    assert_eq!(code, 1, "{said}");
+    assert_eq!(code, 2, "{said}");
     assert!(
         said.contains("cannot make a plugin name from 'Привет'"),
         "{said}"
@@ -157,7 +157,18 @@ fn a_plugin_takes_a_company_name_in_any_language() {
 fn a_project_name_in_any_language_is_an_unknown_project() {
     let home = home_of("project-any-language");
     ok(&home, &["work", "project", "add", "alpha"]);
-    ok(&home, &["work", "task", "Synthetic task", "--hours", "1"]);
+    ok(
+        &home,
+        &[
+            "work",
+            "task",
+            "Synthetic task",
+            "--hours",
+            "1",
+            "--why",
+            "synthetic",
+        ],
+    );
     let file = write(&home, "notes.md", "");
     let folder = home.home.join("notes");
     std::fs::create_dir_all(&folder).unwrap();
