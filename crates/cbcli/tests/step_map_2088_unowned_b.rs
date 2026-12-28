@@ -49,7 +49,19 @@ fn same(home: &Home, args: &[&str], key: &str) {
     if key == "unknown company guide" {
         let mut want = want;
         want["stdout"] = without_team_matching(want["stdout"].as_str().unwrap()).into();
-        assert_eq!(result(&native), want, "{key}");
+        // The saved guide is shorter too, so its file entry is checked apart.
+        let mut got = result(&native);
+        for side in [&mut got, &mut want] {
+            let files = side["files"].as_array_mut().unwrap();
+            files.retain(|file| !file.as_str().unwrap().starts_with("out/interview-"));
+        }
+        assert_eq!(got, want, "{key}");
+        let saved = home
+            .data
+            .join("out/interview-synthetic-unseeded-company.md");
+        let saved = std::fs::read_to_string(saved).unwrap();
+        assert!(!saved.contains("Team matching"), "{saved}");
+        assert!(saved.contains("## 8. Offer and negotiation"), "{saved}");
         return;
     }
     assert_eq!(result(&native), want, "{key}");

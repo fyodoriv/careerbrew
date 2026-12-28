@@ -124,7 +124,8 @@ fn settings_and_learning_records_match_python() {
             if args[0] == "prep" {
                 let saved: serde_json::Value = serde_json::from_slice(&record).unwrap();
                 let answers = saved["runs"][0]["answers"].as_object().unwrap();
-                assert_eq!(answers.len(), 26, "{saved}");
+                // The run keeps the 22 manual checks; 4 of the 26 gaps are automatic.
+                assert_eq!(answers.len(), 22, "{saved}");
                 assert!(
                     !answers.keys().any(|id| id.starts_with("team-match:")),
                     "{saved}"

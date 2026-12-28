@@ -41,10 +41,18 @@ fn assert_same(h: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
         return oracle::assert_same(h, args, must_serve, label);
     }
     let mut case = oracle::replay_case(h, args, label);
-    let recorded = case["python"].to_string().replace(
-        "commands/work.md skills/careerbrew-indie",
-        "skills/careerbrew-indie",
-    );
+    // A profile hides terms, so the recorded text has two spellings. The
+    // space after the skill keeps the work side's `-day` path.
+    let recorded = case["python"]
+        .to_string()
+        .replace(
+            "commands/work.md skills/careerbrew-indie ",
+            "skills/careerbrew-indie ",
+        )
+        .replace(
+            "commands/[REDACTED].md skills/careerbrew-[REDACTED] ",
+            "skills/careerbrew-[REDACTED] ",
+        );
     case["python"] = serde_json::from_str(&recorded).unwrap();
     oracle::compare(&case, &observe(h, args, &Side::Native), must_serve, label)
 }
