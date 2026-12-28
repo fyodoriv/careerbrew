@@ -2571,7 +2571,7 @@ fn team_list_with_a_plugin_roster_lists_only_local_members() {
         "local team JSON",
     );
     assert_eq!(json.code, Some(0));
-    assert_eq!(json.stdout, "[]\n");
+    assert_eq!(json.stdout, "{\"members\": []}\n");
 }
 
 #[test]

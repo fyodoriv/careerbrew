@@ -155,6 +155,25 @@ fn validate(step: &Step, ids: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+/// Intentional difference (#3131): the recording saves the history before the
+/// day that it repeats. The native program saves the day first, so a stop
+/// between the two writes loses no result. Any other order still differs.
+fn day_before_history(operations: &mut [String]) {
+    let mut at = 0;
+    while at + 1 < operations.len() {
+        let day = operations[at]
+            .strip_suffix("work-history.json")
+            .and_then(|folder| operations[at + 1].strip_prefix(folder))
+            .and_then(|name| name.strip_prefix("work-")?.strip_suffix(".json"))
+            .is_some_and(|day| day.parse::<chrono::NaiveDate>().is_ok());
+        if day {
+            operations.swap(at, at + 1);
+            at += 1;
+        }
+        at += 1;
+    }
+}
+
 /// The recorded phases of one step, each with its complete tree.
 pub(super) fn reference(root: &Path, id: &str, ids: &[&str]) -> Result<Vec<Phase>, String> {
     let mut suite: Suite = serde_json::from_slice(
@@ -170,6 +189,9 @@ pub(super) fn reference(root: &Path, id: &str, ids: &[&str]) -> Result<Vec<Phase
         .ok_or_else(|| format!("no recording for {id}"))?;
     validate(&step, ids)?;
     expand(&mut step.cases)?;
+    for phase in &mut step.cases {
+        day_before_history(&mut phase.operations);
+    }
     Ok(step.cases)
 }
 
@@ -206,6 +228,23 @@ mod tests {
         fs::write(&file, text.replace(PIN, &"0".repeat(40))).unwrap();
         let refused = reference(stale.path(), "rust-07", CASE_IDS).err();
         assert_eq!(refused.as_deref(), Some("stale recording revision"));
+    }
+
+    #[test]
+    fn only_a_day_after_its_history_changes_place() {
+        let owned = |name: &str| format!("<owned>/day/{name}");
+        let (day, history) = (owned("work-2026-11-02.json"), owned("work-history.json"));
+        let mut operations = [&day, &history, &day, &history].map(String::clone);
+        day_before_history(&mut operations);
+        assert_eq!(operations.each_ref(), [&day, &day, &history, &history]);
+        for other in [
+            owned("handoff-2026-11-02.json"),
+            "<owned>/other/work-2026-11-02.json".to_owned(),
+        ] {
+            let mut operations = [&history, &other].map(String::clone);
+            day_before_history(&mut operations);
+            assert_eq!(operations.each_ref(), [&history, &other]);
+        }
     }
 
     #[test]

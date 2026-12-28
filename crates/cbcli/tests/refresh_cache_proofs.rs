@@ -216,6 +216,32 @@ fn fetches(calls: &[String]) -> usize {
 }
 
 #[test]
+// Intentional difference from Python: update-only uses the day plan's team gate.
+fn update_only_advances_the_selected_teams_checkout() {
+    let f = Fixture::new();
+    let home = f.root.join("home");
+    git(
+        &home,
+        &["clone", "-q", "--template=", "../source.git", "code/review"],
+    );
+    let review = home.join("code/review");
+    git(
+        &f.checkout,
+        &["commit", "--allow-empty", "-qm", "upstream change"],
+    );
+    git(&f.checkout, &["push", "-q"]);
+    let head = |dir: &Path| git(dir, &["rev-parse", "HEAD"]);
+    let expected = head(&f.checkout);
+    assert_ne!(head(&review), expected);
+    fs::write(
+        f.root.join("records/settings.yaml"),
+        "timezone: Etc/UTC\nselected_team: team-a\nwork_steps:\n- {step: /review, teams: [team-a], uses: ['checkout:~/code/review']}\n",
+    ).unwrap();
+    let report = f.report(START, true);
+    assert_eq!(head(&review), expected, "{report}");
+}
+
+#[test]
 fn recent_success_skips_fetch_and_repairs() {
     let f = Fixture::new();
     assert_eq!(f.report(START, false)["ok"], true);

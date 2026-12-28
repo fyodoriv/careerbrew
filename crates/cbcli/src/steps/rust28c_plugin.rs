@@ -786,6 +786,10 @@ fn scaffold(
     if conflict(&store, &mut lock, &name, &ladder_id)?.is_some() {
         return None;
     }
+    // Match config set from the final read through the settings write.
+    let settings_guard =
+        careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&settings_path))
+            .ok()?;
     let (settings_text, pages, kept) = scaffold_settings()?;
     let mut terms = ctx.say_terms()?;
     terms.extend(terms_of(&terms_text));
@@ -812,6 +816,7 @@ fn scaffold(
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o700)).ok()?;
     store.write_text(&settings_path, &settings_text).ok()?;
+    drop(settings_guard);
     let tree = careerbrew_setup::plugins::tree_hash(&installed).ok()?;
     let entry = map(vec![
         ("name", s(&name)),

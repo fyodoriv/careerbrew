@@ -233,7 +233,16 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
             let entry = entry.unwrap();
             assert!(entry.file_type().unwrap().is_file());
             let mode = entry.metadata().unwrap().permissions().mode() & 0o777;
-            let text = normalize(&fs::read_to_string(entry.path()).unwrap());
+            let mut text = normalize(&fs::read_to_string(entry.path()).unwrap());
+            // #3134: these fake checkouts have no ignored files. Both Git
+            // invocations use the same case body. Sign that body unchanged
+            // with the original spelling of its pattern for Python replay.
+            if entry.file_name() == "git" {
+                text = text.replace(
+                    r#""merge --ff-only --quiet @{u}"|"merge --ff-only --no-overwrite-ignore --quiet @{u}")"#,
+                    r#""merge --ff-only --quiet @{u}")"#,
+                );
+            }
             scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
         }
         inputs.as_array_mut().unwrap().push(json!(scripts));
@@ -759,7 +768,15 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
                         }
                     }
                 }
+                // Intentional difference (#3140). Keep the recorded setup
+                // for later commands when native creation adds an empty lock.
+                let lock = home.data.join(".settings.yaml.lock");
+                let new_lock = args.starts_with(&["plugin", "new"]) && !lock.exists();
                 let output = setup_command(home, args).output().unwrap();
+                if new_lock && lock.exists() {
+                    assert!(fs::read(&lock).unwrap().is_empty());
+                    fs::remove_file(lock).unwrap();
+                }
                 for (saved, target) in inputs {
                     fs::rename(saved, target).unwrap();
                 }
@@ -897,7 +914,7 @@ pub(super) fn without_new_lock(args: &Value, recorded: &Value, mut native: Value
     let changed = match args[..] {
         ["career", "gain", "add" | "judge", ..] => "career/gains.jsonl",
         ["work", "feed", "mark", ..] => "work/evidence.jsonl",
-        ["machine", "new-user", ..] => "settings.yaml",
+        ["machine", "new-user", ..] | ["plugin", "new", ..] => "settings.yaml",
         ["data", "edit", file] => file,
         _ => return native,
     };
@@ -1075,7 +1092,8 @@ pub fn same_but_settings_lock(home: &Home, args: &[&str], label: &str) {
 /// Apply the same input and usage checks before a platform-specific comparison.
 pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
     let key = next_case();
-    let case = lookup(&key, &start(home, args));
+    let mut case = lookup(&key, &start(home, args));
+    common::named_json_list(args, &mut case["python"]["stdout"]);
     assert_eq!(
         case["args"],
         json!(portable_args(home, args)),

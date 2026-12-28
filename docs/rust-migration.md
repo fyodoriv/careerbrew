@@ -1,5 +1,94 @@
 # Rust migration plan
 
+Intentional differences from Python (#3137). Recorded answers stay unchanged.
+
+- After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
+  Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
+- If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.
+  Feed pulls keep the same actions and print a note. Live reads report partial status in the connector event.
+  A failed first request still reports a source error.
+- The GitHub search limit applies to pull requests. Evidence and chat read review 1,001 on page eleven.
+  After 100 full pages, collection warns if it has no match and the chat reader returns an incomplete-history error.
+- When a verdict returns, chat confirms the wanted reaction on that message instead of retrying its removal.
+  If the add fails, the next cycle retries confirmation while the verdict still wants that reaction.
+  A pending removal identifies a reaction careerbrew added. Manual reactions and earlier messages keep their own handling.
+
+Intentional difference from Python (#3132). A legacy proof migration stops before storing a key or moving files if the snapshot directory or an entry cannot be read. Restore read access and retry. A new store can still start without a snapshot directory.
+
+The Rust draft checker (#3132) uses cached ticket close dates and source titles when no evidence log entry exists. Log values take priority. Later monthly files win for duplicate links. The proof window applies only when no relevant source has a merge or close date.
+
+Intentional difference from Python (#3132). Proof merges compare calendar dates at midnight UTC and keep the original date text. Compact dates and offset-free times use the same UTC rule. Times with offsets still compare by instant. The save summary counts ignored older judgments.
+
+Intentional difference from Python (#3132). A later explicit judgment advances the saved time even when the verdict and round stay the same. Replaying an unchanged proof with an automatic time still writes nothing.
+
+Intentional difference from Python (#3136). Only a visible watch pass can mark the afternoon question as asked and hold wrap-up.
+`day loop pass` and JSON catch-up show the question. Plain catch-up and the loop runner leave it pending.
+The clock still runs on silent passes. Recorded Python answers stay unchanged.
+
+Intentional difference from Python (#57). Rust wraps these `--json` lists in objects.
+`actions` uses `actions`. Both `cards next` and `cards explain-queue` use `cards`.
+`learn replay list` uses `replays`, `report list` uses `reports`, and `signals` uses `signals`.
+`work project list` uses `projects` and `work team list` uses `members`.
+The row bytes stay the same, including redactions. Empty results contain an empty array.
+Existing objects such as `cards next --answer` keep their shapes.
+`POST /api/actions/<name>` keeps its response fields, but its `output` text follows the CLI.
+Until Python leaves (#2767), rollback to Python still returns bare lists.
+`crates/cbcli/tests/common/mod.rs` maps the recorded pipe and terminal answers at replay time.
+The Python recordings stay unchanged. The registry test excludes the text input `work feed analyze --json`.
+Multi-command flows check the card and project keys before comparing each array with the recorded bytes.
+
+## Work day consistency (#3131, #3135)
+
+### Reruns and question closure (#3151)
+
+- **Hypothesis**: Keeping a finished result with the day preserves it across a rerun without counting an interrupted completion. Clearing an ask in that write closes it even if the command stops.
+- **Measurement**: `gh workflow run ci.yml --ref fix/day-consistency-3131 -f part=native-cli -f suites=step_work_day_view`
+- **Success**: Both rerun transitions (2 of 2) preserve the prior result, the saved replacement matches the page, and 0 open questions remain after clearing the ask.
+- **Pivot**: Revisit the day record if 1 interrupted update contributes a false completion or 1 slow-step median disagrees.
+- **Anchor**: Review of #3151, Beck 2002.
+
+When a finished step restarts, the day file keeps its previous status and duration under `last_finished` for that step.
+The CLI and slow-step calculation use that result until the next finish. A first attempt has no previous result.
+Clearing a row's ask closes its question in the same write. The synthetic tests check the saved question and the page separately.
+
+### Original cases
+
+Intentional difference from Python (#3135). A day update replaces an open question for the row in the same day file write.
+A late question writer checks the saved ask under the day lock. The history index follows the day commit.
+`day history` uses the committed status and time for each available row and keeps archived entries without a day file.
+The synthetic cases in `step_work_day_view` cover both interruption orders. Recorded answers stay unchanged.
+
+Intentional differences from Python (#3131). Work day uses the current row for a replacement question.
+Goal status lines keep all characters after whitespace normalization.
+When a draft check cannot read the feed, the page asks the owner to verify delivery and omits the unsent badge.
+Readable drafts keep their normal action. The CLI receipt format stays unchanged.
+The live version includes the metadata of the root `goals.yaml` file so the first goal refreshes an open page.
+
+- **Hypothesis**: Using the committed day as the source of truth prevents obsolete questions and false completions. Work day should also preserve goal text, notice goal writes and flag uncertain delivery.
+- **Measurement**: `gh workflow run ci.yml -f part=native-cli -f suites=step_work_day_view` on the topic branch, with synthetic interruptions and a delayed writer.
+- **Success**: Both 2 of 2 consistency cases and 4 Rust cases of the 6 Work day cases pass. The PM editor and local date grouping need TypeScript.
+- **Pivot**: Split any single repair above 150 changed lines. Revisit the design if 1 existing case regresses.
+- **Anchor**: Beck 2002, Test-Driven Development. See the day writes (#3135).
+
+## Promotion documents and weekly reviews (#3133)
+
+Intentional differences from Python. The recorded answers stay unchanged.
+`work promo` names the linked or unwritable document or chart before asking the model.
+Remove the link before retrying. A hard link could otherwise overwrite a task list.
+Both `work promo` and `changes` publish completed documents by rename and use local evidence dates.
+An interrupted write leaves the previous file intact. Replacements keep existing access permissions.
+New files use the normal creation mask. A replan keeps a valid symbolic link and replaces its target.
+The two files and the coverage row are separate writes.
+For example, July 1 at 03:30 UTC is June 30 in Toronto. Scoring still uses the original timestamp.
+
+The weekly review uses the configured ladder and level for both coverage values and the chart.
+Previewing staff no longer changes senior progress. Older rows without labels supply the baseline
+until the first score for the configured target. Later unlabeled scores cannot replace it.
+
+When the review cutoff falls in a missing hour, Rust uses the offset before the clock change
+and shows the resulting instant in local time. In Toronto, March 14, 2027 at 02:30 becomes 03:30.
+The instant agrees with Python. Fixed-offset clocks keep their original arithmetic.
+
 Intentional difference from Python (#58). A verified local reply now has one encrypted receipt per target in the data folder's `drafts/waiting/`.
 A new save replaces the receipt under the target lock. It survives session end until a recheck confirms removal or a later owner message.
 Only the target and save time are recorded. The Work API, the generated work-day page and the owner session list share the same rows.
@@ -1291,7 +1380,7 @@ These are intentional differences from Python:
 
 - The launcher of a checkout without `pyproject.toml` never starts `uv`; with no program it prints one line.
 - `day watch on` and `start` stop a Python watcher and start the native one, where Python answered `already running`.
-- `plugin list` and `checkup` name plugin files that use the Python form; with none the output is unchanged.
+- `plugin list` and `checkup` recognize conditional imports in inline Python commands and ignore module names in trailing import comments. A quoted `#` keeps the rest of the command visible. They name plugin files that use the Python form; with none the output is unchanged.
 - The doctor reports an old `.venv` as a note when the program answers and Python mode was not chosen.
   It says the folder can go only when `src/careerbrew` has no `.py` file; until then the day watcher can still need it.
 - A `start` whose old watcher did not stop lists the watcher as a blocker, not as done.
@@ -1308,6 +1397,19 @@ These are intentional differences from Python:
 - A review ask ends when its pull request closes, its message is deleted, or 30 days after the ask.
 - A review draft reads all changed files, up to 1,000. Above that it says the list is cut.
 - `status-sheet --help` and wrong arguments answer without reading the input.
+
+## The calendar day on your clock (#3145)
+
+These are intentional differences from Python, which cut the day from UTC text or used today's offset for an earlier midnight.
+The day is now the day in the time zone of the data folder.
+
+- A review counts for the day on your clock.
+- An active workday that started late in the evening or just after midnight is seen.
+- The growth target, the user and revenue change, the archive day, the memory recall and the field report start use that day.
+- The weekly telemetry report counts two local days as two, and skips a week that began before your yes.
+
+Saved records read as before. `status_since` of a newly archived project is the local day; `archived_at` stays UTC.
+The tests are in `local_day_3145`, `python_ports_303` and `step_map_telemetry`.
 
 ## Contents
 
@@ -9516,6 +9618,9 @@ seams),
 by the Python handler: `GET /api/drill` (FSRS mastery of every drill item),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
 re-plans the day; ported since, see "Goal saves" below).
+A reopened Practice view waits for outstanding grade requests on the same browser page.
+Within one Rust web server, a reopened Practice queue waits for a review already
+being handled and its cache clear (#3129).
 `POST /api/cards/<id>/review` was on this list; #1073
 ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
@@ -9692,7 +9797,8 @@ not installed, with its command. It installs nothing while
 the owner's `settings.yaml` runs in turn through `/bin/sh`, within
 `work_gate_seconds` (unset: 120). The command and its result go to stderr and to
 the answer (`recommended_installs`). A failed or slow install does not fail the
-start. `work/install-tried.json` keeps the names tried today, so each runs at
+start. The final missing list reflects all installers, even if a later one
+supplied an earlier program. `work/install-tried.json` keeps the names tried today, so each runs at
 most once a day. A command with a comma needs a YAML list in `settings.yaml`,
 because `config set` splits at commas. A crashed session's
 claim needs no new step: it ends after `work_claim_minutes` (`work claim take`,
@@ -16878,6 +16984,9 @@ The terminal and JSON diagnostics also hide complete matches.
 
 Rust intentionally differs from Python in two cases.
 `__board` hides sensitive terms in the finished reply even when every post fits.
+For #3136, native `day start --update-only` keeps the selected team when discovering checkouts from work steps.
+The team gate matches `day run`. This intentional difference leaves recorded Python answers unchanged.
+
 `update` and `day start --update-only` replace a checkout path with its label before hiding terms and shortening the repair line to 200 characters.
 The native `board` and `step_map_update` tests cover these cases without changing recorded answers.
 
@@ -17227,7 +17336,13 @@ These answers differ on purpose:
 `work project set` takes `--focus focus|background|none`, and `--window-before` with `--window-days` (#21). The recorded Python command has neither, so its help page differs; `before_20` in `crates/cbcli/tests/cli.rs` names the added lines.
 A home where no project has a level or a window gets the same output as before.
 
+## Web connector names (#3129)
+
+The Rust label response spells PagerDuty correctly and labels single-word fields and options on the Connect form. Command arguments keep their original IDs.
+
 ## Claim check and manager rating (#7, #9)
+
+Rust checks both the quantity and month in `3 November reports`. Only a short list of counted nouns triggers that rule. `3 November across all regions` retains the day.
 
 This is new in Rust, so no recorded Python answer exists for it.
 
@@ -17263,6 +17378,13 @@ New in Rust, with no Python form and no recorded answer:
 
 - `work proofs list` takes `--week-page`.
 - The `one_to_one_week_page` setting is off. The settings listing names it only after `config set` stored it.
+
+## One-to-one prep page (#6)
+
+New in Rust, with no Python form and no recorded answer:
+
+- `work proofs list` takes `--prep`. The `--help` text of the command has one more line.
+- The `one_to_one_prep` setting is off. The settings listing names it only after `config set` stored it.
 
 ## Intentional project notes differences from Python (#3023)
 
@@ -17309,6 +17431,7 @@ The row takes it as `url` when `url`, `webLink` and `link` are absent; Python ga
 
 ## Intentional practice differences from Python
 
+- #3130. Teach locks the draft folder before reading either file and releases it after both writes. Saves from two tabs keep each exercise's code and save time. For the same exercise, the last save still wins. The file formats and recorded Python answers stay the same.
 - #1309. Teach me schedules solved exercises again. The native exercises list command and the signed-in /exercises page accept a number and hide solutions.
 - #1267. Practice and cards next use the study goal to order new cards. Due reviews retain their order.
 - #3037. In an exercise review, a draft saved after the last pass comes back after a reload. An older draft, and a pass with other comments or blank lines, give the starter code. Draft times are in `teach/draft-times.json`. A save that cannot read that file, or that fails at a write, answers 500 and says what is saved. It never hands over to Python after a write.
@@ -17350,7 +17473,7 @@ Intentional differences from Python in `work session handoff` and `work session 
 - A contract is two different labels, or a label at the start of a line. One label word inside a sentence leaves the text as it is. A value ends at the next label.
 - A contract handoff over a limit is refused with that limit: 200 characters for the day item, 1,000 for the whole text.
 - The work-day contract of `day run` asks for the title `<emoji> <project>: <goal>` and for the contract lines in the handoff. The recorded answers and `work/sessions.py` keep the two old phrases, and the tests map them.
-- `work session open` prints the goal contract lines (#40), and `--json` adds `goal_contract`. A saved brief with no `/goal` line gets a warning on stderr. Nothing is refused, and the tests drop both from the recorded answers.
+- `work session open` prints the goal contract lines (#40), and `--json` adds `goal_contract`. A saved brief needs `/goal` and an objective at the start of a line or sentence to avoid a warning on stderr. A reminder to add the goal still warns. Rust checks line breaks before flattening a handoff. When flattening changes the result, the session record carries the decision into the next opening brief and its reuses. A colon in an objective such as `/goal README: add steps` is valid. Nothing is refused, and the tests drop both from the recorded answers.
 - The day's handoff item holds the text before the first contract line of such a contract. The session record and the next brief hold the whole text, up to 1,000 characters. Python refused a text over 200.
 
 ## Career coach page check (#199)
@@ -17416,9 +17539,16 @@ Python compares only the projects file.
 ## A stopped day end is finished: an intentional difference from Python (#3061)
 
 The claim of an end keeps the process id until the end is complete.
-The next `day end` takes over a claim whose process is gone and writes the missing parts.
+The next `day end` takes over an unfinished claim after the local writer releases its lock.
 It takes the claim only after its checks, so a run that cannot start leaves the claim as it is.
 Python answers that the day already ended.
+
+## Synced and damaged days (#3138, intentional differences from Python)
+
+- A row update reads rows and handled items together and checks them again before saving the day. If they changed, read the day again and retry. The day is saved before history. If sync replaces the day while history waits for its lock, the history write leaves the synced day untouched.
+- A question without an ID stays in the file when you close another question. It still stays out of the list. A live stamp also keeps questions that arrive while it waits for the day lock.
+- A missing version still means an old day. A malformed version stops the write so you can restore the file before retrying.
+- A process ID without a handoff marks an unfinished end. Another Mac can reuse that ID. The clock and owner take the same local lock before claiming the end and hold it through the handoff and final write. They check the claim under the day file lock. The empty `logs/.day-end.lock` stays for the next run. Other saves can still lock the home directory. This coordinates local writers only.
 
 ## A notes file that is not UTF-8 is left: an intentional difference from Python (#3061)
 
@@ -17530,6 +17660,40 @@ The cases are in `crates/cbcli/tests/step_project_any_language.rs` and in `rust2
 - `day start` ends or archives the loop records of earlier days and prints one line (`earlier_loops` in JSON). Python left them listed. A live `day loop run` holds a shared lock on the `day` folder, so its record stays.
 - The setting `work_loop_min_seconds` is new. `config list` names it only after `config set` stored it.
 
+### Plugin isolation (#3140)
+
+Hypothesis: plugin removal preserves editable sources and other installs, creation keeps a concurrent setting, refresh leaves no gap, and removal supports accented paths.
+Measurement: run `plugin_init_native` on hosted Linux with one synthetic regression per case.
+Success: 5 of 5 pass with zero lost sources or settings.
+Pivot: split a repair over 150 changed lines into a separate issue.
+Anchor: Beck (2002), issue #3140.
+Intentional difference from Python. Removal clears derived files around editable Git or plugin trees, even after their registration is gone.
+Intentional difference from Python. Plugin creation holds the settings lock for the final read and write. Replay allows only the extra empty lock file.
+Intentional difference from Python. Refresh swaps the staged and installed directories atomically on Linux and macOS. On filesystems without exchange it saves the old copy in a fresh folder and restores it if the second rename fails.
+Intentional difference from Python. Evidence purge skips installed plugins and editable sources in output trees so it cannot change their JSONL files or create sibling locks.
+Removal accepts accented home paths natively and still refuses paths inside Git metadata. Synthetic tests cover the five cases without changing any recorded Python answers.
+
+#### Review of #3155
+
+Hypothesis: removal keeps unowned folders, reports skipped content and refuses unsafe cleanup without handing it off. Refresh can recover without directory exchange.
+Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites="plugin_init_native map_policy_settings step_rust07"`.
+Success: 4 of 4 review cases covered with zero user folders removed.
+Pivot: stop cleanup on 1 unsafe path and preserve the installation.
+Anchor: PR #3155, Beck (2002).
+
+Intentional differences from Python. Removal keeps output directories, including empty cache directories.
+It clears nested output files, including reports and day-gate results. It skips trees marked by `.git` or `careerbrew-plugin.yaml` and warns when it leaves content for review.
+Unsafe cleanup exits 1 so an older launcher cannot retry with recursive deletion.
+Removal saves the registration change before moving the installed copy.
+Re-adding the same local source can repair a missing copy after an interrupted replacement.
+An existing `.staging` directory stays untouched.
+
+Hypothesis: removal clears nested reports and day-gate files while keeping sibling sources.
+Measurement: `gh workflow run ci.yml --ref fix/3140 -f part=native-cli -f suites=plugin_init_native`.
+Success: 0 derived files remain and both source markers protect their trees.
+Pivot: stop if 1 source file disappears or 1 derived file remains.
+Anchor: [Plugin removal](privacy.md), PR #3155.
+
 ## A small input mistake names its reason: an intentional difference from Python (#3100)
 
 Python answered each of these with a traceback, a general line or an import.
@@ -17567,9 +17731,49 @@ The message for a set company sink no longer says that delivery comes later, bec
 
 ## On-call schedule and work scope: intentional differences from Python (#35)
 
+With `env:` tokens Rust reads the schedule on each check.
 `check: pagerduty` in `oncall.yaml` is built in, the setting `work_scope` is new, and the `sessions` text of `day run` ends the contract with its work scope sentence.
+The native PagerDuty check intentionally differs from Python (#3136).
+For plugin connectors, a rewrite of the plugin lock expires the cached answer even if the connector stays in the same row.
+User connectors still use their own file times. Recorded Python answers stay unchanged.
 
 ## Closed tickets of a grading month (#8)
 
 The setting `proofs_fetch_tickets` is new and off by default. `config list` names it only after `config set` stored it.
 - `work project set` takes `--goal`, and `day update` takes `--goal` with `--goal-line` (#2). Python has neither, so their help pages differ; `NEWER_OPTIONS` names the added lines.
+
+## Day start safeguards (#3134)
+
+These are intentional differences from Python.
+
+- Regular refresh uses the same Git protection as the gate. If an incoming
+  file would overwrite an ignored local file, Git stops and start reports
+  local changes. Nonconflicting updates still fast-forward.
+- A manual `h-` question with no linked record stays open until the user
+  marks it done. Linked questions still follow their saved record.
+- The morning gate shows only handoff IDs and counts when business text
+  is hidden. The owner can still read the full handoff at a terminal.
+- Morning carryover matches the project creation ID as well as the name.
+  A recreated project cannot inherit the old session. Legacy pairs with
+  neither ID still match.
+- Handoff rechecks and the remaining open questions share one 20-second
+  allowance per start. An unfinished check leaves its question open.
+  Day end still starts its own allowance.
+
+The Git doubles for checkouts without ignored files accept both merge
+forms. Replay normalizes only that dual case pattern to the recorded
+spelling. It still checks the body of the case. The real Git collision
+test in `day_start_gate` covers the difference.
+
+Unlike Python, `day handoff done <id>` checks today and then the newest
+earlier handoff containing that ID. It locks and rereads the selected file.
+Tracked promises keep their existing close path. When the morning budget
+expires, questions without a check stay open and plain links go to the
+agent without a provider call.
+
+## Files of the wrong shape (#3143)
+
+These are intentional differences from Python.
+A command that saves stops before its first write and names the file: `learn answer` and `teach complete` over a schedule, override or retest log of the wrong shape, and the web draft save over a draft-time file of the wrong shape.
+A command that only shows keeps its answer and adds what it cannot read: `day handoff show`, `learn list`, `work priority show`, `work tokens` and `teach next`.
+An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.

@@ -60,6 +60,9 @@ pub fn carried(root: &Path, today: NaiveDate) -> Result<Vec<Pending>> {
         let Some(saved) = field(&projects, &project) else {
             continue;
         };
+        if field(row, "project_incarnation") != field(saved, "incarnation_id") {
+            continue;
+        }
         let quiet = text(field(saved, "quiet_until"));
         // Inactive as session opening reads it, an archived project included.
         let status = careerbrew_projects::projects::status_fields(saved);

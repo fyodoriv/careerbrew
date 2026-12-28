@@ -24,7 +24,7 @@ struct Prepared {
     /// The calendar links this pass looked up: its readiness check and its
     /// end share them.
     links: Links,
-    /// Whether this pass's reader sees a crucial document notice.
+    /// Whether the caller receives the pass details.
     deliver: bool,
 }
 
@@ -336,7 +336,7 @@ impl Prepared {
                     restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
                     at.into()
                 },
-                tick: &mut || tick(ctx, pin, &self.links),
+                tick: &mut || tick(ctx, pin, &self.links, deliver),
                 review: Some(&mut |step, seconds| {
                     self.reviews
                         .as_ref()
@@ -353,7 +353,7 @@ impl Prepared {
             pass["skipped"] = Value::Array(skipped);
         }
         if !matches!(pass["status"].as_str(), Some("ended" | "skipped")) {
-            documents(ctx, deliver, &mut pass);
+            documents(ctx, deliver && !ctx.owner_in_web_app(), &mut pass);
         }
         Ok(pass)
     }
@@ -392,7 +392,7 @@ fn documents(ctx: &Ctx, deliver: bool, pass: &mut Value) {
 
 /// A cycle can move the wrap-up or change the clock. Re-read both under the
 /// pass lock and finish only the due transition.
-fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links) -> Result<Value> {
+fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links, deliver: bool) -> Result<Value> {
     let root = ctx.root.as_path();
     let settings = zone_settings(root).ok_or_else(unavailable)?;
     refresh_clock(ctx, pin).ok_or_else(unavailable)?;
@@ -401,7 +401,8 @@ fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links) -> Result<Value> {
     add_team_hours(ctx, &mut hours).ok_or_else(unavailable)?;
     // Before the wrap-up check: the first afternoon pass holds it.
     // Off by default: a pass without the setting reads no work days.
-    let asked = if hours.get("pm_draft_at").is_some()
+    let asked = if deliver
+        && hours.get("pm_draft_at").is_some()
         && work_day(&hours, schedule.at.date_naive()).ok_or_else(unavailable)?
     {
         end::afternoon(root, schedule)?
@@ -595,8 +596,7 @@ pub(super) fn run(
     let archived = args.list("archived");
     // A run prints only its count, and a catch-up without `--json` only its
     // status, so their notices wait for a pass that the agent reads.
-    prepared.deliver = (action == "pass" || (action == "catch-up" && args.flag("json")))
-        && !ctx.owner_in_web_app();
+    prepared.deliver = action == "pass" || (action == "catch-up" && args.flag("json"));
     // `pass` and `catch-up` wake an agent up; `run` waits by itself (#57).
     let agent_min = settings
         .get("work_loop_min_seconds")

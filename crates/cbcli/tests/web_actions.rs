@@ -65,7 +65,10 @@ fn agents_get_the_catalog_the_web_app_shows() {
     let cli = |args: &[&str]| -> Vec<Value> {
         let out = command(&home, NOW, args).output().unwrap();
         assert!(out.status.success(), "{args:?}: {out:?}");
-        serde_json::from_slice(&out.stdout).unwrap()
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()["actions"]
+            .as_array()
+            .unwrap()
+            .clone()
     };
     let page = ask(&server, "GET", "/api/actions", &[token(TOKEN)], "").json();
     let page = page["actions"].as_array().unwrap();

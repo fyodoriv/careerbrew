@@ -689,7 +689,12 @@ fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Opti
     }
     let mut answer = out(stdout, 0);
     answer.stderr = open_notes(ctx, project, args.text("id").unwrap_or("").trim())?;
-    if show && !brief.is_empty() && !has_goal_line(brief) {
+    if show
+        && !brief.is_empty()
+        && !session["opening_goal"]
+            .as_bool()
+            .unwrap_or_else(|| has_goal_line(brief))
+    {
         answer.stderr.push_str("warning: this brief has no `/goal` line. Put line 1 of the goal contract above it before you send it.\n");
     }
     if show
@@ -2123,6 +2128,9 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
             .as_i64()
             .is_some_and(|v| v <= careerbrew_workday::status::SCHEMA_VERSION),
         "updated_at" => value.is_string(),
+        "last_finished" => value
+            .as_object()
+            .is_some_and(|steps| steps.values().all(history_entry_ok)),
         "rows" => value.as_array().is_some_and(|rows| {
             let mut steps: Vec<&str> = Vec::new();
             rows.iter().all(|row| {
@@ -4380,7 +4388,8 @@ fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 return Some(out(String::new(), 1));
             };
             let elapsed = now.signed_duration_since(start);
-            active = start.date_naive() == day
+            let zone = careerbrew_tutor::local_zone(&ctx.root);
+            active = start.with_timezone(&zone).date_naive() == day
                 && elapsed >= chrono::Duration::zero()
                 && elapsed.num_hours() < hours;
         }
@@ -4539,10 +4548,7 @@ fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(workday_fail("no matching question", "US-104"));
     };
     let at = py_isoformat(py_now()?);
-    let rel = format!("day/work-{day}.json");
-    let stamped = careerbrew_vault::lock::with_lock(&root.join(&rel), || -> Option<bool> {
-        let mut have = careerbrew_workday::questions::records(root, day).ok()?;
-        let before = have.clone();
+    let stamped = careerbrew_workday::questions::change(root, day, |have| {
         let Some(q) = have.iter_mut().find(|q| {
             record_id(q) == ident
                 && q.get("closed")
@@ -4554,26 +4560,13 @@ fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .unwrap_or("")
                     .starts_with("https://")
         }) else {
-            return Some(false);
+            return Ok(false);
         };
         q["checkedAt"] = Value::from(at.as_str());
         q["evidence"] = Value::from(evidence);
-        if have != before {
-            let empty = Value::Object(Default::default());
-            let data = careerbrew_workday::read_json(root, &rel, empty).ok()?;
-            let mut document = serde_json::Map::new();
-            document.insert("rows".into(), Value::Array(Vec::new()));
-            document.insert("handled".into(), Value::Object(Default::default()));
-            for (key, value) in data.as_object()? {
-                document.insert(key.clone(), value.clone());
-            }
-            document.insert("questions".into(), Value::Array(have));
-            careerbrew_workday::status::save_document(root, day, &mut Value::Object(document))
-                .ok()?;
-        }
-        Some(true)
+        Ok(true)
     });
-    let Ok(Some(stamped)) = stamped else {
+    let Ok(stamped) = stamped else {
         return Some(day_write_recovery());
     };
     if !stamped {

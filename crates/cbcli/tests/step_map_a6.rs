@@ -813,6 +813,13 @@ fn step_times_build_a_history_that_flags_a_slow_run() {
     // The recorded week ties on failures. Put the alphabetically later step first.
     history["days"]["2026-10-26"]["/standup"] = json!({"seconds":240,"status":"failed"});
     fs::write(path, history.to_string()).unwrap();
+    // The day file wins over the index (#3131), so it says the same.
+    let path = h.data.join("day/work-2026-10-26.json");
+    let mut day: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let rows = day["rows"].as_array_mut().unwrap();
+    let standup = rows.iter_mut().find(|row| row["step"] == "/standup");
+    standup.unwrap()["status"] = json!("failed");
+    fs::write(path, day.to_string()).unwrap();
     let got = observe_current(
         &h,
         &["day", "history", "--json", "--days", "7"],

@@ -264,6 +264,29 @@ fn saving_a_rating_with_json_answers_json() {
     assert_eq!(answer["rating_saved"], "2026-11-15", "{said}");
 }
 
+#[test]
+fn monthly_ticket_dates_and_pull_titles_support_a_draft_without_a_log() {
+    let temp = home();
+    let proofs = PROOFS.replace("pull/2", "browse/ACME-8");
+    let (code, said) = save(temp.path(), "proofs.json", &proofs);
+    assert_eq!(code, Some(0), "{said}");
+    put(
+        temp.path(),
+        "work/proofs/months/2026-11-tickets.json",
+        r#"{"sources":[{"url":"https://example.com/browse/ACME-8","at":"2026-10-29T12:00:00Z","title":"cleanup"}]}"#,
+    );
+    put(
+        temp.path(),
+        "work/proofs/months/2026-11.json",
+        r#"{"sources":[{"url":"https://example.com/pull/1","title":"ACME-7 importer"}]}"#,
+    );
+    let (code, said) = check(temp.path(),
+        "- Did it in October, https://example.com/browse/ACME-8\n- ACME-7 importer, https://example.com/pull/1\n");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("line 1: sourced, executed"), "{said}");
+    assert!(said.contains("line 2: sourced, led"), "{said}");
+}
+
 /// 2026-11-03T23:30:00Z, so another day east of UTC.
 const MESSAGE: &str = "https://synthetic.slack.com/archives/C0SYN/p1793748600000100";
 
@@ -379,14 +402,41 @@ fn a_written_day_is_a_date_and_no_count() {
         "- Did it on 11 November, https://example.com/pull/2\n\
          - Did it on November 11th, https://example.com/pull/2\n\
          - Did it on 3 November, https://example.com/pull/2\n\
-         - Merged on November 3rd, https://example.com/pull/2\n",
+         - Merged on November 3rd, https://example.com/pull/2\n\
+         - Reviewed 3 November reports, https://example.com/pull/2\n\
+         - Released 3 November across all regions, https://example.com/pull/2\n\
+         - Merged 3 November this year, https://example.com/pull/2\n\
+         - All 3 may pass, https://example.com/pull/2\n",
     );
     for line in [
         "line 1: sourced, executed\n",
         "line 2: sourced, executed\n",
         "line 3: failing, executed: period\n",
         "line 4: failing, executed: period\n",
+        "line 5: failing, executed: count-scope\n",
+        // The cited merge proves neither the stated day nor a release.
+        "line 6: failing, executed: period, shipped-no-record\n",
+        "line 7: failing, executed: period\n",
+        "line 8: failing, executed: count-scope\n",
     ] {
         assert!(said.contains(line), "{line:?} in {said}");
     }
+}
+
+#[test]
+fn the_latest_month_wins_for_duplicate_source_titles_and_dates() {
+    let temp = prepared();
+    for (month, title) in [("11", "ACME-8"), ("10", "ACME-7")] {
+        put(
+            temp.path(),
+            &format!("work/proofs/months/2026-{month}.json"),
+            &serde_json::json!({"sources":[{"url":"https://example.com/pull/2",
+                "title":title,"closedAt":format!("2026-{month}-15T12:00:00Z")}]})
+            .to_string(),
+        );
+    }
+    let (code, said) = check(temp.path(), "- ACME-8 on 2026-11-15, https://example.com/pull/2\n- Did it in October, https://example.com/pull/2\n");
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("line 1: sourced, executed"), "{said}");
+    assert!(said.contains("line 2: failing, executed: period"), "{said}");
 }

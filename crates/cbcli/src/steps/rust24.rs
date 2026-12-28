@@ -2615,9 +2615,16 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     super::rust16::pin_clock(&ctx.root)?;
-    let stamp = careerbrew_teacher::now_local(&ctx.root)
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let stamp = now
         .to_utc()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    // `archived_at` keeps UTC; `status_since` is the day on the owner's clock.
+    let zone = careerbrew_tutor::local_zone(&ctx.root);
+    let local_day = |text: String| {
+        careerbrew_vault::clock::aware_at(&text)
+            .map_or(text, |at| at.with_timezone(&zone).date_naive().to_string())
+    };
     let out = |status| {
         match command {
         "work.project.archive" => format!("{name} archived: off the watch list, never stale; its record and notes stay (undo: careerbrew work project unarchive {name})\n"),
@@ -2712,10 +2719,10 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 archived.clone()
             };
-            since = state_text(record, "status_since", &fallback)?;
+            since = state_text(record, "status_since", &local_day(fallback))?;
         }
         if since.is_empty() {
-            since = stamp.clone();
+            since = now.date_naive().to_string();
         }
         since.truncate(10);
         if !inactive {
@@ -7681,10 +7688,9 @@ fn record_week(
         return None;
     };
     let accepted = careerbrew_vault::clock::aware_at(yes)?;
-    let monday = start
-        .and_hms_opt(0, 0, 0)?
-        .and_local_timezone(*clock.at.offset())
-        .single()?;
+    // The offset of that Monday: today's can be another one after a clock change.
+    let Clock { local, .. } = clock;
+    let monday = careerbrew_memory::memory_sync::local_naive(local, start.and_hms_opt(0, 0, 0)?)?;
     if monday < accepted {
         return None;
     }
@@ -7713,7 +7719,7 @@ fn record_week(
                     })
                     && in_week(row, "ts")
             })
-            .filter_map(|row| text(row, "ts")?.get(..10).map(str::to_owned))
+            .filter_map(|row| clock.local_day(&text(row, "ts")?).ok().flatten())
             .collect::<std::collections::BTreeSet<_>>()
             .len()
     });

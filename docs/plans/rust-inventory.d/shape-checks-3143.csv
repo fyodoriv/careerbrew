@@ -1,0 +1,1 @@
+crates/cbcli/tests/shape_3143.rs,keep-native,rust-00,Files of the wrong shape stop a save and are named by a read (#3143)

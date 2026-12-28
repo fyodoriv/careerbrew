@@ -610,6 +610,12 @@ fn list_line(store: &Store, root: &Path, name: &str, dir: &str) -> Result<String
     if !(states_fit && meta_fits && reviews_fit) {
         return Err(Stop::HandOver);
     }
+    if let Some(note) = careerbrew_vault::damaged::unlisted(root, &at("srs/decks")) {
+        return Ok(format!(
+            "{name}: {mastered}/{} mastered, cards due not counted: {note}",
+            concepts.len()
+        ));
+    }
     let folder = root.join("learn").join(dir);
     let card_ids = cards.into_keys().collect();
     let (mut due, now) =

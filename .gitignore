@@ -351,6 +351,7 @@ __pycache__/
 !/crates/cbcli/src/steps/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
+!/crates/cbcli/tests/local_day_3145.rs
 !/crates/cbcli/tests/no_lost_rows.rs
 !/crates/cbcli/tests/test_switches.rs
 !/crates/cbcli/tests/skill_gaps.rs
@@ -363,6 +364,7 @@ __pycache__/
 !/crates/cbcli/tests/one_bad_source.rs
 !/crates/cbcli/tests/one_to_one.rs
 !/crates/cbcli/tests/week_page.rs
+!/crates/cbcli/tests/prep_page.rs
 !/crates/cbcli/tests/month_row.rs
 !/crates/cbcli/tests/honest_claims.rs
 !/crates/cbcli/tests/day_damaged.rs

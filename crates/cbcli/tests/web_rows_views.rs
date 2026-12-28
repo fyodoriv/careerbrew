@@ -311,6 +311,50 @@ fn the_coaching_views_and_writes_answer_with_no_python() {
 }
 
 #[test]
+fn overlapping_exercise_saves_keep_both_drafts_and_times() {
+    let home = prepared();
+    let server = start(&home, AT);
+    let drafts = home.data.join("teach/drafts.json");
+    let times = home.data.join("teach/draft-times.json");
+    // Hold the first writer just before it publishes both files. The second
+    // request must wait even when neither file exists yet.
+    let writer = careerbrew_vault::lock::acquire_parent(&drafts).unwrap();
+    let first = "contains-duplicate";
+    let second = "minimum-window-substring";
+    let stamp = "2026-10-19T12:59:00+00:00";
+    std::thread::scope(|scope| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let server = &server;
+        scope.spawn(move || {
+            let body = json!({"id": second, "code": "window = {}"});
+            tx.send(post(server, "/api/teach/draft", &body)).unwrap();
+        });
+        let early = rx.recv_timeout(std::time::Duration::from_secs(1));
+        put(
+            &home,
+            "teach/drafts.json",
+            &json!({(first): "seen = set()"}).to_string(),
+        );
+        put(
+            &home,
+            "teach/draft-times.json",
+            &json!({(first): stamp}).to_string(),
+        );
+        drop(writer);
+        let reply = early.unwrap_or_else(|_| rx.recv().unwrap());
+        assert_eq!(reply.status, 200, "{}", reply.body);
+    });
+    let codes: Value = serde_json::from_slice(&std::fs::read(drafts).unwrap()).unwrap();
+    let saved: Value = serde_json::from_slice(&std::fs::read(times).unwrap()).unwrap();
+    assert_eq!(
+        codes,
+        json!({(first): "seen = set()", (second): "window = {}"})
+    );
+    assert_eq!(saved[first], stamp);
+    assert!(saved[second].as_str().is_some_and(|s| !s.is_empty()));
+}
+
+#[test]
 fn a_damaged_draft_time_file_saves_nothing_and_says_so() {
     let home = prepared();
     std::fs::create_dir_all(home.data.join("teach/draft-times.json")).unwrap();
@@ -324,6 +368,25 @@ fn a_damaged_draft_time_file_saves_nothing_and_says_so() {
         reply.body
     );
     assert!(!home.data.join("teach/drafts.json").exists());
+}
+
+#[test]
+fn a_draft_time_file_of_the_wrong_shape_saves_nothing() {
+    let home = prepared();
+    let times = r#"[{"minimum-window-substring":"2026-12-01T09:00:00+00:00"}]"#;
+    put(&home, "teach/draft-times.json", times);
+    let server = start(&home, AT);
+    let draft = json!({"id": "contains-duplicate", "code": "return False"});
+    let reply = post(&server, "/api/teach/draft", &draft);
+    assert_eq!(reply.status, 500, "{}", reply.body);
+    assert!(
+        reply.body.contains("the code is not saved"),
+        "{}",
+        reply.body
+    );
+    assert!(!home.data.join("teach/drafts.json").exists());
+    let kept = std::fs::read_to_string(home.data.join("teach/draft-times.json")).unwrap();
+    assert_eq!(kept, times);
 }
 
 #[test]
@@ -830,11 +893,12 @@ fn practice_page_orders_new_cards_by_goal() {
 #[test]
 fn cards_next_orders_new_cards_by_goal() {
     check_practice_order(|home| {
-        serde_json::from_str(&cli(
+        serde_json::from_str::<Value>(&cli(
             home,
             AT,
             &["cards", "next", "--count", "21", "--json"],
         ))
-        .unwrap()
+        .unwrap()["cards"]
+            .take()
     });
 }

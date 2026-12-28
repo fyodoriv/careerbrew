@@ -141,12 +141,14 @@ pub(super) struct Conn {
     pub(super) turn: bool,
     /// The terms a saved cut hides.
     pub(super) terms: Vec<String>,
+    /// The zone of the data folder: a review counts on its day there.
+    pub(super) zone: chrono_tz::Tz,
 }
 
 impl Conn {
     /// None when the fixtures folder is named in a form whose joined path
     /// `pathlib` would print another way.
-    pub(super) fn new() -> Option<Conn> {
+    pub(super) fn new(root: &std::path::Path) -> Option<Conn> {
         let fixtures = match std::env::var("CAREERBREW_HTTP_FIXTURES") {
             Ok(text) if text.is_empty() => None,
             Ok(text) => {
@@ -172,6 +174,7 @@ impl Conn {
             events: Vec::new(),
             turn: false,
             terms: Vec::new(),
+            zone: careerbrew_tutor::local_zone(root),
         })
     }
 
@@ -382,8 +385,16 @@ impl Conn {
         }
         // Reviews submitted today (issues #44, #52).
         let now = now_utc();
-        let day = now.format("%Y-%m-%d").to_string();
-        let q = quote(&format!("reviewed-by:{user} type:pr updated:>={day}"));
+        let today = now.with_timezone(&self.zone).date_naive();
+        let day = today.to_string();
+        // GitHub compares `updated:` with the UTC date of the local midnight.
+        let since = today
+            .and_hms_opt(0, 0, 0)
+            .and_then(|midnight| careerbrew_memory::memory_sync::local_naive(self.zone, midnight))
+            .map_or(today, |midnight| {
+                midnight.with_timezone(&chrono::Utc).date_naive()
+            });
+        let q = quote(&format!("reviewed-by:{user} type:pr updated:>={since}"));
         let search = format!("{api}/search/issues?q={q}&per_page=50");
         let found = self.search(&search, 50, "reviewed pull requests", &auth)?;
         let mut count = 0;
@@ -403,7 +414,8 @@ impl Conn {
                 continue;
             }
             let mut hit = false;
-            for page in 1..=SEARCH_LIMIT / 100 {
+            // The search limit applies to pull requests, not their reviews.
+            for page in 1..=careerbrew_live::review::MAX_REVIEW_PAGES {
                 let reviews = match self.review_page(&page_url(&url, page), &auth) {
                     Ok(reviews) => reviews,
                     Err(fail) if page > 1 => {
@@ -421,7 +433,9 @@ impl Conn {
                         let at = fmt(review
                             .get("submitted_at")
                             .unwrap_or(&Value::String(String::new())))?;
-                        if at.starts_with(&day) {
+                        let on = careerbrew_vault::clock::aware_at(&at)
+                            .map(|at| at.with_timezone(&self.zone).date_naive());
+                        if on.map_or_else(|| at.starts_with(&day), |on| on == today) {
                             hit = true;
                             break;
                         }
@@ -429,6 +443,11 @@ impl Conn {
                 }
                 if hit || reviews.len() < 100 {
                     break;
+                }
+                if page == careerbrew_live::review::MAX_REVIEW_PAGES {
+                    self.events.push(Ev::Cut(
+                        "github: the list of reviews is not complete: page limit reached".into(),
+                    ));
                 }
             }
             if hit {
@@ -981,7 +1000,14 @@ impl Conn {
                 iso(start),
                 iso(end)
             );
-            let data = self.http_json(&url, &headers)?;
+            let data = match self.http_json(&url, &headers) {
+                Ok(data) => data,
+                Err(fail) if offset > 0 => {
+                    self.incomplete("pagerduty: the list of log entries", fail);
+                    break;
+                }
+                Err(fail) => return Err(fail),
+            };
             let data = obj(&data)?;
             let entries = list_of(data, "log_entries")?;
             for entry in entries {

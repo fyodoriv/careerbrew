@@ -33,7 +33,18 @@ fn relative(day: NaiveDate) -> String {
 
 pub(crate) fn data(root: &Path, day: NaiveDate) -> Result<Value> {
     let data = read_json(root, &relative(day), json!({}))?;
-    if let Some(version) = data.get("version").and_then(Value::as_i64) {
+    check_version(&data, day)?;
+    Ok(if data.is_object() { data } else { json!({}) })
+}
+
+fn check_version(data: &Value, day: NaiveDate) -> Result<()> {
+    if let Some(stamp) = data.get("version") {
+        let version = stamp.as_i64().filter(|v| *v >= 0).ok_or_else(|| {
+            value_error(format!(
+                "{} has an invalid schema version. Restore a valid day file and retry",
+                relative(day)
+            ))
+        })?;
         if version > SCHEMA_VERSION {
             return Err(value_error(format!(
                 "{} has schema version {version}, newer than this careerbrew reads ({SCHEMA_VERSION}): update careerbrew, then run again",
@@ -41,7 +52,7 @@ pub(crate) fn data(root: &Path, day: NaiveDate) -> Result<Value> {
             )));
         }
     }
-    Ok(if data.is_object() { data } else { json!({}) })
+    Ok(())
 }
 
 /// The schema version of the day's file (None: written before versions, or
@@ -57,6 +68,7 @@ pub fn header(root: &Path, day: NaiveDate) -> Result<(Option<i64>, String)> {
 /// Saves the day's state with its schema version and the time of this write.
 /// Every writer of `day/work-<day>.json` ends here, under `with_day_lock`.
 pub fn save_document(root: &Path, day: NaiveDate, document: &mut Value) -> Result<()> {
+    check_version(document, day)?;
     document["day"] = json!(day.format("%Y-%m-%d").to_string());
     document["version"] = json!(SCHEMA_VERSION);
     document["updated_at"] = json!(stamp());
@@ -110,7 +122,10 @@ fn normalized_row(row: &Value) -> Option<Value> {
 }
 
 pub fn stored(root: &Path, day: NaiveDate) -> Result<IndexMap<String, Value>> {
-    let data = data(root, day)?;
+    Ok(rows_in(&data(root, day)?))
+}
+
+fn rows_in(data: &Value) -> IndexMap<String, Value> {
     let mut out = IndexMap::new();
     for row in data
         .get("rows")
@@ -122,11 +137,14 @@ pub fn stored(root: &Path, day: NaiveDate) -> Result<IndexMap<String, Value>> {
             out.insert(text(field(&row, "step")), row);
         }
     }
-    Ok(out)
+    out
 }
 
 pub fn handled(root: &Path, day: NaiveDate) -> Result<BTreeMap<String, String>> {
-    let data = data(root, day)?;
+    Ok(handled_in(&data(root, day)?))
+}
+
+fn handled_in(data: &Value) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     if let Some(items) = data.get("handled").and_then(Value::as_object) {
         for (key, value) in items {
@@ -135,7 +153,7 @@ pub fn handled(root: &Path, day: NaiveDate) -> Result<BTreeMap<String, String>> 
             }
         }
     }
-    Ok(out)
+    out
 }
 
 pub fn rows(root: &Path, steps: &[String], day: NaiveDate) -> Result<Vec<Value>> {
@@ -159,22 +177,92 @@ fn limited(field_name: &str, value: &str) -> Result<String> {
     Ok(value)
 }
 
+// Sync does not take the day lock. Keep unrelated fields from the latest copy.
+fn checked_day(root: &Path, day: NaiveDate, snapshot: &Value) -> Result<Value> {
+    let latest = data(root, day)?;
+    if latest.get("rows") != snapshot.get("rows")
+        || latest.get("handled") != snapshot.get("handled")
+    {
+        return Err(value_error(
+            "day rows or handled items changed during the update. Read the day again and retry",
+        ));
+    }
+    Ok(latest)
+}
+
+fn result_of(row: &Value) -> Option<Value> {
+    ENDS.contains(&row["status"].as_str()?)
+        .then(|| json!({"status": row["status"], "seconds": row["seconds"]}))
+}
+
+/// The last committed result per step. Without a readable day record the
+/// caller keeps the archive. An open first attempt has no result yet.
+pub fn finished(root: &Path, day: NaiveDate) -> Option<Map<String, Value>> {
+    if !path_for(root, day).is_file() {
+        return None;
+    }
+    let document = data(root, day).ok()?;
+    let mut results = Map::new();
+    for row in document["rows"].as_array()? {
+        let Some(step) = row["step"].as_str() else {
+            continue;
+        };
+        if let Some(result) = result_of(row).or_else(|| result_of(&document["last_finished"][step]))
+        {
+            results.insert(step.to_owned(), result);
+        }
+    }
+    Some(results)
+}
+
 fn write_document(
+    snapshot: &Value,
     root: &Path,
     day: NaiveDate,
     rows: &[Value],
     owners: &BTreeMap<String, String>,
     goal: Option<(&str, &str)>,
-) -> Result<()> {
-    let mut document = data(root, day)?;
+    changed: Option<&Value>,
+) -> Result<bool> {
+    // Looking up a carried question can read several days. Do that before
+    // the final snapshot check so a sync during the lookup is visible.
+    let mut pending = snapshot.clone();
+    let closed = match changed {
+        Some(row) => crate::questions::replace_open(root, day, row, &mut pending)?,
+        None => false,
+    };
+    let mut document = checked_day(root, day, snapshot)?;
+    if pending.get("questions") != snapshot.get("questions") {
+        if document.get("questions") != snapshot.get("questions") {
+            return Err(value_error(
+                "questions changed during the update. Read the day again and retry",
+            ));
+        }
+        document["questions"] = pending["questions"].take();
+    }
+    if let Some(changed) = changed {
+        // A rerun must keep the last committed result even if indexing stopped.
+        let step = text(field(changed, "step"));
+        if let Some(result) = document["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|row| row["step"] == step)
+            .and_then(result_of)
+            .filter(|_| result_of(changed).is_none())
+        {
+            document["last_finished"][&step] = result;
+        }
+    }
     if let Some((goal, line)) = goal {
-        let mut lines = goal_lines(root, day)?;
+        let mut lines = goal_lines_in(&document);
         set_line(&mut lines, goal, line);
         document["goals"] = json!(lines);
     }
     document["rows"] = Value::Array(rows.to_vec());
     document["handled"] = json!(owners);
-    save_document(root, day, &mut document)
+    save_document(root, day, &mut document)?;
+    Ok(closed)
 }
 
 fn next_action(step: &str, status: &str, error_class: &str) -> String {
@@ -381,9 +469,10 @@ pub fn update_with_goal(
     }
     let step_for_event = step.clone();
     let mut before = String::new();
-    let row = with_day_lock(root, day, || {
-        let mut have = stored(root, day)?.into_values().collect::<Vec<_>>();
-        let mut owners = handled(root, day)?;
+    let (row, closed) = with_day_lock(root, day, || {
+        let snapshot = data(root, day)?;
+        let mut have = rows_in(&snapshot).into_values().collect::<Vec<_>>();
+        let mut owners = handled_in(&snapshot);
         for item in &update.handled_items {
             if owners.get(item).is_some_and(|owner| owner != &step) {
                 return Err(value_error(format!(
@@ -474,9 +563,18 @@ pub fn update_with_goal(
         } else {
             have.push(row.clone());
         }
+        let sync = update.status.is_some() || update.needs_you.is_some() || update.skip.is_some();
+        let closed = write_document(
+            &snapshot,
+            root,
+            day,
+            &have,
+            &owners,
+            goal,
+            sync.then_some(&row),
+        )?;
         record_history(root, day, &row)?;
-        write_document(root, day, &have, &owners, goal)?;
-        Ok(row)
+        Ok((row, closed))
     })?;
     let changed = before != text(field(&row, "status"));
     let seconds = if before == "running" && ENDS.contains(&text(field(&row, "status")).as_str()) {
@@ -496,6 +594,10 @@ pub fn update_with_goal(
             "seconds": seconds,
         }),
     )?;
+    if closed {
+        emit(root, "workday.question", json!({"action": "close"}))
+            .map_err(|error| crate::error(crate::questions::CLOSE_EVENT_ERROR, error.message))?;
+    }
     Ok(row)
 }
 
@@ -510,8 +612,9 @@ pub fn timed_out(
         return Err(value_error(format!("step {step} is not in today's plan")));
     }
     let row = with_day_lock(root, day, || {
-        let mut have = stored(root, day)?.into_values().collect::<Vec<_>>();
-        let owners = handled(root, day)?;
+        let snapshot = data(root, day)?;
+        let mut have = rows_in(&snapshot).into_values().collect::<Vec<_>>();
+        let owners = handled_in(&snapshot);
         let Some(position) = have.iter().position(|row| text(field(row, "step")) == step) else {
             return Ok(None);
         };
@@ -543,8 +646,8 @@ pub fn timed_out(
         row["at"] = json!(at);
         close(&mut row, "running", &at);
         have[position] = row.clone();
+        write_document(&snapshot, root, day, &have, &owners, None, None)?;
         record_history(root, day, &row)?;
-        write_document(root, day, &have, &owners, None)?;
         Ok(Some(row))
     })?;
     if let Some(row) = &row {
@@ -570,17 +673,21 @@ pub fn timed_out(
 
 /// The status line of each goal today (#2).
 pub fn goal_lines(root: &Path, day: NaiveDate) -> Result<BTreeMap<String, String>> {
-    Ok(data(root, day)?
+    Ok(goal_lines_in(&data(root, day)?))
+}
+
+fn goal_lines_in(document: &Value) -> BTreeMap<String, String> {
+    document
         .get("goals")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
         .filter_map(|(goal, line)| Some((goal.clone(), line.as_str()?.to_owned())))
-        .collect())
+        .collect()
 }
 
 fn set_line(lines: &mut BTreeMap<String, String>, goal: &str, line: &str) {
-    let line = crate::chars(&crate::one_line(line), 200);
+    let line = crate::one_line(line);
     if line.is_empty() {
         lines.remove(goal);
     } else {

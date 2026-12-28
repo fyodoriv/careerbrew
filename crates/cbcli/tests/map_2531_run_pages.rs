@@ -1471,3 +1471,74 @@ fn a_checkup_log_line_stays_on_the_page() {
         assert!(!summary.contains(CANARY), "{name}: {summary}");
     }
 }
+
+#[test]
+fn two_report_writers_in_one_second_keep_two_reports() {
+    use careerbrew_day::page::{write, Run};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let home = initialised();
+    let at = "2026-10-19T08:00:00+00:00".parse().unwrap();
+    let start = std::sync::Barrier::new(2);
+    let written: Vec<(&str, PathBuf)> = std::thread::scope(|scope| {
+        let writers = ["first-2139", "second-2139"].map(|name| {
+            let (data, start) = (&home.data, &start);
+            scope.spawn(move || {
+                let run = Run {
+                    run: "review",
+                    title: name.into(),
+                    ..Default::default()
+                };
+                // The first text is hidden after the report has its name, so a
+                // slow call keeps both writers between the name and the files.
+                let slow = AtomicBool::new(false);
+                let redact = |text: &str| {
+                    if !slow.swap(true, Ordering::SeqCst) {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                    }
+                    text.to_owned()
+                };
+                start.wait();
+                let page = write(data, &run, at, "fixture", &redact).unwrap().page;
+                (name, page)
+            })
+        });
+        writers.map(|writer| writer.join().unwrap()).into()
+    });
+    assert_ne!(written[0].1, written[1].1);
+    for (name, page) in &written {
+        let summary: Value =
+            serde_json::from_slice(&std::fs::read(page.with_extension("json")).unwrap()).unwrap();
+        assert_eq!(summary["title"], *name);
+        assert!(std::fs::read_to_string(page).unwrap().contains(name));
+    }
+    let latest: Value = serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    let id = latest["id"].as_str().unwrap();
+    assert_eq!(
+        home.read("out/reports/latest.html"),
+        home.read(&format!("out/reports/{id}.html"))
+    );
+}
+
+#[test]
+fn a_command_page_waits_for_the_folder_lock_and_two_runs_keep_two_pages() {
+    let home = initialised();
+    let latest = home.data.join("out/reports/latest.json");
+    let held = careerbrew_vault::lock::acquire_parent(&latest).unwrap();
+    std::thread::scope(|scope| {
+        let runs = [(); 2].map(|()| {
+            let home = &home;
+            scope.spawn(move || home.ok(NOW, &["jobs", "week"]))
+        });
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        // Read, then free the lock, then assert: a panic must not hold it.
+        let early = pages(&home);
+        drop(held);
+        for run in runs {
+            run.join().unwrap();
+        }
+        assert_eq!(early, Vec::<String>::new(), "written under a held lock");
+    });
+    let mut names = pages(&home);
+    names.retain(|name| name.starts_with("job-search-week-"));
+    assert_eq!(names.len(), 2, "{names:?}");
+}

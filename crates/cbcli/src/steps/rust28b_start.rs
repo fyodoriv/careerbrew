@@ -212,7 +212,17 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
     if behind == 0 {
         return done(out, "current");
     }
-    let (rc, _) = git(&where_, &["merge", "--ff-only", "--quiet", "@{u}"], 60);
+    let (rc, _) = git(
+        &where_,
+        &[
+            "merge",
+            "--ff-only",
+            "--no-overwrite-ignore",
+            "--quiet",
+            "@{u}",
+        ],
+        60,
+    );
     if rc != 0 {
         return done(out, "local changes");
     }
@@ -419,6 +429,8 @@ fn install_missing(
         });
         !found
     });
+    // A later installer can supply an earlier missing program.
+    missing.retain(|(name, _)| which(name).is_none());
     done
 }
 
@@ -815,6 +827,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let plan = crate::steps::rust15::plan_with(
             ctx,
             crate::steps::rust15::Opts {
+                team: get(&settings, "selected_team").is_some(),
                 started: true,
                 used: true,
                 ended: true,

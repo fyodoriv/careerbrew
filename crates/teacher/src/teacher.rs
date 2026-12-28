@@ -421,6 +421,14 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         ));
     }
     if !has_goal {
+        if let Some(message) = goals::wrong_queue(ctx)? {
+            return Ok(step(
+                "goal",
+                "Your goals file cannot be read",
+                &message,
+                json!({"setup": "careerbrew data edit goals.yaml"}),
+            ));
+        }
         return Ok(step(
             "goal",
             "Set a goal first",

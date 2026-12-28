@@ -55,7 +55,7 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
       <label className="field">{label}
         <select data-arg={arg.name} aria-label={fieldName(arg)} aria-required={arg.required || undefined} value={String(value ?? "")} onChange={(e) => set(e.target.value)}>
           <option value="">—</option>
-          {arg.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+          {arg.choices.map((c) => <option key={c} value={c}>{arg.choices_labels?.[c] ?? c}</option>)}
         </select>
       </label>
     );

@@ -1755,7 +1755,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a step not in the plan, a bad status, a non-http link, or a summary over 200 characters, when I update it, then it is refused and names the story (tests: `test_update_writes_one_row_and_refuses_bad_input`, `test_errors_name_the_story`).
   - Given rows with summaries and asks, when `careerbrew day render` runs, then the page shows done rows, blocked rows as blockers, and asks and waiting steps as next actions, with the row text on the page only, never in the agent summary or `day run --json` for an agent (tests: `test_the_page_puts_row_text_in_detail_only`, `test_day_run_json_hides_row_text_from_an_agent`).
   - Given a step with `teams` or `oncall: true` whose need is not met, or an on-call schedule that cannot be read, when `careerbrew day run` builds the plan, then the step is left out and one line says why (tests: `a_step_of_another_team_is_skipped_with_one_line`, `an_on_call_step_runs_only_when_the_check_says_so`).
-  - Given `check: pagerduty` in `oncall.yaml` and a PagerDuty connector, then careerbrew reads the schedule itself and keeps a read answer for 5 minutes, never an unread one (tests: `the_built_in_pagerduty_check_reads_the_schedule_once_per_cache_time`, `an_unread_pagerduty_schedule_skips_with_one_line_and_is_not_kept`).
+  - Given `check: pagerduty` in `oncall.yaml` and a PagerDuty connector, then careerbrew reads the schedule itself and reads environment tokens on every check. Other connectors keep a successful answer for 5 minutes (tests: `pagerduty_reads_the_environment_token_on_each_check`, `pagerduty_keeps_a_non_environment_answer_for_five_minutes`, `an_unread_pagerduty_schedule_skips_with_one_line_and_is_not_kept`).
   - Given the setting `work_scope` (`own` by default), then the plan's session contract says whose items a session may act on (test: `day_run_puts_the_work_scope_into_the_session_contract`).
 - **Metric**: work days whose `/work` run ends with a rendered page. **Target**: every work day `/work` runs.
 - **Skill**: `skills/careerbrew-work-day`
@@ -2124,13 +2124,13 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a careerbrew user, **I want** each action routed to Python or to the native `careerbrew-native` binary one line at a time, with a rollback that needs no code change, **so that** a faster native path can ship without changing what any command prints.
+- **As** a careerbrew user, **I want** to switch an action between Python and `careerbrew-native` without editing code, **so that** I can roll back one action and keep the same rows.
 - **Acceptance criteria**:
-  - Given the committed `config/native-routes.txt` (`actions native` since rust-03 activated; every other action `python`), when I run `careerbrew actions --json`, then `careerbrew-native` answers.
-  - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` answers with the same bytes as Python.
-  - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then Python answers with the same bytes; a missing binary logs `cli.native_fallback`.
+  - Given the committed `config/native-routes.txt` with `actions native`, when I run `careerbrew actions --json`, then `careerbrew-native` answers.
+  - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` returns the recorded row bytes under `.actions` (#57).
+  - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then Python prints a bare array of the same rows. A missing binary logs `cli.native_fallback`.
   - Given the native binary refuses the argv (exit 64), when the command runs, then Python runs it and `cli.native_unsupported` is logged.
-- **Metric**: byte differences in `actions --json` between the python, native and rollback routes. **Target**: 0 in the US-111 runs.
+- **Metric**: byte differences between the array under native `.actions` and the bare Python rollback array. **Target**: 0 in the US-111 runs.
 - **Skill**: `skills/careerbrew-best-practices`
 - **Web views**: none
 

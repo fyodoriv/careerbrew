@@ -105,7 +105,14 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         let mut records = Vec::new();
         for (index, item) in items.iter().enumerate() {
-            if let Some(record) = record(item, args, &now) {
+            if let Some(mut record) = record(item, args, &now) {
+                // A repeated save with an automatic timestamp is not a fresh judgment.
+                if item
+                    .get("judged_at")
+                    .is_some_and(|v| !v.is_null() && v != "")
+                {
+                    record["explicit_judgment"] = json!(true);
+                }
                 records.push(record);
                 continue;
             }
@@ -240,15 +247,26 @@ fn store_records(
             added,
             merged,
             unchanged,
+            older,
             retired,
             ids,
         } = counts;
         let text = if json {
-            json_line(&to_canon(&json!({"added":added,"merged":merged,"unchanged":unchanged,"skipped":skipped,"snapshots":snapshot_count,"retired":retired,"ids":ids}))).ok()?
+            let mut summary = json!({"added":added,"merged":merged,"unchanged":unchanged,"skipped":skipped,"snapshots":snapshot_count,"retired":retired,"ids":ids});
+            if older != 0 {
+                summary["older_judgments_ignored"] = json!(older);
+            }
+            json_line(&to_canon(&summary)).ok()?
         } else {
             let mut text = format!(
                 "proofs {verb}: {added} added, {merged} merged, {unchanged} unchanged, {skipped} skipped; {snapshot_count} new snapshot(s)\n"
             );
+            if older != 0 {
+                let plural = if older == 1 { "" } else { "s" };
+                text.push_str(&format!(
+                    "  {older} older judgment{plural} ignored. The newer judgment stays.\n"
+                ));
+            }
             if retired != 0 {
                 text.push_str(&format!(
                     "  {retired} of them stay retired: readers skip a retired proof\n"
@@ -962,20 +980,13 @@ fn source(item: &Value) -> Option<Value> {
 }
 
 fn fetch_stamp(value: &Value) -> Option<String> {
-    use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
+    use chrono::{DateTime, SecondsFormat, Utc};
     if let Some(stamp) = value.as_str() {
         let stamp = careerbrew_policy::text::strip(stamp);
         if stamp.is_empty() || stamp.starts_with("0000") {
             return None;
         }
-        careerbrew_vault::clock::parse(stamp)
-            .is_ok()
-            .then(|| stamp.to_owned())
-            .or_else(|| {
-                NaiveDate::parse_from_str(stamp, "%Y-%m-%d")
-                    .is_ok()
-                    .then(|| stamp.to_owned())
-            })
+        instant(stamp).map(|_| stamp.to_owned())
     } else {
         let seconds = value.as_f64()?.floor();
         let utc = DateTime::<Utc>::from_timestamp(seconds as i64, 0)?;
@@ -1435,6 +1446,7 @@ struct Intake {
     added: usize,
     merged: usize,
     unchanged: usize,
+    older: usize,
     retired: usize,
     ids: Vec<String>,
 }
@@ -1575,10 +1587,19 @@ fn instant(text: &str) -> Option<i64> {
     if text.is_empty() {
         return Some(i64::MIN);
     }
-    Some(careerbrew_vault::clock::aware_at(text)?.timestamp_micros())
+    // Offset-free stamps use UTC. Keep the original spelling in the record.
+    let (time, offset) = careerbrew_vault::clock::parse(text).ok().or_else(|| {
+        let day = chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()?;
+        Some((day.and_time(chrono::NaiveTime::MIN), None))
+    })?;
+    let utc = match offset {
+        Some(zone) => time.checked_sub_offset(zone)?,
+        None => time,
+    };
+    Some(utc.and_utc().timestamp_micros())
 }
 
-fn merge_record(row: &mut Value, new: &Value, now: &str) -> Option<bool> {
+fn merge_record(row: &mut Value, new: &Value, now: &str, older: &mut usize) -> Option<bool> {
     const MERGED: &[&str] = &[
         "claim",
         "start",
@@ -1593,9 +1614,19 @@ fn merge_record(row: &mut Value, new: &Value, now: &str) -> Option<bool> {
     let pinned = corrected_fields(row)?;
     let unjudged = row["verdict"].as_str()? == "unjudged";
     let judged = new["judged_at"].as_str()?;
-    let newer = !judged.is_empty()
-        && (unjudged
-            || instant(judged)? >= instant(row.get("judged_at").map_or(Some(""), Value::as_str)?)?);
+    let order = if judged.is_empty() {
+        std::cmp::Ordering::Less
+    } else if unjudged {
+        std::cmp::Ordering::Greater
+    } else {
+        instant(judged)?.cmp(&instant(
+            row.get("judged_at").map_or(Some(""), Value::as_str)?,
+        )?)
+    };
+    if order.is_lt() && !judged.is_empty() {
+        *older += 1;
+    }
+    let newer = !order.is_lt();
     let rewrites = newer || unjudged;
     let reclaims = rewrites
         && !pinned.contains("claim")
@@ -1641,7 +1672,11 @@ fn merge_record(row: &mut Value, new: &Value, now: &str) -> Option<bool> {
             }
         }
     }
-    if newer && (new["verdict"] != row["verdict"] || new["round"] != row["round"]) {
+    if newer
+        && (new["verdict"] != row["verdict"]
+            || new["round"] != row["round"]
+            || (new["explicit_judgment"] == true && order.is_gt()))
+    {
         changes.push(json!({"at":now,"kind":"verdict","old":{
             "verdict":row["verdict"],"round":row.get("round")?,"judged_at":row.get("judged_at").cloned().unwrap_or_else(|| json!(""))
         }}));
@@ -1677,7 +1712,7 @@ fn fold_records(
         let (key, found) = target(rows, &new)?;
         let index = if let Some(index) = found {
             let row = &mut rows[index];
-            if merge_record(row, &new, now)? {
+            if merge_record(row, &new, now, &mut counts.older)? {
                 counts.merged += 1;
             } else {
                 counts.unchanged += 1;
@@ -1690,6 +1725,7 @@ fn fold_records(
             }
             index
         } else {
+            new.as_object_mut()?.remove("explicit_judgment");
             let id = ids.id(&key);
             new["key"] = json!(key);
             new["id"] = json!(id);
