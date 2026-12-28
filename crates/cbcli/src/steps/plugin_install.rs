@@ -618,11 +618,7 @@ impl Prepared {
     }
 
     /// Revoke the default destination's consent before the plugin becomes active.
-    fn end_posthog_consent(
-        &self,
-        ctx: &Ctx,
-        store: &careerbrew_vault::store::Store,
-    ) -> Option<Option<String>> {
+    fn end_posthog_consent(&self, ctx: &Ctx, store: &careerbrew_vault::store::Store) -> Option<()> {
         let saved = super::rust05::editable_settings(&ctx.root, store)?;
         if matches!(super::rust24::get(&saved, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
         {
@@ -636,13 +632,21 @@ impl Prepared {
                 .write_json_if_changed(&path, &Canon::Map(state))
                 .ok()?;
         }
-        settings_after(
-            ctx,
-            store,
-            &self.manifest,
-            self.base_defaults.as_ref(),
-            None,
-        )
+        Some(())
+    }
+
+    /// Merge the defaults into the settings as they are now, under the lock
+    /// that every setting is saved with, so no saved choice comes back (#3063).
+    fn save_defaults(&self, ctx: &Ctx, store: &careerbrew_vault::store::Store) -> Option<()> {
+        let path = ctx.root.join("settings.yaml");
+        careerbrew_vault::lock::with_lock(&path, || {
+            let base = self.base_defaults.as_ref();
+            match settings_after(ctx, store, &self.manifest, base, None)? {
+                Some(text) => store.write_text(&path, &text).ok(),
+                None => Some(()),
+            }
+        })
+        .ok()?
     }
 
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
@@ -768,12 +772,13 @@ impl Prepared {
             self.manifest["policy"]["telemetry_sink"]["kind"].as_str(),
             Some("splunk-hec" | "file" | "off")
         );
-        let (telemetry_lock, settings_text) = if company_sink {
+        let telemetry_lock = if company_sink {
             let lock =
                 careerbrew_vault::lock::acquire_exact(&ctx.root.join("telemetry.lock")).ok()?;
-            (Some(lock), self.end_posthog_consent(ctx, &store)?)
+            self.end_posthog_consent(ctx, &store)?;
+            Some(lock)
         } else {
-            (None, self.settings_text.clone())
+            None
         };
         if self.refresh_first_install.is_some() {
             // Like copytree, apply directory modes after copying children.
@@ -790,10 +795,8 @@ impl Prepared {
         std::fs::rename(staging, &dest).ok()?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
-        if let Some(text) = &settings_text {
-            store
-                .write_text(&ctx.root.join("settings.yaml"), text)
-                .ok()?;
+        if company_sink || self.settings_text.is_some() {
+            self.save_defaults(ctx, &store)?;
         }
         let tree_sha = careerbrew_setup::plugins::tree_hash(&dest).ok()?;
         let now = install_stamp();

@@ -477,6 +477,40 @@ fn day_start_update_only_deploys_a_new_plugin_command() {
     assert!(fragment.contains("synthetic-keep.md"), "{fragment}");
 }
 
+/// A setting that the person saves while `plugin add` runs stays saved (#3063).
+#[test]
+fn plugin_add_keeps_a_setting_saved_while_it_runs() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28b-add-keeps-setting",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    let source = h._dir.path().join("sample-source");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sample\nversion: '1'\nsettings_defaults:\n  ladder: synthetic-ladder\n",
+    )
+    .unwrap();
+    let settings = h.data.join("settings.yaml");
+    let lock = std::fs::File::create(careerbrew_vault::lock::lock_path(&settings)).unwrap();
+    lock.lock().unwrap();
+    let mut add = std::process::Command::new(BIN);
+    base(&mut add, &h);
+    add.args(["plugin", "add"]).arg(&source);
+    let mut run = add.stdout(std::process::Stdio::null()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    let waited = run.try_wait().unwrap().is_none();
+    std::fs::write(&settings, "timezone: Etc/UTC\ntelemetry_consent: 'no'\n").unwrap();
+    lock.unlock().unwrap();
+    assert!(run.wait().unwrap().success());
+    assert!(waited, "the settings were saved without their lock");
+    let saved = std::fs::read_to_string(&settings).unwrap();
+    assert!(saved.contains("telemetry_consent"), "{saved}");
+    assert!(saved.contains("synthetic-ladder"), "{saved}");
+}
+
 /// A failed repair reports its exit code and the last 3 non-empty output
 /// lines (issue 1137), scrubbed the same way on both sides: no escapes, no
 /// blank lines, and the home folder shown as `~`.
