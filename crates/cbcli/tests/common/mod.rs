@@ -1824,6 +1824,11 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
         "  --archived ID         pass: the id of a session the app shows as archived\n                        (give it more than once); its handoff is saved, then\n                        it is ended\n",
         "",
     ),
+    (" [--sources]", ""),
+    (
+        "  --sources            print what to write the update from; sends nothing\n",
+        "",
+    ),
 ];
 
 /// A help page without the newer options, as Python recorded it.

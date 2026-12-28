@@ -390,7 +390,18 @@ fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links) -> Result<Value> {
     let settings = zone_settings(root).ok_or_else(unavailable)?;
     refresh_clock(ctx, pin).ok_or_else(unavailable)?;
     let schedule = schedule(root, pin);
-    native_tick(
+    let mut hours = settings.clone();
+    add_team_hours(ctx, &mut hours).ok_or_else(unavailable)?;
+    // Before the wrap-up check: the first afternoon pass holds it.
+    // Off by default: a pass without the setting reads no work days.
+    let asked = if hours.get("pm_draft_at").is_some()
+        && work_day(&hours, schedule.at.date_naive()).ok_or_else(unavailable)?
+    {
+        end::afternoon(root, schedule)?
+    } else {
+        None
+    };
+    let mut wrap = native_tick(
         root,
         schedule,
         |starts| {
@@ -399,7 +410,20 @@ fn tick(ctx: &Ctx, pin: Option<&str>, links: &Links) -> Result<Value> {
                 .start(root, schedule, starts)
         },
         |first| clock_end(ctx, pages(&settings), schedule, links.clone(), first),
-    )
+    )?;
+    if let Some(asked) = asked {
+        wrap["pm_draft"] = asked;
+    }
+    Ok(wrap)
+}
+
+/// Whether `day` is one of the owner's work days.
+fn work_day(settings: &Value, day: chrono::NaiveDate) -> Option<bool> {
+    let mut inputs = careerbrew_day::planner::Inputs::default();
+    if let Some(days) = settings.get("work_days") {
+        inputs.set_work_days(&careerbrew_setup::value::to_canon(days))?;
+    }
+    Some(inputs.workday((day - chrono::NaiveDate::default()).num_days()))
 }
 
 fn native_tick(
@@ -736,6 +760,25 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
             time(&wrap["wrap_at"]), time(&wrap["end_at"])
         ));
     }
+    let afternoon = &wrap["pm_draft"];
+    if afternoon["ask"] == true {
+        // A wrap time the user chose still ends the day by the clock.
+        let hold = if afternoon["held"] == true {
+            " wrap-up held until careerbrew day end;"
+        } else {
+            ""
+        };
+        push(&format!(
+            "  afternoon update since {}: ask the user once, then run careerbrew day send --sources and refresh the draft;{hold} nothing is sent",
+            time(&afternoon["since"])
+        ));
+    } else if afternoon.is_object() {
+        push("  afternoon update: keep the draft current from careerbrew day send --sources; do not ask again");
+        if afternoon["held"] == true {
+            // An ask with no answer must stay in view.
+            push("  wrap-up held: no handoff for tomorrow until careerbrew day end");
+        }
+    }
     let seconds = pass["seconds"].as_f64().unwrap_or_default();
     for session in pass["sessions"].as_array().into_iter().flatten() {
         let id = session["id"].as_str().unwrap_or_default();
@@ -821,7 +864,7 @@ fn pass_json(pass: &Value) -> String {
                 value,
                 &[
                     "phase", "wrap_at", "end_at", "started", "reminded", "ended", "sessions",
-                    "handoff",
+                    "handoff", "pm_draft",
                 ],
             ),
             _ => value_json(value),

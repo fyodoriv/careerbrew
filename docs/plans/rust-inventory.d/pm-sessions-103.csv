@@ -1,0 +1,2 @@
+crates/day/src/pm_shape.rs,keep-native,rust-00,the sent updates and shape hints day send --sources prints (#103)
+crates/cbcli/tests/pm_sessions.rs,keep-native,rust-00,synthetic sessions and sent updates for day send --sources (#103)

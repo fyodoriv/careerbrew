@@ -17221,6 +17221,11 @@ Each case needs a native answer before Python leaves the program.
 
 A saved goal with an id and a past date can change its title on the signed-in page. Its date stays.
 
+### Intentional difference: `day send --sources` (#103)
+
+`day send` has a new `--sources` flag that the retired Python program never had.
+The saved Python help and action list leave it out, and the tests remove it from the native answer before they compare.
+
 ## The watch pass closes archived sessions: an intentional difference from Python (#145)
 
 `day loop pass` takes `--archived <id>`.

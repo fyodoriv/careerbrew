@@ -65,6 +65,7 @@ fn python_registry() -> &'static str {
             // Intentional difference (#33): crucial documents.
             "doc only: each watch pass checks a crucial document for a change",
             "ISO change time of a crucial remote document, from the agent or a connector",
+            "print what to write the update from; sends nothing",
         ] {
             while let Some(at) = text.find(&format!("\"help\": \"{help}\"")) {
                 let start = text[..at].rfind(",\n    {").unwrap();
