@@ -110,7 +110,7 @@ fn a_command_that_no_command_saved_here_does_not_run() {
         ask["ask"][0]["why"]
             .as_str()
             .unwrap()
-            .contains("not saved on this machine"),
+            .contains("no yes for this command on this machine"),
         "{ask}"
     );
 }
@@ -419,4 +419,81 @@ fn a_day_end_that_hands_over_runs_no_recheck() {
     let (code, out, err) = home.run(NOW, &["day", "end"]);
     assert_ne!(code, 0, "{out}{err}");
     assert_eq!(runs(), before, "a recheck ran: {out}{err}");
+}
+
+/// Before the update a command wrote no mark file (#3189).
+fn as_the_older_program_left_it(home: &Home) {
+    std::fs::remove_dir_all(home.base.join(".local/state/careerbrew/rechecks")).unwrap();
+}
+
+const WAIT: &str =
+    "1 saved check(s) wait for your yes on this machine: run careerbrew day question recheck";
+
+#[test]
+fn a_person_approves_the_checks_from_before_the_update() {
+    let home = home();
+    let (gone, answered) = flag(&home, "answered");
+    let id = add_at(&home, NOW, "Synthetic older ask", &answered);
+    as_the_older_program_left_it(&home);
+    std::fs::remove_file(gone).unwrap();
+
+    // No terminal, an agent at a terminal and another answer approve nothing.
+    let out = home.ok(NOW, &["day", "question", "recheck"]);
+    assert!(out.contains("saved before the update"), "{out}");
+    assert!(out.contains(WAIT), "{out}");
+    let ask = ["day", "question", "recheck"];
+    let (code, out) = home.tty_typed(NOW, &[("CLAUDECODE", "1")], &ask, "yes\n");
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("Type yes"), "{out}");
+    let (code, out) = home.tty_typed(NOW, &[], &ask, "y\n");
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(&answered), "the command is shown: {out}");
+    assert!(out.contains(WAIT), "{out}");
+    assert_eq!(ids(&batched(&home)["ask"]), [&id]);
+
+    let (code, out) = home.tty_typed(NOW, &[], &ask, "yes\n");
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("dropped: recheck: closed (exit 1)"), "{out}");
+    assert!(!out.contains("wait for your yes"), "{out}");
+}
+
+#[test]
+fn a_question_from_another_machine_runs_only_after_a_yes() {
+    let home = home();
+    let ran = home.base.join("ran");
+    let recheck = format!("touch {}", ran.display());
+    plant(
+        &home,
+        "2026-12-02",
+        &[("q-synced03", "Synthetic other machine ask", &recheck)],
+        "",
+    );
+    // The morning check of the handoff has a command of its own to run.
+    let carried = home.base.join("carried");
+    home.write(
+        "day/handoff-2026-12-02.json",
+        &serde_json::json!({"items": [{
+            "id": "pr-sample", "section": "prs", "text": "Synthetic review",
+            "recheck": format!("touch {}", carried.display()), "source": "careerbrew",
+        }]})
+        .to_string(),
+    );
+
+    for moment in [&["day", "start", "--yes"][..], &["day", "end"]] {
+        let out = home.ok(NOW, moment);
+        assert_eq!(
+            out.matches("wait for your yes on this machine").count(),
+            1,
+            "{moment:?}: {out}"
+        );
+        assert!(out.contains("careerbrew day question recheck"), "{out}");
+    }
+    batched(&home);
+    assert!(!ran.exists() && !carried.exists(), "a stored command ran");
+
+    let ask = ["day", "question", "recheck"];
+    let (code, out) = home.tty_typed(NOW, &[], &ask, "yes\n");
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(&recheck), "{out}");
+    assert!(ran.exists(), "{out}");
 }
