@@ -1,7 +1,8 @@
 //! The contract of a work session: the lines of a brief and a handoff (#50)
 //! and the goal rules of the shared skill block (#40). Synthetic data
-//! only. Intentional differences from Python: the warnings on stderr, and a
-//! handoff over 200 characters when its status part is shorter.
+//! only. Intentional differences from Python: the warnings on stderr, a
+//! handoff over 200 characters when its status part is shorter, the refusal
+//! that names a limit, and two phrases of the `day run` contract.
 
 use std::fs;
 use std::path::Path;
@@ -42,7 +43,13 @@ fn session() -> tempfile::TempDir {
 }
 
 fn run(home: &Path, now: &str, args: &[&str]) -> Output {
-    let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+    let out = command(home, now, args);
+    assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+    out
+}
+
+fn command(home: &Path, now: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .args(args)
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
@@ -55,9 +62,7 @@ fn run(home: &Path, now: &str, args: &[&str]) -> Output {
         .env("DO_NOT_TRACK", "1")
         .env("TZ", "UTC")
         .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
-    out
+        .unwrap()
 }
 
 fn open(home: &Path, now: &str, id: &str) -> Output {
@@ -121,6 +126,60 @@ fn an_unfilled_or_missing_line_counts_as_missing() {
     assert!(!contract_missing("pivot: 2 failed tries").contains(&"Pivot"));
 }
 
+#[test]
+fn an_ordinary_sentence_with_a_label_word_stays_whole() {
+    let temp = session();
+    handoff(temp.path(), "Tests pass. Now: deploy the fix");
+    let day = fs::read_to_string(temp.path().join("data/day/handoff-2026-11-19.json")).unwrap();
+    assert!(day.contains("Tests pass. Now: deploy the fix"), "{day}");
+}
+
+#[test]
+fn a_label_at_the_start_of_a_line_cuts_the_status() {
+    let temp = session();
+    handoff(temp.path(), "Tests pass.\nNow: deploy the fix");
+    let day = fs::read_to_string(temp.path().join("data/day/handoff-2026-11-19.json")).unwrap();
+    assert!(day.contains("alpha: Tests pass."), "{day}");
+    assert!(!day.contains("deploy"), "{day}");
+}
+
+#[test]
+fn an_empty_field_before_the_next_label_counts_as_missing() {
+    let temp = session();
+    let out = handoff(temp.path(), "parser merged. Pivot: Ambition: ship faster");
+    let warning = text(&out.stderr);
+    assert!(warning.contains("no `Pivot:` line"), "{warning}");
+    assert!(!warning.contains("no `Ambition:` line"), "{warning}");
+
+    let next = open(temp.path(), NEXT, "sess-b");
+    let warning = text(&next.stderr);
+    assert!(warning.contains("no `Pivot:` line"), "{warning}");
+}
+
+#[test]
+fn a_too_long_handoff_is_refused_with_the_limit_it_broke() {
+    let temp = session();
+    for (text_in, limit) in [
+        (
+            format!("{} Theory: a Pivot: b", "x".repeat(220)),
+            "at most 200",
+        ),
+        (
+            format!("ok. Theory: {} Pivot: b", "x".repeat(1000)),
+            "at most 1000",
+        ),
+    ] {
+        let out = command(
+            temp.path(),
+            DAY,
+            &["work", "session", "handoff", "sess-a", &text_in],
+        );
+        assert_ne!(out.status.code(), Some(0), "{out:?}");
+        let said = text(&out.stdout);
+        assert!(said.contains(limit), "{said}");
+    }
+}
+
 /// The shared block of one skill.
 fn block(name: &str) -> String {
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -163,6 +222,10 @@ fn the_shared_rules_keep_a_session_going_until_a_fresh_judge_says_stop() {
             "`CONTINUE`",
             "`STOP`",
             "<emoji> <project>: <goal>",
+            // The decision rules, not only the words.
+            "A turn ends only when every item is done or waits on someone else.",
+            "On `CONTINUE`, do those steps and ask a new judge; do not say done or waiting.",
+            "Say done or waiting only after `STOP`, or after two `CONTINUE` rounds",
         ] {
             assert!(shared.contains(phrase), "{name}: {phrase}");
         }

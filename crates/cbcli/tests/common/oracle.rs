@@ -814,7 +814,7 @@ pub fn result(observed: &Observed) -> Value {
         } else {
             observed.stdout.clone()
         };
-        json!(before_1952(&stdout))
+        json!(common::before_session_contract(&before_1952(&stdout)))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }

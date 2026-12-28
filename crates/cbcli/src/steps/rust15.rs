@@ -426,11 +426,18 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             .is_some() => {}
         Some(_) => return None,
     }
-    let status = careerbrew_sessions::sessions::status_part(&text);
-    if format!("{project}: {status}").chars().count() > MAX_TEXT
-        || text.chars().count() > careerbrew_sessions::sessions::HANDOFF_MAX
-    {
-        return None;
+    let status = careerbrew_sessions::sessions::status_part(raw);
+    let item = format!("{project}: {status}").chars().count();
+    let whole = text.chars().count();
+    if item > MAX_TEXT || whole > careerbrew_sessions::sessions::HANDOFF_MAX {
+        // A contract handoff is new (#50): name the limit it broke.
+        careerbrew_sessions::sessions::contract_start(raw)?;
+        let message = if whole > careerbrew_sessions::sessions::HANDOFF_MAX {
+            format!("keep the handoff short: {whole} characters, at most 1000")
+        } else {
+            format!("keep the status before the contract lines short: {item} characters with the project name, at most 200")
+        };
+        return store_error(root, message);
     }
     let settings = read_yaml(root, "settings.yaml")?;
     if get(&settings, "agent_keep_days").is_some()
@@ -443,7 +450,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return None;
     }
     let saved = match careerbrew_sessions::sessions::write_handoff_with_start(
-        root, target, &text, link, actual,
+        root, target, raw, link, actual,
     ) {
         Ok(saved) => saved,
         Err(_) => return Some(workday_fail("could not save the session handoff", "US-106")),
