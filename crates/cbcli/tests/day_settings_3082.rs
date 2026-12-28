@@ -124,7 +124,7 @@ fn the_day_runs_with_each_work_step_field() {
         &[("work_steps", "[{step: /alpha, timeout: 1440}]")],
         &[(
             "work_steps",
-            "[{step: /alpha, teams: [core], oncall: true}]",
+            "[/alpha, {step: /beta, teams: [core], oncall: true}]",
         )],
         &[("work_steps", "[{step: /alpha, uses: ['browser:sample']}]")],
         &[("work_steps", "[{step: /alpha, about: Say what changed}]")],
