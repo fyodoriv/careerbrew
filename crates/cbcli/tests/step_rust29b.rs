@@ -672,9 +672,11 @@ fn network_pagerduty_sends_its_accept_header() {
     assert_same(&h, &COLLECT, true, "network pagerduty without python");
 }
 
-/// Python keeps what this client does not answer the same way: a redirect
-/// (urllib follows it) and a proxy variable (urllib uses it). A 200 that is
-/// not JSON is recorded with Python's own parse error.
+/// A proxy variable stays with Python (urllib uses it). A 200 that is not
+/// JSON is recorded with Python's own parse error.
+///
+/// Intentional difference (#3060): urllib follows a redirect. The native run
+/// follows none and gives that source one error line.
 #[test]
 fn network_redirect_proxy_and_non_json_stay_with_python() {
     strict(NOW);
@@ -689,7 +691,16 @@ fn network_redirect_proxy_and_non_json_stay_with_python() {
         _ => reply("404 Not Found", "{}"),
     });
     let h = net_home("rust29b-net-redirect", github_at(&base));
-    assert_same(&h, &COLLECT, false, "network redirect");
+    if oracle::recording() {
+        assert_same(&h, &COLLECT, false, "network redirect");
+    } else {
+        let case = oracle::replay_case(&h, &COLLECT, "network redirect");
+        assert_eq!(case["python"]["code"], 0, "Python followed it");
+        let got = observe(&h, &COLLECT, &Side::Native);
+        assert_eq!(got.code, Some(1), "{got:?}");
+        let line = "<urlopen error a redirect was not followed (HTTP 301)>";
+        assert!(got.stdout.contains(line), "{got:?}");
+    }
 
     let mut h = net_home("rust29b-net-proxy", github_at(&format!("{base}/ok")));
     // The URL is plain HTTP, so urllib skips this HTTPS proxy and connects
