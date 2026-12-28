@@ -17292,3 +17292,9 @@ Python adds them on that second run.
   A file without `version` still loads; a newer version is refused.
 - `day update --skip "<reason>"` writes the status `skipped`.
 - `GET /api/workday` and the web Work day view exist in the Rust program only.
+
+## Goals saves name the list they were built on (#3079)
+
+An intentional difference from the Python handler: `POST /api/goals` takes `seen`, the queue or long-term list the page showed.
+It answers 409 and writes nothing when the saved list is different.
+A request without `seen` is not checked.
