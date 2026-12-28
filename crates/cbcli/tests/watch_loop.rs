@@ -1657,6 +1657,32 @@ fn a_reload_signal_during_a_turn_is_not_lost() {
     assert_eq!(home.state()["pid"], Value::from(watcher.0.id()));
 }
 
+/// `off` during a long turn leaves the old loop alive with its stop flag.
+/// An `on` in that time only wakes it, so it must stay (#3058).
+#[test]
+fn day_watch_off_then_on_during_a_turn_keeps_the_watcher() {
+    let home = held();
+    let mut watcher = start(&home, &[]);
+    until("the Python turn", || home.python_starts().len() == 1);
+    for action in ["off", "on"] {
+        let out = home.run(&["day", "watch", action]);
+        assert!(out.status.success(), "{action}: {out:?}");
+    }
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    until("the next turn or the end", || {
+        home.python_starts().len() == 2 || watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(
+        watcher.0.try_wait().unwrap().is_none(),
+        "no watcher is left"
+    );
+    // A later `off` still ends it.
+    assert!(home.run(&["day", "watch", "off"]).status.success());
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+}
+
 #[test]
 fn day_watch_on_starts_the_native_loop_once() {
     let home = Home::new();
