@@ -44,7 +44,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             unreadable("the repository cannot be read; give a git repository as an absolute path, check it with git fsck, then try again")
         }),
         "peer.status" => done.or_else(|| {
-            unreadable("a saved peer record, lesson file or setting cannot be read; find the damaged file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`")
+            unreadable("a saved peer record, lesson file or setting cannot be read; check a file with `careerbrew data show <file> --keys`, then fix it with `careerbrew data edit <file>`")
         }),
         _ => done,
     }

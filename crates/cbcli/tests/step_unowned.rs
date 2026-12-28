@@ -1113,6 +1113,100 @@ const PROMO: (&str, &str) = (
     "{\"metric\": \"promo_coverage\", \"value\": 0.5, \"at\": \"2026-11-19T08:00:00+00:00\"}\n",
 );
 
+/// Intentional difference (#3188): one first answer is no retention data.
+/// The record holds 1.0 and KEEP. Everything else is compared: the retention
+/// line is left out of both outputs, the review row is mapped back, and the
+/// dashboard, recorded as a hash of a page with that value, is left out.
+fn same_but_retention(home: &Home, args: &[&str], label: &str) {
+    if oracle::recording() {
+        assert_same(home, args, true, label);
+        return;
+    }
+    let mut case = oracle::replay_case(home, args, label);
+    let mut native = observe(home, args, &Side::Native);
+    assert!(native.stdout.contains("no-data  retention"), "{native:?}");
+    let without = |text: &str| -> String {
+        let lines = text.split_inclusive('\n');
+        lines.filter(|line| !line.contains(" retention ")).collect()
+    };
+    native.stdout = without(&native.stdout);
+    let recorded = without(case["python"]["stdout"].as_str().unwrap());
+    case["python"]["stdout"] = recorded.into();
+    let page = |row: &str| row.starts_with("out/dashboard.html ");
+    assert!(native.files.iter().any(|row| page(row)), "{native:?}");
+    native.files.retain(|row| !page(row));
+    let files = case["python"]["files"].as_array_mut().unwrap();
+    files.retain(|row| !page(row.as_str().unwrap()));
+    let row = std::fs::read_to_string(home.data.join("review.jsonl")).unwrap();
+    let row = row
+        .replace("\"retention\": null", "\"retention\": 1.0")
+        .replace("\"retention\": \"no-data\"", "\"retention\": \"KEEP\"");
+    let review = native
+        .files
+        .iter_mut()
+        .find(|row| row.starts_with("review.jsonl "));
+    *review.unwrap() = common::file_line("review.jsonl", row.as_bytes());
+    oracle::compare(&case, &native, true, label);
+}
+
+/// A question answered again shows what stayed: here one of two repeats was
+/// rated "again".
+#[test]
+fn review_counts_the_repeated_answers() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "review-repeated",
+        cli: &[],
+        files: &[
+            PLAIN,
+            PAGES_OFF,
+            (
+                "tutor/attempts.jsonl",
+                concat!(
+                    "{\"item\": \"arrays-two-pointers-1\", \"score\": 0.8, \"rating\": \"good\", \"at\": \"2026-11-10T10:00:00+00:00\"}\n",
+                    "{\"item\": \"arrays-two-pointers-1\", \"score\": 0.8, \"rating\": \"good\", \"at\": \"2026-11-12T10:00:00+00:00\"}\n",
+                    "{\"item\": \"arrays-two-pointers-1\", \"score\": 0.2, \"rating\": \"again\", \"at\": \"2026-11-14T10:00:00+00:00\"}\n",
+                ),
+            ),
+        ],
+    });
+    let got = observe(&home, &["review"], &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    let line = got.stdout.lines().find(|line| line.contains(" retention "));
+    let line = line.unwrap();
+    assert!(line.starts_with("PIVOT"), "{got:?}");
+    assert!(line.contains(" 0.5 "), "{got:?}");
+}
+
+/// Each command `next_step` can suggest runs without a usage error. `open`
+/// would start the web app, so its words are only parsed.
+#[test]
+fn every_next_step_command_runs() {
+    strict(NOW);
+    let source = include_str!("../src/steps/unowned.rs");
+    let table = source.split_once("fn next_step").unwrap().1;
+    let table = table.split_once("\n}\n").unwrap().0;
+    let commands: Vec<&str> = table
+        .split('"')
+        .filter(|word| word.starts_with("careerbrew "))
+        .collect();
+    assert!(commands.len() >= 6, "{commands:?}");
+    for command in commands {
+        let args: Vec<&str> = command.split(' ').skip(1).collect();
+        if args[0] == "open" {
+            assert_eq!(args, ["open", "--view", "week"]);
+            continue;
+        }
+        let home = prepare_setup(&Setup {
+            id: "review-next-step",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        let got = observe(&home, &args, &Side::Native);
+        assert!(!matches!(got.code, Some(2 | 64)), "{command}: {got:?}");
+    }
+}
+
 /// Homes and flags that once went to Python, compared with it (#1838).
 #[test]
 fn review_answers_what_went_to_python() {
@@ -1183,12 +1277,7 @@ fn review_answers_what_went_to_python() {
     ];
     for (setup, args, label) in cases {
         if label == "review --html with outcome data" {
-            // Intentional difference (#3188): one first answer is no
-            // retention data. Take the number of the recorded case.
-            oracle::next_case();
-            let got = observe(&prepare_setup(&setup), args, &Side::Native);
-            assert_eq!(got.code, Some(0), "{got:?}");
-            assert!(got.stdout.contains("no-data  retention"), "{got:?}");
+            same_but_retention(&prepare_setup(&setup), args, label);
             continue;
         }
         assert_same(&prepare_setup(&setup), args, true, label);

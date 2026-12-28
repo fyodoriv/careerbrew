@@ -17784,7 +17784,7 @@ An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.
 ## Commands a text names (#3188)
 
 Intentional differences from Python: an error text names only a command that exists.
-A damaged file is found with `careerbrew data show <file> --keys`, not with `careerbrew doctor`.
+An error over a damaged file says to check a file with `careerbrew data show <file> --keys`, not with `careerbrew doctor`.
 The `verify` error of a work step shows `careerbrew checkup` as its example.
 The replay compare maps that one example back to the recorded spelling.
 The web app's refused write and the meeting prep page name existing commands too.

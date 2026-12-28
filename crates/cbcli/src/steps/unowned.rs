@@ -1547,7 +1547,8 @@ fn next_step(metric: &str) -> &'static str {
         }
         "gap_closure" => "careerbrew work gaps",
         "watcher_cpu_ms" => "careerbrew config",
-        _ => "careerbrew goals",
+        "loops_sourced" => "careerbrew interview-patterns",
+        _ => "careerbrew goals show",
     }
 }
 
