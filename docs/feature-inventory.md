@@ -12,7 +12,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 - The native [version and checkout queries](agent-commands.md) run before action dispatch. They have no web form or event.
 - Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md).
 - Acceptance and metric IDs come from the [user stories](user-stories.md). Read the story for its test, outcome metric and linked skills and views.
-- Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)).
+- Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)). The [skill description checks](agent-hosts-development.md#skill-descriptions) cover length and request matching.
 
 ## By workflow
 

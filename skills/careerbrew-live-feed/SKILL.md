@@ -1,11 +1,13 @@
 ---
 name: careerbrew-live-feed
-description: Runs the generic live work feed in a loop for the user's workday. Each cycle pulls every configured source (chat, tickets, code host, mail, calendar, paging) with the agent's own tools, saves each raw reply to the source's inbox, then runs `careerbrew work live cycle`, which stores, triages, gives a verdict per event, lists next actions, and fails the cycle when a required source has missing, invalid or stale acquisition. Use when the user says "run the live feed", "watch my work tools", "start the live loop", "what came in", or a plugin command starts a live feed. Don't use to add a teammate (use careerbrew-work-companion), to plan the day (use careerbrew-day-planner), or for the background day watcher (use careerbrew-day-watch).
+description: Triage new work events and suggest actions. Use when asked "run the live feed", "watch my work tools", "start the live loop" or "what came in". Don't use for background day tracking.
 ---
 
 # Live feed
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Also start when a plugin requests a live feed. Route teammate additions to `careerbrew-work-companion`, scheduling to `careerbrew-day-planner` and background tracking to `careerbrew-day-watch`.
 
 **Gate for work data:** anything you read with your own tools (work chat, tickets, mail, links, internal docs) goes to your provider. Run this flow on work data only when the user's employer approved that provider for that data. If the user has not said so, ask first. The plugin policy field `agent_may_read_business` limits what careerbrew itself shows or writes for an agent (command output, watcher research, project memory notes).
 
