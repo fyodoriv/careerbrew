@@ -514,6 +514,19 @@ fn tasks_text(tasks: &[Pairs]) -> Option<String> {
 }
 
 fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
+    if ["link", "links"]
+        .iter()
+        .filter_map(|key| body.get(*key))
+        .any(|value| {
+            !matches!(value, Value::Null)
+                && value != ""
+                && !value.as_array().is_some_and(Vec::is_empty)
+        })
+    {
+        return Some(bad_request(
+            "this form accepts no task links. Use careerbrew work task with --link",
+        ));
+    }
     // Python reads the fields in this order; the first failure answers.
     let title = match body.get("title") {
         None => return Some(bad_request("'title'")),

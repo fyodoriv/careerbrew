@@ -2,6 +2,9 @@
 
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
+- New task links keep the full address in the CLI, plugin inbox and imported tasks (#3182).
+  Rust hides a term across the former 300-character boundary before saving, as for migrated links.
+  The web form preserves saved links. Its API refuses supplied links before saving and points to `work task --link`.
 - After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
   Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
 - If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.

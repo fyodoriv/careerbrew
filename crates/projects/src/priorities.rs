@@ -50,16 +50,22 @@ pub fn is_web(url: &str) -> bool {
 }
 
 pub fn parse_link(value: &str) -> Value {
+    parse_link_with_terms(value, &[])
+}
+
+/// Keep the address whole, with the same privacy rule as legacy links.
+pub fn parse_link_with_terms(value: &str, terms: &[String]) -> Value {
+    use careerbrew_policy::outputs::{cut, uncut};
     let value = value.split_whitespace().collect::<Vec<_>>().join(" ");
     if is_web(&value) {
-        return json!({"label": "", "url": crate::chars(&value, 300)});
+        return json!({"label": "", "url": uncut(&value, 300, terms)});
     }
     if let Some((label, rest)) = value.split_once('=') {
         if !label.trim().is_empty() && is_web(rest) {
-            return json!({"label": crate::chars(label.trim(), 80), "url": crate::chars(rest.trim(), 300)});
+            return json!({"label": cut(label.trim(), 80, terms), "url": uncut(rest.trim(), 300, terms)});
         }
     }
-    json!({"label": "", "url": crate::chars(&value, 300)})
+    json!({"label": "", "url": uncut(&value, 300, terms)})
 }
 
 /// `priorities._short`: the host and the last path part, as `urlsplit` reads
@@ -345,9 +351,10 @@ pub fn add(
     if let Some(due) = due {
         crate::date(due)?;
     }
+    let terms = careerbrew_setup::redaction::terms_for_print(root).map_err(ProjectError::value)?;
     let links = links_in
         .iter()
-        .map(|value| parse_link(value))
+        .map(|value| parse_link_with_terms(value, &terms))
         .filter(|link| !text(field(link, "url")).is_empty())
         .take(8)
         .collect::<Vec<_>>();

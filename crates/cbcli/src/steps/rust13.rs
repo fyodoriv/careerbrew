@@ -4362,7 +4362,7 @@ fn task_link(value: &str, terms: &[String]) -> (String, String, bool) {
             _ => ("", value.as_str()),
         }
     };
-    let url = careerbrew_policy::outputs::cut(url, 300, terms);
+    let url = careerbrew_policy::outputs::uncut(url, 300, terms);
     let web = is_web(&url);
     (careerbrew_policy::outputs::cut(label, 80, terms), url, web)
 }
@@ -4456,7 +4456,7 @@ fn work_task(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut links = Vec::new();
     let mut stdout = String::new();
     for value in given {
-        let (label, url, web) = task_link(value, &ctx.say_terms().unwrap_or_default());
+        let (label, url, web) = task_link(value, terms);
         if !web {
             stdout.push_str(&format!(
                 "warning: --link {} is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n",
