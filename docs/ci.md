@@ -575,6 +575,12 @@ Each Playwright invocation keeps one worker. The stories marked serial
 still run alone. Compare the timing log's test and control counts against
 the two-worker baseline before adopting the setting.
 
+Measure the cost of optimizing the workspace for a disposable Linux
+browser CLI. Keep the release profile and its assertion settings.
+Use level 0 for workspace code at setup, with the scanner and registry
+dependencies at level 3. Compare setup and the entire job against the
+four-worker trial. Reject the change below 60 seconds of net savings.
+
 - **Hypothesis**: Reducing repeated setup and idle time across the browser
   stories saves at least one runner minute with all checks intact.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-72-every-control us-72-more-controls"`.

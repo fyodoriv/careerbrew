@@ -36,3 +36,12 @@ opt-level = 2
 [profile.dev.package."*"]
 opt-level = 1
 debug = false
+
+# Keep registry crates at Cargo's normal release level when the Linux
+# browser trial lowers the workspace level. This preserves the optimized
+# key derivation in the backup story and the cached dependency builds.
+[profile.release.package."*"]
+opt-level = 3
+
+[profile.release.package.careerbrew-setup]
+opt-level = 3

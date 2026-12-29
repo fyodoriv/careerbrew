@@ -423,6 +423,7 @@ jobs:
           (success() || (!cancelled() && inputs.partner == 'native' && steps.lefthook.outcome == 'success'))
         env:
           SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e' && '0' || '3' }}
         # Keep the launcher out of the runner's real bin folder. The doctor
         # needs `careerbrew` on PATH.
         run: |
