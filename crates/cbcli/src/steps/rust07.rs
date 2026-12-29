@@ -303,7 +303,7 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     let mut plan: Vec<(PathBuf, String, String)> = Vec::new();
     for relative in files {
         let first = relative.components().next()?.as_os_str().to_str()?;
-        if corporate && careerbrew_setup::machine::PERSONAL_DIRS.contains(&first) {
+        if corporate && careerbrew_setup::machine::personal_dirs().any(|dir| dir == first) {
             continue;
         }
         let target = ctx.root.join(&relative);
@@ -386,17 +386,8 @@ const PROFILE_FILE: &str = "profile.yaml";
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
 /// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !matches!(role, "personal" | "corporate") || !env_is_plain() {
-        return None;
-    }
-    let label = args.text("label").unwrap_or("");
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if vault.root != ctx.root {
-        return None;
-    }
-    let store = vault.store();
     let transition = if role == "corporate" {
-        match corporate_transition(ctx, &store)? {
+        match corporate_transition(ctx) {
             Ok(plan) => Some(plan),
             Err(message) => {
                 return Some(
@@ -408,6 +399,15 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         None
     };
+    if !matches!(role, "personal" | "corporate") || !env_is_plain() {
+        return None;
+    }
+    let label = args.text("label").unwrap_or("");
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
     let terms = ctx.say_terms()?;
     let path = ctx.root.join("machine.yaml");
     let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
@@ -486,11 +486,19 @@ impl CorporateTransition {
     }
 }
 
-pub(super) fn corporate_transition(
-    ctx: &Ctx,
-    store: &careerbrew_vault::store::Store,
-) -> Option<Result<CorporateTransition, String>> {
+/// Both switch commands must refuse locally if the safety check cannot finish.
+pub(super) fn corporate_transition(ctx: &Ctx) -> Result<CorporateTransition, String> {
+    check_transition(ctx).unwrap_or_else(|| Err(MACHINE_RECOVERY.into()))
+}
+
+fn check_transition(ctx: &Ctx) -> Option<Result<CorporateTransition, String>> {
     use careerbrew_setup::machine;
+
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
 
     let examples = examples_dir()?;
     let mut plan = CorporateTransition {
@@ -499,18 +507,22 @@ pub(super) fn corporate_transition(
         disposable: Vec::new(),
         folders: Vec::new(),
     };
-    for name in machine::PERSONAL_DIRS {
+    for name in machine::personal_dirs() {
         let folder = ctx.root.join(name);
         if absent(&folder)? {
             continue;
         }
         if !std::fs::symlink_metadata(&folder).ok()?.is_dir()
-            || !corporate_templates(ctx, store, &examples, &folder, &mut plan)?
+            || !corporate_templates(ctx, &store, &examples, &folder, &mut plan)?
         {
             return Some(Err(format!(
                 "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
             )));
         }
+    }
+    match machine::personal_outputs(&ctx.root) {
+        Ok(outputs) => plan.disposable.extend(outputs),
+        Err(error) => return Some(Err(error.message)),
     }
     let profile = ctx.root.join(PROFILE_FILE);
     if !super::regular_or_missing(&profile) {
@@ -545,39 +557,6 @@ pub(super) fn corporate_transition(
         return Some(Err("job-hunt goals found in goals.yaml (interview or job-search, upcoming or past); move the file to your personal machine, then retry".into()));
     }
     plan.profile = untouched.then(|| machine::work_profile(&text));
-    let report_recovery = || {
-        Some(Err("a job-hunt report path is not a regular file; move it out of the reports folder and retry".into()))
-    };
-    let out = ctx.root.join("out");
-    if !absent(&out)? {
-        if !std::fs::symlink_metadata(&out).ok()?.is_dir() {
-            return None;
-        }
-        for entry in std::fs::read_dir(out).ok()? {
-            let entry = entry.ok()?;
-            let basename = entry.file_name();
-            let name = basename.to_str()?;
-            if name == "reports" {
-                if !entry.file_type().ok()?.is_dir() {
-                    return report_recovery();
-                }
-                for report in std::fs::read_dir(entry.path()).ok()? {
-                    let report = report.ok()?;
-                    if !report.file_type().ok()?.is_file() {
-                        return report_recovery();
-                    }
-                    plan.disposable.push(report.path());
-                }
-            } else if matches!(name, "strategy.md" | "progress.html")
-                || (name.starts_with("interview-") && name.ends_with(".md"))
-            {
-                if !entry.file_type().ok()?.is_file() {
-                    return report_recovery();
-                }
-                plan.disposable.push(entry.path());
-            }
-        }
-    }
     Some(Ok(plan))
 }
 

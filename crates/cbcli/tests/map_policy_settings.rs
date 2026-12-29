@@ -1596,6 +1596,49 @@ fn a_cv_blocks_the_switch_before_linked_or_damaged_yaml_can_hand_over() {
     }
 }
 
+#[test]
+fn new_user_refuses_a_linked_cv_before_plugin_readiness_without_writes() {
+    let home = Home::new(&[QUIET]);
+    let plugin = home.base.join("plugin");
+    home.ok(
+        NOW,
+        &[
+            "plugin",
+            "new",
+            "Zyxquo",
+            "--dir",
+            plugin.to_str().unwrap(),
+            "--no-prompt",
+        ],
+    );
+    assert!(home.data.join("plugins.lock.json").is_file());
+    let cv = home.base.join("synthetic.md");
+    std::fs::write(&cv, "Synthetic CV").unwrap();
+    let link = home.data.join("career-ops/cv.md");
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&cv, &link).unwrap();
+    let before = tree(&home.data);
+    let original = tree(&plugin);
+    let (code, out) = said(
+        &home,
+        &[],
+        &[
+            "machine",
+            "new-user",
+            "--email",
+            "sample@example.com",
+            "--name",
+            "Synthetic",
+        ],
+    );
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("career-ops/"), "{out}");
+    assert_eq!(std::fs::read_link(link).unwrap(), cv);
+    assert_eq!(tree(&home.data), before);
+    assert_eq!(tree(&plugin), original);
+    assert!(readiness(&home, "no job-hunt folders").starts_with("FAIL"));
+}
+
 // Python does not check career-ops, so a hand-over would bypass the guard.
 #[test]
 fn a_link_in_place_of_the_cv_or_its_folder_blocks_the_switch_natively() {

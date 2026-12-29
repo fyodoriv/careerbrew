@@ -5,18 +5,27 @@ use std::{fs, process::Command};
 
 #[test]
 fn component_switch_preserves_linked_folders_and_dangling_links() {
-    for name in ["career-ops", "career-ops/cv.md"] {
+    for name in [
+        "career-ops",
+        "career-ops/cv.md",
+        "out/strategy.md",
+        "out/reports/run.html",
+    ] {
         let tmp = tempfile::tempdir().unwrap();
         let data = tmp.path().join("records");
         let link = data.join(name);
         fs::create_dir_all(link.parent().unwrap()).unwrap();
         fs::create_dir(data.join("jobs")).unwrap();
+        fs::create_dir_all(data.join("out")).unwrap();
+        fs::write(data.join("out/progress.html"), "keep").unwrap();
         fs::write(data.join(".plaintext"), "").unwrap();
         let target = tmp.path().join("synthetic");
         if name == "career-ops" {
             fs::create_dir(&target).unwrap();
+        } else if name.starts_with("out/") {
+            fs::write(&target, "linked report").unwrap();
         }
-        std::os::unix::fs::symlink(target, &link).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_setup-component"))
             .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .env_clear()
@@ -28,6 +37,13 @@ fn component_switch_preserves_linked_folders_and_dangling_links() {
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert_eq!(String::from_utf8_lossy(&output.stderr).trim(), "RoleError");
         assert!(link.is_symlink() && data.join("jobs").is_dir());
+        assert_eq!(
+            fs::read_to_string(data.join("out/progress.html")).unwrap(),
+            "keep"
+        );
+        if name.starts_with("out/") {
+            assert_eq!(fs::read_to_string(target).unwrap(), "linked report");
+        }
         assert!(!data.join("machine.yaml").exists());
     }
 }

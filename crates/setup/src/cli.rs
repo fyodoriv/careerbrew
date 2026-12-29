@@ -29,9 +29,10 @@ pub fn cmd_init() -> Result<String> {
     let mut created = Vec::new();
     for relative in files {
         if corporate
-            && relative.components().next().is_some_and(|part| {
-                machine::PERSONAL_DIRS.contains(&part.as_os_str().to_str().unwrap_or(""))
-            })
+            && relative
+                .components()
+                .next()
+                .is_some_and(|part| machine::personal_dirs().any(|dir| part.as_os_str() == dir))
         {
             continue;
         }

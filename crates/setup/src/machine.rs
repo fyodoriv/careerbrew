@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-pub use careerbrew_vault::backup::PERSONAL_DIRS;
+pub use careerbrew_vault::backup::personal_dirs;
 pub const JOB_HUNT_FIELDS: &[&str] = &["target_salary", "remote_preference", "want_to_learn"];
 pub const PER_USER_CHECK: &str =
     "the company plugin evidence file holds no per-person values (emails, logins, home paths)";
@@ -110,7 +110,7 @@ fn clear_personal_dirs() -> Result<()> {
     let ctx = context()?;
     let examples = std::env::current_dir()?.join("profile/examples");
     let mut folders = Vec::new();
-    for name in PERSONAL_DIRS {
+    for name in personal_dirs() {
         let folder = ctx.root.join(name);
         if !checked_folder(&folder)? {
             continue;
@@ -130,35 +130,45 @@ fn clear_personal_dirs() -> Result<()> {
         }
         folders.push(folder);
     }
-    let out = ctx.root.join("out");
-    let reports = out.join("reports");
-    let has_out = checked_folder(&out)?;
-    let has_reports = has_out && checked_folder(&reports)?;
+    let outputs = personal_outputs(&ctx.root)?;
     for folder in folders {
         std::fs::remove_dir_all(folder)?;
     }
-    if has_out {
-        for entry in std::fs::read_dir(&out)? {
-            let entry = entry?;
-            let path = entry.path();
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            if entry.file_type()?.is_file()
-                && (matches!(name.as_ref(), "strategy.md" | "progress.html")
-                    || (name.starts_with("interview-") && name.ends_with(".md")))
-            {
-                std::fs::remove_file(path)?;
-            }
-        }
-    }
-    if has_reports {
-        for entry in std::fs::read_dir(reports)? {
-            let entry = entry?;
-            if entry.file_type()?.is_file() {
-                std::fs::remove_file(entry.path())?;
-            }
-        }
+    for file in outputs {
+        std::fs::remove_file(file)?;
     }
     Ok(())
+}
+
+/// Validate all output paths before either corporate switch removes anything.
+pub fn personal_outputs(root: &Path) -> Result<Vec<PathBuf>> {
+    use careerbrew_vault::backup::{personal_output, REPORTS_DIR};
+    let out = root.join("out");
+    let mut files = Vec::new();
+    if !checked_folder(&out)? {
+        return Ok(files);
+    }
+    let mut collect = |entry: std::fs::DirEntry| -> Result<()> {
+        if !entry.file_type()?.is_file() {
+            return Err(SetupError::role("a job-hunt report path is not a regular file; move it out of the reports folder and retry"));
+        }
+        files.push(entry.path());
+        Ok(())
+    };
+    for entry in std::fs::read_dir(&out)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == REPORTS_DIR {
+            if checked_folder(&entry.path())? {
+                for report in std::fs::read_dir(entry.path())? {
+                    collect(report?)?;
+                }
+            }
+        } else if personal_output(&name.to_string_lossy()) {
+            collect(entry)?;
+        }
+    }
+    Ok(files)
 }
 
 pub fn job_hunt_goals(data: &Value) -> usize {
