@@ -1789,13 +1789,19 @@ fn empty_occupation_download_keeps_the_good_table() {
     let path = careerbrew_vault::helpers::cache_path(&home.path("data"), &key).unwrap();
     // The country disclaimer always mentions O*NET. Only a failure names the source version.
     let source = "O*NET 31.1";
-    assert!(!unread(&home.check()).contains(source));
+    let first = home.check();
+    assert!(!unread(&first).contains(source));
     let good = fs::read(&path).unwrap();
     fs::write(home.fixtures.join(format!("{}.csv", ADDRESSES[0])), "").unwrap();
+    // Failed and complete reads have different report ids. Avoid a tie in latest().
+    home.now = "2026-12-21T10:01".to_owned();
     assert!(unread(&home.check()).contains(source));
     assert_eq!(fs::read(path).unwrap(), good);
+    home.now = "2026-12-21T10:02".to_owned();
     let page = home.post(&cached_question());
-    assert!(!unread(&home.saved(text_of(&page["report"]["id"]))).contains(source));
+    let recovered = home.saved(text_of(&page["report"]["id"]));
+    assert!(!unread(&recovered).contains(source));
+    assert_eq!(recovered["occupations"], first["occupations"]);
 }
 
 #[test]
