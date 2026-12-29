@@ -1787,13 +1787,15 @@ fn empty_occupation_download_keeps_the_good_table() {
     ]
     .map(|value| careerbrew_setup::value::to_canon(&value));
     let path = careerbrew_vault::helpers::cache_path(&home.path("data"), &key).unwrap();
-    assert!(!unread(&home.check()).contains("O*NET"));
+    // The country disclaimer always mentions O*NET. Only a failure names the source version.
+    let source = "O*NET 31.1";
+    assert!(!unread(&home.check()).contains(source));
     let good = fs::read(&path).unwrap();
     fs::write(home.fixtures.join(format!("{}.csv", ADDRESSES[0])), "").unwrap();
-    assert!(unread(&home.check()).contains("O*NET 31.1"));
+    assert!(unread(&home.check()).contains(source));
     assert_eq!(fs::read(path).unwrap(), good);
     let page = home.post(&cached_question());
-    assert!(!unread(&home.saved(text_of(&page["report"]["id"]))).contains("O*NET"));
+    assert!(!unread(&home.saved(text_of(&page["report"]["id"]))).contains(source));
 }
 
 #[test]
