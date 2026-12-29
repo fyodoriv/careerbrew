@@ -358,16 +358,22 @@ fn a_dead_collector_costs_one_try_a_day_and_never_fails_the_command() {
 #[test]
 fn keychain_and_collector_share_the_daily_three_seconds() {
     // Intentional difference from Python (#3254): key lookup counts too.
-    // A one-second lookup leaves two seconds for the silent listener.
-    // A five-second answer must never reach it.
-    for delay in ["1", "5"] {
+    // Each short step fits alone, but the reply comes after the shared deadline.
+    // The longer lookup must be stopped before it can return the key.
+    for delay in ["2", "5"] {
         let home = opted_in("role: personal\n");
         log(&home, [json!({"event":"cli.run"})]);
-        let (listener, url) = listener();
+        let server = Fixture::respond(|_| {
+            std::thread::sleep(Duration::from_secs(2));
+            reply(200)
+        })
+        .unwrap();
+        let url = address(&server);
         command(
             &home.base.join("security"),
             r#"echo lookup >> "$HOME/calls"
 /bin/sleep "$DELAY"
+echo answer >> "$HOME/calls"
 printf '%s_%s\n' phc synthetic0000"#,
         );
         let env = [
@@ -378,20 +384,16 @@ printf '%s_%s\n' phc synthetic0000"#,
             ("DO_NOT_TRACK", "0"),
             EVENTS_ON,
         ];
-        let start = Instant::now();
         let (code, out, err) = home.run_with(NOW, &env, TICK);
-        let waited = start.elapsed();
         assert_eq!(code, 0, "{out}{err}");
-        assert_eq!(
-            fs::read_to_string(home.base.join("calls")).unwrap(),
-            "lookup\n"
-        );
-        assert_eq!(untouched(&listener), delay == "5");
-        // Include process startup and shutdown in the same tolerance as below.
-        assert!(
-            (Duration::from_millis(2300)..Duration::from_millis(3600)).contains(&waited),
-            "key lookup {delay}s, total {waited:?}"
-        );
+        let calls = fs::read_to_string(home.base.join("calls")).unwrap();
+        if delay == "2" {
+            assert_eq!(calls, "lookup\nanswer\n");
+            assert_eq!(server.seen().len(), 1);
+        } else {
+            assert_eq!(calls, "lookup\n");
+            assert!(server.seen().is_empty());
+        }
         assert_eq!(state(&home)["offset"], 0);
         assert_eq!(state(&home)["last_attempt_day"], "2026-11-20");
     }

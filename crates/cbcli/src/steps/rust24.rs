@@ -7549,7 +7549,7 @@ fn send_of(
             end.saturating_duration_since(std::time::Instant::now())
         });
         if wait.is_zero() {
-            return fail("TimeoutError");
+            break;
         }
         let posted =
             transport
