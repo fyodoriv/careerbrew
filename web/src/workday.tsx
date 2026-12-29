@@ -4,7 +4,7 @@ import type { WorkDay, WorkDayStep } from "./api";
 import { friendlyDay } from "./dates";
 import { keepDates } from "./text";
 import { useData } from "./useData";
-import { BlockError, Empty, Section, State } from "./views";
+import { BlockError, Empty, Loading, Section, State } from "./views";
 
 const FINISHED = ["done", "skipped"];
 const WAITS = ["blocked", "failed", "stale"];
@@ -122,7 +122,7 @@ function Goals() {
   );
 }
 
-function Commitments({ day }: { day: WorkDay }) {
+function Commitments({ day }: { day: WorkDay | null }) {
   const q = useData(api.promises, [], { live: true });
   return (
     <State q={q} label="your commitments" compact>
@@ -140,15 +140,15 @@ function Commitments({ day }: { day: WorkDay }) {
             ))}
           </ul>
         );
-        const groups = byGoal(open, day.goal_of);
+        const groups = byGoal(open, day?.goal_of ?? {});
         // An open promise never folds: it may be overdue.
-        return groups ? <>{groups.map(([goal, rows]) => <div key={goal}><h3>{goalTitle(goal, day.goal_lines)}</h3>{list(rows)}</div>)}</> : list(open);
+        return day && groups ? <>{groups.map(([goal, rows]) => <div key={goal}><h3>{goalTitle(goal, day.goal_lines)}</h3>{list(rows)}</div>)}</> : list(open);
       }}
     </State>
   );
 }
 
-function Projects({ day }: { day: WorkDay }) {
+function Projects({ day }: { day: WorkDay | null }) {
   const q = useData(api.workProjects, [], { live: true });
   return (
     <State q={q} label="your projects" compact>
@@ -156,8 +156,8 @@ function Projects({ day }: { day: WorkDay }) {
         const active = d.projects.filter((p) => p.status === "active");
         if (!active.length) return <Empty>No active project: <a href="#/work/projects">add one</a>.</Empty>;
         const list = (rows: typeof active) => <ul className="rows">{rows.map((p) => <li key={p.name}>{p.title}<span className="muted small"> · last update {p.last_update ? keepDates(localDate(p.last_update)) : "never"}</span></li>)}</ul>;
-        const groups = byGoal(active, day.goal_of);
-        if (!groups) return <details><summary>Active projects ({active.length})</summary>{list(active)}</details>;
+        const groups = byGoal(active, day?.goal_of ?? {});
+        if (!day || !groups) return <details><summary>Active projects ({active.length})</summary>{list(active)}</details>;
         // A goal with no status line and no project update today stays folded.
         return (
           <>
@@ -200,27 +200,35 @@ export function WorkDayView() {
     const timer = window.setInterval(reload, Math.max(60, data.refresh_in_seconds) * 1000);
     return () => window.clearInterval(timer);
   }, [data, reload]);
+  // Keep the same section keys when the server supplies the titles and grouping.
+  const sections: WorkDay["sections"] = data?.sections ?? [
+    { id: "needs_you", title: "Needs you" },
+    { id: "goals", title: "Goals" },
+    { id: "commitments", title: "Commitments" },
+    { id: "projects", title: "Projects" },
+    { id: "steps", title: "Steps" },
+    { id: "updates", title: "Updates" },
+  ];
+  const unavailable = (label: string) => q.loading
+    ? <Loading label={label} compact />
+    : <p className="muted small">Retry the work day above to see {label}.</p>;
+  const bodies: Record<string, ReactNode> = {
+    needs_you: data ? <NeedsYou day={data} /> : unavailable("what needs you"),
+    goals: <Goals />,
+    commitments: <Commitments day={data} />,
+    projects: <Projects day={data} />,
+    steps: data ? <Steps day={data} /> : unavailable("today’s steps"),
+    updates: <Updates />,
+  };
   return (
-    <State q={q} label="your work day">
-      {(day) => {
-        const bodies: Record<string, ReactNode> = {
-          needs_you: <NeedsYou day={day} />,
-          goals: <Goals />,
-          commitments: <Commitments day={day} />,
-          projects: <Projects day={day} />,
-          steps: <Steps day={day} />,
-          updates: <Updates />,
-        };
-        return (
-          <div className="stack workday">
-            <Age day={day} />
-            {day.sections.map((s) => <Section key={s.id} title={s.title} block={`workday-${s.id.replace("_", "-")}`}>
-              {s.warning && <BlockError label={s.title} error={s.warning} retry={reload} busy={q.loading} />}
-              {!(s.warning && (s.id === "steps" || (s.id === "needs_you" && !day.needs_you.length))) && bodies[s.id]}
-            </Section>)}
-          </div>
-        );
-      }}
-    </State>
+    <div className="stack workday">
+      <State q={q} label="your work day">{(day) => <Age day={day} />}</State>
+      {sections.map((s) => bodies[s.id] && (
+        <Section key={s.id} title={s.title} block={`workday-${s.id.replace("_", "-")}`}>
+          {s.warning && <BlockError label={s.title} error={s.warning} retry={reload} busy={q.loading} />}
+          {!(s.warning && (s.id === "steps" || (s.id === "needs_you" && !data?.needs_you.length))) && bodies[s.id]}
+        </Section>
+      ))}
+    </div>
   );
 }

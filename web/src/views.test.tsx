@@ -502,10 +502,14 @@ describe("views", () => {
       : new Response(JSON.stringify(String(url).includes("/api/study") ? study : cards), { status: 200 }))));
     const { container } = render(<PracticeView />);
     const page = within(container);
-    expect(await page.findByRole("alert")).toHaveTextContent("Could not load your cards: synthetic read failure");
+    await waitFor(() => expect(page.getAllByRole("alert")).toHaveLength(2));
+    const [cardsError, studyError] = page.getAllByRole("alert");
+    expect(cardsError).toHaveTextContent("Could not load your cards: synthetic read failure");
+    expect(studyError).toHaveTextContent("Could not load your study numbers");
+    expect(within(studyError).getByRole("button", { name: "Retry" })).toBeEnabled();
 
     fail = false;
-    fireEvent.click(page.getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(cardsError).getByRole("button", { name: "Retry" }));
     expect(await page.findByText("No reviews yet. Answer the card to start your numbers.")).toBeInTheDocument();
     expect(page.queryByRole("alert")).toBeNull();
     cleanup();  // the next test counts every alert on the page
@@ -1003,4 +1007,88 @@ it("a partly sourced interview loop says it is partial (issue #780)", async () =
   mockApi({ company: "Examplecorp", known: true, loop: [], uncovered: ["coding-onsite"], values: [], company_tips: [], source_list: {} });
   render(<InterviewsView company="Examplecorp" />);
   expect(await screen.findByText(/^Partial loop: the sources do not cover every round/)).toBeVisible();
+});
+
+function failPanel(path: string, answers: Record<string, unknown>) {
+  clearCache();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    url === path ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(answers[url] ?? {}))));
+}
+
+it("keeps ranking controls and agent activity when Work fails (#3276)", async () => {
+  failPanel("/api/work", { "/api/priority": { projects: [{ name: "Sample", rank: 1, today: 0, open_tasks: 1 }] }, "/api/agents": { groups: [] } });
+  render(<WorkView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("your work");
+  expect(await screen.findByRole("button", { name: "Remove from ranking: Sample" })).toBeEnabled();
+  expect(await screen.findByText(/No agent has reported yet/)).toBeVisible();
+});
+
+it("keeps Work refresh notices outside the card grid (#3276)", async () => {
+  mockApi({ promo: { competencies: [] }, gaps: [], tasks: [], evidence: [] });
+  const first = render(<WorkView />);
+  await screen.findByText("Tasks by priority");
+  first.unmount();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    url === "/api/work" ? new Response("{}", { status: 500 }) : new Response("{}")));
+  render(<WorkView />);
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("your work");
+  expect(error.closest(".grid")).toBeNull();
+  expect(screen.getByText(/Updated .*not refreshed/).closest(".grid")).toBeNull();
+  expect(screen.getByText("Tasks by priority").closest(".grid")).toBeInTheDocument();
+});
+
+it("shows study progress without inventing card counts when cards fail (#3276)", async () => {
+  failPanel("/api/cards", { "/api/study": { reviews_total: 4, reviews_week: 3, due_now: 2, weeks: [] } });
+  render(<PracticeView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("your cards");
+  expect(await screen.findByText("Reviews this week")).toBeVisible();
+  expect(screen.queryByText(/No cards yet/)).toBeNull();
+});
+
+it("keeps settings when connectors fail (#3276)", async () => {
+  failPanel("/api/setup", { "/api/overview": { watcher: { state: "off" } }, "/api/config": { settings: [] } });
+  render(<SetupView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("machine's setup");
+  expect(await screen.findByText(/defaults unless you change them/)).toBeVisible();
+});
+
+it("keeps voice practice when companies fail (#3276)", async () => {
+  failPanel("/api/interviews", { "/api/drill": { item: { id: "sample", prompt: "Why?" }, criteria: [], stt: false } });
+  render(<InterviewsView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("companies");
+  expect(await screen.findByLabelText("Typed answer")).toBeEnabled();
+});
+
+it.each([true, false])("restores a failed grade when reopened before rejection is %s (#3276)", async (early) => {
+  let rejectGrade!: () => void;
+  let reads = 0;
+  const card = { id: "demo", topic: "arrays", question: "Try again?", answer: "Yes" };
+  const cards = { queue: [card], stats: { total: 1, suspended: [], by_topic: {}, retention_30d: null } };
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return new Promise<Response>((resolve) => {
+      rejectGrade = () => resolve(new Response(JSON.stringify({ error: "synthetic save detail" }), { status: 500 }));
+    });
+    if (url !== "/api/cards") return new Response(JSON.stringify({ reviews_total: 0, weeks: [] }));
+    return ++reads === 1 ? new Response(JSON.stringify(cards)) : new Response("{}", { status: 500 });
+  }));
+  const first = render(<PracticeView />);
+  fireEvent.click(await screen.findByRole("button", { name: /Show answer/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Good/ }));
+  await waitFor(() => expect(rejectGrade).toBeDefined());
+  if (early) {
+    first.unmount();
+    render(<PracticeView />);
+    expect(screen.queryByText("Try again?")).toBeNull();
+  }
+  await act(async () => rejectGrade());
+  if (!early) {
+    expect(screen.getByRole("alert")).toHaveTextContent(/grade.*try again/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(/synthetic save detail.*Fix:/);
+    first.unmount();
+    render(<PracticeView />);
+  }
+  expect(await screen.findByText("Try again?")).toBeVisible();
+  expect(await screen.findByText(/Could not save your grade/)).toHaveTextContent(/synthetic save detail.*Fix:/);
+  expect(await screen.findByRole("button", { name: /Show answer/ })).toBeEnabled();
 });

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { About } from "./about";
 import { api, ApiError, localStamp } from "./api";
-import type { Goal, Goals, GrowthReport, Rating, Step, SubmitResult, Teach } from "./api";
+import type { Goal, Goals, GrowthReport, Rating, Step, SubmitResult } from "./api";
 import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
 import { useData } from "./useData";
 import { friendlyDay } from "./dates";
 import { cardKey, keepDates, withCode } from "./text";
-import { DataTable, Empty, Markdown, RefreshError, ReportProblem, Section, Stat, State } from "./views";
+import { DataTable, Empty, Loading, Markdown, RefreshError, ReportProblem, Section, Stat, State } from "./views";
 
 // ---------- teacher mode: one step at a time ----------
 
@@ -299,10 +299,10 @@ export function TeachView() {
     q.reload(); // refresh today's steps and minutes
   };
   return (
-    <State q={q} label="your next step">
-      {(d: Teach) => current && (
-        <div className="split split-main">
-          <div className="stack" data-block="step">
+    <div className="split split-main">
+      <div className="stack" data-block="step">
+        <State q={q} label="your next step">
+          {() => current && <>
             <About block="step" />
             {message && <p className="callout teacher-says" role="status"><strong>Teacher:</strong> {message}</p>}
             {result && <Section title="Your last attempt"><Result r={result} /></Section>}
@@ -312,36 +312,38 @@ export function TeachView() {
               <fieldset className="plain" disabled={act.busy}><StepBody key={stepKey} step={current} onDone={done} /></fieldset>
               <ActStatus act={act} label="Checking…" />
             </Section>
+          </>}
+        </State>
+      </div>
+      <div className="stack">
+        <GoalCard />
+        {!q.data && q.loading && <Loading label="today’s steps" />}
+        {q.data && <Section title="Today" block="today-steps">
+          <div className="stats">
+            <Stat label="Steps" value={q.data.summary.steps} />
+            <Stat label="Minutes" value={q.data.summary.minutes} />
           </div>
-          <div className="stack">
-            <GoalCard />
-            <Section title="Today" block="today-steps">
-              <div className="stats">
-                <Stat label="Steps" value={d.summary.steps} />
-                <Stat label="Minutes" value={d.summary.minutes} />
-              </div>
-              <p className="muted small">Mistakes that repeated: {d.summary.mistake_repeat_rate === null ? "none yet" : `${Math.round(d.summary.mistake_repeat_rate * 100)}%`}</p>
-            </Section>
-            <Section title="Help the teacher improve" block="feedback">
-              {fbSent ? <p className="muted small" role="status">Thanks. It becomes a fix in the next teacher update; most fixes come from what the teacher notices on its own.</p> : (
-                <form className="stack" onSubmit={(e) => { e.preventDefault(); void fbAct.run(() => api.teachFeedback(fb, current.kind)).then((r) => r !== undefined && setFbSent(true)); }}>
-                  <textarea aria-label="Feedback for the teacher" value={fb} onChange={(e) => setFb(e.target.value)} placeholder="What should the teacher do differently?" />
-                  <button type="submit" disabled={fbAct.busy || !fb.trim()}>Send feedback</button>
-                  <ActStatus act={fbAct} label="Sending…" />
-                </form>
-              )}
-              <Improvements />
-            </Section>
-          </div>
-        </div>
-      )}
-    </State>
+          <p className="muted small">Mistakes that repeated: {q.data.summary.mistake_repeat_rate === null ? "none yet" : `${Math.round(q.data.summary.mistake_repeat_rate * 100)}%`}</p>
+        </Section>}
+        <Section title="Help the teacher improve" block="feedback">
+          {!current && q.error && <p className="muted small">Retry the next step to send feedback about it.</p>}
+          {current && (fbSent ? <p className="muted small" role="status">Thanks. It becomes a fix in the next teacher update; most fixes come from what the teacher notices on its own.</p> : (
+            <form className="stack" onSubmit={(e) => { e.preventDefault(); void fbAct.run(() => api.teachFeedback(fb, current.kind)).then((r) => r !== undefined && setFbSent(true)); }}>
+              <textarea aria-label="Feedback for the teacher" value={fb} onChange={(e) => setFb(e.target.value)} placeholder="What should the teacher do differently?" />
+              <button type="submit" disabled={fbAct.busy || !fb.trim()}>Send feedback</button>
+              <ActStatus act={fbAct} label="Sending…" />
+            </form>
+          ))}
+          <Improvements />
+        </Section>
+      </div>
+    </div>
   );
 }
 
 function Improvements() {
   const q = useData(api.improvements);
-  if (!q.data && q.error) return <State q={q} label="what the teacher noticed">{() => null}</State>;
+  if (!q.data && q.error) return <State q={q} label="what the teacher noticed" compact>{() => null}</State>;
   if (!q.data?.improvements.length) return null;
   return (
     <details><summary>What the teacher noticed ({q.data.improvements.length})</summary>

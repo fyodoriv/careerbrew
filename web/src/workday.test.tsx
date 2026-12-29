@@ -104,3 +104,22 @@ describe("Work day view", () => {
     await waitFor(() => expect(reads()).toBe(first + 1));
   });
 });
+
+it("shows four independent sections without the day or its goal map (#3276)", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/workday") return new Response("{}", { status: 500 });
+    const body = url === "/api/promises" ? { promises: [{ name: "check", title: "Check sample", url: "" }] }
+      : url === "/api/work/projects" ? { projects: [{ name: "demo", title: "Sample project", status: "active" }] }
+      : answer(url);
+    return new Response(JSON.stringify(body));
+  }));
+  render(<WorkDayView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("your work day");
+  for (const name of ["Needs you", "Steps"]) {
+    expect(screen.getByRole("region", { name })).toHaveTextContent(/Retry.*work day/);
+  }
+  expect(await screen.findByText(/No goal saved/)).toBeVisible();
+  expect(await screen.findByText("Check sample")).toBeVisible();
+  expect(await screen.findByText("Active projects (1)")).toBeVisible();
+  expect(await screen.findByText(/Nothing logged as done/)).toBeVisible();
+});
