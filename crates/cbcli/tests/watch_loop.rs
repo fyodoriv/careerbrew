@@ -2684,6 +2684,23 @@ fn day_watch_on_reads_a_long_version_text_like_python() {
     }
 }
 
+#[test]
+fn a_refused_watch_once_creates_no_day_folder_or_results_lock() {
+    let home = Home::new();
+    let day = home.data().join("day");
+    fs::remove_file(day.join("watch.json")).unwrap();
+    fs::remove_file(day.join("calendars.yaml")).unwrap();
+    fs::remove_dir(&day).unwrap();
+    // Pass the watcher's text-id check, then fail the day log's signal check.
+    home.write(
+        "work/feed/events.jsonl",
+        "{\"id\":\"e1\",\"actor\":\"me\",\"signal\":\"check-in\",\"thread\":[]}\n",
+    );
+    let out = home.run(&["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(!day.exists(), "a refused watch must leave no day folder");
+}
+
 /// A home with no work that keeps one row takes the work turn (#1835).
 #[test]
 fn a_watch_once_beside_a_kept_row_needs_no_python() {
