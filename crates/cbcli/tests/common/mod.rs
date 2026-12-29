@@ -2018,3 +2018,52 @@ pub fn flow_before_session_contract(seen: &mut serde_json::Value) {
         _ => {}
     }
 }
+
+/// Linux counts bytes returned by read calls, including unrelated startup
+/// reads. Leave half a log for startup, too little for another pass.
+#[cfg(target_os = "linux")]
+pub fn activity_reads(home: &Home, args: &[&str], log: &str, passes: usize) -> String {
+    use std::io::Read;
+    let path = home.data.join("logs/events.jsonl");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, log).unwrap();
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, home);
+    let mut child = cmd
+        .args(args)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = String::new();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut output)
+        .unwrap();
+    // After stdout closes, read the child's counters before reaping it.
+    let io = std::fs::read_to_string(format!("/proc/{}/io", child.id()));
+    assert!(child.wait().unwrap().success(), "{output}");
+    let bytes = io
+        .unwrap()
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse::<usize>()
+        .unwrap();
+    let expected = passes * log.len();
+    assert!(
+        (expected..expected + log.len() / 2).contains(&bytes),
+        "{args:?} read {bytes} bytes, expected {expected} plus startup"
+    );
+    output
+}
+
+#[cfg(target_os = "linux")]
+pub fn old_polls() -> String {
+    format!(
+        "{{\"event\":\"web.api\",\"ts\":\"2024-01-01T00:00:00Z\"}}{}\n",
+        " ".repeat(1024)
+    )
+    .repeat(4096)
+}

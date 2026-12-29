@@ -355,3 +355,26 @@ fn career_gain_add_matches_python() {
     let second = home("rust28g-add-second", &[ZONE, PLAIN, GAINS]);
     same(&second, &add("help", url), "add to a ledger");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn three_judges_share_one_log_pass() {
+    strict(NOW);
+    let mut h = home("gain-event", &[ZONE, PLAIN, PENDING]);
+    let mut ledger: serde_json::Value = serde_json::from_str(PENDING.1).unwrap();
+    ledger["evidence"] = "event:cli.run@2026-11-02T10:00:00Z".into();
+    ledger["evidence_kind"] = "event".into();
+    std::fs::write(h.data.join(PENDING.0), format!("{ledger}\n")).unwrap();
+    let answers = judges(&mut h, "VERDICT: no\n");
+    activity_reads(
+        &h,
+        &["career", "gain", "judge", "g001"],
+        &(old_polls() + LOG),
+        1,
+    );
+    let requests = std::fs::read_to_string(answers.join("requests.jsonl")).unwrap();
+    assert_eq!(requests.lines().count(), 3);
+    assert!(requests
+        .lines()
+        .all(|line| line.contains("cli.run") && !line.contains("left out")));
+}

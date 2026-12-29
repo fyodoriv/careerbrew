@@ -7028,3 +7028,14 @@ fn an_invalid_project_name_outside_ascii_matches_python() {
         same(&home, args, "name outside ASCII");
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn status_skips_the_consumed_prefix() {
+    strict(NOW);
+    let log = old_polls();
+    let saved = state(&format!("{YES_TIME}, \"offset\": {}", log.len()));
+    let h = telemetry_home("tel-cursor", YES, saved);
+    let output = activity_reads(&h, &["telemetry", "status"], &log, 0);
+    assert!(output.contains("pending: 0"), "{output}");
+}
