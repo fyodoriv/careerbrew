@@ -524,6 +524,7 @@ Records when each check last ran, what it found and what is pending. Waiting che
 Native impact updates accept accented text and preserve the saved evidence links.
 Focus, PM grading and the daily update preserve the full impact integer in plan reasons. Ranking uses the numeric score even when the task stores it as text.
 Week and Today show legacy YAML due values in plan reasons. Only a date that the planner can read changes urgency. Viewing the plan leaves the task file unchanged.
+Week keeps the full task title and accepts estimates from 0.05 to 200 hours, including six minutes (0.1 hours).
 
 **Setup (2/5)** — Tasks, project context and impact estimates.
 
