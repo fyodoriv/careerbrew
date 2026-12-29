@@ -1794,9 +1794,24 @@ fn only_a_scheduled_weekend_needs_the_weekend_switch() {
         .output()
         .unwrap();
     let message = String::from_utf8(out.stdout).unwrap();
-    assert!(message.contains("watch_weekends true"), "{message}");
+    assert!(
+        message.contains("careerbrew data edit settings.yaml"),
+        "{message}"
+    );
+    assert!(message.contains("watch_weekends: true"), "{message}");
+    assert!(message.contains("weekend collection skipped"), "{message}");
     assert!(home.python_starts().is_empty());
     assert_eq!(home.cycles(), 0);
+
+    home.write("settings.yaml", "watch_weekends: true\n");
+    let corrected = home
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    assert!(corrected.status.success(), "{corrected:?}");
+    assert_eq!(home.cycles(), 1);
+    assert!(home.python_starts().is_empty());
 }
 
 #[test]

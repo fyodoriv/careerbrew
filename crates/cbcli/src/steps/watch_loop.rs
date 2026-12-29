@@ -1010,7 +1010,7 @@ fn cycle(
     };
     if let Some(now) = now {
         let Some(weekends) = s.weekends else {
-            log("watcher: watch_weekends needs true or false. To collect on weekends, run careerbrew config set watch_weekends true (breaks US-26)");
+            log("watcher: weekend collection skipped. Run `careerbrew data edit settings.yaml` and set `watch_weekends: true` or `watch_weekends: false` (breaks US-26)");
             return Some(0);
         };
         match in_work_hours(now, &s.start, &s.end, weekends, &s.schedule) {
