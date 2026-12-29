@@ -2179,10 +2179,9 @@ fn collect(
                 next.insert(source.id.clone(), total);
             }
         }
-        let written = serde_json::to_string(&next)
+        serde_json::to_string(&next)
             .map_err(|_| careerbrew_vault::atomic::StoreError::Codec("json"))
-            .and_then(|text| store.write_text(&counts_path, &text));
-        written
+            .and_then(|text| store.write_text(&counts_path, &text))
     };
     if !sources.is_empty() {
         let saved = careerbrew_vault::lock::with_lock(&counts_path, save_counts)

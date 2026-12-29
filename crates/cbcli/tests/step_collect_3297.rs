@@ -12,7 +12,7 @@ const FEED: (&str, &str) = (
     "{\"id\": \"pagerduty:P1\", \"source\": \"pagerduty\", \"kind\": \"pagerduty\", \"title\": \"Resolved page\", \"at\": \"2026-11-19T10:00:00+00:00\", \"url\": \"\", \"tags\": [], \"origin\": \"user\", \"evidence\": true, \"personal\": false}\n",
 );
 
-fn setup(id: &str, files: &[(&str, &str)], gh: &str) -> Home {
+fn setup(id: &'static str, files: &'static [(&'static str, &'static str)], gh: &str) -> Home {
     strict("2026-11-20T09:00:00");
     let mut h = prepare_setup(&Setup {
         id,
@@ -99,7 +99,7 @@ fn a_personal_mark_waits_for_a_collect_that_saves_its_first_row() {
 const TWICE: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  \"$dir/second\" >/dev/null || exit 1\n  cat \"$dir/old.json\"\nelse\n  cat \"$dir/new.json\"\nfi";
 
 /// The output of the first collect, which saves last.
-fn overlapping(id: &str, old: &str, new: &str) -> (Home, String) {
+fn overlapping(id: &'static str, old: &str, new: &str) -> (Home, String) {
     let h = setup(id, &[ZONE, PLAIN, SOURCES], TWICE);
     let bin = h._dir.path().join("fake-bin");
     for (file, title) in [("old.json", old), ("new.json", new)] {
