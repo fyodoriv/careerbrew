@@ -1636,7 +1636,21 @@ fn locked_publication(home: &Home, args: &[&str], input: &str, copies: usize) {
 
 #[test]
 fn two_checkup_reports_wait_and_keep_separate_pages() {
+    checkup_reports(&initialised(), 2);
+}
+
+#[test]
+fn checkup_still_writes_a_page_when_an_older_summary_is_damaged() {
     let home = initialised();
+    // Malformed JSON is skipped. A nonnumeric sequence fails the summary read.
+    home.write(
+        "out/reports/repo-checkup-20261018-080000.json",
+        r#"{"seq":"damaged"}"#,
+    );
+    checkup_reports(&home, 1);
+}
+
+fn checkup_reports(home: &Home, copies: usize) {
     for (ext, text) in [
         ("title", "Health"),
         ("cmd", "health"),
@@ -1648,7 +1662,7 @@ fn two_checkup_reports_wait_and_keep_separate_pages() {
     let logs = home.data.join("logs");
     let out = home.base.join("page.html");
     locked_publication(
-        &home,
+        home,
         &[
             "__report-html",
             "html",
@@ -1658,7 +1672,7 @@ fn two_checkup_reports_wait_and_keep_separate_pages() {
             "0",
         ],
         "",
-        2,
+        copies,
     );
 }
 
