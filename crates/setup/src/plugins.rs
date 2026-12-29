@@ -1904,15 +1904,21 @@ fn imports_watch_stop(text: &str) -> bool {
     text.split("from careerbrew.day.watch import ")
         .skip(1)
         .any(|tail| {
-            let names = match tail.trim_start().strip_prefix('(') {
-                Some(list) => list.split(')').next().unwrap_or_default(),
-                None => tail.split(['\n', ';']).next().unwrap_or_default(),
-            };
-            names.lines().any(|line| {
+            let list = tail.trim_start().strip_prefix('(');
+            for line in list.unwrap_or(tail).lines() {
                 let code = line.split_once('#').map_or(line, |(code, _)| code);
-                code.split(',')
+                let end = code.find([')', ';']);
+                if code[..end.unwrap_or(code.len())]
+                    .split(',')
                     .any(|item| item.split_whitespace().next() == Some("stop"))
-            })
+                {
+                    return true;
+                }
+                if list.is_none() || end.is_some() {
+                    break;
+                }
+            }
+            false
         })
 }
 
