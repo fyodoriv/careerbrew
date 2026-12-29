@@ -1840,8 +1840,8 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     Ok(out)
 }
 
-/// Scan the whole text once. Argument separators may span lines. Options
-/// stay on one line so an unrelated next command cannot become the target.
+/// Commas can continue an argument list across lines. Runner options
+/// stop at shell separators so a later command cannot become the target.
 pub fn uses_python_program(text: &str) -> bool {
     static PROGRAM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(concat!(
@@ -1850,9 +1850,9 @@ pub fn uses_python_program(text: &str) -> bool {
             r"|venv/bin/",
             r"|\bimport\s+(?:[\w.]+\s*,\s*)*",
             r#"|\b(?:import_module|run_module)\s*\(\s*['"]"#,
-            r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|.*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
+            r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
             r#"|\bpipx[\s'",]+(?:run|install)\b|venv/bin/activate\b)"#,
-            r#"(?:[\s'",]+|.*[^\w/\r\n-])"#,
+            r#"(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?(?:,\s*|[^\w/;&|\r\n-]))"#,
             r")careerbrew(?:$|[^\w/-])",
         ))
         .expect("Python program patterns")

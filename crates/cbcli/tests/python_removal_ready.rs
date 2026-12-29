@@ -259,6 +259,15 @@ fn python_program_mentions_in_plugin_text() {
         ("python3 -Im careerbrew day", true),
         ("python3 -um careerbrew day", true),
         ("uv --project x run careerbrew", true),
+        (
+            r#"subprocess.run(["uv", "run", "--project", root,
+"careerbrew", "day", "list"])"#,
+            true,
+        ),
+        ("uv run pytest && careerbrew day list", false),
+        ("uv run pytest; careerbrew day list", false),
+        ("uv run pytest | careerbrew day list", false),
+        ("cd tools && uv run --project . careerbrew day", true),
         ("uv tool run careerbrew", true),
         ("uv tool install careerbrew", true),
         ("pipx run careerbrew", true),
@@ -367,6 +376,7 @@ fn python_program_mentions_in_plugin_text() {
         ("uv run pytest\ncareerbrew day", false),
     ];
     let file = |i: usize, text: &str| match text {
+        s if s.starts_with("subprocess.run(") => format!("demo/{i}.py"),
         s if s.starts_with("name: demo") => "demo/careerbrew-plugin.yaml".to_owned(),
         s if s.starts_with("hook:") => format!("demo/{i}.yaml"),
         s if s.starts_with('{') => format!("demo/{i}.json"),
