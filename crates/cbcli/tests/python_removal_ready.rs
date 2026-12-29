@@ -130,6 +130,146 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     assert!(report.contains("demo/commands/draft.md"), "{report}");
 }
 
+fn inventory_home() -> Home {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let plugin = home.base.join("demo-source");
+    std::fs::create_dir(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic plugin.\n",
+    )
+    .unwrap();
+    home.ok(NOW, &["plugin", "add", plugin.to_str().unwrap()]);
+    home
+}
+
+// Intentional difference from the Python answers. Silence cannot prove readiness.
+#[test]
+fn inventory_distinguishes_a_finished_read_from_no_check() {
+    let home = Home::new(&[]);
+    let listed = home.ok(NOW, &["plugin", "list"]);
+    assert!(listed.contains("python inventory v2: ready, plugins=0 files=0 skipped=0"));
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(check["version"], 2);
+    assert_eq!(check["complete"], true);
+    assert_eq!(check["ready"], true);
+}
+
+#[test]
+fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
+    let home = inventory_home();
+    let uses = [
+        (
+            "one.json",
+            r#"{"command":"python3","args":["-m","careerbrew","day","list"]}"#,
+        ),
+        (
+            "many.json",
+            "{\n\"hooks\":[{\"args\":[\n\"-m\",\n\"careerbrew\"],\n\"command\":\"python\"}]}",
+        ),
+        (
+            "flow.yaml",
+            "server: {command: python3, args: ['-m', careerbrew]}",
+        ),
+        (
+            "block.yml",
+            "command: python\nargs:\n  - -m\n  - careerbrew",
+        ),
+        (
+            "inline.toml",
+            "hook = { command = 'python3', args = ['-m', 'careerbrew'] }",
+        ),
+        (
+            "server.toml",
+            "[servers.demo]\ncommand = 'bin/python3'\nargs = [\n'-m',\n'careerbrew.day.watch'\n]",
+        ),
+        ("if.py", "if enabled: import careerbrew"),
+        ("try.py", "try: from careerbrew import day"),
+        (
+            "load.py",
+            "pkg = importlib.import_module(\"careerbrew.work.drafts\")",
+        ),
+        ("run.py", "runpy.run_module('careerbrew')"),
+        ("shell.sh", "python -c 'if enabled: import careerbrew'"),
+        ("partial.json", "{\npython3 -m careerbrew day"),
+    ];
+    let harmless = [
+        (
+            "other.json",
+            r#"{"command":"python","args":["-m","careerbrewing"]}"#,
+        ),
+        (
+            "split.json",
+            r#"[{"command":"python"},{"command":"echo","args":["-m","careerbrew"]}]"#,
+        ),
+        ("echo.yml", "command: echo\nargs: ['-m', careerbrew]"),
+        ("text.toml", "command = 'careerbrew'"),
+        ("comment.py", "# try: import careerbrew"),
+        ("neighbor.py", "if enabled: import careerbrewing"),
+        ("other.py", "runpy.run_module('careerbrewing')"),
+        (
+            "string.py",
+            "print(\"importlib.import_module('careerbrew')\")",
+        ),
+        ("comment.sh", "python -m other # python -m careerbrew"),
+        ("native.sh", "careerbrew day list"),
+    ];
+    for (file, text) in uses.into_iter().chain(harmless) {
+        home.write(&format!("plugins/demo/{file}"), text);
+    }
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    let hits = check["uses"].as_array().unwrap();
+    assert_eq!(hits.len(), 12, "{check}");
+    for (file, _) in uses {
+        assert!(
+            hits.iter().any(|hit| hit["file"] == format!("demo/{file}")),
+            "{file}"
+        );
+    }
+    assert_eq!(check["files"], 23);
+    assert_eq!(check["by_lines"], 16);
+    assert_eq!(check["ready"], false);
+}
+
+fn checkup_blockers(home: &Home) -> String {
+    let (code, _, _) = home.run(NOW, &["checkup"]);
+    assert_eq!(code, 1);
+    let report: serde_json::Value =
+        serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    report["blockers"].to_string()
+}
+
+#[test]
+fn skips_are_counted_and_never_signal_ready() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = inventory_home();
+    home.write("plugins/demo/large", &"a".repeat((1 << 20) + 1));
+    home.write("plugins/demo/node_modules/a", "");
+    home.write("plugins/demo/__pycache__/a", "");
+    home.write("plugins/demo/denied", "");
+    let denied = home.data.join("plugins/demo/denied");
+    std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(check["complete"], false);
+    assert_eq!(check["ready"], false);
+    assert_eq!(check["skipped"], 4);
+    assert_eq!(
+        check["examples"],
+        serde_json::json!(["demo/__pycache__", "demo/denied", "demo/large"])
+    );
+    let text = home.ok(NOW, &["plugin", "list"]);
+    assert!(text.contains("not complete") && !text.contains("ready"));
+    std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(checkup_blockers(&home).contains("not complete"));
+}
+
+#[test]
+fn checkup_warns_even_when_every_plugin_file_was_read() {
+    let home = inventory_home();
+    home.write("plugins/demo/script.py", "import careerbrew");
+    assert!(checkup_blockers(&home).contains("demo/script.py"));
+}
+
 /// The process that holds the watcher's two locks, as a live watcher does,
 /// and the native loop that may replace it. Both end with the test.
 struct Watcher(Child, PathBuf);
