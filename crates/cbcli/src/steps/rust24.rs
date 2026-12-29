@@ -7734,19 +7734,24 @@ fn record_week(
             .is_some_and(|day| start <= day && day < end)
     };
     let rows = |rel: &str| reader.rows(&reader.path(rel));
-    let days = rows("logs/events.jsonl").map(|rows| {
-        rows.iter()
-            .filter(|row| {
-                text(row, "event").as_deref() == Some("cli.run")
-                    && text(row, "command").is_some_and(|command| {
-                        careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
-                    })
-                    && in_week(row, "ts")
-            })
-            .filter_map(|row| clock.local_day(&text(row, "ts")?).ok().flatten())
-            .collect::<std::collections::BTreeSet<_>>()
-            .len()
-    });
+    let mut active = std::collections::BTreeSet::new();
+    let days = reader
+        .visit_events(0, |row| {
+            if text(row, "event").as_deref() == Some("cli.run")
+                && text(row, "command").is_some_and(|command| {
+                    careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
+                })
+            {
+                if let Some(day) = text(row, "ts")
+                    .and_then(|ts| clock.local_day(&ts).ok().flatten())
+                    .filter(|day| start <= *day && *day < end)
+                {
+                    active.insert(day);
+                }
+            }
+            Some(())
+        })
+        .map(|_| active.len());
     let cards = rows("tutor/card-reviews.jsonl")
         .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
     let exercises = rows("tutor/exercise-attempts.jsonl").map(|rows| {
