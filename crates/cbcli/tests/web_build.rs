@@ -327,6 +327,13 @@ fn web_build_and_check_need_only_sha256sum() {
     }
     fs::remove_file(bin.join("shasum")).unwrap();
     std::os::unix::fs::symlink("/usr/bin/sha1sum", bin.join("sha1sum")).unwrap();
+    fs::remove_file(bin.join("sha256sum")).unwrap();
+    run(&["--check"]);
+    // Force a build to reach the dependency check. Any npm ci now fails.
+    fixture.mark("break-ci");
+    put(&fixture.checkout, "web/src/App.tsx", "changed\n");
+    run(&[]);
+    assert_eq!(fixture.page(), "changed\n");
     run(&["--check"]);
 }
 

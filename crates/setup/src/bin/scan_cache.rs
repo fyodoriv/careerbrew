@@ -77,8 +77,12 @@ fn run(
 
 /// The scan did not finish, so `careerbrew-native` runs it and prints why.
 fn full_program() -> ! {
+    let Ok(host) = host_target() else {
+        std::process::exit(1);
+    };
     let status = Command::new("cargo")
         .args(["run", "--quiet", "--locked", "--target-dir", "target"])
+        .args(["--target", &host])
         .args(["-p", "careerbrew-cli", "--bin", "careerbrew-native", "--"])
         .args(env::args_os().skip(2))
         .status();
@@ -112,6 +116,15 @@ fn remove_abandoned(cache: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn host_target() -> io::Result<String> {
+    output(Command::new("rustc").arg("-vV"))?
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .filter(|host| !host.is_empty())
+        .map(String::from)
+        .ok_or_else(|| Error::other("cannot determine scanner host"))
+}
+
 fn main() -> io::Result<()> {
     let cache = PathBuf::from(env::args_os().nth(1).unwrap());
     remove_abandoned(&cache)?;
@@ -141,9 +154,12 @@ fn main() -> io::Result<()> {
             }
         }
     }
-    let built = Path::new("target/debug/careerbrew-scan");
+    let host = host_target()?;
+    let built = Path::new("target")
+        .join(&host)
+        .join("debug/careerbrew-scan");
     // A cross-target build must never republish an old host executable.
-    let previous = fs::metadata(built).and_then(|m| m.modified()).ok();
+    let previous = fs::metadata(&built).and_then(|m| m.modified()).ok();
     let status = Command::new("cargo")
         .args([
             "build",
@@ -151,6 +167,8 @@ fn main() -> io::Result<()> {
             "--locked",
             "--target-dir",
             "target",
+            "--target",
+            &host,
             "-p",
             "careerbrew-setup",
             "--bin",
