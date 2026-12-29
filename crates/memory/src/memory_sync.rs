@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 const NOTE_DAYS: i64 = 7;
 const KEEP_DAYS: i64 = 60;
@@ -937,8 +938,9 @@ fn local_now(root: &Path) -> Result<DateTime<FixedOffset>> {
 }
 
 pub fn aliases(id: &str) -> BTreeSet<String> {
-    Regex::new(r"^slack:[^:]+:(\d+\.\d+)$")
-        .unwrap()
+    static SLACK_MESSAGE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^slack:[^:]+:(\d+\.\d+)$").unwrap());
+    SLACK_MESSAGE
         .captures(id)
         .map(|found| BTreeSet::from([format!("slack:{}", &found[1])]))
         .unwrap_or_default()
