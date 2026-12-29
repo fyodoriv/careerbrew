@@ -25,10 +25,6 @@ fn xtask(args: &[&str]) -> Output {
         .unwrap()
 }
 
-fn python() -> String {
-    repo().join(".venv/bin/python").to_str().unwrap().to_owned()
-}
-
 fn gen_registry(root: &Path, more: &[&str]) -> Output {
     let snapshot = repo().join(REGISTRY);
     let mut args = vec![
@@ -187,23 +183,14 @@ fn a_bad_route_line_stops_the_write() {
 
 #[test]
 fn the_policy_tables_keep_the_recorded_bytes() {
-    // Retired with Python (#304): the export reads the Python command parser.
-    if careerbrew_xtask::project::retired_here() {
-        return;
-    }
-    let dir = tempfile::tempdir().unwrap();
-    let out_file = dir.path().join("tables.rs");
-    let python = python();
-    let out = xtask(&[
-        "gen-policy-tables",
-        "--python",
-        &python,
-        out_file.to_str().unwrap(),
-    ]);
-    assert!(out.status.success(), "{out:?}");
-    assert!(
-        read(&out_file) == read(repo().join("crates/policy/src/tables.rs")),
-        "run: cargo xtask gen-policy-tables --python .venv/bin/python crates/policy/src/tables.rs"
+    use sha2::{Digest, Sha256};
+
+    // The approved generator output includes every mapping, even those outside the sample cases.
+    let tables = fs::read(repo().join("crates/policy/src/tables.rs")).unwrap();
+    assert_eq!(
+        format!("{:x}", Sha256::digest(tables)),
+        "a9a76dd3f1bb71585be11844f7a61cc04317d61c9873a79a043bb438122b83cd",
+        "Generated policy tables differ from the approved tables."
     );
 }
 
