@@ -671,12 +671,7 @@ fn a_bad_or_missing_download_keeps_the_program_there_is() {
     machine.works_without_python();
 }
 
-/// A native install skips the checks for Python dependencies even when uv is present.
-#[test]
-fn doctor_skips_python_checks_for_the_installed_program() {
-    if triple().is_none() {
-        return;
-    }
+fn installed_machine_with_web_pages() -> Machine {
     let machine = checkout_machine(false);
     script(&machine.fake.join("node"), "echo v22.13.0");
     script(
@@ -694,6 +689,83 @@ else
 fi"#,
     );
     machine.install();
+    machine
+}
+
+// Intentional difference from Python: the optional repair reports stale
+// even though the installed program can still finish the day.
+#[test]
+fn a_blocked_release_is_not_cached_as_a_success() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = installed_machine_with_web_pages();
+    // Offline with no newer tag is a normal day, even without download permission.
+    let offline = machine
+        .command("bash")
+        .env("CAREERBREW_MACHINE_ROLE", "corporate")
+        .env("GIT_ALLOW_PROTOCOL", "none")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    assert!(offline.status.success(), "{}", text(&offline));
+    assert!(offline.stderr.is_empty(), "{}", text(&offline));
+    assert!(offline.stdout.is_empty(), "{}", text(&offline));
+    let newer = "v9.9.10";
+    ok(machine.command("git").args(["tag", newer]));
+    let marker = machine
+        .checkout
+        .join("target/release/careerbrew-native.release");
+    let update = || {
+        let out = machine.careerbrew(&["update", "--json"]);
+        serde_json::from_str::<serde_json::Value>(&out).unwrap()
+    };
+    let blocked = update();
+    assert_eq!(blocked["ok"], true, "{blocked}");
+    assert_eq!(blocked["native_up_to_date"], false, "{blocked}");
+    let repairs = blocked["repairs"].as_array().unwrap();
+    let native = repairs
+        .iter()
+        .find(|r| r["check"] == "native program")
+        .unwrap();
+    assert_eq!(native["ok"], false, "{blocked}");
+    assert!(
+        native["detail"].as_str().unwrap().contains(newer),
+        "{blocked}"
+    );
+    assert!(
+        repairs
+            .iter()
+            .filter(|r| r["check"] != "native program")
+            .all(|r| r["ok"] == true),
+        "{blocked}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&marker).unwrap(),
+        format!("{TAG}\n")
+    );
+    assert!(!machine
+        .checkout
+        .join("private/work/update-success.json")
+        .exists());
+
+    // No force flag or clock change. A cached update would skip this download.
+    std::fs::rename(machine.releases.join(TAG), machine.releases.join(newer)).unwrap();
+    let retried = update();
+    assert_eq!(retried["ok"], true, "{retried}");
+    assert_eq!(
+        std::fs::read_to_string(marker).unwrap(),
+        format!("{newer}\n")
+    );
+}
+
+/// A native install skips the checks for Python dependencies even when uv is present.
+#[test]
+fn doctor_skips_python_checks_for_the_installed_program() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = installed_machine_with_web_pages();
     script(
         &machine.fake.join("uv"),
         r#"echo invoked > "$HOME/doctor-uv-call"; exit 1"#,

@@ -28,6 +28,8 @@ triple() {
 tags() { git tag --merged HEAD --list 'v[0-9]*' --sort=-v:refname 2>/dev/null | sed -n 1,3p; }
 rust_here() { (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1; }
 downloaded() { [ -f "$marker" ] && "$program" --version >/dev/null 2>&1 </dev/null; }
+at_least() { [ "$1" = "$2" ] || [ "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
+current_release() { [[ "$1" == v[0-9]* ]] && { [ -z "$2" ] || at_least "$1" "$2"; }; }
 sha256() {
   "${sha256_cmd[@]}" "$1" | awk '{print $1}'
 }
@@ -72,7 +74,7 @@ if [ "${1:-}" = --check ]; then
     exit 1
   fi
   if downloaded; then
-    [ "$(cat "$marker")" = "$(tags | sed -n 1p)" ] && exit 0
+    current_release "$(cat "$marker")" "$(tags | sed -n 1p)" && exit 0
     exit 1
   fi
   bash scripts/build-native.sh --check-source && exit 0
@@ -88,8 +90,16 @@ fi
 GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin >/dev/null 2>&1 </dev/null || true
 
 name="$(triple)"
+releases="$(tags || true)"
+installed=""
+if downloaded; then
+  installed="$(cat "$marker")"
+  # No known newer version means no download and no permission prompt.
+  current_release "$installed" "${releases%%$'\n'*}" && exit 0
+  [[ "$installed" == v[0-9]* ]] || installed=unfinished
+fi
 role=0
-if [ -n "$name" ] && [ -n "$(tags)" ]; then personal || role=$?; fi
+if [ -n "$name" ] && [ -n "$releases" ]; then personal || role=$?; fi
 if [ "$role" != 0 ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
   allow="git -C $PWD config careerbrew.allowDownload true"
   if [ "$role" = 1 ]; then
@@ -130,21 +140,26 @@ interrupted() {
   exit 1
 }
 retry=""
-if downloaded && [ "$(cat "$marker")" = unfinished ]; then
+if [ "$installed" = unfinished ]; then
   version="$("$program" --version </dev/null)"
   retry="v${version#careerbrew }"
 fi
-for tag in $([ -z "$name" ] || tags); do
-  if [ -n "$retry" ] && [ "$(printf '%s\n' "$retry" "$tag" | sort -V | tail -1)" != "$tag" ]; then interrupted; fi
+[ -n "$name" ] || releases=""
+for tag in $releases; do
+  if [ -n "$retry" ] && ! at_least "$tag" "$retry"; then interrupted; fi
   [ -z "$local_commit" ] || git merge-base --is-ancestor "$local_commit" "$tag" 2>/dev/null || continue
   [ -z "$built_at" ] || [ "$(git log -1 --format=%ct "$tag^{commit}")" -gt "$built_at" ] || continue
-  if downloaded && [ "$(cat "$marker")" = "$tag" ]; then exit 0; fi
   file="careerbrew-$name.tar.gz"
   mkdir -p target/release
   rm -rf "$work"
   work="$(mktemp -d target/release/.download.XXXXXX)"
   if ! get "$work/$file" "$base/$tag/$file" || ! get "$work/$file.sha256" "$base/$tag/$file.sha256"; then
     [ -z "$retry" ] || interrupted
+    if [ -n "$installed" ]; then
+      echo "native program: no newer download; the program of $installed stays" >&2
+      echo "Could not download $tag. Retry scripts/native-program.sh when the release is available." >&2
+      exit 1
+    fi
     continue
   fi
   # The hash of the file that was asked for; the .sha256 file does not choose what is checked.
