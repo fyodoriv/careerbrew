@@ -230,20 +230,47 @@ fn an_http_error_reply_falls_back_as_python_does() {
     }
 }
 
+#[test]
+fn the_model_does_not_count_or_answer_an_incomplete_post() {
+    use std::io::{Read, Write};
+    use std::net::{Shutdown, TcpStream};
+
+    let (port, asked) = model::fake_reply(serde_json::json!({}));
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .write_all(b"POST /v1/chat/completions HTTP/1.1\r\nContent-Length: 2\r\n\r\n{")
+        .unwrap();
+    stream.shutdown(Shutdown::Write).unwrap();
+    let mut reply = Vec::new();
+    stream.read_to_end(&mut reply).unwrap();
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    assert!(reply.is_empty());
+}
+
 /// Python crashes on these replies: exit 1 and a `cli.error` row, no run row.
 /// Rust leaves the same, and never hands the run back, so the model is asked
 /// once. Only the traceback differs.
 #[test]
 fn an_unusable_reply_fails_as_python_does_and_asks_once() {
     let cases = [
-        ("promo-no-choice", serde_json::json!({"choices": []})),
-        ("promo-choices-number", serde_json::json!({"choices": 5})),
+        (
+            "promo-no-choice",
+            serde_json::json!({"choices": []}),
+            Some("IndexError"),
+        ),
+        (
+            "promo-choices-number",
+            serde_json::json!({"choices": 5}),
+            Some("TypeError"),
+        ),
         (
             "promo-no-text",
             serde_json::json!({"choices": [{"message": {"content": null}}]}),
+            // Null reaches the caller, which raises AttributeError.
+            None,
         ),
     ];
-    for (id, reply) in cases {
+    for (id, reply, expected_class) in cases {
         let (port, asked) = model::fake_reply(reply.clone());
         let h = model_home(id, port, serde_json::json!([200, reply]));
         let args = ["work", "promo"];
@@ -256,13 +283,22 @@ fn an_unusable_reply_fails_as_python_does_and_asks_once() {
                 serde_json::json!([python.code, python.stdout, python.events])
             },
         );
-        let native = observe(&h, &["work", "promo"], &Side::Native);
-        assert_eq!(asked.load(Ordering::SeqCst), 1, "{id}");
-        assert_eq!(native.code, Some(1), "{id}: {}", native.stdout);
+        common::restore(&h);
+        let output = common::native_command(&h, &args).output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let class = stderr
+            .lines()
+            .find_map(|line| line.strip_prefix("promo transport: "))
+            .map(str::to_owned);
+        let native = common::observation(&h, output);
+        let detail = format!("{id}: transport={class:?}, events={:?}", native.events);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "{detail}");
+        assert_eq!(native.code, Some(1), "{detail}");
+        assert_eq!(class.as_deref(), expected_class, "{detail}");
         assert_eq!(
             serde_json::json!([native.code, native.stdout, native.events]),
             expected,
-            "{id}"
+            "{detail}"
         );
         assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
     }

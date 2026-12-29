@@ -35,7 +35,7 @@ pub fn serve(
     let count = Arc::new(AtomicUsize::new(0));
     let asked = count.clone();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
+        'connection: for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
             let mut seen = Vec::new();
@@ -57,7 +57,10 @@ pub fn serve(
                     continue;
                 }
                 match stream.read(&mut chunk) {
-                    Ok(0) | Err(_) => break,
+                    // A read interruption is not the end of the POST. Never
+                    // count or answer a connection that stopped mid-request.
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Ok(0) | Err(_) => continue 'connection,
                     Ok(n) => seen.extend_from_slice(&chunk[..n]),
                 }
             }
