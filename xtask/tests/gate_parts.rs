@@ -3137,3 +3137,57 @@ fn a_quick_run_also_tests_the_library_and_the_programs() {
         ]
     );
 }
+
+#[test]
+fn browser_shares_use_one_machine() {
+    let flow = workflow(CI);
+    let job = &flow["jobs"]["linux"];
+    let machines: Vec<_> = list(&job["strategy"]["matrix"]["part"])
+        .iter()
+        .filter(|row| {
+            let context =
+                json!({"inputs":{"part":"e2e","suites":"all"}, "matrix":{"part":to_json(row)}});
+            truthy(&expr(text(&job["with"]["selected"]), &context))
+        })
+        .map(part_name)
+        .collect();
+    assert_eq!(machines, ["e2e-1"]);
+}
+
+#[test]
+fn paired_steps_keep_both_exit_statuses() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    for id in ["gate", "partner"] {
+        let step = named_step(job, "id", id);
+        assert!(step["continue-on-error"].is_badvalue());
+        assert!(text(&step["run"]).ends_with("scripts/check.sh"));
+    }
+}
+
+#[test]
+fn a_failed_first_part_still_runs_the_second() {
+    let flow = workflow("gate-part.yml");
+    let step = named_step(&flow["jobs"]["part"], "id", "partner");
+    let context = json!({"inputs":{"partner":"e2e-2"}, "steps":{"gate":{"outcome":"failure"}}});
+    assert!(text(&step["if"]).contains("!cancelled()"));
+    assert!(truthy(&expr(text(&step["if"]), &context)));
+}
+
+#[test]
+fn a_missing_part_fails_the_pair() {
+    let flow = workflow("gate-part.yml");
+    let step = named_step(&flow["jobs"]["part"], "name", "Require both parts");
+    assert_eq!(text(&step["run"]), "exit 1");
+    for (first, second, fails) in [
+        ("success", "success", false),
+        ("success", "skipped", true),
+        ("", "success", true),
+        ("failure", "success", true),
+        ("success", "failure", true),
+        ("success", "", true),
+    ] {
+        let context = json!({"inputs":{"partner":"e2e-2"}, "steps":{"gate":{"outcome":first},"partner":{"outcome":second}}});
+        assert_eq!(truthy(&expr(text(&step["if"]), &context)), fails);
+    }
+}
