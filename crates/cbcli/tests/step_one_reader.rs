@@ -433,6 +433,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "refuses a home with plugins",
     ),
     (
+        "crates/cbcli/src/steps/watch_damage.rs",
+        [1, 0, 0, 0, 1],
+        "lists the files a refused watch turn checks for damage",
+    ),
+    (
         "crates/cbcli/src/steps/watch_loop.rs",
         [1, 0, 0, 0, 1],
         "its unit test writes made-up term files and reads them with say_terms",
