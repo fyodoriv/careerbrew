@@ -358,6 +358,7 @@ impl Rollback {
         script(
             &bin.join("uv"),
             r#"test -z "${CAREERBREW_WEB_BIN:-}${CAREERBREW_NATIVE_BIN:-}" || exit 2
+if [ "$*" = "run --locked careerbrew machine show" ]; then echo 'role: personal label: -'; exit 0; fi
 [ "$1" = sync ] || printf '%s\n' "$CAREERBREW_HOME" "$3" "$5""#,
         );
         script(
@@ -495,6 +496,24 @@ fn rollback_passes_the_old_refresh_checks_without_following_main() {
 }
 
 #[test]
+fn rollback_leaves_an_unrelated_previous_folder_and_launcher_alone() {
+    let fixture = Rollback::new("test home");
+    script(
+        &fixture.bin.join("careerbrew"),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let previous = fixture.repo.parent().unwrap().join("careerbrew-rollback");
+    std::fs::create_dir(&previous).unwrap();
+    let note = previous.join("keep");
+    std::fs::write(&note, "previous").unwrap();
+    let done = fixture.install().output().unwrap();
+    assert!(!done.status.success());
+    assert!(text(&done).contains("fresh clone"), "{}", text(&done));
+    assert_eq!(std::fs::read_to_string(note).unwrap(), "previous");
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+}
+
+#[test]
 fn rollback_can_retry_after_staging_fails_without_redirecting_records() {
     let fixture = Rollback::new("test home");
     let launcher = fixture.bin.join("careerbrew");
@@ -504,7 +523,9 @@ fn rollback_can_retry_after_staging_fails_without_redirecting_records() {
     );
     let fail = fixture.bin.join("mktemp");
     script(&fail, "exit 1");
-    assert!(!fixture.install().output().unwrap().status.success());
+    let done = fixture.install().output().unwrap();
+    assert!(!done.status.success());
+    assert!(text(&done).contains("free disk space"), "{}", text(&done));
     assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
     std::fs::remove_file(fail).unwrap();
     ok(&mut fixture.install());

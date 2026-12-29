@@ -336,6 +336,7 @@ The [rollback pin](config/rollback-commit.txt) selects the last main revision be
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
+The restored CLI reads the machine role from your existing settings, including encrypted ones. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
@@ -359,6 +360,10 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   launcher="$bin/careerbrew"
   marker='# careerbrew launcher, written by scripts/install-launcher.sh'
   if test -e "$launcher"; then grep -Fxq "$marker" "$launcher"; fi
+  tmp=
+  hint='Keep the previous rollback folder. Use a fresh clone in another parent folder with CAREERBREW_HOME set to your existing absolute path.'
+  trap 'if [ "$?" -ne 0 ]; then echo "Rollback stopped. $hint" >&2; fi
+        if [ -n "$tmp" ]; then rm -f "$tmp"; fi' EXIT
   pin=$(git rev-parse --verify "$(cat config/rollback-commit.txt)^{commit}")
   if ! git show-ref --verify --quiet refs/heads/careerbrew-pin; then
     git branch careerbrew-pin "$pin"
@@ -366,6 +371,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   test "$(git rev-parse refs/heads/careerbrew-pin)" = "$pin"
   common=$(git rev-parse --path-format=absolute --git-common-dir)
   if ! test -e ../careerbrew-rollback; then
+    hint='Check free disk space and run git worktree list to locate any previous rollback checkout.'
     git worktree add --track -b careerbrew-rollback ../careerbrew-rollback careerbrew-pin
   fi
   cd ../careerbrew-rollback
@@ -375,14 +381,27 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   test "$(git rev-parse --symbolic-full-name '@{u}')" = refs/heads/careerbrew-pin
   test "$(git rev-parse HEAD)" = "$pin"
   git diff --quiet HEAD --
-  unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN
+  unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN CAREERBREW_MACHINE_ROLE
+  hint='Check the network and disk space, then retry from the original checkout.'
   uv sync --locked
-  scripts/native-program.sh
+  hint='Check that careerbrew machine show can read your settings, then retry.'
+  shown=$(uv run --locked careerbrew machine show)
+  case "${shown%%$'\n'*}" in
+    "role: personal label:"*) role=personal ;;
+    "role: corporate label:"*) role=corporate ;;
+    *) exit 1 ;;
+  esac
+  hint='Reconnect or install the pinned Rust toolchain, then retry from the original checkout.'
+  if [ "$role" = corporate ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
+    hint='Ask for download approval or install the pinned Rust toolchain locally.'
+  fi
+  CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh
   target/release/careerbrew-native --version
+  hint='Install Node.js with npm if missing, then retry from the original checkout with a network connection.'
   scripts/build-web.sh
   test -s web/dist/index.html
+  hint='Check the launcher folder permissions and free disk space, then retry from the original checkout.'
   tmp=$(mktemp "$bin/.rollback.XXXXXX")
-  trap 'rm -f "$tmp"' EXIT
   {
     printf '#!/bin/bash\n%s\nmode=python\n' "$marker"
     printf 'export CAREERBREW_HOME=%q\n' "$original"

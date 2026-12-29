@@ -28,6 +28,45 @@ expected=$(target/release/careerbrew-native --version)
 tree=$(bare ls-tree "$head" | awk '$4 != "pyproject.toml"' | bare mktree)
 control=$(bare -c user.name=Fixture -c user.email=test@example.com commit-tree "$tree" -p "$head" -m control)
 
+# Run the published rollback block with the real worktree and its pinned installer.
+rollback() (
+  rm "$CAREERBREW_BIN_DIR/uv"
+  hash -r
+  export CAREERBREW_HOME="$HOME/rollback records"
+  local_tag=v9998.0.0
+  pin=$(cat config/rollback-commit.txt)
+  bare tag "$local_tag" "$pin"
+  cp -R "$scratch/releases/$tag" "$scratch/releases/$local_tag"
+  awk '/^### Roll back to the previous release/ { section=1 }
+       section && /^```bash$/ { block=1; next }
+       block && /^```$/ { exit }
+       block { print }' INSTALL.md >"$HOME/rollback.sh"
+  test -s "$HOME/rollback.sh"
+  restored="$HOME/careerbrew-rollback"
+  test -z "$(git config --get careerbrew.allowDownload || true)"
+  careerbrew machine set corporate
+  grep -qx CBV1 "$CAREERBREW_HOME/machine.yaml"
+  # A stale environment must not override the encrypted corporate role.
+  if CAREERBREW_MACHINE_ROLE=personal bash "$HOME/rollback.sh" >"$HOME/refusal" 2>&1; then exit 1; fi
+  grep -q 'corporate machine' "$HOME/refusal"
+  test "$(git -C "$restored" rev-parse HEAD)" = "$pin"
+  test ! -e "$restored/target/release/careerbrew-native"
+  test "$(careerbrew --version)" = "$expected"
+
+  careerbrew machine set personal
+  grep -qx CBV1 "$CAREERBREW_HOME/machine.yaml"
+  if CAREERBREW_RELEASE_URL="file://$scratch/offline" bash "$HOME/rollback.sh" >"$HOME/offline.log" 2>&1; then exit 1; fi
+  grep -q 'Reconnect' "$HOME/offline.log"
+  test "$(careerbrew --version)" = "$expected"
+  test "$(careerbrew where)" = "$checkout"
+  bash "$HOME/rollback.sh"
+  test "$(cat "$restored/target/release/careerbrew-native.release")" = "$local_tag"
+  test -z "$(git config --get careerbrew.allowDownload || true)"
+  test "$(careerbrew where)" = "$restored"
+  careerbrew machine show | grep '^role: personal'
+  echo "GREEN: pinned rollback reads encrypted roles and respects download approval"
+)
+
 upgrade() (
   target=$1
   scenario=$2
@@ -120,6 +159,7 @@ SH
   careerbrew day start --update-only
   test ! -e "$HOME/uv-attempt"
   echo "GREEN ($scenario): native version and daily update succeeded"
+  if [[ $scenario == normal ]]; then rollback; fi
 )
 upgrade "$control" control
 upgrade "$head" normal
