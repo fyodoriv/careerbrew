@@ -482,20 +482,22 @@ impl ReviewHistory {
     }
 }
 
+static HISTORY: OnceLock<Mutex<ReviewHistory>> = OnceLock::new();
+
 fn with_history<T>(
     store: &careerbrew_vault::store::Store<'_>,
     path: &Path,
     create_key: bool,
     get: impl FnOnce(&ReviewHistory) -> T,
 ) -> Result<T> {
-    static HISTORY: OnceLock<Mutex<ReviewHistory>> = OnceLock::new();
-    let source = store
-        .read_text(path, Some(""), create_key)?
-        .unwrap_or_default();
     let mut history = HISTORY
         .get_or_init(Default::default)
         .lock()
         .expect("review history");
+    // Capture the bytes in cache order so an older reader cannot undo an append.
+    let source = store
+        .read_text(path, Some(""), create_key)?
+        .unwrap_or_default();
     history.refresh(path, source)?;
     Ok(get(&history))
 }
@@ -1038,6 +1040,26 @@ pub fn stats(root: &Path, public_dir: &Path, at: DateTime<FixedOffset>) -> Resul
 mod tests {
     use super::*;
     use chrono::{TimeZone, Timelike};
+
+    #[test]
+    fn a_slow_sealed_read_cannot_publish_over_a_newer_snapshot() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("reviews.jsonl");
+        std::fs::write(&path, careerbrew_vault::MAGIC).unwrap();
+        let locked = std::cell::Cell::new(false);
+        let keys = |_: bool| {
+            // The vault has captured the bytes but has not opened them yet.
+            let cache = HISTORY.get_or_init(Default::default);
+            locked.set(matches!(
+                cache.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            ));
+            Err(careerbrew_vault::atomic::StoreError::Vault)
+        };
+        let store = careerbrew_vault::store::Store::new(root.path(), true, &keys);
+        assert!(review_rows(&store, &path).is_err());
+        assert!(locked.get());
+    }
 
     #[test]
     fn grade_and_both_refreshes_parse_each_review_once() {
