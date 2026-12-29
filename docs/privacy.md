@@ -300,21 +300,11 @@ inbox id and `new`, `updated` or `decided` status (`map_c_worker2.rs`).
 
 ## Concurrent vault changes (#3234)
 
-Hypothesis: Converting records under their writers' locks prevents a bulk rename from losing a concurrent edit.
-Measurement: Run the vault and feed tests in hosted native, and the sealing_boundary, step_map_daylog_native and web_inbox suites in hosted native-cli.
-Success: Each event log retains 50 of 50 appended rows and every rewritten row. A successful decrypt leaves 0 sealed records and 0 new checkout files.
-Pivot: Revisit lock order on 1 missing row, 1 missing Inbox decision or 1 timeout.
-Anchor: #3234, 29 December 2026.
-
-A web log save takes the vault mode lock after reading calendars and before its first write.
-Inbox previews skip that lock. Both bulk commands read the header first, then lock and reread a record before replacing it.
-Decryption checks again after the plaintext marker is in place. If interrupted, rerun `careerbrew data decrypt --yes` to finish the remaining sealed records.
-
-The Feed and agent event writers use a folder lock. Appends, plugin purges and bulk conversions take that lock before the sibling lock used by older writers.
-Inbox decisions use `day/inbox.lock`. Other appended logs use a sibling lock.
-A nested operation on the same thread reuses the open lock by device and inode until its last guard drops.
-The empty mode lock and any new empty record locks are intentional differences from Python. The recorded answers stay unchanged.
-Conversion adds no locks inside a replay checkout or Git metadata.
+Hypothesis: A shared lock at publication and an exclusive lock during conversion prevent stale writes without requiring a list of record locks.
+Measurement: Run hosted native and native-cli with the vault, web_inbox and sealing_boundary regressions.
+Success: 0 lost rows or decisions in both modes, 50 of 50 appends preserved per event log and both concurrent commands finish within 10 seconds.
+Pivot: Revisit publication order on 1 timeout, 1 lost record or 1 file in the wrong mode.
+Anchor: #3234 review, 29 December 2026.
 
 ## Backups
 
