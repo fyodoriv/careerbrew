@@ -2379,7 +2379,7 @@ pub(super) mod hunt {
     fn visible_text(raw: &str) -> Option<String> {
         let tag = regex::Regex::new(r"<[^>]+>").ok()?;
         let visible = careerbrew_sources::http::without_scripts_and_styles(raw);
-        let plain = htmlize::unescape(&visible).into_owned();
+        let plain = htmlize::unescape(visible).into_owned();
         let untagged = tag.replace_all(&plain, " ");
         Some(
             htmlize::unescape(untagged.as_ref())
