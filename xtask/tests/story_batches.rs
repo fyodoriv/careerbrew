@@ -878,3 +878,46 @@ fn changed_or_unavailable_repository_keys_prevent_recording() {
         s.coverage(false, "3/3");
     }
 }
+
+#[test]
+fn exclusive_stories_take_turns_beside_the_others() {
+    for native in [false, true] {
+        let s = Stories::new(native);
+        // Holds the lock until a story with no line has run beside it.
+        s.story(
+            "us-01-first.sh",
+            r#"# e2e: exclusive: shared build
+mkdir "$SHARED/lock" || exit 1
+for ((i=0; i<300; i++)); do
+  test -e "$SHARED/peer.up" && break
+  sleep 0.1
+done
+test -e "$SHARED/peer.up" || exit 1
+sleep 1
+rmdir "$SHARED/lock""#,
+        );
+        s.story(
+            "us-02-second.sh",
+            r#"# e2e: exclusive: shared build
+mkdir "$SHARED/lock" && rmdir "$SHARED/lock""#,
+        );
+        s.story("us-03-peer.sh", r#"touch "$SHARED/peer.up""#);
+        s.passed(4, 3);
+
+        // With one worker the turns come first, in file order, then the browser stories.
+        let s = Stories::new(native);
+        s.story("us-01-cli.sh", r#"echo cli >> "$SHARED/order""#);
+        s.story(
+            "us-02-web.sh",
+            &format!(r#"{WEB}echo web >> "$SHARED/order""#),
+        );
+        for (name, label) in [("us-03-x.sh", "x"), ("us-04-y.sh", "y")] {
+            s.story(
+                name,
+                &format!("# e2e: exclusive: shared build\necho {label} >> \"$SHARED/order\""),
+            );
+        }
+        s.passed(1, 4);
+        assert_eq!(s.order(), "x\ny\nweb\ncli\n");
+    }
+}
