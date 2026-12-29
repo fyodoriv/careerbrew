@@ -6054,6 +6054,8 @@ def main(argv: list[str] | None = None) -> int:
         if name not in REPO_CHECKS:
             machine.guard(args.cmd)
         rc = args.fn(args)
+        if args.fn is cmd_day_start and args.update_only and not Path(__file__).is_file():
+            return rc  # The update removed the reporting modules below.
         if name == "telemetry.on" and rc == 2:
             return rc  # A refused opt-in must not append an event.
     except (machine.RoleError, sync.SyncError, privacy.PrivacyError, plugins.PluginError, promo.LadderError, KeyError, ValueError, PermissionError, FileNotFoundError, RuntimeError) as exc:

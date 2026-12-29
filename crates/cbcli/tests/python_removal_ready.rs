@@ -82,6 +82,9 @@ chmod +x target/release/careerbrew-native"#,
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
+    let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["updated"], true);
     assert!(root.join("gone").is_dir());
     assert!(home.base.join(".local/bin/careerbrew").is_file());
     assert_eq!(
