@@ -607,11 +607,17 @@ describe("Copy update at the top (issue #145)", () => {
     expect(writes).toHaveBeenCalledWith("• billing: the ledger <https://jira.example.com/browse/BILL-7>");
   });
 
+  async function copyWhenReady() {
+    const button = screen.getByRole("button", { name: "Copy update" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+  }
+
   it("shows the text selected to copy by hand when the browser refuses the clipboard", async () => {
     serve(slackView);
     clipboard(() => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")));
     render(<DashboardCopyBar />);
-    fireEvent.click(await screen.findByRole("button", { name: "Copy update" }));
+    await copyWhenReady();
     expect(await screen.findByRole("alert")).toHaveTextContent("The browser did not allow the copy");
     const box = screen.getByLabelText("Update to copy") as HTMLTextAreaElement;
     expect(box.value).toBe("Done today:\n- Merged the invoice export");
@@ -623,7 +629,7 @@ describe("Copy update at the top (issue #145)", () => {
   it("falls back the same way when there is no clipboard API at all", async () => {
     serve(slackView);
     render(<DashboardCopyBar />);
-    fireEvent.click(await screen.findByRole("button", { name: "Copy update" }));
+    await copyWhenReady();
     expect(await screen.findByLabelText("Update to copy")).toHaveValue("Done today:\n- Merged the invoice export");
   });
 
