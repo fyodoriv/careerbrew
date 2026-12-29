@@ -312,26 +312,46 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   original=$(cd "${CAREERBREW_HOME:-$PWD/private}" && pwd -P)
   export CAREERBREW_HOME="$original"
   bin=${CAREERBREW_BIN_DIR:-$HOME/.local/bin}
+  mkdir -p "$bin"
+  bin=$(cd "$bin" && pwd -P)
   launcher="$bin/careerbrew"
-  git branch careerbrew-pin e282cc78b
-  git worktree add --track -b careerbrew-rollback ../careerbrew-rollback careerbrew-pin
+  marker='# careerbrew launcher, written by scripts/install-launcher.sh'
+  if test -e "$launcher"; then grep -Fxq "$marker" "$launcher"; fi
+  pin=$(git rev-parse --verify 'e282cc78b^{commit}')
+  if ! git show-ref --verify --quiet refs/heads/careerbrew-pin; then
+    git branch careerbrew-pin "$pin"
+  fi
+  test "$(git rev-parse refs/heads/careerbrew-pin)" = "$pin"
+  common=$(git rev-parse --path-format=absolute --git-common-dir)
+  if ! test -e ../careerbrew-rollback; then
+    git worktree add --track -b careerbrew-rollback ../careerbrew-rollback careerbrew-pin
+  fi
   cd ../careerbrew-rollback
+  test -f .git
+  test "$(git rev-parse --path-format=absolute --git-common-dir)" = "$common"
+  test "$(git symbolic-ref HEAD)" = refs/heads/careerbrew-rollback
+  test "$(git rev-parse --symbolic-full-name '@{u}')" = refs/heads/careerbrew-pin
+  test "$(git rev-parse HEAD)" = "$pin"
+  git diff --quiet HEAD --
   uv sync --locked
   scripts/build-web.sh
   test -s web/dist/index.html
-  CAREERBREW_LAUNCHER_FORCE=1 scripts/install-launcher.sh --python
-  grep -Fxq "root='$(pwd -P)'" "$launcher"
-  grep -Fxq 'mode=python' "$launcher"
   tmp=$(mktemp "$bin/.rollback.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
   {
-    printf '#!/bin/bash\nexport CAREERBREW_HOME=%q\n' "$original"
-    tail -n +2 "$launcher"
+    printf '#!/bin/bash\n%s\nmode=python\n' "$marker"
+    printf 'export CAREERBREW_HOME=%q\n' "$original"
+    printf "root='%s'\n" "$(pwd -P)"
+    printf '%s\n' 'if [[ ${1:-} == where ]]; then echo "$root"; exit 0; fi'
+    printf '%s\n' 'exec uv run --project "$root" careerbrew "$@"'
   } > "$tmp"
+  bash -n "$tmp"
   chmod 700 "$tmp"
   mv "$tmp" "$launcher"
 )
 ```
 
+If a build or launcher write fails, correct the error and repeat the block from the original checkout. The last command switches launchers.
 Keep both local branches and the worktree. The old updater fetches from the local pin so it can still refresh other sources and plugins. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
 Restart agents with that same launcher on PATH. For a service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it.
 Check that the web app shows your existing records before writing anything.

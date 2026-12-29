@@ -301,14 +301,13 @@ impl Rollback {
         for dir in [repo.join("scripts"), repo.join("private"), bin.clone()] {
             std::fs::create_dir_all(dir).unwrap();
         }
-        script(&bin.join("uv"), "exit 0");
+        script(
+            &bin.join("uv"),
+            r#"[ "$1" = sync ] || printf '%s\n' "$CAREERBREW_HOME" "$3" "$5""#,
+        );
         script(
             &repo.join("scripts/build-web.sh"),
             "mkdir -p web/dist && echo ready > web/dist/index.html",
-        );
-        script(
-            &repo.join("scripts/install-launcher.sh"),
-            r##"printf "#!/bin/bash\\nroot='%s'\\nmode=python\\n" "$PWD" > "$HOME/.local/bin/careerbrew""##,
         );
         let git = |args: &[&str]| {
             ok(Command::new("git")
@@ -386,6 +385,27 @@ fn rollback_passes_the_old_refresh_checks_without_following_main() {
     assert_eq!(git(&["rev-parse", "HEAD"]), git(&["rev-parse", "main^"]));
 }
 
+#[test]
+fn rollback_can_retry_after_staging_fails_without_redirecting_records() {
+    let fixture = Rollback::new("test home");
+    let launcher = fixture.bin.join("careerbrew");
+    script(
+        &launcher,
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let fail = fixture.bin.join("mktemp");
+    script(&fail, "exit 1");
+    assert!(!fixture.install().output().unwrap().status.success());
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+    std::fs::remove_file(fail).unwrap();
+    ok(&mut fixture.install());
+    let shown = ok(fixture.command("careerbrew").arg("open"));
+    assert_eq!(
+        shown.lines().next().unwrap(),
+        fixture.repo.join("private").to_str().unwrap()
+    );
+}
+
 fn rollback_steps() -> &'static str {
     include_str!("../../../INSTALL.md")
         .split_once("### Roll back to the previous release")
@@ -408,7 +428,7 @@ fn rollback_builds_the_old_homepage_before_switching_launchers() {
         "uv sync --locked",
         "scripts/build-web.sh",
         "test -s web/dist/index.html",
-        "CAREERBREW_LAUNCHER_FORCE=1 scripts/install-launcher.sh --python",
+        r#"mv "$tmp" "$launcher""#,
     ] {
         assert!(
             lines.any(|line| line == required),
