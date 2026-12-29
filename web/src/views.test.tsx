@@ -937,6 +937,21 @@ it("keeps ranking controls and agent activity when Work fails (#3276)", async ()
   expect(await screen.findByText(/No agent has reported yet/)).toBeVisible();
 });
 
+it("keeps Work refresh notices outside the card grid (#3276)", async () => {
+  mockApi({ promo: { competencies: [] }, gaps: [], tasks: [], evidence: [] });
+  const first = render(<WorkView />);
+  await screen.findByText("Tasks by priority");
+  first.unmount();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    url === "/api/work" ? new Response("{}", { status: 500 }) : new Response("{}")));
+  render(<WorkView />);
+  const error = await screen.findByRole("alert");
+  expect(error).toHaveTextContent("your work");
+  expect(error.closest(".grid")).toBeNull();
+  expect(screen.getByText(/Updated .*not refreshed/).closest(".grid")).toBeNull();
+  expect(screen.getByText("Tasks by priority").closest(".grid")).toBeInTheDocument();
+});
+
 it("shows study progress without inventing card counts when cards fail (#3276)", async () => {
   failPanel("/api/cards", { "/api/study": { reviews_total: 4, reviews_week: 3, due_now: 2, weeks: [] } });
   render(<PracticeView />);
@@ -983,10 +998,11 @@ it.each([true, false])("restores a failed grade when reopened before rejection i
   await act(async () => rejectGrade());
   if (!early) {
     expect(screen.getByRole("alert")).toHaveTextContent(/grade.*try again/i);
-    expect(screen.getByRole("alert")).not.toHaveTextContent("synthetic save detail");
+    expect(screen.getByRole("alert")).toHaveTextContent(/synthetic save detail.*Fix:/);
     first.unmount();
     render(<PracticeView />);
   }
   expect(await screen.findByText("Try again?")).toBeVisible();
+  expect(await screen.findByText(/Could not save your grade/)).toHaveTextContent(/synthetic save detail.*Fix:/);
   expect(await screen.findByRole("button", { name: /Show answer/ })).toBeEnabled();
 });

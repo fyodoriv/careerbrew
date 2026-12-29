@@ -209,12 +209,15 @@ export function WorkDayView() {
     { id: "steps", title: "Steps" },
     { id: "updates", title: "Updates" },
   ];
+  const unavailable = (label: string) => q.loading
+    ? <Loading label={label} compact />
+    : <p className="muted small">Retry the work day above to see {label}.</p>;
   const bodies: Record<string, ReactNode> = {
-    needs_you: data && <NeedsYou day={data} />,
+    needs_you: data ? <NeedsYou day={data} /> : unavailable("what needs you"),
     goals: <Goals />,
     commitments: <Commitments day={data} />,
     projects: <Projects day={data} />,
-    steps: data ? <Steps day={data} /> : q.loading && <Loading label="steps" compact />,
+    steps: data ? <Steps day={data} /> : unavailable("today’s steps"),
     updates: <Updates />,
   };
   return (

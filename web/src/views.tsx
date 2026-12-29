@@ -1052,10 +1052,14 @@ function BackgroundLine({ rows }: { rows: { name: string; focus?: string }[] }) 
 
 export function WorkView() {
   const q = useData(api.work);
+  const d = q.data;
   return (
-    <div className="grid">
-      <State q={q} label="your work">
-        {(d) => <>
+    <>
+      <RefreshError q={q} label="your work" />
+      <CachedNote q={q} reserve />
+      <div className="grid">
+        {!d && <State q={q} label="your work">{() => null}</State>}
+        {d && <>
           <Section title={`Promotion case: ${d.promo.level_label ?? d.promo.level ?? ""}`} block="promotion">
             {d.promo.error ? <p className="callout callout-error">{d.promo.error}</p> : (
               <>
@@ -1088,19 +1092,18 @@ export function WorkView() {
             ) : <Empty>No active projects: <code>careerbrew work project add &lt;name&gt;</code>. An agent's routine reads the same list: <code>careerbrew work project list --active --json</code>.</Empty>}
           </Section>
         </>}
-      </State>
-      {!q.data && q.loading && <>
-        <Loading label="gaps" />
-        <Loading label="tasks" />
-        <Loading label="your watch list" />
-      </>}
-      <ActiveNow onChange={q.reload} />
-      <AgentActivity />
-      {q.data && <>
+        {!d && q.loading && <>
+          <Loading label="gaps" />
+          <Loading label="tasks" />
+          <Loading label="your watch list" />
+        </>}
+        <ActiveNow onChange={q.reload} />
+        <AgentActivity />
+        {d && <>
           <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
-            {q.data.projects?.length ? (
+            {d.projects?.length ? (
               <>
-              <Paged id="projects" rows={focusFirst(q.data.projects)} size={PAGE_SIZE.projects} noun="projects">
+              <Paged id="projects" rows={focusFirst(d.projects)} size={PAGE_SIZE.projects} noun="projects">
               {(rows) => <ol className="rows">{rows.map((p) => (
                 <li key={p.name} data-depth={p.depth} style={{ paddingLeft: `${Math.min(p.depth, 4) * 16}px` }}>
                   <div className="row-head">
@@ -1111,19 +1114,20 @@ export function WorkView() {
                 </li>
               ))}</ol>}
               </Paged>
-              <BackgroundLine rows={q.data.projects} />
+              <BackgroundLine rows={d.projects} />
               </>
             ) : <Empty>No projects yet: <code>careerbrew work project add &lt;name&gt;</code>, or import a team's goal list with <code>careerbrew work project import &lt;file.csv | Google Sheets link&gt;</code>.</Empty>}
           </Section>
           <Section title="Recent evidence" block="evidence">
-            {q.data.evidence.length ? (
-              <Paged id="evidence" rows={q.data.evidence} size={PAGE_SIZE.evidence} noun="evidence">
+            {d.evidence.length ? (
+              <Paged id="evidence" rows={d.evidence} size={PAGE_SIZE.evidence} noun="evidence">
                 {(rows) => <ul className="rows">{rows.map((e) => <li key={e.id}><div className="row-head"><span><span className="tag">{e.kind_label ?? e.kind}</span> {e.title}</span><span className="muted small">{e.at ? keepDates(localDate(e.at)) : ""}</span></div></li>)}</ul>}
               </Paged>
             ) : <Empty>No evidence yet: <code>careerbrew work collect</code>.</Empty>}
           </Section>
-      </>}
-    </div>
+        </>}
+      </div>
+    </>
   );
 }
 
@@ -1268,14 +1272,18 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 
 // Browser-page scope. A remount waits for outstanding posts, including those still in transit.
 const pendingGrades = new Set<ReturnType<typeof api.reviewCard>>();
+// Keep the last failure across view changes in this browser page, until the next grade attempt.
+let failedGrade: { id: string; reason: string } | null = null;
 
 export function PracticeView() {
   const [tick, setTick] = useState(0);
   // Wait before reading even the cached queue. A failed save leaves its original entry intact.
   const [waiting, setWaiting] = useState(() => pendingGrades.size > 0);
+  const [failure, setFailure] = useState(() => failedGrade);
   const q = useData(async () => {
     if (!waiting) return api.cards();
     while (pendingGrades.size) await Promise.allSettled(pendingGrades);
+    setFailure(failedGrade);
     setWaiting(false);
     return null;
   }, [tick], { key: waiting ? null : api.cards.key });
@@ -1284,8 +1292,8 @@ export function PracticeView() {
   const [started, setStarted] = useState(() => Date.now());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
   const card = q.data?.queue[0];
+  const err = failure && failure.id === card?.id ? failure.reason : null;
   // The queue shown when the last grade went in: nothing grades or opens until a newer one replaces it.
   const latest = useRef(q.data);
   useEffect(() => { latest.current = q.data; }, [q.data]);
@@ -1295,7 +1303,8 @@ export function PracticeView() {
   const grade = async (rating: Rating) => {
     if (!card || held) return; // one grade per card, even on a double key press
     setBusy(true);
-    setErr(null);
+    failedGrade = null;
+    setFailure(null);
     const request = api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
     pendingGrades.add(request);
     try {
@@ -1308,8 +1317,9 @@ export function PracticeView() {
       setGraded(latest.current);
       setStarted(Date.now());
       setTick((t) => t + 1);
-    } catch {
-      setErr("Could not save your grade. Choose a grade to try again.");
+    } catch (e) {
+      failedGrade = { id: card.id, reason: explain(e) };
+      setFailure(failedGrade);
     } finally {
       pendingGrades.delete(request);
       setBusy(false);
@@ -1357,7 +1367,7 @@ export function PracticeView() {
             ) : <Empty>No cards due and no new cards left today. Come back tomorrow, or add cards with <code>careerbrew cards add</code>.</Empty>}
             {busy && <span className="muted small working" aria-live="polite">Saving…</span>}
             {note && !busy && !err && <p className="muted small" role="status">{note}</p>}
-            {err && <p className="error" role="alert">{withCode(err)}</p>}
+            {err && <p className="error" role="alert">Could not save your grade.<br />{withCode(err)}</p>}
           </Section>
           )}
         </State>

@@ -104,6 +104,9 @@ it("shows four independent sections without the day or its goal map (#3276)", as
   }));
   render(<WorkDayView />);
   expect(await screen.findByRole("alert")).toHaveTextContent("your work day");
+  for (const name of ["Needs you", "Steps"]) {
+    expect(screen.getByRole("region", { name })).toHaveTextContent(/Retry.*work day/);
+  }
   expect(await screen.findByText(/No goal saved/)).toBeVisible();
   expect(await screen.findByText("Check sample")).toBeVisible();
   expect(await screen.findByText("Active projects (1)")).toBeVisible();

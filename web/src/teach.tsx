@@ -326,6 +326,7 @@ export function TeachView() {
           <p className="muted small">Mistakes that repeated: {q.data.summary.mistake_repeat_rate === null ? "none yet" : `${Math.round(q.data.summary.mistake_repeat_rate * 100)}%`}</p>
         </Section>}
         <Section title="Help the teacher improve" block="feedback">
+          {!current && q.error && <p className="muted small">Retry the next step to send feedback about it.</p>}
           {current && (fbSent ? <p className="muted small" role="status">Thanks. It becomes a fix in the next teacher update; most fixes come from what the teacher notices on its own.</p> : (
             <form className="stack" onSubmit={(e) => { e.preventDefault(); void fbAct.run(() => api.teachFeedback(fb, current.kind)).then((r) => r !== undefined && setFbSent(true)); }}>
               <textarea aria-label="Feedback for the teacher" value={fb} onChange={(e) => setFb(e.target.value)} placeholder="What should the teacher do differently?" />
@@ -342,7 +343,7 @@ export function TeachView() {
 
 function Improvements() {
   const q = useData(api.improvements);
-  if (!q.data) return <State q={q} label="what the teacher noticed" compact>{() => null}</State>;
+  if (!q.data && q.error) return <State q={q} label="what the teacher noticed" compact>{() => null}</State>;
   if (!q.data?.improvements.length) return null;
   return (
     <details><summary>What the teacher noticed ({q.data.improvements.length})</summary>

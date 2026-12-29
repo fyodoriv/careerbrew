@@ -79,9 +79,10 @@ Anchor: https://web.dev/articles/cls (2020).
 
 On Work, Work day, Practice, Setup, Interviews and Teach me, each independent request has its own loading line and Retry (#3276).
 If the day record fails, commitments and projects remain available without goal grouping.
-If a grade fails, choose a grade again. Practice keeps the card in the tab cache until the save succeeds.
+Practice keeps the card in the tab cache until the save succeeds. When you return to the card, the browser page remembers the failure until your next grade attempt.
+Card and voice errors show a short summary followed by the server's reason and repair.
 Voice practice keeps a failed recording in memory for the mounted question. Retry sends the captured audio, including a partial recording only when you choose Retry.
-You can type instead. Successful grading or leaving the question clears the recording.
+An earlier proposal and its selected criteria remain available beside Retry. You can type instead. Successful grading or leaving the question clears the recording.
 
 Today and Standup share `feedHealth.tsx`. It reads uncached
 `GET /api/feed/health`, shows distinct acquisition states and fixed CLI repairs,

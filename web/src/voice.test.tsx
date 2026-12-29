@@ -131,8 +131,11 @@ it.each(["conversion", "recorder", "upload"])("keeps audio for Retry after a %s 
   const sent: string[] = [];
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
     if (!init?.body) return new Response(JSON.stringify({ ...VIEW, stt: true }));
-    sent.push(JSON.parse(String(init.body)).audio);
-    if (failure === "upload" && sent.length === 1) return new Response("{}", { status: 500 });
+    const body = JSON.parse(String(init.body));
+    if (body.text) return new Response(JSON.stringify(PROPOSAL));
+    if (body.confirm) return new Response(JSON.stringify({ error: "Question expired" }), { status: 400 });
+    sent.push(body.audio);
+    if (failure === "upload" && sent.length === 1) return new Response(JSON.stringify({ error: "Transcript empty. Speak closer." }), { status: 400 });
     return new Response(JSON.stringify({ ...PROPOSAL, source: "audio" }));
   }));
   const reader = vi.spyOn(FileReader.prototype, "readAsDataURL");
@@ -140,6 +143,9 @@ it.each(["conversion", "recorder", "upload"])("keeps audio for Retry after a %s 
     this.dispatchEvent(new ProgressEvent("error"));
   });
   render(<VoicePractice />);
+  fireEvent.change(await screen.findByLabelText("Typed answer"), { target: { value: "I decided" } });
+  fireEvent.click(screen.getByText("Grade typed answer"));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Gave a measurable result" }));
   fireEvent.click(await screen.findByText("Record answer"));
   fireEvent.click(await screen.findByText("Stop and grade"));
   expect(await screen.findByRole("alert")).toHaveTextContent(/type your answer/i);
@@ -147,8 +153,14 @@ it.each(["conversion", "recorder", "upload"])("keeps audio for Retry after a %s 
   expect(stopped).toHaveBeenCalled();
   expect(screen.getByLabelText("Typed answer")).toBeEnabled();
   expect(sent).toHaveLength(failure === "upload" ? 1 : 0);
+  if (failure === "upload") expect(screen.getByRole("alert")).toHaveTextContent(/Transcript empty. Speak closer.*Fix:/);
+  expect(screen.getByRole("checkbox", { name: "Gave a measurable result" })).toBeChecked();
+  expect(screen.getByText("Next question")).toBeEnabled();
+  fireEvent.click(screen.getByText("Record grade"));
+  expect(await screen.findByText(/Question expired/)).toHaveTextContent(/Could not save your grade.*Question expired.*Fix:/);
   fireEvent.click(screen.getByText("Retry"));
-  expect(await screen.findByText("Proposed: ownership")).toBeVisible();
+  expect(await screen.findByText(/You said:/)).toBeVisible();
+  expect(screen.getByText("Proposed: ownership")).toBeVisible();
   expect(sent.at(-1)).toBe("YWJj");
 });
 

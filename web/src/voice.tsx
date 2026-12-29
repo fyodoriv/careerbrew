@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { explain } from "./act";
 import { api } from "./api";
 import type { DrillVoiceRecorded, DrillVoiceReply } from "./api";
-import { keepDates } from "./text";
+import { keepDates, withCode } from "./text";
 import { useData } from "./useData";
 import { Section, State } from "./views";
 
@@ -30,7 +31,7 @@ export function VoicePractice() {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   // This mounted question owns the audio until grading succeeds or the person leaves.
   const [retry, setRetry] = useState<{ item: string; blob: Blob } | null>(null);
   const [reply, setReply] = useState<DrillVoiceReply | null>(null);
@@ -76,11 +77,12 @@ export function VoicePractice() {
       if (!onPage.current) return;
       const r = await api.drillVoice({ item, ...body });
       setRetry(null); setReply(r); setChosen(r.met); setRecorded(null); setText("");
-    } catch {
-      if (typeof answer === "string") setError("Could not grade your typed answer. Try again.");
+    } catch (e) {
+      if (typeof answer === "string") setError(<>Could not grade your typed answer.<br />{withCode(explain(e))}</>);
       else {
         setRetry({ item, blob: answer });
-        setError(converting ? "Could not convert the recording. Retry or type your answer." : "Could not grade the recording. Retry or type your answer.");
+        setError(converting ? "Could not convert the recording. Retry or type your answer."
+          : <>Could not grade the recording. Retry or type your answer.<br />{withCode(explain(e))}</>);
       }
     } finally { setBusy(false); }
   };
@@ -88,11 +90,11 @@ export function VoicePractice() {
   const confirm = async (r: DrillVoiceReply) => {
     setSaving(true); setError(null);
     try { setRecorded(await api.drillVoiceConfirm({ item: r.item, met: chosen, source: r.source })); }
-    catch { setError("Could not save your grade. Select Record grade to try again."); }
+    catch (e) { setError(<>Could not save your grade.<br />{withCode(explain(e))}</>); }
     finally { setSaving(false); }
   };
 
-  const next = () => { setError(null); setReply(null); setRecorded(null); setChosen([]); q.reload(); };
+  const next = () => { setRetry(null); setError(null); setReply(null); setRecorded(null); setChosen([]); q.reload(); };
   const toggle = (id: string, on: boolean) => setChosen((c) => on ? [...c.filter((x) => x !== id), id] : c.filter((x) => x !== id));
 
   const toggleRecord = async (item: string) => {
@@ -152,28 +154,28 @@ export function VoicePractice() {
             <ul className="list small" aria-label="Rubric">{d.criteria.map((c) => <li key={c.id}>{c.text}</li>)}</ul>
             <p className="chips">
               {canSpeak && <button type="button" onClick={() => readAloud(d.item!.prompt)}>Read question aloud</button>}
-              {d.stt && canRecord && <button type="button" disabled={busy || !!retry} onClick={() => void toggleRecord(d.item!.id)}>{recording ? "Stop and grade" : "Record answer"}</button>}
+              {d.stt && canRecord && <button type="button" disabled={busy || saving || !!retry} onClick={() => void toggleRecord(d.item!.id)}>{recording ? "Stop and grade" : "Record answer"}</button>}
             </p>
             {!d.stt && <p className="small muted">Speech-to-text is not set up. It runs only on this machine: install whisper.cpp, then run <code>careerbrew config set stt_model &lt;model file&gt;</code>. Until then, type your answer.</p>}
-            <form onSubmit={(e) => { e.preventDefault(); if (text.trim() && !recording && !busy) void grade(d.item!.id, text); }}>
+            <form onSubmit={(e) => { e.preventDefault(); if (text.trim() && !recording && !busy && !saving) void grade(d.item!.id, text); }}>
               <textarea aria-label="Typed answer" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Or type your answer" />
-              <button type="submit" disabled={busy || recording || !text.trim()}>Grade typed answer</button>
+              <button type="submit" disabled={busy || saving || recording || !text.trim()}>Grade typed answer</button>
               {busy && <span className="muted small working" aria-live="polite">Grading…</span>}
             </form>
             {error && <p className="callout callout-error" role="alert">{error}</p>}
             {retry && <div className="chips">
-              <span>Recording kept for this question. Retry sends it. A graded typed answer replaces it.</span>
-              <button type="button" disabled={busy} onClick={() => void grade(retry.item, retry.blob)}>Retry</button>
+              <span>Retry sends the kept recording. Grading a new answer replaces the proposal. Next question discards the recording.</span>
+              <button type="button" disabled={busy || saving} onClick={() => void grade(retry.item, retry.blob)}>Retry</button>
             </div>}
-            {!retry && reply && recorded && (
+            {reply && recorded && (
               <div aria-label="Voice result">
                 {reply.source === "audio" && <p className="small"><em>You said:</em> {reply.transcript}</p>}
                 <p>Met: {recorded.row.met.join(", ") || "none"}</p>
                 <ul className="list small">{recorded.feedback.map((l) => <li key={l}>{keepDates(l)}</li>)}</ul>
-                <button type="button" onClick={next}>Next question</button>
+                <button type="button" disabled={busy || recording} onClick={next}>Next question</button>
               </div>
             )}
-            {!retry && reply && !recorded && (
+            {reply && !recorded && (
               <div aria-label="Voice result">
                 {reply.source === "audio" && <p className="small"><em>You said:</em> {reply.transcript}</p>}
                 <p>Proposed: {reply.met.join(", ") || "none"}</p>
@@ -184,8 +186,8 @@ export function VoicePractice() {
                   ))}
                 </ul>
                 <p className="chips">
-                  <button type="button" disabled={saving} onClick={() => void confirm(reply)}>Record grade</button>
-                  <button type="button" disabled={saving} onClick={next}>Next question</button>
+                  <button type="button" disabled={saving || busy || recording} onClick={() => void confirm(reply)}>Record grade</button>
+                  <button type="button" disabled={saving || busy || recording} onClick={next}>Next question</button>
                   {saving && <span className="muted small working" aria-live="polite">Recording…</span>}
                 </p>
               </div>
