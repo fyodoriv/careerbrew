@@ -1581,10 +1581,13 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
     let lock = Canon::Map(vec![(s("plugins"), Canon::Map(installed.entries.clone()))]);
     if installed.plugins.is_empty() {
         let terms = ctx.say_terms()?;
-        // A removal can save the empty fragment before its deployer fails.
-        // Refresh must retry that deployment even when there is no plugin left.
+        // Finish a failed last removal here. Its command sync also covers
+        // this refresh, and its cleanup prevents add from replaying it.
+        let Some(removed) = super::rust07::finish_removal(ctx, &vault) else {
+            return Some(super::rust07::removal_recovery(ctx, None, false));
+        };
         let folder = ctx.root.join("agentbrew");
-        if folder.join("Agentfile.yaml").exists() {
+        if removed.is_none() && folder.join("Agentfile.yaml").exists() {
             let error = |message| ctx.python_error("plugin.refresh", "pluginerror", message);
             if let Err(failed) = write_command_sources(&lock) {
                 return error(&failed.message);
