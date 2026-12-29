@@ -119,42 +119,7 @@ handover_cb() {
   printf 'The native program refused this story command. Check its usage with careerbrew --help.\n' >&2
   return 64
 }
-# All Python routes replay the frozen bare list, including fallback (#57).
-recorded_actions_json() {
-  local capture="$ROOT/xtask/tests/fixtures/capture" revision
-  revision="$(awk -F'"' '/^ *\("/{print $2; exit}' "$capture/catalog-chain.in")"
-  [ -n "$revision" ] || fail "no frozen actions revision"
-  cat "$capture/actions-reference-$revision.json"
-}
-actions_json() {
-  local selected="${CAREERBREW_NATIVE_BIN:-$NATIVE}" status=0 event reason route
-  route="${CAREERBREW_ROUTE_ACTIONS:-}"
-  case "$route" in
-    python|native) ;;
-    *) route="$(awk '$1 == "actions" {print $2}' "$ROOT/config/native-routes.txt")" ;;
-  esac
-  if [ "${CAREERBREW_NATIVE:-}" = off ] || [ "$route" = python ]; then
-    recorded_actions_json
-    return
-  fi
-  if [ -x "$selected" ]; then
-    HOME="$CAREERBREW_CLIENT_HOME" "$selected" actions --json || status=$?
-    [ "$status" = 64 ] && [ "$selected" != "$NATIVE" ] || return "$status"
-    event=cli.native_unsupported reason=legacy
-  else
-    event=cli.native_fallback reason=binary
-  fi
-  # The story dispatcher owns these routing events. Never include the
-  # executable path, arguments or the child's diagnostic in the event.
-  if [ "${CAREERBREW_EVENTS:-}" = on ]; then
-    mkdir -p "$CAREERBREW_HOME/logs"
-    printf '{"event": "%s", "command": "actions", "reason": "%s", "via": "cli", "ts": "%s"}\n' \
-      "$event" "$reason" "$(date -u +%FT%TZ)" >> "$CAREERBREW_HOME/logs/events.jsonl"
-  fi
-  recorded_actions_json
-}
 cb() {
-  if [ "$#" = 2 ] && [ "$1" = actions ] && [ "$2" = --json ]; then actions_json; return; fi
   local status=0
   local program="${CAREERBREW_NATIVE_BIN:-$NATIVE}"
   [ -x "$program" ] || program="$NATIVE"

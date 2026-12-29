@@ -2122,23 +2122,23 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 |---|---|---|
 | owner decision and refusals | `tests/e2e/us-110-pm-promise-outcomes.sh` | `work.promise` |
 
-## US-111: Switch one action to the native CLI, and roll it back with one line or one variable
+## US-111: Keep the installed action catalog available after an upgrade
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** a careerbrew user, **I want** to switch an action between Python and `careerbrew-native` without editing code, **so that** I can roll back one action and keep the same rows.
+- **As** a careerbrew user, **I want** the installed launcher to keep the same actions with older settings, **so that** my tools can continue to read the catalog.
 - **Acceptance criteria**:
   - Given the committed `config/native-routes.txt` with `actions native`, when I run `careerbrew actions --json`, then `careerbrew-native` answers.
   - Given `actions` routed native (the route line, or `CAREERBREW_ROUTE_ACTIONS=native`), when I run `careerbrew actions --json`, then `careerbrew-native` returns the recorded row bytes under `.actions` (#57).
-  - Given a rollback (`CAREERBREW_NATIVE=off`, `CAREERBREW_ROUTE_ACTIONS=python`, or a missing binary), when I run the same command, then Python prints a bare array of the same rows. A missing binary logs `cli.native_fallback`.
-  - Given the native binary refuses the argv (exit 64), when the command runs, then Python runs it and `cli.native_unsupported` is logged.
-- **Metric**: byte differences between the array under native `.actions` and the bare Python rollback array. **Target**: 0 in the US-111 runs.
+  - Given old environment switches, when I run the command, then the same native catalog appears. The installer refuses `--python` without changing the launcher.
+  - Given a missing program, when I run the launcher, then it exits 1 with the repair command. A native refusal keeps exit 64.
+- **Metric**: byte differences between the array under native `.actions` and the recorded array. **Target**: 0 in the US-111 runs.
 - **Skill**: `skills/careerbrew-best-practices`
 - **Web views**: none
 
 | Case | Test | Log event |
 |---|---|---|
-| python, native and rollback routes print the same bytes; a refusal falls back | `tests/e2e/us-111-native-actions.sh` | `cli.native_fallback`, `cli.native_unsupported` |
+| installed actions, retired switches and failures | `tests/e2e/us-111-native-actions.sh` | `cli.start` |
 
 ## US-112: Run my personal projects as income bets, with agent time on the ones that pay back
 

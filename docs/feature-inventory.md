@@ -617,6 +617,8 @@ and hyphens, up to 64 characters in total.
 
 **Maintainer · Rank 41.** `/careerbrew-checkup`, `/careerbrew-grind`, `careerbrew checkup`. [Workflow guide](ci.md).
 
+US-111 checks the installed launcher with retired routing settings and a missing program.
+
 **Setup (3/5)** — Contributor checkout, and hosted CI where applicable.
 
 - **Actions** — `checkup`, `report.public`
