@@ -721,6 +721,140 @@ fn the_console_script_prints_its_checkout_from_another_directory() {
     passed(&done);
     assert_eq!(stdout(&done), format!("{}\n", root.to_str().unwrap()));
     assert!(!data.exists());
+
+    // This is the installed-console gate. Native suites run without Python.
+    legacy_list(&root);
+    legacy_update(&root, tmp.path());
+}
+
+fn legacy(repo: &Path, home: &Path) -> Command {
+    let data = home.join("data");
+    write(&data, ".plaintext", "");
+    write(&data, "settings.yaml", "timezone: Etc/UTC\n");
+    let mut cmd = Command::new(repo.join(".venv/bin/careerbrew"));
+    cmd.env_clear()
+        .current_dir(home)
+        .env("HOME", home)
+        .env("CAREERBREW_HOME", data)
+        .env("CAREERBREW_NATIVE", "off")
+        .env("CAREERBREW_EVENTS", "off")
+        .env("DO_NOT_TRACK", "1")
+        .env("PATH", "/usr/bin:/bin");
+    cmd
+}
+
+fn legacy_list(repo: &Path) {
+    use careerbrew_setup::plugins::{python_form, Installed};
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let mut cmd = legacy(repo, home);
+    let plugin = home.join("data/plugins/demo");
+    write(
+        &plugin,
+        "careerbrew-plugin.yaml",
+        "name: demo\nversion: 1.0.0\n",
+    );
+    let entry = serde_json::json!({"name":"demo","version":"1.0.0","exec_allowed":false});
+    write(
+        home,
+        "data/plugins.lock.json",
+        &serde_json::json!({"plugins":{"demo":entry}}).to_string(),
+    );
+    for file in ["setup.py", "sink.py", "collect.py", "parse.py"] {
+        write(&plugin, file, "from careerbrew import paths\n");
+    }
+    // The checks job builds setup but skips the release executable. Serve the
+    // real inventory through a stand-in that checks the console's arguments.
+    let files = python_form(&[Installed {
+        name: "demo".into(),
+        root: plugin,
+        entry,
+        manifest: serde_json::json!({}),
+    }]);
+    assert_eq!(files.len(), 4);
+    let warnings: String = files
+        .iter()
+        .map(|(file, advice)| format!("python form: {file} -> use `{advice}`\n"))
+        .collect();
+    write(home, "warnings", &warnings);
+    write(
+        home,
+        "program",
+        "#!/bin/sh\n[ \"$*\" = 'plugin list' ] && cat \"$HOME/warnings\"\n",
+    );
+    let program = home.join("program");
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let out = cmd
+        .args(["plugin", "list"])
+        .env("CAREERBREW_NATIVE_BIN", program)
+        .output()
+        .unwrap();
+    passed(&out);
+    assert_eq!(stdout(&out), warnings);
+    let fallback = cmd
+        .env("CAREERBREW_NATIVE_BIN", home.join("missing"))
+        .output()
+        .unwrap();
+    passed(&fallback);
+    let text = stdout(&fallback);
+    assert!(
+        text.contains("demo") && text.contains("list is incomplete"),
+        "{text}"
+    );
+}
+
+fn legacy_update(repo: &Path, home: &Path) {
+    let mut cmd = legacy(repo, home);
+    let root = home.join("checkout");
+    copy_tree(&repo.join("src"), &root.join("src"));
+    std::os::unix::fs::symlink(repo.join("config"), root.join("config")).unwrap();
+    write(
+        &root,
+        "scripts/install-launcher.sh",
+        &text(repo, "scripts/install-launcher.sh"),
+    );
+    write(&root, "Cargo.toml", "[workspace]\n");
+    write(&root, "pyproject.toml", "");
+    for (file, body) in [
+        (
+            "git",
+            r#"case "$3 $4" in
+  "rev-parse --show-toplevel") echo "$2" ;;
+  "rev-list "*) echo '0 1' ;;
+  "merge "*) cd "$2" && mv src gone && mv pyproject.toml old ;;
+  "status "*|"diff "*) ;;
+  *) echo synthetic ;;
+esac"#,
+        ),
+        ("uv", "exit 1"),
+        (
+            "scripts/native-program.sh",
+            r#"mkdir -p target/release
+printf '%s\n' '#!/bin/sh' 'echo "$*" > refreshed' > target/release/careerbrew-native
+chmod +x target/release/careerbrew-native"#,
+        ),
+    ] {
+        let path = root.join(file);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let out = cmd
+        .current_dir(&root)
+        .env("PYTHONPATH", root.join("src"))
+        .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
+        .args(["day", "start", "--update-only", "--force", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["updated"], true);
+    assert!(root.join("gone").is_dir());
+    assert!(home.join(".local/bin/careerbrew").is_file());
+    assert_eq!(
+        fs::read_to_string(root.join("refreshed")).unwrap(),
+        "plugin refresh\n"
+    );
 }
 
 #[test]
