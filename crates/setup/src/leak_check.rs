@@ -493,6 +493,9 @@ impl Report {
         source: &str,
         public: &mut dyn FnMut() -> bool,
     ) {
+        if terms.is_empty() {
+            return;
+        }
         let raw: Vec<&str> = text.split('\n').collect();
         let mut answer = None;
         let norm: Vec<char> = normalize(text).chars().collect();

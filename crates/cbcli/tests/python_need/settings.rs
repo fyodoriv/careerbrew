@@ -54,7 +54,14 @@ fn probe(h: &common::Home, name: &str, words: &[String], file: &str, text: &str)
         .unwrap()
         .set_times(fs::FileTimes::new().set_accessed(SystemTime::UNIX_EPOCH))
         .unwrap();
+    let started = std::time::Instant::now();
     let result = home::run(h, Command::new(common::BIN).args(words), name, "odd");
+    if matches!(name, "checkup" | "machine.ready") {
+        println!(
+            "CENSUS command={name} elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
+    }
     let missed = matches!(result, "exit-64" | "python-exec");
     if missed {
         // Report from the worker so a panic in any later probe cannot hide a miss.
