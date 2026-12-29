@@ -1,5 +1,12 @@
 name: CI
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' || inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' || inputs.part == 'native-cli' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || '' }}"
+run-name: &dispatch-title >-
+  ${{ github.event_name == 'workflow_dispatch' &&
+  format('{0} {1} part={2} parts={3} suites={4} rehearse={5} cold={6} no_python={7} rust_cache={8}',
+  inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' ||
+  inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' ||
+  inputs.part == 'record-steps' && 'Record step answers' || 'CI',
+  github.ref_type, toJSON(inputs.part), toJSON(inputs.parts), toJSON(inputs.suites),
+  toJSON(inputs.rehearse), toJSON(inputs.cold), toJSON(inputs.no_python), toJSON(inputs.rust_cache)) || '' }}
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -29,10 +36,14 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: run one part only; it reports no local-gate
+        description: choose all for the gate, or one part or batch for a focused run
         type: choice
-        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, native-cli-census, broken-inputs, xtask, restic, transport-repeat, record-steps, proof, batch]
         default: all
+      parts:
+        description: For batch, two or three of native checks native-cli separated by spaces
+        type: string
+        default: ""
       suites:
         description: Test names for record-steps or short native-cli (empty is quick, all runs every suite), oracle-drivers for the pinned fixture recorders, or story names for short e2e
         type: string
@@ -62,13 +73,73 @@ concurrency:
   group: >-
     ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
     || github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Parallel read-only Git calls must leave the index stable for the terms scan.
 env:
   GIT_OPTIONAL_LOCKS: "0"
 
 jobs:
+  # Native cancellation cannot compare two SHAs. Keep write access out of
+  # every test job. This job never checks out or runs the branch's programs.
+  dispatch:
+    if: github.event_name == 'workflow_dispatch'
+    outputs:
+      native: ${{ steps.selection.outputs.native }}
+      checks: ${{ steps.selection.outputs.checks }}
+      cli: ${{ steps.selection.outputs.cli }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Validate batch
+        id: selection
+        if: inputs.part == 'batch'
+        env:
+          PARTS: ${{ inputs.parts }}
+          SUITES: ${{ inputs.suites }}
+        run: |
+          [[ $PARTS != *$'\n'* ]] || exit 1
+          read -ra names <<< "$PARTS"
+          (( ${#names[@]} >= 2 )) || { echo "Choose at least two parts"; exit 1; }
+          native=false checks=false cli=false
+          for name in "${names[@]}"; do
+            case "$name" in
+              native) [[ $native == false ]]; native=true ;;
+              checks) [[ $checks == false ]]; checks=true ;;
+              native-cli) [[ $cli == false ]]; cli=true ;;
+              *) echo "Choose native, checks or native-cli"; exit 1 ;;
+            esac
+          done
+          if [[ $SUITES == all || ( $cli == false && -n $SUITES ) ]]; then
+            echo "Only quick or named native-cli suites can join a batch"
+            exit 1
+          fi
+          printf 'native=%s\nchecks=%s\ncli=%s\n' "$native" "$checks" "$cli" >> "$GITHUB_OUTPUT"
+
+      - name: Replace obsolete dispatches
+        if: github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch
+        env:
+          RUN_TITLE: *dispatch-title
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          runs="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$runs/workflows/ci.yml/runs" --method GET --paginate \
+            -f event=workflow_dispatch -f branch="$GITHUB_REF_NAME" -F per_page=100 |
+            jq -sr --argjson id "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF_NAME" '
+              .[].workflow_runs[] | select(.id < $id and .head_sha != $sha and .head_branch == $ref and
+                .actor.login == env.GITHUB_ACTOR and .display_title == env.RUN_TITLE and
+                (.status == "in_progress" or .status == "queued" or .status == "waiting")) | .id
+            ' > obsolete
+          while read -r id; do
+            if ! gh api "$runs/runs/$id/cancel" --method POST; then
+              # A run can finish between the list and cancel requests.
+              [[ $(gh api "$runs/runs/$id" --jq .status) == completed ]] || exit 1
+            fi
+          done < obsolete
+
   restic:
     if: github.event_name == 'workflow_dispatch' && inputs.part == 'restic'
     name: Restic backup story (ubuntu-24.04)
@@ -236,7 +307,7 @@ jobs:
       matrix:
         part:
           - name: checks
-            steps: docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges format lint types gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: &checks docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges format lint types gate-tests registry public-cards card-code web-types web-lint web-unit web-build
             skip_release: true
           - name: e2e-1
             select: e2e
@@ -251,10 +322,16 @@ jobs:
       # Pinned standard images; never a larger runner. Only the Linux parts compare
       # approved pictures: CAREERBREW_VISUAL_PICTURES in gate-part.yml (docs/ci.md).
       os: ubuntu-24.04
-      # A short e2e run is one job: the first share runs the named stories.
+      # The optional second pass without Python still needs two machines.
       selected: >-
         ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
-        (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
+        (matrix.part.name != 'checks' || inputs.part == 'checks' || needs.classify.outputs.web_only == 'true') &&
+        (matrix.part.name != 'e2e-2' || ((github.event_name == 'schedule' || inputs.no_python) &&
+        (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all'))) }}
+      partner: >-
+        ${{ matrix.part.name == 'e2e-1' && github.event_name != 'schedule' && !inputs.no_python &&
+        (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all') && 'e2e-2' || '' }}
+      partner_steps: e2e
       # Only a one-part e2e run can be short, so no run that reports local-gate skips a story.
       stories: ${{ inputs.part == 'e2e' && inputs.suites != 'all' && inputs.suites || '' }}
       rehearse: ${{ matrix.part.steps == 'e2e' || (inputs.rehearse == true && inputs.part == 'checks') }}
@@ -333,7 +410,7 @@ jobs:
       matrix:
         part:
           - name: native
-            steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
+            steps: &native exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
             rust_group: workspace-libs
             skip_release: true
           # Full CLI coverage includes the replay, both shares and the settings census.
@@ -342,12 +419,17 @@ jobs:
             steps: ""
             rust_group: cli-replay
           - name: native-cli-1
+            partner: native-cli-census
+            partner_steps: rust-test
+            partner_group: cli-census
             select: native-cli
             steps: rust-test
             rust_group: cli-nextest
             shard: 1/2
             skip_release: true
           - name: native-cli-2
+            partner: checks
+            partner_steps: *checks
             select: native-cli
             steps: rust-test
             rust_group: cli-nextest
@@ -359,6 +441,9 @@ jobs:
             rust_group: cli-census
             skip_release: true
           - name: xtask
+            partner: native
+            partner_steps: *native
+            partner_group: workspace-libs
             steps: rust-test
             rust_group: xtask-nextest
             skip_release: true
@@ -367,8 +452,13 @@ jobs:
       os: ubuntu-24.04
       # A quick or short native-cli run is one job: the first share replays and tests its suites itself.
       selected: >-
-        ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
+        ${{ (((!inputs.part || inputs.part == 'all') &&
+        matrix.part.name != 'native' && matrix.part.name != 'native-cli-census') ||
+        inputs.part == (matrix.part.select || matrix.part.name)) &&
         (inputs.part != 'native-cli' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
+      partner: ${{ (!inputs.part || inputs.part == 'all') && matrix.part.partner || '' }}
+      partner_steps: ${{ matrix.part.partner_steps || '' }}
+      partner_group: ${{ matrix.part.partner_group || '' }}
       rust_group: ${{ matrix.part.rust_group }}
       shard: ${{ matrix.part.shard || '' }}
       # Only a one-part native-cli run can be short, so no run that reports local-gate skips a test.
@@ -379,6 +469,27 @@ jobs:
       cold: ${{ inputs.cold == true }}
       skip_release: ${{ matrix.part.skip_release == true }}
       rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
+      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+  batch:
+    needs: dispatch
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'batch'
+    name: batch (ubuntu-24.04)
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: ubuntu-24.04
+      steps: *native
+      rust_group: workspace-libs
+      skip_native: ${{ needs.dispatch.outputs.native != 'true' }}
+      partner: ${{ needs.dispatch.outputs.checks == 'true' && 'checks' || '' }}
+      partner_steps: *checks
+      batch_cli: ${{ needs.dispatch.outputs.cli == 'true' }}
+      suites: ${{ needs.dispatch.outputs.cli == 'true' && (inputs.suites || 'quick') || '' }}
+      skip_release: true
+      rehearse: true
+      cold: ${{ inputs.cold }}
+      rust_cache: ${{ inputs.rust_cache }}
+      gitleaks_asset: linux_x64
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   # A manual run only: every story in one job, then the README proof numbers (docs/metrics.md).
