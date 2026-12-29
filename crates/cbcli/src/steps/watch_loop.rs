@@ -458,6 +458,9 @@ fn native_turn(
     }
     let extra = |rel: &str| watch_extra(root, &examples, rel);
     let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    if let Some(line) = day_folder_held(&ctx.root) {
+        eprintln!("{line}");
+    }
     let stats = match cycle.run_with_notifier(ctx, &store, &extra, notify) {
         Ok(stats) => stats,
         Err(step) => {
@@ -847,6 +850,21 @@ pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
+/// The line for a turn that finds the `day` folder held for two seconds, as a
+/// `day loop run` from before an update holds it (#3309). Saving today's plan
+/// or log waits for that folder.
+fn day_folder_held(root: &Path) -> Option<&'static str> {
+    let folder = File::open(root.join("day")).ok()?;
+    let start = Instant::now();
+    while matches!(folder.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+        if start.elapsed() >= Duration::from_secs(2) {
+            return Some("watcher: another program holds the day folder, so saving today's plan or log waits. If `day loop run` started before an update, stop it and start it again (breaks US-26)");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
+}
+
 /// `watch._maybe_plan`: once a day, count the saved plan and say it is ready.
 fn maybe_plan(
     ctx: &Ctx,
@@ -980,6 +998,9 @@ fn turn(
     if let Some(stop) = crate::steps::rust28c::watch_problem(store, &ctx.root) {
         log(stop.stderr.trim_end());
         return Some(0);
+    }
+    if let Some(line) = day_folder_held(&ctx.root) {
+        log(line);
     }
     let rows = cycle(ctx, vault, interval, lock, notify);
     // After every hand-over to Python is decided, so this step has written

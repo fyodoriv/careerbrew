@@ -4234,6 +4234,12 @@ fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
     waiter.join().unwrap().ok();
     let out = out.expect("the turn waited for the day folder");
     assert!(out.status.success(), "{out:?}");
+    // #3309: it names what holds the folder and what to do.
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("`day loop run` started before an update"),
+        "{out:?}"
+    );
     let after = fs::read(day.join("cursors.json")).unwrap();
     let after: Value = serde_json::from_slice(&after).unwrap();
     assert_ne!(after["mail"]["at"], earlier, "{after}");
