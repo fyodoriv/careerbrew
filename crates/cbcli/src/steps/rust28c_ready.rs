@@ -19,7 +19,7 @@
 use super::machine_facts;
 use super::unowned::{
     canon_int, emit_fields, html_esc, json_int, ok, reports_folder, review_clock_ok, shown_root,
-    summaries, PAGE_CSS,
+    PAGE_CSS,
 };
 use super::Ctx;
 use crate::args::Parsed;
@@ -48,8 +48,6 @@ pub fn run(name: &str, _args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     machine_ready(ctx)
 }
-
-const KEEP_PER_RUN: usize = 20;
 
 /// `report._clean`: whitespace folded, redacted, cut to 300 characters.
 fn clean_text(text: &str, terms: &[String]) -> Json {
@@ -313,14 +311,6 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         _ => return None,
     };
     let pages = pages_on(&settings)?;
-    let reports = reports_folder(ctx);
-    // `report.all_summaries()`: earlier pages set the write number and the
-    // id suffix, and the oldest pages of this run past twenty are pruned.
-    let kept = if pages {
-        summaries(&reports)?
-    } else {
-        Vec::new()
-    };
     let root_text = shown_root(ctx)?;
     let facts = machine_facts::readiness(ctx)?;
     let plugins = machine_facts::plugins()?;
@@ -348,7 +338,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         terms: &terms,
         utf8: super::unowned::utf8_stdout(),
     };
-    finish_checks(ctx, &checks, &checks_rows, pages, &kept, &root_text)
+    finish_checks(ctx, &checks, &checks_rows, pages, &root_text)
         .ok()
         .flatten()
 }
@@ -388,7 +378,6 @@ pub(super) fn finish_checks(
     checks: &Checks,
     rows: &[CheckRow],
     pages: bool,
-    kept: &[super::unowned::Summary],
     root_text: &str,
 ) -> std::io::Result<Option<Outcome>> {
     let reports = reports_folder(ctx);
@@ -459,24 +448,8 @@ pub(super) fn finish_checks(
     }
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-    let digits: String = at[..19].chars().filter(char::is_ascii_digit).collect();
-    if digits.len() != 14 {
-        return Ok(None);
-    }
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    // `report._new_id`: a second page in the same second takes its seq.
-    let base = format!("{}-{}-{}", checks.run, &digits[..8], &digits[8..14]);
-    let prefix = format!("{base}-");
-    let same = kept.iter().any(|s| {
-        s.get("id")
-            .and_then(Json::as_str)
-            .is_some_and(|id| id == base || id.starts_with(&prefix))
-    });
-    let id = if same || reports.join(format!("{base}.html")).exists() {
-        format!("{base}-{seq}")
-    } else {
-        base
-    };
+    let writer = crate::steps::run_page::LockedPage::open(&reports, checks.run, &at)?;
+    let (id, seq) = (writer.id.clone(), writer.seq);
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let status = if bad > 0 { "blocked" } else { "ok" };
     let Some(stdout) = checks.printed(say_all(
@@ -509,23 +482,7 @@ pub(super) fn finish_checks(
     );
     let html = page(&run, &when, checks);
     let data = summary(&run, &page_path, seq, checks);
-    std::fs::create_dir_all(&reports)?;
-    std::fs::write(reports.join(format!("{}.html", run.id)), &html)?;
-    std::fs::write(reports.join(format!("{}.json", run.id)), &data)?;
-    std::fs::write(reports.join("latest.html"), &html)?;
-    std::fs::write(reports.join("latest.json"), &data)?;
-    // `report._prune`: the new page is the newest of its run; older ones
-    // past the newest twenty go.
-    for old in kept
-        .iter()
-        .filter(|s| s.get("run").and_then(Json::as_str) == Some(checks.run))
-        .skip(KEEP_PER_RUN - 1)
-    {
-        if let Some(old_id) = old.get("id").and_then(Json::as_str) {
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.json")));
-            let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
-        }
-    }
+    writer.save(&html, &data)?;
     emit_fields(
         &ctx.root,
         "report.write",

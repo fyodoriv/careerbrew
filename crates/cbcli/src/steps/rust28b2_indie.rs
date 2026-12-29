@@ -19,7 +19,6 @@
 //! - the data root is not a plain absolute path.
 use super::rust14::{get, read_yaml};
 use super::rust28b2::{absent, git_out, key, outcome_subject, py_iso, small_int, truthy};
-use super::unowned::{summaries, Summary};
 use super::Ctx;
 use crate::args::Parsed;
 use crate::registry::Json;
@@ -29,7 +28,6 @@ use std::io::Write;
 use std::path::Path;
 
 const RUN: &str = "indie-day";
-const KEEP_PER_RUN: usize = 20;
 const MAX_NEXT: usize = 12;
 const EXPLORE: f64 = 0.3;
 const COMMAND: &str = "careerbrew indie run";
@@ -1470,30 +1468,14 @@ pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         next,
     };
     let folder = root.join("out").join("reports");
-    std::fs::create_dir_all(&folder).ok()?;
-    let kept = summaries(&folder)?;
     let stamp = careerbrew_feed::now_iso();
     let stamp = stamp.get(..25).filter(|_| stamp.len() == 25)?.to_owned();
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let id = new_id(&kept, &folder, &stamp, seq)?;
+    let writer = super::run_page::LockedPage::open(&folder, RUN, &stamp).ok()?;
+    let (id, seq) = (&writer.id, writer.seq);
     let path = folder.join(format!("{id}.html"));
-    let html = render(&page, &id, &day);
-    let data = summary_json(&page, &stamp, &id, &path.display().to_string(), seq, terms);
-    std::fs::write(&path, &html).ok()?;
-    std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
-    std::fs::write(folder.join("latest.html"), &html).ok()?;
-    std::fs::write(folder.join("latest.json"), &data).ok()?;
-    let mine: Vec<&Summary> = kept
-        .iter()
-        .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
-        .collect();
-    for old in mine.iter().skip(KEEP_PER_RUN - 1) {
-        let Some(old_id) = old.get("id").and_then(Json::as_str) else {
-            continue;
-        };
-        let _ = std::fs::remove_file(folder.join(format!("{old_id}.json")));
-        let _ = std::fs::remove_file(folder.join(format!("{old_id}.html")));
-    }
+    let html = render(&page, id, &day);
+    let data = summary_json(&page, &stamp, id, &path.display().to_string(), seq, terms);
+    writer.save(&html, &data).ok()?;
     emit_write(ctx, page.done.len(), page.next.len());
     let first = page
         .next
@@ -1727,26 +1709,6 @@ fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64, terms: &[
         ("title".to_owned(), s(&page.title)),
     ];
     crate::render::py_dumps(&Json::Object(pairs))
-}
-
-/// `report._new_id`.
-fn new_id(kept: &[Summary], folder: &Path, at: &str, seq: i64) -> Option<String> {
-    let digits: String = at.chars().take(19).filter(char::is_ascii_digit).collect();
-    if digits.len() != 14 {
-        return None;
-    }
-    let base = format!("{RUN}-{}-{}", &digits[..8], &digits[8..14]);
-    let prefix = format!("{base}-");
-    let same = kept.iter().any(|s| {
-        s.get("id")
-            .and_then(Json::as_str)
-            .is_some_and(|id| id == base || id.starts_with(&prefix))
-    });
-    Some(if same || folder.join(format!("{base}.html")).exists() {
-        format!("{base}-{seq}")
-    } else {
-        base
-    })
 }
 
 /// The `report.write` event row, keys sorted as `json.dumps` sorts them.
