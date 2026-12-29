@@ -863,7 +863,19 @@ of the Rust capture tests holds it in a `Server` header
 uv uses its default cache path, which a capture test needs: it runs uv with a
 cleared environment.
 
-Gate parts allow two minutes for a full checkout (#3235).
+Gate parts allow 63 minutes per full checkout attempt (#3235).
+On 29 December 2026, we read the checkout step durations in the last 30 full runs per OS.
+We counted the latest attempt of each gate part that completed checkout.
+
+| Workflow | Sample, newest to oldest | Completed checkouts | Slowest checkout |
+| --- | --- | ---: | --- |
+| Linux CI with all nine parts | 52454769496 to 52392060104 | 270 | 1,253 s in native-cli-census, run 52408589253 |
+| macOS nightly, scheduled or manual | 52352288649 to 49713786471 | 85 | 22 s in e2e-2, run 51498864420 |
+
+Two macOS runs had no completed part checkout. Canceled jobs without a checkout contribute no time.
+Three times 1,253 seconds is 3,759 seconds. Rounding up gives 63 minutes.
+This includes stalls that eventually succeeded, so the 792-second fetch in run 52442002627 would finish without a retry.
+The 90-minute job limit still applies to both attempts and all later steps together.
 On failure, the runner moves the partial tree outside the workspace and tries once more with the same limit.
 Cancellation skips recovery. A successful action, the event SHA at HEAD and a non-shallow repository are all required before setup.
 

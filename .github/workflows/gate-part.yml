@@ -93,7 +93,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
-        timeout-minutes: 2
+        # Three times the slowest checkout, rounded up (docs/ci.md, #3235).
+        timeout-minutes: 63
         continue-on-error: true
         with:
           # The gate compares the branch with origin/main.
@@ -115,7 +116,7 @@ jobs:
         id: retry
         if: ${{ !cancelled() && steps.discard.outcome == 'success' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        timeout-minutes: 2
+        timeout-minutes: 63
         with:
           fetch-depth: 0
           persist-credentials: false

@@ -181,6 +181,71 @@ fn ci_step(job: &str, name: &str) -> Yaml {
     named_step(&workflow(CI)["jobs"][job], "name", name).clone()
 }
 
+#[test]
+fn only_a_failed_checkout_gets_one_fresh_retry() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    let first = named_step(job, "id", "checkout");
+    let discard = named_step(job, "id", "discard");
+    let retry = named_step(job, "id", "retry");
+    assert_eq!(first["continue-on-error"].as_bool(), Some(true));
+    assert!(text(&first["uses"]).starts_with("actions/checkout@"));
+    assert_eq!(first["uses"], retry["uses"]);
+    let attempts = list(&job["steps"])
+        .iter()
+        .filter(|s| s["uses"] == first["uses"]);
+    assert_eq!(attempts.count(), 2);
+    for step in [first, retry] {
+        assert_eq!(step["timeout-minutes"].as_i64(), Some(63));
+        assert_eq!(step["with"]["fetch-depth"].as_i64(), Some(0));
+        assert_eq!(step["with"]["persist-credentials"].as_bool(), Some(false));
+    }
+    for (outcome, cancelled, expected) in [
+        ("success", false, false),
+        ("failure", false, true),
+        ("failure", true, false),
+    ] {
+        let mut ctx = json!({"cancelled": cancelled, "steps": {"checkout": {"outcome": outcome}}});
+        let clear = truthy(&expr(text(&discard["if"]), &ctx));
+        assert_eq!(clear, expected);
+        ctx["steps"]["discard"]["outcome"] = json!(if clear { "success" } else { "skipped" });
+        assert_eq!(truthy(&expr(text(&retry["if"]), &ctx)), expected);
+    }
+}
+
+#[test]
+fn checkout_verification_requires_success_the_event_sha_and_full_history() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    let verify = named_step(job, "id", "verified");
+    assert_eq!(&list(&job["steps"])[3], verify);
+    assert_ne!(verify["continue-on-error"].as_bool(), Some(true));
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    git(repo, &["init"]);
+    write(&repo.join("file"), "one");
+    git(repo, &["add", "file"]);
+    git(repo, &["commit", "-m", "one"]);
+    let head = git(repo, &["rev-parse", "HEAD"]);
+    let accepts = |first: &str, retry: &str, sha: &str| {
+        let ctx = json!({"steps": {"checkout": {"outcome": first}, "retry": {"outcome": retry}}});
+        let ok = expr(text(&verify["env"]["CHECKED_OUT"]), &ctx);
+        bash(
+            text(&verify["run"]),
+            repo,
+            &[("CHECKED_OUT", &ok.to_string()), ("GITHUB_SHA", sha)],
+        )
+        .status
+        .success()
+    };
+    assert!(accepts("success", "skipped", &head));
+    assert!(accepts("failure", "success", &head));
+    assert!(!accepts("failure", "failure", &head));
+    assert!(!accepts("success", "skipped", "wrong"));
+    write(&repo.join(".git/shallow"), &format!("{head}\n"));
+    assert!(!accepts("success", "skipped", &head));
+}
+
 // ---------- macOS runners ----------
 
 /// The ids of jobs that could ask for a macOS runner on a pull request, push
@@ -1980,6 +2045,44 @@ fn install_replay(repo: &Path) {
 }
 
 #[test]
+fn replay_starts_selected_slow_suites_first_and_keeps_the_rest_in_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    let names = ["step_z", "step_week_view", "step_a", "cli_orders"];
+    with_suites(repo, &names.map(|name| (name, "mod oracle;\n")));
+    install_replay(repo);
+    let mut cargo = String::from("#!/bin/sh\n");
+    for name in names {
+        write(
+            &repo.join(format!("crates/cbcli/tests/common/oracle/{name}.json")),
+            r#"{"cases":{"one":{}}}"#,
+        );
+        let binary = repo.join(name);
+        executable(&binary, &format!("#!/bin/sh\necho {name} >> order\necho '\"one\"' > \"$CB_REPLAY_USED\"\necho 'test result: ok. 1 passed; 0 failed'\n"));
+        let built = json!({"reason":"compiler-artifact","target":{"name":name},"profile":{"test":true},"executable":binary});
+        cargo += &format!("echo '{built}'\n");
+    }
+    executable(&repo.join("cargo"), &cargo);
+    let out = Command::new("bash")
+        .args(["scripts/step-oracle.sh", "replay"])
+        .args(names)
+        .current_dir(repo)
+        .env_remove("CI")
+        .env("REPLAY_JOBS", "1")
+        .env(
+            "PATH",
+            format!("{}:{}", repo.display(), env::var("PATH").unwrap()),
+        )
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        fs::read_to_string(repo.join("order")).unwrap(),
+        "cli_orders\nstep_week_view\nstep_z\nstep_a\n"
+    );
+}
+
+#[test]
 fn the_replay_runs_suites_side_by_side() {
     let temp = tempfile::tempdir().unwrap();
     let repo = temp.path();
@@ -2879,6 +2982,22 @@ fn a_wrong_story_name_stops_before_any_story() {
         }
         assert!(!repo.path().join("ran-named").exists(), "{bad}");
         assert!(!repo.path().join("owned").exists(), "{bad}");
+    }
+}
+
+#[test]
+fn nextest_starts_the_work_lane_drill_and_walks_first() {
+    let text = fs::read_to_string(root().join(".config/nextest.toml")).unwrap();
+    let config: toml::Value = toml::from_str(&text).unwrap();
+    let overrides = config["profile"]["default"]["overrides"]
+        .as_array()
+        .unwrap();
+    for filter in [
+        "package(careerbrew-cli) & test(=after_the_ai_exercises_every_drill_follows_and_no_other_subject)",
+        "binary_id(careerbrew-cli::rows_2088_work_lanes)",
+    ] {
+        let rule = overrides.iter().find(|r| r["filter"].as_str() == Some(filter)).unwrap();
+        assert_eq!(rule.get("priority").and_then(toml::Value::as_integer), Some(100), "{filter}");
     }
 }
 
