@@ -1244,17 +1244,14 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if !meta.is_file() {
                 return None;
             }
-            let bytes = std::fs::read(source).ok()?;
+            let input = std::fs::read_to_string(source).ok()?;
             // `Path.read_text` turns `\r\n` and `\r` into `\n`.
-            let text = String::from_utf8(bytes)
-                .ok()?
-                .replace("\r\n", "\n")
-                .replace('\r', "\n");
+            let text = input.replace("\r\n", "\n").replace('\r', "\n");
             lp::note(root, project, rel, Some(&text)).ok()?;
-            if consume && separate_input(source, &target)? {
-                // After the write: a failure here sends the run to Python,
-                // which writes the same note again and prints its error.
-                std::fs::remove_file(source).ok()?;
+            if consume {
+                if let Err(error) = consume_input(source, &input, &[&target]) {
+                    return Some(consume_error(ctx, "learn.note", error));
+                }
             }
             touch_dirs(root, &[])?;
             done(format!("saved note {given}\n"))
@@ -2334,10 +2331,8 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     // `read_text` turns `\r\n` and `\r` into `\n`.
-    let text = String::from_utf8(std::fs::read(file).ok()?)
-        .ok()?
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
+    let input = std::fs::read_to_string(file).ok()?;
+    let text = input.replace("\r\n", "\n").replace('\r', "\n");
     // PyYAML skips one byte order mark at the start.
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     // Anchors make PyYAML share objects (and write `&id001`); a second BOM,
@@ -2454,6 +2449,9 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `learn answer` can earn a retest meanwhile, so what is kept is worked
     // out again under the lock it takes (#3142).
     let _project = careerbrew_vault::lock::acquire_parent(&folder.join("model.json")).ok()?;
+    if consume && std::fs::read_to_string(file).ok().as_ref() != Some(&input) {
+        return Some(consume_error(ctx, "learn.concepts", CHANGED_INPUT));
+    }
     let manifest = manifest_ok(root, &slug)?;
     let plan = import_plan(root, &slug, &rows, &manifest)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -2475,11 +2473,11 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .write_text(&decks.join("concepts.yaml"), &plan.deck)
         .ok()?;
     emit_concepts(ctx, rows.len());
-    if consume
-        && separate_input(file, &folder.join("concepts.yaml"))?
-        && separate_input(file, &decks.join("concepts.yaml"))?
-    {
-        std::fs::remove_file(file).ok()?;
+    if consume {
+        let saved: [&Path; 2] = [&folder.join("concepts.yaml"), &decks.join("concepts.yaml")];
+        if let Err(error) = consume_input(file, &input, &saved) {
+            return Some(consume_error(ctx, "learn.concepts", error));
+        }
     }
     let mut sections: Vec<&str> = Vec::new();
     for row in &rows {
@@ -2496,7 +2494,34 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
-// Resolve both paths after saving so aliases of a destination survive --consume.
-fn separate_input(input: &str, saved: &Path) -> Option<bool> {
-    Some(Path::new(input).canonicalize().ok()? != saved.canonicalize().ok()?)
+const CHANGED_INPUT: &str =
+    "The input changed during import. Kept the source. Check it and retry the import.";
+
+fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
+    emit_error(ctx, command, "oserror");
+    Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {message}\n"),
+        code: 2,
+        emit_event: false,
+    }
+}
+
+// Resolve aliases after saving, then compare the original bytes before removal.
+fn consume_input(file: &str, input: &str, saved: &[&Path]) -> Result<(), &'static str> {
+    let source = Path::new(file).canonicalize().map_err(|_| CHANGED_INPUT)?;
+    for path in saved {
+        if path
+            .canonicalize()
+            .map_err(|_| "Check the saved copy before removing the source.")?
+            == source
+        {
+            return Ok(());
+        }
+    }
+    if std::fs::read_to_string(file).ok().as_deref() != Some(input) {
+        return Err(CHANGED_INPUT);
+    }
+    std::fs::remove_file(file)
+        .map_err(|_| "Imported the file but could not remove the source. Check its permissions.")
 }

@@ -23,6 +23,9 @@ Before removing an original, the command reads the saved copy and checks both
 files against the imported bytes. If the copy is missing or damaged, keep the
 original and import it under a new label.
 
+`learn concepts` and `learn note` also check the source before removing it with
+`--consume`. If it changed, review the retained file and import it again.
+
 ```
 careerbrew learn start <project> --repo PATH --doc "Design:$TMPDIR/design.md" --consume
 careerbrew learn note <project> 01-core/queue.md --set FILE --consume

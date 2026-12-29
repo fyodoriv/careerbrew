@@ -459,3 +459,37 @@ fn concurrent_consuming_starts_keep_both_sources() {
     assert_eq!(sources[0]["key"], "doc:a");
     assert_eq!(sources[1]["key"], "doc:b");
 }
+
+#[test]
+fn consume_keeps_an_edit_made_while_concepts_waits() {
+    let h = home(&[("in/a.md", "Source\n")]);
+    let doc = format!("runbook:{}", h.data.join("in/a.md").display());
+    run(&h, &["learn", "start", "Toy", "--doc", &doc]);
+    let input = h.data.join("incoming.yaml");
+    let row = "  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n";
+    let first = format!("concepts:\n{row}");
+    let edited = format!("{first}{}", row.replace("deploy", "rollback"));
+    fs::write(&input, first).unwrap();
+    let argv = [
+        "learn",
+        "concepts",
+        "Toy",
+        input.to_str().unwrap(),
+        "--consume",
+    ];
+    let out = behind(
+        &h,
+        folder_lock(&h.data.join("learn/toy/model.json")),
+        &argv,
+        || {
+            fs::write(&input, &edited).unwrap();
+        },
+    );
+    assert_eq!(fs::read_to_string(input).ok(), Some(edited), "{out:?}");
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("The input changed during import. Kept the source."),
+        "{out:?}"
+    );
+}
