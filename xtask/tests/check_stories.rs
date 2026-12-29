@@ -111,6 +111,7 @@ mod skill_descriptions {
             ("interview-coach", "am I ready for X"),
             ("interview-drill", "mock interview"),
             ("interview-drill", "practice"),
+            ("interview-drill", "quiz me"),
             ("job-hunt", "find me a job"),
             ("job-hunt", "which companies should I apply to"),
             ("job-market", "compare this job in two cities"),
@@ -127,6 +128,7 @@ mod skill_descriptions {
             ("profession-switch", "should I change profession"),
             ("profession-switch", "can I become a <job>"),
             ("project-explainer", "write a PRD for X"),
+            ("project-explainer", "is this plan big enough"),
             ("project-explainer", "what is X and where is its code"),
             ("project-push", "push project X forward"),
             ("project-push", "what is blocking X"),
@@ -162,22 +164,31 @@ mod skill_descriptions {
         for (skill, sentence) in cases {
             let name = format!("careerbrew-{skill}");
             let request = words(sentence);
-            let score = |terms: &BTreeSet<String>| request.intersection(terms).count();
-            let own = score(&skills[name.as_str()]);
+            // "quiz me" and "quiz me on X" share all their non-stop words.
+            // At equal overlap, prefer the complete quoted request.
+            let quoted = format!("\"{sentence}\"");
+            let score = |candidate: &str| {
+                (
+                    request.intersection(&skills[candidate]).count(),
+                    positive[candidate].contains(&quoted),
+                )
+            };
+            let own = score(&name);
             let (other, rival) = skills
-                .iter()
-                .filter(|&(&candidate, _)| candidate != name)
-                .map(|(&candidate, terms)| (score(terms), candidate))
+                .keys()
+                .copied()
+                .filter(|&candidate| candidate != name)
+                .map(|candidate| (score(candidate), candidate))
                 .max()
                 .unwrap();
             // Short triggers such as "practice" must win too, but cannot
             // provide the required two-word example for a published skill.
-            if own >= 2 {
+            if own.0 >= 2 {
                 uncovered.remove(name.as_str());
             }
             if !positive[name.as_str()].contains(sentence) || own <= other {
                 misses.push(format!(
-                    "{sentence} -> {skill} ({own}), strongest rival {rival} ({other})"
+                    "{sentence} -> {skill} {own:?}, strongest rival {rival} {other:?}"
                 ));
             }
         }

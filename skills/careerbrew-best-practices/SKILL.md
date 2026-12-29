@@ -1,6 +1,6 @@
 ---
 name: careerbrew-best-practices
-description: Set privacy, sourcing and approval rules for every skill. Use when starting careerbrew or asked "how should careerbrew handle X".
+description: Set privacy, sourcing and approval rules for every skill. Use when starting any careerbrew action or asked "how should careerbrew handle X".
 ---
 
 # careerbrew best practices

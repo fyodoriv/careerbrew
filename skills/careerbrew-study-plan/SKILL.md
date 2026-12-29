@@ -1,6 +1,6 @@
 ---
 name: careerbrew-study-plan
-description: Schedule weekly study blocks for gaps in profile.yaml. Use when asked "what should I study", "propose education" or "how do I prepare for staff system design". Don't use for a company walkthrough with careerbrew interview.
+description: Schedule weekly study blocks from profile.yaml and careerbrew interview. Use when asked "what should I study", "propose education" or "how do I prepare for staff system design".
 ---
 
 # Study plan
