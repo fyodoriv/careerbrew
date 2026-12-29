@@ -75,6 +75,9 @@ Success: Both mount orders issue 1 day-log read, leave 0 note rows on a cold vis
 Pivot: Revisit cache handling if either order adds 1 row or any PM control moves by more than 0 px.
 Anchor: https://web.dev/articles/cls (2020).
 
+Standup shows the number of failed proof checks even when other rows pass.
+Job search shows invalid weeks before it considers the study plan empty.
+
 ## Design
 
 Today and Standup share `feedHealth.tsx`. It reads uncached
