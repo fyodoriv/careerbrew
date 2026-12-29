@@ -108,7 +108,8 @@ Today and Standup share `feedHealth.tsx`. It reads uncached
 and labels the saved row bundle's review age separately. While the first read is
 in flight it says "Checking work source freshness…". If `/api/feed/health` itself
 fails, the reason and repair stay above the last known status through Retry.
-The last check uses past tense. Each source shows its condition in words alongside its age (#3288).
+The last check uses past tense. Each source shows its condition in words and its age when known (#3288).
+An unconfigured feed shows the setup request. A missing required file calls for restoring the file and running `careerbrew work live cycle`.
 A successful check restores the status. If the machine role blocks access, the warning points to Setup.
 Only a missing or invalid answer with no read error says "Work source freshness is
 unknown" (#855). Healthy direct coverage
