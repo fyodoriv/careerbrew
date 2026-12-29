@@ -734,9 +734,9 @@ fn ready_row(ctx: &Ctx) -> Option<CheckRow> {
 /// The place of the encryption row among the first rows of [`run`].
 const ENCRYPTION_ROW: usize = 8;
 
-fn encryption_row(status: &careerbrew_vault::bulk::Status, copies: usize) -> CheckRow {
+fn encryption_row(status: &careerbrew_vault::bulk::Status) -> CheckRow {
     // A copy left by a stopped conversion is plain text too (#3296).
-    let plaintext = status.files - status.sealed + copies;
+    let plaintext = status.files - status.sealed + status.copies.len();
     let bad = status.enabled && plaintext > 0;
     row(
         &format!("data encryption ({plaintext} file(s) not sealed by data encryption)"),
@@ -1016,9 +1016,6 @@ fn run_checks(args: &Parsed, ctx: &Ctx, jobs: &mut Vec<CheckRow>) -> Option<Outc
     let scan = careerbrew_setup::leak_check::scan_repo(&repo, false, &scan_terms);
     let findings = scan.findings.len();
     let status = careerbrew_vault::bulk::status(&store).ok()?;
-    let copies = careerbrew_vault::bulk::interrupted_copies(&store)
-        .ok()?
-        .len();
     let problem = rust18::target_problem(ctx, args);
     let mut asm = if problem.is_none() {
         Some(rust18::coverage_assessment(args, ctx)?)
@@ -1070,7 +1067,7 @@ fn run_checks(args: &Parsed, ctx: &Ctx, jobs: &mut Vec<CheckRow>) -> Option<Outc
                 "careerbrew privacy scan"
             },
         ),
-        encryption_row(&status, copies),
+        encryption_row(&status),
     ];
     // Python catches errors per step. Once collection starts a hand-over
     // would repeat the event or the write.
@@ -1151,7 +1148,7 @@ fn run_checks(args: &Parsed, ctx: &Ctx, jobs: &mut Vec<CheckRow>) -> Option<Outc
         None => (),
     }
     if let Some(status) = after_refresh {
-        rows[ENCRYPTION_ROW] = encryption_row(&status, copies);
+        rows[ENCRYPTION_ROW] = encryption_row(&status);
     }
     // `coverage_step` saves this run's coverage, then `checkup.run` logs.
     // A step that raised saves nothing: the old coverage stays.

@@ -610,9 +610,7 @@ impl Context {
             ));
         }
         if status.enabled {
-            out.push_str(&bulk::interrupted_notice(&bulk::interrupted_copies(
-                &store,
-            )?));
+            out.push_str(&bulk::interrupted_notice(&status.copies));
         }
         Ok(out)
     }

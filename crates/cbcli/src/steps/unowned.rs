@@ -598,7 +598,7 @@ fn data_encrypt(ctx: &Ctx) -> Option<Outcome> {
     let context = vault_context(ctx)?;
     let fail = || ctx.python_error("data.encrypt", "vaulterror", STORAGE_RECOVERY);
     let store = context.store();
-    let Ok(targets) = bulk::files(&store) else {
+    let Ok((targets, copies)) = bulk::files_and_copies(&store) else {
         return fail();
     };
     match bulk::check_encrypt_targets(&targets) {
@@ -634,9 +634,6 @@ fn data_encrypt(ctx: &Ctx) -> Option<Outcome> {
         Err(_) => return fail(),
     };
     emit(&ctx.root, "data.encrypt", "on", Some(n));
-    let Ok(copies) = bulk::interrupted_copies(&store) else {
-        return fail();
-    };
     let line = encrypt_line(&context, "encrypted", n);
     if copies.is_empty() {
         return ok(line, 0);
