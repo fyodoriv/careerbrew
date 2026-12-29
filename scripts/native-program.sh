@@ -95,12 +95,18 @@ name="$(triple)"
 role=0
 if [ -n "$name" ] && [ -n "$(tags)" ]; then personal || role=$?; fi
 if [ "$role" != 0 ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
-  allow="git -C $PWD config careerbrew.allowDownload true"
-  if [ "$role" = 1 ]; then
-    echo "native program not downloaded: a corporate machine takes a released program only after you run: $allow" >&2
-  else
-    echo "native program not downloaded: the role in $data/machine.yaml cannot be read here (a sealed file needs a program that opens it). On a personal machine run: scripts/install.sh --role personal. On a corporate machine run: $allow, then scripts/native-program.sh" >&2
-  fi
+  {
+    if [ "$role" = 1 ]; then
+      echo "native program not downloaded: this corporate machine needs approval."
+    else
+      echo "native program not downloaded: the role in $data/machine.yaml cannot be read here."
+      echo "On a personal machine, run this command:"
+      printf 'CAREERBREW_HOME=%q %q --role personal\n' "$data" "$PWD/scripts/install.sh"
+    fi
+    echo "On a work machine, run these commands only after approval:"
+    printf 'git -C %q config careerbrew.allowDownload true\n' "$PWD"
+    printf 'CAREERBREW_HOME=%q %q\n' "$data" "$PWD/scripts/native-program.sh"
+  } >&2
   if downloaded; then exit 1; fi
   exec bash scripts/build-native.sh
 fi

@@ -38,8 +38,10 @@ upgrade() (
   export PATH="$CAREERBREW_BIN_DIR:$PATH"
   mkdir -p "$HOME"
   bare update-ref refs/heads/main "$old"
-  git clone --quiet --shared "$remote" "$HOME/checkout"
-  cd "$HOME/checkout"
+  checkout="$HOME/checkout"
+  if [[ $scenario == sealed ]]; then checkout="$HOME/checkout with spaces"; fi
+  git clone --quiet --shared "$remote" "$checkout"
+  cd "$checkout"
   test "$(git rev-parse HEAD)" = "$old"
   uv sync --locked
   bash scripts/install-launcher.sh
@@ -91,7 +93,12 @@ SH
     test ! -e "$HOME/download-attempt"
     test ! -e target/release/careerbrew-native
     rm "$CAREERBREW_BIN_DIR/curl"
-    git config careerbrew.allowDownload true
+    # Run the exact approval and retry lines from outside the checkout.
+    grep '^git -C ' "$HOME/retry.log" > "$HOME/approve.sh"
+    grep '^CAREERBREW_HOME=.*native-program.sh$' "$HOME/retry.log" > "$HOME/reinstall.sh"
+    (cd "$scratch" && bash "$HOME/approve.sh" && bash "$HOME/reinstall.sh")
+    test "$(git config --get careerbrew.allowDownload)" = true
+    test -x target/release/careerbrew-native
   elif [[ $scenario == interrupted ]]; then
     test "$(cat target/release/careerbrew-native.release)" = unfinished
     test ! -e target/release/careerbrew-native
