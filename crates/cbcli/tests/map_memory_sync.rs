@@ -537,6 +537,12 @@ fn undo_keeps_the_heading_of_a_note_in_a_shared_file() {
     fx.run(&["work", "project", "add", "ledger", "--parent", "billing"]);
     fx.source("billing", "chat", "C0BILL");
     fx.source("ledger", "chat", "C0LED");
+    // The owner's mark needs the message in the feed.
+    fx.ingest(&[
+        json!({"id": MENTION, "source": "slack", "kind": "mention", "at": "2026-10-21T14:00:00Z",
+        "title": "Shared reply", "channel": "eng-billing",
+        "url": "https://example.com/reply", "to_me": true}),
+    ]);
     let row = |id| {
         (
             id,
