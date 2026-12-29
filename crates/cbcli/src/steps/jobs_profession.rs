@@ -124,14 +124,17 @@ fn set(args: &Parsed, ctx: &Ctx, vault: &Context, terms: &[String]) -> Option<Ou
     {
         return None;
     }
+    let json = args.flag("json");
+    let mut saved = Vec::new();
     let mut stdout = String::new();
     for pair in pairs {
         match profession_cli::set(vault, pair) {
+            Ok(key) if json => saved.push(careerbrew_policy::outputs::redact(&key, terms)),
             Ok(key) => stdout.push_str(&say_text(&format!("saved {key}"), terms)),
             Err(stop) => {
                 // Once a pair is saved, this run cannot go to Python.
                 let failed = match stop {
-                    Stop::Refuse if !stdout.is_empty() => ctx.python_error(
+                    Stop::Refuse if !saved.is_empty() || !stdout.is_empty() => ctx.python_error(
                         NAME,
                         "oserror",
                         "jobs/profession.yaml could not be saved; check its permissions, then run the command again",
@@ -143,6 +146,10 @@ fn set(args: &Parsed, ctx: &Ctx, vault: &Context, terms: &[String]) -> Option<Ou
                 return Some(failed);
             }
         }
+    }
+    if json {
+        let reply = serde_json::json!({"saved": saved});
+        return Some(out(format!("{reply}\n"), 0));
     }
     stdout.push_str(&say_text(
         "next: run the check again; your labels are kept",
