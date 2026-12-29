@@ -270,7 +270,7 @@ fn is_repo(alias: &str) -> bool {
         .is_some_and(|rest| rest.parse::<usize>().is_ok())
 }
 
-/// One read, tried twice. The reason never holds the answer or the token.
+/// Try at most twice. The reason never holds the answer or the token.
 fn read(source: &Value, api: &str, query: &str) -> std::result::Result<Value, String> {
     let allowed = careerbrew_sources::allowed_hosts().map_err(|_| "the plugin host policy")?;
     let token = careerbrew_sources::transport::secret(&text(field(source, "token")))
@@ -280,20 +280,60 @@ fn read(source: &Value, api: &str, query: &str) -> std::result::Result<Value, St
         None => format!("{api}/graphql"),
     };
     let headers = vec![("Authorization", format!("Bearer {token}"))];
+    read_with_retry(
+        || {
+            Transport::from_env().within(LIMIT).post_json(
+                &url,
+                &headers,
+                &json!({"query": query}),
+                allowed.as_deref(),
+            )
+        },
+        now_utc,
+    )
+}
+
+fn read_with_retry(
+    mut send: impl FnMut() -> careerbrew_sources::Result<Value>,
+    now: impl Fn() -> chrono::DateTime<chrono::Utc>,
+) -> std::result::Result<Value, String> {
     let mut why = String::new();
     for _ in 0..2 {
-        match Transport::from_env().within(LIMIT).post_json(
-            &url,
-            &headers,
-            &json!({"query": query}),
-            allowed.as_deref(),
-        ) {
+        match send() {
             Ok(answer) if answer["data"].is_object() => return Ok(answer),
             Ok(_) => why = "the answer holds no data".to_owned(),
+            Err(error) if error.http_error_status() == Some(429) => {
+                let retry = error
+                    .retry_after_seconds
+                    .and_then(|seconds| i64::try_from(seconds).ok())
+                    .and_then(chrono::Duration::try_seconds)
+                    .and_then(|delay| now().checked_add_signed(delay))
+                    .map(|at| format!("at {}", at.format("%Y-%m-%d %H:%M:%S UTC")))
+                    .unwrap_or_else(|| "later".to_owned());
+                return Err(format!("rate limited (HTTP 429). Try again {retry}."));
+            }
             Err(error) => why = format!("the read failed ({})", error.class),
         }
     }
     Err(why)
+}
+
+#[test]
+fn rate_limit_stops_after_one_call_and_names_the_retry_time() {
+    let mut calls = 0;
+    let now = chrono::DateTime::from_timestamp(0, 0).unwrap();
+    let reason = read_with_retry(
+        || {
+            calls += 1;
+            let mut error = careerbrew_sources::SourceError::http(429);
+            error.retry_after_seconds = Some(120);
+            Err(error)
+        },
+        || now,
+    )
+    .unwrap_err();
+    assert_eq!(calls, 1);
+    assert!(reason.contains("1970-01-01 00:02:00 UTC"), "{reason}");
 }
 
 fn classify(
