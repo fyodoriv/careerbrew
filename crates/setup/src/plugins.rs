@@ -1801,6 +1801,10 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
 fn imports_careerbrew(statement: &str) -> bool {
     let ours = |module: &str| module == "careerbrew" || module.starts_with("careerbrew.");
     let statement = statement.trim_start();
+    let statement = statement
+        .strip_prefix("if ")
+        .and_then(|condition| condition.split_once(':'))
+        .map_or(statement, |(_, body)| body.trim_start());
     if let Some(names) = statement.strip_prefix("import ") {
         return names
             .split(',')
@@ -1836,20 +1840,14 @@ fn python_form_line(line: &str) -> Option<&'static str> {
     let statements = line.split(';').any(imports_careerbrew);
     // An inline command: the code sits between quotes.
     let inline = line.contains("python")
-        && (['"', '\'', '`'].into_iter().any(|quote| {
-            line.split([quote, ';']).any(|statement| {
-                imports_careerbrew(statement)
-                    || statement
-                        .trim_start()
-                        .strip_prefix("if ")
-                        .and_then(|condition| condition.split_once(':'))
-                        .is_some_and(|(_, body)| imports_careerbrew(body))
-            })
-        }) || line.split("-m careerbrew").skip(1).any(|rest| {
-            rest.chars()
-                .next()
-                .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
-        }));
+        && (['"', '\'', '`']
+            .into_iter()
+            .any(|quote| line.split([quote, ';']).any(imports_careerbrew))
+            || line.split("-m careerbrew").skip(1).any(|rest| {
+                rest.chars()
+                    .next()
+                    .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
+            }));
     if !(statements || inline) {
         return None;
     }
