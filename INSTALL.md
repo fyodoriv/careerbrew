@@ -204,6 +204,9 @@ only after source review and execution release.
 
 ## 5. Check and fix
 
+For a user installation, put the installed launcher on PATH and run the standard check below.
+Contributor setup runs `scripts/doctor.sh --contributor` to also check for gitleaks and the `.metrics/` folder that holds check results.
+
 Run `scripts/doctor.sh`. Fix every failing line with the person: each line
 names its fix. Run the doctor again until it ends with 0 failed, or until
 the only failures need the person (a token, a password); say which.

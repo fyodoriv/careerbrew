@@ -84,7 +84,7 @@ step "Install the careerbrew command"
 scripts/install-launcher.sh
 
 step "Health check"
-scripts/doctor.sh
+scripts/doctor.sh --contributor
 telemetry_install_ok
 
 printf '\nReady. Next: scripts/check.sh\n'
