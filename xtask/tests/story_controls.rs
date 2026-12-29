@@ -326,6 +326,26 @@ done"#,
 }
 
 #[test]
+fn the_exercise_story_still_blocks_a_direct_python_call() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join(".e2e-runner"), "").unwrap();
+    let mut cmd = library(
+        dir,
+        r#"[ "$E2E_PRACTICE_BLOCKER" = "$SCRATCH/bin/python3" ]
+[ "$(command -v python3)" = "$E2E_PRACTICE_BLOCKER" ]
+code=0
+python3 -I -c '' || code=$?
+[ "$code" = 127 ]"#,
+    );
+    run(cmd.arg("us-46-exercises.sh").env("E2E_LOGS", dir), 10, 0);
+    assert_eq!(
+        fs::read_to_string(dir.join("us-46-exercises.handovers")).unwrap(),
+        "python3\tdirect start\n"
+    );
+}
+
+#[test]
 fn browser_story_reuses_only_a_current_release() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();

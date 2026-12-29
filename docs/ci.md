@@ -83,6 +83,10 @@ can follow.
 
 ### Stories without Python
 
+The exercise stories keep direct interpreter calls blocked. Only the isolated
+practice grader skips the story's own `python3` guard when searching PATH.
+The hosted guard and the second pass's stand-in still apply.
+
 The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
 
 ```sh

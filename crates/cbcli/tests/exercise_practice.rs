@@ -66,4 +66,25 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
     assert_eq!(log.matches("exercise.submit").count(), 3);
     assert_eq!(log.matches("exercise.sync").count(), 1);
     assert!(!log.contains("contains_duplicate"));
+
+    // The macOS story has no checkout interpreter. Only the grader skips
+    // the runner's first PATH entry, even if another guard follows it.
+    let blocker = home.path().join("bin/python3");
+    let next = home.path().join("next/python3");
+    for file in [&blocker, &next] {
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("/bin/sh", file).unwrap();
+    }
+    std::env::set_var(
+        "PATH",
+        std::env::join_paths([blocker.parent().unwrap(), next.parent().unwrap()]).unwrap(),
+    );
+    let selected = || {
+        careerbrew_exercises::runner::PythonPractice::find(home.path())
+            .unwrap()
+            .interpreter
+    };
+    assert_eq!(selected(), blocker);
+    std::env::set_var("E2E_PRACTICE_BLOCKER", &blocker);
+    assert_eq!(selected(), next);
 }

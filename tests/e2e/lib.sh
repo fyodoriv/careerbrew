@@ -41,7 +41,7 @@ CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
 # scripts/e2e.sh also replaces absolute paths in its hosted report. Only the
 # exact exit-64 rows in handovers.tsv can use the checkout's console script.
 NATIVE="$ROOT/target/release/careerbrew-native"
-unset E2E_PYTHON_STARTS E2E_HANDOVERS
+unset E2E_PYTHON_STARTS E2E_HANDOVERS E2E_PRACTICE_BLOCKER
 if [ -n "${E2E_LOGS:-}" ] && [ -f "$E2E_LOGS/.e2e-runner" ] && [ ! -L "$E2E_LOGS/.e2e-runner" ]; then
   export E2E_PYTHON_STARTS="$E2E_LOGS/python-starts"
   E2E_HANDOVERS="$E2E_LOGS/$(basename "$0" .sh).handovers"
@@ -84,6 +84,11 @@ exit 127
 BLOCK
     chmod +x "$SCRATCH/bin/$tool"
   done
+  # Only the practice adapter skips this file. Direct calls still hit it.
+  case "${0##*/}" in
+    us-45-teacher.sh|us-46-exercises.sh|us-49-mistakes.sh|us-72-every-control.sh)
+      export E2E_PRACTICE_BLOCKER="$SCRATCH/bin/python3" ;;
+  esac
 fi
 export CAREERBREW_NATIVE_PYTHON=off
 handover_cb() {

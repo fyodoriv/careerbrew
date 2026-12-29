@@ -437,8 +437,15 @@ impl PythonPractice {
     /// The runner starts from an empty folder, so the path is absolute.
     pub fn find(repo: &Path) -> Option<Self> {
         let path = std::env::var_os("PATH").unwrap_or_default();
+        // Skip only the story's direct-call guard. Keep the hosted interpreter
+        // checks and the learner process's original PATH in place.
+        let blocker = std::env::var_os("E2E_PRACTICE_BLOCKER");
         std::iter::once(repo.join(".venv/bin/python"))
-            .chain(std::env::split_paths(&path).map(|folder| folder.join("python3")))
+            .chain(
+                std::env::split_paths(&path)
+                    .map(|folder| folder.join("python3"))
+                    .filter(|file| Some(file.as_os_str()) != blocker.as_deref()),
+            )
             .filter(|file| {
                 file.metadata()
                     .is_ok_and(|data| data.is_file() && data.permissions().mode() & 0o111 != 0)
