@@ -37,7 +37,7 @@ One row per doc: the question it answers and who reads it.
 | [proofs.md](proofs.md) | How do I keep judged proofs of my work in one durable store, and how do I save, import, query and correct them? | both |
 | [practice.md](practice.md) | How do flashcards work, and which learning research backs each step? | both |
 | [web.md](web.md) | How do I open the web app, what does each view show, and how is it built? | both |
-| [rust-migration.md](rust-migration.md) | How does careerbrew move from Python to Rust, step by step, how is each step measured, and where does it stand now? | both |
+| [rust-migration.md](rust-migration.md) | How does careerbrew move from Python to Rust, step by step, how is each step measured, and where does it stand now? New intentional differences: one file for each issue in docs/rust-migration.d/. | both |
 | [design/](design/) | What did the Hallmark design audit find before and after the restyle, and why does each kept finding stay? | both |
 
 Agent runtime and deployment: [Agent hosts](agent-hosts.md), [Agent host development](agent-hosts-development.md), [Grind controls](grind-host-controls.md), [Gate batching](grind-gate-batching.md).

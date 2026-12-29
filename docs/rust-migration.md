@@ -1,14 +1,20 @@
 # Rust migration plan
 
-Intentional differences from Python (#3202). Recorded answers stay unchanged.
-
-- `day accept` checks the task title again under the task lock. If it changed, both the task and the completion suggestion stay open.
-- `work promise done` and `dropped` refuse to archive a promise changed while waiting for the projects lock. Review it with `work promise list`.
-- `notify act` checks the whole notification under the queue lock. If another message arrived, review the thread again before dismissing it.
-- Preview `day accept-all <group>` or `day dismiss-all <group>` before adding `--yes --count N`. Each action remembers its latest group and member IDs in the local vault. A changed group requires another preview, even if the count stayed the same.
+Intentional differences from Python (#3215). Rust keeps existing replay checkouts
+and explains how to restart. Recorded answers stay unchanged.
+Both import paths reject colliding document keys before consuming files.
+Even with a matching manifest hash, Rust requires a separate byte-for-byte copy.
+Repository imports reject invalid UTF-8 instead of saving replacement characters.
 
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
+- Rust serializes report publication across commands (#3178). After collecting inputs, each writer
+  locks the reports directory, reads the current summaries, chooses a name, writes the named and
+  latest HTML and JSON files, then prunes old pages before unlocking. Start releases the lock before
+  asking questions. Proof pack already locks the same directory through pruning and keeps its private
+  storage writer. Taking a second lock there would block the command on its own lock.
+  Only `__report-html` treats an unreadable summary list as empty so checkup can still publish.
+  It checks for an existing page on disk while holding the lock.
 - After a levels lookup, Rust locks the jobs directory from the pay-band read through replacement.
   Concurrent lookups keep both companies. Network requests and cache reads stay outside the lock.
 - If a later PagerDuty request fails, collection saves actions from earlier pages and reports the incomplete list.

@@ -139,7 +139,7 @@ fn repo_docs(repo: &Path) -> Result<Vec<PathBuf>> {
 struct Source {
     record: Value,
     origin: Option<PathBuf>,
-    data: Option<Vec<u8>>,
+    data: Option<String>,
 }
 
 fn source(kind: &str, spec: &str) -> Result<Source> {
@@ -216,7 +216,8 @@ fn source(kind: &str, spec: &str) -> Result<Source> {
             format!("no file {} for --{kind} {label}", src.display()),
         ));
     }
-    let data = std::fs::read(&src)?;
+    let data = String::from_utf8(std::fs::read(&src)?)
+        .map_err(|_| error("ValueError", "export the document as UTF-8 and try again"))?;
     let suffix = src
         .extension()
         .map(|value| format!(".{}", value.to_string_lossy()))
@@ -226,6 +227,38 @@ fn source(kind: &str, spec: &str) -> Result<Source> {
         origin: Some(src),
         data: Some(data),
     })
+}
+
+/// A manifest hash cannot prove that the saved file still exists.
+pub fn consume_verified(
+    store: &careerbrew_vault::store::Store<'_>,
+    origin: &Path,
+    saved: &Path,
+    expected: &[u8],
+) -> Result<()> {
+    if !store
+        .read_text_nofollow(saved, false)
+        .is_ok_and(|copy| copy.as_bytes() == expected)
+        || origin.canonicalize()? == saved.canonicalize()?
+        || std::fs::read(origin)? != expected
+    {
+        return Err(error(
+            "OSError",
+            "could not verify a separate saved copy, kept the source",
+        ));
+    }
+    std::fs::remove_file(origin)?;
+    Ok(())
+}
+
+pub fn check_import_keys<'a>(keys: impl Iterator<Item = &'a str>) -> Result<()> {
+    let mut seen = BTreeSet::new();
+    for key in keys {
+        if !seen.insert(key) {
+            return Err(error("ValueError", "use distinct labels before consuming documents (punctuation and case can collapse)"));
+        }
+    }
+    Ok(())
 }
 
 pub fn start(
@@ -249,11 +282,23 @@ pub fn start(
     let old = new.clone();
     let mut changed = Vec::new();
     let mut unchanged = Vec::new();
+    let mut inputs = Vec::new();
     for (kind, spec) in specs {
         if !KINDS.contains(&kind.as_str()) {
             return Err(error("ValueError", format!("unknown source kind {kind:?}")));
         }
-        let mut source = source(kind, spec)?;
+        inputs.push(source(kind, spec)?);
+    }
+    if consume {
+        check_import_keys(
+            inputs
+                .iter()
+                .filter(|s| s.origin.is_some())
+                .filter_map(|s| s.record["key"].as_str()),
+        )?;
+    }
+    let mut pending = Vec::new();
+    for mut source in inputs {
         let key = text(field(&source.record, "key"));
         let same =
             old.get(&key).and_then(|row| field(row, "hash")) == field(&source.record, "hash");
@@ -263,13 +308,18 @@ pub fn start(
             changed.push(key.clone())
         }
         if let (Some(origin), Some(data)) = (source.origin.take(), source.data.take()) {
+            let relative = text(field(&source.record, "file"));
             if !same {
-                let content = String::from_utf8_lossy(&data).into_owned();
-                let relative = text(field(&source.record, "file"));
-                write_text(&base.join(relative), &content)?;
+                write_text(&base.join(&relative), &data)?;
             }
             if consume {
-                std::fs::remove_file(origin)?;
+                if same && old[&key]["file"] != relative {
+                    return Err(error(
+                        "ValueError",
+                        "saved filename differs, kept the source",
+                    ));
+                }
+                pending.push((origin, base.join(relative), data));
             }
         }
         source.record["staged_at"] = json!(stamp());
@@ -294,6 +344,9 @@ pub fn start(
         &format!("learn/{}/manifest.json", slug(project)),
         &answer,
     )?;
+    for (origin, saved, data) in pending {
+        consume_verified(&crate::context()?.store(), &origin, &saved, data.as_bytes())?;
+    }
     Ok(answer)
 }
 

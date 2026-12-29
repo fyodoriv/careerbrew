@@ -273,9 +273,6 @@ fn run(folder: &Path, command: &[String], now: Option<&OsStr>) -> Result<(bool, 
 }
 
 fn clone(repo: &Path, dest: &Path, parent: &str, sha: &str, tests: &[String]) -> Result<()> {
-    if dest.exists() {
-        std::fs::remove_dir_all(dest)?;
-    }
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -331,13 +328,34 @@ pub fn start(
     let dest = project::folder(root, project_name)
         .join("replay")
         .join(pr.to_string());
-    clone(&repo, &dest, &parent, &sha, &tests)?;
-    let task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": command(&tests, &python), "started": stamp()});
+    let resumed = dest.try_exists()?;
+    if resumed {
+        let previous = read_json(
+            root,
+            &format!("learn/{}/replay/{pr}.json", project::slug(project_name)),
+            Value::Null,
+        )?;
+        if !dest.join(".git").is_dir() || previous["sha"] != sha {
+            return Err(error(
+                "ValueError",
+                format!(
+                    "Move {} aside and run start again to restart",
+                    dest.display()
+                ),
+            ));
+        }
+    } else {
+        clone(&repo, &dest, &parent, &sha, &tests)?;
+    }
+    let mut task = json!({"pr": pr, "title": text(field(&candidate, "title")), "sha": sha, "parent": parent, "tests": tests, "dir": dest, "cmd": command(&tests, &python), "started": stamp()});
     write_json(
         root,
         &format!("learn/{}/replay/{pr}.json", project::slug(project_name)),
         &task,
     )?;
+    if resumed {
+        task["resumed"] = json!(true);
+    }
     Ok(task)
 }
 

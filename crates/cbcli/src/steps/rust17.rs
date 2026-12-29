@@ -2254,6 +2254,11 @@ mod learnw {
                 });
             }
         }
+        if consume {
+            if let Err(error) = lp::check_import_keys(specs.iter().map(|spec| spec.key.as_str())) {
+                return learn_fail(ctx, "learn.start", error);
+            }
+        }
         if specs.is_empty() && missing.is_none() && manifest.is_empty() {
             touch_dirs(root, std::slice::from_ref(&folder))?;
             return fail(
@@ -2307,6 +2312,14 @@ mod learnw {
             writes.push((spec, same));
             let entry = if same {
                 let mut kept = pairs(&stored?.1)?.to_vec();
+                if consume && str_of(&kept, "file")? != spec.file {
+                    return fail(
+                        ctx,
+                        "learn.start",
+                        "valueerror",
+                        "saved filename differs, kept the source",
+                    );
+                }
                 match kept
                     .iter_mut()
                     .find(|(k, _)| matches!(k, Canon::Str(n) if n == "staged_at"))
@@ -2394,8 +2407,13 @@ mod learnw {
         }
         if consume {
             for (spec, _) in writes {
-                if std::fs::remove_file(&spec.src).is_err() {
-                    return fail(ctx, "learn.start", "oserror", "could not remove the source");
+                if let Err(error) = lp::consume_verified(
+                    &store,
+                    Path::new(&spec.src),
+                    &folder.join(&spec.file),
+                    spec.text.as_bytes(),
+                ) {
+                    return learn_fail(ctx, "learn.start", error);
                 }
             }
         }
@@ -3032,6 +3050,9 @@ mod learnw {
                 &[("action", F::S("start")), ("files", F::I(files))],
             );
             let tests = careerbrew_learn::strings(task.get("tests")).join(", ");
+            if task["resumed"] == true {
+                return ran(say(vec![format!("Kept your work in {}. To restart, move that folder aside and run start again.", task["dir"].as_str()?)]), 0);
+            }
             return ran(
                 say(vec![
                     format!("PR #{pr}: {}", task["title"].as_str().unwrap_or_default()),
