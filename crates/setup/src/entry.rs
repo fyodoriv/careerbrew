@@ -36,7 +36,11 @@ impl Caps {
             None => get("CAREERBREW_NATIVE_REPO")
                 .filter(|repo| repo.starts_with('/'))
                 .map(|repo| PathBuf::from(repo).join("private")),
-        };
+        }
+        // As `pathlib` spells it: a repeated or trailing `/` and a `.` part
+        // go away. macOS ends `TMPDIR` with `/`, so a folder under it can
+        // hold `//`, which some steps refuse.
+        .map(|home| home.components().collect());
         let agent = ["CLAUDECODE", "CODEX_SANDBOX"]
             .iter()
             .any(|key| get(key).is_some_and(|value| !value.is_empty()));

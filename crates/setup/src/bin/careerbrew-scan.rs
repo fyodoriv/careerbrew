@@ -5,6 +5,7 @@
 //! texts and exit codes have one source.
 use careerbrew_setup::{entry, scan};
 use std::io::Write;
+use std::path::PathBuf;
 
 /// Also named in `crates/setup/src/bin/scan_cache.rs`.
 const FULL: i32 = 75;
@@ -75,7 +76,11 @@ fn run() -> Option<i32> {
         std::env::set_var("CAREERBREW_HOME", home);
     }
     let root = caps.data_root()?;
-    if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
+    if std::env::var_os("CAREERBREW_HOME")
+        .map(PathBuf::from)
+        .as_deref()
+        != Some(root.as_path())
+    {
         return None;
     }
     let (answer, warnings) = careerbrew_vault::settings::with_repairs(|| {

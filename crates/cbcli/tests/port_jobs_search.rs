@@ -1001,3 +1001,19 @@ fn a_plan_with_no_application_stage_or_a_damaged_one_keeps_the_fixed_weeks() {
     home.write("out/reports/job-switch-2026-11-30.json", "{broken");
     fixed(&home, Some("the newest job-switch file cannot be read"));
 }
+
+/// #1978: macOS ends `TMPDIR` with `/`, so a data folder under it holds `//`.
+#[test]
+fn a_repeated_slash_in_the_data_folder_path_is_not_refused() {
+    let home = Home::new(&[STARTED]);
+    let spelled = format!("{}//data/", home.base.display());
+    for args in [
+        &["jobs", "strategy"][..],
+        &["interview", "Example Shop", "--level", "5"],
+    ] {
+        let (code, out, err) =
+            home.run_with(&at("2026-12-07"), &[("CAREERBREW_HOME", &spelled)], args);
+        assert_eq!(code, 0, "{args:?}: {out}{err}");
+    }
+    assert!(home.data.join("out/strategy.md").is_file());
+}
