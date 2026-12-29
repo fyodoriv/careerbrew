@@ -113,6 +113,10 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     };
     let composed = linkedin::compose_with_metrics(role, max, since, public_metrics, &mut polish);
+    // An error below stops the command before `--show` is used (#1846).
+    if composed.is_err() {
+        args.accept(&["show"]);
+    }
     let composed = match composed {
         Ok(composed) => composed,
         // Nothing was logged yet: Python runs it from the start.
@@ -127,6 +131,7 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let block = match linkedin::save(composed) {
         Ok(block) => block,
         Err(error) => {
+            args.accept(&["show"]);
             let message = say(&format!("error: {}", error.message), &terms);
             let mut out = cli_error(ctx, "work.linkedin", &error.class.to_ascii_lowercase(), "");
             out.stdout = message;
