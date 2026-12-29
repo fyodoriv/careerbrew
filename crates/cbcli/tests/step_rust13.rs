@@ -1041,6 +1041,45 @@ const OTHER_TICKET: (&str, &str) = (
     r#"{"issues": [{"key": "XYZ-1", "fields": {"summary": "Other ticket"}}]}"#,
 );
 
+/// Intentional difference from Python (#3206): only a successful read can withdraw a ticket.
+#[test]
+fn jira_outage_keeps_an_open_suggestion() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "jira-refresh-outage",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/connectors.yaml", JIRA_CONNECTOR),
+            CONNECTOR_TICKET,
+        ],
+    });
+    common::with_env(&mut home, "SYNTH_JIRA", "synthetic");
+    let fixtures = home.data.join("fixtures");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let run = || {
+        let out = common::native_command(&home, &["day", "inbox"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stderr).unwrap()
+    };
+    let saved = || std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    run();
+    assert!(saved().contains("ABC-7"));
+    let file = home.data.join(CONNECTOR_TICKET.0);
+    std::fs::write(&file, r#"{"__status":503}"#).unwrap();
+    assert!(run().contains("Jira unavailable"));
+    assert!(saved().contains("ABC-7"));
+    std::fs::write(file, r#"{"issues":[]}"#).unwrap();
+    run();
+    assert!(!saved().contains("ABC-7"));
+}
+
 /// A Jira or GitHub connector is read as the Jira source is (#2517).
 #[test]
 fn day_inbox_reads_jira_and_github_connectors() {
