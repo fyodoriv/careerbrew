@@ -10,7 +10,8 @@ use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 pub const LEECH_LAPSES: u64 = 8;
 pub const DEFAULT_NEW_PER_DAY: i64 = 20;
@@ -443,6 +444,70 @@ fn suspended_at(root: &Path, path: &str) -> Result<BTreeSet<String>> {
     Ok(strings(field(&meta, "suspended")).into_iter().collect())
 }
 
+/// One deck per process. Recheck decrypted bytes before every use, including
+/// under the review lock. A different path or edited prefix replaces the deck.
+#[derive(Default)]
+struct ReviewHistory {
+    path: PathBuf,
+    source: String,
+    rows: Arc<Vec<Canon>>,
+    lapses: BTreeMap<String, u64>,
+}
+
+impl ReviewHistory {
+    fn refresh(&mut self, path: &Path, source: String) -> Result<usize> {
+        if self.path == path && self.source == source {
+            return Ok(0);
+        }
+        let append =
+            self.path == path && self.source.ends_with('\n') && source.starts_with(&self.source);
+        let start = if append { self.source.len() } else { 0 };
+        let rows = careerbrew_vault::store::jsonl_rows(&source[start..])?;
+        if !append {
+            *self = Self {
+                path: path.to_owned(),
+                ..Self::default()
+            };
+        }
+        for row in &rows {
+            let row = careerbrew_setup::value::from_canon(row);
+            if field(&row, "lapse") == Some(&Value::Bool(true)) {
+                *self.lapses.entry(text(field(&row, "card"))).or_default() += 1;
+            }
+        }
+        let parsed = rows.len();
+        Arc::make_mut(&mut self.rows).extend(rows);
+        self.source = source;
+        Ok(parsed)
+    }
+}
+
+fn with_history<T>(
+    store: &careerbrew_vault::store::Store<'_>,
+    path: &Path,
+    create_key: bool,
+    get: impl FnOnce(&ReviewHistory) -> T,
+) -> Result<T> {
+    static HISTORY: OnceLock<Mutex<ReviewHistory>> = OnceLock::new();
+    let source = store
+        .read_text(path, Some(""), create_key)?
+        .unwrap_or_default();
+    let mut history = HISTORY
+        .get_or_init(Default::default)
+        .lock()
+        .expect("review history");
+    history.refresh(path, source)?;
+    Ok(get(&history))
+}
+
+/// Snapshot shared by the Cards and Study views. Never create a key on a view read.
+pub fn review_rows(
+    store: &careerbrew_vault::store::Store<'_>,
+    path: &Path,
+) -> Result<Arc<Vec<Canon>>> {
+    with_history(store, path, false, |h| Arc::clone(&h.rows))
+}
+
 pub fn reviews(root: &Path) -> Result<Vec<Value>> {
     read_jsonl(root, reviews_path())
 }
@@ -750,14 +815,12 @@ pub fn review_in(
     let next = fsrs::fuzz(fsrs::next_state(old, rating_number, at)?, at)?;
     states.insert(id.to_owned(), next);
     write_json(root, files.state, &fsrs::states_json(&states))?;
-    let old_reviews = read_jsonl(root, files.reviews)?;
-    let lapses = old_reviews
-        .iter()
-        .filter(|row| {
-            text(field(row, "card")) == id && field(row, "lapse") == Some(&Value::Bool(true))
-        })
-        .count() as u64
-        + u64::from(lapse);
+    let lapses = with_history(
+        &crate::context()?.store(),
+        &root.join(files.reviews),
+        true,
+        |h| h.lapses.get(id).copied().unwrap_or_default(),
+    )? + u64::from(lapse);
     let meta = read_json(root, files.meta, json!({}))?;
     let base = field(&meta, "lapse_base")
         .and_then(|rows| rows.get(id))
@@ -975,6 +1038,34 @@ pub fn stats(root: &Path, public_dir: &Path, at: DateTime<FixedOffset>) -> Resul
 mod tests {
     use super::*;
     use chrono::{TimeZone, Timelike};
+
+    #[test]
+    fn grade_and_both_refreshes_parse_each_review_once() {
+        for n in [14_600, 29_200] {
+            let line = "{\"card\":\"a\",\"at\":\"2026-01-01T00:00:00+00:00\",\"lapse\":true}\n";
+            let mut history = ReviewHistory::default();
+            let before = line.repeat(n);
+            let path = Path::new("reviews.jsonl");
+            let mut parsed = history.refresh(path, before.clone()).unwrap();
+            parsed += history.refresh(path, before.clone()).unwrap();
+            assert_eq!(history.lapses["a"], n as u64);
+            let after = before + &line.replace("\"a\"", "\"b\"");
+            parsed += history.refresh(path, after.clone()).unwrap();
+            parsed += history.refresh(path, after.clone()).unwrap();
+            assert_eq!(parsed, n + 1);
+            assert_eq!(history.lapses["b"], 1);
+            assert_eq!(history.rows.len(), n + 1);
+            assert!(history.refresh(path, after + "{").is_err());
+            assert_eq!(
+                history
+                    .refresh(path, line.replace("\"a\"", "\"c\""))
+                    .unwrap(),
+                1
+            );
+            assert!(!history.lapses.contains_key("a"));
+            assert_eq!(history.lapses["c"], 1);
+        }
+    }
 
     #[test]
     fn end_of_day_keeps_the_offset_at_the_review_instant() {

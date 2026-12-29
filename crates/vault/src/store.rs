@@ -473,11 +473,7 @@ impl<'a> Store<'a> {
         let text = self
             .read_text(path, Some(""), create_key)?
             .unwrap_or_default();
-        splitlines(&text)
-            .into_iter()
-            .filter(|line| !strip(line).is_empty())
-            .map(|line| json_yaml::json_read(line).map_err(|_| StoreError::Codec("jsonl")))
-            .collect()
+        jsonl_rows(&text)
     }
 
     pub fn write_jsonl(&self, path: &Path, rows: &[Canon]) -> Result<(), StoreError> {
@@ -677,6 +673,15 @@ fn python_eq(a: &Canon, b: &Canon) -> bool {
             _ => a == b,
         },
     }
+}
+
+/// Parse a complete JSONL file or a suffix starting at a line boundary.
+pub fn jsonl_rows(text: &str) -> Result<Vec<Canon>, StoreError> {
+    splitlines(text)
+        .into_iter()
+        .filter(|line| !strip(line).is_empty())
+        .map(|line| json_yaml::json_read(line).map_err(|_| StoreError::Codec("jsonl")))
+        .collect()
 }
 
 fn jsonl_text(rows: &[Canon]) -> Result<String, StoreError> {
