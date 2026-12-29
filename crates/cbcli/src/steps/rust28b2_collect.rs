@@ -1842,10 +1842,15 @@ fn collect(
     let feed_path = root.join("work/feed/events.jsonl");
     // Each row keeps the moment its source was read: two collects that
     // overlap keep the newer reading (#3297).
+    // `pin_clock` froze the command's clock at its start, so without a time
+    // from the caller each read takes the real one.
     let stamp = || {
-        careerbrew_feed::now_utc()
-            .format("%Y-%m-%dT%H:%M:%S+00:00")
-            .to_string()
+        let now = if clock_was_pinned {
+            careerbrew_feed::now_utc()
+        } else {
+            chrono::Utc::now()
+        };
+        now.format("%Y-%m-%dT%H:%M:%S+00:00").to_string()
     };
     let feed_read_at = stamp();
     let feed = jsonl_rows(&store, &feed_path)?;
@@ -2125,6 +2130,18 @@ fn collect(
             gone.insert((*id).to_owned());
         }
         found.retain(|row| !matches!(get(row, "id"), Some(Canon::Str(id)) if gone.contains(id)));
+        // The store keeps the last copy of one id, so this run's rows are
+        // joined before one is compared with the stored row (#3297).
+        let mut found: Vec<Canon> = careerbrew_vault::store::index_rows(
+            found,
+            |row| match get(row, "id") {
+                Some(Canon::Str(id)) => Ok(id.clone()),
+                _ => Err(careerbrew_vault::atomic::StoreError::Codec("jsonl-id")),
+            },
+            |_| {},
+        )?
+        .into_values()
+        .collect();
         let before = last_by_id(have.iter().map(|(_, row)| row));
         let after = last_by_id(stored);
         existing = after.len() as i64;

@@ -215,3 +215,71 @@ fn a_failed_collect_does_not_write_an_older_total_over_a_newer_one() {
         "{out}"
     );
 }
+
+/// One `gh` row of a pull request.
+fn pull(number: u8, title: &str) -> String {
+    format!(
+        r#"{{"number":{number},"title":"{title}","url":"https://example.test/o/r/pull/{number}","createdAt":"2026-11-10T00:00:00Z","closedAt":"","state":"open","repository":{{"nameWithOwner":"o/r"}},"isDraft":false}}"#
+    )
+}
+
+const TWO_SOURCES: (&str, &str) = ("work/sources.yaml", "sources:\n- kind: gh\n- kind: gh\n");
+
+/// The first source of the first collect runs a whole second collect, in a
+/// later second than the first one started. Then the second source reads
+/// the newer title.
+const LATE_SOURCE: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  start=$(date +%s)\n  while [ \"$(date +%s)\" = \"$start\" ]; do :; done\n  env -u CAREERBREW_NOW \"$dir/second\" >/dev/null || exit 1\n  cp \"$dir/new.json\" \"$dir/answer.json\"\n  printf '[]'\nelse\n  cat \"$dir/answer.json\"\nfi";
+
+#[test]
+fn a_source_read_after_another_save_wins_without_a_fixed_time() {
+    let h = setup(
+        "collect-3297-late-source",
+        &[QUIET, PLAIN, TWO_SOURCES],
+        LATE_SOURCE,
+    );
+    let bin = h._dir.path().join("fake-bin");
+    for (file, title) in [("answer.json", "Draft"), ("new.json", "Released")] {
+        std::fs::write(bin.join(file), format!("[{}]", pull(7, title))).unwrap();
+    }
+    std::fs::write(bin.join("overlap"), "").unwrap();
+    let second = bin.join("second");
+    std::fs::write(&second, format!("#!/bin/sh\nexec '{BIN}' work collect\n")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut command = std::process::Command::new(BIN);
+    command.args(["work", "collect"]);
+    base(&mut command, &h);
+    let output = command.env_remove("CAREERBREW_NOW").output().unwrap();
+    assert!(output.status.success());
+    assert!(stored(&h).contains("Released"), "{}", stored(&h));
+    assert!(!stored(&h).contains("Draft"), "{}", stored(&h));
+}
+
+/// The two `gh` sources of one collect answer in turn. The first call of all
+/// runs a second collect.
+const IN_TURN: &str = "dir=$(dirname \"$0\")\nif [ -f \"$dir/overlap\" ]; then\n  rm \"$dir/overlap\"\n  \"$dir/second\" >/dev/null || exit 1\nfi\nif [ -f \"$dir/flip\" ]; then\n  rm \"$dir/flip\"\n  cat \"$dir/new.json\"\nelse\n  : > \"$dir/flip\"\n  cat \"$dir/old.json\"\nfi";
+
+#[test]
+fn the_last_copy_of_a_repeated_row_is_the_one_compared() {
+    let h = setup(
+        "collect-3297-repeated",
+        &[QUIET, PLAIN, TWO_SOURCES],
+        IN_TURN,
+    );
+    let bin = h._dir.path().join("fake-bin");
+    for (file, title) in [("old.json", "Draft"), ("new.json", "Released")] {
+        let rows = format!("[{},{}]", pull(7, title), pull(8, title));
+        std::fs::write(bin.join(file), rows).unwrap();
+    }
+    std::fs::write(bin.join("overlap"), "").unwrap();
+    let second = bin.join("second");
+    std::fs::write(&second, format!("#!/bin/sh\nexec '{BIN}' work collect\n")).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&second, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, out) = run(&h, &["work", "collect"]);
+    assert_eq!(code, Some(0), "{out}");
+    let rows = stored(&h);
+    assert_eq!(rows.matches("Released").count(), 2, "{rows}");
+    assert!(!rows.contains("Draft"), "{rows}");
+    assert!(!out.contains("changed while this collect"), "{out}");
+}
