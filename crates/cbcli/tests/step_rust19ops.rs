@@ -446,6 +446,32 @@ fn profession_reads_and_labels_like_python() {
     }
 }
 
+// Intentional difference: JSON confirms saved keys without echoing values.
+#[test]
+fn profession_set_json_confirms_keys() {
+    let home = setup(&[(".plaintext", "")]);
+    let result = observe(
+        &home,
+        &[
+            "jobs",
+            "profession",
+            "set",
+            "--set",
+            "currency=CAD",
+            "--json",
+        ],
+        &Side::Native,
+    );
+    assert_eq!(result.code, Some(0));
+    let value: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(value, serde_json::json!({"saved":["currency"]}));
+    assert!(
+        std::fs::read_to_string(home.data.join("jobs/profession.yaml"))
+            .unwrap()
+            .contains("CAD")
+    );
+}
+
 #[test]
 fn profession_sets_your_inputs_like_python() {
     let home = setup(&[
