@@ -17,9 +17,9 @@ CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Both
 matrices skip these PRs. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
-A PR whose changed paths are all under `web/` runs `checks` on one machine
-and both browser shares on another. A mixed or empty diff runs all nine
-parts on five machines. Pushes to `main`, scheduled CI, manual
+A PR whose changed paths are all under `web/` runs `checks` and the two
+browser shares on three machines. A mixed or empty diff runs all nine
+parts on six machines. Pushes to `main`, scheduled CI, manual
 `part=all` dispatches, and macOS nightly retain full coverage. A missing decision
 fails the required check.
 
@@ -571,9 +571,10 @@ A re-run keeps the old title, so push a commit after you change the title.
 ### Browser job budget (#3056)
 
 The four-worker build trial still took 20 minutes 37 seconds.
-Test two independent Linux shares next. A full run must start both
-shares once, and a named run must start only one. Include both setup
-steps when comparing runner minutes.
+Full Linux runs start the two browser shares on separate machines.
+Named stories run once on the first machine. Both machines restore
+the first share's compiled dependency cache. Only the first saves it.
+Count both setup steps when comparing runner minutes.
 
 Linux browser jobs run four independent stories at a time. Each browser
 suite keeps its own server, port and output folder. Serial stories still
@@ -601,8 +602,8 @@ cancelled step. Reject the change on one missed result or one wrong
 cancellation. Compare `gh run view <run> --json jobs` with the baseline
 below and remove any pair reaching 35 minutes.
 
-Linux runs both browser shares in one job. The second step runs after a first
-failure. A skipped or failed share fails the job. Named stories still run once.
+The browser jobs now run independently (#3056). A failure in one share
+leaves the other running and fails the matrix.
 The nightly and optional no-Python reports retain separate machines for their
 extra pass. The README proof and macOS jobs keep their original scope.
 
@@ -612,7 +613,7 @@ A failed xtask replay stays red. The remaining replays, setup and native
 tests still run after that failure. The command file format check runs
 after the test commands and reports its own result.
 The replay job stays separate. Web-only changes still run checks alone alongside
-the browser job. Only the full gate suppresses the standalone native and
+the browser jobs. Only the full gate suppresses the standalone native and
 census jobs. A focused dispatch selects by the part's manual name and omits
 the unrelated partner.
 
@@ -866,6 +867,8 @@ Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the w
   weight so far. The two US-72 stories have the largest weights, so each
   hosted e2e job gets one share of the functional browser suite.
   Run 52442002627 measured 522 seconds for every-control and 271 for more-controls (#3235).
+  Run 52550722698 measured 77 seconds for US-74 and 184 for US-75.
+  These weights move the serial stories away from the longest US-72 share.
 - For a US-72 sign-in timeout, inspect the e2e job log for the failed
   attempt. The final Today visit starts in a new tab and refuses session
   restore before the first navigation. Its 15 s assertion reports the last

@@ -564,11 +564,12 @@ fn linux_reuses_compiled_dependencies_with_a_manual_control() {
     assert_eq!(
         text(&cache["with"]["key"]),
         "${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || inputs.pr_suites) && 'rust-test-cli-nextest-' || \
+         (inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e') && 'e2e--1/2' || \
          format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}"
     );
     assert_eq!(
         text(&cache["with"]["save-if"]),
-        "${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+        "${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && !(inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e' && inputs.shard == '2/2') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
     );
 }
 

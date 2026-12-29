@@ -240,13 +240,15 @@ jobs:
           prefix-key: careerbrew-1040
           # The CLI test shares compile the same programs, so they share one key.
           # The replay part compiles a part of them: it reads that key and never writes it.
+          # Both Linux browser shares restore the existing first share's dependencies.
           key: >-
             ${{ (inputs.rust_group == 'cli-replay' || inputs.rust_group == 'broken-inputs' || inputs.pr_suites) && 'rust-test-cli-nextest-' ||
+            (inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e') && 'e2e--1/2' ||
             format('{0}-{1}-{2}', inputs.steps, inputs.rust_group, inputs.rust_group != 'cli-nextest' && inputs.shard || '') }}
           env-vars: ImageOS ImageVersion
           cache-bin: false
           cache-workspace-crates: false
-          save-if: ${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+          save-if: ${{ inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' && !(inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e' && inputs.shard == '2/2') && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: Cache gitleaks release tarball
         if: ${{ !inputs.cold }}
@@ -503,7 +505,6 @@ jobs:
           RUST_TEST_GROUP: ${{ inputs.partner_group }}
           REHEARSE: ${{ inputs.rehearse && inputs.partner != 'checks' }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
-          E2E_SHARD: ${{ inputs.partner == 'e2e-2' && '2/2' || '' }}
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: |-
           if [[ $REHEARSE == true ]]; then
