@@ -147,14 +147,18 @@ fn baseline(root: &Path) -> Result<Option<Vec<Row>>, String> {
         }
         Ok(output.stdout)
     };
+    // Pin both reads to the rows this branch inherited, even if main moves.
+    let shared = String::from_utf8(git(&["merge-base", BASE, "HEAD"])?)
+        .map_err(|error| error.to_string())?;
+    let shared = shared.trim();
     // ls-tree distinguishes first adoption from a failed Git read.
-    if git(&["ls-tree", "--name-only", BASE, "--", LEDGER])?.is_empty() {
+    if git(&["ls-tree", "--name-only", shared, "--", LEDGER])?.is_empty() {
         return Ok(None);
     }
-    let data = git(&["show", &format!("{BASE}:{LEDGER}")])?;
+    let data = git(&["show", &format!("{shared}:{LEDGER}")])?;
     read(data.as_slice())
         .map(Some)
-        .map_err(|error| format!("{BASE}: {error}"))
+        .map_err(|error| format!("{shared}: {error}"))
 }
 
 fn print_refusals(rows: &[Row]) {

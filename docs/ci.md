@@ -709,6 +709,7 @@ Improvements pass with a refresh notice.
 The `checks` part also runs `cargo xtask handover-ledger`. It validates
 `config/handover-ledger.csv` against the ledger at `git merge-base refs/remotes/origin/main HEAD`.
 Rows added on main after the branch split become required when the branch merges main.
+If Git cannot find a shared commit, the check fails. A shared commit that predates the ledger has no required rows.
 Deleting an inherited row or reopening a completed port fails the check. The check reports
 the number of newly recorded rows and accepts new ports. Mark closed rows
 `done` with the closing PR number. The check runs even when the working tree is unchanged
