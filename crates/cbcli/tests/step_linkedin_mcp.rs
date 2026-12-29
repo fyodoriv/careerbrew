@@ -31,6 +31,10 @@ while IFS= read -r line; do
     *'"initialize"'*)
       case "$FAKE_MODE" in
         slow-init) sleep 0.2 ;;
+        gated-init) if [ "$id" = 0 ]; then
+          printf '{"jsonrpc":"2.0","method":"notifications/message","params":{"level":"info","data":"starting"}}\n'
+          while [ ! -f "$FAKE_LOG.release" ]; do sleep 0.05; done
+        fi ;;
         stuck-init) exec sleep 60 ;;
         interrupt-init) sleep 0.2; kill -TERM "$PPID"; exec sleep 60 ;;
         fail-once) if [ ! -f "$FAKE_LOG.retry" ]; then
@@ -297,17 +301,22 @@ fn cancel_during_start_removes_only_the_waiting_call() {
     assert!(!home.read("fake.log").contains("search_jobs"));
 }
 
-#[test]
-fn a_failed_handshake_answers_once_and_the_next_call_retries() {
-    let home = Home::new();
+fn interactive(
+    home: &Home,
+    env: &[(&str, &str)],
+) -> (
+    Child,
+    std::process::ChildStdin,
+    std::sync::mpsc::Receiver<Value>,
+) {
     let mut child = home
-        .command("serve", &[("FAKE_MODE", "fail-once")])
+        .command("serve", env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let mut input = child.stdin.take().unwrap();
+    let input = child.stdin.take().unwrap();
     let out = BufReader::new(child.stdout.take().unwrap());
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -316,6 +325,73 @@ fn a_failed_handshake_answers_once_and_the_next_call_retries() {
                 .unwrap();
         }
     });
+    (child, input, receive)
+}
+
+/// Send the list request only after the first tool call proves the server is live.
+fn live_session(
+    home: &Home,
+    through_first_call: &[String],
+    after: &[String],
+    env: &[(&str, &str)],
+) -> Vec<Value> {
+    let (child, mut input, receive) = interactive(home, env);
+    let mut answers = Vec::new();
+    for line in through_first_call {
+        writeln!(input, "{line}").unwrap();
+        answers.push(receive.recv_timeout(Duration::from_secs(10)).unwrap());
+    }
+    assert_eq!(answers.last().unwrap()["result"]["done"], true);
+    for line in after {
+        writeln!(input, "{line}").unwrap();
+    }
+    drop(input);
+    assert!(ended(child).status.success());
+    answers.extend(receive);
+    answers
+}
+
+#[test]
+fn discovery_replies_before_the_first_call_can_finish() {
+    let home = Home::new();
+    let (child, mut input, receive) = interactive(&home, &[("FAKE_MODE", "gated-init")]);
+    let next = || receive.recv_timeout(Duration::from_secs(10)).unwrap();
+    writeln!(input, "{}", call(1, "search_jobs")).unwrap();
+    assert_eq!(next()["params"]["data"], "starting");
+
+    // A later initialize must keep its place behind the first call.
+    writeln!(input, "{}", request(4, "initialize")).unwrap();
+    writeln!(input, "{}", request(2, "ping")).unwrap();
+    writeln!(input, "{}", request(3, "tools/list")).unwrap();
+    let early = [next(), next()];
+    assert_eq!(by_id(&early, 2)["result"], json!({}));
+    // Intentional difference from Python: use the pinned list during startup.
+    assert_eq!(
+        by_id(&early, 3)["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .len(),
+        11
+    );
+
+    std::fs::write(home.path("fake.log.release"), "").unwrap();
+    drop(input);
+    assert!(ended(child).status.success());
+    let rest = receive.into_iter().collect::<Vec<_>>();
+    assert_eq!(rest.len(), 2);
+    assert_eq!(rest[0]["id"], 1);
+    assert_eq!(rest[0]["result"]["done"], true);
+    assert_eq!(rest[1]["id"], 4);
+    assert_eq!(rest[1]["result"], json!({}));
+    let log = home.read("fake.log");
+    assert!(!log.contains("tools/list"));
+    assert!(!log.contains("ping"));
+}
+
+#[test]
+fn a_failed_handshake_answers_once_and_the_next_call_retries() {
+    let home = Home::new();
+    let (child, mut input, receive) = interactive(&home, &[("FAKE_MODE", "fail-once")]);
     writeln!(input, "{}", call(1, "search_jobs")).unwrap();
     let failed = receive.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(failed["id"], 1);
@@ -431,10 +507,12 @@ fn a_missing_launcher_reports_each_attempt_once() {
 #[test]
 fn a_session_passes_only_the_read_tools() {
     let home = Home::new();
-    let lines = [
+    let startup = [
         request(1, "initialize"),
         request(2, "tools/list"),
         call(3, "search_jobs"),
+    ];
+    let lines = [
         request(9, "tools/list"),
         call(4, "send_message"),
         call(5, "get_conversation"),
@@ -455,9 +533,7 @@ fn a_session_passes_only_the_read_tools() {
         ("DAEMON_ENABLED", "true"),
         ("TRANSPORT", "streamable-http"),
     ];
-    let output = home.serve(&lines, &env);
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let replies = replies(&output);
+    let replies = live_session(&home, &startup, &lines, &env);
     assert_eq!(replies.len(), 10, "{replies:?}");
     assert_eq!(
         by_id(&replies, 1)["result"]["protocolVersion"],
@@ -1031,12 +1107,13 @@ fn an_empty_careerbrew_home_stops_the_run() {
 fn a_tool_list_that_is_not_a_list_becomes_empty() {
     for mode in ["odd-list", "null-list"] {
         let home = Home::new();
-        let output = home.serve(
-            &[call(2, "search_jobs"), request(1, "tools/list")],
+        let answers = live_session(
+            &home,
+            &[call(2, "search_jobs")],
+            &[request(1, "tools/list")],
             &[("FAKE_MODE", mode)],
         );
-        assert_eq!(output.status.code(), Some(0));
-        assert_eq!(by_id(&replies(&output), 1)["result"], json!({"tools": []}));
+        assert_eq!(by_id(&answers, 1)["result"], json!({"tools": []}));
     }
 }
 
@@ -1084,15 +1161,13 @@ fn a_late_call_is_answered_while_the_upstream_is_shutting_down() {
 fn audit_events_keep_verdicts_and_counts_without_tool_content() {
     let home = Home::new();
     let tools = json!([{"name": "search_jobs", "description": CANARY}]).to_string();
-    let output = home.serve(
-        &[
-            call(1, "search_jobs"),
-            call(2, "send_message"),
-            request(3, "tools/list"),
-        ],
+    let answers = live_session(
+        &home,
+        &[call(1, "search_jobs")],
+        &[call(2, "send_message"), request(3, "tools/list")],
         &[("FAKE_MODE", "recorded-list"), ("FAKE_TOOLS", &tools)],
     );
-    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(answers.len(), 3);
     let log = home.read("data/logs/events.jsonl");
     assert!(!log.contains(CANARY));
     let rows: Vec<Value> = log

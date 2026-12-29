@@ -32,6 +32,11 @@ fn work_collect_runs_in_a_new_home_with_no_key() {
     let h = home("daily-collect-no-key", &[], &[PAGES_OFF]);
     assert!(!std::path::Path::new(&h.key).exists(), "the home has a key");
     assert_same(&h, &["work", "collect"], true, "work.collect no key");
+    // An empty upsert used to ask for a write key even with nothing to save.
+    assert!(
+        !std::path::Path::new(&h.key).exists(),
+        "empty collect created a key"
+    );
 }
 
 #[test]

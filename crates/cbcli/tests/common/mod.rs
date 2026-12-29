@@ -387,6 +387,12 @@ pub fn before_816(rel: &str, text: &str) -> String {
     original
 }
 
+pub const PUBLICATION_LOCKS: [&str; 3] = [
+    careerbrew_vault::lock::MODE_LOCK,
+    "work/feed/.events.jsonl.lock",
+    "work/agents/.events.jsonl.lock",
+];
+
 /// One data-root file as compared: its path and size, plus a content digest
 /// after `strict`, when the bytes are not a Fernet token
 /// (whose IV makes every encryption differ).
@@ -1124,6 +1130,8 @@ pub fn walk_with(
             // Intentional difference (#3138). Only the empty local end lock is new.
             if rel != "logs/events.jsonl"
                 && !(rel == "logs/.day-end.lock" && bytes.is_empty())
+                // Intentional difference (#3234). Rust adds these empty lock files.
+                && !(PUBLICATION_LOCKS.contains(&rel.as_str()) && bytes.is_empty())
                 && rel != SOURCE_COUNTS_FILE
                 && rel != "tutor/public-links.json"
             {
@@ -1196,6 +1204,14 @@ pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
 /// Multi-command recordings store stdout without argv. Check the #57 key
 /// while the flow still knows the command, then compare the exact row bytes.
 pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    // Intentional Rust difference (#3258). python_removal_ready checks the new line.
+    if args == ["plugin", "list"] {
+        *stdout = stdout
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with("python inventory v2: "))
+            .collect();
+        return;
+    }
     if !args.contains(&"--json") {
         return;
     }
@@ -1530,7 +1546,11 @@ pub fn argv(name: &str) -> Vec<&str> {
 pub const PTY: &str = "import os, pty, signal, sys\ntyped = os.environ.pop('PTY_REPLIES', None)\nreplies = [] if typed is None else typed.split(',')\nsent = 0\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nsignal.alarm(120)\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n    if typed is not None and sent == 0 and out.endswith(b'(hidden): '):\n        os.write(fd, replies[0].encode() + b'\\n')\n        sent = 1\n    while typed is not None and out.endswith(b') ') and out.count(b'Enter=') > sent:\n        os.write(fd, (replies[sent] if sent < len(replies) else '').encode() + b'\\n')\n        sent += 1\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
 pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
-    use std::{fs::File, os::fd::FromRawFd, ptr};
+    use std::{
+        fs::File,
+        os::fd::{AsRawFd, FromRawFd},
+        ptr,
+    };
     let (mut master, mut slave) = (-1, -1);
     // SAFETY: both descriptors are writable. Request default terminal settings.
     let opened = unsafe {
@@ -1544,7 +1564,13 @@ pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
     };
     assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
     // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
-    unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) }
+    let pair = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    for file in [&pair.0, &pair.1] {
+        // SAFETY: file owns this descriptor throughout the call.
+        let rc = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) };
+        assert_eq!(rc, 0, "{}", std::io::Error::last_os_error());
+    }
+    pair
 }
 
 /// Capture the native binary through a real terminal in Python-free suites.
@@ -1564,11 +1590,57 @@ pub fn terminal_current(home: &Home, args: &[&str]) -> Observed {
     terminal_current_typed(home, args, "")
 }
 
+const TERMINAL_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
+pub fn read_terminal_into(
+    reader: &mut (impl std::io::Read + std::os::fd::AsRawFd),
+    output: &mut Vec<u8>,
+) {
+    use std::time::Instant;
+
+    // Share one deadline across retries, even if readiness changes before read.
+    let deadline = Instant::now() + TERMINAL_READ_TIMEOUT;
+    let mut chunk = [0; 4096];
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => return,
+            Ok(n) => {
+                output.extend_from_slice(&chunk[..n]);
+                continue;
+            }
+            // Linux reports EIO after the last slave handle closes.
+            Err(err) if err.raw_os_error() == Some(libc::EIO) => return,
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {}
+            Err(err) => panic!("terminal read failed: {err}"),
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let timeout = i32::try_from(remaining.as_millis()).unwrap();
+        assert!(timeout > 0, "terminal read timed out");
+        let mut fd = libc::pollfd {
+            fd: reader.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: poll receives one initialized entry for the open reader.
+        let ready = unsafe { libc::poll(&mut fd, 1, timeout) };
+        assert!(
+            ready >= 0,
+            "terminal poll failed: {}",
+            std::io::Error::last_os_error()
+        );
+        assert!(ready > 0, "terminal read timed out");
+    }
+}
+
+pub fn read_terminal(reader: &mut (impl std::io::Read + std::os::fd::AsRawFd)) -> String {
+    // A non-blocking read can stop in the middle of a UTF-8 character.
+    let mut output = Vec::new();
+    read_terminal_into(reader, &mut output);
+    String::from_utf8(output).unwrap()
+}
+
 fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
-    use std::{
-        io::{Read, Write},
-        process::Command,
-    };
+    use std::io::Write;
     let (mut reader, terminal) = terminal_pair();
     reader.write_all(typed.as_bytes()).unwrap();
     let mut cmd = Command::new(BIN);
@@ -1581,11 +1653,7 @@ fn terminal_current_typed(home: &Home, args: &[&str], typed: &str) -> Observed {
         .spawn()
         .unwrap();
     drop(cmd);
-    let mut output = String::new();
-    if let Err(err) = reader.read_to_string(&mut output) {
-        // Linux reports EIO after the last slave handle closes.
-        assert_eq!(err.raw_os_error(), Some(libc::EIO));
-    }
+    let output = read_terminal(&mut reader);
     let code = child.wait().unwrap().code();
     let mut files = observed_files(home);
     compare_python_files(args, code, &mut files);

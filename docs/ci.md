@@ -17,9 +17,9 @@ CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Both
 matrices skip these PRs. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
-A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
-and `e2e-2`. It skips `native`, the four `native-cli` jobs, and `xtask`. A mixed or
-empty diff runs all nine jobs. Pushes to `main`, scheduled CI, manual
+A PR whose changed paths are all under `web/` runs `checks` on one machine
+and both browser shares on another. A mixed or empty diff runs all nine
+parts on five machines. Pushes to `main`, scheduled CI, manual
 `part=all` dispatches, and macOS nightly retain full coverage. A missing decision
 fails the required check.
 
@@ -76,10 +76,34 @@ can follow.
 | Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part; the schedule adds the six `broken-inputs` jobs | Yes |
+| `workflow_dispatch` with `part=batch` | validation and one shared test job for [several parts](#run-several-parts-together) | No |
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares, `native-cli` the replay and both shares, `native-cli-census` the settings census alone, `broken-inputs` its six jobs); `native-cli` is a [quick run](#quick-runs) unless `suites` says `all` or [names suites](#run-only-some-suites), and `e2e` takes [story names](#run-only-some-stories) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
+
+### Run several parts together
+
+```sh
+gh workflow run ci.yml --ref <branch> -f part=batch -f parts="native checks native-cli" -f suites="step_rust28a step_rust20"
+```
+
+Choose two or three distinct names from that example. The dispatch job checks
+the list before the test machine starts. Empty suites select the quick CLI set.
+Name suites only with native-cli. Use a separate native-cli run for `suites=all`
+so that replay keeps its own machine. A batch never reports `local-gate`.
+
+### Replacing a manual run
+
+Each manual run has its own concurrency group. The dispatch job can cancel
+an older queued, waiting or running dispatch only when the same person
+started both on the same non-default branch at different commits. The title includes the part, batch list,
+suites and every switch. A different or truncated title prevents cancellation.
+Runs on the default branch, tags and the same commit stay independent.
+If cancellation fails, the job checks that the run finished in the meantime.
+Only the dispatch job has Actions write access. It does no checkout.
+
+### Cold setup story
 
 `E2E_COLD=1 E2E_STORIES=us-01-setup scripts/e2e.sh` installs from a temporary
 clone of the current commit. Commit changes first. Fast mode includes local edits.
@@ -172,7 +196,7 @@ If you change a settings reader, also run the settings census on its own:
 gh workflow run ci.yml --ref <branch> -f part=native-cli-census
 ```
 
-Full gates still run all four CLI jobs on ready pull requests, pushes to
+Full gates still run all four CLI parts on ready pull requests, pushes to
 `main`, nightly runs and manual runs with `part=all`. Neither one-part
 command reports `local-gate`.
 
@@ -544,6 +568,35 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ## Parallel parts
 
+### Shared Linux preparation (#3260)
+
+Review prediction (#3260, 2026): the hosted `gate_parts` fixtures should
+allow zero mismatched dispatch cancellations and expose every failed or
+cancelled step. Reject the change on one missed result or one wrong
+cancellation. Compare `gh run view <run> --json jobs` with the baseline
+below and remove any pair reaching 35 minutes.
+
+Linux runs both browser shares in one job. The second step runs after a first
+failure. A skipped or failed share fails the job. Named stories still run once.
+The nightly and optional no-Python reports retain separate machines for their
+extra pass. The README proof and macOS jobs keep their original scope.
+
+Full gates run native after xtask, the settings census after CLI share 1,
+and checks after CLI share 2. Each step keeps its test group and Python policy.
+A failed xtask replay stays red. The remaining replays, setup and native
+tests still run after that failure. The command file format check runs
+after the test commands and reports its own result.
+The replay job stays separate. Web-only changes still run checks alone alongside
+the browser job. Only the full gate suppresses the standalone native and
+census jobs. A focused dispatch selects by the part's manual name and omits
+the unrelated partner.
+
+- **Hypothesis**: Sharing preparation cuts runner use by at least 50 minutes a day and reduces median queue time without losing tests.
+- **Measurement**: Compare `gh run view <run> --json jobs` with joint run 52487495348. Count machines, seconds before gate steps excluding replay tests, test names, median queue wait and total time on comparable gates.
+- **Success**: At least 3 fewer jobs and 6 fewer preparation minutes per gate, identical test names and every job under 35 minutes.
+- **Pivot**: Remove a pair at 35 minutes or a 20% gate slowdown on 2 quiet runs.
+- **Anchor**: Forsgren, Humble and Kim (2018), and the 29 December 2026 timings in #3260.
+
 ### Rehearse without Python
 
 Linux runs native, native-cli, xtask and e2e with the guard on by default.
@@ -618,9 +671,23 @@ A changed argument must fail the planted stale-record test. See the
 [recording steps](rust-migration.md#release-and-leak-check-replay-1236-package-1).
 
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
-Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
+Each machine with gate steps runs `scripts/setup.sh` once. Each part then
+runs `scripts/check.sh` with its own `CHECK_STEPS`. Replay skips setup.
+
+| Full Linux gate machine | First part | Second part |
+|---|---|---|
+| Browser | `e2e-1` | `e2e-2` |
+| Rust workspace | `xtask` | `native` |
+| CLI share 1 | `native-cli-1` | `native-cli-census` |
+| CLI share 2 | `native-cli-2` | `checks` |
+| Replay | `native-cli-replay` | None |
+
+The extra no-Python pass uses separate browser machines. The scheduled
+damaged-input jobs also run separately. The table below lists the test
+contents of each part.
+
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `checks`, `native`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
+Linux `checks`, `native`, `xtask`, `native-cli-census`, `native-cli-1` and `native-cli-2` and macOS `native-2` set
 `SETUP_SKIP_RELEASE=1`. Setup still fetches the locked Rust dependencies, and
 each part builds its test binaries. Normal setup and all other gate parts
 build the release CLI; the e2e parts run every story with it.
@@ -641,7 +708,7 @@ rules and the native action registry without starting a Python process.
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |
 | `native-cli-1` and `native-cli-2` (Linux only) | `rust-test` | Remaining CLI tests in two shares, including new-user and doc tests in share 1 |
-| `native-cli-census` (Linux only) | `rust-test` | The settings census on its own runner |
+| `native-cli-census` (Linux only) | `rust-test` | The settings census follows CLI share 1 on the same runner |
 | `broken-inputs-1` to `broken-inputs-6` (Linux only; the schedule of `main` and `part=broken-inputs` only) | `rust-test` | The [damaged input files](rust-migration.md#damaged-input-files-2073) suite, a sixth of the copies each. A pull request runs no damaged copy |
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
@@ -683,7 +750,7 @@ The same by hand: use the target and module prefix together, for example `cargo 
 Plain `cargo test --test <group>` without a module filter is unsupported.
 Suites can change the process clock and home directory. Use `cargo nextest run -p careerbrew-cli --test replay_01` for the whole group.
 The recorder keeps the original file name and strips the outer module from case keys.
-The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs separately, so the four jobs add up to the whole run.
+The shares skip the suites that only replay recorded answers (`scripts/native-suites.sh replay-only`): `native-cli-replay` runs them in the same gate, and the settings census runs as a separate step after share 1, so the four parts add up to the whole run.
 A recorded suite that also compares with Python (it asks whether `.venv/bin/python` is a file) runs in the shares and in the replay, because the replay has no Python and skips that comparison.
 A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
@@ -904,7 +971,10 @@ Two macOS runs had no completed part checkout. Canceled jobs without a checkout 
 The Linux 95th percentile was 18 seconds (rank 257 of 270, shortest first).
 Three times 18 seconds rounds up to one minute, so the 3-minute minimum applies.
 The 25-minute retry allows more time than the slowest completed checkout (1,253 seconds).
-The 90-minute job limit still applies to both attempts and all later steps together.
+The job allows 30 minutes for shared preparation plus 90 minutes per gate
+command. Each command has its own 90-minute timeout. A timed-out first step
+leaves the second step its budget. Cancelling the workflow stops both.
+The workflow logs available disk space in KiB after checkout and after tests.
 On failure, the runner moves the partial tree outside the workspace before retrying.
 Cancellation skips recovery. A successful action, the event SHA at HEAD and a non-shallow repository are all required before setup.
 

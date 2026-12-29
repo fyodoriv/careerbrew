@@ -1810,6 +1810,18 @@ fn only_a_scheduled_weekend_needs_the_weekend_switch() {
     assert!(home.python_starts().is_empty());
     assert_eq!(home.cycles(), 0);
 
+    // A configured Sunday needs no override, even when its value is malformed.
+    let scheduled = Home::new();
+    scheduled.write("settings.yaml", "work_days: [6]\nwatch_weekends: 1\n");
+    let turn = scheduled
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    assert!(turn.status.success(), "{turn:?}");
+    assert_eq!(scheduled.cycles(), 1, "{turn:?}");
+    assert!(scheduled.python_starts().is_empty());
+
     home.write("settings.yaml", "watch_weekends: true\n");
     let corrected = home
         .command(&["__day-watch", "--turns=1"])

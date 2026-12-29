@@ -79,21 +79,7 @@ fn native(root: &Path, base: &Path, case: &Value) -> Command {
 
 /// The exit code and the text with all three streams on a pseudo-terminal.
 fn on_terminal(mut command: Command) -> (Option<i32>, String) {
-    use std::{fs::File, io::Read, os::fd::FromRawFd, ptr};
-    let (mut master, mut slave) = (-1, -1);
-    // SAFETY: both descriptors are writable. Request default terminal settings.
-    let opened = unsafe {
-        libc::openpty(
-            &mut master,
-            &mut slave,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            ptr::null_mut(),
-        )
-    };
-    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
-    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
-    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    let (mut reader, terminal) = common::terminal_pair();
     let mut child = command
         .stdin(terminal.try_clone().unwrap())
         .stdout(terminal.try_clone().unwrap())
@@ -102,14 +88,7 @@ fn on_terminal(mut command: Command) -> (Option<i32>, String) {
         .unwrap();
     drop(command);
     let mut out = Vec::new();
-    let mut part = [0; 4096];
-    // The read ends with an error on Linux once the child closes the terminal.
-    while let Ok(count) = reader.read(&mut part) {
-        if count == 0 {
-            break;
-        }
-        out.extend_from_slice(&part[..count]);
-    }
+    common::read_terminal_into(&mut reader, &mut out);
     let code = child.wait().unwrap().code();
     (code, String::from_utf8_lossy(&out).replace("\r\n", "\n"))
 }

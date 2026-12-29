@@ -67,6 +67,13 @@ printf '%s\t%s\t%s\t%s\n' "$(date +%F)" <host> "<repo>#<N>" <state> >> "$f"
 
 Watch each PR's checks with a real watch, not a status nudge. On a red check, read its log first. The coordinator sends a worker the exact failing line (`orca` terminal send, or a PR comment).
 
+### Focused Linux checks
+
+When two or three of native, checks and a short native-cli run apply, share one setup:
+`gh workflow run ci.yml --ref <branch> -f part=batch -f parts="native checks native-cli" -f suites="step_rust28a step_rust20"`.
+Keep only the parts and suite names you need. Omit suites without native-cli.
+Use a separate single-part run for all CLI suites. A batch never replaces the required gate.
+
 ### A worker merges its own careerbrew PR
 
 Use this only in the careerbrew repository, and only while `work_plan_merge` is `worker`. In any other case stop at a green PR and comment `ready for coordinator`.

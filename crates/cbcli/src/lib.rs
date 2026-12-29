@@ -105,8 +105,11 @@ impl Invocation {
         line.reply = line.read(raw, env);
         if !line.hidden && line.reply.is_none() {
             let name = line.path.join(".");
-            let domain = routed::command_of(&line.path)
-                .filter(|_| line.rest.is_empty() || line.group() == Some("backup"));
+            let domain = routed::command_of(&line.path).filter(|_| {
+                line.rest.is_empty()
+                    || line.group() == Some("backup")
+                    || (name == "plugin.list" && line.rest == ["--json"])
+            });
             line.domain = domain.is_some();
             line.route = domain.or_else(|| steps::commands().find(|key| *key == name));
             // A routed command takes no words: Python prints its usage error.
@@ -313,10 +316,17 @@ impl Invocation {
                     } else {
                         self.route
                             .and_then(|name| {
-                                if self.domain {
-                                    routed::run(name, &self.rest, env, reg)
+                                let run = || {
+                                    if self.domain {
+                                        routed::run(name, &self.rest, env, reg)
+                                    } else {
+                                        steps::run(name, &self.rest, env, reg)
+                                    }
+                                };
+                                if matches!(name, "plugin.list" | "checkup") {
+                                    careerbrew_setup::plugins::with_inventory_read(run)
                                 } else {
-                                    steps::run(name, &self.rest, env, reg)
+                                    run()
                                 }
                             })
                             .unwrap_or_else(|| unsupported(&self.path, reg))

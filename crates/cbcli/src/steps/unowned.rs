@@ -585,6 +585,14 @@ fn encrypt_line(context: &careerbrew_vault::transfer::Context, verb: &str, n: us
 const STORAGE_RECOVERY: &str =
     "could not change data encryption; check the data files and restore the data key if needed, then retry";
 
+fn changed_record(ctx: &Ctx, command: &str, path: &Path) -> Option<Outcome> {
+    let message = format!(
+        "{} kept changing after 3 retries. Stop the other writer and try again.",
+        path.display()
+    );
+    ctx.python_error(command, "vaulterror", &message)
+}
+
 fn data_encrypt(ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::bulk;
     let context = vault_context(ctx)?;
@@ -618,8 +626,12 @@ fn data_encrypt(ctx: &Ctx) -> Option<Outcome> {
     {
         return fail();
     }
-    let Ok(n) = bulk::encrypt_all(&store) else {
-        return fail();
+    let n = match careerbrew_vault::bulk::encrypt_all(&store) {
+        Ok(n) => n,
+        Err(careerbrew_vault::bulk::BulkError::Changed(path)) => {
+            return changed_record(ctx, "data.encrypt", &path);
+        }
+        Err(_) => return fail(),
     };
     emit(&ctx.root, "data.encrypt", "on", Some(n));
     ok(encrypt_line(&context, "encrypted", n), 0)
@@ -654,8 +666,12 @@ fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             _ => return fail(),
         }
     }
-    let Ok(n) = careerbrew_vault::bulk::decrypt_all(&store) else {
-        return fail();
+    let n = match careerbrew_vault::bulk::decrypt_all(&store) {
+        Ok(n) => n,
+        Err(careerbrew_vault::bulk::BulkError::Changed(path)) => {
+            return changed_record(ctx, "data.decrypt", &path);
+        }
+        Err(_) => return fail(),
     };
     emit(&ctx.root, "data.encrypt", "off", Some(n));
     super::said(
