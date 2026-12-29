@@ -367,8 +367,10 @@ fn three_judges_share_one_log_pass() {
     ledger["evidence_kind"] = "event".into();
     std::fs::write(h.data.join(PENDING.0), format!("{ledger}\n")).unwrap();
     let answers = judges(&mut h, "VERDICT: no\n");
+    let requests = answers.join("requests.jsonl");
+    std::fs::write(&requests, "").unwrap();
     activity_reads(&h, &(old_polls() + LOG), 1);
-    let requests = std::fs::read_to_string(answers.join("requests.jsonl")).unwrap();
+    let requests = std::fs::read_to_string(requests).unwrap();
     assert_eq!(requests.lines().count(), 3);
     assert!(requests
         .lines()
