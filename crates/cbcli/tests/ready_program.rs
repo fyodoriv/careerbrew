@@ -902,13 +902,25 @@ fn a_bad_or_missing_download_keeps_the_program_there_is() {
     assert_eq!(done.status.code(), Some(1), "{}", text(&done));
     assert!(text(&done).contains("checksum"), "{}", text(&done));
     kept();
-    // The download fails, and no older release stands in for it.
-    ok(machine.command("git").args(["tag", "-d", TAG]));
+    // Offline, with and without the installed tag in the local tag list.
     std::fs::remove_dir_all(&machine.releases).unwrap();
-    let done = get();
-    assert_eq!(done.status.code(), Some(1), "{}", text(&done));
-    assert!(text(&done).contains("stays"), "{}", text(&done));
-    kept();
+    for remove_tag in [false, true] {
+        if remove_tag {
+            ok(machine.command("git").args(["tag", "-d", TAG]));
+        }
+        let done = get();
+        assert!(done.status.success(), "{}", text(&done));
+        let notice = String::from_utf8(done.stderr).unwrap();
+        assert_eq!(notice.lines().count(), 1, "{notice}");
+        assert!(notice.contains(TAG) && notice.contains("stays"), "{notice}");
+        kept();
+    }
+    // Recovery must switch launchers instead of trapping the user in retries.
+    script(
+        &machine.launcher(),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\nexit 97",
+    );
+    ok(machine.command("bash").arg("scripts/install-launcher.sh"));
     machine.works_without_python();
 }
 

@@ -89,12 +89,20 @@ if rust_here || bash scripts/build-native.sh --check-source; then
 fi
 
 # The daily update fetches with --no-tags, so a new release is seen only when asked for. Offline is fine.
-GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin >/dev/null 2>&1 </dev/null || true
+offline=no
+GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin >/dev/null 2>&1 </dev/null || offline=yes
+installed=""
+if downloaded && grep -q '^v[0-9]' "$marker"; then installed="$(cat "$marker")"; fi
+keep_release() {
+  echo "native program: no newer download; the program of $installed stays" >&2
+  exit 0
+}
 
 name="$(triple)"
 role=0
 if [ -n "$name" ] && [ -n "$(tags)" ]; then personal || role=$?; fi
 if [ "$role" != 0 ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
+  if [ -n "$installed" ]; then keep_release; fi
   {
     if [ "$role" = 1 ]; then
       echo "native program not downloaded: this corporate machine needs approval."
@@ -116,7 +124,12 @@ repo="$(sed -n 's/^repo: *//p' Agentfile.yaml 2>/dev/null || true)"
 base="${CAREERBREW_RELEASE_URL:-https://github.com/$repo/releases/download}"
 proto='=https'
 case "$base" in file://*) [ "${CAREERBREW_TEST_RELEASE:-}" != 1 ] || proto='=file' ;; esac
-get() { curl -fsSL --retry 3 --proto "$proto" --proto-redir "$proto" -o "$1" "$2"; }
+get() {
+  # Only show individual transfer errors when there is no working release.
+  local flags=-fsSL
+  if [ -n "$installed" ]; then flags=-fsL; fi
+  curl "$flags" --retry 3 --proto "$proto" --proto-redir "$proto" -o "$1" "$2"
+}
 work=""
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
@@ -136,7 +149,10 @@ fi
 for tag in $([ -z "$name" ] || tags); do
   [ -z "$local_commit" ] || git merge-base --is-ancestor "$local_commit" "$tag" 2>/dev/null || continue
   [ -z "$built_at" ] || [ "$(git log -1 --format=%ct "$tag^{commit}")" -gt "$built_at" ] || continue
-  if downloaded && [ "$(cat "$marker")" = "$tag" ]; then exit 0; fi
+  if [ "$installed" = "$tag" ]; then
+    if [ -n "$work" ] || [ "$offline" = yes ]; then keep_release; fi
+    exit 0
+  fi
   file="careerbrew-$name.tar.gz"
   mkdir -p target/release
   rm -rf "$work"
@@ -167,9 +183,6 @@ for tag in $([ -z "$name" ] || tags); do
   exit 0
 done
 
-if downloaded; then
-  echo "native program: no newer download; the program of $(cat "$marker") stays" >&2
-  exit 1
-fi
+if [ -n "$installed" ]; then keep_release; fi
 # The build says what is missing.
 exec bash scripts/build-native.sh
