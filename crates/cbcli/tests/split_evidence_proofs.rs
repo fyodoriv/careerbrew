@@ -326,6 +326,42 @@ fn retry_after_replacement_repairs_the_old_install_hash() {
 }
 
 #[test]
+fn removed_pending_plugin_does_not_block_another_split() {
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    let other = home.0.path().join("other-source");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(
+        other.join("careerbrew-plugin.yaml"),
+        "name: other\nversion: 0.1.0\nprovides: {evidence_sources: other.yaml}\n",
+    )
+    .unwrap();
+    fs::write(other.join("other.yaml"), format!("sources: [{REPO_A}]\n")).unwrap();
+    home.run(&["plugin", "add", other.to_str().unwrap()], 0);
+
+    // Stop immediately after saving the plan for the first plugin.
+    let journal = home.data().join("work/split-install.json");
+    fs::write(&journal, r#"["zqfixture"]"#).unwrap();
+    let moved = home.0.path().join("moved");
+    fs::rename(home.source(), &moved).unwrap();
+    let message = home.split(2);
+    assert!(
+        message.contains("zqfixture") && message.contains("evidence.yaml"),
+        "{message}"
+    );
+    home.no_private_files();
+    fs::rename(moved, home.source()).unwrap();
+    home.run(&["plugin", "remove", "zqfixture"], 0);
+    assert!(home.dry().contains("would move 1 source"));
+    assert!(journal.is_file());
+    home.no_private_files();
+    assert!(home.split(0).contains("moved 1 source"));
+    assert!(!journal.exists());
+    assert_eq!(home.mine("sources"), list(&[REPO_A]));
+    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  other\n");
+}
+
+#[test]
 fn retry_keeps_unsaved_personal_entries_in_a_second_file() {
     let home = Home::new();
     let source = home.source();

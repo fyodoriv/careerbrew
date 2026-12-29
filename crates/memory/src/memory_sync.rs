@@ -297,10 +297,20 @@ fn seed_own(text: &str) -> BTreeSet<String> {
 }
 
 fn own(rec: &Value, text: &str) -> BTreeSet<String> {
-    if rec.get("own").is_some() {
-        return strings(rec.get("own")).into_iter().collect();
+    let mut lines = if rec.get("own").is_some() {
+        strings(rec.get("own")).into_iter().collect()
+    } else {
+        seed_own(text)
+    };
+    // Older pending records can lack ownership. Both preview and import skip their links.
+    if let Some(notes) = rec["notes"].as_object() {
+        for note in notes.values().filter(|note| note[2] == "pending") {
+            if let Some(hash) = note[0].as_str() {
+                lines.insert(hash.to_owned());
+            }
+        }
     }
-    seed_own(text)
+    lines
 }
 
 fn wrote(rec: &mut Value, before: &str, section: &str) {
@@ -1435,8 +1445,16 @@ pub fn sync_out_with(
                             )
                         })
                         .collect::<String>();
+                    wrote(
+                        &mut rec,
+                        before.as_deref().unwrap_or_default(),
+                        &section_text,
+                    );
                     if restoring {
+                        // A stopped append must never turn generated links into project sources.
+                        state["files"][&key]["own"] = rec["own"].clone();
                         write_json_if_changed(root, "work/memory-sync.json", &state)?;
+                        observer(&work.path)?;
                     }
                     append_file(
                         root,
@@ -1453,11 +1471,6 @@ pub fn sync_out_with(
                         &format!("{}{}", before.as_deref().unwrap_or_default(), section_text),
                         &mut rec,
                     )?;
-                    wrote(
-                        &mut rec,
-                        before.as_deref().unwrap_or_default(),
-                        &section_text,
-                    );
                     increment(&mut out, "notes", groups.values().map(Vec::len).sum());
                     written.extend(work.projects.iter().cloned());
                 }
@@ -1620,10 +1633,11 @@ fn forget_with(
                 for id in hit {
                     // Keep just the event digest and day for Undo in this file.
                     // Normal pruning expires it. Never save the removed text.
-                    if notes[&id]
-                        .get(0)
-                        .and_then(Value::as_str)
-                        .is_some_and(|hash| deleted.contains(hash))
+                    if notes[&id][2] == "pending"
+                        || notes[&id]
+                            .get(0)
+                            .and_then(Value::as_str)
+                            .is_some_and(|hash| deleted.contains(hash))
                     {
                         notes[&id] = json!([null, notes[&id][1]]);
                     } else if let Some(map) = notes.as_object_mut() {

@@ -744,8 +744,16 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     if !super::regular_or_missing(&journal) {
         return Some(super::recovery("check work/split-install.json"));
     }
-    let pending: Vec<String> =
-        serde_json::from_str(&store.read_text(&journal, Some("[]"), false).ok()??).ok()?;
+    let Some(mut pending) = store
+        .read_text(&journal, Some("[]"), false)
+        .ok()
+        .flatten()
+        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+    else {
+        return Some(super::recovery("check work/split-install.json"));
+    };
+    let recorded = pending.len();
+    pending.retain(|name| state.plugins.iter().any(|plugin| &plugin.name == name));
     let mut displaced = Vec::new();
     let mut resuming = false;
     let mut skipped = 0;
@@ -763,6 +771,15 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             .entry
             .get("local_path")
             .and_then(serde_json::Value::as_str);
+        if pending.contains(&plugin.name)
+            && !source.is_some_and(|dir| Path::new(dir).join(relative).is_file())
+        {
+            let message = format!(
+                "plugin {}: restore the source folder containing {file} before retrying",
+                plugin.name
+            );
+            return super::said(super::recovery(&message), &terms, super::Said::One);
+        }
         let Some(source) = source.map(Path::new).filter(|path| path.is_dir()) else {
             let doc = super::rust24::read_map(&store, installed)?;
             let mut flagged = false;
@@ -885,8 +902,11 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // A reinstall replaces every evidence file, including unedited siblings.
-    if pending.iter().any(|name| !reinstall.contains(name)) {
-        return Some(super::recovery("restore the pending plugin source"));
+    if let Some(name) = pending.iter().find(|name| !reinstall.contains(name)) {
+        let message = format!(
+            "plugin {name}: check evidence_sources in careerbrew-plugin.yaml before retrying"
+        );
+        return super::said(super::recovery(&message), &terms, super::Said::One);
     }
     for (name, file, index, row) in displaced {
         if reinstall.contains(name)
@@ -1086,6 +1106,8 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         if apply().is_none() {
             return unsupported();
         }
+    } else if !dry_run && recorded > pending.len() && std::fs::remove_file(&journal).is_err() {
+        return Some(super::recovery("could not clear work/split-install.json"));
     }
     let status = if dry_run {
         "dry_run"
@@ -1149,6 +1171,10 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
+    // A removed plugin or a missing source may leave no local resource to route on.
+    if !absent(&ctx.root.join("work/split-install.json"))? {
+        return split_local_evidence(dry_run, ctx);
+    }
     let mut skipped = Vec::new();
     let mut flagged = Vec::new();
     let mut plugin_rows = 0;

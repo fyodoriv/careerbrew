@@ -543,22 +543,75 @@ fn personal_alias_blocks_undo_of_the_full_feed_id() {
 }
 
 #[test]
-fn personal_removes_an_undo_append_before_the_sync_state_commit() {
-    let fx = items();
-    fx.write();
-    fx.mark_personal(MENTION);
-    drop(fx.home.front("2026-10-29T16:00:00"));
-    fx.run(&["work", "feed", "mark", MENTION, "work"]);
-    let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        memory_sync::sync_out_with(fx.root(), true, |_| {
-            panic!("stop after the append, before the final state write")
-        })
-        .unwrap()
-    }));
-    assert!(fx.text().contains("Mention from sam"));
-    fx.mark_personal(MENTION);
-    assert!(!fx.text().contains("Mention from sam"));
-    assert!(interrupted.is_err());
+fn undo_recovers_after_every_write_without_importing_the_private_link() {
+    let url = "https://example.com/unique-note";
+    let title = "Private billing question";
+    for stop in ["feed", "pending", "append", "commit"] {
+        for personal_first in [true, false] {
+            let fx = billing();
+            fx.source("billing", "chat", "#eng-billing");
+            fx.ingest(
+                &[json!({"id": MENTION, "source": "slack", "kind": "mention",
+                "at": "2026-10-21T14:00:00Z", "title": title, "url": url,
+                "channel": "eng-billing", "to_me": true})],
+            );
+            assert_eq!(fx.write()["notes"], 1);
+            fx.mark_personal(MENTION);
+            fx.append("Owner edit.\n");
+            fx.read(); // Discard ownership of the deleted line.
+            drop(fx.home.front("2026-10-29T16:00:00"));
+            let undo = || fx.run(&["work", "feed", "mark", MENTION, "work"]);
+            let check = |visible: bool| {
+                let text = fx.text();
+                let case = format!("{stop}, personal first: {personal_first}");
+                assert_eq!(text.matches(title).count(), usize::from(visible), "{case}");
+                assert_eq!(text.matches(url).count(), usize::from(visible), "{case}");
+                assert!(text.contains("Owner edit."), "{case}");
+                assert!(
+                    !fx.project("billing")["sources"].to_string().contains(url),
+                    "{case}"
+                );
+            };
+            undo();
+            match stop {
+                "feed" => (),
+                "commit" => {
+                    fx.write();
+                }
+                _ => {
+                    let interrupted =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            memory_sync::sync_out_with(fx.root(), true, |_| {
+                                if fx.text().contains(title) == (stop == "append") {
+                                    panic!("stop after {stop}");
+                                }
+                                Ok(())
+                            })
+                            .unwrap()
+                        }));
+                    assert!(interrupted.is_err(), "{stop}");
+                    let state: Value =
+                        serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+                    let record = &state["files"][fx.mem.to_str().unwrap()];
+                    let note = &record["notes"][careerbrew_memory::digest(MENTION)];
+                    assert_eq!(note[2], "pending");
+                    assert!(record["own"].as_array().unwrap().contains(&note[0]));
+                }
+            }
+            check(matches!(stop, "append" | "commit"));
+            if personal_first {
+                fx.mark_personal(MENTION);
+                check(false);
+            }
+            undo();
+            fx.read();
+            fx.write();
+            check(true);
+            fx.mark_personal(MENTION);
+            fx.read();
+            check(false);
+        }
+    }
 }
 
 #[test]
