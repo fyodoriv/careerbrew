@@ -601,16 +601,28 @@ impl<'a> Store<'a> {
         rows: &[Canon],
         fields: &[&str],
     ) -> Result<(usize, usize), StoreError> {
+        self.upsert_jsonl_with(path, fields, |_| Ok(rows.to_vec()))
+    }
+
+    /// [`Store::upsert_jsonl`] that picks its rows from the stored ones,
+    /// read under the same lock as the write.
+    pub fn upsert_jsonl_with(
+        &self,
+        path: &Path,
+        fields: &[&str],
+        pick: impl FnOnce(&[Canon]) -> Result<Vec<Canon>, StoreError>,
+    ) -> Result<(usize, usize), StoreError> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         lock::with_lock(path, || -> Result<(usize, usize), StoreError> {
             let old = self.read_jsonl(path, true)?;
+            let rows = pick(&old)?;
             let mut replaced = std::collections::HashSet::new();
             let mut out = index_rows(old, row_id, |id| {
                 replaced.insert(id.clone());
             })?;
-            let batch = index_rows(rows.iter().cloned(), row_id, |_| {})?;
+            let batch = index_rows(rows, row_id, |_| {})?;
             let mut added = Vec::new();
             for (id, row) in &batch {
                 if let Some(slot) = out.get_mut(id) {
