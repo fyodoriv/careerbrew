@@ -1896,6 +1896,50 @@ fn ask_counts(
     totals
 }
 
+/// Resolve the history index against committed results for the requested days.
+pub(super) fn work_results(
+    root: &Path,
+    data: &Canon,
+    first: chrono::NaiveDate,
+    today: chrono::NaiveDate,
+) -> std::collections::BTreeMap<String, Vec<(Canon, Canon)>> {
+    let (since, until) = (first.to_string(), today.to_string());
+    let stored: &[(Canon, Canon)] = match get(data, "days") {
+        Some(Canon::Map(pairs)) => pairs,
+        _ => &[],
+    };
+    let mut by_day = std::collections::BTreeMap::new();
+    for (day, entries) in stored {
+        if let (Canon::Str(day), Canon::Map(entries)) = (day, entries) {
+            if since.as_str() <= day.as_str() && day.as_str() <= until.as_str() {
+                by_day.insert(day.clone(), entries.clone());
+            }
+        }
+    }
+    // History is an index. A stop can leave either side of a day save
+    // missing. Prefer committed rows and keep days archived without them.
+    for date in first.iter_days().take_while(|date| *date <= today) {
+        let Some(results) = careerbrew_workday::status::finished(root, date) else {
+            continue;
+        };
+        let key = date.to_string();
+        if results.is_empty() {
+            by_day.remove(&key);
+        } else {
+            by_day.insert(
+                key,
+                results
+                    .into_iter()
+                    .map(|(name, entry)| {
+                        (Canon::Str(name), careerbrew_setup::value::to_canon(&entry))
+                    })
+                    .collect(),
+            );
+        }
+    }
+    by_day
+}
+
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Where business data shows, each step keeps its own name.
     let show = ctx.business_visibility()?;
@@ -1979,39 +2023,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let first = since;
     let (since, until) = (since.to_string(), today.to_string());
-    let stored: &[(Canon, Canon)] = match get(&data, "days") {
-        Some(Canon::Map(pairs)) => pairs,
-        _ => &[],
-    };
-    let mut by_day = std::collections::BTreeMap::new();
-    for (day, entries) in stored {
-        if let (Canon::Str(day), Canon::Map(entries)) = (day, entries) {
-            if since.as_str() <= day.as_str() && day.as_str() <= until.as_str() {
-                by_day.insert(day.clone(), entries.clone());
-            }
-        }
-    }
-    // History is an index. A stop can leave either side of a day save
-    // missing. Prefer committed rows and keep days archived without them.
-    for date in first.iter_days().take_while(|date| *date <= today) {
-        let Some(results) = careerbrew_workday::status::finished(root, date) else {
-            continue;
-        };
-        let key = date.to_string();
-        if results.is_empty() {
-            by_day.remove(&key);
-        } else {
-            by_day.insert(
-                key,
-                results
-                    .into_iter()
-                    .map(|(name, entry)| {
-                        (Canon::Str(name), careerbrew_setup::value::to_canon(&entry))
-                    })
-                    .collect(),
-            );
-        }
-    }
+    let by_day = work_results(root, &data, first, today);
     let mut days: Vec<(&str, &[(Canon, Canon)])> = by_day
         .iter()
         .map(|(day, entries)| (day.as_str(), entries.as_slice()))
@@ -2512,15 +2524,22 @@ fn with_project(
 fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     let name = args.text("name")?;
     let files = promise_files(ctx)?;
-    if let Err(outcome) = promise_record(&files.projects, name) {
-        return outcome;
-    }
+    let reviewed = match promise_record(&files.projects, name) {
+        Ok(record) => record,
+        Err(outcome) => return outcome,
+    };
     let _lock = projects_lock(&files.path)?;
     let projects = read_projects(&files.context.store(), &files.path, true)?;
     let p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
     };
+    if !careerbrew_vault::lock::unchanged(Some(&reviewed), &p) {
+        return Some(fail(
+            "the promise changed while waiting. Review it with careerbrew work promise list",
+            "US-99",
+        ));
+    }
     if promise_save(
         &files,
         with_project(&projects, name, closed_promise(p, how)?),
@@ -3368,7 +3387,7 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     let Some(Canon::List(ids)) = inbox::get(row, "ids") else {
         return None;
     };
-    let ids: Vec<String> = ids
+    let mut ids: Vec<String> = ids
         .iter()
         .map(|id| match id {
             Canon::Str(id) => Some(id.clone()),
@@ -3376,6 +3395,9 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         })
         .collect::<Option<_>>()?;
     let count = ids.len();
+    ids.sort();
+    let digest = careerbrew_day::sha256_hex(&serde_json::to_string(&(group, &ids)).ok()?);
+    let review = &digest[..8];
     if !args.flag("yes") {
         let mut stdout = String::new();
         if show {
@@ -3387,7 +3409,7 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
             stdout.push_str(&say_one(&line, terms)?);
         }
         let line = format!(
-            "not done: add --yes --count {count} to {action} all {count} (agents: only after the user says yes)"
+            "not done: add --yes --count {count} --review {review} to {action} all {count} (agents: only after the user says yes)"
         );
         stdout.push_str(&say_one(&line, terms)?);
         return Some(out(stdout, 2));
@@ -3400,6 +3422,10 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         return Some(out(say_one(&line, terms)?, 1));
     }
     let mut emit = |event: &inbox::Event| inbox_event(ctx, event);
+    if args.text("review") != Some(review) {
+        let line = format!("not done: look again (careerbrew day {action}-all {group})");
+        return Some(out(say_one(&line, terms)?, 1));
+    }
     let done = inbox::decide_group(
         &store,
         root,
@@ -3413,6 +3439,12 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     );
     let (result, saved) = match done {
         Ok(done) => done,
+        Err(inbox::Stop::Raise {
+            class: "GroupChanged",
+            message,
+        }) => {
+            return Some(out(say_one(&message, terms)?, 1));
+        }
         Err(_) if careerbrew_vault::write_mark::started() => {
             return inbox_not_saved(ctx, command, ErrorKind::Other, terms);
         }

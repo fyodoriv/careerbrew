@@ -2309,8 +2309,24 @@ def cmd_plugin_remove(a: argparse.Namespace) -> int:
 
 
 def cmd_plugin_list(_a: argparse.Namespace) -> int:
+    import subprocess
+
+    # One inventory for both launchers, even during a Python rollback.
+    binary = os.environ.get("CAREERBREW_NATIVE_BIN") or str(NATIVE_BIN)
+    env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
+    env["CAREERBREW_PYTHON_INVENTORY"] = "1"
+    try:
+        done = subprocess.run([binary, "plugin", "list"], env=env, capture_output=True, text=True, check=False, timeout=60)  # noqa: S603
+    except (OSError, subprocess.SubprocessError):
+        done = None
+    marker = "python inventory v1\n"
+    if done is not None and done.returncode == 0 and done.stdout.startswith(marker):
+        print(done.stdout.removeprefix(marker), end="")
+        return 0
     ps = plugins.installed()
-    if not ps:
+    if ps:
+        say("Python migration list is incomplete. Update the native program and run careerbrew plugin list again.")
+    else:
         say("no plugins installed")
     for p in ps:
         provides = ",".join(sorted((p["manifest"].get("provides") or {}).keys()))
@@ -3768,6 +3784,7 @@ def cmd_day_start(a: argparse.Namespace) -> int:
     if getattr(a, "fix", False) and getattr(a, "update_only", False):
         return _workday_fail("run source updates and connector repair separately", "US-102")
     if getattr(a, "update_only", False):
+        from . import actions  # noqa: F401  Load _owner_ui's dependency before the pull can remove it.
         from .workday import self_update
 
         try:
@@ -6041,6 +6058,8 @@ def main(argv: list[str] | None = None) -> int:
         if name not in REPO_CHECKS:
             machine.guard(args.cmd)
         rc = args.fn(args)
+        if args.fn is cmd_day_start and args.update_only and not Path(__file__).is_file():
+            return rc  # The update removed the reporting modules below.
         if name == "telemetry.on" and rc == 2:
             return rc  # A refused opt-in must not append an event.
     except (machine.RoleError, sync.SyncError, privacy.PrivacyError, plugins.PluginError, promo.LadderError, KeyError, ValueError, PermissionError, FileNotFoundError, RuntimeError) as exc:

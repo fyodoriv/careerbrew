@@ -552,6 +552,8 @@ fn data_edit_makes_only_the_files_that_texts_name() {
         "jobs/target.yaml",
         "jobs/market.yaml",
         "work/feed-rules.yaml",
+        // Intentional difference from Python: the documented first edit works.
+        "work/one-to-one/directions.yaml",
     ] {
         let home = edit_home("exit 0\n");
         let got = observe_tty(&home, &["data", "edit", name], &Side::Native);

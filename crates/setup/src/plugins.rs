@@ -1800,6 +1800,10 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
 fn imports_careerbrew(statement: &str) -> bool {
     let ours = |module: &str| module == "careerbrew" || module.starts_with("careerbrew.");
     let statement = statement.trim_start();
+    let statement = statement
+        .strip_prefix("if ")
+        .and_then(|condition| condition.split_once(':'))
+        .map_or(statement, |(_, body)| body.trim_start());
     if let Some(names) = statement.strip_prefix("import ") {
         return names
             .split(',')
@@ -1835,20 +1839,14 @@ fn python_form_line(line: &str) -> Option<&'static str> {
     let statements = line.split(';').any(imports_careerbrew);
     // An inline command: the code sits between quotes.
     let inline = line.contains("python")
-        && (['"', '\'', '`'].into_iter().any(|quote| {
-            line.split([quote, ';']).any(|statement| {
-                imports_careerbrew(statement)
-                    || statement
-                        .trim_start()
-                        .strip_prefix("if ")
-                        .and_then(|condition| condition.split_once(':'))
-                        .is_some_and(|(_, body)| imports_careerbrew(body))
-            })
-        }) || line.split("-m careerbrew").skip(1).any(|rest| {
-            rest.chars()
-                .next()
-                .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
-        }));
+        && (['"', '\'', '`']
+            .into_iter()
+            .any(|quote| line.split([quote, ';']).any(imports_careerbrew))
+            || line.split("-m careerbrew").skip(1).any(|rest| {
+                rest.chars()
+                    .next()
+                    .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
+            }));
     if !(statements || inline) {
         return None;
     }
@@ -1856,6 +1854,18 @@ fn python_form_line(line: &str) -> Option<&'static str> {
         "careerbrew draft"
     } else if line.contains("careerbrew.checkup_runs") {
         "careerbrew checkup-runs"
+    } else if line
+        .split_once("from careerbrew.day.watch import ")
+        .is_some_and(|(_, names)| {
+            names.split(',').any(|name| {
+                name.trim_start_matches([' ', '('])
+                    .split([' ', ')', ';'])
+                    .next()
+                    == Some("stop")
+            })
+        })
+    {
+        "careerbrew day watch off"
     } else if line.contains("careerbrew.day.watch") {
         "careerbrew day watch on"
     } else if line.contains("-m careerbrew ") {
@@ -1863,6 +1873,41 @@ fn python_form_line(line: &str) -> Option<&'static str> {
     } else {
         "the careerbrew command (docs/plugins.md)"
     })
+}
+
+fn script_python_form(text: &str) -> Option<&'static str> {
+    let mut lines = text.lines();
+    let line = lines.find(|line| python_form_line(line).is_some())?;
+    let first = before_comment(line.trim_start());
+    if !first.starts_with("from careerbrew.day.watch import (") || first.contains(')') {
+        return python_form_line(line);
+    }
+    let mut import = first.to_owned();
+    for next in lines.map(before_comment) {
+        import.push_str(next.trim());
+        if next.contains(')') {
+            break;
+        }
+    }
+    python_form_line(&import)
+}
+
+/// Checkup runs an argument list. YAML need not place the words together.
+fn checkup_python_form(manifest: &Value) -> Option<&'static str> {
+    manifest
+        .get("checkup")?
+        .as_array()?
+        .iter()
+        .find_map(|step| {
+            let [program, flag, module, ..] = step.get("run")?.as_array()?.as_slice() else {
+                return None;
+            };
+            let name = Path::new(program.as_str()?).file_name()?.to_str()?;
+            if !matches!(name, "python" | "python3") || flag != "-m" {
+                return None;
+            }
+            python_form_line(&format!("python -m {} ", module.as_str()?))
+        })
 }
 
 /// Each installed plugin file that needs the Python package, as
@@ -1893,7 +1938,12 @@ pub fn python_form(plugins: &[Installed]) -> Vec<(String, &'static str)> {
                 let Ok(text) = std::fs::read_to_string(&path) else {
                     continue;
                 };
-                if let Some(replacement) = text.lines().find_map(python_form_line) {
+                let checkup = if path == plugin.root.join(MANIFEST) {
+                    checkup_python_form(&plugin.manifest)
+                } else {
+                    None
+                };
+                if let Some(replacement) = checkup.or_else(|| script_python_form(&text)) {
                     let inside = path.strip_prefix(&plugin.root).unwrap_or(&path);
                     found.push((format!("{}/{}", plugin.name, inside.display()), replacement));
                 }

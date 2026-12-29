@@ -289,6 +289,28 @@ fn assert_changes_only(old_revision: &str, new_revision: &str, added: &[&str], c
 }
 
 #[test]
+fn only_bulk_inbox_actions_gain_a_review_code() {
+    let (old, new) = ("work-day-goals-v37", "inbox-review-v38");
+    let groups = ["day.accept-all", "day.dismiss-all"];
+    assert_changes_only(old, new, &[], &groups);
+    let (before, after) = (actions(old), actions(new));
+    for group in groups {
+        let mut expected = named(&before, group).clone();
+        expected["args"].as_array_mut().unwrap().push(json!({
+            "name": "review", "flag": "--review", "kind": "text", "choices": null,
+            "required": false, "many": false, "default": null,
+            "help": "eight-character code from the group preview"
+        }));
+        let note = expected["agent_note"].as_str().unwrap();
+        expected["agent_note"] = note
+            .replace("showed> only", "showed> --review <preview code> only")
+            .into();
+        assert_eq!(named(&after, group), &expected);
+    }
+    assert_http_delta(old, new, &after);
+}
+
+#[test]
 fn the_pinned_references_stay_byte_identical() {
     assert_eq!(pins().len(), 54);
     for (file, expected) in pins() {

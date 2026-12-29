@@ -151,6 +151,9 @@ fn policy_json(policy: &Value) -> String {
 pub fn cmd_plugin_list() -> Result<String> {
     let installed = plugins::installed()?;
     let mut out = String::new();
+    if std::env::var("CAREERBREW_PYTHON_INVENTORY").as_deref() == Ok("1") {
+        out.push_str("python inventory v1\n");
+    }
     if installed.is_empty() {
         out.push_str("no plugins installed\n");
     }
