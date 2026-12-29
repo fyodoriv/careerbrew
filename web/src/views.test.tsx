@@ -867,6 +867,21 @@ describe("views", () => {
     expect(screen.queryByRole("region", { name: /Postings that pass your criteria/ })).toBeNull();
   });
 
+  it.each([true, false])("Library distinguishes a missing file (%s) from an empty page", async (missing) => {
+    const page = { id: "p1", title: "Notes", section: "Notes", markdown: "" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).endsWith("/api/library")) return Response.json({ pages: [page] });
+      return missing ? Response.json({ error: "The saved page is missing. Run `careerbrew import notion` and retry." }, { status: 404 }) : Response.json(page);
+    }));
+    render(<LibraryView pageId="p1" />);
+    if (missing) {
+      expect(await screen.findByRole("alert")).toHaveTextContent("careerbrew import notion");
+      expect(screen.queryByText("(empty page)")).toBeNull();
+    } else {
+      expect(await screen.findByText("(empty page)")).toBeVisible();
+    }
+  });
+
   it("Library writes a study topic that is an acronym in capitals (US-75 visual review)", async () => {
     mockApi({ pages: [{ id: "k1", title: "What is AutoML?", section: "knowledge:ai", file: "k1" }, { id: "k2", title: "What is a B-tree?", section: "knowledge:computer science", file: "k2" }, { id: "k3", title: "What is a token?", section: "knowledge:ai engineering", file: "k3" }] });
     render(<LibraryView />);

@@ -1208,11 +1208,21 @@ fn library_page(ctx: &Context, dist: &Path, page_id: &str) -> Option<Answer> {
         if file.is_empty() || !simple {
             return None;
         }
-        let markdown = ctx
-            .store()
-            .read_text(&dir.join(file), Some(""), false)
-            .ok()?
-            .unwrap_or_default();
+        let markdown = match ctx.store().read_text(&dir.join(file), None, false) {
+            Ok(Some(text)) => text,
+            Ok(None) => {
+                return Some(Err((
+                    404,
+                    "The saved page is missing. Run `careerbrew import notion` and retry.".into(),
+                )))
+            }
+            Err(_) => {
+                return Some(Err((
+                    500,
+                    "Cannot read the saved page. Check file access and retry.".into(),
+                )))
+            }
+        };
         let Some(J::Obj(mut out)) = cj(row) else {
             return None;
         };

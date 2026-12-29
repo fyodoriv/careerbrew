@@ -199,6 +199,17 @@ fn imported_cards_pages_and_jobs_are_served_and_reviews_are_checked() {
     let page = read(&server, "/api/library/p-root");
     assert_eq!(page["markdown"], "# Goal\nSample goal sentence one.");
     assert_eq!(get(&server, "/api/library/missing").status, 404);
+    // Intentional difference (#3274): Python substitutes empty text for a lost page.
+    let file = home.data.join("library/notion/career-p-root.md");
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(read(&server, "/api/library/p-root")["markdown"], "");
+    std::fs::remove_file(&file).unwrap();
+    let missing = get(&server, "/api/library/p-root");
+    assert_eq!(missing.status, 404);
+    assert_eq!(
+        missing.json()["error"],
+        "The saved page is missing. Run `careerbrew import notion` and retry."
+    );
     let jobs = read(&server, "/api/jobs");
     assert_eq!(jobs["board"].as_array().unwrap().len(), 4, "{jobs}");
 }
