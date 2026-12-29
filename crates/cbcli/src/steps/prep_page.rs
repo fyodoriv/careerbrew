@@ -16,7 +16,7 @@ use careerbrew_career::claim_check;
 use careerbrew_career::claims::{self, Proof};
 use careerbrew_career::month_row::{Month, When};
 use careerbrew_day::loader::{self, DayPlan};
-use careerbrew_day::meetings::{Calendar, Fetch};
+use careerbrew_day::meetings::{Calendar, CalendarRead, Fetch};
 use careerbrew_policy::outputs::cut;
 use careerbrew_setup::value::from_canon;
 use careerbrew_vault::store::Store;
@@ -91,6 +91,8 @@ fn meetings(
     let mut plan = DayPlan::new(midnight.timestamp_micros());
     plan.days = (BACK + AHEAD) as i64;
     plan.remote_calendars = true;
+    // Fetch Graph once for the whole window, then group meetings by local day.
+    plan.calendar_read = CalendarRead::WatchPlan;
     plan.calendar_fetch = Fetch::Tolerant;
     let calendar: Option<Calendar> = loader::calendar(&ctx.root, store, &plan);
     let mut found = Meetings {

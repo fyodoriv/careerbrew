@@ -856,3 +856,30 @@ fn a_cut_mail_page_keeps_the_live_cursor_and_reports_incomplete_coverage() {
         serde_json::from_str(&home.read("work/live/cycles.jsonl")).unwrap();
     assert_eq!(cycle["sources"]["chat"]["new"], 1);
 }
+
+#[test]
+fn prep_reads_the_entire_empty_calendar_in_one_request() {
+    let (api, asked) = serve(|_, _| ok(r#"{"value":[]}"#));
+    let home = Home::new(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\nrun_pages: false\none_to_one_prep: true\n",
+    )]);
+    feed(&home, "outlook", &api);
+    let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let (code, out, err) = home.run_with(
+        NOW,
+        &[TOKEN, ("CAREERBREW_REPO_DIR", repo)],
+        &["work", "proofs", "list", "--prep"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let requests = asked.lock().unwrap();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert!(
+        requests[0].contains("/me/calendarView?startDateTime=2026-09-15"),
+        "{requests:?}"
+    );
+    assert!(
+        requests[0].contains("endDateTime=2026-11-17"),
+        "{requests:?}"
+    );
+}
