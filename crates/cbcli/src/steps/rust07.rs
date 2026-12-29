@@ -1085,11 +1085,17 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     } else {
         "none"
     };
+    // The dry-run display projects the install, but the event counts files still on disk.
+    let left_count = if dry_run {
+        skipped + copies.iter().filter(|copy| copy.2 .1).count()
+    } else {
+        left.len()
+    };
     super::unowned::emit_fields(
         &ctx.root,
         "machine.split_evidence",
         &[
-            ("left", super::unowned::canon_int(left.len())),
+            ("left", super::unowned::canon_int(left_count)),
             ("moved", super::unowned::canon_int(count)),
             ("skipped", super::unowned::canon_int(skipped)),
             ("status", Canon::Str(status.into())),
