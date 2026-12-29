@@ -33,7 +33,8 @@ Pick the option your company allows.
   gh repo clone <owner>/careerbrew ~/apps/careerbrew   # the address is in README.md
   ```
 
-- **B. Copy a git bundle from the personal machine** (no GitHub access needed):
+- **B. Copy a git bundle from the personal machine** (no GitHub access needed).
+  This route requires the pinned Rust tools from step 2. The bundle contains only `main` and no release tags, so the installer cannot select a download even with approval.
 
   ```bash
   git -C ~/apps/careerbrew bundle create ~/careerbrew.bundle main
@@ -57,7 +58,7 @@ git -C ~/apps/careerbrew remote set-url --push origin no-push-from-corporate
 
 ## 2. Install with the corporate role
 
-A fresh installation needs either the pinned Rust toolchain or an approved download.
+A fresh installation from GitHub needs either the pinned Rust toolchain or an approved download. A bundle installation needs the toolchain.
 For a local build, install the version in `rust-toolchain.toml` with Cargo, rustfmt and Clippy through your company's approved package manager.
 
 ```bash
