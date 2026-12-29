@@ -507,6 +507,61 @@ fn undo_restores_an_eight_day_old_ask_once() {
 }
 
 #[test]
+fn personal_still_removes_a_day_60_restore_after_the_next_days_sync() {
+    let fx = items();
+    fx.write();
+    fx.mark_personal(MENTION);
+    drop(fx.home.front("2026-12-20T16:00:00"));
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    assert_eq!(fx.write()["notes"], 1);
+    assert!(fx.text().contains("Mention from sam"));
+    drop(fx.home.front("2026-12-21T16:00:00"));
+    fx.ingest(&[
+        json!({"id": "slack:C0BILL:42", "source": "slack", "kind": "mention",
+        "at": "2026-12-21T14:00:00Z", "title": "New billing question",
+        "channel": "eng-billing", "to_me": true}),
+    ]);
+    assert_eq!(fx.write()["notes"], 1);
+    fx.mark_personal(MENTION);
+    assert!(!fx.text().contains("Mention from sam"));
+    assert!(fx.text().contains("New billing question"));
+}
+
+#[test]
+fn personal_alias_blocks_undo_of_the_full_feed_id() {
+    let fx = items();
+    fx.write();
+    fx.mark_personal(MENTION);
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let alias = memory_sync::aliases(MENTION).into_iter().next().unwrap();
+    fx.ingest(&[json!({"id": alias, "source": "slack", "kind": "mention",
+        "at": "2026-10-21T14:00:00Z", "title": "Private mention", "personal": true})]);
+    feed::mark_personal(fx.root(), &alias, true).unwrap();
+    assert_eq!(fx.write()["notes"], 0);
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
+fn personal_removes_an_undo_append_before_the_sync_state_commit() {
+    let fx = items();
+    fx.write();
+    fx.mark_personal(MENTION);
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            panic!("stop after the append, before the final state write")
+        })
+        .unwrap()
+    }));
+    assert!(fx.text().contains("Mention from sam"));
+    fx.mark_personal(MENTION);
+    assert!(!fx.text().contains("Mention from sam"));
+    assert!(interrupted.is_err());
+}
+
+#[test]
 fn undo_on_day_61_keeps_the_expired_note_hidden() {
     let fx = items();
     fx.write();

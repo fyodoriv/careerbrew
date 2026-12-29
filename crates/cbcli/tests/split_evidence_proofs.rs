@@ -70,9 +70,9 @@ impl Home {
         self.run(&["plugin", "add", folder.to_str().unwrap()], 0);
     }
 
-    fn run(&self, args: &[&str], code: i32) -> String {
-        let out = Command::new(BIN)
-            .args(args)
+    fn command(&self, args: &[&str]) -> Command {
+        let mut cmd = Command::new(BIN);
+        cmd.args(args)
             .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
@@ -85,9 +85,12 @@ impl Home {
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", NOW)
             .env("DO_NOT_TRACK", "1")
-            .env("TZ", "UTC")
-            .output()
-            .unwrap();
+            .env("TZ", "UTC");
+        cmd
+    }
+
+    fn run(&self, args: &[&str], code: i32) -> String {
+        let out = self.command(args).output().unwrap();
         assert_eq!(out.status.code(), Some(code), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
     }
@@ -235,15 +238,85 @@ fn retry_finishes_the_install_after_the_source_was_cleaned() {
 }
 
 #[test]
+fn retry_keeps_a_personal_command_but_removes_the_saved_source() {
+    let home = Home::new();
+    home.plugin(&[COMMAND, REPO_A], &[]);
+    fs::write(
+        home.data().join("work/sources.yaml"),
+        format!("sources: [{REPO_A}]\n"),
+    )
+    .unwrap();
+    fs::write(
+        home.source().join("evidence.yaml"),
+        format!("sources: [{COMMAND}]\n"),
+    )
+    .unwrap();
+    // Readiness still flags the command, but the saved source must disappear.
+    assert!(home.split(1).contains("reinstalled"));
+    let path = home.data().join("plugins/zqfixture/evidence.yaml");
+    assert_eq!(
+        yaml(&fs::read_to_string(path).unwrap())["sources"],
+        list(&[COMMAND])
+    );
+    assert_eq!(home.mine("sources"), list(&[REPO_A]));
+    assert!(!home.split(1).contains("reinstalled"));
+}
+
+#[cfg(target_os = "linux")]
+fn stop_at_lock_write(home: &Home) {
+    use std::os::unix::process::CommandExt;
+    let mut cmd = home.command(&["machine", "split-plugin-evidence"]);
+    // The staged files fit, but the registration exceeds this limit.
+    // SAFETY: only async-signal-safe operations run in the child.
+    unsafe {
+        cmd.pre_exec(|| {
+            let limit = libc::rlimit {
+                rlim_cur: 300,
+                rlim_max: 300,
+            };
+            if libc::signal(libc::SIGXFSZ, libc::SIG_IGN) == libc::SIG_ERR
+                || libc::setrlimit(libc::RLIMIT_FSIZE, &limit) != 0
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    home.run(&["plugin", "verify"], 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn headerless_retry_survives_a_second_stop_at_registration() {
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    fs::write(
+        home.data().join("work/sources.yaml"),
+        format!("sources: [{HAND_PICKED}]\n"),
+    )
+    .unwrap();
+    fs::write(home.source().join("evidence.yaml"), "sources: []\n").unwrap();
+    stop_at_lock_write(&home);
+    let pending = home.data().join("work/split-install.json");
+    assert!(pending.is_file());
+    assert!(home.dry().contains("would reinstall"));
+    assert!(pending.is_file());
+    assert!(home.split(0).contains("reinstalled"));
+    home.run(&["plugin", "verify"], 0);
+    assert!(!pending.exists());
+    assert_eq!(home.mine("sources"), list(&[HAND_PICKED]));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn retry_after_replacement_repairs_the_old_install_hash() {
     let home = Home::new();
     home.plugin(&[HAND_PICKED], &[]);
     let lock = home.data().join("plugins.lock.json");
     let old = fs::read(&lock).unwrap();
-    home.split(0);
-    // Recreate the state after the directory exchange, before the lock write.
-    fs::write(&lock, &old).unwrap();
-    home.run(&["plugin", "verify"], 1);
+    stop_at_lock_write(&home);
     assert!(home.dry().contains("would reinstall"));
     assert_eq!(fs::read(&lock).unwrap(), old);
     assert!(home.split(0).contains("reinstalled"));
@@ -270,7 +343,12 @@ fn retry_keeps_unsaved_personal_entries_in_a_second_file() {
     fs::write(home.data().join("work/sources.yaml"), &first).unwrap();
     fs::write(source.join("one.yaml"), "sources: []\n").unwrap();
     fs::write(source.join("two.yaml"), "connectors: []\n").unwrap();
-    assert!(home.split(2).contains("unsaved"));
+    let message = home.split(2);
+    assert!(message.contains("unsaved"));
+    assert!(
+        message.contains("zqfixture") && message.contains("two.yaml"),
+        "{message}"
+    );
     let installed = home.data().join("plugins/zqfixture");
     assert_eq!(
         fs::read_to_string(installed.join("one.yaml")).unwrap(),
