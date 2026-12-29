@@ -136,3 +136,43 @@ fn a_collect_that_saves_second_reports_the_stored_row_as_old() {
     assert!(out.contains("source gh: 0 new, 1 total"), "{out}");
     assert!(!out.contains("changed while this collect"), "{out}");
 }
+
+#[test]
+fn a_failed_collect_does_not_write_an_older_total_over_a_newer_one() {
+    let gh = "cat \"$(dirname \"$0\")/answer.json\" 2>/dev/null || exit 1";
+    let h = setup(
+        "collect-3297-totals",
+        &[
+            ZONE,
+            PLAIN,
+            SOURCES,
+            ("work/collect-counts.json", "{\"gh\":1}"),
+        ],
+        gh,
+    );
+    let counts = h.data.join("work/collect-counts.json");
+    let (held, mut child) = start_behind_lock(&h, "work/collect-counts.json", &["work", "collect"]);
+    // Another collect saves 3 before this failed one writes.
+    std::fs::write(&counts, "{\"gh\":3}").unwrap();
+    drop(held);
+    assert_eq!(child.wait().unwrap().code(), Some(1));
+    let rows: Vec<String> = [1, 2]
+        .iter()
+        .map(|n| {
+            format!(
+                r#"{{"number":{n},"title":"synthetic {n}","url":"https://example.test/o/r/pull/{n}","createdAt":"2026-11-10T00:00:00Z","closedAt":"","state":"open","repository":{{"nameWithOwner":"o/r"}},"isDraft":false}}"#
+            )
+        })
+        .collect();
+    std::fs::write(
+        h._dir.path().join("fake-bin/answer.json"),
+        format!("[{}]", rows.join(",")),
+    )
+    .unwrap();
+    let (code, out) = run(&h, &["work", "collect"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("warning: fewer items than at the last collect: gh (2, was 3)"),
+        "{out}"
+    );
+}

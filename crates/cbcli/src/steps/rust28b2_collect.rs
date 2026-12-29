@@ -2156,7 +2156,9 @@ fn collect(
     let sources = counts
         .map(|counts| counts.against(seen, &marked))
         .unwrap_or_default();
-    if !sources.is_empty() {
+    // One lock over the read and the write: a failed source writes back the
+    // total it read, and another collect must not save in between (#3297).
+    let save_counts = || {
         // Unreadable totals only lose one warning, so they never stop a run.
         let last: BTreeMap<String, i64> = store
             .read_text(&counts_path, None, false)
@@ -2180,7 +2182,13 @@ fn collect(
         let written = serde_json::to_string(&next)
             .map_err(|_| careerbrew_vault::atomic::StoreError::Codec("json"))
             .and_then(|text| store.write_text(&counts_path, &text));
-        if let Err(error) = written {
+        written
+    };
+    if !sources.is_empty() {
+        let saved = careerbrew_vault::lock::with_lock(&counts_path, save_counts)
+            .map_err(Into::into)
+            .and_then(|saved| saved);
+        if let Err(error) = saved {
             return Some(store_failure("the source counts", error));
         }
     }
