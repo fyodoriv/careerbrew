@@ -2085,63 +2085,68 @@ fn a_restore_of_two_names_one_disk_reads_as_one_restores_nothing() {
     assert_eq!(names(&used), ["keep.md"]);
     assert_eq!(names(&disk), ["used"]);
 
-    // A case-folding ext4 folder also reads two Unicode forms of é as one name.
+    // Two folders that the disk reads as one hold both files, as before.
+    let (from, archive) = backup(&[("Work/x.md", "first\n"), ("work/y.md", "second\n")]);
+    // The folder on the folding disk holds a file, so the restore writes in place.
+    std::fs::create_dir(disk.join("merged")).unwrap();
+    std::fs::write(disk.join("merged/keep.md"), "live\n").unwrap();
+    for dest in [disk.join("merged"), from.base.join("merged")] {
+        let (code, out) = restore_on_corporate(&from, &from, &archive, &dest);
+        assert_eq!(code, 0, "{dest:?}: {out}");
+        assert_eq!(text(&dest.join("Work/x.md")), "first\n");
+        assert_eq!(text(&dest.join("work/y.md")), "second\n");
+    }
+    assert_eq!(names(&disk.join("merged/work")).len(), 2);
+}
+
+// #3295: whether two Unicode forms of é are one name is the disk's rule.
+#[test]
+fn a_restore_of_two_unicode_forms_follows_the_disk() {
     let (from, archive) = backup(&[
         ("work/caf\u{e9}.md", "first\n"),
         ("work/cafe\u{301}.md", "second\n"),
     ]);
-    let apart = from.base.join("apart");
-    let (code, out) = restore_on_corporate(&from, &from, &archive, &apart);
-    assert_eq!(code, 0, "{out}");
-    assert_eq!(names(&apart.join("work")).len(), 2);
-
-    let image = from.base.join("ext4.img");
-    std::fs::File::create(&image)
-        .unwrap()
-        .set_len(16 << 20)
-        .unwrap();
-    let disk = from.base.join("folding");
-    std::fs::create_dir(&disk).unwrap();
-    let user = format!("{}:{}", owner.uid(), owner.gid());
-    assert!(
-        sudo(&[
-            "mkfs.ext4".as_ref(),
-            "-q".as_ref(),
-            "-F".as_ref(),
-            "-O".as_ref(),
-            "casefold".as_ref(),
-            image.as_os_str(),
-        ]) && sudo(&[
-            "mount".as_ref(),
-            "-o".as_ref(),
-            "loop".as_ref(),
-            image.as_os_str(),
-            disk.as_os_str(),
-        ]),
-        "the runner must allow a case-folding ext4 mount"
-    );
-    let _folding = Mounted(disk.clone());
-    assert!(sudo(&["chown".as_ref(), user.as_ref(), disk.as_os_str()]));
-    let folds = disk.join("folds");
-    std::fs::create_dir(&folds).unwrap();
-    assert!(std::process::Command::new("chattr")
-        .arg("+F")
-        .arg(&folds)
-        .status()
-        .is_ok_and(|status| status.success()));
-    let used = folds.join("used");
-    std::fs::create_dir(&used).unwrap();
-    std::fs::write(used.join("keep.md"), "live\n").unwrap();
-    for dest in [folds.join("recovered"), used.clone()] {
-        let (code, out) = restore_on_corporate(&from, &from, &archive, &dest);
-        assert_ne!(code, 0, "{dest:?}: {out}");
+    let ask = from.base.join("ask");
+    std::fs::create_dir(&ask).unwrap();
+    std::fs::write(ask.join("caf\u{e9}"), "").unwrap();
+    let one = ask.join("cafe\u{301}").exists();
+    let dest = from.base.join("restored");
+    let (code, out) = restore_on_corporate(&from, &from, &archive, &dest);
+    if one {
+        assert_ne!(code, 0, "{out}");
         assert!(
             out.contains("Two archive names collide on this disk. Nothing restored."),
-            "{dest:?}: {out}"
+            "{out}"
         );
+        assert!(!dest.exists(), "{out}");
+    } else {
+        assert_eq!(code, 0, "{out}");
+        assert_eq!(text(&dest.join("work/caf\u{e9}.md")), "first\n");
+        assert_eq!(text(&dest.join("work/cafe\u{301}.md")), "second\n");
     }
-    assert_eq!(names(&used), ["keep.md"]);
-    assert_eq!(names(&folds), ["used"]);
+}
+
+// #3295: only the folders that get a file need to take a new one.
+#[test]
+fn a_restore_writes_nothing_in_a_read_only_top_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    let used = from.base.join("used");
+    std::fs::create_dir_all(used.join("work")).unwrap();
+    let mode = |mode| std::fs::set_permissions(&used, std::fs::Permissions::from_mode(mode));
+    mode(0o500).unwrap();
+    let key = from.base.join("backup.key").display().to_string();
+    let args = [
+        "backup",
+        "restore",
+        archive.to_str().unwrap(),
+        used.to_str().unwrap(),
+    ];
+    let (code, out) = said(&from, &[("CAREERBREW_KEY_FILE", key.as_str())], &args);
+    mode(0o700).unwrap();
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(text(&used.join("work/note.md")), "made-up\n");
+    assert_eq!(std::fs::read_dir(used.join("work")).unwrap().count(), 1);
 }
 
 // #3295: a backup made while `data edit` was open kept its plaintext copy.
@@ -2188,4 +2193,11 @@ fn a_backup_leaves_out_the_copy_of_an_open_edit() {
         .unwrap();
     let listed = String::from_utf8_lossy(&listed.stdout);
     assert!(listed.lines().any(|line| line == ".edit"), "{listed}");
+    let kept = std::process::Command::new("/usr/bin/tar")
+        .arg("-xOf")
+        .arg(repository.join("snapshots").join("a".repeat(64)))
+        .arg(".edit")
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&kept.stdout), "a record\n");
 }

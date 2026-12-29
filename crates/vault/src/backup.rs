@@ -6,7 +6,7 @@ use base64::{engine::general_purpose, Engine as _};
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -564,11 +564,8 @@ fn prepare(
         folders: Vec::new(),
         leftovers: stopped_restores(&destination, &selected),
     };
-    // No target has changed yet.
-    let probe = crate::atomic::tmp_for(&destination.join(RESTORE_TEMP));
-    if names_collide(&probe, &selected).map_err(denied)? {
-        return Err(BackupError::NameCollision);
-    }
+    let mut reservations = Reservations::default();
+    let mut reserved = std::collections::HashSet::new();
     for member in selected {
         crate::snapshot_stage::check().map_err(|_| BackupError::Interrupted)?;
         let path = destination.join(&member.name);
@@ -581,6 +578,10 @@ fn prepare(
             missing.reverse();
             prepared.folders.extend(missing);
             std::fs::create_dir_all(parent).map_err(denied)?;
+        }
+        // The archive may hold one name twice. The later member then wins.
+        if reserved.insert(member.name.as_str()) {
+            reservations.take(&path)?;
         }
         // A temp name of its own length: the target's name may be 255 bytes.
         let short = path.with_file_name(RESTORE_TEMP);
@@ -597,34 +598,53 @@ fn prepare(
         .map_err(denied)?;
         prepared.files.push((staged, path));
     }
+    // A later name made a folder where the disk reads an earlier file's name.
+    if prepared.files.iter().any(|(_, path)| path.is_dir()) {
+        return Err(BackupError::NameCollision);
+    }
     Ok(prepared)
 }
 
-/// Whether the disk reads two of the archive's names as one, in another letter
-/// case or another Unicode form. Only the disk knows, so each folder and file
-/// is made empty in the new folder `probe`, which is removed again.
-fn names_collide(probe: &Path, selected: &[&Member]) -> std::io::Result<bool> {
-    std::fs::create_dir(probe)?;
-    let mut seen = std::collections::HashSet::new();
-    let made = selected.iter().try_for_each(|member| {
-        for (end, _) in member.name.match_indices('/') {
-            let folder = &member.name[..end];
-            if seen.insert(folder) {
-                std::fs::create_dir(probe.join(folder))?;
+/// One new folder in each target folder, with an empty file for each name that
+/// is restored there. The rules of that folder's disk then say which two names
+/// are one, before any target changes. Dropping this removes them.
+#[derive(Default)]
+struct Reservations(std::collections::HashMap<(u64, u64), PathBuf>);
+
+impl Reservations {
+    fn take(&mut self, target: &Path) -> Result<(), BackupError> {
+        let denied = |_| BackupError::RestoreDestination;
+        let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else {
+            return Err(BackupError::RestoreDestination);
+        };
+        // Two spellings of one folder share one entry.
+        let id = std::fs::metadata(folder).map_err(denied)?;
+        let place = match self.0.entry((id.dev(), id.ino())) {
+            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let place = crate::atomic::tmp_for(&folder.join(RESTORE_TEMP));
+                std::fs::DirBuilder::new()
+                    .mode(0o700)
+                    .create(&place)
+                    .map_err(denied)?;
+                entry.insert(place)
             }
+        };
+        match std::fs::File::create_new(place.join(name)) {
+            Ok(_) => Ok(()),
+            Err(failure) if failure.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(BackupError::NameCollision)
+            }
+            Err(failure) => Err(denied(failure)),
         }
-        // The archive may hold one name twice. The later member then wins.
-        if seen.insert(member.name.as_str()) {
-            std::fs::File::create_new(probe.join(&member.name))?;
+    }
+}
+
+impl Drop for Reservations {
+    fn drop(&mut self) {
+        for (_, place) in self.0.drain() {
+            let _ = std::fs::remove_dir_all(place);
         }
-        Ok::<(), std::io::Error>(())
-    });
-    let removed = std::fs::remove_dir_all(probe);
-    match made {
-        Err(failure) if failure.kind() == std::io::ErrorKind::AlreadyExists => {
-            removed.map(|()| true)
-        }
-        made => made.and(removed).map(|()| false),
     }
 }
 
