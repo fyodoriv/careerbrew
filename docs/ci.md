@@ -2128,3 +2128,5 @@ The export accepts a parent alias such as the system temporary directory. It rej
 S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.
 
 Dispatch CI with `-f part=restic` to run the synthetic backup story, legacy recovery cases, CLI route checks, and web backup action parity. The story downloads and checks the digest of restic 0.20.0 when the runner has no restic executable.
+The launcher signal checks use the same debug binary as the focused job.
+The story links it into a temporary checkout and leaves the installed release alone.

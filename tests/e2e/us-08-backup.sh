@@ -417,8 +417,16 @@ for how in INT TERM KILL; do
 done
 
 # A signal that reaches only the launcher's process still cleans the stage in that run.
+launcher_root="$ROOT"
+if [ "$native" != "$ROOT/target/release/careerbrew-native" ]; then
+  # The focused job supplies a debug binary. Test that exact program without
+  # creating or replacing a release in the source checkout.
+  launcher_root="$SCRATCH/launcher-checkout"
+  mkdir -p "$launcher_root/target/release"
+  ln -s "$(cd "$(dirname "$native")" && pwd -P)/$(basename "$native")" "$launcher_root/target/release/careerbrew-native"
+fi
 CAREERBREW_LAUNCHER_FORCE=1 CAREERBREW_BIN_DIR="$SCRATCH/signal-launcher" \
-  bash "$ROOT/scripts/install-launcher.sh" --native "$ROOT" >/dev/null || fail "the launcher did not install"
+  bash "$ROOT/scripts/install-launcher.sh" --native "$launcher_root" >/dev/null || fail "the launcher did not install"
 for how in INT TERM; do
   rm -f "$SCRATCH/child-stage"
   PATH="$SCRATCH/interrupt:$PATH" HOME="$CAREERBREW_CLIENT_HOME" "$SCRATCH/signal-launcher/careerbrew" backup restore "$peer" "$SCRATCH/launcher-restore" >"$SCRATCH/out" 2>"$SCRATCH/err" &
