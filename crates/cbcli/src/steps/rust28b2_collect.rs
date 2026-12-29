@@ -1852,8 +1852,9 @@ fn collect(
     // after this collect's read of that source had ended.
     // `pin_clock` froze the command's clock at its start, so without a time
     // from the caller each read takes the real one.
+    let caller_clock = super::rust16::caller_gave_clock();
     let stamp = || {
-        let now = if clock_was_pinned {
+        let now = if caller_clock {
             careerbrew_feed::now_utc()
         } else {
             chrono::Utc::now()
