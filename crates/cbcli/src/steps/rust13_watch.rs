@@ -494,11 +494,6 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
     // A saved open ticket stays in this dry merge, as if Jira still gave it,
     // so an odd one hands over now. The token is read last.
     let jira = jira_source(store, root)?;
-    let mut dry = fresh.clone();
-    if jira.is_some() {
-        let (_, stored) = inbox_items(store, &path)?;
-        dry.extend(stored.iter().filter_map(saved_ticket));
-    }
     let mut inbox = Inbox {
         lock,
         path,
@@ -507,7 +502,7 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
         failed: None,
         tickets: None,
     };
-    inbox.merged(ctx, store, &dry)?;
+    inbox.merged(ctx, store, inbox.fresh.clone(), jira.is_some())?;
     if let Some(config) = &jira {
         // `Some(None)`: Python gets no ticket from this source.
         inbox.tickets = TicketSearch::check(config)?.map(|search| Tickets {
@@ -521,9 +516,18 @@ pub(in crate::steps) fn plan(ctx: &Ctx, store: &Store<'_>) -> Option<Inbox> {
 
 impl Inbox {
     /// `inbox._merge`, with its done-elsewhere check.
-    fn merged(&self, ctx: &Ctx, store: &Store<'_>, fresh: &[(String, Pairs)]) -> Option<Merged> {
+    fn merged(
+        &self,
+        ctx: &Ctx,
+        store: &Store<'_>,
+        mut fresh: Vec<(String, Pairs)>,
+        keep_tickets: bool,
+    ) -> Option<Merged> {
         let at = super::super::rust18::py_now(ctx)?;
         let (_, stored) = inbox_items(store, &self.path)?;
+        if keep_tickets {
+            fresh.extend(stored.iter().filter_map(saved_ticket));
+        }
         let created = careerbrew_career::when::iso_seconds(&at);
         let resets = inbox::signal_resets(store, ctx.root.as_path()).ok()?;
         let resets = resets.as_ref();
@@ -536,7 +540,7 @@ impl Inbox {
             }
             _ => super::DEFAULT_QUESTIONS_PER_DAY,
         };
-        let mut items = merge_fresh(stored, fresh, resets, &created, at.to_utc(), budget)?;
+        let mut items = merge_fresh(stored, &fresh, resets, &created, at.to_utc(), budget)?;
         // Only a plan proposal and an assigned ticket are asks here.
         let off = setting("inbox_expire_done") == Some(&Canon::Bool(false));
         let asks = !self.proposed.is_empty()
@@ -565,17 +569,24 @@ impl Inbox {
     ) -> Result<(usize, usize), &'static str> {
         // Outside the lock, as `regenerate` asks its connectors.
         let mut fresh = self.fresh.clone();
+        let mut keep_tickets = false;
         if let Some(tickets) = &self.tickets {
-            // As `watch._rebuild`: only this step fails.
-            let assigned = tickets.search.send(ctx, &tickets.tracked)?;
-            fresh.splice(tickets.at..tickets.at, assigned);
+            match tickets.search.send(ctx, &tickets.tracked) {
+                Ok(assigned) => {
+                    fresh.splice(tickets.at..tickets.at, assigned);
+                }
+                Err("Unavailable") => keep_tickets = true,
+                Err(class) => return Err(class),
+            }
         }
         let Merged {
             items,
             expired,
             maybe,
         } = careerbrew_vault::lock::with_exact_lock(&self.lock, || {
-            let merged = self.merged(ctx, store, &fresh).ok_or("ValueError")?;
+            let merged = self
+                .merged(ctx, store, fresh, keep_tickets)
+                .ok_or("ValueError")?;
             let body = inbox::inbox_json(&merged.items).map_err(|_| "ValueError")?;
             store
                 .write_text(&self.path, &body)

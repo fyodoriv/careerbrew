@@ -1453,6 +1453,44 @@ fn add_data(home: &Home, rel: &str, text: &str) {
     }
 }
 
+/// Intentional difference from Python (#3206): no readable text means no replacement.
+#[test]
+fn research_page_keeps_the_last_readable_text() {
+    strict(NOW);
+    let mut home = hunt_home("hunt-page-empty", &[(".plaintext", "")]);
+    let fixtures = home._dir.path().join("page-http");
+    let page = fixtures.join("example.com/careers_loop.html");
+    std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let url = "https://example.com/careers/loop";
+    let run = || {
+        native_command(&home, &["research", "page", url])
+            .output()
+            .unwrap()
+    };
+    let saved = home.data.join(format!(
+        "research/pages/{}.json",
+        &careerbrew_day::sha256_hex(url)[..24]
+    ));
+    std::fs::write(&page, "Hiring").unwrap();
+    assert!(run().status.success());
+    let good = std::fs::read_to_string(&saved).unwrap();
+    assert!(good.contains("Hiring"));
+    for empty in ["", "<html><p>  </p></html>"] {
+        std::fs::write(&page, empty).unwrap();
+        let out = run();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("research page returned no readable text"));
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), good);
+    }
+}
+
 /// A recorded page: the first fetch, the same page again, then a changed one.
 #[test]
 fn research_page_reads_a_recorded_page() {
