@@ -13,11 +13,22 @@ pub fn page_text(html: &str) -> std::result::Result<std::borrow::Cow<'_, str>, &
     static PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?i)<input\s[^>]*?\btype\s*=\s*["']?password(?:["'\s/>])"#).unwrap()
     });
-    let text = TAG.replace_all(html, "\n");
-    if text.split_whitespace().nth(20).is_none() && PASSWORD.is_match(html) {
-        return Err("page requires sign-in");
+    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?is)<script\b[^>]*>.*?</script\s*>|<style\b[^>]*>.*?</style\s*>").unwrap()
+    });
+    if PASSWORD.is_match(html) {
+        let visible = HIDDEN.replace_all(html, "\n");
+        if PASSWORD.is_match(&visible)
+            && TAG
+                .replace_all(&visible, "\n")
+                .split_whitespace()
+                .nth(20)
+                .is_none()
+        {
+            return Err("page requires sign-in");
+        }
     }
-    Ok(text)
+    Ok(TAG.replace_all(html, "\n"))
 }
 
 pub const TIMEOUT_SECONDS: u64 = 30;
@@ -300,6 +311,15 @@ pub fn secret_header_names(headers: &[String]) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_words_do_not_turn_a_sign_in_prompt_into_content() {
+        for tag in ["script", "style"] {
+            let words = "word ".repeat(30);
+            let html = format!("<{tag}>\n{words}</{tag}>Sign in<input type='password'>");
+            assert_eq!(page_text(&html).unwrap_err(), "page requires sign-in");
+        }
+    }
 
     #[test]
     fn a_password_field_alone_does_not_reject_a_long_page() {

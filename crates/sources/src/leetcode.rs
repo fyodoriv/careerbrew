@@ -61,7 +61,8 @@ fn collect(
         let incomplete =
             || SourceError::value("LeetCode returned an incomplete list. Nothing changed.");
         let mut expected = None;
-        for skip in (0usize..5000).step_by(500) {
+        let mut skip = 0usize;
+        loop {
             let value = fetch(&headers, json!({"query":SOLVED,"variables":{"skip":skip}}))?;
             if let Some(errors) = value["errors"].as_array().filter(|rows| !rows.is_empty()) {
                 if errors.iter().any(|error| {
@@ -74,15 +75,17 @@ fn collect(
             }
             let page = &value["data"]["questionList"];
             let total = page["totalNum"].as_u64().ok_or_else(incomplete)?;
-            if total > 5000 || *expected.get_or_insert(total) != total || !page["data"].is_array() {
+            let rows = page["data"].as_array().ok_or_else(incomplete)?;
+            if total > 5000 || *expected.get_or_insert(total) != total {
                 return Err(incomplete());
             }
             let batch: Vec<_> = slugs(&page["data"]).collect();
-            if batch.len() != (total as usize - skip).min(500) {
+            if batch.len() != rows.len() || (rows.is_empty() && skip < total as usize) {
                 return Err(incomplete());
             }
+            skip += rows.len();
             ids.extend(batch);
-            if skip + 500 >= total as usize {
+            if skip >= total as usize {
                 break;
             }
         }
@@ -134,6 +137,37 @@ pub fn read(username: &str) -> Result<Profile> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn capped_pages_advance_by_received_rows_and_stop_on_an_early_empty_page() {
+        for early_empty in [false, true] {
+            let mut offsets = Vec::new();
+            let result = collect("sample", "synthetic", "", |_, body| {
+                if body["query"] == RECENT {
+                    return Ok(json!({"data":{"recentAcSubmissionList":[]}}));
+                }
+                let skip = body["variables"]["skip"].as_u64().unwrap();
+                offsets.push(skip);
+                assert!(offsets.len() <= 3);
+                let end = if early_empty && skip == 100 {
+                    skip
+                } else {
+                    (skip + 100).min(250)
+                };
+                let rows: Vec<_> = (skip..end)
+                    .map(|n| json!({"titleSlug":format!("sample-{n}")}))
+                    .collect();
+                Ok(json!({"data":{"questionList":{"totalNum":250,"data":rows}}}))
+            });
+            if early_empty {
+                assert_eq!(offsets, [0, 100]);
+                assert!(result.is_err());
+            } else {
+                assert_eq!(offsets, [0, 100, 200]);
+                assert_eq!(result.unwrap().slugs.len(), 250);
+            }
+        }
+    }
+
     #[test]
     fn expired_second_page_never_returns_partial_history() {
         let rows: Vec<_> = (0..500)
