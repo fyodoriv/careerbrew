@@ -2610,3 +2610,24 @@ fn stale_manifest_cannot_consume_the_last_copy() {
         assert_eq!(std::fs::read(&saved).unwrap(), b"notes");
     }
 }
+
+#[test]
+fn repository_import_rejects_invalid_utf8_before_writing() {
+    let home = preservation_home();
+    let repo = sample_repo(&home);
+    let path = home.home.join("design.txt");
+    let bytes = b"caf\xe9\n";
+    std::fs::write(&path, bytes).unwrap();
+    let result = import_docs(
+        &home,
+        Some(&repo),
+        &[&format!("Design:{}", path.display())],
+        true,
+    );
+    assert!(result.stdout.contains("UTF-8"), "{result:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    assert!(!home
+        .data
+        .join("learn/languages/inputs/doc/design.txt")
+        .exists());
+}

@@ -15,6 +15,8 @@ command keeps the state. Agents start it with `/work learn <repo or topic>`.
 
 ## The deep loop
 
+Export text files as UTF-8. Repository imports reject invalid text before saving it.
+
 With `learn start --consume`, choose distinct labels. For example, use
 `cpp` and `csharp`. Both `C++` and `C#` become `c`, so the import stops before writing either file.
 Before removing an original, the command reads the saved copy and checks both

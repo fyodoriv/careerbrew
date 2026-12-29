@@ -139,7 +139,7 @@ fn repo_docs(repo: &Path) -> Result<Vec<PathBuf>> {
 struct Source {
     record: Value,
     origin: Option<PathBuf>,
-    data: Option<Vec<u8>>,
+    data: Option<String>,
 }
 
 fn source(kind: &str, spec: &str) -> Result<Source> {
@@ -216,7 +216,8 @@ fn source(kind: &str, spec: &str) -> Result<Source> {
             format!("no file {} for --{kind} {label}", src.display()),
         ));
     }
-    let data = std::fs::read(&src)?;
+    let data = String::from_utf8(std::fs::read(&src)?)
+        .map_err(|_| error("ValueError", "export the document as UTF-8 and try again"))?;
     let suffix = src
         .extension()
         .map(|value| format!(".{}", value.to_string_lossy()))
@@ -309,8 +310,7 @@ pub fn start(
         if let (Some(origin), Some(data)) = (source.origin.take(), source.data.take()) {
             let relative = text(field(&source.record, "file"));
             if !same {
-                let content = String::from_utf8_lossy(&data).into_owned();
-                write_text(&base.join(&relative), &content)?;
+                write_text(&base.join(&relative), &data)?;
             }
             if consume {
                 if same && old[&key]["file"] != relative {
@@ -345,7 +345,7 @@ pub fn start(
         &answer,
     )?;
     for (origin, saved, data) in pending {
-        consume_verified(&crate::context()?.store(), &origin, &saved, &data)?;
+        consume_verified(&crate::context()?.store(), &origin, &saved, data.as_bytes())?;
     }
     Ok(answer)
 }
