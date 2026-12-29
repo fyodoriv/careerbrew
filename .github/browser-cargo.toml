@@ -1,6 +1,7 @@
 # The Linux story runners discard their CLI at job end. Only skip optimization
-# for workspace packages. Keep registry dependencies at their cached levels,
-# including the key derivation used by US-08. Keep the scanner optimized.
+# for workspace packages. Keep registry dependencies at their cached levels.
+# Keep the scanner crate (careerbrew-setup) optimized. A new crate needs no line
+# here: the browser job then builds it optimized.
 [profile.release.package]
 careerbrew-career.opt-level = 0
 careerbrew-cli.opt-level = 0

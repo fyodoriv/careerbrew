@@ -776,7 +776,14 @@ fn only_linux_browser_jobs_build_a_disposable_cli() {
         Some(0)
     );
     assert!(!packages.contains_key("careerbrew-setup"));
-    assert!(packages.keys().all(|name| name.starts_with("careerbrew-")));
+    // Cargo only warns about a name that no crate has any more.
+    for name in packages.keys() {
+        let folder = name.strip_prefix("careerbrew-").unwrap();
+        let folder = if folder == "cli" { "cbcli" } else { folder };
+        let manifest =
+            fs::read_to_string(root().join("crates").join(folder).join("Cargo.toml")).unwrap();
+        assert!(manifest.contains(&format!("name = \"{name}\"")), "{name}");
+    }
 }
 
 #[test]

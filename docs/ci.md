@@ -588,9 +588,12 @@ Keep two workers. With four, the two story groups took a combined
 
 The Linux browser runner appends `.github/browser-cargo.toml` to its temporary
 Cargo configuration. The release CLI keeps its release assertions and
-uses unoptimized workspace crates except for the scanner. Explicit package
+uses unoptimized workspace crates except for the scanner crate
+(`careerbrew-setup`). Explicit package
 names keep Cargo from recompiling cached build dependencies. This setting
-applies only to the disposable Linux browser jobs.
+applies only to the disposable Linux browser jobs. The browser job fell from
+26 minutes 31 seconds to 22 minutes 34 seconds at the median of three runs, so
+the 15-minute target below stays open.
 
 - **Hypothesis**: Reducing repeated setup and idle time across the browser
   stories saves at least one runner minute with all checks intact.
