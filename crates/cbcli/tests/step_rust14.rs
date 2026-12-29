@@ -3574,6 +3574,20 @@ fn an_idle_cycle_reports_lost_history_access() {
         out.contains("repair the damaged history file work/feed/events.jsonl"),
         "{out}"
     );
+    assert!(out.contains("check read access"), "{out}");
     assert_eq!(last_cycle(&home)["health"]["damaged"], json!([HISTORY[0]]));
+    for missing_log in [false, true] {
+        if missing_log {
+            std::fs::remove_file(home.data.join("work/live/cycles.jsonl")).unwrap();
+        }
+        let status = native_command(&home, &["work", "live", "status"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8(status.stdout).unwrap();
+        assert!(status.status.success(), "{text}");
+        assert!(text.contains("failed"), "{text}");
+        assert!(text.contains(HISTORY[0]), "{text}");
+        assert_eq!(text.matches("check read access").count(), 1, "{text}");
+    }
     assert_eq!(result.status.code(), Some(1), "{out}");
 }

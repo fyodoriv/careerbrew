@@ -99,8 +99,6 @@ pub(super) enum Ev {
     CollectError(String),
     /// A list this run did not read to its end: the note it prints.
     Cut(String),
-    /// GitHub returned usable rows but could not complete the search.
-    SearchError(&'static str),
 }
 
 /// The work feed's rules, marks and roster. An `Err` rule list is Python's
@@ -473,7 +471,7 @@ impl Conn {
         // search results and complete review reads for those pulls.
         let partial = self.events[review_start..]
             .iter()
-            .any(|event| matches!(event, Ev::Cut(_) | Ev::SearchError(_)));
+            .any(|event| matches!(event, Ev::Cut(_)));
         if count > 0 && !partial {
             let at = now.format("%Y-%m-%dT%H:%M:%S+00:00").to_string();
             out.push(Canon::Map(item(
@@ -583,11 +581,11 @@ impl Conn {
             total = named.or(total);
             if incomplete || (!full && total.is_some_and(|n| n > rows.len() as u64)) {
                 let message = if what == "reviewed pull requests" {
-                    "The review search was incomplete. Retry careerbrew work collect."
+                    "The review search was incomplete."
                 } else {
-                    "The pull request search was incomplete. Retry careerbrew work collect."
+                    "The pull request search was incomplete."
                 };
-                self.events.push(Ev::SearchError(message));
+                self.events.push(Ev::Cut(format!("github: {message}")));
                 return Ok(rows);
             }
             if !full || total.is_some_and(|total| total <= rows.len() as u64) {
@@ -638,7 +636,7 @@ impl Conn {
         }
         let mut issues: Vec<Value> = Vec::new();
         let mut page_token = String::new();
-        for _ in 0..JIRA_MAX_PAGES {
+        for page in 1..=JIRA_MAX_PAGES {
             let mut url = format!(
                 "{base}/rest/api/3/search/jql?jql={}&fields=summary,resolutiondate,issuetype,priority&maxResults=100",
                 quote(&jql)
@@ -655,8 +653,15 @@ impl Conn {
                 Some(Value::String(next)) => next.clone(),
                 Some(_) => return Err(Fail::Refuse),
             };
-            let last = data.get("isLast").is_none_or(|v| truthy(Some(v)));
-            if last || page_token.is_empty() {
+            if data
+                .get("isLast")
+                .map_or(page_token.is_empty(), |v| truthy(Some(v)))
+            {
+                break;
+            }
+            if page_token.is_empty() || page == JIRA_MAX_PAGES {
+                self.events
+                    .push(Ev::Cut("jira: the list of issues was cut".into()));
                 break;
             }
         }
@@ -1059,7 +1064,7 @@ impl Conn {
         // `_pd_actions`: your acknowledged and resolved pages.
         let mut actions: Vec<PageAction> = Vec::new();
         let mut offset: usize = 0;
-        for _ in 0..PD_MAX_PAGES {
+        for page in 1..=PD_MAX_PAGES {
             let url = format!(
                 "{api}/users/{}/log_entries?since={}&until={}&time_zone=UTC&is_overview=true&limit=100&offset={offset}",
                 quote(&me),
@@ -1114,6 +1119,11 @@ impl Conn {
                 });
             }
             if !truthy(data.get("more")) {
+                break;
+            }
+            if page == PD_MAX_PAGES {
+                self.events
+                    .push(Ev::Cut("pagerduty: the list of log entries was cut".into()));
                 break;
             }
             offset += if entries.is_empty() {

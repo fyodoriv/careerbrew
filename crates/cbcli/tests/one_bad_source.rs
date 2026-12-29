@@ -237,7 +237,8 @@ fn github_says_when_the_search_limit_cuts_the_list() {
 
     let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
 
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("source github: failed"), "{out}");
     assert!(out.contains("evidence: 1000 new"), "{out}{err}");
     assert!(
         out.contains("note: github: the list of pull requests was cut at 1000"),
@@ -270,7 +271,8 @@ fn outlook_follows_the_next_page_on_the_same_host_only() {
 
     let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
 
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("source outlook: failed"), "{out}");
     assert!(out.contains("evidence: 2 new"), "{out}{err}");
     assert!(
         out.contains("note: outlook: the list of calendar entries was cut"),
@@ -317,7 +319,8 @@ fn pagerduty_keeps_a_hundred_acknowledgements_before_a_503() {
         &format!("sources:\n- {{kind: pagerduty, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"),
     );
     let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("source pagerduty: failed"), "{out}");
     assert!(out.contains("evidence: 100 new"), "{out}{err}");
     assert!(
         out.contains(&format!(
@@ -356,7 +359,7 @@ fn github_keeps_the_complete_daily_review_count() {
     sources(&home, &[&api]);
     for failed in [false, true] {
         let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
-        assert_eq!(code, 0, "{out}{err}");
+        assert_eq!(code, i32::from(failed), "{out}{err}");
         assert_eq!(
             out.contains(&format!("github: the list of reviews {CUT_BY_503}")),
             failed,
@@ -386,11 +389,18 @@ fn github_keeps_the_pages_read_before_a_failed_one() {
     });
     let home = Home::new(&[SETTINGS, PLAIN]);
     sources(&home, &[&api]);
+    home.write("work/collect-counts.json", r#"{"github":205}"#);
 
     let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
 
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("source github: failed"), "{out}");
     assert!(out.contains("evidence: 100 new"), "{out}{err}");
+    assert!(!out.contains("source github: 100 new"), "{out}");
+    assert_eq!(
+        home.read("work/collect-counts.json").trim(),
+        r#"{"github":205}"#
+    );
     for list in ["pull requests", "reviews"] {
         let note = format!("note: github: the list of {list} {CUT_BY_503}");
         assert!(out.contains(&note), "{out}");
@@ -415,7 +425,8 @@ fn outlook_keeps_the_entries_read_before_a_failed_page() {
 
     let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
 
-    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(out.contains("source outlook: failed"), "{out}");
     assert!(out.contains("evidence: 1 new"), "{out}{err}");
     let note = format!("note: outlook: the list of calendar entries {CUT_BY_503}");
     assert!(out.contains(&note), "{out}");
@@ -623,7 +634,7 @@ fn thanks(first: usize, count: usize) -> String {
 }
 
 /// `work collect` over recorded Slack, Drive and Zoom answers.
-fn collected(answers: &[(&str, String)]) -> String {
+fn collected(answers: &[(&str, String)]) -> (i32, String) {
     let home = Home::new(&[SETTINGS, PLAIN]);
     home.write(
         "work/connectors.yaml",
@@ -641,8 +652,8 @@ fn collected(answers: &[(&str, String)]) -> String {
         ("CAREERBREW_HTTP_FIXTURES", answers.to_str().unwrap()),
     ];
     let (code, out, err) = home.run_with(NOW, &envs, &["work", "collect"]);
-    assert_eq!(code, 0, "{out}{err}");
-    out
+    assert!(err.is_empty(), "{out}{err}");
+    (code, out)
 }
 
 const SLACK: &str = "slack.com/api_search.messages";
@@ -653,7 +664,7 @@ const ZOOM: &str = "api.zoom.us/v2_users_me_meetings";
 fn slack_drive_and_zoom_read_the_second_page() {
     let more = r#""nextPageToken":"p2","#;
     let zoom_more = r#""next_page_token":"p2","#;
-    let out = collected(&[
+    let (code, out) = collected(&[
         (SLACK, thanks(0, 100)),
         (&format!("{SLACK}@page=2"), thanks(100, 1)),
         (DRIVE, documents(0, 200, more)),
@@ -661,6 +672,7 @@ fn slack_drive_and_zoom_read_the_second_page() {
         (ZOOM, meetings(0, 300, zoom_more)),
         (&format!("{ZOOM}@next_page_token=p2"), meetings(300, 1, "")),
     ]);
+    assert_eq!(code, 0, "{out}");
 
     assert!(out.contains("evidence: 603 new"), "{out}");
     assert!(!out.contains("note:"), "{out}");
@@ -671,7 +683,7 @@ fn a_cut_or_failed_later_page_is_named_for_its_source() {
     let more = r#""nextPageToken":"p2","#;
     let zoom_more = r#""next_page_token":"p2","#;
     let failed = r#"{"__status":503,"__reason":"Service Unavailable"}"#.to_owned();
-    let out = collected(&[
+    let (code, out) = collected(&[
         (SLACK, thanks(0, 1)),
         (&format!("{SLACK}@page=2"), failed.clone()),
         (DRIVE, documents(0, 1, more)),
@@ -680,7 +692,11 @@ fn a_cut_or_failed_later_page_is_named_for_its_source() {
         (ZOOM, meetings(0, 1, zoom_more)),
         (&format!("{ZOOM}@next_page_token=p2"), failed),
     ]);
+    assert_eq!(code, 1, "{out}");
 
+    for kind in ["slack", "gdocs", "zoom"] {
+        assert!(out.contains(&format!("source {kind}: failed")), "{out}");
+    }
     assert!(out.contains("evidence: 4 new"), "{out}");
     assert!(
         out.contains("note: gdocs: the list of documents was cut"),
@@ -801,7 +817,7 @@ fn the_feed_keeps_the_page_action_read_before_a_failed_log_page() {
 #[test]
 fn a_bad_row_on_a_later_page_keeps_the_earlier_rows() {
     let more = r#""nextPageToken":"p2","#;
-    let out = collected(&[
+    let (code, out) = collected(&[
         (SLACK, thanks(0, 1)),
         (
             &format!("{SLACK}@page=2"),
@@ -814,6 +830,7 @@ fn a_bad_row_on_a_later_page_keeps_the_earlier_rows() {
         ),
         (ZOOM, meetings(0, 1, "")),
     ]);
+    assert_eq!(code, 1, "{out}");
 
     assert!(out.contains("evidence: 3 new"), "{out}");
     for list in [
@@ -992,4 +1009,33 @@ fn prep_finds_a_busy_one_to_one_after_a_hundred_free_events() {
         page.contains("Next one-to-one: 2026-10-21 14:00, 1:1"),
         "{page}"
     );
+}
+
+/// An unfinished list cannot publish a total, even when the last page was readable.
+#[test]
+fn missing_jira_page_token_and_pagerduty_page_limit_preserve_totals() {
+    let (api, _) = serve(|line, _| {
+        if line.contains("/myself") {
+            ok("{}")
+        } else if line.contains("/search/jql") {
+            ok(r#"{"issues":[],"isLast":false}"#)
+        } else if line.contains("/users/me") {
+            ok(r#"{"user":{"id":"U1"}}"#)
+        } else {
+            ok(r#"{"log_entries":[],"more":true}"#)
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    home.write("work/sources.yaml", &format!(
+        "sources:\n- {{kind: jira, base_url: '{api}', email: synth@example.test, token: 'env:SYNTH_TOKEN'}}\n- {{kind: pagerduty, api: '{api}', token: 'env:SYNTH_TOKEN'}}\n"
+    ));
+    let prior = r#"{"jira":3,"pagerduty":7}"#;
+    home.write("work/collect-counts.json", prior);
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+    assert_eq!(code, 1, "{out}{err}");
+    for kind in ["jira", "pagerduty"] {
+        assert!(out.contains(&format!("source {kind}: failed")), "{out}");
+        assert!(out.contains(&format!("note: {kind}: the list")), "{out}");
+    }
+    assert_eq!(home.read("work/collect-counts.json").trim(), prior);
 }

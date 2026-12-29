@@ -1094,15 +1094,17 @@ fn finish_cycle(
         "actions": actions(&not_stored, &counts, research, followups),
         "review_sessions": followups.iter().flat_map(|row| row["actions"].as_array().into_iter().flatten()).filter(|action| text(Some(action)).starts_with("review session opened")).count(),
     });
+    state["last"] = json!({"n": rec["n"].clone(), "at": rec["at"].clone(), "status": rec["status"].clone(), "not_stored": rec["not_stored"].clone(), "counts": rec["counts"].clone()});
     if !damaged.is_empty() {
+        let repairs: Vec<_> = damaged.iter().map(|file| json!(format!(
+            "check read access first. If access works, repair the damaged history file {file} with careerbrew data edit {file}. Do not pull again."
+        ))).collect();
         if let Some(actions) = rec["actions"].as_array_mut() {
-            actions.extend(damaged.iter().map(|file| json!(format!(
-                "repair the damaged history file {file}: it cannot be read (careerbrew data edit <file>)"
-            ))));
+            actions.extend_from_slice(&repairs);
         }
+        state["last"]["history_repairs"] = Value::Array(repairs);
         rec["health"] = json!({"damaged": damaged});
     }
-    state["last"] = json!({"n": rec["n"].clone(), "at": rec["at"].clone(), "status": rec["status"].clone(), "not_stored": rec["not_stored"].clone(), "counts": rec["counts"].clone()});
     save_run_state(root, state)?;
     let mut rows = read_jsonl(root, "work/live/cycles.jsonl")?;
     rows.push(rec.clone());
@@ -1509,12 +1511,19 @@ pub(crate) fn status_with_record(root: &Path) -> Result<(Value, Canon)> {
     let cursors = field(&state, "cursors")
         .cloned()
         .unwrap_or_else(|| json!({}));
+    // The state is saved before the cycle log. Keep the repair visible if the log is missing or stale.
+    let actions = match state["last"]["history_repairs"].as_array() {
+        Some(repairs) if last["n"] != state["last"]["n"] => json!(repairs),
+        _ => field(&last, "actions")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    };
     let status = json!({
         "running": state["running"].clone(),
         "started_at": field(&state, "started_at").cloned().unwrap_or_else(|| json!("")),
         "cycles": state["cycles"].clone(),
         "last": field(&state, "last").filter(|last| truthy(Some(last))).cloned().unwrap_or_else(|| json!({})),
-        "actions": field(&last, "actions").cloned().unwrap_or_else(|| json!([])),
+        "actions": actions,
         "health": health::snapshot(root)?,
         "sources": sources.into_iter().map(|source| {
             let name = text(field(&source, "name"));
