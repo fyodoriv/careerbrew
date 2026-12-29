@@ -17770,6 +17770,9 @@ earlier handoff containing that ID. It locks and rereads the selected file.
 Tracked promises keep their existing close path. When the morning budget
 expires, questions without a check stay open and plain links go to the
 agent without a provider call.
+An older handoff file that cannot be read does not stop `day handoff done` (#3187).
+The command names the file on stderr and goes on to the older files.
+Python read today's file only.
 
 ## Files of the wrong shape (#3143)
 
@@ -17777,3 +17780,86 @@ These are intentional differences from Python.
 A command that saves stops before its first write and names the file: `learn answer` and `teach complete` over a schedule, override or retest log of the wrong shape, and the web draft save over a draft-time file of the wrong shape.
 A command that only shows keeps its answer and adds what it cannot read: `day handoff show`, `learn list`, `work priority show`, `work tokens` and `teach next`.
 An empty value (`null`, `[]`, `""`, `{}`) still counts as empty.
+
+## Commands a text names (#3188)
+
+Intentional differences from Python: an error text names only a command that exists.
+An error over a damaged file says to check a file with `careerbrew data show <file> --keys`, not with `careerbrew doctor`.
+The `verify` error of a work step shows `careerbrew checkup` as its example.
+The replay compare maps that one example back to the recorded spelling.
+The web app's refused write and the meeting prep page name existing commands too.
+`data edit` makes a missing file for four names that texts send a person to: `jobs/preferences-2027.yaml`, `jobs/target.yaml`, `jobs/market.yaml` and `work/feed-rules.yaml`.
+The editor opens a commented example, and an untouched example makes no file.
+It edits `prep/stories.yaml` and `work/feed-rules.yaml` under the lock of the command that writes them.
+`review` counts `retention` only over answers to a question asked before; Python also counts first answers. The value, its status and the shared `keep_share` can differ from Python.
+A metric whose goal names no command suggests the command that moves it, never `careerbrew review` itself.
+
+## Two commands at the same time keep both changes (#3142): intentional differences from Python
+
+A command that asked questions or worked for a while saved the file it had read before. Each of these commands now does the slow part first, takes the lock the other writers of the file use, reads the file again, changes its own part and saves.
+
+- `import notion` keeps a work note saved while it ran. It leaves `work/.evidence.jsonl.lock`, which the Python record lacks.
+- `import notion` adds its skills to the profile as it is now, so a changed employer stays. It leaves `.profile-set.lock`, which the Python record lacks.
+- `import notion` adds its jobs and stories to the log and the bank as they are at the save, so a row from `jobs log` or `prep story` stays. It leaves `jobs/.applications.jsonl.lock`, which the Python record lacks. It and `prep story` take the `prep/` lock.
+- `draft replace` reads the claims again after it waited for the draft, so a claim taken meanwhile refuses it.
+- `sync import` merges into the settings as they are now. It leaves `.settings.yaml.lock`, which the Python record lacks.
+- `prep check` adds its run to the history as it is after the questions, and removes only the warning the person confirmed. `changes` adds each warning to the file of that moment.
+- `cards add` reads the deck under the `tutor/` lock, so two adds at one time keep both cards.
+- `cards unsuspend` reads the suspended list under the grading lock, so a card suspended meanwhile stays suspended.
+- `work live stop` stays in force when a cycle ends at the same time: the end of a cycle reads the switch under the `work/live/` lock that `start` and `stop` take. Lock order: cycle lock, then this one.
+- `learn concepts` and `learn answer` take the lock of the project folder, so an import keeps the retests an answer earned meanwhile. A pretest holds it too, from its first read to its last write. Lock order: project folder, then `srs/`.
+
+## Nothing is dropped without a word: intentional differences from Python (#3146)
+
+`approvals request` keeps the whole title, detail and name. Python cut them at 200, 4,000 and 60 characters.
+`approvals decide` refuses a note over 1,000 characters before it records the decision. Python saved the first 1,000.
+`import notion` gives two pages that share a file name (title and the first 8 characters of the ID) the whole ID each. Python wrote both to one file, so one text was lost.
+`import notion --check` counts a page only when its file holds its text. Python counted the index rows.
+`work feed add` keeps two events apart when their IDs share the first 200 characters: the second keeps its whole ID. Python replaced the first with the second. A row whose ID was cut records the whole ID as `full_id`.
+`day log` keeps two rows with one title apart when they name different pull requests. Python kept one row for each title.
+An old single `link` of a task keeps its whole address when the next write moves it to `links`. Python cut it at 300 characters.
+- A lesson explanation is saved whole. Python saved its first 4000 characters and said it was saved.
+- Teach feedback is saved whole by the command, the web page and the teacher. Python saved the first 2,000 characters.
+- A feed event keeps the record of its whole ID through `work feed retriage`.
+- An event ID of exactly 200 characters and a longer ID with the same start are two events.
+  Python stored one row.
+- A plugin name goes before the whole event ID, so two long IDs of one plugin stay apart.
+
+## Every page and every link: intentional differences from Python (#3147)
+
+Python reads the first page of Outlook mail and calendar, PagerDuty incidents, Slack search, Google Drive and Zoom.
+The native readers follow the next page, up to 10 pages for each list, and a `note:` line names a list that is cut or not complete.
+A later page that fails keeps the rows read before it; Python fails the whole source when a later PagerDuty log page fails.
+Python keeps 20 links of an event and 500 characters of each address; the native analysis keeps every link whole.
+
+## The leak check's own program (#3179)
+
+`careerbrew-scan` (crate `setup`) runs a finished `privacy scan` with the code
+that `careerbrew-native` also calls.
+Its terms, findings, text, exit codes and `cli.run` row are the same.
+Intentional differences: it sends no daily telemetry (the next command sends
+the queue), and it records no handover count.
+
+## Saved checks from before the update (#3189)
+
+An intentional difference from Python, which ran every saved recheck command.
+Native runs a command only with a mark on this machine (#143).
+The update saves no marks, so each command check from before it waits for a yes.
+So does a check from another machine, and every check after the data folder moves.
+
+- `careerbrew day question recheck` at a terminal shows each waiting command and runs it only after the answer `yes`.
+- It covers open questions and the checks of the last handoff.
+- A command that the screen would hide in part (a private term) gets no `yes`; the line names the file to read.
+- An agent, a pipe and `--json` get no prompt, and those checks stay closed to running.
+- `day start` and `day end` print one line with the number of waiting checks and that command.
+
+- **Hypothesis**: a person can approve the older checks of this machine with one named command, and no check from another machine runs before that.
+- **Measurement**: `question_trust` on hosted CI.
+- **Success**: the older-program case and the other-machine case pass, and no command runs before the `yes`.
+- **Pivot**: if the repair needs more than about 150 changed lines, it gets its own issue.
+- **Anchor**: Beck 2002, test first.
+
+## Who merges a change of `/work plan` (#3165)
+
+The setting `work_plan_merge` is new and has no Python answer. It is `worker` by default; `coordinator` gives merging back to the session that runs the plan.
+The settings lists name it only after `config set` stored it.

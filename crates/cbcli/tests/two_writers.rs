@@ -1,0 +1,396 @@
+//! Two commands at the same time keep both changes (#3142). Each test holds the
+//! lock of the other writer, starts the command, writes as the second session and
+//! releases. Linux can see the command wait, so a command that takes no lock
+//! fails the test every time.
+#![cfg(target_os = "linux")]
+
+mod common;
+
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use careerbrew_vault::lock::{acquire_exact, lock_path};
+
+const NOW: &str = "2026-11-02T09:00:00+00:00";
+
+fn home(files: &[(&'static str, &'static str)]) -> common::Home {
+    common::strict(NOW);
+    let mut all = vec![
+        (".plaintext", ""),
+        ("settings.yaml", "ladder: generic-swe\n"),
+    ];
+    all.extend_from_slice(files);
+    common::prepare_step(
+        &common::Setup {
+            id: "initial-settings",
+            cli: &[],
+            files: Box::leak(all.into_boxed_slice()),
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    )
+}
+
+/// The lock the other writers of `target` take, held.
+fn file_lock(target: &Path) -> (File, PathBuf) {
+    let lock = lock_path(target);
+    (acquire_exact(&lock).unwrap(), lock)
+}
+
+/// Starts `argv` while `held` keeps it out. `other` writes as the second
+/// session before the lock is released.
+fn behind(h: &common::Home, held: (File, PathBuf), argv: &[&str], other: impl FnOnce()) -> Output {
+    let (held, lock) = held;
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    let child = cmd
+        .args(argv)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock);
+    other();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting, "{argv:?} must wait for {lock:?}: {out:?}");
+    out
+}
+
+/// Runs one command that must succeed.
+fn run(h: &common::Home, argv: &[&str]) {
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    let out = cmd.args(argv).stdin(Stdio::null()).output().unwrap();
+    assert!(out.status.success(), "{argv:?}: {out:?}");
+}
+
+fn text(path: &Path) -> String {
+    fs::read_to_string(path).unwrap()
+}
+
+const BUNDLE: &[(&str, &str)] = &[
+    (
+        "imports/notion/manifest.json",
+        r#"{"counts": {"pages": 0, "jobs": 0, "flashcards": 0, "plan": 0, "skills": 1, "stories": 0, "past_job": 0}}"#,
+    ),
+    ("imports/notion/pages.json", "[]"),
+    ("imports/notion/jobs.json", "[]"),
+    ("imports/notion/flashcards.json", "[]"),
+    ("imports/notion/plan.json", "[]"),
+    (
+        "imports/notion/skills.json",
+        r#"[{"id": "s1", "name": "Rust", "years": 3}]"#,
+    ),
+    ("imports/notion/stories.json", "[]"),
+];
+
+#[test]
+fn a_notion_import_keeps_a_work_note_saved_meanwhile() {
+    let h = home(BUNDLE);
+    let evidence = h.data.join("work/evidence.jsonl");
+    let out = behind(&h, file_lock(&evidence), &["import", "notion"], || {
+        fs::write(
+            &evidence,
+            "{\"id\": \"n1\", \"kind\": \"note\", \"title\": \"Saved meanwhile\"}\n",
+        )
+        .unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(&evidence).contains("Saved meanwhile"),
+        "{}",
+        text(&evidence)
+    );
+}
+
+#[test]
+fn a_notion_import_keeps_an_employer_saved_meanwhile() {
+    let mut files = BUNDLE.to_vec();
+    files.push(("profile.yaml", "employer: Oldcorp\n"));
+    let h = home(&files);
+    let profile = h.data.join("profile.yaml");
+    let lock = h.data.join(".profile-set.lock");
+    let held = (acquire_exact(&lock).unwrap(), lock);
+    let out = behind(&h, held, &["import", "notion"], || {
+        fs::write(&profile, "employer: Newcorp\n").unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&profile);
+    assert!(
+        saved.contains("Newcorp") && !saved.contains("Oldcorp"),
+        "{saved}"
+    );
+    assert!(saved.contains("rust: 3"), "{saved}");
+}
+
+#[test]
+fn a_draft_claimed_while_a_replace_waits_is_not_replaced() {
+    let h = home(&[]);
+    let target = "C0SYN/1700000000.000100";
+    let file = h.home.join("draft.txt");
+    let file_arg = file.to_str().unwrap();
+    let replace = ["draft", "replace", target, "--file", file_arg];
+    fs::write(&file, "Looks good, approved.").unwrap();
+    run(&h, &replace);
+    run(&h, &["work", "project", "add", "billing"]);
+    run(
+        &h,
+        &["work", "session", "open", "billing", "--id", "sess-1"],
+    );
+    fs::write(&file, "Please rename the flag.").unwrap();
+    let digest = careerbrew_sessions::digest(target);
+    let lock = h.data.join(format!("drafts/.{}.lock", &digest[..24]));
+    let held = (acquire_exact(&lock).unwrap(), lock);
+    let draft = h.data.join(format!("drafts/{}.txt", &digest[..24]));
+    let out = behind(&h, held, &replace, || {
+        let claim = format!("slack-draft:{target}");
+        run(
+            &h,
+            &["work", "claim", "take", &claim, "--session", "sess-1"],
+        );
+    });
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(said.contains("claimed by session sess-1"), "{out:?}");
+    assert!(text(&draft).contains("Looks good"), "{}", text(&draft));
+}
+
+/// The synthetic pairing key and bundle of `step_rust06.rs`: the bundle sets
+/// `ladder: generic-swe` and `target_level: senior`.
+const PAIR_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+const BUNDLE_TOKEN: &str = "gAAAAABrCk8VrawBtXrKv-XKzm3zpEi_Xj1BviNvXm_pum1ysLSlcpkScYs1zgYKO2Efwxa8iD1nIrChIY4sJtFOHtNdAf6sCfbHWqfhem5xsrhevOH5ouA5lFMxCREiB3Qx40nYPiryZOQFOr-AFlQr_HM-7LwdaYemQwD_WZDrvVuEI95Ibse-InDPNcB9NzLSvO01J6zN_tX3xvF7uLGwnblwmpwXbSbcpeW_Vt94NNS08DW_QoJjMNReSnEELnJhycIZnpOE";
+
+#[test]
+fn a_sync_import_keeps_a_setting_saved_meanwhile() {
+    let h = home(&[("in.cbsync", BUNDLE_TOKEN)]);
+    run(&h, &["pair", "join", PAIR_KEY]);
+    run(&h, &["machine", "set", "corporate"]);
+    let settings = h.data.join("settings.yaml");
+    let file = h.data.join("in.cbsync");
+    let argv = ["sync", "import", file.to_str().unwrap()];
+    let out = behind(&h, file_lock(&settings), &argv, || {
+        fs::write(&settings, "ladder: generic-swe\nwork_end: '16:30'\n").unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&settings);
+    assert!(saved.contains("work_end: '16:30'"), "{saved}");
+    assert!(saved.contains("target_level: senior"), "{saved}");
+}
+
+/// The prep folder lock, which `prep check` and `changes` take.
+fn folder_lock(target: &Path) -> (File, PathBuf) {
+    let held = careerbrew_vault::lock::acquire_parent(target).unwrap();
+    (held, target.parent().unwrap().to_owned())
+}
+
+fn json(path: &Path) -> serde_json::Value {
+    serde_json::from_str(&text(path)).unwrap()
+}
+
+#[test]
+fn a_prep_check_keeps_an_assessment_saved_meanwhile() {
+    let h = home(&[]);
+    let history = h.data.join("prep/stripe.json");
+    let argv = ["prep", "check", "Stripe", "--yes", "logistics", "--json"];
+    let out = behind(&h, folder_lock(&history), &argv, || {
+        let other =
+            r#"{"runs": [{"at": "2026-11-02T08:00:00+00:00", "score": 0.5, "answers": {}}]}"#;
+        fs::write(&history, other).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = json(&history);
+    let runs = saved["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 2, "{saved}");
+    assert_eq!(runs[0]["at"], "2026-11-02T08:00:00+00:00", "{saved}");
+}
+
+#[test]
+fn confirming_a_warning_keeps_a_new_warning_of_another_company() {
+    let mark = r#""stripe": {"company": "Stripe", "reason": "page changed", "at": "2026-11-01"}"#;
+    let one: &'static str = Box::leak(format!("{{{mark}}}").into_boxed_str());
+    let h = home(&[("prep/stale.json", one)]);
+    let stale = h.data.join("prep/stale.json");
+    let argv = [
+        "prep",
+        "check",
+        "Stripe",
+        "--yes",
+        "company:changed",
+        "--json",
+    ];
+    let out = behind(&h, folder_lock(&stale), &argv, || {
+        let new =
+            r#""gitlab": {"company": "GitLab", "reason": "page changed", "at": "2026-11-02"}"#;
+        fs::write(&stale, format!("{{{mark}, {new}}}")).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = json(&stale);
+    assert!(saved.get("gitlab").is_some(), "{saved}");
+    assert!(saved.get("stripe").is_none(), "{saved}");
+}
+
+#[test]
+fn two_cards_added_at_the_same_time_are_both_kept() {
+    let h = home(&[]);
+    let deck = h.data.join("tutor/decks/mine.yaml");
+    fs::create_dir_all(deck.parent().unwrap()).unwrap();
+    let held = folder_lock(&h.data.join("tutor/card-meta.json"));
+    let argv = ["cards", "add", "Mine?", "Yes."];
+    let out = behind(&h, held, &argv, || {
+        let other = "cards:\n- {id: c1, question: q, answer: a, topic: x, tags: []}\n";
+        fs::write(&deck, other).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&deck);
+    assert!(saved.contains("id: c1"), "{saved}");
+    assert!(saved.contains("Mine?"), "{saved}");
+}
+
+#[test]
+fn unsuspend_keeps_a_card_suspended_meanwhile() {
+    let meta = r#"{"suspended": ["c1"]}"#;
+    let h = home(&[
+        (
+            "tutor/decks/t.yaml",
+            "cards:\n- {id: c1, question: q, answer: a, topic: x, tags: []}\n",
+        ),
+        ("tutor/card-meta.json", meta),
+    ]);
+    let path = h.data.join("tutor/card-meta.json");
+    let argv = ["cards", "unsuspend", "c1"];
+    let out = behind(&h, folder_lock(&path), &argv, || {
+        fs::write(&path, r#"{"suspended": ["c1", "c2"]}"#).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(json(&path)["suspended"], serde_json::json!(["c2"]));
+}
+
+#[test]
+fn a_feed_stopped_during_a_cycle_stays_stopped() {
+    let h = home(&[
+        (
+            "work/live-sources.yaml",
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n",
+        ),
+        ("work/live/state.json", r#"{"running": true}"#),
+    ]);
+    let path = h.data.join("work/live/state.json");
+    let argv = ["work", "live", "cycle"];
+    let out = behind(&h, folder_lock(&path), &argv, || {
+        fs::write(&path, r#"{"running": false}"#).unwrap();
+    });
+    let saved = json(&path);
+    assert_eq!(saved["cycles"], 1, "{saved} {out:?}");
+    assert_eq!(saved["running"], false, "{saved}");
+}
+
+#[test]
+fn a_concept_import_keeps_a_retest_earned_meanwhile() {
+    let h = home(&[]);
+    let runbook = h.home.join("runbook.md");
+    fs::write(&runbook, "Deploy with make ship.\n").unwrap();
+    let concepts = h.home.join("concepts.yaml");
+    fs::write(&concepts, "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n").unwrap();
+    let doc = format!("runbook:{}", runbook.display());
+    let file = concepts.display().to_string();
+    run(&h, &["learn", "start", "Toy", "--doc", &doc]);
+    let argv = ["learn", "concepts", "Toy", &file];
+    run(&h, &argv);
+    let model = h.data.join("learn/toy/model.json");
+    fs::write(&model, r#"{"retests": {"gone": []}}"#).unwrap();
+    let out = behind(&h, folder_lock(&model), &argv, || {
+        fs::write(&model, r#"{"retests": {"gone": [], "deploy": []}}"#).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(json(&model)["retests"], serde_json::json!({"deploy": []}));
+}
+
+#[test]
+fn a_pretest_keeps_a_retest_earned_meanwhile() {
+    let h = home(&[]);
+    let runbook = h.home.join("runbook.md");
+    fs::write(&runbook, "Deploy with make ship.\n").unwrap();
+    let concepts = h.home.join("concepts.yaml");
+    fs::write(&concepts, "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n").unwrap();
+    let doc = format!("runbook:{}", runbook.display());
+    let file = concepts.display().to_string();
+    run(&h, &["learn", "start", "Toy", "--doc", &doc]);
+    run(&h, &["learn", "concepts", "Toy", &file]);
+    let model = h.data.join("learn/toy/model.json");
+    let argv = [
+        "learn",
+        "answer",
+        "Toy",
+        "deploy",
+        "--result",
+        "correct",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "pretest",
+    ];
+    let out = behind(&h, folder_lock(&model), &argv, || {
+        fs::write(&model, r#"{"retests": {"gone": []}}"#).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        !json(&model)["retests"]["gone"].is_null(),
+        "{}",
+        text(&model)
+    );
+}
+
+#[test]
+fn a_notion_import_keeps_a_job_logged_meanwhile() {
+    let mut files = BUNDLE.to_vec();
+    files.push(("jobs/applications.jsonl", ""));
+    let h = home(&files);
+    let apps = h.data.join("jobs/applications.jsonl");
+    let out = behind(&h, file_lock(&apps), &["import", "notion"], || {
+        fs::write(
+            &apps,
+            "{\"company\": \"Saved meanwhile\", \"tier\": \"a\", \"stage\": \"applied\", \"origin\": \"user\"}\n",
+        )
+        .unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert!(text(&apps).contains("Saved meanwhile"), "{}", text(&apps));
+}
+
+const STORY: &str = "stories:\n- {id: s01, title: Saved meanwhile, competencies: [behavioral], situation: '', action: '', result: '', added: '2026-11-02'}\n";
+
+#[test]
+fn a_notion_import_keeps_a_story_saved_meanwhile() {
+    let h = home(BUNDLE);
+    let stories = h.data.join("prep/stories.yaml");
+    let out = behind(&h, folder_lock(&stories), &["import", "notion"], || {
+        fs::write(&stories, STORY).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        text(&stories).contains("Saved meanwhile"),
+        "{}",
+        text(&stories)
+    );
+}
+
+#[test]
+fn a_new_story_keeps_a_story_saved_meanwhile() {
+    let h = home(&[]);
+    let stories = h.data.join("prep/stories.yaml");
+    let argv = ["prep", "story", "Added here"];
+    let out = behind(&h, folder_lock(&stories), &argv, || {
+        fs::write(&stories, STORY).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&stories);
+    assert!(
+        saved.contains("Saved meanwhile") && saved.contains("Added here"),
+        "{saved}"
+    );
+}

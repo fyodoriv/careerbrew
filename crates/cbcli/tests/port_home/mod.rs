@@ -135,6 +135,16 @@ impl Home {
         args: &[&str],
         typed: &str,
     ) -> (i32, String) {
+        self.tty_bytes(now, envs, args, typed.as_bytes())
+    }
+    /// `tty_typed` with input that need not be text.
+    pub fn tty_bytes(
+        &self,
+        now: &str,
+        envs: &[(&str, &str)],
+        args: &[&str],
+        typed: &[u8],
+    ) -> (i32, String) {
         use std::io::{Read, Write};
         use std::os::fd::FromRawFd;
         let (mut master, mut slave) = (-1, -1);
@@ -150,7 +160,7 @@ impl Home {
                 std::fs::File::from_raw_fd(slave),
             )
         };
-        reader.write_all(typed.as_bytes()).unwrap();
+        reader.write_all(typed).unwrap();
         let mut command = self.command(now, envs, args);
         command
             .stdin(end.try_clone().unwrap())

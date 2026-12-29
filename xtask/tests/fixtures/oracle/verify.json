@@ -5463,7 +5463,7 @@
         {
           "id": "teacher-improvements",
           "ran": true,
-          "stdout_sha256": "cbe109cf7967ef154ba8615abfb13bd0ac1f34ac36af05206ec0b207243c77c8",
+          "stdout_sha256": "f597d78128c9eee204e09381e2e2b5c80510271cec582d57395c513d9ff1f2ff",
           "writes": {
             "data/rust21-workload/improve": "directory:755",
             "data/rust21-workload/improve/data": "directory:700",

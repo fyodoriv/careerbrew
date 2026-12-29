@@ -99,10 +99,10 @@ fn a_feed_pull_keeps_pagerduty_actions_before_a_failed_page() {
     assert_eq!(stats["new"], 100, "{stats}");
     assert_eq!(feed::load(root).unwrap().len(), 100);
     assert_eq!(stats["errors"], 0);
-    assert_eq!(
-        stats["reasons"],
-        json!(["pagerduty: the list of log entries is not complete"])
-    );
+    assert_eq!(stats["reasons"], json!([]), "a cut list is no failure");
+    let note = stats["notes"][0].as_str().unwrap_or_default();
+    let cut = "pagerduty: the list of incident actions is not complete: ";
+    assert!(note.starts_with(cut), "{stats}");
     write(
         "users_U1_log_entries@offset=0.json",
         json!({"__status":503}),

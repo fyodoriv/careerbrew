@@ -168,7 +168,7 @@ pub fn migrate_link(task: &mut Value) {
             text(field(link, "url")) == old || (link.is_string() && text(Some(link)) == old)
         })
     {
-        links.insert(0, json!({"label": "", "url": crate::chars(&old, 300)}));
+        links.insert(0, json!({"label": "", "url": old}));
         task["links"] = Value::Array(links);
     }
 }

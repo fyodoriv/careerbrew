@@ -118,6 +118,16 @@ pub fn cut(text_in: &str, limit: usize, terms: &[String]) -> String {
     }
 }
 
+/// All of `text_in`, for a store that once cut it at `old_limit`. Its terms are
+/// hidden as before: when that cut would split one.
+pub fn uncut(text_in: &str, old_limit: usize, terms: &[String]) -> String {
+    if splits_term(text_in, old_limit, terms) {
+        redact_union(text_in, terms)
+    } else {
+        text_in.to_owned()
+    }
+}
+
 /// `text_in`, longer than `limit`, cut at its last space within the limit, with
 /// `edge` marks trimmed and "…" added. Hides first, as `cut` does.
 pub fn cut_at_word(text_in: &str, limit: usize, edge: &str, terms: &[String]) -> String {

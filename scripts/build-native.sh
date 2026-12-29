@@ -23,14 +23,17 @@ sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml config/native-routes.t
   config/job-sample.yaml config/models.yaml config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
   tests/fixtures/web tests/fixtures/pm-promise-outcomes tests/fixtures/job-switch/sample-plan.json)
 
-# Use the release inputs outside crates, all manifests, and the complete
-# scanner and dispatch sources. Hash the bytes even for unchanged mtimes.
+# The key of careerbrew-scan (#3179): the workspace's Cargo files and the crates
+# it compiles, not the command crate. Hash the bytes even for unchanged mtimes.
 scan_key() {
-  local inputs=("${sources[@]:1}" crates/*/Cargo.toml crates/cbcli/{build.rs,registry}
-    crates/{cbcli,setup,vault,policy,purevec,sources}/src)
+  local inputs=(Cargo.toml Cargo.lock rust-toolchain.toml
+    crates/{setup,vault,policy,purevec}/{Cargo.toml,src})
   local path
   for path in rust-toolchain .cargo/config .cargo/config.toml; do
     if [ -e "$path" ]; then inputs+=("$path"); fi
+  done
+  for path in "${inputs[@]}"; do
+    [ -e "$path" ] || { echo "scan key: $path is missing; run: git status" >&2; return 1; }
   done
   export LC_ALL=C
   { uname -sm && find -L "${inputs[@]}" -type f -print0 |

@@ -340,7 +340,6 @@ __pycache__/
 !/crates/cbcli/src/render.rs
 !/crates/cbcli/src/help.rs
 !/crates/cbcli/src/handover.rs
-!/crates/cbcli/src/events.rs
 !/crates/cbcli/src/routed.rs
 !/crates/cbcli/src/scan_cache.rs
 !/crates/cbcli/src/args.rs
@@ -525,6 +524,7 @@ __pycache__/
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/storage_contracts.rs
 !/crates/cbcli/tests/settings_writers.rs
+!/crates/cbcli/tests/two_writers.rs
 !/crates/cbcli/tests/weekly_drills.rs
 !/crates/cbcli/tests/plugin_users.rs
 !/crates/cbcli/tests/interview_focus.rs
@@ -924,3 +924,7 @@ __pycache__/
 !/crates/cbcli/tests/feed_questions_clock.rs
 !/crates/cbcli/tests/question_trust.rs
 !/crates/cbcli/tests/waiting_reviews.rs
+!/crates/cbcli/tests/named_commands.rs
+!/crates/cbcli/tests/nothing_dropped.rs
+!/crates/cbcli/tests/scan_program.rs
+!/crates/cbcli/tests/unpinned_clock.rs
