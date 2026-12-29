@@ -126,15 +126,15 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Simulate a stalled first checkout with a partial tree
         id: checkout
         timeout-minutes: 2
         continue-on-error: true
-        with:
-          ref: refs/heads/missing-ref-for-3235-proof
-          # The gate compares the branch with origin/main.
-          fetch-depth: 0
-          persist-credentials: false
+        run: |
+          git init
+          touch partial-file
+          mkfifo stalled-fetch
+          cat stalled-fetch
 
       - name: Set aside an incomplete checkout
         id: discard
@@ -197,13 +197,15 @@ jobs:
         shell: bash
         run: |
           test "$FIRST/$RETRY" = failure/success
+          test ! -e partial-file
+          test ! -e stalled-fetch
           echo "First checkout $FIRST, fresh retry $RETRY"
           export LC_ALL=C
           for side in before after; do
             if [[ $side == before ]]; then
-              git switch --detach 7837dcbecd037ad78996a80c0ffb46e48c954963
+              git switch --detach a0c8c9aa6ec8e86eb7ff1d07a602f13a40f8036e
             else
-              git switch --detach 00caf185a6254f2d76cb78d1d9b365cf8fbc38ce
+              git switch --detach 5cdce24872a16e9a161d412b3d91112dd0e68b4d
             fi
             cargo nextest list --locked -p careerbrew-cli --message-format json |
               jq -r '."rust-suites" | to_entries[] | .key as $bin | .value.testcases | keys[] | $bin + " " + .' |
