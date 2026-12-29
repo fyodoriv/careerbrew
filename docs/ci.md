@@ -1299,11 +1299,13 @@ Resource measurements wait for the hosted migration batch.
 ### The ready program
 
 After this run publishes a release, it starts [`release-program.yml`](../.github/workflows/release-program.yml). Its `program` job builds the native program for Linux x86-64 (`ubuntu-24.04`) and macOS Apple silicon (`macos-15`), on the free runners.
-That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and a complete pair is never replaced. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
+That job has read access only. The `upload` job then adds `careerbrew-<target>.tar.gz` and its `.sha256` to the release. The two files go up as a pair from one build, and no file of a release is replaced; a missing checksum is made from the program on the release. The archive holds the programs and `LICENCES.txt` with the licence files of the crates.
 `scripts/native-program.sh` downloads it on a machine without the pinned Rust and checks the SHA-256.
 A failed build leaves a release without files; installs then take the newest of the last ten releases that has them.
 The workflow runs only when it is dispatched, so no pull request job uses macOS.
 An unfinished build runs to its end; only the newest release waits behind it, so a release in between stays without files.
+Each `release-on-need` run also looks at the newest release: when a file of a matrix platform is missing and no run for that tag waits or builds, it starts this workflow once more, at most 5 times in 24 hours (`release-checks programs`, #3319).
+After that, or when a checksum stands without its program, the job summary names the missing file and what a person can do.
 A newer release must not stop a build that runs: releases can come close together, and cancelling could leave each of them without files.
 A rehearsal waits in its own group, so it never replaces a waiting release build.
 Build a release again with `gh workflow run release-program.yml --ref main -f tag=vX.Y.Z`.

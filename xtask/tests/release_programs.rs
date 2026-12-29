@@ -5,7 +5,6 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::Path,
     process::{Command, Output},
-    time::Duration,
 };
 
 const PROGRAM: &str = include_str!("../../.github/workflows/release-program.yml");
@@ -99,8 +98,8 @@ fn sums(name: &str) -> String {
 }
 
 /// A `release-program` run that somebody started `hours` ago.
-fn run(title: &str, status: &str, hours: u64) -> Value {
-    let then = chrono::Utc::now() - Duration::from_secs(hours * 3600 + 60);
+fn run(title: &str, status: &str, hours: i64) -> Value {
+    let then = chrono::Utc::now() - chrono::Duration::minutes(hours * 60 + 1);
     json!({"display_title": title, "status": status, "created_at": then.to_rfc3339()})
 }
 

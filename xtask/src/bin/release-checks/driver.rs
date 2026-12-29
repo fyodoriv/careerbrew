@@ -1,6 +1,7 @@
 //! Each invocation owns its checkout path, output destination and polling deadline.
 use super::{
-    checks, latest_tag, plan, reject_trigger, reports_later, valid_repo, workflow, Commit, Run,
+    checks, latest_tag, plan, programs, reject_trigger, reports_later, valid_repo, workflow,
+    Commit, Run,
 };
 use serde_json::Value;
 use std::{
@@ -14,7 +15,7 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 struct Driver {
     repo: String,
@@ -43,6 +44,12 @@ pub(super) fn run() -> ExitCode {
         output: options.remove("--github-output").unwrap_or_default(),
     };
     let result = match action.as_str() {
+        "programs" => {
+            if !options.is_empty() {
+                return invalid();
+            }
+            programs::finish(&driver.repo, &driver.dir)
+        }
         "gate" => {
             let Some(event) = options.remove("--event") else {
                 return invalid();
@@ -101,8 +108,8 @@ fn invalid() -> ExitCode {
     ExitCode::from(2)
 }
 
-/// One plain sentence on the page of the run, so a release that did not happen is seen.
-fn summary(reason: &str) -> Result<()> {
+/// One line on the page of the run.
+pub(super) fn job_summary(line: &str) -> Result<()> {
     let Some(path) = env::var_os("GITHUB_STEP_SUMMARY") else {
         return Ok(());
     };
@@ -110,12 +117,17 @@ fn summary(reason: &str) -> Result<()> {
         .create(true)
         .append(true)
         .open(path)?;
-    writeln!(file, "No release: {}.", reason.replace(['\r', '\n'], " "))?;
+    writeln!(file, "{}", line.replace(['\r', '\n'], " "))?;
     Ok(())
 }
 
+/// One plain sentence, so a release that did not happen is seen.
+fn summary(reason: &str) -> Result<()> {
+    job_summary(&format!("No release: {reason}."))
+}
+
 // Spool large check histories and logs without blocking a child on a full pipe.
-fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
+pub(super) fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
     let mut file = tempfile::tempfile()?;
     let mut child = Command::new(tool)
         .current_dir(dir)
@@ -139,7 +151,7 @@ fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
     Ok(text)
 }
 
-fn api(args: &[&str]) -> Result<Value> {
+pub(super) fn api(args: &[&str]) -> Result<Value> {
     Ok(serde_json::from_str(&command("gh", args, ".")?)?)
 }
 
