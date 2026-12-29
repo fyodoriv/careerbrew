@@ -944,3 +944,10 @@ it("shows study progress without inventing card counts when cards fail (#3276)",
   expect(await screen.findByText("Reviews this week")).toBeVisible();
   expect(screen.queryByText(/No cards yet/)).toBeNull();
 });
+
+it("keeps settings when connectors fail (#3276)", async () => {
+  failPanel("/api/setup", { "/api/overview": { watcher: { state: "off" } }, "/api/config": { settings: [] } });
+  render(<SetupView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("machine's setup");
+  expect(await screen.findByText(/defaults unless you change them/)).toBeVisible();
+});

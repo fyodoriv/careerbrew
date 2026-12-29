@@ -1204,6 +1204,7 @@ const WATCH_ACTIONS: Record<string, { action: "on" | "off" | "pause" | "resume";
 
 export function SetupView() {
   const q = useData(api.setup);
+  const d = q.data;
   const ov = useData(api.overview);
   const act = useAct();
   const toggle = async (action: "on" | "off" | "pause" | "resume") => {
@@ -1225,7 +1226,6 @@ export function SetupView() {
       </State>
       <State q={q} label="this machine's setup">
         {(d) => (
-          <>
             <Section title="Connectors" block="connectors">
               {d.connectors.length ? (
                 <ul className="rows">{d.connectors.map((c, i) => (
@@ -1236,7 +1236,10 @@ export function SetupView() {
                 ))}</ul>
               ) : <Empty>None connected.</Empty>}
             </Section>
-            <SettingsEditor />
+        )}
+      </State>
+      <SettingsEditor />
+      {d && <>
             <Section title="This machine" block="machine">
               <dl className="props"><dt>Role</dt><dd><strong>{d.role_label ?? d.role}</strong></dd><dt>Plugins</dt><dd>{d.plugins.length}</dd><dt>Connectors</dt><dd>{d.connectors.length}</dd></dl>
             </Section>
@@ -1249,9 +1252,7 @@ export function SetupView() {
               <About block="policy" />
               <details><summary>Merged policy</summary><pre className="small code">{JSON.stringify(d.policy, null, 2)}</pre></details>
             </section>
-          </>
-        )}
-      </State>
+      </>}
     </div>
   );
 }
