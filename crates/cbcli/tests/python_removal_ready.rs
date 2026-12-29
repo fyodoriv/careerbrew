@@ -286,6 +286,12 @@ fn python_program_mentions_in_plugin_text() {
         ("python -uc 'from careerbrew import day'", true),
         ("python -c 'import careerbrew, sys'", true),
         ("python -c 'import careerbrew-tools'", false),
+        (
+            r#"subprocess.run([sys.executable, "-c", "import careerbrew"], check=True)"#,
+            true,
+        ),
+        (r#"[sys.executable, "-m", "careerbrew"]"#, true),
+        (r#"[sys.executable, "-c", "import json"]"#, false),
         // Raw lines miss folded YAML and escaped line breaks inside JSON strings.
         (
             "name: demo\nversion: 1.0.0\ncycle: >-\n  python3 -m\n  careerbrew work feed cycle\n",

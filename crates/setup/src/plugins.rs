@@ -1946,7 +1946,7 @@ pub fn uses_python_program(text: &str) -> bool {
             r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
             r"|venv/bin/",
             // Inline imports can be surrounded by shell syntax or prose.
-            r"|python.*[^\w-]-[A-Za-z]*c\b.*(?:",
+            r"|(?:python|sys\.executable).*[^\w-]-[A-Za-z]*c\b.*(?:",
             r"\bfrom\s+|\bimport\s+(?:[\w.]+\s*,\s*)*",
             r#"|(?:importlib\.import_module|runpy\.run_module)\s*\(\s*['"]"#,
             r")",
