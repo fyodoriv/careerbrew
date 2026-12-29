@@ -365,8 +365,14 @@ impl Rollback {
             "mkdir -p web/dist && echo ready > web/dist/index.html",
         );
         script(
+            &repo.join("scripts/rust-readiness.sh"),
+            r#"rust_readiness() { [ -x "$HOME/.local/bin/cargo" ]; }"#,
+        );
+        script(&repo.join("scripts/build-native.sh"), "exit 1");
+        script(
             &repo.join("scripts/native-program.sh"),
-            r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native"#,
+            r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native
+if [ -n "${FIXTURE_RELEASE:-}" ]; then echo "$FIXTURE_RELEASE" > target/release/careerbrew-native.release; fi"#,
         );
         script(
             &repo.join("scripts/native-output"),
@@ -382,6 +388,16 @@ printf '%s\n' "$CAREERBREW_HOME" "$CAREERBREW_NATIVE_REPO" "$1""#,
                 .args(args))
         };
         git(&["init", "-b", "main"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "older release",
+        ]);
         git(&["add", "scripts"]);
         git(&[
             "-c",
@@ -468,6 +484,9 @@ fn rollback_protects_saved_checks_verifies_backups_and_accepts_old_proof_ids() {
         "--recheck",
         &format!("touch {}", ran.display()),
     ]));
+    // Adding the question runs its check once. Only a second run would break rollback.
+    assert!(ran.is_file());
+    std::fs::remove_file(&ran).unwrap();
     // Only the record syncs. The local approval does not travel with it.
     std::fs::remove_dir_all(
         fixture
@@ -552,6 +571,61 @@ fn rollback_expands_the_home_before_saving_the_absolute_records_path() {
         let shown = ok(fixture.command("careerbrew").arg("open"));
         assert_eq!(shown.lines().next(), expected.to_str());
     }
+}
+
+#[test]
+fn rollback_without_the_current_program_builds_or_requires_download_approval() {
+    for compiler in [true, false] {
+        let fixture = Rollback::new("test home");
+        std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+        if compiler {
+            script(&fixture.bin.join("cargo"), "exit 0");
+        } else {
+            let blocked = fixture
+                .install()
+                .env("CAREERBREW_MACHINE_ROLE", "personal")
+                .output()
+                .unwrap();
+            assert!(!blocked.status.success());
+            assert!(
+                text(&blocked).contains("git config careerbrew.allowDownload true"),
+                "{}",
+                text(&blocked)
+            );
+            assert!(!fixture.bin.join("careerbrew").exists());
+            ok(fixture
+                .command("git")
+                .args(["config", "careerbrew.allowDownload", "true"]));
+        }
+        ok(&mut fixture.install());
+        assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
+    }
+}
+
+#[test]
+fn rollback_refuses_a_working_download_older_than_the_pin() {
+    let fixture = Rollback::new("test home");
+    script(
+        &fixture.bin.join("careerbrew"),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    ok(fixture.command("git").args(["tag", "v2.0.0", "main^"]));
+    let old = fixture
+        .install()
+        .env("FIXTURE_RELEASE", "v1.0.0")
+        .output()
+        .unwrap();
+    assert!(!old.status.success());
+    assert!(
+        text(&old).contains("does not contain the rollback pin"),
+        "{}",
+        text(&old)
+    );
+    assert!(text(&old).contains("Rust toolchain"));
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+    ok(fixture.install().env("FIXTURE_RELEASE", "v2.0.0"));
+    assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
 }
 
 #[test]

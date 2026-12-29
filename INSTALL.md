@@ -18,9 +18,26 @@ choice is, what each option does, and what changes for the person.
 
 ## Check scheduled jobs before updating
 
-On an existing Mac, run `careerbrew checkup --offline` and read `careerbrew report latest` **before** pulling or running the updater.
-For each “LaunchAgent … uses the Python package” finding, change the job to call the absolute path of the installed launcher (normally `$HOME/.local/bin/careerbrew`) and reload it. Repeat the check before updating.
-If the report lacks a LaunchAgents check or says the inventory is incomplete, check the jobs manually for calls to Python, uv or the old virtual environment first.
+On an existing Mac, run `careerbrew checkup --offline` **before** pulling or running the updater. Read its output for “LaunchAgent … uses the Python package”.
+The December program lacks this check. On that version or if the inventory is incomplete, inspect each job for calls to Python, uv or the old virtual environment.
+
+```bash
+for job in "$HOME"/Library/LaunchAgents/*.plist; do
+  [ -f "$job" ] || continue
+  printf '%s\n' "$job"
+  plutil -p "$job"
+done
+```
+
+For each affected careerbrew job, replace the old program and its Python arguments in `ProgramArguments` with the absolute launcher path from `command -v careerbrew`. Keep the careerbrew arguments.
+Replace `LABEL` with that job's filename stem. Inspect and reload the job, then repeat the check.
+
+```bash
+job="$HOME/Library/LaunchAgents/LABEL.plist"
+plutil -p "$job"
+launchctl bootout "gui/$(id -u)" "$job"
+launchctl bootstrap "gui/$(id -u)" "$job"
+```
 
 ## Update from a version before 2027
 
@@ -88,7 +105,6 @@ Tell the person, in your own short words:
   remove `~/.local/bin/careerbrew` if the setup wrote it, and take careerbrew out of your agentbrew
   setup if you added it. The data key stays in `~/.config/careerbrew/`: keep
   it while any data or backup it sealed remains, and delete it last.
-- After you roll back to an older native program, it hands day commands to Python for up to 15 days.
 
 If `git` is missing, help install it first (`scripts/install.sh`
 names the command), then show the plan again.
@@ -342,7 +358,8 @@ The [rollback pin](config/rollback-commit.txt) selects the last main revision be
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
-The current native program reads the machine role from your existing settings, including encrypted ones. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
+A local build needs no machine lookup. If a download is needed, the existing native program can read encrypted machine settings. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
+On a personal Mac with a sealed `machine.yaml`, no Rust and no working program, run `scripts/install.sh --role personal` from the original checkout first.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
@@ -391,21 +408,26 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN CAREERBREW_MACHINE_ROLE
   hint='Check the network and disk space, then retry from the original checkout.'
   uv sync --locked
-  hint='Check that careerbrew machine show can read your settings, then retry.'
   role=
-  if [ -e "$original/machine.yaml" ]; then
+  hint='Reconnect or install the pinned Rust toolchain, then retry from the original checkout.'
+  if [ -e "$original/machine.yaml" ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ] &&
+     ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 &&
+     ! bash scripts/build-native.sh --check-source; then
+    hint='For a corporate machine or unreadable role, install the pinned Rust tools or, only after approval, run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
     shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show)
     case "${shown%%$'\n'*}" in
-      "role: personal label:"*) role=personal ;;
-      "role: corporate label:"*) role=corporate ;;
+      "role: personal label:"*) role=personal; hint='Reconnect or install the pinned Rust tools, then retry.' ;;
       *) exit 1 ;;
     esac
   fi
-  hint='Reconnect or install the pinned Rust toolchain, then retry from the original checkout.'
-  if [ "$role" = corporate ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
-    hint='Ask for download approval or install the pinned Rust toolchain locally.'
-  fi
   CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh
+  marker_file=target/release/careerbrew-native.release
+  if [ -e "$marker_file" ]; then
+    hint='The download does not contain the rollback pin or its tag cannot be verified. Install the pinned Rust toolchain and repeat the block from the original checkout.'
+    tag=$(cat "$marker_file")
+    git check-ref-format "refs/tags/$tag"
+    git merge-base --is-ancestor "$pin" "refs/tags/$tag^{commit}"
+  fi
   target/release/careerbrew-native --version
   hint='Install Node.js with npm if missing, then retry from the original checkout with a network connection.'
   scripts/build-web.sh
