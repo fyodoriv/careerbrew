@@ -95,7 +95,8 @@ export default function App() {
           {signedIn && live.stale && (
             // Issue #842: live views keep their last answer while the server does not answer; say so once for the page.
             <p className="callout callout-warn live-stale" role="status">
-              Live refresh stopped: careerbrew is not answering. {live.lastOk === null ? "No update since this page opened." : `Last update ${new Date(live.lastOk).toTimeString().slice(0, 5)}.`}
+              <span>Live refresh stopped: careerbrew is not answering. {live.lastOk === null ? "No update since this page opened." : `Last update ${new Date(live.lastOk).toTimeString().slice(0, 5)}.`}</span>{" "}
+              This page may be outdated. <button type="button" onClick={live.retry}>Retry</button>
             </p>
           )}
           {session.state === "checking" ? (

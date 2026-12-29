@@ -233,7 +233,8 @@ describe("live refresh that stops answering (issue #842)", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(await screen.findByText("Live refresh stopped: careerbrew is not answering. No update since this page opened.")).toBeInTheDocument();
     down = false;
-    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    fireEvent.click(screen.getByText("Retry", { selector: ".live-stale button" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.queryByText(/Live refresh stopped/)).toBeNull();
     vi.useRealTimers();
   });

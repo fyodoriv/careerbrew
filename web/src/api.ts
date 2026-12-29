@@ -376,7 +376,7 @@ const dropLabels = (key: string, value: unknown) => (key.endsWith("_label") ? un
 
 export const api = {
   overview: () => call<Overview>("/api/overview"),
-  changes: () => call<{ version: string }>("/api/changes"),
+  changes: (signal?: AbortSignal) => call<{ version: string }>("/api/changes", { signal }),
   tabKey: () => call<{ key: string | null }>("/api/tab-key"),
   today: view<Today>("/api/today"),
   feedAsks: view<FeedAsks>("/api/feed/asks"),

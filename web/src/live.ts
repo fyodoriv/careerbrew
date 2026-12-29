@@ -13,11 +13,11 @@ export const LIVE_STATUS_EVENT = "careerbrew:live-status";
 export const STALE_AFTER_FAILURES = 3;
 
 // `lastOk`: the time (ms) of the last good poll, or null when no poll worked since the page opened.
-export interface LiveStatus { stale: boolean; lastOk: number | null }
+export interface LiveStatus { stale: boolean; lastOk: number | null; retry?: () => void }
 
 export function startLiveRefresh(intervalMs = 5000): () => void {
   let last: string | null = null;
-  let busy = false;
+  let pending: AbortController | null = null;
   let stopped = false;
   let failures = 0;
   let stale = false;
@@ -26,13 +26,16 @@ export function startLiveRefresh(intervalMs = 5000): () => void {
   const report = (next: boolean) => {
     if (next === stale) return;
     stale = next;
-    window.dispatchEvent(new CustomEvent<LiveStatus>(LIVE_STATUS_EVENT, { detail: { stale, lastOk } }));
+    window.dispatchEvent(new CustomEvent<LiveStatus>(LIVE_STATUS_EVENT, { detail: { stale, lastOk, retry: next ? check : undefined } }));
   };
   const check = async () => {
-    if (busy || document.visibilityState !== "visible") return;
-    busy = true;
+    if (stopped || pending || document.visibilityState !== "visible") return;
+    const request = new AbortController();
+    pending = request;
+    // Bound both fetch and the body read. A stalled stream must release the next poll.
+    const timeout = window.setTimeout(() => request.abort(), 5000);
     try {
-      const { version } = await api.changes();
+      const { version } = await api.changes(request.signal);
       if (stopped) return;
       failures = 0;
       lastOk = Date.now();
@@ -52,7 +55,8 @@ export function startLiveRefresh(intervalMs = 5000): () => void {
       failures += 1;
       if (failures >= STALE_AFTER_FAILURES) report(true);
     } finally {
-      busy = false;
+      window.clearTimeout(timeout);
+      pending = null;
     }
   };
   void check();
@@ -61,6 +65,7 @@ export function startLiveRefresh(intervalMs = 5000): () => void {
   document.addEventListener("visibilitychange", onVisible);
   return () => {
     stopped = true;
+    pending?.abort();
     report(false);
     window.clearInterval(timer);
     document.removeEventListener("visibilitychange", onVisible);
