@@ -843,6 +843,10 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
                 && (refresh::WORK_RECORDS.contains(&rel) || rel == "work/feed/originals.jsonl"))
     };
     let cycle = prepare_cycle(ctx, vault, &examples, &extra)?;
+    // The loop says this in `turn`; a manual turn does not pass through it.
+    if let Some(line) = day_folder_held(&ctx.root) {
+        eprintln!("{line}");
+    }
     let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
         Ok(stats) => (
             format!(
@@ -860,6 +864,21 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
         code,
         emit_event: true,
     })
+}
+
+/// The line for a turn that finds the `day` folder held for two seconds, as a
+/// `day loop run` from before an update holds it (#3309). Saving today's plan
+/// or log waits for that folder.
+fn day_folder_held(root: &Path) -> Option<&'static str> {
+    let folder = File::open(root.join("day")).ok()?;
+    let start = Instant::now();
+    while matches!(folder.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+        if start.elapsed() >= Duration::from_secs(2) {
+            return Some("watcher: another program holds the day folder, so saving today's plan or log waits. If `day loop run` started before an update, stop it and start it again (breaks US-26)");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
 }
 
 /// `watch._maybe_plan`: once a day, count the saved plan and say it is ready.
@@ -996,6 +1015,9 @@ fn turn(
     if let Some(stop) = crate::steps::rust28c::watch_problem(store, &ctx.root) {
         log(stop.stderr.trim_end());
         return Some(0);
+    }
+    if let Some(line) = day_folder_held(&ctx.root) {
+        log(line);
     }
     let mut unread = Vec::new();
     let rows = cycle(ctx, vault, interval, lock, notify, &mut unread);

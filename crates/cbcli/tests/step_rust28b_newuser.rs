@@ -728,3 +728,49 @@ fn a_name_corrected_while_setup_runs_stays() {
         "{saved}"
     );
 }
+
+/// #3309: a connector saved while setup runs stays, because setup takes the
+/// lock of the connector writers and reads the file again inside it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_connector_saved_while_setup_runs_stays() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-corrected",
+        &[&[
+            "plugin",
+            "new",
+            "Zyxquo",
+            "--connect",
+            "github,jira",
+            "--no-prompt",
+        ]],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("profile.yaml", "name: Alex\n"),
+        ],
+    );
+    plant_repos(&h);
+    restore(&h);
+    let work = h.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let file = work.join("connectors.yaml");
+    let held = careerbrew_vault::lock::acquire_parent(&file).unwrap();
+    let child = native_command(&h, &args(&[]))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = waiting_on_lock(&child, &work);
+    std::fs::write(&file, "connectors:\n- kind: notion\n  name: added\n").unwrap();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting, "setup must wait for {work:?}: {out:?}");
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        saved.contains("name: added") && saved.contains("kind: jira"),
+        "{saved}"
+    );
+}

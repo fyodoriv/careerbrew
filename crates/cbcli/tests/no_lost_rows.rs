@@ -35,6 +35,45 @@ fn an_edit_keeps_what_another_command_saved_while_the_editor_was_open() {
     assert_eq!(code, 1, "{said}");
 }
 
+/// #3309: a profile edit takes the lock of the other profile writers, so it
+/// waits for them and then sees what they saved.
+#[test]
+fn a_profile_edit_waits_for_the_other_profile_writers() {
+    let home = Home::new(&[SETTINGS, ("profile.yaml", "name: Alex\n")]);
+    let target = home.data.join("profile.yaml");
+    let closed = home.base.join("editor-closed");
+    let editor = home.base.join("editor.sh");
+    let script = format!(
+        "#!/bin/sh\nprintf 'name: Mine\\n' > \"$1\"\n: > '{}'\n",
+        closed.display()
+    );
+    std::fs::write(&editor, script).unwrap();
+    std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let envs = [("EDITOR", editor.to_str().unwrap())];
+    let lock = home.data.join(".profile-set.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let (early, code, said) = std::thread::scope(|scope| {
+        let edit = scope.spawn(|| home.tty(NOW, &envs, &["data", "edit", "profile.yaml"]));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !closed.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(WAIT);
+        let early = home.read("profile.yaml");
+        std::fs::write(&target, "name: Theirs\n").unwrap();
+        drop(held);
+        let (code, said) = edit.join().unwrap();
+        (early, code, said)
+    });
+    assert_eq!(
+        early, "name: Alex\n",
+        "saved while another writer held the lock"
+    );
+    assert_eq!(home.read("profile.yaml"), "name: Theirs\n", "{said}");
+    assert!(said.contains("changed while the editor was open"), "{said}");
+    assert_eq!(code, 1, "{said}");
+}
+
 #[test]
 fn a_personal_mark_keeps_the_evidence_that_arrives_meanwhile() {
     const EVENT: &str = "{\"id\": \"e1\", \"source\": \"github\", \"at\": \"2026-12-01T09:00:00+00:00\", \"title\": \"CANARY one\"}\n";

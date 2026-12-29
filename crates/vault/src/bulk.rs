@@ -456,3 +456,20 @@ pub(crate) fn convert(
     }
     Ok(count)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The walk lists a file and another program removes it before the read
+    // (#3309).
+    #[test]
+    fn a_file_that_goes_during_the_walk_is_not_a_plaintext_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("record.vault.tmp");
+        std::fs::write(&path, "plain").unwrap();
+        assert!(plaintext_copy(&path).unwrap());
+        std::fs::remove_file(&path).unwrap();
+        assert!(!plaintext_copy(&path).unwrap());
+    }
+}

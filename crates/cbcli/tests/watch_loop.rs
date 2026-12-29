@@ -4234,7 +4234,63 @@ fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
     waiter.join().unwrap().ok();
     let out = out.expect("the turn waited for the day folder");
     assert!(out.status.success(), "{out:?}");
+    // #3309: it names what holds the folder and what to do.
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        said.matches("`day loop run` started before an update")
+            .count(),
+        1,
+        "{out:?}"
+    );
     let after = fs::read(day.join("cursors.json")).unwrap();
     let after: Value = serde_json::from_slice(&after).unwrap();
     assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
+
+/// #3309: one turn of the loop says it once. Saving then waits for the folder,
+/// so the test lets go of it, and only after a second check would have spoken.
+#[test]
+fn a_loop_turn_names_the_held_day_folder_once() {
+    let line = "another program holds the day folder";
+    let home = Home::new();
+    let old_loop = fs::File::open(home.data().join("day")).unwrap();
+    old_loop.lock_shared().unwrap();
+    let mut turn = Watcher(
+        home.command(&["__day-watch", "--interval=1", "--turns=1"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let out = BufReader::new(turn.0.stdout.take().unwrap());
+    let (send, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        out.lines()
+            .map_while(Result::ok)
+            .try_for_each(|text| send.send(text))
+    });
+    let limit = Duration::from_secs(60);
+    let mut said = String::new();
+    while !said.contains(line) {
+        let next = lines
+            .recv_timeout(limit)
+            .expect("the turn named the folder");
+        said.push_str(&next);
+        said.push('\n');
+    }
+    std::thread::sleep(Duration::from_secs(4));
+    drop(old_loop);
+    loop {
+        match lines.recv_timeout(limit) {
+            Ok(next) => said.push_str(&next),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(stuck) => panic!("the turn did not end: {stuck}"),
+        }
+        said.push('\n');
+    }
+    let status = turn.0.wait().unwrap();
+    let errors = turn.0.stderr.take().unwrap();
+    said.push_str(&std::io::read_to_string(errors).unwrap());
+    assert!(status.success(), "{said}");
+    assert_eq!(said.matches(line).count(), 1, "{said}");
 }

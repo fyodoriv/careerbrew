@@ -7,7 +7,7 @@ import { clearCache } from "./cache";
 import { keepDates } from "./text";
 import { PmCopyBar, PmUpdate } from "./daylog";
 import { useDayLog } from "./useDayLog";
-import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
+import { ActiveNow, DashboardView, DataTable, InterviewsView, JobsView, LibraryView, PracticeView, ReviewView, SetupView, State, TodayView, WeekView, WorkView } from "./views";
 
 // The day log Today and Dashboard's Copy update bar (#145) load beside the view's own data.
 const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, planned: [], blockers: [], questions: [], advice: [] }, markdown: "", pm: { subject: "Daily update", body: "", to: "" }, inbox: [], history: [] };
@@ -1108,8 +1108,8 @@ it.each([0, 409, 500, 502])("checks the queue before grading again after an unce
   await act(async () => finish());
   expect(await screen.findByText("All done for now")).toBeVisible();
   const message = status === 409
-    ? "Your grade for “Original?” was saved already."
-    : "The card “Original?” is no longer in the queue. Your grade was probably saved.";
+    ? /Your grade for “Original\?” was not saved\./
+    : "The card “Original?” is no longer in the queue, so your grade may not be saved.";
   expect(screen.getByText(message)).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByText("Original?")).toBeNull();
@@ -1163,7 +1163,7 @@ it("starts the next card's timer after resolving an uncertain grade (#3288)", as
     clock.mockReturnValue(40_000);
     fireEvent.click(screen.getByRole("button", { name: /Good/ }));
     await screen.findByText("Second");
-    expect(screen.getByText(/Your grade for .*First.* was saved already/)).toBeVisible();
+    expect(screen.getByText(/Your grade for .*First.* was not saved/)).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
     clock.mockReturnValue(42_000);
     fireEvent.click(screen.getByRole("button", { name: /Show answer/ }));
@@ -1209,4 +1209,11 @@ it.each([true, false])("restores a failed grade when reopened before rejection i
   fireEvent.click(screen.getByRole("button", { name: /Show answer/ }));
   expect(screen.getByRole("button", { name: /Good/ })).toBeDisabled();
   expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+});
+
+it("shows the loading counter while a retry has no data (#3309)", () => {
+  const q = { data: null, error: "synthetic failure", loading: true, cached: null, reload: () => undefined };
+  render(<State q={q} label="your cards">{() => null}</State>);
+  expect(screen.getByText(/synthetic failure/)).toBeVisible();
+  expect(screen.getByText("Loading your cards…")).toBeVisible();
 });

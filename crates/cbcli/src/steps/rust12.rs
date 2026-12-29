@@ -2427,8 +2427,12 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .map(careerbrew_setup::value::from_canon)
         .collect();
     touch_dirs(root, std::slice::from_ref(&folder))?;
-    let problems = lp::check_concepts(root, project, &values).ok()?;
+    let mut problems = lp::check_concepts(root, project, &values).ok()?;
     if check {
+        // The import refuses this file, so the check cannot pass it (#3309).
+        if unlisted {
+            problems.insert(0, "the file has no `concepts:` list".to_owned());
+        }
         let mut out = String::new();
         for line in &problems {
             out.push_str(&format!("  {line}\n"));

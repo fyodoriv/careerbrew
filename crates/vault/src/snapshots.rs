@@ -281,6 +281,9 @@ impl Backups<'_> {
     ) -> Result<Option<(Repository, String)>, TransferError> {
         let mut latest = None;
         let mut seen = None;
+        // restic dates a snapshot by the real clock. One dated past it was
+        // written while the clock ran ahead, and is not the newest (#3309).
+        let limit = chrono::Utc::now() + chrono::Duration::hours(1);
         for path in paths {
             let repo = self.repository(path.clone())?;
             for snapshot in repo
@@ -291,11 +294,10 @@ impl Backups<'_> {
                     return Err(error("more than one vault has verified snapshots; run `restic snapshots --tag careerbrew-verified`, then `careerbrew backup verify <repository>/snapshots/<snapshot-id>`"));
                 }
                 seen = Some(snapshot.vault);
-                if latest
-                    .as_ref()
-                    .is_none_or(|(time, _, _)| snapshot.time > *time)
-                {
-                    latest = Some((snapshot.time, repo.path.clone(), snapshot.id));
+                // Any real date beats a future one, then the later date wins.
+                let rank = (snapshot.time <= limit, snapshot.time);
+                if latest.as_ref().is_none_or(|(best, _, _)| rank > *best) {
+                    latest = Some((rank, repo.path.clone(), snapshot.id));
                 }
             }
         }
@@ -779,7 +781,10 @@ fn vault_has_files(root: &Path) -> io::Result<bool> {
             let name = entry.file_name();
             let kind = entry.file_type()?;
             // Finder files and unused locks come with a folder that holds no records.
+            // Nor do written pages (`out/`) and a write that never finished.
             if name == ".DS_Store"
+                || (at_root && name == "out" && kind.is_dir())
+                || (kind.is_file() && crate::atomic::is_tmp_name(&name.to_string_lossy()))
                 || (name.as_bytes().ends_with(b".lock")
                     && kind.is_file()
                     && entry.metadata()?.len() == 0)

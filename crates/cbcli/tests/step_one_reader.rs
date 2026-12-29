@@ -433,6 +433,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "refuses a home with plugins",
     ),
     (
+        "crates/cbcli/src/steps/data_edit.rs",
+        [0, 0, 0, 0, 1],
+        "takes the profile's write lock when that file is edited; reads no term",
+    ),
+    (
         "crates/cbcli/src/steps/watch_damage.rs",
         [1, 0, 0, 0, 1],
         "lists the files a refused watch turn checks for damage",
