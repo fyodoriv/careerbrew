@@ -16,6 +16,12 @@ questions. Use your structured question tool (`AskUserQuestion` in Claude
 Code) when you have one. Give every question its full context: what the
 choice is, what each option does, and what changes for the person.
 
+## Check scheduled jobs before updating
+
+On an existing Mac, run `careerbrew checkup --offline` and read `careerbrew report latest` **before** pulling or running the updater.
+For each “LaunchAgent … uses the Python package” finding, change the job to call the absolute path of the installed launcher (normally `$HOME/.local/bin/careerbrew`) and reload it. Repeat the check before updating.
+If the report lacks a LaunchAgents check or says the inventory is incomplete, check the jobs manually for calls to Python, uv or the old virtual environment first.
+
 ## 1. Choose where the code goes
 
 Ask: "Where should I put the careerbrew code? It is a git clone; your own
