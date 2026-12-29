@@ -863,6 +863,10 @@ of the Rust capture tests holds it in a `Server` header
 uv uses its default cache path, which a capture test needs: it runs uv with a
 cleared environment.
 
+Gate parts allow two minutes for a full checkout (#3235).
+On failure, the runner moves the partial tree outside the workspace and tries once more with the same limit.
+Cancellation skips recovery. A successful action, the event SHA at HEAD and a non-shallow repository are all required before setup.
+
 Each job also makes a local `main` branch (a pull request checkout is detached,
 and one story bundles `main`), puts the pinned Rust tools first on `PATH` (not
 the rustup proxies), and sets an empty telemetry key, so a runner sends no

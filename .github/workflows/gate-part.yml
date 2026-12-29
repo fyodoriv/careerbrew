@@ -92,10 +92,43 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 2
+        continue-on-error: true
         with:
           # The gate compares the branch with origin/main.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Set aside an incomplete checkout
+        id: discard
+        if: ${{ !cancelled() && steps.checkout.outcome == 'failure' }}
+        shell: bash
+        run: |
+          shopt -s dotglob nullglob
+          files=(*)
+          if (( ${#files[@]} )); then
+            mv -- "${files[@]}" "$(mktemp -d "$RUNNER_TEMP/partial.XXXXXXXX")/"
+          fi
+
+      - name: Retry checkout once
+        id: retry
+        if: ${{ !cancelled() && steps.discard.outcome == 'success' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify full checkout at the event revision
+        id: verified
+        if: ${{ !cancelled() }}
+        env:
+          CHECKED_OUT: ${{ steps.checkout.outcome == 'success' || steps.retry.outcome == 'success' }}
+        run: |
+          test "$CHECKED_OUT" = true
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse --is-shallow-repository)" = false
 
       # A pull request checkout is detached. One story bundles the local `main` branch.
       - name: Local main branch
@@ -466,12 +499,12 @@ jobs:
       # A visual test that fails leaves its pictures under web/test-results. No artifact
       # (docs/ci.md): print them in the log, like visual-pictures.yml does.
       - name: Failed visual pictures
-        if: failure() && runner.os == 'Linux' && contains(inputs.steps, 'e2e')
+        if: failure() && steps.verified.outcome == 'success' && runner.os == 'Linux' && contains(inputs.steps, 'e2e')
         run: scripts/visual-pictures.sh failures
 
       # Passing cargo tests and e2e stories hide these lines; print them to the log and the job summary.
       - name: US-58 timing lines
-        if: always()
+        if: always() && steps.verified.outcome == 'success'
         env:
           US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: |
