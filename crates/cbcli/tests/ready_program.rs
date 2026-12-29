@@ -710,6 +710,15 @@ fi"#,
     let out = text(&doctor);
     assert!(doctor.status.success(), "{out}");
     assert!(out.contains("doctor: all checks passed"), "{out}");
+    use std::os::unix::fs::PermissionsExt;
+    let mode = machine
+        .checkout
+        .join("private")
+        .metadata()
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o700);
     std::fs::remove_dir_all(machine.checkout.join(".metrics")).unwrap();
     assert!(out.contains("ok    git installed"), "{out}");
     assert!(!out.contains("python deps"), "{out}");

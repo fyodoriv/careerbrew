@@ -31,6 +31,13 @@ tool rustfmt "echo 'rustfmt 1'"; tool clippy-driver "echo 'clippy 1'"
 tool cargo 'case "$1" in --version) echo "cargo $(cat "$HOME/pin") (fixture)" ;;
 fetch) echo "$*" >>"$HOME/fetches"; [ ! -f "$HOME/no-network" ] || exit 101 ;;
 build) echo build >>"$HOME/builds"
+  if [ -f "$HOME/pause" ]; then
+    touch "$HOME/building"
+    for i in $(seq 100); do
+      [ ! -e "$HOME/pause" ] && break
+      /bin/sleep 0.05
+    done
+  fi
   [ ! -f "$HOME/break-build" ] || exit 101
   [ ! -f "$HOME/no-output" ] || exit 0
   [ ! -f "$HOME/pull-during-build" ] || echo pulled >>"$HOME/checkout/Cargo.lock"
@@ -203,6 +210,61 @@ exec /bin/cp "$@"'
         [ "$(cat "$P.key")" = "$key" ]
         [ "$(cat "target/release/$helper")" = old ]
         [ -z "$(find target/release -name '.*' -o -name '*.previous.*')" ]"#,
+    );
+}
+
+#[test]
+fn two_publishers_build_once_and_clear_stale_state() {
+    shell(
+        r#"
+        mkdir -p target/release/.publish.99999999
+        ln -s 99999999 target/native-build.lock
+        tool ps 'exit 1'
+        tool sleep 'touch "$HOME/waiting"; exec /bin/sleep "$@"'
+        touch "$HOME/pause"
+        build & first=$!
+        for i in $(seq 100); do [ ! -e "$HOME/building" ] || break; /bin/sleep 0.05; done
+        [ -e "$HOME/building" ]
+        rm -f "$HOME/waiting"
+        build & second=$!
+        for i in $(seq 100); do [ ! -e "$HOME/waiting" ] || break; /bin/sleep 0.02; done
+        rm "$HOME/pause"
+        wait "$first"; wait "$second"
+        builds 1; build --check
+        [ -e "$HOME/waiting" ]
+        [ ! -L target/native-build.lock ]
+        [ ! -e target/release/.publish.99999999 ]
+        [ "$(cat target/libraries.key)" = "$(shasum <Cargo.lock)" ]"#,
+    );
+}
+
+#[test]
+fn a_failed_rename_rolls_back_the_cli_and_key() {
+    shell(
+        r#"
+        build; pull; ln "$P" "$HOME/previous"; key=$(cat "$P.key")
+        tool mv 'case "$3" in */careerbrew-native.key) exit 1 ;; esac
+exec /bin/mv "$@"'
+        says 1 'cannot write'
+        [ "$P" -ef "$HOME/previous" ]
+        [ "$(cat "$P.key")" = "$key" ]
+        no_partial_file"#,
+    );
+}
+
+#[test]
+fn a_program_that_fails_only_after_rename_restores_the_previous_set() {
+    shell(
+        r#"
+        build; pull; ln "$P" "$HOME/previous"; key=$(cat "$P.key")
+        tool mv 'if [ "$3" = target/release/careerbrew-native ] && [ "${2##*/}" != careerbrew-native ]; then
+            printf "#!/bin/sh\nexit 1\n" >"$2"
+        fi
+        exec /bin/mv "$@"'
+        says 1 'no program that runs'
+        [ "$P" -ef "$HOME/previous" ]
+        [ "$(cat "$P.key")" = "$key" ]
+        no_partial_file"#,
     );
 }
 
@@ -430,6 +492,14 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         [ ! -e "$cache/.run-99999999" ]
         [ ! -e "$cache/.build-99999999" ]
         [ -e "$cache/.run-$$" ]
+        if [ "$(uname -s)" = Linux ]; then
+            mkdir "$HOME/gnu"
+            ln -s /bin/kill "$HOME/gnu/kill"
+            for tool in bash dirname uname find xargs sort cut sha256sum; do
+                ln -s "$(command -v "$tool")" "$HOME/gnu/$tool"
+            done
+            CAREERBREW_NATIVE_REPO="$PWD" PATH="$HOME/gnu" "$HOME/selector" "$cache" privacy scan --staged
+        fi
         echo edit >>crates/teacher/src/lib.rs
         echo edit >>crates/cbcli/src/lib.rs  # a command change builds nothing (#3179)
         start=$SECONDS

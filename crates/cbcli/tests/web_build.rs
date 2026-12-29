@@ -314,6 +314,15 @@ fn web_build_and_check_need_only_sha256sum() {
         assert!(out.status.success(), "{out:?}");
         assert!(fixture.checkout.join("web/dist/index.html").is_file());
     }
+    // Existing SHA-1 stamps remain usable when the tool changes.
+    let legacy = Fixture::new();
+    legacy.build();
+    for file in ["web/dist/.build-key", "web/node_modules/.careerbrew-lock"] {
+        let key = fs::read_to_string(legacy.checkout.join(file)).unwrap();
+        assert!(key
+            .lines()
+            .all(|line| line.split_whitespace().next().unwrap().len() == 40));
+    }
 }
 
 #[test]

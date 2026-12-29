@@ -90,6 +90,10 @@ The exercise stories keep direct interpreter calls blocked. Only the isolated
 practice grader skips the story's own `python3` guard when searching PATH.
 The hosted guard and the second pass's stand-in still apply.
 
+The native build controls in `map_native_build` cover concurrent builders,
+abandoned staging folders, failed renames and a failed startup after publication.
+They also check the scanner with only GNU SHA-256 available (#3233).
+
 The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
 
 ```sh
