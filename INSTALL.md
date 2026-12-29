@@ -313,7 +313,8 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   export CAREERBREW_HOME="$original"
   bin=${CAREERBREW_BIN_DIR:-$HOME/.local/bin}
   launcher="$bin/careerbrew"
-  git worktree add --detach ../careerbrew-rollback e282cc78b
+  git branch careerbrew-pin e282cc78b
+  git worktree add --track -b careerbrew-rollback ../careerbrew-rollback careerbrew-pin
   cd ../careerbrew-rollback
   uv sync --locked
   scripts/build-web.sh
@@ -331,7 +332,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
 )
 ```
 
-Keep the worktree. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
+Keep both local branches and the worktree. The old updater fetches from the local pin so it can still refresh other sources and plugins. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
 Restart agents with that same launcher on PATH. For a service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it.
 Check that the web app shows your existing records before writing anything.
 To switch back, stop those processes, run `scripts/install-launcher.sh --native` in the original checkout and restart them.

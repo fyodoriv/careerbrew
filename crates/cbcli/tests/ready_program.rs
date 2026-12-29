@@ -285,9 +285,109 @@ fn a_wrong_checksum_installs_nothing() {
         .exists());
 }
 
+struct Rollback {
+    _home: tempfile::TempDir,
+    repo: PathBuf,
+    bin: PathBuf,
+    steps: String,
+}
+
+impl Rollback {
+    fn new(folder: &str) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap().join(folder);
+        let repo = root.join("current");
+        let bin = root.join(".local/bin");
+        for dir in [repo.join("scripts"), repo.join("private"), bin.clone()] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        script(&bin.join("uv"), "exit 0");
+        script(
+            &repo.join("scripts/build-web.sh"),
+            "mkdir -p web/dist && echo ready > web/dist/index.html",
+        );
+        script(
+            &repo.join("scripts/install-launcher.sh"),
+            r##"printf "#!/bin/bash\\nroot='%s'\\nmode=python\\n" "$PWD" > "$HOME/.local/bin/careerbrew""##,
+        );
+        let git = |args: &[&str]| {
+            ok(Command::new("git")
+                .env_clear()
+                .env("HOME", &root)
+                .env("PATH", SYSTEM)
+                .current_dir(&repo)
+                .args(args))
+        };
+        git(&["init", "-b", "main"]);
+        git(&["add", "scripts"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-m",
+            "release",
+        ]);
+        let pin = git(&["rev-parse", "HEAD"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "update",
+        ]);
+        let steps = rollback_steps().replace("e282cc78b", pin.trim());
+        Self {
+            _home: home,
+            repo,
+            bin,
+            steps,
+        }
+    }
+
+    fn command(&self, name: &str) -> Command {
+        let mut cmd = Command::new(name);
+        cmd.current_dir(&self.repo)
+            .env_clear()
+            .env("HOME", self.repo.parent().unwrap())
+            .env("PATH", format!("{}:{SYSTEM}", self.bin.display()));
+        cmd
+    }
+
+    fn install(&self) -> Command {
+        let mut cmd = self.command("bash");
+        cmd.args(["-c", &self.steps]);
+        cmd
+    }
+}
+
 #[test]
-fn rollback_builds_the_old_homepage_before_switching_launchers() {
-    let steps = include_str!("../../../INSTALL.md")
+fn rollback_passes_the_old_refresh_checks_without_following_main() {
+    let fixture = Rollback::new("test home");
+    ok(&mut fixture.install());
+    let git = |args: &[&str]| {
+        ok(fixture
+            .command("git")
+            .args(["-C", "../careerbrew-rollback"])
+            .args(args))
+    };
+    git(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    assert!(git(&["status", "--porcelain", "--untracked-files=no"]).is_empty());
+    git(&["fetch", "--quiet", "--no-tags"]);
+    assert_eq!(
+        git(&["rev-list", "--left-right", "--count", "HEAD...@{u}"]).trim(),
+        "0\t0"
+    );
+    assert_eq!(git(&["rev-parse", "HEAD"]), git(&["rev-parse", "main^"]));
+}
+
+fn rollback_steps() -> &'static str {
+    include_str!("../../../INSTALL.md")
         .split_once("### Roll back to the previous release")
         .unwrap()
         .1
@@ -296,8 +396,12 @@ fn rollback_builds_the_old_homepage_before_switching_launchers() {
         .unwrap()
         .split("```")
         .next()
-        .unwrap();
-    let mut lines = steps.lines().map(str::trim);
+        .unwrap()
+}
+
+#[test]
+fn rollback_builds_the_old_homepage_before_switching_launchers() {
+    let mut lines = rollback_steps().lines().map(str::trim);
     for required in [
         "set -eu",
         "cd ../careerbrew-rollback",
