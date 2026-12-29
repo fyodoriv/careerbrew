@@ -5766,26 +5766,23 @@ fn nonblocking_terminal_keeps_output_across_would_block() {
     use std::io::{self, Read, Write};
     use std::os::fd::{AsRawFd, RawFd};
 
-    // Start the command only after a real empty read, regardless of scheduling.
-    struct DelayedCommand {
+    // Write only after a real empty read, regardless of scheduling. Start no
+    // program: the sealed replay did not find printf.
+    struct DelayedWriter {
         reader: File,
         writer: Option<File>,
     }
-    impl AsRawFd for DelayedCommand {
+    impl AsRawFd for DelayedWriter {
         fn as_raw_fd(&self) -> RawFd {
             self.reader.as_raw_fd()
         }
     }
-    impl Read for DelayedCommand {
+    impl Read for DelayedWriter {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
             let result = self.reader.read(buf);
             if matches!(&result, Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
-                if let Some(writer) = self.writer.take() {
-                    assert!(std::process::Command::new("printf")
-                        .arg("café")
-                        .stdout(writer)
-                        .status()?
-                        .success());
+                if let Some(mut writer) = self.writer.take() {
+                    writer.write_all("café".as_bytes())?;
                 }
             }
             result
@@ -5801,7 +5798,7 @@ fn nonblocking_terminal_keeps_output_across_would_block() {
         assert_eq!(libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK), 0);
     }
     writer.write_all(b"before: ").unwrap();
-    let mut terminal = DelayedCommand {
+    let mut terminal = DelayedWriter {
         reader,
         writer: Some(writer),
     };
