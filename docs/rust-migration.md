@@ -1448,15 +1448,15 @@ source or a draft check still needs Python.
 
 These are intentional differences from Python:
 
-- The launcher of a checkout without `pyproject.toml` never starts `uv`; with no program it prints one line.
+- The native launcher never starts `uv`. During an upgrade the recovery launcher can retry a failed native installation.
 - `day watch on` and `start` stop a Python watcher and start the native one, where Python answered `already running`.
 - `plugin list` and `checkup` recognize conditional imports in inline Python commands and ignore module names in trailing import comments. A quoted `#` keeps the rest of the command visible. They name plugin files that use the Python form; with none the output is unchanged.
 - The doctor reports an old `.venv` as a note when the program answers and Python mode was not chosen.
   It says the folder can go only when `src/careerbrew` has no `.py` file; until then the day watcher can still need it.
 - A `start` whose old watcher did not stop lists the watcher as a blocker, not as done.
 
-A machine that skips this release keeps the old launcher and the old daily update, which stops at `uv sync` before it installs a new launcher.
-So the removal waits until every known machine has taken this release.
+A December installation can skip this release. The compatibility manifest lets its last `uv sync` reach the launcher installer.
+If the updater stops before it installs the launcher, follow [the two repair commands](../INSTALL.md#update-from-a-version-before-2027).
 
 ## Live part repairs (#3099)
 

@@ -244,7 +244,7 @@ All of these must be true:
 Every other match blocks.
 Every match also blocks when the answer is not certain: no `origin/main`, a shallow clone, a folder below the root, a push to a remote other than `origin`, or a failed Git command.
 The scanner reads file content only: it does not read commit messages, file names or branch names.
-Python still handles `--show`, relative paths and the default checkout.
+The native scanner handles `--show`, relative paths and the default checkout. Use `--show` only in your own terminal.
 
 ## Sensitive terms
 
