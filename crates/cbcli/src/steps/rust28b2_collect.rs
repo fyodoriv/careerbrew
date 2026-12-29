@@ -2329,17 +2329,18 @@ struct SourceCount {
 /// The ids each source gave, counted once the stored ids are known.
 #[derive(Default)]
 struct SourceCounts {
-    /// The source's name and its ids. None: the source failed.
-    sources: Vec<(String, Option<HashSet<String>>)>,
+    /// The source's name, its ids and whether its list is complete.
+    /// No ids: the source failed.
+    sources: Vec<(String, Option<HashSet<String>>, bool)>,
 }
 
 impl SourceCounts {
     /// Personal events never become evidence, so they are not counted.
-    fn add(&mut self, kind: &str, rows: Option<&[Canon]>) {
+    fn add(&mut self, kind: &str, rows: Option<&[Canon]>, complete: bool) {
         let repeats = self
             .sources
             .iter()
-            .filter(|(id, _)| id.split('#').next() == Some(kind))
+            .filter(|(id, ..)| id.split('#').next() == Some(kind))
             .count();
         let id = match repeats {
             0 => kind.to_owned(),
@@ -2354,13 +2355,13 @@ impl SourceCounts {
                 })
                 .collect()
         });
-        self.sources.push((id, ids));
+        self.sources.push((id, ids, complete));
     }
 
     /// The work feed is a source only when it gives rows.
     fn add_feed(&mut self, rows: &[Canon]) {
         if !rows.is_empty() {
-            self.add("feed", Some(rows));
+            self.add("feed", Some(rows), true);
         }
     }
 
@@ -2368,7 +2369,7 @@ impl SourceCounts {
     /// `marked` ids became personal during the run, so they count nowhere.
     fn against(self, mut seen: HashSet<String>, marked: &HashSet<String>) -> Vec<SourceCount> {
         let mut out = Vec::new();
-        for (id, mut ids) in self.sources {
+        for (id, mut ids, complete) in self.sources {
             if let Some(ids) = ids.as_mut() {
                 ids.retain(|id| !marked.contains(id));
                 if id == "feed" && ids.is_empty() {
@@ -2380,6 +2381,8 @@ impl SourceCounts {
                 let new = ids.into_iter().filter(|id| seen.insert(id.clone())).count();
                 (new as i64, total)
             });
+            // An incomplete list still claims its ids, but shows no count.
+            let count = count.filter(|_| complete);
             out.push(SourceCount { id, count });
         }
         out
