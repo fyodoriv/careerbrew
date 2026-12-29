@@ -154,6 +154,43 @@ fn a_launcher_on_a_checkout_without_python_runs_the_program_or_names_one_step() 
 }
 
 #[test]
+fn legacy_list_names_the_same_scripts_or_warns_when_it_cannot_check() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let Some(mut cmd) = legacy(&home) else { return };
+    let plugin = home.base.join("demo-source");
+    std::fs::create_dir(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: 1.0.0\n",
+    )
+    .unwrap();
+    for file in ["setup.py", "sink.py", "collect.py", "parse.py"] {
+        std::fs::write(plugin.join(file), "from careerbrew import paths\n").unwrap();
+    }
+    home.ok(NOW, &["plugin", "add", plugin.to_str().unwrap()]);
+    let args = ["plugin", "list"];
+    let expected = home.ok(NOW, &args);
+    assert_eq!(expected.matches("python form:").count(), 4);
+    let out = cmd
+        .args(args)
+        .env("CAREERBREW_NATIVE_BIN", port_home::BIN)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), expected);
+    let fallback = cmd
+        .env("CAREERBREW_NATIVE_BIN", home.base.join("missing"))
+        .output()
+        .unwrap();
+    assert!(fallback.status.success(), "{fallback:?}");
+    let text = String::from_utf8(fallback.stdout).unwrap();
+    assert!(
+        text.contains("demo") && text.contains("list is incomplete"),
+        "{text}"
+    );
+}
+
+#[test]
 fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
     let plugin = home.base.join("demo-source");
