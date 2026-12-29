@@ -266,6 +266,25 @@ impl Reader<'_> {
             .ok()
     }
 
+    /// Activity logs are plaintext. Keep the same map and splitlines checks
+    /// as rows(), without holding all maps during a weekly count.
+    pub fn visit_events(
+        &self,
+        offset: u64,
+        mut visit: impl FnMut(&Pairs) -> Option<()>,
+    ) -> Option<u64> {
+        use careerbrew_policy::text::{splitlines, strip};
+        careerbrew_vault::events::visit_lines(&self.path("logs/events.jsonl"), offset, |line| {
+            for part in splitlines(line) {
+                if !strip(part).is_empty() {
+                    let row = careerbrew_vault::json_yaml::json_read(part).ok()?;
+                    visit(plain_map(&row)?)?;
+                }
+            }
+            Some(())
+        })
+    }
+
     /// Every row must be a map (Python calls `.get` on it).
     pub fn rows(&self, path: &Path) -> Option<Vec<Pairs>> {
         self.store

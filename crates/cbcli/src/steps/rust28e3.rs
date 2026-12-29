@@ -184,6 +184,14 @@ fn machine_id(r: &Reader, effects: bool) -> Option<String> {
     }
 }
 
+/// One weekly invocation. A real export must also count any review
+/// event appended by the first collection. Only read the new tail.
+#[derive(Default)]
+struct Sessions {
+    offset: u64,
+    days: std::collections::BTreeSet<NaiveDate>,
+}
+
 /// `metrics_share.collect()` for this week; the metrics in key order.
 /// Without effects it only checks that every input is served: no row, no
 /// event, no machine id is written, so a refusal leaves nothing behind.
@@ -194,6 +202,7 @@ fn collect(
     repo: &Path,
     ctx: &Ctx,
     effects: bool,
+    sessions: &mut Sessions,
 ) -> Option<(String, Vec<(&'static str, Num)>)> {
     let day = clock.date();
     let start = day - Duration::days(i64::from(day.weekday().num_days_from_monday()));
@@ -214,15 +223,13 @@ fn collect(
         }
     };
     let mut m: Vec<(&'static str, Num)> = Vec::new();
-    let mut days: Vec<NaiveDate> = Vec::new();
-    for row in r.rows(&r.path("logs/events.jsonl"))? {
-        if let Some(d) = in_week(&stamp(&row, "ts")?)? {
-            if !days.contains(&d) {
-                days.push(d);
-            }
+    sessions.offset = r.visit_events(sessions.offset, |row| {
+        if let Some(d) = in_week(&stamp(row, "ts")?)? {
+            sessions.days.insert(d);
         }
-    }
-    m.push(("sessions", Num::Int(days.len() as i64)));
+        Some(())
+    })?;
+    m.push(("sessions", Num::Int(sessions.days.len() as i64)));
     if let Some(share) = review(r, vault, clock, repo, effects)? {
         m.push(("keep_share", share));
     }
@@ -509,7 +516,15 @@ pub(super) fn watch_weekly_readable(ctx: &Ctx) -> bool {
                 root: ctx.root.clone(),
             };
             let clock = Clock::now(&ctx.root)?;
-            collect(&reader, &vault, &clock, &repo_root()?, ctx, false)?;
+            collect(
+                &reader,
+                &vault,
+                &clock,
+                &repo_root()?,
+                ctx,
+                false,
+                &mut Sessions::default(),
+            )?;
         }
         Some(())
     };
@@ -527,7 +542,15 @@ pub(super) fn watch_weekly(ctx: &Ctx) -> Option<()> {
         root: ctx.root.clone(),
     };
     let clock = Clock::now(&ctx.root)?;
-    let (id, metrics) = collect(&reader, &vault, &clock, &repo_root()?, ctx, true)?;
+    let (id, metrics) = collect(
+        &reader,
+        &vault,
+        &clock,
+        &repo_root()?,
+        ctx,
+        true,
+        &mut Sessions::default(),
+    )?;
     let text = payload_text(&id, &owed.week, &metrics);
     let parent = export_parent(Path::new(&owed.dir), &owed.name, &ctx.root).ok()?;
     write_private_export(&parent, &owed.name, &ctx.root, &text).ok()?;
@@ -578,9 +601,10 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         store: vault.store(),
         root: ctx.root.clone(),
     };
+    let mut sessions = Sessions::default();
     // A check pass first: a refusal must come before any write.
-    collect(&reader, &vault, &clock, &repo, ctx, false)?;
-    let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true)?;
+    collect(&reader, &vault, &clock, &repo, ctx, false, &mut sessions)?;
+    let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true, &mut sessions)?;
     let text = payload_text(&id, &week, &metrics);
     let stdout = match target {
         None => format!("{text}\n{note}"),
@@ -596,7 +620,7 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(dir) => {
             // `write()` collects again: a second review row and event.
-            let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true)?;
+            let (id, metrics) = collect(&reader, &vault, &clock, &repo, ctx, true, &mut sessions)?;
             let text = payload_text(&id, &week, &metrics);
             let written = export_parent(Path::new(&dir), &name, &ctx.root)
                 .and_then(|parent| write_private_export(&parent, &name, &ctx.root, &text));
