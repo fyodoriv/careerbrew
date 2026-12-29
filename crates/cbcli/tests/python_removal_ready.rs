@@ -264,6 +264,29 @@ fn a_private_import_module_alias_still_loads_the_package() {
 }
 
 #[test]
+fn only_declared_loader_aliases_count_as_imports() {
+    use careerbrew_setup::plugins::uses_python_program;
+    for code in [
+        "from runpy import run_module as _run_module\n_run_module(\"careerbrew\")",
+        "from importlib import import_module as load_it\nload_it('careerbrew.work')",
+        "from builtins import __import__ as fetch\nprint(fetch('careerbrew'))",
+        "from runpy import (run_path, run_module as launch)\nlaunch('careerbrew')",
+        "from importlib import import_module as import_profile; import_profile('careerbrew')",
+    ] {
+        assert!(uses_python_program(code), "{code}");
+    }
+    for code in [
+        "from runpy import run_module as launch\nimport_profile('careerbrew')",
+        "from runpy import run_module as launch; import_profile('careerbrew')",
+        "from profiles import load as import_profile\nimport_profile('careerbrew')",
+        "from runpy import run_module as launch\nlaunch('careerbrewing')",
+        "launch('careerbrew')",
+    ] {
+        assert!(!uses_python_program(code), "{code}");
+    }
+}
+
+#[test]
 fn activated_exec_and_unrelated_import_helpers() {
     use careerbrew_setup::plugins::uses_python_program;
     assert_eq!(
