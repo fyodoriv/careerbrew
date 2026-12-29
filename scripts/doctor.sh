@@ -197,6 +197,16 @@ fi
 # End deployed commands check.
 # Real hand-overs to Python on this machine (#1682): counts only, kept outside the data folder.
 if [ -x "$native" ]; then echo "note  $(cb __handovers line 2>/dev/null)"; fi
+# Declared agent hooks (#1353): a hook `agentbrew sync` never installed is silent otherwise.
+if [ -x "$native" ]; then
+  hooks_row="$(cb __agent-hooks "$PWD" 2>/dev/null)"
+  case "$hooks_row" in
+    "ok    agent hooks:"*|"note  agent hooks:"*) echo "$hooks_row" ;;
+    "FAIL  agent hooks:"*) echo "$hooks_row"; fails=$((fails + 1)) ;;
+    *) echo "note  agent hooks: not checked: this careerbrew program has no answer -> fix: scripts/native-program.sh" ;;
+  esac
+fi
+# End declared agent hooks.
 if git rev-parse --git-dir >/dev/null 2>&1; then
   [ -z "$(git ls-files private)" ] && ok "no private/ file tracked by git" || fail "private/ files are tracked" "git rm -r --cached private"
 fi

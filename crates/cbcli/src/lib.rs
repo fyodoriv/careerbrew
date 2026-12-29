@@ -4,6 +4,7 @@
 //! rust-26 adds the parity-tested read-only commands of merged domain crates
 //! (`routed`), and each later step adds its handlers in `steps`. Anything else exits 64 (`UNSUPPORTED`), and the console
 //! script runs it in Python and logs `cli.native_unsupported`.
+pub mod agent_hooks;
 pub mod args;
 pub mod checkup_runs;
 pub use careerbrew_setup::entry as events;
