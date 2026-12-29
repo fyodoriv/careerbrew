@@ -1,8 +1,7 @@
 //! The day views the native front answers itself (rust-29c, #452).
 //!
-//! Each view answers exactly like `server.py`, or returns None. None means
-//! "not this shape": the front then forwards the request to the Python
-//! handler. A view reads every input it needs before it creates a file.
+//! Each view reads all required inputs before creating a file. A view
+//! returns None for an unsupported input.
 //!
 //! Served now:
 //! Overview reads installed plugin metadata, and Inbox uses the shared

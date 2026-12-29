@@ -940,8 +940,7 @@ fn goals_view(ctx: &Context, dist: &Path) -> Option<J> {
 
 // ---------- /api/exercises ----------
 
-/// `GET /api/growth`: `work/growth.py`'s report, with task titles (the owner's
-/// own page). None forwards to Python.
+/// `GET /api/growth` shows the shared growth report with task titles on the owner's page.
 fn growth_view(ctx: &Context, dist: &Path) -> Option<J> {
     let now = crate::token::local_now(ctx);
     let ranked = || careerbrew_career::ranking::open_ids(&ctx.root, now);

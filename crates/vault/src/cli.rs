@@ -1,5 +1,4 @@
-//! `cmd_data_edit` and `cmd_secret_set` behind injected adapters. These
-//! functions are component-only; the production Python handlers stay routed.
+//! Vault commands use injected adapters for terminal and host operations.
 
 use crate::canon::Canon;
 use crate::events::{self, Clock};
@@ -10,7 +9,7 @@ use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-/// The only names `data show --keys` may print for your offers file (KEYS in jobs/market.py).
+/// The only names `data show --keys` may print for the offers file.
 const OFFER_KEYS: &[&str] = &[
     "pay",
     "postings",
