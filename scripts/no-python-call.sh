@@ -40,9 +40,8 @@ story_name() {
   [[ /proc/$runner/exe -ef /bin/bash ]] || return 1
   if [[ ! /proc/$runner/fd/255 -ef $checkout/scripts/e2e.sh ]]; then
     mapfile -d '' -t worker < "/proc/$runner/cmdline" || return 1
-    # The worker's one argument is a turn: a story, or stories that take turns.
-    [[ ${worker[1]} == -c && ${worker[2]} == 'for t in $1; do run_file "$t"; done' &&
-       " ${worker[4]} " == *" ${path#"$checkout"/} "* ]] || return 1
+    [[ ${worker[1]} == -c && ${worker[2]} == 'run_file "$1"' &&
+       $checkout/${worker[4]} == "$path" ]] || return 1
     runner=$(parent_pid "$runner") || return 1
     [[ /proc/$runner/exe -ef /usr/bin/xargs ]] || return 1
     runner=$(parent_pid "$runner") || return 1

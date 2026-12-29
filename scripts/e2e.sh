@@ -17,9 +17,6 @@
 # only when it fails, and every file runs even after a failure.
 # Stories that run Playwright take longest, so they start first. Each one calls
 # browser_story (tests/e2e/lib.sh) for a port and an output folder of its own.
-# A story with a line "# e2e: exclusive: <reason>" must not run beside another
-# story with that line. Such stories take turns on one worker, which starts
-# first, while the other workers run the rest.
 # A story with a line "# e2e: serial: <reason>" flaked beside the others, so it
 # runs alone after them.
 # Each file's result (ok or fail) goes to .metrics/e2e-results.json under the
@@ -102,13 +99,12 @@ if [ -n "${E2E_SHARD:-}" ]; then
   [ ${#tests[@]} -gt 0 ] || { echo "e2e: 0 file(s) passed"; exit 0; }
 fi
 
-serial=() exclusive=() browser=() other=()
+serial=() browser=() other=()
 for t in "${tests[@]}"; do
   if grep -q 'npx playwright' "$t"; then
     grep -q '^browser_story' "$t" || { echo "e2e: $t runs Playwright without browser_story, so it would share a port and web/test-results with the others (fix: call browser_story after sourcing lib.sh)" >&2; exit 1; }
   fi
   if grep -q '^# e2e: serial' "$t"; then serial+=("$t")
-  elif grep -q '^# e2e: exclusive' "$t"; then exclusive+=("$t")
   elif grep -q 'npx playwright' "$t"; then browser+=("$t")
   else other+=("$t")
   fi
@@ -195,12 +191,9 @@ run_file() { # run_file <file>: run one story file; write <name>.log and <name>.
 }
 export -f run_file
 
-# Each argument is one turn: a file, or the exclusive files with spaces between
-# them (a story file's name holds no space).
-chain="${exclusive[*]-}"
-if [ $(( ${#exclusive[@]} + ${#browser[@]} + ${#other[@]} )) -gt 0 ]; then
-  printf '%s\0' ${chain:+"$chain"} ${browser[@]+"${browser[@]}"} ${other[@]+"${other[@]}"} |
-    xargs -0 -n 1 -P "$jobs" bash -c 'for t in $1; do run_file "$t"; done' _ || true
+if [ $(( ${#browser[@]} + ${#other[@]} )) -gt 0 ]; then
+  printf '%s\0' ${browser[@]+"${browser[@]}"} ${other[@]+"${other[@]}"} |
+    xargs -0 -n 1 -P "$jobs" bash -c 'run_file "$1"' _ || true
 fi
 for t in ${serial[@]+"${serial[@]}"}; do run_file "$t"; done
 

@@ -75,7 +75,6 @@ fn coverage() -> io::Result<ExitCode> {
 struct Story {
     file: String,
     serial: bool,
-    exclusive: bool,
     browser: bool,
     isolated: bool,
     weight: u64,
@@ -110,7 +109,6 @@ fn stories() -> io::Result<Vec<Story>> {
             weight,
             browser: body.contains("npx playwright"),
             serial: body.lines().any(|s| s.starts_with("# e2e: serial")),
-            exclusive: body.lines().any(|s| s.starts_with("# e2e: exclusive")),
             isolated: body.lines().any(|s| s.starts_with("browser_story")),
         });
     }
@@ -191,17 +189,8 @@ fn schedule() -> io::Result<ExitCode> {
         }
     }
     let logs = tempfile::tempdir()?;
-    // Each entry is one turn of a worker. The exclusive stories are one turn.
-    let (exclusive, mut rest): (Vec<_>, Vec<_>) = tests
-        .iter()
-        .filter(|s| !s.serial)
-        .partition(|s| s.exclusive);
-    rest.sort_by_key(|s| !s.browser);
-    let mut parallel = Vec::new();
-    if !exclusive.is_empty() {
-        parallel.push(exclusive);
-    }
-    parallel.extend(rest.into_iter().map(|s| vec![s]));
+    let mut parallel: Vec<_> = tests.iter().filter(|s| !s.serial).collect();
+    parallel.sort_by_key(|s| !s.browser);
     let jobs = env::var("E2E_JOBS")
         .ok()
         .filter(|s| !s.is_empty())
@@ -224,10 +213,8 @@ fn schedule() -> io::Result<ExitCode> {
         for _ in 0..workers {
             handles.push(scope.spawn(|| {
                 let mut done = Vec::new();
-                while let Some(turn) = parallel.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    for t in turn {
-                        done.push((&t.file, one(t, logs.path())));
-                    }
+                while let Some(t) = parallel.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    done.push((&t.file, one(t, logs.path())));
                 }
                 done
             }));
