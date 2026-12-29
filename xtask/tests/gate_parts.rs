@@ -1425,6 +1425,12 @@ fn run_of(
             let selected = &jobs[name]["with"]["selected"];
             if selected.is_badvalue() || holds(selected, &context) {
                 started.insert(part_name(entry));
+                if let Some(selector) = jobs[name]["with"]["partner"].as_str() {
+                    let partner = expr(selector, &context);
+                    if let Some(name) = partner.as_str().filter(|s| !s.is_empty()) {
+                        assert!(started.insert(name.into()), "duplicate {name}");
+                    }
+                }
             }
         }
     }
@@ -1702,7 +1708,7 @@ fn a_short_e2e_run_starts_one_job() {
     };
     assert_eq!(started("us-62-notifications"), ["e2e-1"]);
     for whole in ["", "all"] {
-        assert_eq!(started(whole), ["e2e-1", "e2e-2"], "{whole}");
+        assert_eq!(started(whole), ["e2e-1"], "{whole}");
     }
 }
 

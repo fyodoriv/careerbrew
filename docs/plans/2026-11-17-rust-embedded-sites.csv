@@ -131,6 +131,7 @@ workflow-run,.github/workflows/gate-part.yml,run: rustfmt --edition 2021 --check
 workflow-run,.github/workflows/gate-part.yml,run: scripts/check.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/clippy-changed.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: |-,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: |- #2,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/metrics.sh proof print,rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/native-suites.sh check ""$SUITES""",rust-27
@@ -158,6 +159,7 @@ workflow-run,.github/workflows/gate-part.yml,run: | #13,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #14,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #15,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: exit 1,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: exit 1 #2,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/nightly-verdict.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: |,rust-27

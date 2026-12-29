@@ -529,12 +529,16 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ### Shared Linux preparation (#3260)
 
+Linux runs both browser shares in one job. The second step runs after a first
+failure. A skipped or failed share fails the job. Named stories still run once.
+The nightly and optional no-Python reports retain separate machines for their
+extra pass. The README proof and macOS jobs keep their original scope.
+
 - **Hypothesis**: Sharing preparation cuts runner use by at least 50 minutes a day and reduces median queue time without losing tests.
 - **Measurement**: Compare `gh run view <run> --json jobs` with joint run 52487495348. Count machines, seconds before gate steps excluding replay tests, test names, median queue wait and total time on comparable gates.
 - **Success**: At least 3 fewer jobs and 6 fewer preparation minutes per gate, identical test names and every job under 35 minutes.
 - **Pivot**: Remove a pair at 40 minutes or a 20% gate slowdown on 2 quiet runs.
 - **Anchor**: Forsgren, Humble and Kim (2018), and the 29 December 2026 timings in #3260.
-
 
 ### Rehearse without Python
 

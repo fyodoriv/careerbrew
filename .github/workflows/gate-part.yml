@@ -11,6 +11,12 @@ on:
       os:
         type: string
         required: true
+      partner:
+        type: string
+        default: ""
+      partner_steps:
+        type: string
+        default: ""
       selected:
         description: false skips the part (ci.yml's one-part run)
         type: boolean
@@ -443,6 +449,25 @@ jobs:
             exec bash scripts/no-python.sh gate
           fi
           scripts/check.sh
+
+      - name: ${{ inputs.partner }} (scripts/check.sh)
+        id: partner
+        if: "!cancelled() && inputs.partner != '' && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure')"
+        env:
+          CHECK_STEPS: ${{ inputs.partner_steps }}
+          REHEARSE: ${{ inputs.rehearse }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+          E2E_SHARD: 2/2
+          CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
+        run: |-
+          if [[ $REHEARSE == true ]]; then
+            exec bash scripts/no-python.sh gate
+          fi
+          scripts/check.sh
+
+      - name: Require both parts
+        if: always() && inputs.partner != '' && (steps.gate.outcome != 'success' || steps.partner.outcome != 'success')
+        run: exit 1
 
       # A report, never a gate: it prints how many story files pass (#2246).
       - name: Stories without Python (report)
