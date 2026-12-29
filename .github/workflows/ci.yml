@@ -444,9 +444,9 @@ jobs:
       os: ubuntu-24.04
       # A quick or short native-cli run is one job: the first share replays and tests its suites itself.
       selected: >-
-        ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
-        (matrix.part.name != 'native' || inputs.part == 'native') &&
-        (matrix.part.name != 'native-cli-census' || inputs.part == 'native-cli-census') &&
+        ${{ (((!inputs.part || inputs.part == 'all') &&
+        matrix.part.name != 'native' && matrix.part.name != 'native-cli-census') ||
+        inputs.part == (matrix.part.select || matrix.part.name)) &&
         (inputs.part != 'native-cli' || inputs.suites == 'all' || matrix.part.shard == '1/2') }}
       partner: ${{ (!inputs.part || inputs.part == 'all') && matrix.part.partner || '' }}
       partner_steps: ${{ matrix.part.partner_steps || '' }}

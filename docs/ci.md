@@ -558,7 +558,9 @@ extra pass. The README proof and macOS jobs keep their original scope.
 Full gates run native after xtask, the settings census after CLI share 1,
 and checks after CLI share 2. Each step keeps its test group and Python policy.
 The replay job stays separate. Web-only changes still run checks alone alongside
-the browser job. Single-part dispatches omit the unrelated partner.
+the browser job. Only the full gate suppresses the standalone native and
+census jobs. A focused dispatch selects by the part's manual name and omits
+the unrelated partner.
 
 - **Hypothesis**: Sharing preparation cuts runner use by at least 50 minutes a day and reduces median queue time without losing tests.
 - **Measurement**: Compare `gh run view <run> --json jobs` with joint run 52487495348. Count machines, seconds before gate steps excluding replay tests, test names, median queue wait and total time on comparable gates.
