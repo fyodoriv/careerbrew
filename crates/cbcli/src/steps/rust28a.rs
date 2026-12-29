@@ -1257,7 +1257,11 @@ fn listening_pids(port: u16) -> Vec<i64> {
 }
 
 fn lsof_pids(select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {
-    listener_pids("lsof", select, budget)
+    #[cfg(target_os = "linux")]
+    let program = "lsof";
+    #[cfg(not(target_os = "linux"))]
+    let program = system_lsof().ok()?;
+    listener_pids(program, select, budget)
 }
 
 fn listener_pids(program: &str, select: &[&str], budget: LookupBudget) -> Option<Vec<i64>> {

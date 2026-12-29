@@ -1749,7 +1749,8 @@ fn older_python_server(h: &Home, port: u16) -> Child {
 /// The upgrade: the older Python server is named, stopped and replaced.
 #[test]
 fn open_replaces_a_tracked_python_server_with_the_rust_one() {
-    replace_tracked_python_server("/usr/bin:/bin:/usr/sbin");
+    // A scheduled Mac command has no /usr/sbin on PATH.
+    replace_tracked_python_server("/usr/bin:/bin");
 }
 
 #[cfg(target_os = "linux")]

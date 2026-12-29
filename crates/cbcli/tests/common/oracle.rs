@@ -539,7 +539,12 @@ pub fn checkup_fixture(h: &mut Home) {
     common::synthetic_index(h);
     // macOS probes sysctl even for a matching CPU. Exercise the same
     // successful architecture check as Linux with a restricted tool path.
-    common::fake_tools(h, &[("sysctl", "echo 0")]);
+    let probe = if cfg!(target_arch = "aarch64") {
+        "echo 1"
+    } else {
+        "echo 0"
+    };
+    common::fake_tools(h, &[("sysctl", probe)]);
     let cpu = match std::env::consts::ARCH {
         "aarch64" if cfg!(target_os = "macos") => "arm64",
         arch => arch,
