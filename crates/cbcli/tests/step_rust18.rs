@@ -886,6 +886,17 @@ fn standup_json_inputs_save_one_report() {
 }
 
 #[test]
+fn standup_names_a_directory_instead_of_blaming_note_contents() {
+    strict(NOW);
+    let home = standup_home("standup-directory", "timezone: UTC\n");
+    let got = observe(&home, &["work", "standup", "--talk", "."], &Side::Native);
+    assert_eq!(got.code, Some(2));
+    assert!(got.stdout.contains("directory"), "{}", got.stdout);
+    assert!(got.stdout.contains("readable file"));
+    assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
 fn standup_reads_each_input_from_stdin_with_python_disabled() {
     use std::io::{Seek, Write};
 
