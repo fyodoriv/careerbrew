@@ -921,3 +921,18 @@ mkdir "$SHARED/lock" && rmdir "$SHARED/lock""#,
         assert_eq!(s.order(), "x\ny\nweb\ncli\n");
     }
 }
+
+#[test]
+fn the_python_block_knows_the_worker_of_the_story_runner() {
+    let script = |name: &str| {
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name)).unwrap()
+    };
+    let runner = script("scripts/e2e.sh");
+    let worker = runner
+        .split_once(r#"-P "$jobs" bash -c '"#)
+        .and_then(|(_, rest)| rest.split_once("' _"))
+        .expect("the story worker of scripts/e2e.sh")
+        .0;
+    // The CI job lets a story grade exercises only when it knows this exact command.
+    assert!(script("scripts/no-python-call.sh").contains(&format!("== '{worker}'")));
+}
