@@ -82,10 +82,31 @@ const WORDS: &str = "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleve
 const UNITS: &str = r"percent|pct|x|times|ms|s|secs?|seconds?|mins?|minutes?|hrs?|hours?|(?:days?|weeks?|months?|years?)(?!\s+over\b)|k|m|bn|dollars?|euros?|pounds?|usd|eur|gbp";
 const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|between|than|per|around|about|for|after|before|on";
 
+const COUNT: &str = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|hundred";
+
+#[test]
+fn plugin_guide_lists_the_public_metrics_number_words() {
+    let guide = include_str!("../../../docs/plugins.md");
+    for (label, words) in [
+        ("Standalone number words", WORDS),
+        ("Headcount words", COUNT),
+    ] {
+        let listed = guide
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("- {label} include ")))
+            .unwrap();
+        let expected = words
+            .split('|')
+            .map(|word| word.replace("s?", "(s)"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        assert_eq!(listed, format!("{expected}."));
+    }
+}
+
 /// `_ANY`: every digit run and number word.
 fn any() -> String {
     // Only the compound itself decides whether a number word is a headcount.
-    const COUNT: &str = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|hundred";
     const ROLE: &str = "person|people|member|engineer|developer|designer|manager|analyst|scientist|researcher|tester|writer|strong";
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
     format!(r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b(?:{COUNT})-(?:{ROLE})s?\b|(?<!no ){joined}\b(?!-)")
