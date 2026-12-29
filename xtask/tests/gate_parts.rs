@@ -452,11 +452,11 @@ fn push_ci_replaces_pending_runs_and_lets_running_runs_finish() {
     let concurrency = &workflow(CI)["concurrency"];
     assert_eq!(
         text(&concurrency["group"]),
-        "ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.run_id }}"
+        "ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.event_name == 'workflow_dispatch' && format('{0}:{1}:{2}', github.ref, inputs.part, github.sha) || github.run_id }}"
     );
     assert_eq!(
         text(&concurrency["cancel-in-progress"]),
-        "${{ github.event_name != 'push' }}"
+        "${{ github.event_name == 'pull_request' }}"
     );
 }
 
@@ -3263,4 +3263,48 @@ fn full_gate_pairs_reuse_the_standalone_steps_and_groups() {
             second != "checks"
         );
     }
+}
+
+#[test]
+fn dispatch_replaces_only_older_runs_of_other_commits_for_the_same_selection() {
+    let step = ci_step("dispatch", "Replace obsolete dispatches");
+    let dir = tempfile::tempdir().unwrap();
+    executable(
+        &dir.path().join("gh"),
+        r#"#!/bin/bash
+if [[ $2 == *runs ]]; then
+    cat runs
+else
+    echo "$*" >> cancelled
+fi
+"#,
+    );
+    let row = |id, branch, sha, title, status| json!({"id":id,"head_branch":branch,"head_sha":sha,"display_title":title,"status":status});
+    let runs = json!({"workflow_runs":[
+        row(1,"topic","old","CI checks","in_progress"),
+        row(2,"topic","new","CI checks","queued"),
+        row(3,"topic","old","CI native","queued"),
+        row(4,"other","old","CI checks","queued"),
+        row(5,"topic","old","CI checks","completed"),
+        row(6,"topic","new","CI checks","in_progress"),
+        row(7,"topic","later","CI checks","in_progress")
+    ]});
+    write(&dir.path().join("runs"), &runs.to_string());
+    let path = format!("{}:{}", dir.path().display(), env::var("PATH").unwrap());
+    let out = bash(
+        text(&step["run"]),
+        dir.path(),
+        &[
+            ("PATH", &path),
+            ("GITHUB_REPOSITORY", "example/repo"),
+            ("GITHUB_RUN_ID", "6"),
+            ("GITHUB_REF_NAME", "topic"),
+            ("GITHUB_SHA", "new"),
+        ],
+    );
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        lines(&dir.path().join("cancelled")),
+        ["api repos/example/repo/actions/runs/1/cancel --method POST"]
+    );
 }

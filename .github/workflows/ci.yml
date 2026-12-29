@@ -1,5 +1,5 @@
 name: CI
-run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' || inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' || inputs.part == 'native-cli' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || '' }}"
+run-name: "${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || inputs.part == 'native-cli' && (inputs.suites == '' || inputs.suites == 'quick') && 'quick native-cli' || inputs.part == 'native-cli' && inputs.suites == 'all' && 'all native-cli' || inputs.part == 'native-cli' && format('short native-cli: {0}', inputs.suites) || inputs.part == 'e2e' && inputs.suites != '' && inputs.suites != 'all' && format('short e2e: {0}', inputs.suites) || inputs.part && format('CI {0}', inputs.part) || '' }}"
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -61,14 +61,43 @@ concurrency:
   # Main pushes replace the pending run and let the running gate finish.
   group: >-
     ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
-    || github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+    || github.event.pull_request.number
+    || github.event_name == 'workflow_dispatch' && format('{0}:{1}:{2}', github.ref, inputs.part, github.sha)
+    || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Parallel read-only Git calls must leave the index stable for the terms scan.
 env:
   GIT_OPTIONAL_LOCKS: "0"
 
 jobs:
+  # Native cancellation cannot compare two SHAs. Keep write access out of
+  # every test job. This job never checks out or runs the branch's programs.
+  dispatch:
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Replace obsolete dispatches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          runs="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$runs/workflows/ci.yml/runs" --method GET --paginate \
+            -f event=workflow_dispatch -f branch="$GITHUB_REF_NAME" -F per_page=100 |
+            jq -sr --argjson id "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF_NAME" '
+              [.[].workflow_runs[]] as $runs |
+              ($runs[] | select(.id == $id) | .display_title) as $title |
+              $runs[] | select(.id < $id and .head_sha != $sha and .head_branch == $ref and
+                .display_title == $title and (.status == "in_progress" or .status == "queued")) | .id
+            ' > obsolete
+          while read -r id; do
+            gh api "$runs/runs/$id/cancel" --method POST
+          done < obsolete
+
   restic:
     if: github.event_name == 'workflow_dispatch' && inputs.part == 'restic'
     name: Restic backup story (ubuntu-24.04)

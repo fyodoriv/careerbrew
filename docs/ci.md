@@ -81,6 +81,15 @@ can follow.
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
 
+### Replacing a manual run
+
+A new branch dispatch cancels older queued or running CI dispatches with
+the same selection title on that branch and a different commit. A repeated
+run on the same commit lets the active run finish. GitHub's concurrency
+expression sees only the incoming commit. A separate job compares both
+commits before cancellation. Only that job has Actions write access and it
+does no checkout. Push and pull request policies stay unchanged.
+
 ### Stories without Python
 
 The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
