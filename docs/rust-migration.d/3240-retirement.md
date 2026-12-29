@@ -6,3 +6,4 @@ A failed watcher turn resets the wait to the configured interval. Only successfu
 Signed-in web requests ignore retired Python overrides for actions and the watcher.
 The posting check returns HTTP 400 with the career-ops install command when no reader is installed.
 A failed update points to the previous native executable and the rebuild command.
+The launcher regression checks that a missing program stops refresh with exit 1 and leaves every byte of the installed launcher intact.
