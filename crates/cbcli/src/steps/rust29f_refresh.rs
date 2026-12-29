@@ -1401,7 +1401,7 @@ fn usage() -> (f64, f64) {
 /// 180 characters.
 fn popup_text(message: &str, terms: &[String], ties: bool) -> String {
     let said = if ties {
-        careerbrew_policy::outputs::redact_union(message, terms)
+        careerbrew_policy::outputs::redact(message, terms)
     } else {
         careerbrew_policy::outputs::redact(message, terms)
     };

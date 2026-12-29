@@ -4,6 +4,7 @@
 
 use crate::allow::{self, PyError};
 use crate::canary::{self, Rules};
+use crate::outputs;
 use crate::pyre::{self, Regex};
 use crate::text;
 
@@ -75,12 +76,16 @@ pub fn scrub_public(
     if replacement.contains('\\') {
         return Err(PyError::new("TypeError", "unsupported input shape"));
     }
-    let mut out = text::normalize(text_in);
+    // All terms match the unchanged text, as in `outputs::redact`: one after
+    // the other, the first would break a term that overlaps it.
+    let chars: Vec<char> = text::normalize(text_in).chars().collect();
+    let mut spans = Vec::new();
     for t in terms {
         if let Some(src) = canary::public_term_pattern_source(t) {
-            out = compile(rules, &src, true)?.sub(&out, replacement);
+            spans.extend(compile(rules, &src, true)?.every_match(&chars));
         }
     }
+    let mut out = outputs::hide(&chars, spans, replacement);
     for (src, icase) in PUBLIC_PATTERNS {
         out = compile(rules, src, *icase)?.sub(&out, "");
     }

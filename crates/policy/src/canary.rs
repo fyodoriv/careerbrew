@@ -136,9 +136,16 @@ impl Rules {
             .collect()
     }
 
-    /// Every `finditer` match of one term's pattern as char (start, end).
+    /// The matches of one term's pattern as char (start, end), from every
+    /// start: a term that overlaps itself is covered in full.
     pub(crate) fn match_spans(&self, term: &str, chars: &[char]) -> Vec<(usize, usize)> {
-        self.pattern(term).find_all(chars)
+        let pattern = self.pattern(term);
+        if pattern.atoms.is_empty() {
+            return pattern.find_all(chars);
+        }
+        (0..chars.len())
+            .filter_map(|s| pattern.from(chars, 0, s).map(|e| (s, e)))
+            .collect()
     }
 
     /// `privacy.leak_spans` over supplied terms: (term id, line, how, matched text).

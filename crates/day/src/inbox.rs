@@ -10,7 +10,7 @@
 //! `Stop::Refuse` names an input this port cannot read like Python does.
 
 use crate::signals;
-use careerbrew_policy::outputs::{cut, redact_union, splits_term};
+use careerbrew_policy::outputs::{cut, redact, splits_term};
 use careerbrew_projects::{priorities, project_priority};
 use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
@@ -196,7 +196,7 @@ pub fn migrate_task_link(task: &mut Pairs, root: &Path) -> R<()> {
                 }
             })?;
             if splits_term(&previous, 300, &terms) {
-                redact_union(&previous, &terms)
+                redact(&previous, &terms)
             } else {
                 previous.clone()
             }

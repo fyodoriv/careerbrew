@@ -273,7 +273,7 @@ impl Ctx<'_> {
     }
 
     /// The terms of the privacy scan, which runs even when `say_terms` refuses
-    /// for overlapping terms: no term is skipped. True asks for `redact_union`.
+    /// for overlapping terms: no term is skipped. True asks for `redact`.
     pub fn scan_terms(&self) -> Option<(Vec<String>, bool)> {
         let terms = crate::all_terms(&self.root);
         self.guard(terms.is_none(), "redaction");
@@ -471,10 +471,7 @@ pub fn said(mut out: Outcome, terms: &[String], how: Said) -> Option<Outcome> {
 
 /// Terminal output when installed terms can overlap.
 fn say_union(text: &str, terms: &[String]) -> String {
-    format!(
-        "{}\n",
-        careerbrew_policy::outputs::redact_union(text, terms)
-    )
+    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
 }
 
 /// One step's handlers.

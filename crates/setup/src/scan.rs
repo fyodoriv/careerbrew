@@ -141,7 +141,7 @@ fn answer(
     let live = std::io::stdout().is_terminal();
     for (line, secret) in rows {
         let line = if ties {
-            careerbrew_policy::outputs::redact_union(&line, terms)
+            careerbrew_policy::outputs::redact(&line, terms)
         } else {
             line
         };
