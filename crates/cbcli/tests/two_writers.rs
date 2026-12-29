@@ -394,3 +394,41 @@ fn a_new_story_keeps_a_story_saved_meanwhile() {
         "{saved}"
     );
 }
+
+#[test]
+fn consume_keeps_the_destination_when_it_is_the_input() {
+    // Intentional difference from Python: never unlink the newly saved file.
+    let h = home(&[("in/a.md", "Source\n")]);
+    let doc = format!("runbook:{}", h.data.join("in/a.md").display());
+    run(&h, &["learn", "start", "Toy", "--doc", &doc]);
+    let project = h.data.join("learn/toy");
+    let note = project.join("notes/a.md");
+    fs::create_dir_all(note.parent().unwrap()).unwrap();
+    fs::write(&note, "Only copy\n").unwrap();
+    run(
+        &h,
+        &[
+            "learn",
+            "note",
+            "Toy",
+            "a.md",
+            "--set",
+            note.to_str().unwrap(),
+            "--consume",
+        ],
+    );
+    assert_eq!(text(&note), "Only copy\n");
+    let concepts = project.join("concepts.yaml");
+    fs::write(&concepts, "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n").unwrap();
+    run(
+        &h,
+        &[
+            "learn",
+            "concepts",
+            "Toy",
+            concepts.to_str().unwrap(),
+            "--consume",
+        ],
+    );
+    assert!(text(&concepts).contains("deploy"));
+}
