@@ -669,5 +669,23 @@ esac"#;
         assert_eq!(detail.contains("found 1.0.0"), old, "{id}: {detail}");
         let recent = h.data.join("work/update-success.json").exists();
         assert_eq!(recent, !old, "{id}");
+        if old {
+            // Intentional difference from Python. A failed rebuild leaves only the native executable.
+            let previous = h
+                ._dir
+                .path()
+                .join("checkout/target/release/careerbrew-native");
+            fs::create_dir_all(previous.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink("/bin/true", &previous).unwrap();
+            let mut cmd = Command::new(BIN);
+            base(&mut cmd, &h);
+            let result = cmd.args(["update", "--force"]).output().unwrap();
+            let shown = String::from_utf8(result.stdout).unwrap();
+            assert!(result.status.success(), "{shown}");
+            assert!(shown.contains("previous native executable"), "{shown}");
+            assert!(shown.contains("scripts/native-program.sh"), "{shown}");
+            assert!(!shown.contains("on Python"), "{shown}");
+            assert!(previous.is_file());
+        }
     }
 }

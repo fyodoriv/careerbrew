@@ -5,3 +5,4 @@ The launcher installer checks that the native program starts before replacing an
 A failed watcher turn resets the wait to the configured interval. Only successful quiet turns increase the wait.
 Signed-in web requests ignore retired Python overrides for actions and the watcher.
 The posting check returns HTTP 400 with the career-ops install command when no reader is installed.
+A failed update points to the previous native executable and the rebuild command.

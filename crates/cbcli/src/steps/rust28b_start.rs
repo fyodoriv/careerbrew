@@ -1299,7 +1299,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let note = if *good {
                 "ok"
             } else if name == "native program" {
-                "failed; the work day still starts, on Python"
+                "failed. Keep using the previous native executable if available. Run scripts/native-program.sh in the checkout to rebuild."
             } else if name == "web pages" {
                 "failed; the work day still starts, with the web app as it was"
             } else {
