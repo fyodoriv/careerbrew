@@ -32,6 +32,7 @@ while IFS= read -r line; do
       case "$FAKE_MODE" in
         slow-init) sleep 0.2 ;;
         stuck-init) exec sleep 60 ;;
+        interrupt-init) sleep 0.2; kill -TERM "$PPID"; exec sleep 60 ;;
         fail-once) if [ ! -f "$FAKE_LOG.retry" ]; then
           touch "$FAKE_LOG.retry"
           printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"failed"}}\n' "$id"
@@ -329,6 +330,26 @@ fn a_failed_handshake_answers_once_and_the_next_call_retries() {
 }
 
 #[test]
+fn sigterm_during_start_ends_the_group_and_fails_waiting_calls_once() {
+    let home = Home::new();
+    let output = home.serve(
+        &[call(1, "search_jobs"), call(2, "get_job_details")],
+        &[("FAKE_MODE", "interrupt-init")],
+    );
+    assert!(output.status.success());
+    let answers = replies(&output);
+    assert_eq!(answers.len(), 2);
+    for id in [1, 2] {
+        refusal(by_id(&answers, id), -32603, "shutting down");
+    }
+    let log = home.read("fake.log");
+    assert_eq!(log.matches("pid ").count(), 1);
+    assert!(!log.contains("tools/call"));
+    let pid = log.lines().find_map(|l| l.strip_prefix("pid ")).unwrap();
+    assert!(!alive(pid));
+}
+
+#[test]
 fn startup_times_out_with_agent_input_still_open() {
     let home = Home::new();
     let mut child = home
@@ -371,7 +392,7 @@ fn eof_bounds_a_stalled_handshake() {
         by_id(&answers, 0)["result"]["protocolVersion"],
         "2025-06-18"
     );
-    refusal(by_id(&answers, 1), -32603, "same chat");
+    refusal(by_id(&answers, 1), -32603, "closed its input");
     assert_eq!(by_id(&answers, 2)["result"], json!({}));
     assert_eq!(
         by_id(&answers, 3)["result"]["tools"]

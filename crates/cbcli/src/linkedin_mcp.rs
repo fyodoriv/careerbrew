@@ -688,6 +688,10 @@ fn serve() -> i32 {
         }
         signal(&child, libc::SIGKILL);
         let _ = child.wait();
+        if INTERRUPTED.load(Ordering::SeqCst) {
+            proxy.fail_pending("The LinkedIn proxy is shutting down.", true);
+            return 0;
+        }
         event(
             "linkedin.start",
             &[
@@ -706,6 +710,13 @@ fn serve() -> i32 {
                         .send(&json!({"jsonrpc":"2.0","id":id,"result":result}));
                 }
             }
+        }
+        if inbox.closed {
+            proxy.fail_pending(
+                "LinkedIn startup failed after the agent closed its input.",
+                true,
+            );
+            return 0;
         }
         proxy.fail_pending(START_FAILED, false);
     }
