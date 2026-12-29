@@ -76,7 +76,9 @@ fn label(hook: &Hook) -> String {
         .text
         .split(['"', '\'', ' ', ';', '/'])
         .find(|part| part.ends_with(".sh"));
-    let name = script.map_or_else(|| hook.text.chars().take(40).collect(), str::to_owned);
+    let name = script
+        .or_else(|| hook.text.lines().next())
+        .unwrap_or_default();
     format!("{} {} {name}", hook.event, hook.matcher)
 }
 

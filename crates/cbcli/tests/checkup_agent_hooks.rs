@@ -94,7 +94,7 @@ fn another_matcher_is_not_the_declared_hook() {
     let machine = machine();
     machine.put(
         ".claude/settings.json",
-        &settings(HOOK).replace("Bash\",", "Edit\","),
+        &settings(HOOK).replace("\"Bash\"", "\"Edit\""),
     );
     let (row, code) = machine.row();
     assert!(row.contains("not installed for claude"), "{row}");
