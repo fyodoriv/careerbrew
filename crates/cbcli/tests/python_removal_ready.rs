@@ -257,6 +257,13 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
 }
 
 #[test]
+fn a_private_import_module_alias_still_loads_the_package() {
+    assert!(careerbrew_setup::plugins::uses_python_program(
+        "from importlib import import_module as _import_module\n_import_module(\"careerbrew\")"
+    ));
+}
+
+#[test]
 fn activated_exec_and_unrelated_import_helpers() {
     use careerbrew_setup::plugins::uses_python_program;
     assert_eq!(

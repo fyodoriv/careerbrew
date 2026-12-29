@@ -1849,7 +1849,7 @@ pub fn uses_python_program(text: &str) -> bool {
             r#"|/activate\b(?s:.*?)[;&|(\r\n]\s*(?:exec\s+)?['"]?|venv/bin/"#,
             r"|\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*",
             r"|(?m:^[ \t]*from[ \t]+[\w.]+[ \t]+import\b)[^#\r\n]*?\b",
-            r#"|\b(?:__import__|import_module|run_module)\s*\([^)]*?['"]"#,
+            r#"|\b(?:__import__|_?import_module|run_module)\s*\([^)]*?['"]"#,
             r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
             r#"|\bpipx[\s'",]+(?:run|install)\b)"#,
             r#"(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?(?:,\s*|[^\w/;&|\r\n-]))"#,
