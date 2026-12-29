@@ -1,11 +1,13 @@
 ---
 name: careerbrew-career-ops
-description: Runs career-ops, the open-source job-search engine careerbrew wraps, for every job-search step it covers - scanning job boards, evaluating and scoring a posting (oferta, triage, ofertas), the applications tracker, liveness checks, tailored CVs and PDFs, cover letters, application drafts, outreach drafts, company deep research, interview prep, follow-ups, reply classification, outcomes, rejection patterns, score calibration, upskill and offer reading. Use when the owner pastes a job URL or description, says "scan for jobs", "evaluate this offer", "is it still open", "tailor my CV", "write a cover letter", "track this application", "prep me for the interview at X", or asks about follow-ups or rejection patterns. Don't use for the job-switch plan, hours, weekly measures or Command center (use careerbrew-switch-strategy and careerbrew-job-hunt), or for drills and flashcards (use careerbrew-interview-drill, careerbrew-teacher).
+description: Score jobs and draft applications. Use when asked "scan for jobs", "is it still open", "evaluate this offer", "tailor my CV", "write a cover letter", "track this application" or "prep me for the interview at X". Don't use for search strategy.
 ---
 
 # career-ops through careerbrew
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Use career-ops for every step it covers, from board scans, scoring and liveness checks to CVs, PDFs, outreach, company research, interview prep, reply classification, rejections, calibration, upskilling and offers. Route strategy to `careerbrew-switch-strategy`, hours, weekly measures and the Command center to `careerbrew-job-hunt`, and practice to `careerbrew-interview-drill` or `careerbrew-teacher`.
 
 careerbrew never rebuilds a job-search feature that career-ops has (docs/VISION.md, docs/career-ops.md). It runs one pinned career-ops release on the careerbrew data root and adds only its extras on top.
 

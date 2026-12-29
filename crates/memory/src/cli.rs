@@ -46,15 +46,16 @@ pub fn project_import_command(root: &Path, source: &str, dry_run: bool) -> Value
 }
 
 pub fn project_sync_command(root: &Path, allowed: bool) -> Value {
-    match memory_sync::run(root, allowed) {
+    match memory_sync::run_with_reporting(root, allowed, true) {
         Ok(result) => {
+            let review = result["out"]["review"].as_str().unwrap_or_default();
             if result["enabled"] == Value::Bool(false) {
-                return invocation(0, "project memory sync is off (turn it on: careerbrew config set project_memory_sync true)\n".into());
+                return invocation(0, format!("{review}project memory sync is off (turn it on: careerbrew config set project_memory_sync true)\n"));
             }
             let input = &result["in"];
             let output = &result["out"];
             let mut out = format!(
-                "memory in: {} changed file(s): {} new source(s), {} proposed, {} link(s), {} status line(s)",
+                "{review}memory in: {} changed file(s): {} new source(s), {} proposed, {} link(s), {} status line(s)",
                 input["files"].as_u64().unwrap_or(0),
                 input["sources"].as_u64().unwrap_or(0),
                 input["proposed"].as_u64().unwrap_or(0),

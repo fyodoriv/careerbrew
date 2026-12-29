@@ -1196,7 +1196,7 @@ pub fn load(
                         .events
                         .iter()
                         .filter(|e| e.start.naive_local() < end && e.end.naive_local() > start)
-                        .take(100)
+                        .filter(|e| e.busy)
                         .cloned()
                         .collect()
                 }

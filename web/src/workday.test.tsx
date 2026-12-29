@@ -27,6 +27,17 @@ afterEach(() => {
 });
 
 describe("Work day view", () => {
+  it("shows section warnings instead of false all-clear messages", async () => {
+    const day = { ...DAY, steps: [], needs_you: [], sections: DAY.sections.map(s =>
+      ["needs_you", "steps"].includes(s.id) ? { ...s, warning: "Check team settings." } : s) };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("/api/workday") ? day : answer(url))));
+    render(<WorkDayView />);
+    for (const name of ["Needs you", "Steps"]) {
+      expect(within(await screen.findByRole("region", { name })).getByRole("alert").textContent).toContain("Check team settings.");
+    }
+    expect(screen.queryByText(/Nothing needs you|No steps yet/)).toBeNull();
+  });
+
   it("keeps the fixed section order, folds finished steps, and says when the data is old", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: unknown) => new Response(JSON.stringify(answer(String(url))), { status: 200 })));
     render(<WorkDayView />);
@@ -92,4 +103,23 @@ describe("Work day view", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     await waitFor(() => expect(reads()).toBe(first + 1));
   });
+});
+
+it("shows four independent sections without the day or its goal map (#3276)", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/workday") return new Response("{}", { status: 500 });
+    const body = url === "/api/promises" ? { promises: [{ name: "check", title: "Check sample", url: "" }] }
+      : url === "/api/work/projects" ? { projects: [{ name: "demo", title: "Sample project", status: "active" }] }
+      : answer(url);
+    return new Response(JSON.stringify(body));
+  }));
+  render(<WorkDayView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("your work day");
+  for (const name of ["Needs you", "Steps"]) {
+    expect(screen.getByRole("region", { name })).toHaveTextContent(/Retry.*work day/);
+  }
+  expect(await screen.findByText(/No goal saved/)).toBeVisible();
+  expect(await screen.findByText("Check sample")).toBeVisible();
+  expect(await screen.findByText("Active projects (1)")).toBeVisible();
+  expect(await screen.findByText(/Nothing logged as done/)).toBeVisible();
 });

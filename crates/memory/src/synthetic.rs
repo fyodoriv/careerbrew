@@ -459,7 +459,12 @@ fn memory_removal(base: &Path) -> Result<Value> {
     let mut rows = read_jsonl(root, "work/feed/events.jsonl")?;
     rows[0]["personal"] = json!(true);
     write_jsonl(root, "work/feed/events.jsonl", &rows)?;
+    let mut appended = false;
     let removed = memory_sync::sync_out_with(root, true, |path| {
+        if appended {
+            return Ok(());
+        }
+        appended = true;
         let mut file = std::fs::OpenOptions::new().append(true).open(path)?;
         std::io::Write::write_all(&mut file, b"trackers: PROJ-9\n")?;
         Ok(())

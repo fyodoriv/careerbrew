@@ -139,6 +139,58 @@ fn no_repeated_question(view: &mut Value) {
 #[test]
 fn populated_views_answer_as_python() {
     common::strict(NOW);
+    // Intentional difference (#3274): only a missing record means no rows.
+    // A loop in the parent makes even the metadata lookup fail for root.
+    for (parent, path, label) in [
+        ("work/agents", "/api/agents", "agent activity"),
+        ("day", "/api/notifications", "notifications"),
+    ] {
+        let damaged = home("web-views");
+        let dir = damaged.data.join(parent);
+        std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+        if dir.exists() {
+            std::fs::rename(&dir, damaged.data.join("original")).unwrap();
+        }
+        std::os::unix::fs::symlink(&dir, &dir).unwrap();
+        let got = native(&damaged, path);
+        assert_eq!(
+            got,
+            json!([500, {"error": format!("Cannot read {label}. Check file access and retry.")}])
+        );
+    }
+    // Unsupported content still takes the original invalid-fields route.
+    for (file, path, contents) in [
+        ("work/agents/events.jsonl", "/api/agents", "[]"),
+        (
+            "day/notifications.json",
+            "/api/notifications",
+            r#"{"items":42}"#,
+        ),
+        ("day/notifications.json", "/api/notifications", "["),
+    ] {
+        let damaged = home("web-views");
+        let record = damaged.data.join(file);
+        std::fs::create_dir_all(record.parent().unwrap()).unwrap();
+        std::fs::write(record, contents).unwrap();
+        let got = native(&damaged, path);
+        assert_eq!(got[0], 502, "{got}");
+        assert!(
+            got[1]["error"].as_str().unwrap().contains("invalid fields"),
+            "{got}"
+        );
+    }
+    // A loop above the connector files must not become an empty Setup.
+    let damaged = home("web-views");
+    let work = damaged.data.join("work");
+    if work.exists() {
+        std::fs::rename(&work, damaged.data.join("original")).unwrap();
+    }
+    std::os::unix::fs::symlink(&work, &work).unwrap();
+    assert_eq!(
+        native(&damaged, "/api/setup"),
+        json!([500, {"error": "The setup view cannot be built. Inspect work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show. Check access or repair the file, then retry."}])
+    );
+
     for path in [
         "/api/reports",
         "/api/reports/latest",
@@ -172,11 +224,26 @@ fn populated_views_answer_as_python() {
         )
         .unwrap();
     }
-    let expected = recorded_view(&old, "/api/reports");
+    // Intentional difference (#3274): retain Python's list but count skipped summaries.
+    let mut expected = recorded_view(&old, "/api/reports");
     assert_eq!(expected[0], 200, "{expected}");
+    expected[1]["unread"] = json!(1);
+    assert_eq!(native(&new, "/api/reports"), expected);
+    std::fs::create_dir(
+        new.data
+            .join("out/reports/day-sessions-20261117-090000.json"),
+    )
+    .unwrap();
+    expected[1]["unread"] = json!(2);
     assert_eq!(native(&new, "/api/reports"), expected);
 
     for (file, text, path, message) in [
+        (
+            "out/reports/day-sessions-20261119-090000.json",
+            "[]",
+            "/api/reports",
+            "The run page cannot be built. Check access to out/reports or repair the damaged record, then retry.",
+        ),
         (
             "goals.yaml",
             "metrics: 1\n",
@@ -199,7 +266,7 @@ fn populated_views_answer_as_python() {
             "work/sources.yaml",
             "sources: 1\n",
             "/api/setup",
-            "The setup view cannot be built",
+            "The setup view cannot be built. Inspect work/sources.yaml, work/connectors.yaml, settings.yaml and the installed plugins with careerbrew data show. Check access or repair the file, then retry.",
         ),
         (
             "day/inbox.json",

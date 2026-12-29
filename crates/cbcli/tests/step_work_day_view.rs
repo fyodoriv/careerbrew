@@ -90,6 +90,45 @@ fn the_view_has_one_section_order_and_old_runs_turn_stale() {
     assert_eq!(later["refresh_in_seconds"], json!(14 * 60 * 60 + 1));
 }
 
+// Intentional difference from Python (#3273): a failed plan cannot authorize saved rows.
+#[test]
+fn failed_plan_hides_unchecked_steps_and_questions() {
+    let home = home();
+    block(&home, NINE, "synthetic question");
+    for settings in ["work_steps: invalid", "work_steps: ["] {
+        home.write("settings.yaml", settings);
+        let report = view(&home, TEN);
+        assert_eq!(report["steps"], json!([]));
+        assert_eq!(report["needs_you"], json!([]));
+        for i in [0usize, 4] {
+            assert!(report["sections"][i]["warning"]
+                .as_str()
+                .unwrap()
+                .contains("Saved steps and questions are hidden"));
+        }
+        assert!(!report.to_string().contains("synthetic question"));
+    }
+}
+
+#[test]
+fn unavailable_drafts_and_project_links_warn_only_in_affected_sections() {
+    let home = home();
+    let clean = view(&home, NINE);
+    assert!(!clean.to_string().contains("warning"));
+    home.write("work/projects.yaml", "projects:\n");
+    assert_eq!(view(&home, NINE)["sections"], clean["sections"]);
+    home.write("drafts", "not a directory");
+    home.write("work/projects.yaml", "projects: [");
+    let report = view(&home, TEN);
+    for i in [0usize, 2, 3] {
+        assert!(report["sections"][i]["warning"].is_string());
+    }
+    let warning = report["sections"][0]["warning"].as_str().unwrap();
+    assert!(warning.contains("careerbrew work session list"));
+    assert!(warning.contains("repair"));
+    assert_eq!(report["steps"], clean["steps"]);
+}
+
 #[test]
 fn a_blocked_step_needs_you_once() {
     let home = home();

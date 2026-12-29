@@ -688,7 +688,10 @@ fn notify_act(ctx: &Context, dist: &std::path::Path, nid: &str, action: &str) ->
             } else {
                 let inbox = decision.as_ref().map(inbox::Plan::items);
                 let feed = decision.as_ref().and_then(inbox::Plan::updated_feed);
-                Ok(crate::views::notifications_in(ctx, &state, inbox, feed)?)
+                match crate::views::notifications_in(ctx, &state, inbox, feed)? {
+                    Ok(view) => Ok(view),
+                    Err(error) => return Some(Err(error)),
+                }
             };
             if let Some(proposal) = decision.as_ref().and_then(inbox::Plan::accepted_goal) {
                 let repo = crate::tutor_views::repo(dist)?;

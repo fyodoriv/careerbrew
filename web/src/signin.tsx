@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { openSignedInTab } from "./api";
 
-export function SignInPage({ state, view, onRetry }: { state: "signed-out" | "offline"; view: string; onRetry: () => void }) {
+export function SignInPage({ state, view, onRetry, busy }: { busy: boolean; state: "signed-out" | "offline"; view: string; onRetry: () => void }) {
   const [note, setNote] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
@@ -31,7 +31,7 @@ export function SignInPage({ state, view, onRetry }: { state: "signed-out" | "of
       <p>Fix: run <code>careerbrew open</code> in a terminal.</p>
       <div className="buttons">
         {!offline && <button type="button" className="primary" onClick={() => void open()}>Open a signed-in tab</button>}
-        <button type="button" onClick={onRetry}>Try again</button>
+        <button type="button" aria-busy={busy} aria-disabled={busy} onClick={busy ? undefined : onRetry}>{busy ? "Retrying…" : "Try again"}</button>
       </div>
       {note && <p role="status" className="muted">{note}</p>}
     </section>
