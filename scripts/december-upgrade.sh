@@ -30,7 +30,10 @@ control=$(bare -c user.name=Fixture -c user.email=test@example.com commit-tree "
 
 upgrade() (
   target=$1
-  export HOME="$scratch/$target"
+  scenario=$2
+  export HOME="$scratch/$scenario"
+  export CAREERBREW_KEY_FILE="$HOME/fixture.key" CAREERBREW_ENCRYPT=on
+  unset CAREERBREW_MACHINE_ROLE
   export CAREERBREW_HOME="$HOME/records" CAREERBREW_BIN_DIR="$HOME/.local/bin"
   export PATH="$CAREERBREW_BIN_DIR:$PATH"
   mkdir -p "$HOME"
@@ -43,6 +46,20 @@ upgrade() (
   launcher="$CAREERBREW_BIN_DIR/careerbrew"
   grep -q 'exec uv run' "$launcher"
   test -x .venv/bin/careerbrew
+  if [[ $scenario == sealed ]]; then
+    careerbrew machine set personal
+    grep -qx CBV1 "$CAREERBREW_HOME/machine.yaml"
+    printf '#!/bin/sh\ntouch "$HOME/download-attempt"\nexit 1\n' > "$CAREERBREW_BIN_DIR/curl"
+    chmod +x "$CAREERBREW_BIN_DIR/curl"
+  elif [[ $scenario == interrupted ]]; then
+    # Interrupt publication after checksum verification and before the binary rename.
+    cat > "$CAREERBREW_BIN_DIR/mv" <<'SH'
+#!/bin/sh
+if [ "${3:-}" = target/release/careerbrew-native ]; then exit 130; fi
+exec /bin/mv "$@"
+SH
+    chmod +x "$CAREERBREW_BIN_DIR/mv"
+  fi
   bare update-ref refs/heads/main "$target"
   status=0
   careerbrew day start --update-only >"$HOME/old.log" 2>&1 || status=$?
@@ -63,15 +80,30 @@ upgrade() (
   # Late imports in the retired process can fail after a successful install.
   # Prove both subsequent calls independently, with uv unavailable.
   test ! -e .venv/bin/careerbrew || { echo "sync left the old console installed"; exit 1; }
-  grep -qx 'mode=native' "$launcher" || { echo "native launcher missing"; exit 1; }
-  test "$(cat target/release/careerbrew-native.release)" = "$tag"
   printf '#!/bin/sh\ntouch "$HOME/uv-attempt"\nexit 127\n' > "$CAREERBREW_BIN_DIR/uv"
   chmod +x "$CAREERBREW_BIN_DIR/uv"
   hash -r
+  if [[ $scenario == sealed ]]; then
+    if careerbrew --version >"$HOME/retry.log" 2>&1; then exit 1; fi
+    grep -q 'careerbrew.allowDownload true' "$HOME/retry.log"
+    grep -Fq 'careerbrew --version' "$HOME/retry.log"
+    test ! -e "$HOME/download-attempt"
+    test ! -e target/release/careerbrew-native
+    rm "$CAREERBREW_BIN_DIR/curl"
+    git config careerbrew.allowDownload true
+  elif [[ $scenario == interrupted ]]; then
+    test "$(cat target/release/careerbrew-native.release)" = unfinished
+    test ! -e target/release/careerbrew-native
+    rm "$CAREERBREW_BIN_DIR/mv"
+  fi
   test "$(careerbrew --version)" = "$expected"
+  grep -qx 'mode=native' "$launcher" || { echo "native launcher missing"; exit 1; }
+  test "$(cat target/release/careerbrew-native.release)" = "$tag"
   careerbrew day start --update-only
   test ! -e "$HOME/uv-attempt"
-  echo "GREEN: native version and daily update succeeded"
+  echo "GREEN ($scenario): native version and daily update succeeded"
 )
-upgrade "$control"
-upgrade "$head"
+upgrade "$control" control
+upgrade "$head" normal
+upgrade "$head" sealed
+upgrade "$head" interrupted

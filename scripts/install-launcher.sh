@@ -45,15 +45,13 @@ if [ -n "$asked" ] || { [ -e "$launcher" ] && grep -qx 'chosen=yes' "$launcher";
   chosen=yes
 fi
 mode="$default"
-# The December updater only runs uv sync before this script. It has no
-# native build step. Use the normal release and machine-role checks.
-if [ -f "$launcher" ] && ! grep -q '^mode=' "$launcher" &&
-  grep -Fxq 'exec uv run --project "$root" careerbrew "$@"' "$launcher"; then
-  bash "$root/scripts/native-program.sh"
-fi
-# Older updaters still run this repair after a failed download or build.
-if { [ -e "$launcher" ] || [ "$asked" = native ]; } &&
-  ! "$root/target/release/careerbrew-native" --version </dev/null >/dev/null 2>&1; then
+ready() { "$root/target/release/careerbrew-native" --version </dev/null >/dev/null 2>&1; }
+# The December sync removed the package. Publish a way back in before
+# starting a build or download, even if the updater dies during that step.
+if [ -f "$launcher" ] && [ "$was" = python ] && ! grep -qx 'mode=recovery' "$launcher" &&
+  { ! grep -q '^mode=' "$launcher" || ! ready; }; then
+  mode=recovery
+elif { [ -e "$launcher" ] || [ "$asked" = native ]; } && ! ready; then
   echo "not installed: the native program did not start. Run scripts/native-program.sh first. The launcher is unchanged." >&2
   exit 1
 fi
@@ -78,6 +76,20 @@ root='$quoted'
 mode=$mode
 chosen=$chosen
 EOF
+if [ "$mode" = recovery ]; then
+  cat >>"$tmp" <<'EOF'
+if bash "$root/scripts/native-program.sh" >&2 &&
+  CAREERBREW_BIN_DIR="$(dirname "$0")" bash "$root/scripts/install-launcher.sh" --native >&2 &&
+  grep -qx 'mode=native' "$0"; then
+  exec "$0" "$@"
+fi
+echo 'After fixing the problem above, retry with: careerbrew --version' >&2
+exit 1
+EOF
+  chmod 755 "$tmp"
+  mv "$tmp" "$launcher"
+  exec "$launcher" --version
+fi
 # Quoted: nothing below is expanded at install time.
 cat >>"$tmp" <<'EOF'
 if [ "${1:-}" = where ]; then printf '%s\n' "$root"; exit 0; fi

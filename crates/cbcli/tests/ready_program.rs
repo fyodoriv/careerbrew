@@ -311,7 +311,19 @@ fn a_wrong_checksum_installs_nothing() {
             .output()
             .unwrap();
         assert_eq!(install.status.code(), Some(1), "{install:?}");
-        assert_eq!(machine.careerbrew(&["--version"]), "working\n");
+        let retry = machine
+            .command(&launcher)
+            .arg("--version")
+            .output()
+            .unwrap();
+        assert!(!retry.status.success(), "{retry:?}");
+        assert!(text(&retry).contains("checksum"), "{}", text(&retry));
+        assert!(
+            text(&retry).contains("careerbrew --version"),
+            "{}",
+            text(&retry)
+        );
+        assert!(!text(&retry).contains("working"));
     }
 }
 
