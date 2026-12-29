@@ -859,6 +859,21 @@ mod tests {
         pub(super) static BEFORE_PUBLISH: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
     }
 
+    // A sealed log is read and saved whole: its last line still needs a break
+    // before the next row (#3309).
+    #[test]
+    fn a_sealed_log_keeps_a_line_break_before_the_next_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("rows.jsonl");
+        let store = Store::new(root, true, &|_| Ok(KEY.to_owned()));
+        store.write_text(&path, r#"{"id":"a","v":1}"#).unwrap();
+        store.append_jsonl(&path, &[row("b", 2)]).unwrap();
+        assert!(std::fs::read(&path).unwrap().starts_with(crate::MAGIC));
+        let text = store.read_text(&path, None, false).unwrap().unwrap();
+        assert_eq!(jsonl_rows(&text).unwrap().len(), 2, "{text}");
+    }
+
     // A checked save used to reopen the key provider for its final read.
     #[test]
     fn checked_save_reuses_the_key_while_publishing() {
