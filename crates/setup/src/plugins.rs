@@ -1845,10 +1845,10 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
 pub fn uses_python_program(text: &str) -> bool {
     static PROGRAM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(concat!(
-            r"(?:",
+            r"\bfrom\s+careerbrew(?:\.\w+)*\s+import\b|(?:",
             r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
             r"|venv/bin/",
-            r"|\bfrom\s+|\bimport\s+(?:[\w.]+\s*,\s*)*",
+            r"|\bimport\s+(?:[\w.]+\s*,\s*)*",
             r#"|\b(?:import_module|run_module)\s*\(\s*['"]"#,
             r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|.*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
             r#"|\bpipx[\s'",]+(?:run|install)\b|venv/bin/activate\b)"#,

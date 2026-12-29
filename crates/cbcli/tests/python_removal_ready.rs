@@ -320,6 +320,9 @@ fn python_program_mentions_in_plugin_text() {
         ("import_module(\"careerbrew\")", true),
         ("run_module(\"careerbrew\")", true),
         ("you can import careerbrew-tools", false),
+        ("Reads the plan from careerbrew and shows it.", false),
+        ("Get the list from careerbrew.", false),
+        ("from careerbrew.day import plan", true),
         // Raw lines miss folded YAML and escaped line breaks inside JSON strings.
         (
             "name: demo\nversion: 1.0.0\ncycle: >-\n  python3 -m\n  careerbrew work feed cycle\n",
@@ -367,7 +370,10 @@ fn python_program_mentions_in_plugin_text() {
         s if s.starts_with("name: demo") => "demo/careerbrew-plugin.yaml".to_owned(),
         s if s.starts_with("hook:") => format!("demo/{i}.yaml"),
         s if s.starts_with('{') => format!("demo/{i}.json"),
-        "you can import careerbrew-tools" => format!("demo/{i}.md"),
+        "you can import careerbrew-tools"
+        | "Reads the plan from careerbrew and shows it."
+        | "Get the list from careerbrew."
+        | "from careerbrew.day import plan" => format!("demo/{i}.md"),
         _ => format!("demo/{i}.sh"),
     };
     for (i, (text, _)) in cases.iter().enumerate() {
