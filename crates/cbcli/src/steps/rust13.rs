@@ -3380,6 +3380,9 @@ fn complete_proposals(
     Some((expired, maybe))
 }
 
+const TICKET_LOOKUP_FAILED: &str =
+    "Ticket lookup failed. Kept saved ticket suggestions. Retry careerbrew day inbox.";
+
 /// The Jira search of one source, checked and ready to send.
 struct TicketSearch {
     transport: careerbrew_sources::transport::Transport,
@@ -3467,13 +3470,11 @@ impl TicketSearch {
         if !answer.is_object() {
             return Err("AttributeError");
         }
-        let issues = match answer.get("issues") {
-            None => &[],
-            // Python walks an empty mapping or text as no ticket.
-            Some(Value::Object(map)) if map.is_empty() => &[],
-            Some(Value::String(text)) if text.is_empty() => &[],
-            Some(issues) => issues.as_array().ok_or("TypeError")?.as_slice(),
-        };
+        // Only an actual list can withdraw saved suggestions (#3278).
+        let issues = answer
+            .get("issues")
+            .and_then(Value::as_array)
+            .ok_or("InvalidTicketList")?;
         let mut candidates = Vec::new();
         for (at, issue) in issues.iter().enumerate() {
             let fields = issue.as_object().ok_or("TypeError")?;
@@ -3903,6 +3904,11 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 checked = merged;
             }
             Err("Unavailable") => unavailable = true,
+            Err("InvalidTicketList") => {
+                let mut out = cli_error(ctx, "day.inbox", "valueerror", TICKET_LOOKUP_FAILED)?;
+                out.stderr = std::mem::take(&mut out.stdout);
+                return Some(out);
+            }
             Err(_) => return failed(),
         }
     }

@@ -576,6 +576,10 @@ impl Inbox {
                     fresh.splice(tickets.at..tickets.at, assigned);
                 }
                 Err("Unavailable") => keep_tickets = true,
+                Err("InvalidTicketList") => {
+                    eprintln!("error: {}", super::TICKET_LOOKUP_FAILED);
+                    return Err("InvalidTicketList");
+                }
                 Err(class) => return Err(class),
             }
         }

@@ -493,3 +493,36 @@ fn consume_keeps_an_edit_made_while_concepts_waits() {
         "{out:?}"
     );
 }
+
+/// Intentional difference from Python (#3278): only a list can withdraw a ticket.
+#[test]
+fn a_missing_issue_list_keeps_the_saved_ticket() {
+    let fixture = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
+    let mut h = home(&[
+        ("work/connectors.yaml", "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA', email: you@example.invalid}\n"),
+        (fixture, r#"{"issues":[{"key":"ABC-7","fields":{"summary":"Synthetic ticket"}}]}"#),
+    ]);
+    let fixtures = h.data.join("fixtures");
+    common::with_env(&mut h, "SYNTH_JIRA", "synthetic");
+    common::with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let argv = ["day", "inbox"];
+    run(&h, &argv);
+    let inbox = h.data.join("day/inbox.json");
+    assert!(text(&inbox).contains("ABC-7"));
+    fs::write(h.data.join(fixture), r#"{"errorMessages":["Unavailable"]}"#).unwrap();
+    let out = common::native_command(&h, &argv).output().unwrap();
+    assert!(text(&inbox).contains("ABC-7"), "{out:?}");
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("Ticket lookup failed. Kept saved ticket suggestions."),
+        "{out:?}"
+    );
+    fs::write(h.data.join(fixture), r#"{"issues":[]}"#).unwrap();
+    run(&h, &argv);
+    assert!(!text(&inbox).contains("ABC-7"));
+}
