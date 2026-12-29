@@ -370,7 +370,11 @@ impl Rollback {
             "-m",
             "update",
         ]);
-        let steps = rollback_steps().replace("e282cc78b", pin.trim());
+        let release = include_str!("../../../config/rollback-commit.txt").trim();
+        assert!(release.len() == 40 && release.bytes().all(|b| b.is_ascii_hexdigit()));
+        std::fs::create_dir_all(repo.join("config")).unwrap();
+        std::fs::write(repo.join("config/rollback-commit.txt"), pin).unwrap();
+        let steps = rollback_steps().to_owned();
         Self {
             _home: home,
             repo,
