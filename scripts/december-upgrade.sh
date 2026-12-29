@@ -89,7 +89,10 @@ upgrade() (
   launcher="$CAREERBREW_BIN_DIR/careerbrew"
   grep -q 'exec uv run' "$launcher"
   test -x .venv/bin/careerbrew
-  if [[ $scenario == sealed ]]; then
+  if [[ $scenario == missing-agentbrew ]]; then
+    if command -v agentbrew >/dev/null; then echo "Expected a runner without agentbrew"; exit 1; fi
+    mkdir -p "$HOME/.claude"
+  elif [[ $scenario == sealed ]]; then
     careerbrew machine set personal
     grep -qx CBV1 "$CAREERBREW_HOME/machine.yaml"
     printf '#!/bin/sh\ntouch "$HOME/download-attempt"\nexit 1\n' > "$CAREERBREW_BIN_DIR/curl"
@@ -118,6 +121,20 @@ SH
     # Keep uv on PATH, but avoid looking up the broken launcher recursively.
     if PATH="${PATH#*:}" "$launcher" --version >"$HOME/version.log" 2>&1; then exit 1; fi
     echo "RED: no manifest, December launcher stranded"
+    exit 0
+  fi
+  if [[ $scenario == missing-agentbrew ]]; then
+    test "$status" != 0
+    grep -Fq 'agent commands: install agentbrew' "$HOME/old.log"
+    grep -q 'exec uv run' "$launcher"
+    test ! -e target/release/careerbrew-native
+    # The old updater returned before sync. Run the repair exactly as published.
+    awk '/^## Update from a version before 2027/ { section=1 }
+         section && /^scripts\/native-program.sh$/ { print; getline; print; exit }' INSTALL.md >"$HOME/repair.sh"
+    bash -e "$HOME/repair.sh"
+    grep -qx 'mode=native' "$launcher"
+    test "$(careerbrew --version)" = "$expected"
+    echo "GREEN: recovered the December launcher without agentbrew"
     exit 0
   fi
   # Late imports in the retired process can fail after a successful install.
@@ -166,3 +183,4 @@ upgrade "$control" control
 upgrade "$head" normal
 upgrade "$head" sealed
 upgrade "$head" interrupted
+upgrade "$head" missing-agentbrew
