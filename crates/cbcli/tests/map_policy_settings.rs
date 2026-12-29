@@ -2000,6 +2000,51 @@ fn a_backup_dated_before_an_earlier_one_prunes_nothing() {
     assert!(!repository.join("pruned").exists(), "pruned: {out}");
 }
 
+// #3309: a snapshot written while the clock ran ahead stayed "the latest".
+#[test]
+fn backup_verify_passes_over_a_snapshot_dated_in_the_future() {
+    let home = Home::new(&[("work/note.md", "made-up\n")]);
+    let (code, out, repository) = create_backup(&home);
+    assert_eq!(code, 0, "{out}");
+    // Every listed snapshot now carries the tags the reader asked for.
+    let tool = home.base.join("bin/restic");
+    let script = text(&tool).replace(
+        "  --json)\n",
+        r#"  --json)
+    tags=$(printf '"%s"' "$9" | sed 's/,/","/g')
+    printf '[{"time":"2999-01-01T00:00:00Z","id":"%064d","tags":[%s]},{"time":"2026-12-02T10:00:00Z","id":"%s","tags":[%s]}]\n' 7 "$tags" "$id" "$tags"
+    exit 0
+"#,
+    );
+    std::fs::write(&tool, script).unwrap();
+    let path = format!("{}:/usr/bin:/bin", tool.parent().unwrap().display());
+    let envs = [
+        ("CAREERBREW_BACKUP_DIRS", repository.to_str().unwrap()),
+        ("PATH", path.as_str()),
+    ];
+    let (code, out) = said(&home, &envs, &["backup", "verify"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains(&format!("ok: {}", "a".repeat(64))), "{out}");
+}
+
+// #3309: run pages and a stopped write made an empty folder pass for records.
+#[test]
+fn written_pages_and_temporary_files_are_no_owner_records() {
+    let home = Home::new(&[
+        ("out/reports/run-1.html", "made-up\n"),
+        ("work/.note.md.42.0a1b2c3d.tmp", "made-up\n"),
+    ]);
+    let (code, out, repository) = create_backup(&home);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("No owner records found."), "{out}");
+    assert!(!repository.exists(), "a refusal wrote to the repository");
+
+    // A file the owner named `.tmp` is still a record.
+    let named = Home::new(&[("work/draft.tmp", "made-up\n")]);
+    let (code, out, _) = create_backup(&named);
+    assert_eq!(code, 0, "{out}");
+}
+
 // #3295: two names that differ in letter case left one file and said two.
 /// A Linux disk that reads `A.md` and `a.md` as one name needs a mount, which
 /// the hosted runner allows.
