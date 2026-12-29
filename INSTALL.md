@@ -144,7 +144,9 @@ is installed (`scripts/build-web.sh`). A failed build keeps the old pages, and
 the install and the work day go on.
 
 Then check it: `scripts/doctor.sh` prints one line per check and ends with
-the failed count.
+the failed count. The installer creates `.metrics/` and `private/`.
+If only `.metrics/` is missing, run `mkdir -p .metrics` in the checkout.
+This repair works without Rust.
 
 If you use `local-models`, it reads `.agents/local-models` from this checkout
 under its scan roots and keeps the Ollama model during cleanup. Run

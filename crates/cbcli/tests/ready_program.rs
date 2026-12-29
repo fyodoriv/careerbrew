@@ -670,6 +670,17 @@ fn doctor_skips_python_checks_for_the_installed_program() {
         return;
     }
     let machine = checkout_machine(false);
+    script(&machine.fake.join("node"), "echo v22.13.0");
+    script(&machine.fake.join("gitleaks"), "exit 0");
+    script(
+        &machine.fake.join("npm"),
+        r#"if [ "$1" = ci ]; then
+  mkdir -p node_modules/remark-parse node_modules/unified
+  touch node_modules/remark-parse/package.json node_modules/unified/package.json
+else
+  mkdir -p "$6" && cp index.html "$6/"
+fi"#,
+    );
     machine.install();
     script(
         &machine.fake.join("uv"),
@@ -677,10 +688,21 @@ fn doctor_skips_python_checks_for_the_installed_program() {
     );
     let doctor = machine
         .command("bash")
+        .env(
+            "PATH",
+            format!(
+                "{}/.local/bin:{}:{SYSTEM}",
+                machine.home.display(),
+                machine.fake.display()
+            ),
+        )
         .arg("scripts/doctor.sh")
         .output()
         .unwrap();
     let out = text(&doctor);
+    assert!(doctor.status.success(), "{out}");
+    assert!(out.contains("doctor: all checks passed"), "{out}");
+    std::fs::remove_dir_all(machine.checkout.join(".metrics")).unwrap();
     assert!(out.contains("ok    git installed"), "{out}");
     assert!(!out.contains("python deps"), "{out}");
     assert!(!machine.home.join("doctor-uv-call").exists(), "{out}");
@@ -700,6 +722,10 @@ fn doctor_skips_python_checks_for_the_installed_program() {
         .unwrap();
     let out = text(&missing);
     assert_eq!(missing.status.code(), Some(1), "{out}");
+    assert!(
+        out.contains(".metrics/ missing -> fix: mkdir -p .metrics"),
+        "{out}"
+    );
     assert!(out.lines().any(|line| line == "FAIL  Node missing or unsupported -> fix: install Node 22.13+ on 22.x, or 23.4+ (brew install node)"),"{out}");
     assert!(!out.contains("python deps"), "{out}");
 }

@@ -92,6 +92,7 @@ fi
 # Role first, so a corporate install never writes job-hunt files, not even briefly.
 if [ -n "$role" ]; then cb machine set "$role" ${label:+--label "$label"}; fi
 cb init
+mkdir -p .metrics private
 # The web app (careerbrew serve) needs web/dist. A failed build keeps the old pages and the install finishes.
 web=0
 if [ "${SETUP_SKIP_DEPS:-0}" != 1 ] && [ -f scripts/build-web.sh ]; then bash scripts/build-web.sh || web=$?; fi

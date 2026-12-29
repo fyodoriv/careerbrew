@@ -101,8 +101,8 @@ fi
 if command -v careerbrew >/dev/null 2>&1 && [ -d "$(careerbrew where 2>/dev/null)/skills" ]; then ok "careerbrew command on PATH ($(careerbrew where))"
 elif [ -f .git ]; then echo "note  careerbrew command missing (fine in a linked worktree; the main checkout installs it)"
 else fail "careerbrew command missing (commands and skills need it)" "scripts/install-launcher.sh, and add ~/.local/bin to PATH"; fi
-[ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "scripts/setup.sh"
-[ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/setup.sh"
+[ -d .metrics ] && ok ".metrics/ exists" || fail ".metrics/ missing" "mkdir -p .metrics"
+[ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/install.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
 if [ -f .venv/bin/careerbrew ]; then
   shebang="$(head -1 .venv/bin/careerbrew | sed 's/^#!//')"
