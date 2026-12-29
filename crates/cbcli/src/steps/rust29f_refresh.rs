@@ -305,24 +305,31 @@ fn get_str<'a>(value: &'a Canon, name: &str) -> Option<&'a str> {
 }
 
 /// Saves one source's checkpoint over the file as it is now: another watcher
-/// can have checked a source that this turn skipped (#3298). The folder is the
-/// lock, so no new file joins the data.
+/// can have checked a source that this turn skipped (#3298). The file has its
+/// own lock: a `day loop run` from before an update holds the `day` folder. A
+/// failed mail check keeps the `last_good` of that fresh read.
 fn save_cursor(
     store: &Store<'_>,
     root: &Path,
     mut cursors: Vec<(Canon, Canon)>,
     name: &str,
-    cursor: Canon,
+    mut cursor: Vec<(Canon, Canon)>,
 ) -> Result<Vec<(Canon, Canon)>, &'static str> {
     let path = root.join("day/cursors.json");
-    let _lock = careerbrew_vault::lock::acquire_parent(&path).map_err(|_| "refresh")?;
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let _lock = careerbrew_vault::lock::hold_exact(&lock).map_err(|_| "refresh")?;
     if let Canon::Map(saved) = store
         .read_json(&path, Canon::Null, false)
         .map_err(|_| "refresh")?
     {
         cursors = saved;
     }
-    super::set_pair(&mut cursors, name, cursor);
+    if name == "mail" && cursor.iter().any(|(k, _)| *k == key("error")) {
+        if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
+            cursor.push((key("last_good"), at.clone()));
+        }
+    }
+    super::set_pair(&mut cursors, name, Canon::Map(cursor));
     store
         .write_json(&path, &Canon::Map(cursors.clone()))
         .map_err(|_| "refresh")?;
@@ -1720,16 +1727,11 @@ impl Refresh {
                     ],
                 );
                 cursor.push((key("error"), Canon::Str(class)));
-                if *name == "mail" {
-                    if let Some(at) = mail_last_good(&Canon::Map(cursors.clone())) {
-                        cursor.push((key("last_good"), at.clone()));
-                    }
-                }
             } else if let Some(started) = mail_started {
                 let now = Canon::Str(started.format("%Y-%m-%dT%H:%M:%S").to_string());
                 cursor.push((key("last_good"), now));
             }
-            cursors = save_cursor(store, root, cursors, name, Canon::Map(cursor))?;
+            cursors = save_cursor(store, root, cursors, name, cursor)?;
         }
         // `_rebuild`'s notice, against the state as it is now.
         let notice = |p: usize, q: usize| -> Result<(), &'static str> {

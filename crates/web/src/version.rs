@@ -21,6 +21,7 @@ pub const CHANGE_SKIP: &[&str] = &[
     "watch.run.lock",
     "watch.json",
     "cursors.json",
+    ".cursors.json.lock",
     "telemetry.json",
     "telemetry.lock",
     "telemetry-ask.lock",

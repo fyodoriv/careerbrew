@@ -4131,7 +4131,7 @@ fn a_bad_score_is_reported_once_and_the_next_turn_retries() {
 }
 
 /// #3298: a manual turn that skips a source keeps the check another watcher
-/// saved for it while the turn ran. The test holds the day folder, as that
+/// saved for it while the turn ran. The test holds the cursor lock, as that
 /// watcher does, and sees that the turn saved nothing before the lock. Linux
 /// can see the wait.
 #[cfg(target_os = "linux")]
@@ -4145,14 +4145,15 @@ fn a_manual_turn_keeps_a_source_check_saved_meanwhile() {
     home.write("day/cursors.json", &saved.to_string());
     let path = home.data().join("day/cursors.json");
     let read = || -> Value { serde_json::from_slice(&fs::read(&path).unwrap()).unwrap() };
-    let held = careerbrew_vault::lock::acquire_parent(&path).unwrap();
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
     let child = home
         .command(&["day", "watch", "once"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let waiting = common::waiting_on_lock(&child, &home.data().join("day"));
+    let waiting = common::waiting_on_lock(&child, &lock);
     let early = read();
     home.write(
         "day/cursors.json",
@@ -4169,5 +4170,35 @@ fn a_manual_turn_keeps_a_source_check_saved_meanwhile() {
     );
     let after = read();
     assert_eq!(after["feed"]["at"], newer, "{after}");
+    assert_ne!(after["mail"]["at"], earlier, "{after}");
+}
+
+/// #3298: a `day loop run` from before an update holds the `day` folder shared
+/// for its whole life. A manual turn must still end. The limit only stops a
+/// hang: the turn ends long before it.
+#[test]
+fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
+    let home = Home::new();
+    let earlier = "2020-12-03T08:00:00";
+    let saved = serde_json::json!({"mail": {"at": earlier, "ok": true}});
+    home.write("day/cursors.json", &saved.to_string());
+    let day = home.data().join("day");
+    let old_loop = fs::File::open(&day).unwrap();
+    old_loop.lock_shared().unwrap();
+    let child = home
+        .command(&["day", "watch", "once"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (send, ended) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || send.send(child.wait_with_output().unwrap()));
+    let out = ended.recv_timeout(std::time::Duration::from_secs(60));
+    drop(old_loop);
+    waiter.join().unwrap().ok();
+    let out = out.expect("the turn waited for the day folder");
+    assert!(out.status.success(), "{out:?}");
+    let after = fs::read(day.join("cursors.json")).unwrap();
+    let after: Value = serde_json::from_slice(&after).unwrap();
     assert_ne!(after["mail"]["at"], earlier, "{after}");
 }

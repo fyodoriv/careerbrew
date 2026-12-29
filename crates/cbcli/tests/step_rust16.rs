@@ -1013,8 +1013,9 @@ fn day_loop_dispatch_matches_python() {
             got.files.retain(|line| {
                 !line.starts_with("day/loops.json ")
                     && !line.starts_with("settings.yaml ")
-                    // Intentional difference (#3298): only Rust holds a run lock.
+                    // Intentional differences (#3298): only Rust holds these locks.
                     && !line.starts_with("day/watch.run.lock ")
+                    && !line.starts_with("day/.cursors.json.lock ")
             });
             let duration =
                 regex::Regex::new(r#""?seconds": [0-9.]+|[0-9.]+ s; next pass"#).unwrap();

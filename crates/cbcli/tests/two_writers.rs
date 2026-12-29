@@ -770,8 +770,13 @@ fn an_evening_record_keeps_a_day_saved_meanwhile() {
     });
     assert!(out.status.success(), "{out:?}");
     let saved = text(&days);
-    assert!(
-        saved.contains("2026-11-01") && saved.contains("2026-11-02"),
-        "{saved}"
-    );
+    let rows: Vec<serde_json::Value> = saved
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let day = |date: &str| rows.iter().find(|row| row["day"] == date);
+    let earlier = day("2026-11-01").expect(&saved);
+    assert_eq!(earlier["ai_h"].as_f64(), Some(1.0), "{saved}");
+    assert_eq!(earlier["hours"].as_f64(), Some(4.0), "{saved}");
+    assert!(day("2026-11-02").is_some(), "{saved}");
 }
