@@ -113,7 +113,11 @@ fn a_known_exercise_runs_and_records_through_the_native_command() {
             &Side::Native,
         );
         assert_eq!(answer.code, Some(i32::from(!correct)), "{answer:?}");
-        let expected = if correct {
+        // Intentional difference from Python when Ruff is unavailable.
+        let skipped = correct && answer.stdout.contains("Style: Not checked");
+        let expected = if skipped {
+            "5/5 tests · score 0.9 · complexity O(n): ok · Style: Not checked\n".to_owned()
+        } else if correct {
             "5/5 tests · score 1.0 · complexity O(n): ok\n".to_owned()
         } else {
             let prefix = if repeat { "repeat " } else { "" };
@@ -125,6 +129,11 @@ fn a_known_exercise_runs_and_records_through_the_native_command() {
             "correct": correct, "score": score, "passed": passed, "total": 5,
             "first": first, "complexity_ok": correct.then_some(true), "code": code,
         }));
+        if skipped {
+            let last = attempts.last_mut().unwrap();
+            last["score"] = json!(0.9);
+            last["style_checked"] = json!(false);
+        }
         assert_eq!(rows(&home, ATTEMPTS), attempts);
         if !correct {
             mistakes.push(json!({

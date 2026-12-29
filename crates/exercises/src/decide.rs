@@ -176,6 +176,10 @@ pub fn complexity(spec: Option<&Value>, scale: &[Value]) -> Option<Value> {
 /// The quality score: correctness first, then complexity, then readability.
 /// `style` is the readability finding list for correct code.
 pub fn grade(ex: &Value, outcome: &Value, style: &[String]) -> Value {
+    grade_with_style(ex, outcome, Some(style))
+}
+
+pub(crate) fn grade_with_style(ex: &Value, outcome: &Value, style: Option<&[String]>) -> Value {
     let tests = outcome
         .get("results")
         .and_then(Value::as_array)
@@ -200,7 +204,12 @@ pub fn grade(ex: &Value, outcome: &Value, style: &[String]) -> Value {
     } else {
         None
     };
-    let style: Vec<String> = if correct { style.to_vec() } else { Vec::new() };
+    let skipped = correct && style.is_none();
+    let style = if correct {
+        style.unwrap_or_default()
+    } else {
+        &[]
+    };
     let mut score = 0.0_f64;
     if total > 0 {
         score = 0.7 * passed as f64 / total as f64;
@@ -210,14 +219,21 @@ pub fn grade(ex: &Value, outcome: &Value, style: &[String]) -> Value {
             .as_ref()
             .is_none_or(|cx| cx.get("ok") == Some(&Value::Bool(true)));
         score += if cx_ok { 0.2 } else { 0.0 };
-        score += if style.is_empty() { 0.1 } else { 0.05 };
+        if !skipped {
+            score += if style.is_empty() { 0.1 } else { 0.05 };
+        }
     }
     let mut out = Map::new();
     out.insert("passed".into(), json!(passed));
     out.insert("total".into(), json!(total));
     out.insert("correct".into(), json!(correct));
     out.insert("complexity".into(), cx.unwrap_or(Value::Null));
-    out.insert("style".into(), json!(style));
+    if skipped {
+        out.insert("style_checked".into(), json!(false));
+        out.insert("style".into(), json!(["Not checked"]));
+    } else {
+        out.insert("style".into(), json!(style));
+    }
     out.insert("score".into(), py::float_value(py::round2(score)));
     Value::Object(out)
 }

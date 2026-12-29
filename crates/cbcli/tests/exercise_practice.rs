@@ -1,7 +1,34 @@
 //! One process owns a synthetic home for the complete practice session.
 use careerbrew_cli::steps::rust22::{submit_practice, sync_profile};
+use careerbrew_exercises::runner::PythonPractice;
 use careerbrew_teacher::{seams, Ctx};
+use serde_json::Value;
 use std::path::Path;
+
+// Run the real solution, then simulate a missing style checker on any host.
+struct WithoutRuff(PythonPractice);
+
+impl seams::Runner for WithoutRuff {
+    fn run(&self, exercise: &Value, code: &str) -> careerbrew_teacher::Result<Value> {
+        seams::Runner::run(&self.0, exercise, code)
+    }
+
+    fn grade(
+        &self,
+        exercise: &Value,
+        code: &str,
+        outcome: &Value,
+    ) -> careerbrew_teacher::Result<Value> {
+        let missing = PythonPractice {
+            interpreter: "/nonexistent/python3".into(),
+        };
+        let grade = missing.grade(exercise, code, outcome);
+        if grade["correct"] == true {
+            assert_eq!(grade["style"], serde_json::json!(["Not checked"]));
+        }
+        Ok(grade)
+    }
+}
 
 #[test]
 fn a_practice_session_records_attempts_repeats_and_synced_work() {
@@ -26,8 +53,7 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
     std::env::remove_var("LEETCODE_CSRF");
     let mut providers = seams::Seams::synthetic(&repo).unwrap();
     // The solutions are Python code. Use the interpreter the product finds.
-    providers.runner =
-        Box::new(careerbrew_exercises::runner::PythonPractice::find(&repo).expect("python3"));
+    providers.runner = Box::new(WithoutRuff(PythonPractice::find(&repo).expect("python3")));
     let ctx = Ctx::from_env(&repo, providers).unwrap();
     let id = "contains-duplicate";
     let bad = "def contains_duplicate(nums):\n    return False\n";
@@ -40,10 +66,11 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
     let good = "def contains_duplicate(nums):\n    return len(set(nums)) != len(nums)\n";
     let result = submit_practice(&ctx, id, good, Some(120)).unwrap();
     assert_eq!(result.code, 0, "{}", result.stdout);
+    // Intentional difference from Python. No credit for an unchecked style.
     assert!(
         result
             .stdout
-            .contains("5/5 tests · score 1.0 · complexity O(n): ok"),
+            .contains("5/5 tests · score 0.9 · complexity O(n): ok · Style: Not checked"),
         "{}",
         result.stdout
     );
@@ -51,6 +78,8 @@ fn a_practice_session_records_attempts_repeats_and_synced_work() {
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0]["first"], true);
     assert_eq!(rows[2]["first"], false);
+    assert_eq!(rows[2]["style_checked"], false);
+    assert_eq!(rows[2]["score"], 0.9);
     assert_eq!(seams::status(&ctx).unwrap()[id]["best_seconds"], 120);
     let sync = sync_profile("someone").unwrap();
     assert_eq!(sync.code, 0, "{}", sync.stdout);

@@ -822,6 +822,9 @@ fn practice(
         };
         summary.push_str(&format!(" · complexity {expected}: {verdict}"));
     }
+    if g["style_checked"] == false {
+        summary.push_str(" · Style: Not checked");
+    }
     let mut lines = vec![summary];
     if let Some(error) = result["error"].as_str().filter(|s| !s.is_empty()) {
         lines.push(format!("error: {error}"))
