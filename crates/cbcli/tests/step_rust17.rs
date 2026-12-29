@@ -1766,10 +1766,6 @@ fn learn_replay_start_takes_the_checkouts_python_or_stops_first() {
                 (
                     "usable",
                     r#"
-if [ "$3" = -q ]; then
-    [ -f tests/test_add.py ] && [ -f solution.txt ]
-    exit $?
-fi
 [ "$PWD" = / ] && [ -z "$CAREERBREW_HOME$CAREERBREW_KEY_FILE$PYTHONHOME$PYTHONPATH" ] || exit 1
 [ -z "$PYTHONNOUSERSITE" ] && [ -f "$PYTHONUSERBASE/pytest" ] || exit 1
 [ "$*" = "-m pytest --version" ]"#,
@@ -1806,22 +1802,6 @@ fi
     std::fs::create_dir_all(&venv).unwrap();
     let checkout_python = venv.join("python");
     if std::env::var_os("CB_REPLAY_USED").is_none() {
-        // Intentional difference from Python. An old checkout without pytest
-        // must not turn a correct solution into a failed attempt.
-        std::os::unix::fs::symlink("/usr/bin/false", &checkout_python).unwrap();
-        check(&args, &path_python);
-        std::fs::write(replay.join("7/solution.txt"), "correct").unwrap();
-        let graded = observe_current(
-            &home,
-            &["learn", "replay", "check", "alpha", "7"],
-            &Side::Native,
-        );
-        assert_eq!(graded.code, Some(0), "{graded:?}");
-        let attempt: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(replay.with_extension("jsonl")).unwrap())
-                .unwrap();
-        assert_eq!(attempt["passed"], true);
-        std::fs::remove_file(&checkout_python).unwrap();
         // Strict replay rejects interpreter names, even for a synthetic probe.
         std::os::unix::fs::symlink("/usr/bin/true", &checkout_python).unwrap();
         check(&args, &checkout_python);

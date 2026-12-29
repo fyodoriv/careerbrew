@@ -12,6 +12,78 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+// Intentional difference from Python. A stale checkout must not turn
+// a correct solution into a failed attempt. This runs outside oracle replay.
+#[test]
+fn replay_grades_with_the_path_runner_when_the_checkout_lacks_pytest() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let home = Home::new(&[]);
+    let repo = home.base.join("sample");
+    let checkout = home.base.join("current");
+    let bin = home.base.join("tools");
+    for path in [repo.join("tests"), checkout.join(".venv/bin"), bin.clone()] {
+        std::fs::create_dir_all(path).unwrap();
+    }
+    let git = |args: &[&str]| {
+        let out = Command::new("/usr/bin/git")
+            .env_clear()
+            .env("HOME", &home.base)
+            .env("PATH", "/usr/bin:/bin")
+            .current_dir(&repo)
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["commit", "--allow-empty", "-qm", "start"]);
+    std::fs::write(repo.join("tests/test_add.py"), "").unwrap();
+    git(&["add", "tests/test_add.py"]);
+    git(&["commit", "-qm", "exercise (#7)"]);
+    symlink("/usr/bin/false", checkout.join(".venv/bin/python")).unwrap();
+    symlink("/usr/bin/git", bin.join("git")).unwrap();
+    let runner = bin.join("python3");
+    std::fs::write(
+        &runner,
+        r#"#!/bin/sh
+[ "$*" = "-m pytest --version" ] && exit 0
+[ "$3" = -q ] && [ -f tests/test_add.py ] && [ -f solution.txt ]
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&runner, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |args: &[&str]| {
+        let out = home
+            .command(NOW, &[], args)
+            .env("CAREERBREW_NATIVE_REPO", &checkout)
+            .env("PATH", &bin)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    run(&[
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "7",
+        "--repo",
+        repo.to_str().unwrap(),
+    ]);
+    let replay = home.data.join("learn/alpha/replay");
+    std::fs::write(replay.join("7/solution.txt"), "correct").unwrap();
+    run(&["learn", "replay", "check", "alpha", "7"]);
+    let attempt: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(replay.with_extension("jsonl")).unwrap()).unwrap();
+    assert_eq!(attempt["passed"], true);
+}
+
 #[test]
 fn a_launcher_on_a_checkout_without_python_runs_the_program_or_names_one_step() {
     for mode in [None, Some("--python")] {
