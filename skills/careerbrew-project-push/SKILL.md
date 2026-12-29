@@ -1,6 +1,6 @@
 ---
 name: careerbrew-project-push
-description: Fix review issues and identify project blockers. Use when asked "push project X forward", "move X along", "catch up on X" or "what is blocking X". Don't use for a project explanation.
+description: Fix review issues and identify project blockers. Use when asked "push project X forward", "move X along", "catch up on X and fix what you can" or "what is blocking X". Don't use for news alone or a project explanation.
 ---
 
 # Project push

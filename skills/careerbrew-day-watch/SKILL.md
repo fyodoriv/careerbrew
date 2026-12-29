@@ -1,6 +1,6 @@
 ---
 name: careerbrew-day-watch
-description: Control the background watcher and alerts. Use when asked "track my day", "pause tracking", "stop the watcher", "is the watcher running", "what did I do today", "tell me when someone pages me" or "too many notifications".
+description: Control the background watcher and alerts. Use when asked "track my day", "start watching", "pause tracking", "stop the watcher", "is the watcher running", "what did I do today", "tell me when someone pages me" or "too many notifications".
 ---
 
 # Day watch

@@ -1,6 +1,6 @@
 ---
 name: careerbrew-corporate-setup
-description: Connect corporate tools and pair devices. Use when asked to "set up on my work laptop", "connect Jira", "install our company plugin" or "sync my machines". Don't use to build a new plugin.
+description: Pair work devices and connect Slack or other tools. Use when asked to "set up on my work laptop", "connect Jira, Slack, GitHub, Zoom or Google Docs", "install our company plugin" or "sync my machines". Don't use to build a new plugin.
 ---
 
 # Corporate setup
