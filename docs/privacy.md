@@ -224,7 +224,8 @@ Each needs a matching SHA-256 digest, a successful version probe and the same
 The key covers the code of the setup, vault, policy and purevec crates, their
 manifests, the workspace manifest, Cargo.lock, toolchain and host.
 A change in `crates/cbcli` therefore builds nothing before a scan (#3179).
-The launcher removes temporary links and copies left by stopped processes.
+The launcher in the setup crate checks the saved scanner with `sha2`.
+It removes temporary links and copies left by stopped processes.
 On a miss the local Rust launcher builds this checkout's `careerbrew-scan`.
 That program and `careerbrew privacy scan` call one implementation,
 `careerbrew_setup::scan`.

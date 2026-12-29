@@ -1,1 +1,1 @@
-crates/cbcli/src/scan_cache.rs,keep-native,rust-00,Reuse a verified local scanner across worktrees (#3067)
+crates/setup/src/bin/scan_cache.rs,keep-native,rust-00,Reuse a verified local scanner across worktrees (#3067)

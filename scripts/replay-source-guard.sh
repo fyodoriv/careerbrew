@@ -2,6 +2,7 @@
 # rust-tooling: build the policy candidate and the two xtask controls below.
 # Record synthetic or policy vectors, or replay all suites before setup.
 set -euo pipefail
+source "$(dirname "$0")/checksum.sh"
 tools=$(mktemp -d)
 trap 'rm -rf "$tools"' EXIT
 if [[ ${1:-} == record-policy ]]; then
@@ -21,7 +22,7 @@ if [[ ${1:-} == record-policy ]]; then
         "$python" -I "$oracle" "$name" "$vectors" > "$tools/answer"
         jq -n --arg name "$name" --rawfile output "$tools/answer" '{($name): $output}'
     done < "$tools/sets" > "$tools/answers"
-    digest=$(shasum -a 256 "$vectors" | cut -d' ' -f1)
+    digest=$("${sha256_cmd[@]}" "$vectors" | cut -d' ' -f1)
     # The original generator builds these synthetic probes at runtime.
     # Keep them out of the tree and sign the complete, unmodified bytes.
     "$python" -I - "$vectors" > "$tools/template" <<'PY'
@@ -35,7 +36,7 @@ json.dump(vectors, sys.stdout, sort_keys=True)
 PY
     # The five inputs the recording was made from.
     for name in tests/oracles/rust04{,_vectors}.py src/careerbrew/{privacy,approvals,work/access}.py; do
-        sum=$(shasum -a 256 "$tools/$name" | cut -d' ' -f1)
+        sum=$("${sha256_cmd[@]}" "$tools/$name" | cut -d' ' -f1)
         jq -n --arg name "$name" --arg sum "$sum" '{sha256: $sum, path: $name}'
     done | jq -s . > "$tools/sources"
     jq -s --arg revision "$pin" --arg start "$digest" --rawfile generator "$tools/template" \
