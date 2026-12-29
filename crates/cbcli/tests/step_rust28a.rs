@@ -1020,7 +1020,8 @@ fn native_session_cookies_do_not_authorize_other_api_routes() {
     let value = cookie.split(';').next().unwrap();
 
     for (path, site, status, sees_token) in [
-        ("/api/session", "same-origin", "200", true),
+        // #3064: the cookie alone lacks the origin proof.
+        ("/api/session", "same-origin", "401", false),
         ("/api/session", "cross-site", "403", false),
         ("/api/week", "same-origin", "401", false),
     ] {

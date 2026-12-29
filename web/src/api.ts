@@ -1,8 +1,7 @@
 // Typed client for the local careerbrew API (`careerbrew serve`, 127.0.0.1 only).
 // The token arrives once in the URL fragment (#token=...), moves to sessionStorage,
 // and is sent as a header; the fragment never reaches the server. It lasts across
-// restarts (issue #141), and the server keeps it in an HttpOnly cookie, so a reload,
-// a new tab, or a bookmark gets it back from `GET /api/session` (signIn below).
+// restarts (issue #141). New tabs need both a cookie and proof from this origin.
 
 import { slackCopy } from "./pm-copy";
 
@@ -277,19 +276,33 @@ export function hasToken(): boolean {
   return !!sessionStorage.getItem(TOKEN_KEY);
 }
 
-// A tab that holds the token asks the server for the sign-in cookie, so a reload, a new tab, or a bookmark of this origin signs in too.
+// Browser-profile scope, isolated by scheme, host and port. Rotation and
+// expiry invalidate both halves. A storage refusal leaves this tab usable.
+const PROOF_KEY = "careerbrew-proof";
+const PROOF_HEADER = "X-Careerbrew-Proof";
+function rememberProof(res: Response): void {
+  const proof = res.headers.get(PROOF_HEADER);
+  if (proof) {
+    try { localStorage.setItem(PROOF_KEY, proof); } catch { /* storage disabled */ }
+  }
+}
 export async function keepSignIn(): Promise<void> {
   const token = sessionStorage.getItem(TOKEN_KEY);
   if (!token) return;
-  const res = await fetch("/api/session", { method: "POST", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
+  const res = await fetch("/api/session", { method: "POST", mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
+  if (res.ok) rememberProof(res);
   if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 }
 
-// Sign this tab in from the HttpOnly cookie (the server returns the token to this app's own pages only).
+// Restore from both halves, or upgrade a pre-#3064 cookie on first use.
 export async function signIn(): Promise<SignIn> {
+  let proof: string | null = null;
+  try { proof = localStorage.getItem(PROOF_KEY); } catch { /* storage disabled */ }
   let res: Response;
   try {
-    res = await fetch("/api/session");
+    res = await fetch("/api/session", {
+      mode: "same-origin", redirect: "error", headers: proof ? { [PROOF_HEADER]: proof } : {},
+    });
   } catch {
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
   }
@@ -300,11 +313,28 @@ export async function signIn(): Promise<SignIn> {
   }
   const body = res.ok ? ((await res.json().catch(() => ({}))) as { token?: string }) : {};
   if (!body.token) {
+    // A second tab may already have saved a fresh proof during this request.
+    if (res.status === 401 && proof) {
+      try {
+        if (localStorage.getItem(PROOF_KEY) === proof) localStorage.removeItem(PROOF_KEY);
+      } catch { /* storage disabled */ }
+    }
     sessionStorage.removeItem(TOKEN_KEY);  // a rotated or expired token never comes back
     return "signed-out";
   }
+  rememberProof(res);
   sessionStorage.setItem(TOKEN_KEY, body.token);
   return "ok";
+}
+
+// A normal form navigation cannot attach a custom header.
+export async function exercisePage(): Promise<string> {
+  if ((await signIn()) !== "ok") throw new Error("Sign in to open exercises.");
+  const response = await fetch("/exercises" + window.location.search, {
+    mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": sessionStorage.getItem(TOKEN_KEY)! },
+  });
+  if (!response.ok) throw new Error("Cannot open exercises.");
+  return response.text();
 }
 
 // The sign-in page's button: the server opens a signed-in tab in the default browser, as `careerbrew open` does. Null when it did.

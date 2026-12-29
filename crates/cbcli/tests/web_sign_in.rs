@@ -123,7 +123,11 @@ fn restart(sealed: bool) {
         "",
     );
     let session = scoped_cookie(&upgraded, "/api/session");
-    let exercises = scoped_cookie(&upgraded, "/exercises");
+    let proof = proof_header(&upgraded);
+    assert!(upgraded
+        .headers
+        .iter()
+        .any(|(_, line)| line.contains("Max-Age=0; Path=/;")));
     assert_eq!(overview(&tab, TOKEN).status, 200);
     assert_eq!(
         overview(&tab, "synthetic-pinned-token-0123456789").status,
@@ -147,20 +151,14 @@ fn restart(sealed: bool) {
             &tab,
             "GET",
             "/api/session",
-            &[session.clone(), site("same-origin")],
+            &[session.clone(), proof.clone(), site("same-origin")],
             "",
         )
     };
-    let practice = || {
-        ask(
-            &tab,
-            "GET",
-            "/exercises",
-            std::slice::from_ref(&exercises),
-            "",
-        )
-    };
-    assert_eq!(restore().status, 200);
+    let restored = restore();
+    assert_eq!(restored.status, 200);
+    let headers = [token(restored.json()["token"].as_str().unwrap())];
+    let practice = || ask(&tab, "GET", "/exercises", &headers, "");
     assert_eq!(practice().status, 200);
     // A server that was given the token keeps it after a rotation.
     let rotated = command(&home, NOW, &["web", "rotate-token", "--yes"])
@@ -199,74 +197,12 @@ fn scoped_cookie(reply: &Reply, path: &str) -> String {
     format!("Cookie: {}", line.split(';').next().unwrap())
 }
 
-/// Exercise curl's cookie jar against a second loopback port (#3064).
-/// Pass the synthetic header on stdin. Never print the jar or request.
-#[test]
-fn another_loopback_root_gets_only_the_migration_marker() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
-    use std::process::Stdio;
-
-    let home = home("");
-    let server = serve(&home, NOW);
-    let jar = tempfile::NamedTempFile::new().unwrap();
-    let curl = || {
-        let mut cmd = Command::new("curl");
-        cmd.args([
-            "-q",
-            "--noproxy",
-            "*",
-            "--max-time",
-            "10",
-            "--fail",
-            "--silent",
-        ])
-        .stdout(Stdio::null());
-        cmd
-    };
-    let mut sign_in = curl()
-        .args(["--header", "@-", "--data", "{}", "--cookie-jar"])
-        .arg(jar.path())
-        .arg(format!("http://127.0.0.1:{}/api/session", server.1))
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
-    writeln!(sign_in.stdin.take().unwrap(), "{}", token(TOKEN)).unwrap();
-    assert!(sign_in.wait().unwrap().success());
-
-    let other = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-    let address = other.local_addr().unwrap();
-    let reader = std::thread::spawn(move || {
-        let (mut socket, _) = other.accept().unwrap();
-        socket
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
-        let mut saw_marker = false;
-        let marker = cookie(&server, "scoped");
-        for line in BufReader::new(&socket).lines() {
-            let line = line.unwrap();
-            if line.is_empty() {
-                break;
-            }
-            assert!(!line.contains(TOKEN));
-            if line.starts_with("Cookie:") {
-                assert!(line == marker);
-                saw_marker = true;
-            }
-        }
-        socket
-            .write_all(b"HTTP/1.0 204 No Content\r\n\r\n")
-            .unwrap();
-        saw_marker
-    });
-    assert!(curl()
-        .arg("--cookie")
-        .arg(jar.path())
-        .arg(format!("http://{address}/"))
-        .status()
-        .unwrap()
-        .success());
-    assert!(reader.join().unwrap());
+fn proof_header(reply: &Reply) -> String {
+    let proof = reply
+        .header("X-Careerbrew-Proof")
+        .expect("missing origin proof");
+    assert!(!proof.is_empty() && !proof.contains(TOKEN));
+    format!("X-Careerbrew-Proof: {proof}")
 }
 
 #[test]
@@ -279,45 +215,29 @@ fn a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1() {
     assert_eq!(reply.status, 200, "{}", reply.body);
     assert!(!reply.body.contains(TOKEN));
     // 30 days from `CREATED`, one day of them gone.
-    // Intentional difference from Python (#3064). Only a harmless marker
-    // reaches the root of a second loopback port.
-    let cookies = reply
-        .headers
-        .iter()
-        .filter(|(name, _)| name.eq_ignore_ascii_case("Set-Cookie"));
-    assert_eq!(cookies.clone().count(), 3);
-    for (_, line) in cookies {
-        assert!(line.contains("; Max-Age=2505600; "));
-    }
-    let root = scoped_cookie(&reply, "/");
+    // Intentional difference from Python (#3064). Even a matching path
+    // on a second port receives only one of the two required credentials.
     let session = scoped_cookie(&reply, "/api/session");
-    let exercises = scoped_cookie(&reply, "/exercises");
-    assert!(root == cookie(&server, "scoped"));
-    let restore = |jar: &str| {
-        ask(
-            &server,
-            "GET",
-            "/api/session",
-            &[jar.to_owned(), site("same-origin")],
-            "",
-        )
-    };
-    assert_eq!(restore(&root).status, 401);
-    assert_eq!(restore(&exercises).status, 401);
-    assert_eq!(
-        restore(&format!(
-            "{session}; {}",
-            root.trim_start_matches("Cookie: ")
-        ))
-        .status,
-        200
-    );
-    for jar in [&session, &exercises] {
+    let proof = proof_header(&reply);
+    assert!(reply
+        .header("Set-Cookie")
+        .unwrap()
+        .contains("; Max-Age=2505600; "));
+    let restore = |headers: &[String]| ask(&server, "GET", "/api/session", headers, "");
+    for half in [&session, &proof] {
+        assert_eq!(restore(&[half.clone(), site("same-origin")]).status, 401);
         assert_eq!(
-            overview(&server, jar.split_once('=').unwrap().1).status,
+            ask(&server, "GET", "/exercises", std::slice::from_ref(half), "").status,
             401
         );
     }
+    let value = session.split_once('=').unwrap().1;
+    assert_eq!(overview(&server, value).status, 401);
+    assert_eq!(
+        restore(&[session.clone(), format!("X-Careerbrew-Proof: {value}")]).status,
+        401
+    );
+    assert_eq!(restore(&[session, proof, site("same-origin")]).status, 200);
 
     let wrong = set(&[token("synthetic-wrong-token-0123456789")]);
     assert_eq!((wrong.status, wrong.header("Set-Cookie")), (401, None));

@@ -20,7 +20,7 @@ describe("token handling", () => {
 
 describe("sign-in across restarts (issue #141)", () => {
   beforeEach(() => sessionStorage.clear());
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
   const reply = (status: number, body: unknown) => vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
 
   it("a 401 from any view tells the app it is signed out", async () => {
@@ -35,10 +35,18 @@ describe("sign-in across restarts (issue #141)", () => {
 
   it("a tab with the token asks for the sign-in cookie with the token header", async () => {
     sessionStorage.setItem("careerbrew-token", "t1");
-    const fetchMock = reply(200, { signed_in: true, cookie: true });
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { headers: { "X-Careerbrew-Proof": "synthetic-proof" } }));
     vi.stubGlobal("fetch", fetchMock);
     await keepSignIn();
     expect(fetchMock.mock.calls[0][0]).toBe("/api/session");
+    expect(localStorage.getItem("careerbrew-proof") === "synthetic-proof").toBe(true);
+    const restore = reply(200, { token: "synthetic" });
+    vi.stubGlobal("fetch", restore);
+    expect(await signIn()).toBe("ok");
+    expect(restore.mock.calls[0][1].headers["X-Careerbrew-Proof"] === "synthetic-proof").toBe(true);
+    vi.stubGlobal("fetch", reply(401, {}));
+    expect(await signIn()).toBe("signed-out");
+    expect(localStorage.getItem("careerbrew-proof") === null).toBe(true);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST", headers: { "X-Careerbrew-Token": "t1" } });
   });
 

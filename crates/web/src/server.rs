@@ -636,8 +636,14 @@ impl State {
         let (tok, expires) = self.tokens.current(&self.ctx);
         let valid = match credential {
             Credential::Token(given) => ct_eq(given.as_bytes(), tok.as_bytes()),
-            Credential::Scoped(given, path) => {
-                ct_eq(given.as_bytes(), self.cookie_value(&tok, path).as_bytes())
+            Credential::Scoped(cookie, proof) => {
+                ct_eq(
+                    cookie.as_bytes(),
+                    self.cookie_value(&tok, "cookie").as_bytes(),
+                ) && ct_eq(
+                    proof.as_bytes(),
+                    self.cookie_value(&tok, "origin").as_bytes(),
+                )
             }
         };
         if tok.is_empty() || !valid {
@@ -723,15 +729,10 @@ impl State {
         if !self.host_ok(req) {
             return Err(answer(api_error(403, "bad host")));
         }
-        // A normal HTML form uses the signed-in browser's same-site cookie.
-        let token = match req.header("X-Careerbrew-Token") {
-            Some(token) => Credential::Token(token),
-            None if path == "/exercises" && req.method == "GET" => {
-                self.cookie_token(req).unwrap_or(Credential::Token(""))
-            }
-            None => Credential::Token(""),
-        };
-        self.check_token(token).map_err(answer)?;
+        self.check_token(Credential::Token(
+            req.header("X-Careerbrew-Token").unwrap_or(""),
+        ))
+        .map_err(answer)?;
         let corporate = match self.machine_role() {
             Role::Corporate => true,
             Role::Other => false,
@@ -783,13 +784,13 @@ impl State {
         format!("careerbrew-{}", self.port)
     }
 
-    // Bind each cookie to its use and port. The exercises form must never
-    // receive a value that can restore a session or authorize an API call.
-    fn cookie_value(&self, token: &str, path: &str) -> String {
+    // Browser-profile scope. The HttpOnly cookie and origin proof are
+    // independent. Both survive a restart and expire with the same token.
+    fn cookie_value(&self, token: &str, purpose: &str) -> String {
         use hmac::{Hmac, Mac};
         let mut mac =
             Hmac::<sha2::Sha256>::new_from_slice(token.as_bytes()).expect("any key length");
-        mac.update(format!("careerbrew-cookie-v1:{}:{path}", self.port).as_bytes());
+        mac.update(format!("careerbrew-cookie-v1:{}:{purpose}", self.port).as_bytes());
         format!("{:x}", mac.finalize().into_bytes())
     }
 
@@ -801,9 +802,12 @@ impl State {
             let part = part.trim();
             let (k, v) = part.split_once('=').unwrap_or((part, ""));
             if k == scoped {
-                return Some(Credential::Scoped(v.trim(), req.path()));
+                return Some(Credential::Scoped(
+                    v.trim(),
+                    req.header("X-Careerbrew-Proof").unwrap_or(""),
+                ));
             }
-            if k == name && v.trim() != "scoped" && !v.trim().is_empty() {
+            if k == name && !v.trim().is_empty() {
                 legacy = Some(Credential::Token(v.trim()));
             }
         }
@@ -833,19 +837,13 @@ impl State {
         }
         let name = self.cookie_name();
         let age = left.max(0);
-        let cookie = |pair: String, path: &str| {
-            (
-                "Set-Cookie".to_owned(),
-                format!("{pair}; Max-Age={age}; Path={path}; HttpOnly; SameSite=Strict"),
-            )
-        };
-        let mut headers = Vec::new();
-        for path in ["/api/session", "/exercises"] {
-            let value = self.cookie_value(token, path);
-            headers.push(cookie(format!("{name}-scoped={value}"), path));
-        }
-        // Overwrite the old root credential with a non-secret migration marker.
-        headers.push(cookie(format!("{name}=scoped"), "/"));
+        let value = self.cookie_value(token, "cookie");
+        let headers = vec![
+            ("Set-Cookie".to_owned(), format!("{name}-scoped={value}; Max-Age={age}; Path=/api/session; HttpOnly; SameSite=Strict")),
+            // Delete any pre-upgrade root credential in this browser.
+            ("Set-Cookie".to_owned(), format!("{name}=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict")),
+            ("X-Careerbrew-Proof".to_owned(), self.cookie_value(token, "origin")),
+        ];
         (body(true), headers)
     }
 
@@ -1313,6 +1311,16 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                 Outcome::Answer(self.session("GET", &path, req, body))
             }
             "GET" if path == "/exercises" => {
+                // A navigation cannot add the token header. The app restores
+                // the session before fetching the actual form with that header.
+                let navigation = req.header("Sec-Fetch-Mode") == Some("navigate")
+                    || (req.header("Sec-Fetch-Mode").is_none()
+                        && req
+                            .header("Accept")
+                            .is_some_and(|accept| accept.contains("text/html")));
+                if navigation && self.host_ok(req) && req.header("X-Careerbrew-Token").is_none() {
+                    return Outcome::Answer(self.static_file("/"));
+                }
                 if let Err(outcome) = self.guard(req, &path) {
                     return outcome;
                 }
