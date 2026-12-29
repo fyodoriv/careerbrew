@@ -128,8 +128,8 @@ const TURN_FILES: &[&str] = &[
     "day/watch.json",
     "day/cursors.json",
     "day/inbox.json",
-    "day/loops.json",
     "day/signal-resets.json",
+    "day/pm-edits.jsonl",
     "day/pm-resets.json",
     "day/work-today.json",
 ];
