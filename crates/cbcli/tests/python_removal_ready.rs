@@ -257,6 +257,20 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
 }
 
 #[test]
+fn activated_exec_and_unrelated_import_helpers() {
+    use careerbrew_setup::plugins::uses_python_program;
+    assert_eq!(
+        [
+            "source .venv/bin/activate\nexec careerbrew day",
+            "source .venv/bin/activate && exec careerbrew day",
+            r#"import_profile("careerbrew")"#,
+        ]
+        .map(uses_python_program),
+        [true, true, false]
+    );
+}
+
+#[test]
 fn python_program_mentions_in_plugin_text() {
     let home = inventory_home();
     let cases = [

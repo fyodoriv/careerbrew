@@ -406,6 +406,36 @@ const ASSIGNED_JIRA: &str =
     r#"{"issues":[{"key":"SYN-2","fields":{"summary":"Synthetic assigned ticket"}}]}"#;
 
 #[test]
+fn invalid_assignments_record_a_failed_inbox_step() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", ONE_TASK);
+    home.write("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    home.write("work/connectors.yaml", "connectors:\n- kind: jira\n  base_url: https://jira.example.invalid\n  token: env:CB_SYNTH_ITEM\n");
+    let fixtures = home.dir.path().join("replies");
+    let jira = fixtures.join("jira.example.invalid");
+    fs::create_dir_all(&jira).unwrap();
+    fs::write(jira.join("rest_api_3_myself.json"), "{}").unwrap();
+    fs::write(jira.join("rest_api_3_search_jql.json"), "{}").unwrap();
+    let out = home
+        .command(&["day", "watch", "once"])
+        .env("CAREERBREW_HTTP_FIXTURES", &fixtures)
+        .env("CB_SYNTH_ITEM", "synthetic")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success()
+            && String::from_utf8_lossy(&out.stderr).contains("Ticket lookup failed"),
+        "{out:?}"
+    );
+    assert!(home
+        .events()
+        .iter()
+        .any(|row| row["event"] == "day.source.error"
+            && row["source_kind"] == "inbox"
+            && row["error"] == "invalidticketlist"));
+}
+
+#[test]
 fn missing_ticket_list_keeps_assignments_and_adds_an_impact_question() {
     let home = Home::new();
     home.write("work/tasks.yaml", ONE_TASK);
