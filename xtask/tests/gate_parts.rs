@@ -195,8 +195,15 @@ fn only_a_failed_checkout_gets_one_fresh_retry() {
         .iter()
         .filter(|s| s["uses"] == first["uses"]);
     assert_eq!(attempts.count(), 2);
-    for step in [first, retry] {
-        assert_eq!(step["timeout-minutes"].as_i64(), Some(63));
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().join("checkout");
+    write(&repo.join(".git/HEAD"), "partial");
+    write(&repo.join("file"), "partial");
+    let vars = [("RUNNER_TEMP", temp.path().to_str().unwrap())];
+    assert!(bash(text(&discard["run"]), &repo, &vars).status.success());
+    assert!(fs::read_dir(&repo).unwrap().next().is_none());
+    for (step, minutes) in [(first, 3), (retry, 25)] {
+        assert_eq!(step["timeout-minutes"].as_i64(), Some(minutes));
         assert_eq!(step["with"]["fetch-depth"].as_i64(), Some(0));
         assert_eq!(step["with"]["persist-credentials"].as_bool(), Some(false));
     }
