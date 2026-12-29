@@ -452,6 +452,9 @@ fn rollback_protects_saved_checks_verifies_backups_and_accepts_old_proof_ids() {
         "--recheck",
         &format!("touch {}", ran.display()),
     ]));
+    // Adding the question runs its check once. Only a second run would break rollback.
+    assert!(ran.is_file());
+    std::fs::remove_file(&ran).unwrap();
     // Only the record syncs. The local approval does not travel with it.
     std::fs::remove_dir_all(
         fixture
