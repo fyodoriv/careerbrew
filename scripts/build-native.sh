@@ -136,7 +136,8 @@ source scripts/rust-readiness.sh
 if ! rust_readiness >"$log"; then
   pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
   found="$( (cd / && RUSTUP_AUTO_INSTALL=0 rustc --version) 2>/dev/null | awk '{print $2}')" || found=""
-  echo "native program not built: this repo pins Rust $pin, found ${found:-none} ($(sed -n 's/^FAIL  //p' "$log"); then run scripts/build-native.sh)$aside"
+  build="$(printf '%s' "$PWD/scripts/build-native.sh" | sed "s/'/'\\\\''/g")"
+  echo "native program not built: this repo pins Rust $pin, found ${found:-none} ($(sed -n 's/^FAIL  //p' "$log"); then run '$build')$aside"
   exit 3
 fi
 host="$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/rustc" -vV | sed -n 's/^host: //p')"

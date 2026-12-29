@@ -84,7 +84,16 @@ if bash "$root/scripts/native-program.sh" >&2 &&
   exec "$0" "$@"
 else
   status=$?
-  echo 'After fixing the problem above, retry with: careerbrew --version' >&2
+  data=${CAREERBREW_HOME:-$root/private}
+  case "$data" in
+    /*) ;;
+    "~/"*) data="$HOME/${data#??}" ;;
+    *) data="$PWD/$data" ;;
+  esac
+  case "$0" in /*) launcher=$0 ;; *) launcher=$PWD/$0 ;; esac
+  escape() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+  echo 'After fixing the problem above, retry with:' >&2
+  printf "CAREERBREW_HOME='%s' '%s' --version\n" "$(escape "$data")" "$(escape "$launcher")" >&2
   exit "$status"
 fi
 EOF

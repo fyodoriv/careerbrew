@@ -327,7 +327,11 @@ fn a_wrong_checksum_installs_nothing() {
         assert!(!retry.status.success(), "{retry:?}");
         assert!(text(&retry).contains("checksum"), "{}", text(&retry));
         assert!(
-            text(&retry).contains("careerbrew --version"),
+            text(&retry).contains(&format!(
+                "CAREERBREW_HOME='{}' '{}' --version",
+                machine.checkout.join("private").display(),
+                launcher.display()
+            )),
             "{}",
             text(&retry)
         );

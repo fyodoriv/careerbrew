@@ -35,6 +35,7 @@ upgrade() (
   export CAREERBREW_KEY_FILE="$HOME/fixture.key" CAREERBREW_ENCRYPT=on
   unset CAREERBREW_MACHINE_ROLE
   export CAREERBREW_HOME="$HOME/records" CAREERBREW_BIN_DIR="$HOME/.local/bin"
+  if [[ $scenario == sealed ]]; then CAREERBREW_BIN_DIR="$HOME/command bin"; fi
   export PATH="$CAREERBREW_BIN_DIR:$PATH"
   mkdir -p "$HOME"
   bare update-ref refs/heads/main "$old"
@@ -91,7 +92,8 @@ SH
     (cd "$HOME" && CAREERBREW_HOME=records careerbrew --version) >"$HOME/retry.log" 2>&1 || retry=$?
     test "$retry" = 3
     grep -q 'careerbrew.allowDownload true' "$HOME/retry.log"
-    grep -Fq 'careerbrew --version' "$HOME/retry.log"
+    grep -Fx "CAREERBREW_HOME='$HOME/records' '$launcher' --version" "$HOME/retry.log" > "$HOME/retry.sh"
+    grep -Fq "then run '$checkout/scripts/build-native.sh'" "$HOME/retry.log"
     test ! -e "$HOME/download-attempt"
     test ! -e target/release/careerbrew-native
     rm "$CAREERBREW_BIN_DIR/curl"
@@ -101,6 +103,9 @@ SH
     (cd "$scratch" && bash "$HOME/approve.sh" && bash "$HOME/reinstall.sh")
     test "$(git config --get careerbrew.allowDownload)" = true
     test -x target/release/careerbrew-native
+    # The printed launcher command carries its own data path and needs no PATH entry.
+    (cd "$scratch" && unset CAREERBREW_HOME CAREERBREW_BIN_DIR && PATH="${PATH#*:}" bash "$HOME/retry.sh") > "$HOME/recovered"
+    test "$(cat "$HOME/recovered")" = "$expected"
   elif [[ $scenario == interrupted ]]; then
     test "$(cat target/release/careerbrew-native.release)" = unfinished
     test ! -e target/release/careerbrew-native
