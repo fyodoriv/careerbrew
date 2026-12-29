@@ -418,10 +418,8 @@ fn agent_row(row: &Canon) -> Option<Vec<(String, String)>> {
 /// whose lines Python's `splitlines` and Rust's `lines` split the same way.
 fn read_rows(ctx: &Context, rel: &str) -> Option<Vec<Canon>> {
     let path = ctx.root.join(rel);
-    match std::fs::symlink_metadata(&path) {
-        Err(_) => return Some(Vec::new()),
-        Ok(meta) if !meta.is_file() => return None,
-        Ok(_) => {}
+    if !crate::work_views::record_present(&path)? {
+        return Some(Vec::new());
     }
     let text = ctx.store().read_text(&path, Some(""), true).ok()??;
     let odd = [
@@ -1070,17 +1068,7 @@ fn notice_time(ctx: &Context, value: &Canon) -> Option<chrono::DateTime<chrono::
 /// A stored file the view reads as JSON (`store.read_json(path, {}) or {}`):
 /// absent or null is an empty map; a non-file or a non-map returns None.
 fn read_map(ctx: &Context, rel: &str) -> Option<Vec<(Canon, Canon)>> {
-    let path = ctx.root.join(rel);
-    match std::fs::symlink_metadata(&path) {
-        Err(_) => return Some(Vec::new()),
-        Ok(meta) if !meta.is_file() => return None,
-        Ok(_) => {}
-    }
-    match ctx
-        .store()
-        .read_json(&path, Canon::Map(Vec::new()), true)
-        .ok()?
-    {
+    match crate::work_views::read_stored(ctx, rel, false)? {
         Canon::Null => Some(Vec::new()),
         Canon::Map(pairs) => Some(pairs),
         _ => None,

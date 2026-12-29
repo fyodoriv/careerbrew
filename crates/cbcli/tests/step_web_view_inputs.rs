@@ -139,6 +139,25 @@ fn no_repeated_question(view: &mut Value) {
 #[test]
 fn populated_views_answer_as_python() {
     common::strict(NOW);
+    // Intentional difference (#3274): only a missing record means no rows.
+    // A loop in the parent makes even the metadata lookup fail for root.
+    for (parent, path, label) in [
+        ("work/agents", "/api/agents", "agent activity"),
+        ("day", "/api/notifications", "notifications"),
+    ] {
+        let damaged = home("web-views");
+        let dir = damaged.data.join(parent);
+        std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+        if dir.exists() {
+            std::fs::rename(&dir, damaged.data.join("original")).unwrap();
+        }
+        std::os::unix::fs::symlink(&dir, &dir).unwrap();
+        let got = native(&damaged, path);
+        assert_eq!(
+            got,
+            json!([500, {"error": format!("Cannot read {label}. Check file access and retry.")}])
+        );
+    }
     for path in [
         "/api/reports",
         "/api/reports/latest",
