@@ -171,6 +171,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if out.code == 2 => Said::One,
         // A saved link can span lines. project_since redacts whole rows.
         "work.project.check" if args.flag("since") => return Some(out),
+        "signals" if json && args.text("action") == Some("reset") => return Some(out),
         // Project values are already redacted. Metrics use a plain `print`.
         "metrics.time-saved" | "work.project.list" if json => return Some(out),
         // The JSON is a plain `print`; the text form redacts its own lines.
@@ -6724,7 +6725,7 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 2,
             );
         };
-        return signals_reset(ctx, &store, kind, source);
+        return signals_reset(ctx, &store, kind, source, args.flag("json"));
     }
     pin_zoneless_clock(&ctx.root)?;
     let now = signal_now(&store);
@@ -6860,7 +6861,13 @@ fn pm_label_days(rows: &[Pairs], key: &str) -> usize {
 }
 
 /// `signals.reset(kind, source)` and its line in either home.
-fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<Outcome> {
+fn signals_reset(
+    ctx: &Ctx,
+    store: &Store,
+    kind: &str,
+    source: &str,
+    json: bool,
+) -> Option<Outcome> {
     let pm = SIGNAL_PM_KINDS.contains(&kind);
     let pm_label =
         pm && super::unowned::utf8_stdout() && !source.chars().any(|ch| odd_char(ch) || ch == '\n');
@@ -6893,7 +6900,7 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
         {
             return said("error: could not save the PM signal reset\n".to_owned(), 2);
         }
-        return signals_reset_done(ctx, kind, source, had, true);
+        return signals_reset_done(ctx, kind, source, had, true, json);
     }
     let path = ctx.root.join("day/signal-resets.json");
     let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
@@ -6928,15 +6935,26 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
             2,
         );
     }
-    signals_reset_done(ctx, kind, source, n, false)
+    signals_reset_done(ctx, kind, source, n, false, json)
 }
 
-fn signals_reset_done(ctx: &Ctx, kind: &str, source: &str, n: i64, pm: bool) -> Option<Outcome> {
+fn signals_reset_done(
+    ctx: &Ctx,
+    kind: &str,
+    source: &str,
+    n: i64,
+    pm: bool,
+    json: bool,
+) -> Option<Outcome> {
     emit_json(
         ctx,
         "signals.reset",
         &[("count", n.to_string()), ("status", quoted("ok"))],
     );
+    if json {
+        let reply = serde_json::json!({"status": "ok", "count": n});
+        return said(format!("{reply}\n"), 0);
+    }
     let tail = if pm {
         "the PM update writes that line as generated again"
     } else {

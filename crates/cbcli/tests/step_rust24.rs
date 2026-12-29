@@ -3725,6 +3725,31 @@ fn signals_home(id: &'static str, inbox: bool, pm: bool) -> Home {
     home
 }
 
+// Intentional difference: a successful JSON reset returns no explanatory text.
+#[test]
+fn reset_json_counts_one_dismissal() {
+    strict(NOW);
+    let home = signals_home("signals-empty", false, false);
+    let item = signal_item(
+        "q1",
+        "impact",
+        "dismissed",
+        "2026-11-20T08:00:00Z",
+        r#", "type":"question", "data":{"source":"github"}"#,
+    );
+    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    plant(&home, "sensitive-terms.txt", "status\ncount\n");
+    let result = observe(
+        &home,
+        &["signals", "reset", "impact", "github", "--json"],
+        &Side::Native,
+    );
+    assert_eq!(result.code, Some(0));
+    let value: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(value, json!({"status":"ok", "count":1}));
+    assert!(home.data.join("day/signal-resets.json").is_file());
+}
+
 #[test]
 fn signals_matches_python() {
     strict(NOW);
