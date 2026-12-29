@@ -1,0 +1,2 @@
+xtask/src/bin/release-checks/programs.rs,keep-native,rust-00,Start of a missing release program build
+xtask/tests/release_programs.rs,keep-native,rust-00,Release program retry tests with a synthetic GitHub CLI

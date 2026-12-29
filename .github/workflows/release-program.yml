@@ -6,7 +6,10 @@ name: release-program
 # An unfinished older build runs to its end, and only the newest release waits behind it, so this
 # workflow holds at most 1 of the macOS slots (docs/ci.md). A release without files is fine: installs take the release before it.
 # Start it again by hand: gh workflow run release-program.yml --ref main -f tag=vX.Y.Z
+# `release-on-need.yml` starts it again while a file is missing; it finds the tag in `run-name`.
 # Without a tag it builds the branch and adds nothing to a release: a rehearsal of both builds.
+
+run-name: release-program ${{ inputs.tag || 'rehearsal' }}
 
 on:
   workflow_dispatch:
@@ -118,11 +121,20 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          have="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
-          # An archive and its checksum always come from one build. A complete pair stays; a second
-          # run adds a failed platform, and replaces both files of a half-uploaded one.
+          # A half-uploaded file has another state. It is not a file, so --clobber replaces only that.
+          have="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.state == "uploaded") | .name')"
+          # An archive and its checksum always come from one build. No file of the release is replaced.
           for archive in "$RUNNER_TEMP"/program/careerbrew-*.tar.gz; do
             name="${archive##*/}"
-            if grep -qxF "$name" <<<"$have" && grep -qxF "$name.sha256" <<<"$have"; then continue; fi
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$archive" "$archive.sha256"
+            if grep -qxF "$name" <<<"$have"; then
+              grep -qxF "$name.sha256" <<<"$have" && continue
+              # Only the checksum is missing: make it from the program on the release.
+              gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir "$RUNNER_TEMP/kept"
+              (cd "$RUNNER_TEMP/kept" && shasum -a 256 "$name" > "$name.sha256")
+              gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$RUNNER_TEMP/kept/$name.sha256"
+            elif grep -qxF "$name.sha256" <<<"$have"; then
+              echo "::warning::$name.sha256 is on $TAG without its program. Delete it, then build again."
+            else
+              gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "$archive" "$archive.sha256"
+            fi
           done
