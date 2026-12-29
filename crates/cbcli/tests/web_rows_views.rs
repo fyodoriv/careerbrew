@@ -515,7 +515,6 @@ fn past_the_cap_the_terminal_command_lists_the_oldest_asks() {
     let oldest = ["acme:0", "acme:1", "acme:2"];
     assert!(oldest.iter().all(|id| !listed.iter().any(|x| x == id)));
     // The page names this command for the owner's terminal.
-    use std::io::Read;
     let (mut reader, terminal) = common::terminal_pair();
     let mut shown = command(
         &home,
@@ -527,11 +526,7 @@ fn past_the_cap_the_terminal_command_lists_the_oldest_asks() {
     .stderr(std::process::Stdio::null())
     .spawn()
     .unwrap();
-    let mut out = String::new();
-    if let Err(error) = reader.read_to_string(&mut out) {
-        // Linux reports EIO when the last terminal writer closes.
-        assert_eq!(error.raw_os_error(), Some(libc::EIO));
-    }
+    let out = common::read_terminal(&mut reader);
     assert_eq!(shown.wait().unwrap().code(), Some(0));
     for id in oldest {
         assert!(out.contains(&format!("({id})")), "{id}: {out}");
