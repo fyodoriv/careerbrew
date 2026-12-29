@@ -109,7 +109,11 @@ test("Interviews: grading a typed answer shows grading, then the error and its f
   const release = await slowFailure(page, "**/api/drill/voice");
   await page.getByLabel("Typed answer").fill("a typed answer");
   await page.getByRole("button", { name: "Grade typed answer" }).click();
-  await expectLoadingThenError(page, release, /Grading…/);
+  await expect(page.getByText("Grading…")).toBeVisible();
+  release();
+  await expect(page.getByRole("alert")).toHaveText("Could not grade your typed answer. Try again.");
+  await expect(page.getByLabel("Typed answer")).toHaveValue("a typed answer");
+  await expect(page.getByText("Grading…")).toHaveCount(0);
 });
 
 test("Practice: grading a card shows saving, then the error and its fix", async ({ page }) => {
