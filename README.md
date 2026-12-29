@@ -212,7 +212,11 @@ careerbrew data edit profile.yaml   # open the profile in an editor
 careerbrew data edit work/feed-rules.yaml   # a file that is not there starts from an example
 careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"  # replace the placeholders; no editor
 careerbrew ops install         # career-ops, npm packages and Chromium download (a few minutes)
+# Ask your agent to follow each printed prompt. For profile intake, see docs/career-ops.md.
+careerbrew ops mode onboarding  # complete the prompt to create the job-board list (portals.yml)
+careerbrew ops run doctor -- --json  # stop here until onboardingNeeded is false
 careerbrew ops run scan        # find openings without starting the search clock. `ops mode de` lists German prompts
+careerbrew ops mode pipeline   # have your agent score the inbox to write the reports for jobs strategy
 careerbrew config set jobs_scan_daily true   # the day watcher runs the scan once a day; `ops status` shows the last run
 careerbrew jobs strategy        # the season plan from your career-ops reports -> private/out/strategy.md
 careerbrew jobs choose 001 target   # you choose a career-ops report for a tier; careerbrew never chooses
