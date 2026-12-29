@@ -17,21 +17,28 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-/// None when the group of a reaped leader is gone, else the error number of
-/// the last check (0 when the group answers). A member can still be ending:
-/// macOS says EPERM for a group of ended processes that nobody reaped yet
-/// (#1111). So ask again for two seconds. A group that stays is still refused.
-pub fn group_left(pid: libc::pid_t) -> Option<i32> {
+/// The error number of a signal-zero check of a group: 0 when it answers.
+pub fn group_probe(pid: libc::pid_t) -> i32 {
+    // SAFETY: signal zero only checks existence, including after reaping.
+    if unsafe { libc::killpg(pid, 0) } == 0 {
+        return 0;
+    }
+    io::Error::last_os_error().raw_os_error().unwrap_or(0)
+}
+
+/// None when `probe` says the group of a reaped leader is gone, else the
+/// error number of the last check. A member can still be ending: macOS says
+/// EPERM for a group of ended processes that nobody reaped yet (#1111). So
+/// ask again for two seconds. A group that stays is still refused.
+pub fn group_left(mut probe: impl FnMut() -> i32) -> Option<i32> {
     let start = std::time::Instant::now();
     loop {
-        // SAFETY: signal zero only checks existence, including after reaping.
-        let found = unsafe { libc::killpg(pid, 0) };
-        let error = io::Error::last_os_error().raw_os_error().unwrap_or(0);
-        if found != 0 && error == libc::ESRCH {
+        let error = probe();
+        if error == libc::ESRCH {
             return None;
         }
         if start.elapsed() >= Duration::from_secs(2) {
-            return Some(if found == 0 { 0 } else { error });
+            return Some(error);
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -430,7 +437,7 @@ exit 0"#,
                 child.wait().unwrap()
             }
         };
-        let group_error = group_left(pid);
+        let group_error = group_left(|| group_probe(pid));
         let absent = group_error.is_none();
         if !absent {
             errors.push("group-outlived-reaped-leader");
