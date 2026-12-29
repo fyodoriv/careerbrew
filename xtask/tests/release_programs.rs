@@ -39,11 +39,16 @@ fn decide_with(workflow: &str, releases: &Value, runs: &[Value]) -> Answer {
     fs::create_dir(root.join("bin")).unwrap();
     fs::write(root.join(".github/workflows/release-program.yml"), workflow).unwrap();
     fs::write(root.join("releases"), releases.to_string()).unwrap();
-    fs::write(
-        root.join("runs"),
-        json!({"workflow_runs": runs}).to_string(),
-    )
-    .unwrap();
+    // The API gives at most 100 runs on a page. `--slurp` puts all pages in one array.
+    let mut pages: Vec<_> = runs
+        .chunks(100)
+        .map(|page| json!({"workflow_runs": page}))
+        .collect();
+    if pages.is_empty() {
+        pages.push(json!({"workflow_runs": []}));
+    }
+    fs::write(root.join("first-page"), pages[0].to_string()).unwrap();
+    fs::write(root.join("pages"), json!(pages).to_string()).unwrap();
     executable(
         &root.join("bin/gh"),
         r#"#!/bin/sh
@@ -51,7 +56,8 @@ set -eu
 echo "$*" >> "$HOME/calls"
 case "$*" in
   *"releases?per_page="*) cat "$HOME/releases" ;;
-  *release-program.yml/runs*) cat "$HOME/runs" ;;
+  *"--paginate --slurp"*release-program.yml/runs*) cat "$HOME/pages" ;;
+  *release-program.yml/runs*) cat "$HOME/first-page" ;;
   "workflow run "*) ;;
   *) exit 1 ;;
 esac
@@ -197,6 +203,48 @@ fn five_tries_in_24_hours_are_the_limit() {
             "Release v0.1.1 misses {MAC}, {}. No new try: 5 tries in the last 24 hours. Read the failed release-program runs, fix the cause, then run: gh workflow run release-program.yml --ref main -f tag=v0.1.1\n",
             sums(MAC)
         )
+    );
+}
+
+/// `count` tries of `tag`, all older than 24 hours. Some had no runner and were cancelled.
+fn old_tries(tag: &str, count: i64) -> Vec<Value> {
+    (1..=count)
+        .map(|day| {
+            let mut one = run(&format!("release-program {tag}"), "completed", day * 24);
+            one["conclusion"] = json!(["failure", "cancelled", "success"][day as usize % 3]);
+            one
+        })
+        .collect()
+}
+
+#[test]
+fn ten_tries_of_a_tag_are_the_total_limit() {
+    let files = release(&[LINUX, &sums(LINUX)]);
+    assert_eq!(decide(&files, &old_tries("v0.1.1", 9)).starts(), 1);
+    let answer = decide(&files, &old_tries("v0.1.1", 10));
+    assert_eq!(answer.starts(), 0, "{}", answer.calls);
+    assert_eq!(
+        answer.summary,
+        format!(
+            "Release v0.1.1 misses {MAC}, {}. No new try: 10 tries in total, the limit is 10. Read the failed release-program runs, fix the cause, then run: gh workflow run release-program.yml --ref main -f tag=v0.1.1\n",
+            sums(MAC)
+        )
+    );
+    // The limit of an older tag never blocks a newer one.
+    assert_eq!(decide(&files, &old_tries("v0.1.0", 10)).starts(), 1);
+}
+
+#[test]
+fn the_tries_of_every_page_of_runs_count() {
+    let files = release(&[LINUX, &sums(LINUX)]);
+    let mut runs = old_tries("v0.1.0", 100);
+    runs.extend(old_tries("v0.1.1", 10));
+    let answer = decide(&files, &runs);
+    assert_eq!(answer.starts(), 0, "{}", answer.calls);
+    assert!(
+        answer.summary.contains("10 tries in total"),
+        "{}",
+        answer.summary
     );
 }
 
