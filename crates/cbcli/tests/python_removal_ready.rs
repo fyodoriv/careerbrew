@@ -1,5 +1,5 @@
 //! What an install does when the Python files leave (#3062): synthetic homes,
-//! no Python runs. The fourth point, an old `.venv`, is in `ready_program.rs`.
+//! including the old console while it is installed. See also `ready_program.rs`.
 mod port_home;
 use port_home::Home;
 use std::os::unix::process::CommandExt;
@@ -10,6 +10,84 @@ const NOW: &str = "2026-12-28T10:00:00";
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn legacy(home: &Home) -> Option<Command> {
+    let console = repo().join(".venv/bin/careerbrew");
+    if !repo().join("pyproject.toml").is_file() || !console.is_file() {
+        return None;
+    }
+    let mut cmd = Command::new(console);
+    cmd.env_clear()
+        .env("HOME", &home.base)
+        .env("CAREERBREW_HOME", &home.data)
+        .env("CAREERBREW_NATIVE", "off")
+        .env("CAREERBREW_EVENTS", "off")
+        .env("DO_NOT_TRACK", "1")
+        .env("PATH", "/usr/bin:/bin");
+    Some(cmd)
+}
+
+#[test]
+fn running_legacy_update_repairs_the_checkout_after_the_package_disappears() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let Some(mut cmd) = legacy(&home) else { return };
+    let root = home.base.join("checkout");
+    fs::create_dir_all(root.join("scripts")).unwrap();
+    assert!(Command::new("cp")
+        .arg("-R")
+        .arg(repo().join("src"))
+        .arg(&root)
+        .status()
+        .unwrap()
+        .success());
+    std::os::unix::fs::symlink(repo().join("config"), root.join("config")).unwrap();
+    fs::copy(
+        repo().join("scripts/install-launcher.sh"),
+        root.join("scripts/install-launcher.sh"),
+    )
+    .unwrap();
+    fs::write(root.join("Cargo.toml"), "[workspace]\n").unwrap();
+    fs::write(root.join("pyproject.toml"), "").unwrap();
+    for (file, body) in [
+        (
+            "git",
+            r#"case "$3 $4" in
+  "rev-parse --show-toplevel") echo "$2" ;;
+  "rev-list "*) echo '0 1' ;;
+  "merge "*) cd "$2" && mv src gone && mv pyproject.toml old ;;
+  "status "*|"diff "*) ;;
+  *) echo synthetic ;;
+esac"#,
+        ),
+        ("uv", "exit 1"),
+        (
+            "scripts/native-program.sh",
+            r#"mkdir -p target/release
+printf '%s\n' '#!/bin/sh' 'echo "$*" > refreshed' > target/release/careerbrew-native
+chmod +x target/release/careerbrew-native"#,
+        ),
+    ] {
+        let path = root.join(file);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let out = cmd
+        .current_dir(&root)
+        .env("PYTHONPATH", root.join("src"))
+        .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
+        .args(["day", "start", "--update-only", "--force", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert!(root.join("gone").is_dir());
+    assert!(home.base.join(".local/bin/careerbrew").is_file());
+    assert_eq!(
+        fs::read_to_string(root.join("refreshed")).unwrap(),
+        "plugin refresh\n"
+    );
 }
 
 #[test]
