@@ -18,15 +18,22 @@ use std::{
 use wait_timeout::ChildExt;
 
 /// None when the group of a reaped leader is gone, else the error number of
-/// the check (0 when the group answers).
+/// the last check (0 when the group answers). A member can still be ending:
+/// macOS says EPERM for a group of ended processes that nobody reaped yet
+/// (#1111). So ask again for two seconds. A group that stays is still refused.
 pub fn group_left(pid: libc::pid_t) -> Option<i32> {
-    // SAFETY: signal zero only checks existence, including after reaping.
-    let found = unsafe { libc::killpg(pid, 0) };
-    let error = io::Error::last_os_error().raw_os_error().unwrap_or(0);
-    match found {
-        0 => Some(0),
-        _ if error == libc::ESRCH => None,
-        _ => Some(error),
+    let start = std::time::Instant::now();
+    loop {
+        // SAFETY: signal zero only checks existence, including after reaping.
+        let found = unsafe { libc::killpg(pid, 0) };
+        let error = io::Error::last_os_error().raw_os_error().unwrap_or(0);
+        if found != 0 && error == libc::ESRCH {
+            return None;
+        }
+        if start.elapsed() >= Duration::from_secs(2) {
+            return Some(if found == 0 { 0 } else { error });
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
