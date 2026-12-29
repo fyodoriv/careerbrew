@@ -2202,9 +2202,17 @@ pub fn act_for_cli(
     root: &Path,
     nid: &str,
     action: &str,
+    reviewed: Option<&Value>,
     accept_suggestion: impl Fn(&str) -> Result<()>,
 ) -> Result<Value> {
-    act_inner(root, nid, action, "cli", None, Some(&accept_suggestion))
+    act_inner(
+        root,
+        nid,
+        action,
+        "cli",
+        None,
+        Some((reviewed, &accept_suggestion)),
+    )
 }
 
 type AcceptSuggestion<'a> = dyn Fn(&str) -> Result<()> + 'a;
@@ -2228,7 +2236,7 @@ fn act_inner(
     action: &str,
     via: &str,
     selected_refs: Option<&[String]>,
-    accept_suggestion: Option<&AcceptSuggestion<'_>>,
+    cli: Option<(Option<&Value>, &AcceptSuggestion<'_>)>,
 ) -> Result<Value> {
     if !ACTIONS.contains(&action) {
         return Err(notify_error(format!(
@@ -2250,6 +2258,12 @@ fn act_inner(
             )));
         };
         let mut row = state["items"][index].clone();
+        if cli.is_some_and(|(reviewed, _)| !careerbrew_vault::lock::unchanged(reviewed, &row)) {
+            return Err(notify_error(
+                "the notification changed while waiting. Review it with careerbrew notify list",
+            ));
+        }
+        let accept_suggestion = cli.map(|(_, apply)| apply);
         if action != "read" && !OPEN.contains(&text(field(&row, "status")).as_str()) {
             return Err(notify_error(format!(
                 "{nid} is already {}",

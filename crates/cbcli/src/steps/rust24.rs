@@ -171,7 +171,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if out.code == 2 => Said::One,
         // A saved link can span lines. project_since redacts whole rows.
         "work.project.check" if args.flag("since") => return Some(out),
-        "signals" if json && args.text("action") == Some("reset") => return Some(out),
+        "signals" if json => return Some(out),
         // Project values are already redacted. Metrics use a plain `print`.
         "metrics.time-saved" | "work.project.list" if json => return Some(out),
         // The JSON is a plain `print`; the text form redacts its own lines.
@@ -244,7 +244,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outco
         "work.project.show" => project_show(args, ctx),
         "work.project.sync" => project_sync(ctx),
         "drill.progress" => drill_progress(ctx),
-        "signals" => signals(args, ctx),
+        "signals" => signals(args, ctx, terms),
         "telemetry.status" => telemetry_status(ctx),
         "telemetry.on" => telemetry_on(ctx),
         // The domain crates panic on a pinned clock they cannot parse.
@@ -6694,7 +6694,7 @@ fn signal_effect(row: &InboxRow) -> String {
     }
 }
 
-fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn signals(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let action = args.text("action");
     if !matches!(action, None | Some("reset")) {
         return None;
@@ -6810,6 +6810,14 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.push_str("[\n");
         out.push_str(&blocks.join(",\n"));
         out.push_str("\n]\n");
+        // A term such as "false" can also be JSON syntax. Apply the same
+        // value-only redaction as project lists, on decoded strings.
+        if !terms.is_empty() {
+            let mut rows = careerbrew_vault::json_yaml::json_read(&out).ok()?;
+            redact_strings(&mut rows, terms);
+            out = super::rust20::indented_json_with_finite_floats(&rows)?;
+            out.push('\n');
+        }
         return said(out, 0);
     }
     if total == 0 {
@@ -7363,12 +7371,12 @@ pub(super) fn telemetry_send(ctx: &Ctx, dry: bool, json_only: bool) -> Option<Ou
     telemetry_or_refuse(ctx, |ctx| send_of(ctx, dry, json_only, None))
 }
 
-/// `total` is the daily send's time limit; the rest waits for the next send.
+/// The daily send brings its resolved key and original deadline.
 fn send_of(
     ctx: &Ctx,
     dry: bool,
     json_only: bool,
-    total: Option<std::time::Duration>,
+    daily: Option<(String, std::time::Instant)>,
 ) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let done = |stdout: String, code: i32| {
@@ -7436,7 +7444,7 @@ fn send_of(
     if dry {
         let (items, _) = pending_events(&state, &log, &install)?;
         let (key, missing) = if blocked.is_empty() {
-            send_key()?
+            send_key(None)?
         } else {
             (None, false)
         };
@@ -7472,10 +7480,15 @@ fn send_of(
     if !blocked.is_empty() {
         return done(format!("nothing sent: {blocked}\n"), 0);
     }
-    let (key, missing) = send_key()?;
-    let Some(key) = key else {
-        miss(missing);
-        return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+    let (key, deadline) = if let Some((key, end)) = daily {
+        (key, Some(end))
+    } else {
+        let (key, missing) = send_key(None)?;
+        let Some(key) = key else {
+            miss(missing);
+            return done(format!("nothing sent: {TELEMETRY_NO_KEY}\n"), 0);
+        };
+        (key, None)
     };
     let lock = std::fs::OpenOptions::new()
         .append(true)
@@ -7532,20 +7545,19 @@ fn send_of(
         )
     };
     let mut sent = 0;
-    let deadline = total.map(|total| std::time::Instant::now() + total);
     for (index, chunk) in items.chunks(500).enumerate() {
-        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
-            end.saturating_duration_since(std::time::Instant::now())
-        });
-        if wait.is_zero() {
-            break;
-        }
         let batch: Vec<_> = chunk.iter().map(|(e, _)| e.clone()).collect();
         let body = spaced_json(&serde_json::json!({"api_key": key, "batch": batch}));
         match gate() {
             Some(why) if why.is_empty() => {}
             Some(why) => return stop(why),
             None => return fail("OSError"),
+        }
+        let wait = deadline.map_or(std::time::Duration::from_secs(10), |end| {
+            end.saturating_duration_since(std::time::Instant::now())
+        });
+        if wait.is_zero() {
+            break;
         }
         let posted =
             transport
@@ -7588,12 +7600,16 @@ fn send_of(
 
 /// `telemetry.resolve_key()`: a valid key, and whether the Keychain entry is
 /// missing.
-fn send_key() -> Option<(Option<String>, bool)> {
+fn send_key(deadline: Option<std::time::Instant>) -> Option<(Option<String>, bool)> {
     let value = match std::env::var("CAREERBREW_POSTHOG_KEY") {
         Ok(value) => Ok(value),
-        Err(std::env::VarError::NotPresent) => {
-            careerbrew_sources::transport::secret("keychain:posthog_key")
-        }
+        Err(std::env::VarError::NotPresent) => match deadline {
+            Some(end) => careerbrew_sources::transport::secret_within(
+                "keychain:posthog_key",
+                end.checked_duration_since(std::time::Instant::now())?,
+            ),
+            None => careerbrew_sources::transport::secret("keychain:posthog_key"),
+        },
         Err(std::env::VarError::NotUnicode(_)) => return None,
     };
     let (value, missing) = match value {
@@ -7642,6 +7658,7 @@ fn heed_no(ctx: &Ctx) -> Option<()> {
 }
 
 fn daily(ctx: &Ctx) -> Option<()> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     if !telemetry_env_off()?.is_empty() {
         return None;
     }
@@ -7688,11 +7705,14 @@ fn daily(ctx: &Ctx) -> Option<()> {
         Some(())
     };
     patch("last_attempt_day", today)?;
-    let (key, missing) = send_key()?;
+    let (key, missing) = send_key(Some(deadline))?;
     if missing {
         emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
     }
-    key?;
+    let key = key?;
+    if std::time::Instant::now() >= deadline {
+        return None;
+    }
     // `_record_upgrade`: the first version seen is only the baseline.
     let version = events::version();
     let release = |text: &str| {
@@ -7717,7 +7737,7 @@ fn daily(ctx: &Ctx) -> Option<()> {
         patch("last_version", version.to_owned())?;
     }
     record_week(ctx, &vault, &state, &patch);
-    send_of(ctx, false, false, Some(std::time::Duration::from_secs(3)))?;
+    send_of(ctx, false, false, Some((key, deadline)))?;
     Some(())
 }
 

@@ -3,6 +3,7 @@
 mod port_home;
 use port_home::{Home, Ran};
 use std::io::{Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -254,27 +255,36 @@ fn a_sink_or_a_no_that_appears_between_batches_stops_the_rest() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
-/// The log is a pipe, so the plugin changes after the first check and before
-/// the first request.
+/// The key is looked up only after the first check passes. A stand-in Keychain
+/// changes the plugin before it answers, so the change always lands between the
+/// first check and the first request.
 #[test]
 fn a_telemetry_false_after_the_first_check_sends_nothing() {
-    let mut sent = Sent::new("telemetry_sink: {kind: posthog}");
-    sent.events = "off";
-    let log = sent.log();
-    let made = std::process::Command::new("mkfifo")
-        .arg(&log)
-        .status()
-        .unwrap();
-    assert!(made.success());
+    let sent = Sent::new("telemetry_sink: {kind: posthog}");
+    sent.queue(1);
+    let base = &sent.home.base;
+    std::fs::write(base.join("next.yaml"), manifest("telemetry: false")).unwrap();
+    let tool = base.join("security");
+    std::fs::write(
+        &tool,
+        "#!/bin/sh\necho lookup >> \"$HOME/calls\"\n/bin/cp \"$HOME/next.yaml\" \"$PLUGIN\"\nprintf '%s_%s\\n' phc synthetic0key\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700)).unwrap();
     let plugin = sent.home.data.join(MANIFEST);
-    let writer = std::thread::spawn(move || {
-        let mut pipe = std::fs::OpenOptions::new().write(true).open(log).unwrap();
-        std::fs::write(plugin, manifest("telemetry: false")).unwrap();
-        writeln!(pipe, "{EVENT}").unwrap();
-    });
-    let out = sent.send();
-    writer.join().unwrap();
-    assert!(out.contains(FORBIDDEN), "{out}");
+    let envs = [
+        ("DO_NOT_TRACK", "0"),
+        ("CAREERBREW_EVENTS", "off"),
+        ("CAREERBREW_TELEMETRY_URL", sent.posthog.0.as_str()),
+        ("PATH", base.to_str().unwrap()),
+        ("PLUGIN", plugin.to_str().unwrap()),
+        ("USER", "fixture"),
+    ];
+    let (code, out, err) = sent.home.run_with(NOW, &envs, &["telemetry", "send"]);
+    assert_eq!(code, 0, "{out}{err}");
+    let calls = std::fs::read_to_string(base.join("calls")).unwrap();
+    assert_eq!(calls, "lookup\n", "the first check passed: {out}{err}");
+    assert!(out.contains(FORBIDDEN), "{out}{err}");
     assert_eq!(sent.posts(), 0);
 }
 

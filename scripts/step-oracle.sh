@@ -397,7 +397,17 @@ replay|hosted)
     side_by_side=${REPLAY_JOBS:-$(getconf _NPROCESSORS_ONLN)}
     [[ $side_by_side =~ ^[1-9][0-9]*$ ]] || { echo 'REPLAY_JOBS must be a whole number of 1 or more' >&2; exit 2; }
     mkdir "$scratch/run"
+    # Start suites over 90 s in run 52442002627 first, longest first.
+    # Only move selected names. Keep the remaining suites in caller order.
+    slow=(cli_orders focus_saved_shapes checkup_odd_host_live step_sealed_day step_week_view step_rust20)
+    queue=()
+    for suite in "${slow[@]}"; do
+        if [[ " ${suites[*]} " == *" $suite "* ]]; then queue+=("$suite"); fi
+    done
     for suite in "${suites[@]}"; do
+        if [[ " ${slow[*]} " != *" $suite "* ]]; then queue+=("$suite"); fi
+    done
+    for suite in "${queue[@]}"; do
         while (( $(jobs -rp | wc -l) >= side_by_side )); do sleep 0.2; done
         {
             log="$scratch/run/$suite.log"

@@ -146,7 +146,7 @@ Run the complete `native-cli` part on the branch when a change touches how many
 commands read their input, for example saved settings or the command line:
 
 ```sh
-gh workflow run ci.yml --ref <branch> -f part=native-cli
+gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=all
 ```
 
 If you change a settings reader, also run the settings census on its own:
@@ -660,6 +660,8 @@ A recorded suite that also compares with Python (it asks whether `.venv/bin/pyth
 A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
 The replay builds all suites in one `cargo` call and runs as many suites at a time as the machine has processors (`REPLAY_JOBS`).
+For #3235, replay starts the six suites over 90 seconds in run 52442002627 first, longest first, when selected.
+Other suites keep their input order. Nextest gives the work-lane drill and course walks priority 100 within their existing shares.
 The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`); it needs `timeout` or `gtimeout`, so a plain Mac has no limit.
 A recorded suite asks for Python only in that one form.
 A test refuses these other questions on a `.venv` path, direct or through a plain `let` variable: `.exists()`, `.try_exists()`, `.is_file()`, `.is_dir()` and `.metadata()`.
@@ -754,6 +756,7 @@ Without `RUST_TEST_GROUP`, the local gate runs Cargo tests for the rest of the w
   means 10). The heaviest story goes first, each to the share with the least
   weight so far. The two US-72 stories have the largest weights, so each
   hosted e2e job gets one share of the functional browser suite.
+  Run 52442002627 measured 522 seconds for every-control and 271 for more-controls (#3235).
 - For a US-72 sign-in timeout, inspect the e2e job log for the failed
   attempt. The final Today visit starts in a new tab and refuses session
   restore before the first navigation. Its 15 s assertion reports the last
@@ -859,6 +862,23 @@ of the Rust capture tests holds it in a `Server` header
 (`xtask/tests/repo_controls.rs` keeps the two equal). The uv cache is off, so
 uv uses its default cache path, which a capture test needs: it runs uv with a
 cleared environment.
+
+Gate parts allow 3 minutes for the first checkout and 25 minutes for one retry (#3235).
+On 29 December 2026, we read the checkout step durations in the last 30 full runs per OS.
+We counted the latest attempt of each gate part that completed checkout.
+
+| Workflow | Sample, newest to oldest | Completed checkouts | Slowest checkout |
+| --- | --- | ---: | --- |
+| Linux CI with all nine parts | 52454769496 to 52392060104 | 270 | 1,253 s in native-cli-census, run 52408589253 |
+| macOS nightly, scheduled or manual | 52352288649 to 49713786471 | 85 | 22 s in e2e-2, run 51498864420 |
+
+Two macOS runs had no completed part checkout. Canceled jobs without a checkout contribute no time.
+The Linux 95th percentile was 18 seconds (rank 257 of 270, shortest first).
+Three times 18 seconds rounds up to one minute, so the 3-minute minimum applies.
+The 25-minute retry allows more time than the slowest completed checkout (1,253 seconds).
+The 90-minute job limit still applies to both attempts and all later steps together.
+On failure, the runner moves the partial tree outside the workspace before retrying.
+Cancellation skips recovery. A successful action, the event SHA at HEAD and a non-shallow repository are all required before setup.
 
 Each job also makes a local `main` branch (a pull request checkout is detached,
 and one story bundles `main`), puts the pinned Rust tools first on `PATH` (not
@@ -1771,6 +1791,11 @@ keys compiled dependencies by the Rust environment and Cargo manifests.
 Each part also keys the runner image and its own workload. The cache action
 disables incremental compilation. The gate rebuilds workspace crates and
 runs all tests in both arms.
+
+Public readiness uses a separate compiled dependency cache (#3235).
+Only main saves it. Pull requests restore it for the locked `release-tree` build.
+The key includes the platform, runner image, lockfile and toolchain.
+The job still fetches the locked sources for licence checks and excludes workspace crates and Cargo tools from the cache.
 
 | Arm | Run IDs | Median runner minutes | Median longest part | Median setup + gate + cache |
 |---|---|---:|---:|---:|
