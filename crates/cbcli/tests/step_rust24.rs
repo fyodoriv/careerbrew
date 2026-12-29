@@ -448,6 +448,23 @@ fn checklist_matches_python() {
     refused(&legacy, &["checklist"], "checklist task with a legacy link");
 }
 
+// Intentional difference: a privacy term cannot replace JSON syntax.
+#[test]
+fn project_json_redacts_values_only() {
+    strict(NOW);
+    let home = projects_home("list-projects");
+    plant(&home, "profile.yaml", "sensitive: ['Null', Name, Alpha]\n");
+    let result = observe(&home, &["work", "project", "list", "--json"], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    let value: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert!(value["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["name"] == "[REDACTED]" && row.get("latest_update") == Some(&Value::Null)));
+    assert!(!result.stdout.contains("alpha"));
+}
+
 #[test]
 fn work_project_list_matches_python() {
     strict(NOW);

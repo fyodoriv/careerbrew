@@ -163,7 +163,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let out = if name == "cards.publish" {
         cards_publish(args, ctx)?
     } else {
-        serve(name, args, ctx)?
+        serve(name, args, ctx, &terms)?
     };
     let json = args.flag("json");
     let how = match name {
@@ -171,8 +171,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if out.code == 2 => Said::One,
         // A saved link can span lines. project_since redacts whole rows.
         "work.project.check" if args.flag("since") => return Some(out),
-        // A plain `print`: nothing is redacted.
-        "metrics.time-saved" if json => return Some(out),
+        // Project values are already redacted. Metrics use a plain `print`.
+        "metrics.time-saved" | "work.project.list" if json => return Some(out),
         // The JSON is a plain `print`; the text form redacts its own lines.
         "indie.review" => return Some(out),
         // One `say` per line after a write. Each text is one line: counts,
@@ -202,7 +202,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(out, &terms, how)
 }
 
-fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn serve(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Serialize the initial read with imports and other updates. When no
     // lock exists, keep the preflight that refuses without creating one.
     let lock = ctx.root.join("work/.projects.yaml.lock");
@@ -225,7 +225,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         | "work.project.unarchive" => project_status(name, args, ctx),
         "time.baseline" => time_baseline(args, ctx),
         "checklist" => checklist(ctx),
-        "work.project.list" => project_list(args, ctx),
+        "work.project.list" => project_list(args, ctx, terms),
         "work.project.rules" => project_rules(args, ctx),
         "work.project.rules-set" => project_rules_set(args, ctx),
         "work.project.remove" => project_remove(args, ctx),
@@ -732,12 +732,26 @@ fn public_watch_row(row: &Canon) -> Option<Canon> {
     Some(Canon::Map(out))
 }
 
+fn redact_strings(value: &mut Canon, terms: &[String]) {
+    match value {
+        Canon::Str(text) => *text = careerbrew_policy::outputs::redact(text, terms),
+        Canon::List(items) => items
+            .iter_mut()
+            .for_each(|item| redact_strings(item, terms)),
+        Canon::Map(fields) => fields
+            .iter_mut()
+            .for_each(|(_, item)| redact_strings(item, terms)),
+        _ => {}
+    }
+}
+
 fn populated_project_list(
     ctx: &Ctx,
     records: &Pairs,
     args: &Parsed,
     allowed_hosts: Option<Vec<String>>,
     business: bool,
+    terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_projects::views::{Projects, Reading};
     if business && !super::unowned::utf8_stdout() {
@@ -776,12 +790,16 @@ fn populated_project_list(
             });
         }
     }
-    let mut json = super::rust20::indented_json_with_finite_floats(&Canon::List(displayed))?;
+    let mut rows = Canon::List(displayed);
+    if !terms.is_empty() {
+        redact_strings(&mut rows, terms);
+    }
+    let mut json = super::rust20::indented_json_with_finite_floats(&rows)?;
     json.push('\n');
     said(json, 0)
 }
 
-fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn project_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Use the same policy for field visibility and source classification.
     // The full business view includes titles, updates and source status.
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
@@ -816,7 +834,14 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .collect::<Option<Vec<_>>>()?,
             )
         };
-        return populated_project_list(ctx, plain_map(records)?, args, allowed_hosts, business);
+        return populated_project_list(
+            ctx,
+            plain_map(records)?,
+            args,
+            allowed_hosts,
+            business,
+            terms,
+        );
     }
     make_dirs(&ctx.root, &["work"])?;
     args.accept(&["active", "all"]); // There is no project to filter.
@@ -9248,7 +9273,7 @@ mod competing_writer {
         let args: Vec<_> = tail.iter().map(|s| (*s).to_owned()).collect();
         let parsed = crate::args::parse(ctx.reg, command, &args).unwrap();
         REPLACE.set(Some(changed));
-        let said = serve(command, &parsed, &ctx).expect("an answer");
+        let said = serve(command, &parsed, &ctx, &[]).expect("an answer");
         assert!(REPLACE.take().is_none(), "did not reach the lock");
         Some((said, fs::read_to_string(path).unwrap()))
     }
