@@ -214,7 +214,7 @@ pub(super) struct Refresh {
     runs: Vec<&'static str>,
     mail: Option<crate::steps::rust10::hunt::MailPlan>,
     source_errors: Vec<(&'static str, &'static str)>,
-    /// The source lists this cycle had to read and could not (#2694).
+    /// The source lists this cycle read and could not use (#2694).
     pub(super) unread: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
     /// The snapshot and pivots from the read-only changes preview.
@@ -1187,13 +1187,17 @@ fn plan_as(
         return None;
     }
     let calendar_error = source.failure();
+    // Every turn reads this list and leaves the day log out when it is
+    // damaged, so every turn says so, also when the calendar is not due.
+    if calendar_error.is_some() {
+        unread.push("day/calendars.yaml");
+    }
     let pivots = changes.as_ref().and_then(|preview| preview.pivots.as_ref());
     let meetings = if runs.contains(&"calendar") {
         match source {
             WatchSource::Mail => return None,
             WatchSource::Failed(class) => {
                 source_errors.push(("calendar", class));
-                unread.push("day/calendars.yaml");
                 MeetingPlan::default()
             }
             // An empty calendars file still allows Outlook from a plugin.
