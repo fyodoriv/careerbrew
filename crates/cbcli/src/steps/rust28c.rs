@@ -1345,8 +1345,7 @@ fn send_failed(
     let (class, message) = match failure {
         Failure::Mark => ("oserror", "the send could not be marked".to_string()),
         Failure::Already(text) => ("alreadysenterror", text),
-        Failure::Send(text) => ("senderror", text),
-        Failure::Transport => ("senderror", careerbrew_web::pm_send::unreachable_slack()),
+        Failure::Send(text) | Failure::Transport(text) => ("senderror", text),
         Failure::Json => ("jsondecodeerror", UNCERTAIN.to_string()),
         Failure::NotObject => ("attributeerror", UNCERTAIN.to_string()),
     };

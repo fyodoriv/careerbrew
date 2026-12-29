@@ -131,7 +131,9 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   const sendAct = useAct((e) => {
     if (e instanceof TypeError) return `careerbrew is not answering. Fix: start it with \`careerbrew\`. ${uncertain}`;
     if (!(e instanceof ApiError) || e.status < 400) return uncertain;
-    if (e.status === 502) return e.message === `Slack could not be reached. ${uncertain}` ? e.message : uncertain;
+    if (e.status === 502) {
+      return e.message.startsWith("Slack could not be reached: ") && e.message.endsWith(`. ${uncertain}`) ? e.message : uncertain;
+    }
     return explain(e);
   });
   // What the server holds. Saves run one after another, so a later text is never dropped behind a running save.

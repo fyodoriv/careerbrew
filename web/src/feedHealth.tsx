@@ -22,8 +22,8 @@ function RepairRequest({ status }: { status: SourceHealthStatus }) {
 
 export function FeedHealthNotice({ data, loading = false, error = null, onRetry }: { data: FeedHealth | null; loading?: boolean; error?: string | null; onRetry?: () => void }) {
   const valid = data && data.version === 1 ? data : null;
-  const failure = error && <BlockError label="work source health"
-    error={error.startsWith("This view is not available here:") ? `${error}. Fix: check the machine role in Setup.` : error}
+  const message = error?.startsWith("This view is not available here:") ? `${error}. Fix: check the machine role in Setup.` : error;
+  const failure = message && <BlockError label="work source health" error={message.replace(".. Fix:", ". Fix:")}
     retry={onRetry ?? (() => window.location.reload())} busy={loading} />;
   if (!valid && failure) return <section className="feed-health" aria-label="Work source health">{failure}</section>;
   if (!valid && loading) {

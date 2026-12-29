@@ -54,11 +54,11 @@ it("855-2 a failed health check shows the explained error and Retry, never the u
 });
 
 it("keeps the machine restriction and points to Setup", () => {
-  render(<FeedHealthNotice data={current} error="This view is not available here: synthetic detail" />);
+  render(<FeedHealthNotice data={current} error="This view is not available here: synthetic detail." />);
   const alert = screen.getByRole("alert");
   expect(alert).toHaveTextContent("not available here");
   expect(alert).toHaveTextContent("Setup");
-  expect(alert).toHaveTextContent("synthetic detail");
+  expect(alert).toHaveTextContent("synthetic detail. Fix:");
   expect(screen.queryByText("Work sources are current.")).toBeNull();
 });
 

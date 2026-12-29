@@ -352,7 +352,7 @@ pub enum Failure {
     /// A preparation error or a confirmed refusal.
     Send(String),
     /// No usable reply after attempting delivery.
-    Transport,
+    Transport(String),
     Json,
     NotObject,
 }
@@ -363,8 +363,27 @@ pub const NOT_SAVED: &str = "sent, but the receipt was not saved";
 pub const UNCERTAIN: &str =
     "Slack delivery is uncertain. Check the conversation before you send again.";
 
-pub fn unreachable_slack() -> String {
-    format!("Slack could not be reached. {UNCERTAIN}")
+fn unreachable_slack(reason: &str, token: &str) -> Failure {
+    // Keep the transport diagnostic, never a credential or a URL from a proxy.
+    let safe = reason.replace(token, "[redacted]");
+    let safe = safe
+        .split_whitespace()
+        .map(|word| {
+            if word.contains("://") || word.contains('@') || word.contains('?') {
+                "[redacted]"
+            } else {
+                word
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let reason = safe.trim_end_matches('.');
+    let detail = if reason.is_empty() {
+        String::new()
+    } else {
+        format!(": {reason}")
+    };
+    Failure::Transport(format!("Slack could not be reached{detail}. {UNCERTAIN}"))
 }
 
 /// `send_marked` as the web route answers it.
@@ -383,7 +402,7 @@ fn answer(target: &str, sent: Result<Sent, Failure>) -> Answer {
         }
         Err(Failure::Already(text)) => return Err((409, text)),
         Err(Failure::Send(text)) => return Err((400, text)),
-        Err(Failure::Transport) => return Err((502, unreachable_slack())),
+        Err(Failure::Transport(text)) => return Err((502, text)),
         Err(Failure::Json | Failure::NotObject) => return Err((502, UNCERTAIN.into())),
     };
     let mut out = vec![
@@ -422,7 +441,8 @@ pub fn send_marked(ctx: &Context, message: &Message, send: Sender) -> Result<Sen
             "{done}; confirm to send it again (nothing was sent now)"
         )));
     }
-    let raw = send(URL, &message.token, &message.body).map_err(|_| Failure::Transport)?;
+    let raw = send(URL, &message.token, &message.body)
+        .map_err(|reason| unreachable_slack(&reason, &message.token))?;
     let answer = serde_json::from_slice::<Value>(&raw).map_err(|_| Failure::Json)?;
     if !answer.is_object() {
         return Err(Failure::NotObject);

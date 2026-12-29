@@ -199,6 +199,19 @@ describe("daily log panel", () => {
     clearCache();
   });
 
+  it("shows the Slack transport reason before the conversation check", async () => {
+    const data = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
+    const error = "Slack could not be reached: HTTP Error 500: Internal Server Error. Slack delivery is uncertain. Check the conversation before you send again.";
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("/api/pm/send")
+      ? Response.json({ error }, { status: 502 }) : Response.json(data)));
+    render(<DayLogPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Slack #billing-pm" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(error);
+    expect(screen.getByRole("button", { name: "Check Slack" })).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/I checked Slack/));
+    expect(screen.getByRole("button", { name: "Send again" })).toBeEnabled();
+  });
+
   it("keeps the server repair and lets the owner check Slack before retrying", async () => {
     const data = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {

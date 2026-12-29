@@ -178,7 +178,7 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
                 Ok(body) => (200, json::dumps(&body)),
                 Err((status, message)) => (status, json::dumps(&json::error(message))),
             };
-            // Intentional difference from Python (#3273): no parser or transport text
+            // Intentional difference from Python (#3273): keep the transport reason but omit parser text
             // when Slack may have accepted the message. Keep the same send mark.
             if matches!(
                 name,
@@ -193,7 +193,7 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
                 assert_eq!(status, 502);
                 assert_eq!(
                     text,
-                    r#"{"error": "Slack could not be reached. Slack delivery is uncertain. Check the conversation before you send again."}"#
+                    r#"{"error": "Slack could not be reached: HTTP Error 500: Internal Server Error. Slack delivery is uncertain. Check the conversation before you send again."}"#
                 );
             } else {
                 assert_eq!(json!(status), post["status"], "{name}");
@@ -486,6 +486,33 @@ fn a_send_across_midnight_is_recorded_on_the_day_it_arrived() {
     let day = dir.path().join("day");
     assert!(day.join("pm-sent-2026-11-21.md").exists());
     assert!(!day.join("pm-sent-2026-11-20.md").exists());
+}
+
+#[test]
+fn network_failure_keeps_the_reason_without_the_token_or_address() {
+    let dir = home([
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ]);
+    at(dir.path(), "2026-11-20T10:00", |ctx| {
+        let body = json!({"text": "update", "to": "#synthetic"});
+        let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
+            .unwrap()
+            .unwrap();
+        let (status, error) = deliver(ctx, &message, &mut |_, token, _| {
+            Err(format!(
+                "connection timed out. https://example.invalid/?key=canary {token}"
+            ))
+        })
+        .unwrap_err();
+        assert_eq!(status, 502);
+        assert!(error.starts_with("Slack could not be reached: connection timed out"));
+        assert!(error.ends_with("Check the conversation before you send again."));
+        for hidden in ["synthetic", "example.invalid", "canary"] {
+            assert!(!error.contains(hidden));
+        }
+    });
 }
 
 /// Send `update` once at `now` on `root`; the status, or 200 with the body.
