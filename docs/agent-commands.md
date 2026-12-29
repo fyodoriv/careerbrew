@@ -18,6 +18,8 @@ Native commands that use the generated argument parser accept both
 | Show or change a setting | `careerbrew config` · `careerbrew config set <key> <value>` |
 | One-line setup (idempotent) | `scripts/setup.sh` |
 | Health check | `scripts/doctor.sh` |
+| Read recent reports | `careerbrew report latest` shows the latest summary. Pick a page from `careerbrew report list` and pass the ID inside the brackets to `careerbrew open --report <id>`. Omit the brackets. |
+| Set review goals | In the plain `careerbrew review` table, use the key inside brackets under `metrics` in `goals.yaml`. For example, `Estimate ratio [estimate_ratio]` uses `estimate_ratio`. |
 | Checkup (whole repo: when it last ran here and the commits since, open PRs and branches, health, the hosted gate on main, broken stories, speed, P0s, monthly audit) | `scripts/checkup.sh` (ends with a run page and one summary line; a copy stays at `.metrics/checkup.html`; it reads the gate from `scripts/hosted-gate.sh`, and `CHECKUP_LOCAL_GATE=1` runs `scripts/check.sh` here instead); agents: `/careerbrew-checkup`, which ends by filing each problem found (duplicate search first, drafts checked with `careerbrew privacy scan --file`) |
 | What a long run did, its blockers, and next commands (content-free, for agents) | `careerbrew report latest --json` (open the page: `careerbrew open --report latest`) |
 | Install the native program | `scripts/native-program.sh` |

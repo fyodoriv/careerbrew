@@ -106,7 +106,7 @@ fn is_version(text: &str) -> bool {
 }
 
 /// Prose, dates, paths, and names the owner typed (capitals, spaces) are not ids.
-fn id_shaped(text: &str) -> bool {
+pub fn id_shaped(text: &str) -> bool {
     !is_version(text)
         && text.len() <= 60
         && text.starts_with(|c: char| c.is_ascii_lowercase())

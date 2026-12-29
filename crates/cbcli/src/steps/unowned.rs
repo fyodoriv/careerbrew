@@ -63,8 +63,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 emit_event: true,
             })
         }),
-        "report.latest" => report_latest(args, ctx),
-        "report.list" => report_list(args, ctx),
+        "report.latest" => report_latest(args, ctx, &terms),
+        "report.list" => report_list(args, ctx, &terms),
         "data.encrypt" => data_encrypt(ctx),
         "data.decrypt" => data_decrypt(args, ctx),
         "data.show" => data_show(args, ctx),
@@ -171,6 +171,20 @@ fn emit(root: &Path, event: &str, status: &str, items: Option<usize>) {
 // ---------- run pages (`report.py`) ----------
 
 const NO_PAGES: &str = "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)";
+
+fn no_pages_text(ctx: &Ctx) -> &'static str {
+    let settings = super::rust18::peek_map_yaml(&ctx.root.join("settings.yaml"));
+    if settings
+        .as_ref()
+        .and_then(|map| map.get("run_pages"))
+        .and_then(serde_json::Value::as_bool)
+        == Some(false)
+    {
+        "no run pages yet: run `careerbrew review` to make a page. Pages are off, so first run `careerbrew config set run_pages true`."
+    } else {
+        "no run pages yet: run `careerbrew review` to make a page."
+    }
+}
 
 fn digits(text: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
@@ -399,8 +413,20 @@ fn items(value: Option<&Json>) -> Option<&[Json]> {
     value.and_then(Json::as_array)
 }
 
+// Hide a sensitive id before splitting it into words. The complete answer
+// still goes through `said` after formatting, including newly joined words.
+fn report_word(id: &str, terms: &[String]) -> String {
+    let safe = careerbrew_policy::outputs::redact(id, terms);
+    if safe == id && careerbrew_web::id_shaped(id) {
+        careerbrew_web::label(id)
+    } else {
+        safe
+    }
+}
+
 /// `report.text_lines(s)`.
-fn text_lines(s: &Summary) -> Option<Vec<String>> {
+fn text_lines(s: &Summary, terms: &[String]) -> Option<Vec<String>> {
+    let run = text_of(s.get("run"))?;
     let head = match optional_text(s.get("headline"))? {
         Some(text) => format!("{text}; "),
         None => String::new(),
@@ -410,8 +436,8 @@ fn text_lines(s: &Summary) -> Option<Vec<String>> {
     let next = items(s.get("next"))?;
     let mut out = vec![format!(
         "{}: {} at {}: {head}{} done, {} blocker(s), {} next action(s)",
-        text_of(s.get("run"))?,
-        text_of(s.get("status"))?,
+        report_word(run, terms),
+        report_word(text_of(s.get("status"))?, terms),
         text_of(s.get("at"))?,
         done.len(),
         blockers.len(),
@@ -445,7 +471,7 @@ fn text_lines(s: &Summary) -> Option<Vec<String>> {
     Some(out)
 }
 
-fn report_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn report_list(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let top = args.int("top")?;
     let json = args.flag("json");
     let root = shown_root(ctx)?;
@@ -465,18 +491,28 @@ fn report_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.push_str(&crate::render::py_dumps(&array));
         out.push('\n');
     } else {
-        for s in rows {
+        let names = rows
+            .iter()
+            .map(|s| {
+                let id = text_of(s.get("id"))?;
+                let name = text_of(s.get("run"))
+                    .filter(|run| run_word(run))
+                    .unwrap_or("report");
+                Some(format!("{} [{id}]", report_word(name, terms)))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let width = names.iter().map(String::len).max().unwrap_or(0);
+        for (s, name) in rows.iter().zip(names) {
             out.push_str(&format!(
-                "{:<36} {:<8} {} done, {} blocker(s), {} next\n",
-                text_of(s.get("id"))?,
-                text_of(s.get("status"))?,
+                "{name:<width$} {:<8} {} done, {} blocker(s), {} next\n",
+                report_word(text_of(s.get("status"))?, terms),
                 items(s.get("done"))?.len(),
                 items(s.get("blockers"))?.len(),
                 items(s.get("next"))?.len()
             ));
         }
         if rows.is_empty() {
-            out.push_str(NO_PAGES);
+            out.push_str(no_pages_text(ctx));
         } else {
             out.push_str(&format!(
                 "{} run page(s) in {root}/out/reports; open one: careerbrew open --report <id>",
@@ -490,7 +526,7 @@ fn report_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ok(out, 0)
 }
 
-fn report_latest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn report_latest(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let run = args.text("run");
     let json = args.flag("json");
     let root = shown_root(ctx)?;
@@ -515,7 +551,8 @@ fn report_latest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         have.join(", ")
                     )
                 }
-                _ => NO_PAGES.to_owned(),
+                _ if json => NO_PAGES.to_owned(),
+                _ => no_pages_text(ctx).to_owned(),
             };
             (format!("{line}\n"), 1)
         }
@@ -526,7 +563,7 @@ fn report_latest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(s) => {
             let mut out = format!("page: {root}/out/reports/{}.html\n", text_of(s.get("id"))?);
-            for line in text_lines(s)? {
+            for line in text_lines(s, terms)? {
                 out.push_str(&line);
                 out.push('\n');
             }
@@ -1609,7 +1646,20 @@ fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut kpis = Vec::new();
     let mut text = Vec::new();
     let (mut keeps, mut watches, mut pivots, mut empty) = (0_usize, 0_usize, 0_usize, 0_usize);
-    for row in &review.rows {
+    let metrics: Vec<_> = review
+        .rows
+        .iter()
+        .map(|row| {
+            let name = report_word(&row.metric, terms);
+            format!("{name} [{}]", row.metric)
+        })
+        .collect();
+    let width = metrics
+        .iter()
+        .map(|metric| metric.chars().count())
+        .max()
+        .unwrap_or(0);
+    for (row, metric) in review.rows.iter().zip(metrics) {
         let value = row.value.map_or_else(|| "None".to_owned(), |v| v.text());
         let success = goal_text(&row.goal, "success", "None")?;
         let pivot = goal_text(&row.goal, "pivot", "None")?;
@@ -1626,8 +1676,8 @@ fn review_run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ""
         };
         lines.push_str(&format!(
-            "{:<8} {:<24} {value:<8} {shown}\n",
-            row.status, row.metric
+            "{:<8} {metric:<width$} {value:<8} {shown}\n",
+            row.status
         ));
         if row.value.is_some() {
             kpis.push((row.metric.replace('_', " "), value.clone()));
