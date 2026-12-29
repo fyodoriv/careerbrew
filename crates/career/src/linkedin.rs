@@ -84,13 +84,11 @@ const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|betw
 
 /// `_ANY`: every digit run and number word.
 fn any() -> String {
-    // A team noun can identify a headcount even for an unfamiliar role.
+    // Only the compound itself decides whether a number word is a headcount.
+    const COUNT: &str = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|hundred";
+    const ROLE: &str = "person|people|member|engineer|developer|designer|manager|analyst|scientist|researcher|tester|writer|strong";
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
-    let team_role =
-        r"(?!click\b)[a-z]+(?:-[a-z]+)*(?=\s+(?:team|group|squad|crew|unit|department)s?\b)";
-    format!(
-        r"\$?[\w.,%+-]*\d[\w.,%+-]*|{joined}-(?:person|people|member|strong|engineer|developer|dev|man|pizza|{team_role})\b|(?<!no ){joined}\b(?!-)"
-    )
+    format!(r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b(?:{COUNT})-(?:{ROLE})s?\b|(?<!no ){joined}\b(?!-)")
 }
 
 fn any_num() -> Re {
