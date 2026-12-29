@@ -188,6 +188,44 @@ fn output(cmd: &mut Command) -> String {
 }
 
 #[test]
+fn a_reused_pid_does_not_hold_the_checkout_lock() {
+    let dir = repo();
+    let root = dir.path();
+    let state = root.join(".git/open-work");
+    fs::create_dir_all(&state).unwrap();
+    let lock = state.join("lock");
+    let pid = std::process::id();
+    let start = Command::new("ps")
+        .env("LC_ALL", "C")
+        .env("TZ", "UTC0")
+        .args(["-o", "lstart=", "-p", &pid.to_string()])
+        .output()
+        .unwrap();
+    assert!(start.status.success());
+    let start = String::from_utf8(start.stdout)
+        .unwrap()
+        .replace(char::is_whitespace, "");
+    assert!(!start.is_empty());
+    // A live owner and a live legacy owner must both retain their lock.
+    for owner in [format!("{pid}:{start}"), pid.to_string()] {
+        std::os::unix::fs::symlink(&owner, &lock).unwrap();
+        let report = output(scan(root).env("OPEN_WORK_SECONDS", "1"));
+        assert!(report.contains("open-work incomplete"), "{report}");
+        assert_eq!(fs::read_link(&lock).unwrap(), Path::new(&owner));
+        fs::remove_file(&lock).unwrap();
+    }
+    for stale in [format!("{pid}:ThuJan100:00:001970"), "2147483647".into()] {
+        std::os::unix::fs::symlink(stale, &lock).unwrap();
+        let report = output(scan(root).env("OPEN_WORK_SECONDS", "5").env("DRAFT", "1"));
+        assert!(
+            report.contains("PR #17") && !report.contains("incomplete"),
+            "{report}"
+        );
+        assert!(!lock.is_symlink());
+    }
+}
+
+#[test]
 fn failed_lookup_is_incomplete_and_retried() {
     let dir = repo();
     let root = dir.path();
