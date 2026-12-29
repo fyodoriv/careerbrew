@@ -99,7 +99,8 @@ If the day record fails, commitments and projects remain available without goal 
 Practice remembers a failed grade on this browser page. It shows the question alongside the next card's result if the queue changes order.
 After a lost reply, server error or schedule conflict, Practice refreshes the queue before allowing another grade.
 After a schedule conflict (409), Practice names the question and confirms the grade was already saved.
-The queue shows at most 30 cards. If a card disappears after an unclear reply, Practice says the grade was probably saved.
+The queue shows at most 30 cards. If a card disappears after an unclear reply, Practice says the grade may not be saved.
+If the server refuses a grade, Practice says it was not saved and why.
 The server checks the schedule under its Practice lock before any handover. It refuses a second queue grade if the card is due later (#3288).
 Card and voice errors show a short summary followed by the server's reason and repair.
 Voice practice keeps a failed recording in memory for the mounted question. Retry sends the captured audio, including a partial recording only when you choose Retry.

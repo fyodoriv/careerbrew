@@ -67,7 +67,8 @@ export function RefreshError({ q, label }: { q: Loadable<unknown>; label: string
 // "Updated hh:mm", while the fresh one loads.
 export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
-    if (q.error) return <BlockError label={label} error={q.error} retry={q.reload} busy={q.loading} />;
+    // A retry keeps the error and shows the seconds counter under it (#3309).
+    if (q.error) return <><BlockError label={label} error={q.error} retry={q.reload} busy={q.loading} />{q.loading && <Loading label={label} compact={compact} />}</>;
     return <Loading label={label} compact={compact} />;
   }
   return (
@@ -1409,8 +1410,8 @@ export function PracticeView() {
             {note && !busy && <p className="muted small" role="status">{note}</p>}
             {failure && (saved
               ? <p role="status">{failure.conflict
-                ? `Your grade for “${failure.question}” was saved already.`
-                : `The card “${failure.question}” is no longer in the queue. Your grade was probably saved.`}</p>
+                ? `Your grade for “${failure.question}” was not saved. ${failure.reason}`
+                : `The card “${failure.question}” is no longer in the queue, so your grade may not be saved.`}</p>
               : (checking || failedCard) && <p className="error" role="alert">
                 {checking ? "Could not confirm your grade. Refresh the queue before trying again." : "Could not save your grade."}
                 {" "}Card: {failure.question}
