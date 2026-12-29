@@ -39,10 +39,11 @@ fn older_than_limit(at: &str, now: DateTime<FixedOffset>) -> bool {
 
 /// The step names of today's plan in plan order, as `day update` builds them,
 /// and the names it leaves out for the selected team. None when the settings or
-/// a plugin give no plan: the saved rows then stand alone.
+/// a plugin give no plan. Saved rows then have no verified team.
 fn planned(root: &Path, day: NaiveDate) -> Option<(Vec<String>, Vec<String>)> {
     use careerbrew_workday::{gate, read_json, read_yaml, stages, steps};
     let settings = read_yaml(root, "settings.yaml", value!({})).ok()?;
+    settings.as_object()?;
     let sets: Vec<(String, Value)> = careerbrew_setup::plugins::installed()
         .ok()?
         .iter()
@@ -136,51 +137,53 @@ fn draft(words: String, link: String, age: String) -> J {
 
 /// The drafts that wait for the owner to send them, with the private terms
 /// hidden. One that cannot be read is a warning row. None is sent from here.
-fn drafts(ctx: &Context, now: DateTime<FixedOffset>) -> Vec<J> {
-    if !ctx.root.join("drafts/waiting").exists() {
-        return Vec::new();
+fn drafts(ctx: &Context, now: DateTime<FixedOffset>) -> Option<Vec<J>> {
+    if !ctx.root.join("drafts/waiting").try_exists().ok()? {
+        return Some(Vec::new());
     }
     let rows = careerbrew_setup::redaction::terms_for_print(&ctx.root)
         .ok()
-        .and_then(|terms| careerbrew_workday::work_session::peek_drafts(ctx, now, &terms).ok());
-    let Some(rows) = rows else {
-        let words = "Saved drafts could not be read. Run careerbrew work session list.";
-        return vec![draft(words.into(), String::new(), String::new())];
-    };
-    rows.iter()
-        .map(|row| {
-            let warning = text(row, "warning");
-            if !warning.is_empty() {
-                return draft(warning, String::new(), String::new());
-            }
-            if row["status"] == "not checked" {
+        .and_then(|terms| careerbrew_workday::work_session::peek_drafts(ctx, now, &terms).ok())?;
+    Some(
+        rows.iter()
+            .map(|row| {
+                let warning = text(row, "warning");
+                if !warning.is_empty() {
+                    return draft(warning, String::new(), String::new());
+                }
+                if row["status"] == "not checked" {
+                    let words = format!(
+                        "Delivery not checked for {}. Check the thread before sending.",
+                        text(row, "recipient")
+                    );
+                    return need("", words, text(row, "url"), String::new());
+                }
                 let words = format!(
-                    "Delivery not checked for {}. Check the thread before sending.",
-                    text(row, "recipient")
+                    "Send your draft to {}: {}",
+                    text(row, "recipient"),
+                    text(row, "topic")
                 );
-                return need("", words, text(row, "url"), String::new());
-            }
-            let words = format!(
-                "Send your draft to {}: {}",
-                text(row, "recipient"),
-                text(row, "topic")
-            );
-            draft(words, text(row, "url"), text(row, "age"))
-        })
-        .collect()
+                draft(words, text(row, "url"), text(row, "age"))
+            })
+            .collect(),
+    )
 }
 
 /// The goal of each project that is under one: its own, or the nearest
 /// parent's, so a promise goes with its project.
-fn goals_of(ctx: &Context) -> BTreeMap<String, String> {
-    let every = crate::work_views::read_stored(ctx, "work/projects.yaml", true)
-        .map(|data| careerbrew_setup::value::from_canon(&data))
-        .and_then(|data| data.get("projects").and_then(Value::as_object).cloned())
-        .unwrap_or_default();
-    every
-        .keys()
-        .filter_map(|name| Some((name.clone(), goal_of(&every, name)?)))
-        .collect()
+fn goals_of(ctx: &Context) -> Option<BTreeMap<String, String>> {
+    let stored = crate::work_views::read_stored(ctx, "work/projects.yaml", true)?;
+    let data = careerbrew_setup::value::from_canon(&stored);
+    let Some(projects) = data.get("projects") else {
+        return Some(BTreeMap::new());
+    };
+    let every = projects.as_object()?;
+    Some(
+        every
+            .keys()
+            .filter_map(|name| Some((name.clone(), goal_of(every, name)?)))
+            .collect(),
+    )
 }
 
 fn goal_of(every: &Map<String, Value>, name: &str) -> Option<String> {
@@ -225,7 +228,13 @@ pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
     let (closed, mut open): (Vec<Value>, Vec<Value>) = records
         .into_iter()
         .partition(|q| !text(q, "closed").is_empty());
-    let (plan, left_out) = planned(root, day).unwrap_or_default();
+    let checked = planned(root, day);
+    let plan_failed = checked.is_none();
+    let (plan, left_out) = checked.unwrap_or_else(|| {
+        rows.clear();
+        open.clear();
+        (Vec::new(), Vec::new())
+    });
     // A row or an ask saved before a team switch is not part of this day.
     rows.retain(|name, _| !left_out.contains(name));
     open.retain(|q| !left_out.contains(&text(q, "step")));
@@ -294,7 +303,10 @@ pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
         steps.push(json::obj(item));
     }
 
-    needs.extend(drafts(ctx, now));
+    let waiting = drafts(ctx, now);
+    let drafts_failed = waiting.is_none();
+    needs.extend(waiting.into_iter().flatten());
+    let goals = goals_of(ctx);
     let goal_lines = status::goal_lines(root, day).map_err(|error| error.message)?;
 
     let stamps: Vec<String> = shown
@@ -307,7 +319,25 @@ pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
     let refresh = refresh_in(now, zone, stamps.iter().map(String::as_str));
     let sections = SECTIONS
         .iter()
-        .map(|(id, title)| json::obj(vec![("id", json::s(*id)), ("title", json::s(*title))]))
+        .map(|&(id, title)| {
+            let mut section = vec![("id", json::s(id)), ("title", json::s(title))];
+            let mut warnings = Vec::new();
+            if plan_failed && matches!(id, "needs_you" | "steps") {
+                warnings.push(
+                    "Could not verify the team plan. Check work settings and plugins, then retry.",
+                );
+            }
+            if drafts_failed && id == "needs_you" {
+                warnings.push("Could not read waiting drafts. Check draft access, then retry.");
+            }
+            if goals.is_none() && matches!(id, "commitments" | "projects") {
+                warnings.push("Could not read project goals. Check saved projects, then retry.");
+            }
+            if !warnings.is_empty() {
+                section.push(("warning", json::s(warnings.join(" "))));
+            }
+            json::obj(section)
+        })
         .collect();
     Ok(json::obj(vec![
         ("day", json::s(day.format("%Y-%m-%d").to_string())),
@@ -317,7 +347,7 @@ pub fn view(ctx: &Context, now: DateTime<FixedOffset>) -> Result<J, String> {
         ("refresh_in_seconds", refresh.map_or(J::Null, J::Int)),
         ("sections", J::List(sections)),
         ("needs_you", J::List(needs)),
-        ("goal_of", strings(goals_of(ctx))),
+        ("goal_of", strings(goals.unwrap_or_default())),
         ("goal_lines", strings(goal_lines)),
         ("steps", J::List(steps)),
     ]))

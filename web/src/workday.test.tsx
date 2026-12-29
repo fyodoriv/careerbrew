@@ -27,6 +27,17 @@ afterEach(() => {
 });
 
 describe("Work day view", () => {
+  it("shows section warnings instead of false all-clear messages", async () => {
+    const day = { ...DAY, steps: [], needs_you: [], sections: DAY.sections.map(s =>
+      ["needs_you", "steps"].includes(s.id) ? { ...s, warning: "Check team settings." } : s) };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("/api/workday") ? day : answer(url))));
+    render(<WorkDayView />);
+    for (const name of ["Needs you", "Steps"]) {
+      expect(within(await screen.findByRole("region", { name })).getByRole("alert").textContent).toContain("Check team settings.");
+    }
+    expect(screen.queryByText(/Nothing needs you|No steps yet/)).toBeNull();
+  });
+
   it("keeps the fixed section order, folds finished steps, and says when the data is old", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: unknown) => new Response(JSON.stringify(answer(String(url))), { status: 200 })));
     render(<WorkDayView />);
