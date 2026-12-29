@@ -2,14 +2,14 @@
 # e2e: weight: 100  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
 # e2e: serial: step_rust28a restarts servers from target/debug/careerbrew-native, and another story's cargo build replaces that file (#2767).
 # US-71: the web app stays signed in across restarts (issue #141): one token, encrypted at rest, reused until
-# `careerbrew web rotate-token` or web_token_max_days; an HttpOnly, SameSite=Strict cookie for 127.0.0.1 signs in a
+# `careerbrew web rotate-token` or web_token_max_days; a cookie plus origin proof signs in a
 # reload, a new tab, or a bookmark; a cross-site page gets nothing; the token never reaches a log or an agent's stdout.
 source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel
 cd "$ROOT/web"
 # Its own synthetic home and web app, started by `careerbrew open`: restart and reload, a bookmark, a cross-site page, rotate-token.
 out="$(env -u CAREERBREW_HOME npx playwright test --reporter=line e2e/signin.spec.ts 2>&1)" || { echo "$out"; fail "browser sign-in across a restart"; }
-expect "$out" "3 passed" "an old tab and a bookmark work after a restart; a cross-site page is refused; rotate-token signs tabs out and the sign-in page signs them in"
+expect "$out" "5 passed" "a signed-in tab works without localStorage, exercise errors keep their reasons, an old tab and a bookmark work after a restart; a cross-site page is refused; rotate-token signs tabs out and the sign-in page signs them in"
 for shot in signin-page signin-bookmark; do [ -s "$CAREERBREW_E2E_OUT/$shot.png" ] || fail "screenshot $shot"; done
 # Only the step_rust28a cases asserted here: the gate's replay job runs the whole suite (#3056).
 out="$(cd "$ROOT" && scripts/native-suites.sh run web_sign_in \

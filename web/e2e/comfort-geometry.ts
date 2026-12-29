@@ -124,6 +124,9 @@ export async function open(page: Page, proof: Proof): Promise<Ready> {
   const origin = `http://127.0.0.1:${ready.port}`;
   const session = await page.context().request.post(`${origin}/api/session`, { headers: { "X-Careerbrew-Token": TOKEN } });
   expect(session.status(), "BLOCKED: real loopback owner session refused").toBe(200);
+  await page.addInitScript(({ origin, proof }) => {
+    if (location.origin === origin) localStorage.setItem("careerbrew-proof", proof);
+  }, { origin: new URL(session.url()).origin, proof: session.headers()["x-careerbrew-proof"] });
   await page.goto(`${origin}/#/today`);
   // The case's mode must reach the live page, or four cases measure one screen.
   const mode = MODES.find((m) => test.info().title.endsWith(`(${m.id})`));

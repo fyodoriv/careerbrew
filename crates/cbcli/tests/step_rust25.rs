@@ -1916,6 +1916,50 @@ fn pages_home(
     home
 }
 
+/// Intentional difference from Python (#3288). Only visible page content
+/// can establish or replace a research baseline.
+#[test]
+fn changes_skips_unreadable_first_pages_and_keeps_saved_research() {
+    strict(NOW);
+    let home = pages_home("changes-page-metadata", &[], true);
+    let page = home._dir.path().join("page-http/stripe.com/jobs.html");
+    let fetch = || {
+        common::native_command(&home, &["changes", "--fetch"])
+            .output()
+            .unwrap()
+    };
+    let hidden = r#"<script type="application/ld+json">{"name":"Synthetic"}</script>"#;
+    std::fs::write(&page, hidden).unwrap();
+    let first = fetch();
+    let second = fetch();
+    for attempt in [&first, &second] {
+        let warning = String::from_utf8_lossy(&attempt.stderr);
+        assert!(
+            warning.contains("stripe-stripe-jobs") && warning.contains("no readable text"),
+            "{warning}"
+        );
+    }
+    std::fs::write(&page, "Synthetic jobs").unwrap();
+    let good = fetch();
+    assert!(good.status.success(), "{good:?}");
+    let snapshot = home.data.join("changes/snapshot.json");
+    let hash = || {
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(&snapshot).unwrap()).unwrap()
+            ["pages"]["stripe-stripe-jobs"]
+            .clone()
+    };
+    let saved = hash();
+    assert!(saved.is_string());
+    let results = [hidden, "<html><head><title>Jobs</title></head></html>"].map(|body| {
+        std::fs::write(&page, body).unwrap();
+        (fetch().status.code(), hash() == saved)
+    });
+    assert_eq!(
+        (first.status.code(), second.status.code(), results),
+        (Some(0), Some(0), [(Some(2), true); 2])
+    );
+}
+
 #[test]
 fn changes_migrates_legacy_hashes_and_keeps_unreadable_pages() {
     strict(NOW);
@@ -4299,6 +4343,15 @@ fn review_prints_story_metrics_with_a_plugin() {
         assert_eq!(result.code, Some(0));
         result.stdout
     };
+    // The name a person reads comes before the typed name (#2959).
+    let has = |text: &str, status: &str, metric: &str, value: &str| {
+        text.lines().any(|line| {
+            let words: Vec<_> = line.split_whitespace().collect();
+            let typed = format!("[{metric}]");
+            let at = words.iter().position(|word| *word == typed);
+            words.first() == Some(&status) && at.is_some_and(|at| words.get(at + 1) == Some(&value))
+        })
+    };
     let empty = check(&fresh, true, "review before the first task");
     for metric in [
         "loops_sourced",
@@ -4309,12 +4362,7 @@ fn review_prints_story_metrics_with_a_plugin() {
         "suggestion_follow_rate",
         "plan_done_rate",
     ] {
-        assert!(
-            empty
-                .lines()
-                .any(|line| line.split_whitespace().eq(["no-data", metric, "None"])),
-            "{empty}"
-        );
+        assert!(has(&empty, "no-data", metric, "None"), "{empty}");
     }
 
     // Populated homes can still go to Python. Check the shipped console
@@ -4332,15 +4380,11 @@ fn review_prints_story_metrics_with_a_plugin() {
         ],
     });
     let rows = check(&populated, false, "review after a mixed suggestion log");
-    for fields in [
+    for [status, metric, value] in [
         ["KEEP", "suggestion_follow_rate", "1.0"],
         ["WATCH", "plan_done_rate", "0.5"],
     ] {
-        assert!(
-            rows.lines()
-                .any(|line| line.split_whitespace().take(3).eq(fields)),
-            "{rows}"
-        );
+        assert!(has(&rows, status, metric, value), "{rows}");
     }
 }
 

@@ -64,6 +64,17 @@ fn outside(path: &Path, root: &Path) -> Result<(), SyncError> {
         .map_err(|_| SyncError::value("pairing key or sync bundle must be outside the data folder"))
 }
 
+/// Whether both key settings name one file. A pairing write would then
+/// destroy the only key that opens the records (#3296).
+pub fn same_key_file(pair: &Path, data: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    pair == data
+        || matches!(
+            (std::fs::metadata(pair), std::fs::metadata(data)),
+            (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino())
+        )
+}
+
 /// Store a key validated by the caller using its input rules.
 pub fn write_key(path: &Path, root: &Path, key: &str) -> Result<(), SyncError> {
     outside(path, root)?;

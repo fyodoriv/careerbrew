@@ -246,7 +246,7 @@ fn play(flow: &Flow, side: &Side, mut seen: map_ids::Ids) -> Value {
             let mut out = got.stdout.clone();
             // Other settings differ from the Python of the recording.
             if args == ["config", "show"] {
-                out = out
+                out = common::before_command_labels(&out)
                     .lines()
                     .filter(|line| line.starts_with("work_session_cap"))
                     .collect();

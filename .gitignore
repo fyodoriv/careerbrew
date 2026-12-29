@@ -447,6 +447,7 @@ __pycache__/
 !/crates/cbcli/tests/focus_saved_shapes.rs
 !/crates/cbcli/tests/step_web_config_inputs.rs
 !/crates/cbcli/tests/owner_proof.rs
+!/crates/cbcli/tests/owner_records_kept.rs
 !/crates/cbcli/tests/step_web_view_inputs.rs
 !/crates/cbcli/tests/peer_inputs.rs
 !/crates/cbcli/tests/day_plugin.rs

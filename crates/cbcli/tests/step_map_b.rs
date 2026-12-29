@@ -1806,6 +1806,8 @@ fn the_web_app_shows_no_failed_rows_and_saves_rules_only_when_confirmed() {
     }
     std::env::set_var("CAREERBREW_NOW", STANDUP);
     std::env::set_var("CAREERBREW_EVENTS", "off");
+    // The page's runs ask no model, as the runs above.
+    std::env::set_var("CAREERBREW_LLM", "off");
     std::env::set_var("TZ", "Etc/GMT+4");
     std::env::set_var(DECK, &deck);
     let state = server::State::new(

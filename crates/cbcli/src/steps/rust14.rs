@@ -1893,7 +1893,11 @@ fn direct_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// The crate's status over inputs that the caller checked.
 fn domain_status(args: &Parsed, root: &Path) -> Option<Outcome> {
-    let result = careerbrew_live::cli::live_status(root, args.flag("json"));
+    let result = careerbrew_live::cli::live_status_with_labels(
+        root,
+        args.flag("json"),
+        careerbrew_web::label,
+    );
     if result["exit"] != 0 {
         return None;
     }

@@ -584,6 +584,178 @@ fn stop_removal_with_owner_copy(after_rewrite: bool) -> (Fx, String) {
     (fx, copy)
 }
 
+fn owner_line_after_rewrite() -> (Fx, String) {
+    let fx = items();
+    fx.write();
+    let line = notes(&fx.mem)
+        .into_iter()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            assert!(fx.text().contains(&line), "stop after removal");
+            Ok(())
+        })
+        .unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert!(!fx.text().contains(&line));
+    (fx, line)
+}
+
+fn copied_section_after_stop() -> Fx {
+    let fx = items();
+    fx.write();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before rewrite")).unwrap()
+    }));
+    assert!(stopped.is_err());
+    let before = fx.text();
+    let (intro, section) = before.split_at(before.find("## ").unwrap());
+    // Write in place so both sections match the staged file and text.
+    std::fs::write(&fx.mem, format!("{intro}{section}\n{section}")).unwrap();
+    fx
+}
+
+fn assert_duplicate_kept(fx: &Fx, retry: impl FnOnce() -> String) {
+    let note = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
+            .clone()
+    };
+    let pending = note();
+    assert_eq!(pending[2], "remove");
+    let before = fx.text();
+    assert_eq!(before.matches("Mention from sam").count(), 2);
+    let answer = retry();
+    assert_eq!(fx.text(), before);
+    assert_eq!(note(), pending);
+    assert!(
+        answer.contains("billing-research-log.md")
+            && answer.contains("careerbrew work project sync"),
+        "{answer}"
+    );
+}
+
+#[test]
+fn retry_does_not_choose_between_identical_sections() {
+    let fx = copied_section_after_stop();
+    assert_duplicate_kept(&fx, || fx.mark_personal(MENTION));
+}
+
+#[test]
+fn undo_does_not_confirm_either_identical_section() {
+    let fx = copied_section_after_stop();
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    assert_duplicate_kept(&fx, || fx.run(&["work", "project", "sync"]));
+}
+
+#[test]
+fn two_generated_sections_can_own_the_same_line() {
+    for case in ["together", "separate", "stopped"] {
+        let fx = billing();
+        fx.run(&["work", "project", "add", "ledger", "--parent", "billing"]);
+        fx.source("billing", "chat", "C0BILL");
+        fx.source("ledger", "chat", "C0LED");
+        let row = |id| {
+            (
+                id,
+                "slack",
+                "Shared reply",
+                NOW,
+                "https://example.com/reply",
+            )
+        };
+        fx.evidence(&[row(MENTION), row(LEDGER_MENTION)]);
+        assert_eq!(fx.write()["notes"], 2);
+        let lines = notes(&fx.mem);
+        assert_eq!(lines[0], lines[1]);
+        assert_eq!(fx.text().matches(" work tools: ").count(), 2);
+        if case == "together" {
+            let ids = BTreeSet::from([MENTION.to_owned(), LEDGER_MENTION.to_owned()]);
+            assert_eq!(memory_sync::forget(fx.root(), &ids).unwrap(), 2);
+            assert!(notes(&fx.mem).is_empty());
+            continue;
+        }
+        if case == "stopped" {
+            fx.ingest(&[MENTION, LEDGER_MENTION].map(|id| {
+                json!({"id": id, "source": "slack", "kind": "mention",
+                    "at": "2026-10-21T16:00:00Z", "title": "Shared reply",
+                    "url": "https://example.com/reply", "to_me": true})
+            }));
+            feed::mark_personal(fx.root(), MENTION, true).unwrap();
+            let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                memory_sync::sync_out_with(fx.root(), true, |_| {
+                    if notes(&fx.mem).len() == 1 {
+                        panic!("stop after the first rewrite");
+                    }
+                    Ok(())
+                })
+                .unwrap()
+            }));
+            assert!(stopped.is_err());
+            assert_eq!(notes(&fx.mem), lines[..1]);
+            let answer = fx.mark_personal(LEDGER_MENTION);
+            assert!(
+                answer.contains("1 project memory note(s) removed"),
+                "{answer}"
+            );
+            assert!(notes(&fx.mem).is_empty());
+            assert_eq!(fx.write()["removed"], 0);
+            continue;
+        }
+        // The other event still owns its line when only one is requested.
+        for (id, left) in [(MENTION, 1), (LEDGER_MENTION, 0)] {
+            let ids = BTreeSet::from([id.to_owned()]);
+            assert_eq!(memory_sync::forget(fx.root(), &ids).unwrap(), 1);
+            assert_eq!(fx.text().matches(&lines[0]).count(), left);
+        }
+    }
+}
+
+#[test]
+fn a_copied_section_does_not_block_an_unrelated_removal() {
+    let fx = copied_section_after_stop();
+    let text = fx.text();
+    let (original, _) = text.split_at(text.rfind("## ").unwrap());
+    let heading = original.lines().find(|s| s.starts_with("## ")).unwrap();
+    let line = original
+        .lines()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    std::fs::write(&fx.mem, format!("{original}{heading}\n\n{line}\n")).unwrap();
+    let answer = fx.mark_personal("pagerduty:Q9");
+    assert!(answer.contains("billing-research-log.md"), "{answer}");
+    assert!(!fx.text().contains("Invoice export failing"));
+    assert_duplicate_kept(&fx, || fx.mark_personal(MENTION));
+}
+
+#[test]
+fn retry_keeps_a_retyped_line_under_a_generated_heading() {
+    let (fx, line) = owner_line_after_rewrite();
+    fx.append(&format!("- My own note\n{line}\n"));
+    let before = fx.text();
+    let answer = fx.run(&["work", "project", "sync"]);
+    assert_eq!(fx.text(), before);
+    assert!(answer.contains("billing-research-log.md"), "{answer}");
+    fx.mark_personal(MENTION);
+    assert_eq!(fx.text(), before);
+}
+
+#[test]
+fn undo_does_not_adopt_a_retyped_line_outside_the_section() {
+    let (fx, line) = owner_line_after_rewrite();
+    fx.append(&format!("\n## My notes\n{line}\n"));
+    let before = fx.text();
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let answer = fx.run(&["work", "project", "sync"]);
+    fx.mark_personal(MENTION);
+    assert_eq!(fx.text(), before);
+    assert!(answer.contains("billing-research-log.md"), "{answer}");
+}
+
 #[test]
 fn retry_after_rewrite_never_adopts_the_owners_copy() {
     for retry in [true, false] {
@@ -1200,6 +1372,30 @@ fn a_failed_replacement_at_mark_time_is_retried_by_sync() {
     assert_eq!(fx.text(), before);
     assert_eq!(fx.write()["removed"], 1);
     assert!(!fx.text().contains("Mention from sam"));
+    assert_eq!(fx.write()["removed"], 0);
+}
+
+#[test]
+fn a_second_mark_finishes_the_failed_replacement_in_the_same_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let fx = items();
+    fx.write();
+    let parent = fx.mem.parent().unwrap();
+    let before = fx.text();
+    let original = parent.metadata().unwrap().permissions();
+    std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let first = fx.mark_personal(MENTION);
+    std::fs::set_permissions(parent, original).unwrap();
+    assert!(first.contains("Could not remove the note"), "{first}");
+    assert_eq!(fx.text(), before);
+    let second = fx.mark_personal("pagerduty:Q9");
+    assert!(
+        second.contains("2 project memory note(s) removed"),
+        "{second}"
+    );
+    assert!(!fx.text().contains("Mention from sam"));
+    assert!(!fx.text().contains("Invoice export failing"));
+    assert_eq!(notes(&fx.mem).len(), 2);
     assert_eq!(fx.write()["removed"], 0);
 }
 

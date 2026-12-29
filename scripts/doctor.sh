@@ -101,7 +101,15 @@ if [ -f .env.example ]; then
   done
 fi
 # Commands and skills call `careerbrew` and read `$(careerbrew where)` (issue #304). A note in a linked worktree.
-if command -v careerbrew >/dev/null 2>&1 && [ -d "$(careerbrew where 2>/dev/null)/skills" ]; then ok "careerbrew command on PATH ($(careerbrew where))"
+if command -v careerbrew >/dev/null 2>&1 && root="$(careerbrew where 2>/dev/null)" && [ -d "$root/skills" ]; then
+  # The launcher answers "where" itself. Only --version starts the program.
+  if [ ! -x "$native" ] && { [ "${SETUP_SKIP_RELEASE:-0}" = 1 ] || [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; }; then
+    echo "note  careerbrew command on PATH ($root); setup skipped the build"
+  elif careerbrew --version </dev/null >/dev/null 2>&1; then
+    ok "careerbrew command on PATH ($root)"
+  else
+    fail "the installed careerbrew command cannot start" "scripts/install-launcher.sh --native"
+  fi
 elif [ -f .git ]; then echo "note  careerbrew command missing (fine in a linked worktree; the main checkout installs it)"
 else fail "careerbrew command missing (commands and skills need it)" "scripts/install-launcher.sh, and add ~/.local/bin to PATH"; fi
 [ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/install.sh"

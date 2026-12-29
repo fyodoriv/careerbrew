@@ -49,11 +49,13 @@ impl From<StoreError> for BulkError {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
     pub enabled: bool,
     pub files: usize,
     pub sealed: usize,
+    /// Plain text temporary files that a stopped conversion left (#3296).
+    pub copies: Vec<String>,
 }
 
 fn ensure_root(store: &Store) -> Result<(), BulkError> {
@@ -73,16 +75,42 @@ fn walk_files(
     folder: &Path,
     include_replay: bool,
     result: &mut Vec<PathBuf>,
+    mut copies: Option<&mut Vec<String>>,
 ) -> Result<(), BulkError> {
     for entry in std::fs::read_dir(folder)? {
         let path = entry?.path();
-        let metadata = std::fs::symlink_metadata(&path)?;
+        let metadata = match std::fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            // A temporary file can go while the walk runs.
+            Err(e)
+                if e.kind() == ErrorKind::NotFound
+                    && path.extension().is_some_and(|ext| ext == "tmp") =>
+            {
+                continue
+            }
+            Err(e) => return Err(e.into()),
+        };
         if metadata.file_type().is_symlink() {
             continue;
         }
         if metadata.is_dir() {
-            walk_files(store, resolved_root, &path, include_replay, result)?;
+            let copies = copies.as_deref_mut();
+            walk_files(store, resolved_root, &path, include_replay, result, copies)?;
             continue;
+        }
+        // A stopped conversion can leave its temporary file, in plain text,
+        // beside the record (#3296).
+        if let Some(copies) = copies.as_deref_mut() {
+            if metadata.is_file()
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.as_encoded_bytes().ends_with(b".vault.tmp"))
+                && store.sealable(&path)
+                && plaintext_copy(&path)?
+            {
+                let relative = path.strip_prefix(&store.root).unwrap_or(&path);
+                copies.push(relative.display().to_string());
+            }
         }
         if !metadata.is_file()
             || path.file_name().is_some_and(|name| {
@@ -103,6 +131,20 @@ fn walk_files(
     Ok(())
 }
 
+/// Sealed text, or the first bytes of it, holds no record. A file that is
+/// gone holds none either.
+fn plaintext_copy(path: &Path) -> std::io::Result<bool> {
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    let mut head = Vec::new();
+    file.take(crate::MAGIC.len() as u64)
+        .read_to_end(&mut head)?;
+    Ok(!crate::MAGIC.starts_with(&head))
+}
+
 pub(crate) fn files_with(store: &Store, include_replay: bool) -> Result<Vec<PathBuf>, BulkError> {
     ensure_root(store)?;
     let resolved_root = store.root.canonicalize()?;
@@ -113,6 +155,7 @@ pub(crate) fn files_with(store: &Store, include_replay: bool) -> Result<Vec<Path
         &store.root,
         include_replay,
         &mut result,
+        None,
     )?;
     Ok(result)
 }
@@ -121,8 +164,42 @@ pub fn files(store: &Store) -> Result<Vec<PathBuf>, BulkError> {
     files_with(store, false)
 }
 
+/// [`files`], and the plain text copies that the same walk meets.
+pub fn files_and_copies(store: &Store) -> Result<(Vec<PathBuf>, Vec<String>), BulkError> {
+    ensure_root(store)?;
+    let resolved_root = store.root.canonicalize()?;
+    let mut result = Vec::new();
+    let mut copies = Vec::new();
+    walk_files(
+        store,
+        &resolved_root,
+        &store.root,
+        false,
+        &mut result,
+        Some(&mut copies),
+    )?;
+    copies.sort();
+    Ok((result, copies))
+}
+
+/// What to say about those copies. Nothing is deleted for the user.
+pub fn interrupted_notice(copies: &[String]) -> String {
+    if copies.is_empty() {
+        return String::new();
+    }
+    let mut out =
+        String::from("Interrupted conversion left a plaintext copy. Encryption is incomplete.\n");
+    for copy in copies {
+        out.push_str(&format!("  {copy}\n"));
+    }
+    out.push_str(
+        "Check that the record opens (`careerbrew data show <file> --keys`), then delete the copy.\n",
+    );
+    out
+}
+
 pub fn status(store: &Store) -> Result<Status, BulkError> {
-    let files = files(store)?;
+    let (files, copies) = files_and_copies(store)?;
     let mut sealed = 0;
     for path in &files {
         if std::fs::read(path)?.starts_with(crate::MAGIC) {
@@ -133,6 +210,7 @@ pub fn status(store: &Store) -> Result<Status, BulkError> {
         enabled: enabled(store),
         files: files.len(),
         sealed,
+        copies,
     })
 }
 
