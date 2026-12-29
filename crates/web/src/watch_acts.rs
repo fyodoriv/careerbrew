@@ -161,7 +161,7 @@ pub enum Control {
     Reload,
 }
 
-/// Whether the watcher ran: before a `reload`, after an `off`.
+/// Whether the watcher ran before resume or reload, or after off.
 pub struct Done {
     pub running: bool,
 }
@@ -171,15 +171,20 @@ pub struct Done {
 /// The caller has refused a folder in the loop file's place. None before any
 /// write or signal; `Some(Err)` after a change.
 pub fn control(ctx: &Context, control: Control) -> Option<Result<Done, ()>> {
-    // Only `off` and `reload` ask whether it runs; that makes the lock file.
+    // Off and reload create the probe file even when there is no watcher.
     let probes = matches!(control, Control::Off | Control::Reload);
     let running = if probes {
         probe_path_ok(ctx)?;
         day_watcher_running(&ctx.root).ok()?
+    } else if control == Control::Resume {
+        running(ctx)?
     } else {
         false
     };
     stored_state(ctx)?;
+    if control == Control::Resume && !running {
+        return Some(Ok(Done { running }));
+    }
     let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
     let (fields, number) = match control {
         Control::Off => (vec![("state", text("off"))], Some(libc::SIGTERM)),
@@ -229,6 +234,12 @@ fn wait_for_stop(ctx: &Context) {
 }
 
 pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
+    // The setup view offers Resume for a saved pause even after a reboot.
+    let path = if path == "/api/watch/resume" && !running(ctx)? {
+        "/api/watch/on"
+    } else {
+        path
+    };
     if path == "/api/watch/on" {
         if let Some(problem) = state_problem(ctx).or_else(|| {
             let today = Clock::now(&ctx.root)?.at.date_naive().to_string();

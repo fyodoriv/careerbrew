@@ -8,7 +8,7 @@
 //! source whose cursor is younger than its gap (`MIN_GAP_S`, on the wall
 //! clock as Python measures it) is skipped, and a paused watcher skips all.
 //!
-//! With no row added, the rebuild runs only when today's log is missing:
+//! With no row added, the rebuild runs if today's log is missing or stale:
 //! the project refresh (`work.project`), `inbox.regenerate` (the goal
 //! proposal for the top promotion gap, as `rust13::day_inbox` merges it),
 //! `daylog.save`, the sent-update locks, and the inbox notice. Otherwise only
@@ -237,6 +237,19 @@ pub(super) struct Refresh {
 
 fn absent(path: &Path) -> bool {
     matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// A restart can leave the results committed before their log. The replay
+/// adds zero rows, so check the files both during preflight and at save.
+fn needs_log(root: &Path, day: &str) -> bool {
+    let log = root.join(format!("day/log-{day}.md"));
+    let modified = |path: &Path| std::fs::symlink_metadata(path)?.modified();
+    match modified(&log) {
+        Ok(saved) => {
+            modified(&root.join(format!("day/{day}.jsonl"))).is_ok_and(|results| results > saved)
+        }
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
 }
 
 /// Whether `rel` is a day's results file that holds only pivot rows (or
@@ -602,7 +615,7 @@ pub(super) fn plan_work(
         && (cycle.added > 0
             || cycle.mail.is_some()
             || cycle.meetings.linked
-            || absent(&ctx.root.join(format!("day/log-{}.md", cycle.day))))
+            || needs_log(&ctx.root, &cycle.day))
     {
         work = Some(checked(&cycle.day, cycle.calendar_error.is_none())?);
     }
@@ -1728,9 +1741,7 @@ impl Refresh {
             );
             Ok::<(), &'static str>(())
         };
-        // `_rebuild` runs for an added row or a missing log. A failed source
-        // adds none, so a saved log stays as it is.
-        let rebuilds = added > 0 || absent(&root.join(format!("day/log-{}.md", self.day)));
+        let rebuilds = added > 0 || needs_log(root, &self.day);
         // A row saved while the turn planned: the plan made no rebuild.
         let late = self.work.is_none() && added > 0 && (self.evidence.runs || calendar_added);
         let wall = match &self.work {

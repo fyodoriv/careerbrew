@@ -1781,11 +1781,21 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
     home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
-    let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
-    // With the default of 300 s the second turn would not come.
+    let log = home.dir.path().join("turns.log");
+    let started = Instant::now();
+    let mut watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
     until("the second turn", || {
         watcher.0.try_wait().unwrap().is_some()
     });
+    assert!(watcher.0.wait().unwrap().success());
+    let elapsed = started.elapsed();
+    assert!(
+        (Duration::from_secs(1)..Duration::from_secs(30)).contains(&elapsed),
+        "{elapsed:?}"
+    );
+    let output = fs::read_to_string(log).unwrap();
+    let refusal = careerbrew_web::refusal::lines("day.watch", "route", None);
+    assert_eq!(output.matches(&refusal).count(), 2, "{output}");
     assert!(home.python_starts().is_empty());
 }
 
@@ -2336,7 +2346,11 @@ fn no_control_signals_a_pid_that_is_not_the_live_loop() {
                 held.lock().unwrap();
             }
             let done = home.run(&["day", "watch", action]);
-            assert!(done.status.success(), "{action}: {done:?}");
+            assert_eq!(
+                done.status.success(),
+                action != "resume",
+                "{action}: {done:?}"
+            );
             let _ = other.0.stdin.take().unwrap().write_all(b"\n");
             let mut said = String::new();
             out.read_to_string(&mut said).unwrap();

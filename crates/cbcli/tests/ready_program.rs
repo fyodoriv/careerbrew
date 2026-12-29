@@ -253,7 +253,16 @@ fn an_update_from_a_python_install_switches_to_the_program() {
     let machine = machine();
     std::fs::create_dir_all(machine.launcher().parent().unwrap()).unwrap();
     script(&machine.launcher(),"# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=yes\nexit 97");
-    machine.install();
+    // The previous updater runs these repairs in order, without install.sh.
+    let check = machine
+        .command("bash")
+        .args(["scripts/native-program.sh", "--check"])
+        .output()
+        .unwrap();
+    assert!(!check.status.success(), "{check:?}");
+    for repair in ["scripts/native-program.sh", "scripts/install-launcher.sh"] {
+        ok(machine.command("bash").arg(repair));
+    }
     machine.works_without_python();
 }
 
@@ -263,6 +272,12 @@ fn a_wrong_checksum_installs_nothing() {
         return;
     };
     let machine = machine();
+    let launcher = machine.launcher();
+    std::fs::create_dir_all(launcher.parent().unwrap()).unwrap();
+    script(
+        &launcher,
+        "# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\necho working",
+    );
     let sum = machine
         .releases
         .join(TAG)
@@ -283,6 +298,21 @@ fn a_wrong_checksum_installs_nothing() {
         .checkout
         .join("target/release/careerbrew-native")
         .exists());
+    // The old updater still runs the launcher repair after a failed download.
+    for broken in [false, true] {
+        if broken {
+            let program = machine.checkout.join("target/release/careerbrew-native");
+            std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+            script(&program, "exit 126");
+        }
+        let install = machine
+            .command("bash")
+            .arg("scripts/install-launcher.sh")
+            .output()
+            .unwrap();
+        assert_eq!(install.status.code(), Some(1), "{install:?}");
+        assert_eq!(machine.careerbrew(&["--version"]), "working\n");
+    }
 }
 
 struct Rollback {
