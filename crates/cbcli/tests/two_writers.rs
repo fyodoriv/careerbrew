@@ -659,3 +659,124 @@ fn quiet_watch_includes_a_result_saved_while_the_pivot_log_waits() {
     run(&h, &once);
     assert_eq!(text(&log).matches("Shipped search").count(), 1);
 }
+
+/// One `cards publish` input with a private explanation, outside the data.
+fn private_card(h: &common::Home, source: &str) -> String {
+    let body = ["word"; 40].join(" ");
+    let explanation = [
+        "## In plain words",
+        "## How it works",
+        "## Example",
+        "## Common mistakes",
+        "## In the interview",
+    ]
+    .map(|section| format!("{section}\n{body}"))
+    .join("\n\n");
+    let card = serde_json::json!({"source_id": source, "private": true, "topic": "computer science",
+        "question": format!("What did the synthetic {source} do?"),
+        "answer": "A synthetic answer that is long enough.", "explanation": explanation});
+    let input = h.home.join(format!("{source}.json"));
+    fs::write(&input, serde_json::json!({"cards": [card]}).to_string()).unwrap();
+    input.to_str().unwrap().to_owned()
+}
+
+/// The lock of every writer of the explanations and their reports, held.
+fn explanations_lock(h: &common::Home) -> (File, PathBuf) {
+    let lock = h.data.join("tutor/.explanations.lock");
+    (acquire_exact(&lock).unwrap(), lock)
+}
+
+/// `cards publish` with a public deck of the test's own.
+fn publish(h: &common::Home, input: &str) -> std::process::Child {
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    cmd.args(["cards", "publish", input])
+        .env("CAREERBREW_PUBLIC_CARDS", h.home.join("public-cards"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+#[test]
+fn two_publishes_at_the_same_time_keep_both_private_explanations() {
+    let h = home(&[]);
+    let inputs = [private_card(&h, "first"), private_card(&h, "second")];
+    let (held, lock) = explanations_lock(&h);
+    let children = inputs.map(|input| publish(&h, &input));
+    let waiting = children
+        .each_ref()
+        .map(|child| common::waiting_on_lock(child, &lock));
+    drop(held);
+    for child in children {
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    assert_eq!(waiting, [true, true], "both must wait for {lock:?}");
+    let saved = text(&h.data.join("tutor/private-explanations.yaml"));
+    assert!(
+        saved.contains("me-first") && saved.contains("me-second"),
+        "{saved}"
+    );
+}
+
+#[test]
+fn a_publish_keeps_a_report_saved_meanwhile() {
+    let h = home(&[(
+        "tutor/explanation-flags.json",
+        r#"{"me-first": {"note": "unclear"}}"#,
+    )]);
+    let input = private_card(&h, "first");
+    let flags = h.data.join("tutor/explanation-flags.json");
+    let (held, lock) = explanations_lock(&h);
+    let child = publish(&h, &input);
+    let waiting = common::waiting_on_lock(&child, &lock);
+    fs::write(
+        &flags,
+        r#"{"me-first": {"note": "unclear"}, "me-other": {"note": "wrong"}}"#,
+    )
+    .unwrap();
+    drop(held);
+    let out = child.wait_with_output().unwrap();
+    assert!(waiting && out.status.success(), "{out:?}");
+    let saved = json(&flags);
+    assert!(saved.get("me-first").is_none(), "{saved}");
+    assert_eq!(saved["me-other"]["note"], "wrong");
+}
+
+#[test]
+fn an_evening_record_keeps_a_day_saved_meanwhile() {
+    let h = home(&[
+        ("machine.yaml", "role: corporate\n"),
+        (
+            "goals.yaml",
+            "queue:\n- id: g1\n  kind: grow\n  title: Grow\n  topics: [ai engineering]\n  minutes_per_day: 30\n  set_at: '2026-10-01T09:00:00+00:00'\n",
+        ),
+    ]);
+    let days = h.data.join("growth/days.jsonl");
+    fs::create_dir_all(days.parent().unwrap()).unwrap();
+    let folder = days.parent().unwrap().to_owned();
+    let held = (
+        careerbrew_vault::lock::acquire_parent(&days).unwrap(),
+        folder,
+    );
+    let out = behind(&h, held, &["work", "growth", "--record-day"], || {
+        fs::write(
+            &days,
+            "{\"day\": \"2026-11-01\", \"ai_h\": 1.0, \"hours\": 4.0, \"target\": 20}\n",
+        )
+        .unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&days);
+    let rows: Vec<serde_json::Value> = saved
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let day = |date: &str| rows.iter().find(|row| row["day"] == date);
+    let earlier = day("2026-11-01").expect(&saved);
+    assert_eq!(earlier["ai_h"].as_f64(), Some(1.0), "{saved}");
+    assert_eq!(earlier["hours"].as_f64(), Some(4.0), "{saved}");
+    assert!(day("2026-11-02").is_some(), "{saved}");
+}

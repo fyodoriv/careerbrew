@@ -12,8 +12,9 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 const NOTE_DAYS: i64 = 7;
 const KEEP_DAYS: i64 = 60;
@@ -937,8 +938,9 @@ fn local_now(root: &Path) -> Result<DateTime<FixedOffset>> {
 }
 
 pub fn aliases(id: &str) -> BTreeSet<String> {
-    Regex::new(r"^slack:[^:]+:(\d+\.\d+)$")
-        .unwrap()
+    static SLACK_MESSAGE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^slack:[^:]+:(\d+\.\d+)$").unwrap());
+    SLACK_MESSAGE
         .captures(id)
         .map(|found| BTreeSet::from([format!("slack:{}", &found[1])]))
         .unwrap_or_default()
@@ -1583,7 +1585,7 @@ pub fn forget_personal(root: &Path) -> Result<usize> {
     forget(root, &personal_ids(root)?)
 }
 
-/// Remove the notes for exactly the events marked personal by this command.
+/// Remove the requested notes and finish pending removals in the same files.
 pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
     Ok(forget_with(root, ids, false, false, &mut |_| Ok(()))?.0)
 }
@@ -1657,12 +1659,18 @@ fn forget_with(
                 .flat_map(|rows| rows.keys())
                 .filter(|id| {
                     (want.contains(*id) && notes[*id].get(0) != Some(&Value::Null))
-                        || (resume_removals && removal_keep(&notes[*id]).is_some())
+                        || removal_keep(&notes[*id]).is_some()
                 })
                 .cloned()
                 .collect::<Vec<_>>();
-            if hit.is_empty() {
+            if hit.is_empty() || (!resume_removals && !hit.iter().any(|id| want.contains(id))) {
                 continue;
+            }
+            // Replacing this file invalidates every staged fingerprint in it.
+            // Resolve older marks (including Undo) against the same original.
+            let mut also_personal = BTreeSet::new();
+            if !resume_removals && hit.iter().any(|id| !want.contains(id)) {
+                also_personal.extend(personal_ids(root)?.iter().map(|id| digest(id)));
             }
             // Neither a staged addition nor a later sighting proves ownership.
             let requested = hit.len();
@@ -1677,6 +1685,7 @@ fn forget_with(
             let path = PathBuf::from(&key);
             let mut deleted = BTreeMap::new();
             let mut cancelled = BTreeSet::new();
+            let mut uncertain = BTreeSet::new();
             let reported = left.len();
             let result = (|| -> Result<bool> {
                 if hit.is_empty() {
@@ -1695,6 +1704,17 @@ fn forget_with(
                     rec = current;
                 }
                 let mut lines = keep_ends(&before);
+                // Both rewrite paths replace the file by rename. Even identical
+                // text on a replacement file cannot prove we still own a line.
+                let metadata = std::fs::metadata(&path)?;
+                let fingerprint = |text: &str| {
+                    digest(&format!(
+                        "{}:{}:{}",
+                        metadata.dev(),
+                        metadata.ino(),
+                        text.trim_end()
+                    ))
+                };
                 // A heading edit can hide the section. Count the whole file
                 // before deciding whether a digest is unique or absent.
                 let sections = if rec.get("own").is_some() {
@@ -1702,6 +1722,12 @@ fn forget_with(
                 } else {
                     Vec::new()
                 };
+                // Edits elsewhere need not block a retry in an intact section.
+                let originals = sections
+                    .iter()
+                    .map(|s| (s.start, fingerprint(&lines[s.clone()].concat())))
+                    .collect::<BTreeMap<_, _>>();
+                let whole = std::cell::OnceCell::new();
                 let mut positions = BTreeMap::<String, Vec<usize>>::new();
                 for (index, line) in lines.iter().enumerate() {
                     let hash = line_id(line);
@@ -1715,36 +1741,91 @@ fn forget_with(
                     .map(|s| line_id(lines[s.start]))
                     .collect::<BTreeSet<_>>();
                 let mut counts = BTreeMap::new();
+                let mut ambiguous = false;
                 for (hash, indexes) in positions {
+                    // Equal bullets can belong to different events. Count all
+                    // owners, even when only one of those events was marked.
+                    let mut matching = sections
+                        .iter()
+                        .filter(|section| indexes.iter().any(|index| section.contains(index)));
+                    if matching.nth(1).is_some() {
+                        let generated = indexes
+                            .iter()
+                            .filter(|&index| sections.iter().any(|s| s.contains(index)))
+                            .count();
+                        let owners = notes
+                            .as_object()
+                            .into_iter()
+                            .flat_map(|rows| rows.values())
+                            .filter(|note| !unconfirmed(note) && note[0] == hash)
+                            .count();
+                        if generated > owners {
+                            // A copied section can also match the fingerprint.
+                            // Leave only these records pending, including Undo.
+                            ambiguous = true;
+                            hit.retain(|id| notes[id][0] != hash);
+                            continue;
+                        }
+                    }
                     let total = indexes.len();
                     let mut remaining = total;
-                    let mut ids = copies.remove(&hash).unwrap_or_default();
+                    let ids = copies.remove(&hash).unwrap_or_default();
                     // A person may have removed their copy since we staged
                     // the rewrite. Resolve generated lines before counting.
-                    ids.sort_by_key(|id| removal_keep(&notes[id]).is_some());
                     let unique = total == 1
                         && ids
                             .iter()
                             .all(|id| removal_keep(&notes[id]).unwrap_or(0) == 0);
+                    let (mut pending, mut confirmed): (Vec<_>, Vec<_>) = ids
+                        .into_iter()
+                        .partition(|id| removal_keep(&notes[id]).is_some());
+                    let mut unmatched = false;
                     for index in indexes {
                         let section = sections.iter().find(|s| s.contains(&index));
                         if section.is_none() && !unique {
                             continue;
                         }
-                        let Some(id) = ids.pop() else { break };
-                        if !want.contains(&id) {
+                        let original = section.map_or_else(
+                            || whole.get_or_init(|| fingerprint(&before)),
+                            |s| &originals[&s.start],
+                        );
+                        // A pending removal (including Undo) can claim only its
+                        // original section. A confirmed event may own an equal
+                        // line left behind after that rewrite already finished.
+                        let owner = pending
+                            .iter()
+                            .position(|id| notes[id][5].as_str() == Some(original.as_str()))
+                            .map(|at| pending.swap_remove(at))
+                            .or_else(|| confirmed.pop());
+                        let Some(id) = owner else {
+                            unmatched = true;
+                            continue;
+                        };
+                        if !want.contains(&id) && !also_personal.contains(&id) {
                             // Undo won before the rewrite. Keep the original bullet.
                             cancelled.insert(id);
                             continue;
                         }
-                        deleted.insert(id, section.map(|s| line_id(lines[s.start])));
+                        deleted.insert(
+                            id,
+                            (section.map(|s| line_id(lines[s.start])), original.clone()),
+                        );
                         lines[index] = "";
                         remaining -= 1;
                         if let Some(section) = section {
                             touched.insert(section.start);
                         }
                     }
+                    if unmatched {
+                        uncertain.extend(pending);
+                    }
                     counts.insert(hash, remaining);
+                }
+                if ambiguous && can_report {
+                    let file = note_filename(root, &path);
+                    left.push(KeptNote::ReviewCopy(format!(
+                        "Review {file}. Multiple sections match. Move your copy under a personal heading, then run `careerbrew work project sync`."
+                    )));
                 }
                 for section in sections {
                     if touched.contains(&section.start)
@@ -1758,6 +1839,10 @@ fn forget_with(
                 // A finished rewrite may leave the person's copies behind.
                 let total = hit.len();
                 hit.retain(|id| {
+                    if uncertain.contains(id) {
+                        review_copy = true;
+                        return can_report;
+                    }
                     let remaining = counts
                         .get(&text(notes[id].get(0)))
                         .copied()
@@ -1783,10 +1868,13 @@ fn forget_with(
                     return Ok(true);
                 }
                 let new = lines.concat();
-                let changes = deleted.iter().map(|(id, heading)| {
+                let changes = deleted.iter().map(|(id, (heading, original))| {
                     let note = &notes[id];
                     let keep = counts[&text(note.get(0))];
-                    (id, json!([note[0], note[1], "remove", keep, heading]))
+                    (
+                        id,
+                        json!([note[0], note[1], "remove", keep, heading, original]),
+                    )
                 });
                 stage_notes(root, &mut state, &key, &rec, changes)?;
                 observer(&path)?;

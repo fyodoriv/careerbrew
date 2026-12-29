@@ -8,9 +8,29 @@ use std::fs;
 
 const TARGET: &str = "C123/1700000000.000100";
 const NOW: &str = "2026-11-20T09:00:00";
-// This small, tracked ASCII file is present in the pinned tree. As input
-// to learn concepts it is a mapping without a concepts list.
+// This small, tracked ASCII file is present in the pinned tree.
 const INPUT: &str = "profile/examples/settings.yaml";
+// Stands for the concepts file that `with_concepts_file` writes. Python took a
+// file without a concepts list and emptied the deck; #3296 refuses one.
+const CONCEPTS: &str = "CONCEPTS";
+
+fn with_concepts_file(h: &Home, args: &[&str]) -> Vec<String> {
+    let input = h.home.join("concepts.yaml");
+    fs::write(
+        h._dir.path().join("snap").join("home/concepts.yaml"),
+        "concepts: []\n",
+    )
+    .unwrap();
+    args.iter()
+        .map(|arg| {
+            if *arg == CONCEPTS {
+                input.display().to_string()
+            } else {
+                (*arg).to_owned()
+            }
+        })
+        .collect()
+}
 
 fn home(sealed: bool, terms: bool) -> Home {
     let h = oracle::prepare_setup(&Setup {
@@ -52,7 +72,7 @@ fn cases() -> Vec<(Vec<&'static str>, Vec<String>)> {
         ),
         (vec!["review"], vec!["review.jsonl".into()]),
         (
-            vec!["learn", "concepts", "alpha", INPUT],
+            vec!["learn", "concepts", "alpha", CONCEPTS],
             vec![
                 "learn/alpha/concepts.yaml".into(),
                 "learn/alpha/srs/decks/concepts.yaml".into(),
@@ -75,7 +95,16 @@ fn records_match_python_in_each_home() {
                 )
                 .unwrap();
             }
-            oracle::assert_same(&h, &args, true, &files[0]);
+            if args[0] == "learn" {
+                // No Python answer exists for a file with a concepts list here,
+                // so the homes are compared with each other.
+                let owned = with_concepts_file(&h, &args);
+                let argv: Vec<&str> = owned.iter().map(String::as_str).collect();
+                let got = common::observe(&h, &argv, &common::Side::Native);
+                assert_eq!(got.code, Some(0), "{}", got.stdout);
+            } else {
+                oracle::assert_same(&h, &args, true, &files[0]);
+            }
             let records: Vec<_> = files
                 .iter()
                 .map(|path| {
@@ -116,7 +145,9 @@ fn an_unreadable_record_stays_intact() {
             if missing {
                 fs::remove_file(h._dir.path().join("snap").join("home/backup.key")).unwrap();
             }
-            let got = common::observe(&h, &args, &common::Side::Native);
+            let owned = with_concepts_file(&h, &args);
+            let argv: Vec<&str> = owned.iter().map(String::as_str).collect();
+            let got = common::observe(&h, &argv, &common::Side::Native);
             assert_eq!(fs::read(&path).unwrap(), before);
             assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
             if args[0] == "data" {

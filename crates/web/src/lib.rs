@@ -16,6 +16,7 @@ pub mod http;
 pub mod jobs_views;
 pub mod json;
 mod labels;
+pub use labels::{id_shaped, label};
 pub mod mime;
 pub mod plan_views;
 pub mod pm_send;

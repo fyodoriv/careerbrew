@@ -5,7 +5,7 @@ export CAREERBREW_NOW="2026-10-16T16:00" CAREERBREW_NOTIFY=off
 # 1. One command, sane defaults (no web app or watcher process in CI).
 out="$(cb --no-watch --no-web --no-refresh)"
 expect "$out" "for you:" "careerbrew with no command starts and shows what matters"
-expect "$(cb config)" "work_end           17:30" "config shows defaults"
+expect "$(cb config | tr -s ' ')" "work_end 17:30" "config shows defaults"
 expect "$(cb config set work_end 18:00)" "saved to settings.yaml" "config set"
 expect "$(cb config set work_end 25:00 2>&1 || true)" "HH:MM" "error case: invalid setting refused"
 # 2. Work happens; a watcher cycle sees it and rebuilds the log, proposals, and questions.
@@ -50,7 +50,7 @@ event_seen day.log
 event_seen day.inbox
 # the explicit start command, the settings table, and a reset to the default
 expect "$(cb start --no-watch --no-web --no-refresh)" "for you:" "careerbrew start is the same one command"
-expect "$(cb config show)" "work_end           18:00" "config show lists the saved value"
+expect "$(cb config show | tr -s ' ')" "work_end 18:00" "config show lists the saved value"
 expect "$(cb config unset work_end)" "back to its default" "config unset"
-expect "$(cb config show)" "work_end           17:30" "the default is back"
+expect "$(cb config show | tr -s ' ')" "work_end 17:30" "the default is back"
 echo "ok US-52 daily log"
