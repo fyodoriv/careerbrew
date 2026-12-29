@@ -670,6 +670,16 @@ fn two_generated_sections_can_own_the_same_line() {
         };
         fx.evidence(&[row(MENTION), row(LEDGER_MENTION)]);
         assert_eq!(fx.write()["notes"], 2);
+        // Python reads each saved row as `(line, day)`: the heading of a
+        // shared file is saved beside the rows.
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        let record = &state["files"][fx.mem.to_str().unwrap()];
+        let rows = record["notes"].as_object().unwrap();
+        assert!(
+            rows.values().all(|row| row.as_array().unwrap().len() == 2),
+            "{rows:?}"
+        );
+        assert_eq!(record["headings"].as_object().unwrap().len(), 2);
         let lines = notes(&fx.mem);
         assert_eq!(lines[0], lines[1]);
         assert_eq!(fx.text().matches(" work tools: ").count(), 2);

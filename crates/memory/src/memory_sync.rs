@@ -1300,8 +1300,9 @@ fn prune(cut: &str, notes: &mut Value, present: Option<&BTreeSet<String>>) {
 }
 
 /// True when more than one open project writes to the notes file `key`.
-/// Only then does a confirmed note keep the heading of its section (#3309):
-/// equal lines of two projects must not be taken for each other.
+/// Only then does a note keep the heading of its section (#3309): equal lines
+/// of two projects must not be taken for each other. The heading is saved in
+/// `headings`, beside `notes`: Python reads each note row as a pair.
 fn shared(root: &Path, every: &Value, wanted: &str) -> bool {
     let users = every
         .as_object()
@@ -1316,16 +1317,25 @@ fn shared(root: &Path, every: &Value, wanted: &str) -> bool {
     users.take(2).count() > 1
 }
 
+// A row stopped mid-removal carries the heading of the section it was taken
+// from. Every other row has its heading beside the rows.
+fn heading_of<'a>(notes: &'a Value, saved_headings: &'a Value, id: &str) -> Option<&'a str> {
+    notes[id][4]
+        .as_str()
+        .or_else(|| saved_headings[id].as_str())
+}
+
 // The confirmed note that owns the line under `heading`: the one written in
 // that section, or one with no usable heading, as before headings were saved.
 fn claim(
     confirmed: &mut Vec<String>,
     notes: &Value,
     heading: Option<&str>,
+    saved_headings: &Value,
     headings: &BTreeSet<String>,
     named: &BTreeSet<String>,
 ) -> Option<String> {
-    let saved = |id: &String| notes[id][4].as_str();
+    let saved = |id: &String| heading_of(notes, saved_headings, id);
     let at = confirmed
         .iter()
         .rposition(|id| saved(id).is_some() && saved(id) == heading)
@@ -1369,8 +1379,10 @@ fn stage_notes<'a>(
     changes: impl Iterator<Item = (&'a String, Value)>,
 ) -> Result<()> {
     let file = &mut state["files"][key];
-    if let Some(owned) = rec.get("own") {
-        file["own"] = owned.clone();
+    for key in ["own", "headings"] {
+        if let Some(value) = rec.get(key) {
+            file[key] = value.clone();
+        }
     }
     for (id, note) in changes {
         file["notes"][id] = note;
@@ -1554,13 +1566,16 @@ fn sync_out_inner(
                     groups.entry(tag).or_default().push(line);
                 }
                 if !groups.is_empty() {
-                    if shared(root, &every, &key) {
-                        for (id, tag) in &tags {
+                    let keeps_heading = shared(root, &every, &key);
+                    for (id, tag) in &tags {
+                        if keeps_heading {
                             let count = groups[tag].len();
                             let title = format!("{header}: {count} new item(s){tag}");
-                            let note = &mut pending[id];
-                            let heading = line_id(&format!("## {title}"));
-                            *note = json!([note[0], note[1], null, null, heading]);
+                            rec["headings"][id] = json!(line_id(&format!("## {title}")));
+                        } else if let Some(map) =
+                            rec.get_mut("headings").and_then(Value::as_object_mut)
+                        {
+                            map.remove(id);
                         }
                     }
                     let section_text = groups
@@ -1604,6 +1619,9 @@ fn sync_out_inner(
                     notes[id] = value;
                 }
                 prune(&cutoff, &mut notes, Some(&hashes));
+                if let Some(map) = rec.get_mut("headings").and_then(Value::as_object_mut) {
+                    map.retain(|id, _| notes.get(id).is_some());
+                }
                 rec["notes"] = notes;
                 state["files"][&key] = rec;
                 Ok(())
@@ -1833,9 +1851,10 @@ fn forget_with(
                     let named = notes
                         .as_object()
                         .into_iter()
-                        .flat_map(|rows| rows.values())
-                        .filter(|note| note[0] == hash)
-                        .filter_map(|note| note[4].as_str().map(str::to_owned))
+                        .flatten()
+                        .filter(|(_, note)| note[0] == hash)
+                        .filter_map(|(id, _)| heading_of(&notes, &rec["headings"], id))
+                        .map(str::to_owned)
                         .collect::<BTreeSet<_>>();
                     for index in indexes {
                         let section = sections.iter().find(|s| s.contains(&index));
@@ -1856,7 +1875,14 @@ fn forget_with(
                             .or_else(|| {
                                 let heading = section.map(|s| line_id(lines[s.start]));
                                 let heading = heading.as_deref();
-                                claim(&mut confirmed, &notes, heading, &headings, &named)
+                                claim(
+                                    &mut confirmed,
+                                    &notes,
+                                    heading,
+                                    &rec["headings"],
+                                    &headings,
+                                    &named,
+                                )
                             });
                         let Some(id) = owner else {
                             unmatched = true;
@@ -1916,8 +1942,7 @@ fn forget_with(
                     }
                     // Only finish an uncertain removal when the caller can
                     // show the one-time warning. Silent sync leaves it pending.
-                    let unknown_section = notes[id][4]
-                        .as_str()
+                    let unknown_section = heading_of(&notes, &rec["headings"], id)
                         .is_none_or(|heading| !headings.contains(heading));
                     review_copy |= unknown_section;
                     !unknown_section || can_report
@@ -1961,12 +1986,10 @@ fn forget_with(
                     && projects::load(root).is_ok_and(|every| shared(root, &every, &key));
                 for id in hit {
                     if cancelled.contains(&id) {
-                        let note = &notes[&id];
-                        notes[&id] = if keeps_heading && note[4].is_string() {
-                            json!([note[0], note[1], null, null, note[4]])
-                        } else {
-                            json!([note[0], note[1]])
-                        };
+                        if keeps_heading && notes[&id][4].is_string() {
+                            rec["headings"][&id] = notes[&id][4].clone();
+                        }
+                        notes[&id] = json!([notes[&id][0], notes[&id][1]]);
                         continue;
                     }
                     // Keep just the event digest and day for Undo in this file.

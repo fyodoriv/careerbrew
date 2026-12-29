@@ -3429,18 +3429,11 @@ const NOTE_EVIDENCE: &str = concat!(
     "\n",
 );
 
-/// Intentional difference (#3309): two projects share one notes file, so each
-/// saved note also keeps its section heading. The record lacks it.
-fn without_headings(value: &mut Value) {
-    match value {
-        Value::Array(row)
-            if row.len() == 5 && row[2].is_null() && row[3].is_null() && row[4].is_string() =>
-        {
-            row.truncate(2);
-        }
-        Value::Array(rows) => rows.iter_mut().for_each(without_headings),
-        Value::Object(map) => map.values_mut().for_each(without_headings),
-        _ => {}
+/// Intentional difference (#3309): two projects share one notes file, so the
+/// section heading of each note is saved beside the rows. The record lacks it.
+fn without_headings(state: &mut Value) {
+    for file in state["files"].as_object_mut().into_iter().flatten() {
+        file.1.as_object_mut().unwrap().remove("headings");
     }
 }
 
