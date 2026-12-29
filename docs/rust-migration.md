@@ -17890,3 +17890,7 @@ The settings lists name it only after `config set` stored it.
 - **Success**: 4 of 4 cases pass or have source evidence disproving them. A retry produces 0 duplicate rows.
 - **Pivot**: Split out a repair above 150 changed lines or revisit any of 4 failing cases.
 - **Anchor**: Beck 2002 and [the restart cases](https://github.com/fyodoriv/careerbrew/issues/3212).
+
+Intentional differences from Python (#3212). Recorded answers stay unchanged.
+
+- Both checks in `jobs levels` reject a reply dated in the future. A reply is reusable from age zero until it reaches seven days.

@@ -162,6 +162,10 @@ fn saved_at(entry: &Canon) -> Option<f64> {
     }
 }
 
+fn fresh(now: f64, at: f64) -> bool {
+    (0.0..BANDS_TTL).contains(&(now - at))
+}
+
 /// The refusal for a saved batch that Python cannot use either, else whether
 /// the batch needs a request.
 fn check_cache(vault: &Context, path: &std::path::Path, now: f64) -> Result<bool, String> {
@@ -178,8 +182,7 @@ fn check_cache(vault: &Context, path: &std::path::Path, now: f64) -> Result<bool
     };
     let odd = || format!("{CACHE_ODD}\nfile: {file}");
     let at = saved_at(&entry).ok_or_else(odd)?;
-    // `time.time() - entry["at"] < ttl`: not-a-number is never fresh.
-    if now - at < BANDS_TTL {
+    if fresh(now, at) {
         return field(&entry, "value").map(|_| false).ok_or_else(odd);
     }
     Ok(true)
@@ -354,7 +357,7 @@ fn cached_reply(
             None => (vault.store().read_json(&path, Canon::Null, true)?, false),
         };
         let at = saved_at(&entry).ok_or(StoreError::Codec("cache-at"))?;
-        if now() - at < BANDS_TTL {
+        if fresh(now(), at) {
             let value = field(&entry, "value").ok_or(StoreError::Codec("cache-value"))?;
             return Ok((value.clone(), is_held));
         }
