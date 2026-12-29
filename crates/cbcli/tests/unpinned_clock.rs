@@ -91,6 +91,7 @@ fn encryption_setting_does_not_block_reads_or_allow_plaintext_writes() {
         ["data", "show", "settings.yaml"].as_slice(),
         &["data", "show", "profile.yaml", "--keys"],
         &["day", "check"],
+        &["day", "history"],
     ] {
         let expected = home.run(args);
         for mode in ["off", "on"] {

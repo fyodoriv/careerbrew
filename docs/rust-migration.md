@@ -3,6 +3,8 @@
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 
 - `data show` accepts an explicit `CAREERBREW_ENCRYPT` setting (#3193).
+  The day plan readers for `day check`, `day history` and the personal day summary
+  can read an unmarked folder with encryption set to `off`.
   Each record's header determines how Rust reads it, including when the setting is `off`.
   Only `off` disables encryption for ordinary vault writes through this variable.
   The folder's plaintext marker still applies. The CLI still requires the variable to be unset
