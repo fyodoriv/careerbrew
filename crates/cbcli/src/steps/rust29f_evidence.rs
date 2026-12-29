@@ -77,13 +77,12 @@ fn saved(ctx: &Ctx, store: &Store<'_>) -> Option<Vec<Value>> {
 /// None for a saved event or evidence row Python would read another way.
 pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Option<Evidence> {
     // One row per id, the last copy, as the upsert leaves the file.
-    let mut saved: Vec<Value> = Vec::new();
-    for row in self::saved(ctx, store)? {
-        match saved.iter_mut().find(|held| held["id"] == row["id"]) {
-            Some(held) => *held = row,
-            None => saved.push(row),
-        }
-    }
+    let mut saved = careerbrew_vault::store::index_rows(
+        self::saved(ctx, store)?,
+        |row| Ok::<_, ()>(row["id"].clone()),
+        |_| {},
+    )
+    .ok()?;
     // The saved events and results are read before `git` starts.
     found(ctx, store, Vec::new())?;
     let held = results::load(&ctx.root, day).ok()?;
@@ -98,12 +97,15 @@ pub(super) fn plan(ctx: &Ctx, store: &Store<'_>, day: chrono::NaiveDate) -> Opti
     }
     for item in found(ctx, store, git.rows_except(&[]))? {
         let item = careerbrew_setup::value::from_canon(&item);
-        match saved.iter_mut().find(|held| held["id"] == item["id"]) {
-            None => saved.push(item),
+        match saved.get_mut(&item["id"]) {
+            None => {
+                saved.insert(item["id"].clone(), item);
+            }
             Some(held) if !same(held, &item) => *held = item,
             Some(_) => {}
         }
     }
+    let saved = saved.into_values().collect::<Vec<_>>();
     let added = results::evidence_rows(&saved, day)
         .iter()
         .filter(|row| !held.iter().any(|held| same(held, row)))

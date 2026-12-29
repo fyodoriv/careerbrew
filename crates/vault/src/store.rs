@@ -568,54 +568,31 @@ impl<'a> Store<'a> {
         lock::with_lock(path, || -> Result<(usize, usize), StoreError> {
             let seal = self.sealed_rows(path)?;
             let old = self.read_jsonl(path, true)?;
-            let mut out: Vec<(String, Canon)> = Vec::new();
-            let mut replaced = Vec::<String>::new();
-            for row in old {
-                let id = row_id(&row)?;
-                if out.iter().any(|(known, _)| *known == id) && !replaced.contains(&id) {
-                    replaced.push(id.clone());
-                }
-                if let Some(slot) = out.iter_mut().find(|(known, _)| *known == id) {
-                    slot.1 = row;
-                } else {
-                    out.push((id, row));
-                }
-            }
-            let mut batch: Vec<(String, Canon)> = Vec::new();
-            for row in rows {
-                let id = row_id(row)?;
-                if let Some(slot) = batch.iter_mut().find(|(known, _)| *known == id) {
-                    slot.1 = row.clone();
-                } else {
-                    batch.push((id, row.clone()));
-                }
-            }
+            let mut replaced = std::collections::HashSet::new();
+            let mut out = index_rows(old, row_id, |id| {
+                replaced.insert(id.clone());
+            })?;
+            let batch = index_rows(rows.iter().cloned(), row_id, |_| {})?;
             let mut added = Vec::new();
             for (id, row) in &batch {
-                if let Some(slot) = out.iter_mut().find(|(known, _)| known == id) {
+                if let Some(slot) = out.get_mut(id) {
                     if fields.iter().any(|field| {
                         // Python dict.get: a missing field and an explicit
                         // JSON null both produce None.
                         !python_eq(
-                            map_get(&slot.1, field).unwrap_or(&Canon::Null),
+                            map_get(slot, field).unwrap_or(&Canon::Null),
                             map_get(row, field).unwrap_or(&Canon::Null),
                         )
                     }) {
-                        slot.1 = row.clone();
-                        if !replaced.contains(id) {
-                            replaced.push(id.clone());
-                        }
+                        *slot = row.clone();
+                        replaced.insert(id.clone());
                     }
                 } else {
                     added.push(row.clone());
                 }
             }
             if !replaced.is_empty() || (!added.is_empty() && seal) {
-                let all: Vec<Canon> = out
-                    .into_iter()
-                    .map(|(_, row)| row)
-                    .chain(added.iter().cloned())
-                    .collect();
+                let all: Vec<Canon> = out.into_values().chain(added.iter().cloned()).collect();
                 self.replace_text(
                     path,
                     &jsonl_text(&all)?,
@@ -629,6 +606,28 @@ impl<'a> Store<'a> {
             Ok((added.len(), replaced.len()))
         })?
     }
+}
+
+/// Keep the first position and last value of each id in a JSONL stream.
+pub fn index_rows<T, K: Eq + std::hash::Hash, E>(
+    rows: impl IntoIterator<Item = T>,
+    mut key: impl FnMut(&T) -> Result<K, E>,
+    mut duplicate: impl FnMut(&K),
+) -> Result<indexmap::IndexMap<K, T>, E> {
+    use indexmap::map::Entry;
+    let mut index = indexmap::IndexMap::new();
+    for row in rows {
+        match index.entry(key(&row)?) {
+            Entry::Occupied(mut held) => {
+                duplicate(held.key());
+                held.insert(row);
+            }
+            Entry::Vacant(slot) => {
+                slot.insert(row);
+            }
+        }
+    }
+    Ok(index)
 }
 
 fn row_id(row: &Canon) -> Result<String, StoreError> {
@@ -772,6 +771,36 @@ mod tests {
             (Canon::Str("id".into()), Canon::Str(id.into())),
             (Canon::Str("v".into()), Canon::Int(BigInt::from(value))),
         ])
+    }
+
+    #[test]
+    fn evidence_history_indexes_each_row_once_and_idle_bytes_stay_put() {
+        for n in [14_600, 29_200] {
+            let root = scratch("history");
+            let keys = |_: bool| Ok(KEY.to_owned());
+            let store = Store::new(&root, false, &keys);
+            let path = root.join("rows.jsonl");
+            let rows = (0..n).map(|i| row(&i.to_string(), i)).collect::<Vec<_>>();
+            store.write_jsonl(&path, &rows).unwrap();
+            let before = std::fs::read(&path).unwrap();
+            let mut steps = 0;
+            let indexed = index_rows(
+                rows,
+                |r| {
+                    steps += 1;
+                    row_id(r)
+                },
+                |_| panic!("unexpected duplicate"),
+            )
+            .unwrap();
+            assert_eq!(steps, n);
+            assert!(indexed
+                .into_values()
+                .eq((0..n).map(|i| row(&i.to_string(), i))));
+            assert_eq!(store.upsert_jsonl(&path, &[], &["v"]).unwrap(), (0, 0));
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[test]

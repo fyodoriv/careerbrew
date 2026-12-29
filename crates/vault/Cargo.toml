@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+indexmap = "=2.14.2"
 fernet = { version = "=0.2.2", default-features = false, features = ["rustcrypto", "fernet_danger_timestamps"] }
 base64 = "=0.22.1"
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
