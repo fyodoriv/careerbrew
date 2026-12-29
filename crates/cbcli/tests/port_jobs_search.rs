@@ -1017,3 +1017,33 @@ fn a_repeated_slash_in_the_data_folder_path_is_not_refused() {
     }
     assert!(home.data.join("out/strategy.md").is_file());
 }
+
+/// #1978: a Mac's `TMPDIR` is below `/var`, a link to `/private/var`. A data
+/// folder reached through such a link is not a linked plugin folder.
+#[test]
+fn a_linked_parent_of_the_data_folder_does_not_refuse_the_day_plan() {
+    let home = Home::new(&[]);
+    let source = home.base.join("steps-co");
+    std::fs::create_dir(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: steps-co\nversion: 1.0.0\nwork_steps: [/review-prs]\n",
+    )
+    .unwrap();
+    let (code, out, err) = home.run_with(
+        &at("2026-12-07"),
+        &[],
+        &["plugin", "add", source.to_str().unwrap()],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let link = home.base.join("linked");
+    std::os::unix::fs::symlink(&home.base, &link).unwrap();
+    let spelled = format!("{}/data", link.display());
+    let (code, out, err) = home.run_with(
+        &at("2026-12-07"),
+        &[("CAREERBREW_HOME", &spelled)],
+        &["day", "run", "--json"],
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("/review-prs"), "{out}");
+}
