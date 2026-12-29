@@ -975,3 +975,21 @@ fn short_pull_search_keeps_the_individual_pull() {
         .read("work/evidence.jsonl")
         .contains("synthetic change 1"));
 }
+
+/// Intentional difference from Python (#3279): event 101 still counts.
+#[test]
+fn prep_finds_a_busy_one_to_one_after_a_hundred_free_events() {
+    let (api, _) = serve(|_, _| {
+        let free = r#"{"showAs":"free","start":{"dateTime":"2026-10-21T08:00:00"},"end":{"dateTime":"2026-10-21T09:00:00"}}"#;
+        let meeting = r#"{"subject":"1:1","showAs":"busy","start":{"dateTime":"2026-10-21T14:00:00"},"end":{"dateTime":"2026-10-21T14:30:00"}}"#;
+        ok(&format!(
+            r#"{{"value":[{},{meeting}]}}"#,
+            vec![free; 100].join(",")
+        ))
+    });
+    let page = prep_calendar(&api, false);
+    assert!(
+        page.contains("Next one-to-one: 2026-10-21 14:00, 1:1"),
+        "{page}"
+    );
+}
