@@ -617,6 +617,18 @@ fn retry_keeps_a_retyped_line_under_a_generated_heading() {
 }
 
 #[test]
+fn undo_does_not_adopt_a_retyped_line_outside_the_section() {
+    let (fx, line) = owner_line_after_rewrite();
+    fx.append(&format!("\n## My notes\n{line}\n"));
+    let before = fx.text();
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let answer = fx.run(&["work", "project", "sync"]);
+    fx.mark_personal(MENTION);
+    assert_eq!(fx.text(), before);
+    assert!(answer.contains("billing-research-log.md"), "{answer}");
+}
+
+#[test]
 fn retry_after_rewrite_never_adopts_the_owners_copy() {
     for retry in [true, false] {
         let (fx, copy) = stop_removal_with_owner_copy(true);

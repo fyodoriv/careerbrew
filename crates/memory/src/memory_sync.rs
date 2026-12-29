@@ -1754,8 +1754,9 @@ fn forget_with(
                             || whole.get_or_init(|| fingerprint(&before)),
                             |s| &originals[&s.start],
                         );
-                        if want.contains(&id)
-                            && removal_keep(&notes[&id]).is_some()
+                        // Undo must not turn an owner's copy into a confirmed
+                        // note that the next personal mark can delete.
+                        if removal_keep(&notes[&id]).is_some()
                             && notes[&id][5].as_str() != Some(original.as_str())
                         {
                             uncertain.insert(id);
