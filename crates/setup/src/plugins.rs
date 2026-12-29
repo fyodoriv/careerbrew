@@ -1846,10 +1846,10 @@ pub fn uses_python_program(text: &str) -> bool {
         regex::Regex::new(concat!(
             r"\bfrom\s+careerbrew(?:\.\w+)*\s+import\b|(?:",
             r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
-            r#"|/activate\b(?s:.*?)[;&|(\r\n]\s*['"]?|venv/bin/"#,
+            r#"|/activate\b(?s:.*?)[;&|(\r\n]\s*(?:exec\s+)?['"]?|venv/bin/"#,
             r"|\bimport\s+(?:[\w.]+(?:\s+as\s+\w+)?\s*,\s*)*",
             r"|(?m:^[ \t]*from[ \t]+[\w.]+[ \t]+import\b)[^#\r\n]*?\b",
-            r#"|\b\w*(?:import|run_module)\w*\s*\([^)]*?['"]"#,
+            r#"|\b(?:__import__|import_module|run_module)\s*\([^)]*?['"]"#,
             r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
             r#"|\bpipx[\s'",]+(?:run|install)\b)"#,
             r#"(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?(?:,\s*|[^\w/;&|\r\n-]))"#,
