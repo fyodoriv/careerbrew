@@ -8,7 +8,8 @@ FIX="$ROOT/tests/fixtures"
 export CAREERBREW_POSTHOG_KEY="" CAREERBREW_POSTHOG_PERSONAL_KEY="" CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9"
 # Only the launcher-created scratch folder can get a new marker here.
 if [[ -z "${CAREERBREW_HOME:-}" ]]; then
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-web.XXXXXX")"
+  tmp="${TMPDIR:-/tmp}" # macOS ends TMPDIR with /
+  scratch="$(mktemp -d "${tmp%/}/careerbrew-web.XXXXXX")"
   export CAREERBREW_HOME="$scratch/data"
   : > "$scratch/.data.careerbrew-test-owner"
 fi
