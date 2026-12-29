@@ -1775,6 +1775,11 @@ Each part also keys the runner image and its own workload. The cache action
 disables incremental compilation. The gate rebuilds workspace crates and
 runs all tests in both arms.
 
+Public readiness uses a separate compiled dependency cache (#3235).
+Only main saves it. Pull requests restore it for the locked `release-tree` build.
+The key includes the platform, runner image, lockfile and toolchain.
+The job still fetches the locked sources for licence checks and excludes workspace crates and Cargo tools from the cache.
+
 | Arm | Run IDs | Median runner minutes | Median longest part | Median setup + gate + cache |
 |---|---|---:|---:|---:|
 | Control | 50005797310, 50013943119, 50015645487, 50015654575, 50015663962 | 109.67 | 30.08 | 106.33 |
