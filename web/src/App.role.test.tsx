@@ -44,7 +44,13 @@ it("holds personal links and requests until a role retry succeeds (#3275)", asyn
   expect(await screen.findByText(/Could not load the machine role/)).toBeVisible();
   expect(screen.queryByRole("link", { name: "Job hunt" })).toBeNull();
   expect(requests.some((url) => url.startsWith("/api/jobs"))).toBe(false);
+  const retry = screen.getByText("Retry");
+  retry.focus();
+  fireEvent.click(retry);
+  expect(screen.getByText("Retrying…")).toHaveFocus();
+  expect(retry).toHaveAttribute("aria-busy", "true");
+  expect(await screen.findByText("Retry")).toHaveFocus();
   ready = true;
-  fireEvent.click(screen.getByText("Retry"));
+  fireEvent.click(retry);
   expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
 });

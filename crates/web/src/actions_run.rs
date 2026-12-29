@@ -565,13 +565,15 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
             .map(|terms| careerbrew_policy::outputs::redact_union(&output, &terms))
             .unwrap_or_default();
         // A setting or profile value can itself look like an instruction.
-        let echoed = matches!(name, "config.set" | "data.set")
-            && argv
-                .last()
-                .is_some_and(|value| !value.is_empty() && safe.contains(value));
-        output = failure_output(name, if echoed { "" } else { &safe });
-        if code == 1 && done.stdout.is_empty() && output.ends_with("). Nothing was changed.\n") {
-            return refused(output.trim_end().to_owned());
+        let safe = match (name, argv.last()) {
+            ("config.set" | "data.set", Some(value)) if !value.is_empty() => {
+                safe.replace(&format!("'{value}'"), "[value]")
+            }
+            _ => safe,
+        };
+        output = failure_output(name, code, &safe);
+        if let Some(answer) = action_refusal(code, done.stdout.is_empty(), &output) {
+            return Some(answer);
         }
     }
     Some(Ok(json::obj(vec![
@@ -582,13 +584,42 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     ])))
 }
 
-fn failure_output(name: &str, output: &str) -> String {
+fn action_refusal(code: i32, stderr_only: bool, output: &str) -> Option<Answer> {
+    if code == 1 && stderr_only && output.trim_end().ends_with("). Nothing was changed.") {
+        return refused(output.trim_end().to_owned());
+    }
+    None
+}
+
+// A check can fail and still return the requested report. Keep fractions in
+// check counts and remove paths and addresses from the surrounding text.
+fn hide_locations(text: &str) -> String {
+    static LOCATION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"[^\s`"'(),;]*[/\\@][^\s`"'(),;]+"#).unwrap()
+    });
+    LOCATION
+        .replace_all(text, |matched: &regex::Captures<'_>| {
+            let word = &matched[0];
+            if word.split_once('/').is_some_and(|(n, d)| {
+                !n.is_empty() && n.bytes().chain(d.bytes()).all(|b| b.is_ascii_digit())
+            }) {
+                word.to_owned()
+            } else {
+                "[path]".to_owned()
+            }
+        })
+        .into_owned()
+}
+
+fn failure_output(name: &str, code: i32, output: &str) -> String {
     // A missing installation still reports the daily scan to Job search. Drop
     // the sibling fields, which include local paths.
     if name == "ops.status" {
-        if let Ok(status) = serde_json::from_str::<Value>(output) {
-            if let Some(scan) = status.get("daily_scan").filter(|v| v.is_object()) {
-                return serde_json::json!({"daily_scan": scan}).to_string();
+        if let Ok(Value::Object(mut status)) = serde_json::from_str::<Value>(output) {
+            if status.get("daily_scan").is_some_and(Value::is_object) {
+                status.remove("home");
+                status.remove("data_root");
+                return Value::Object(status).to_string();
             }
         }
     }
@@ -598,37 +629,57 @@ fn failure_output(name: &str, output: &str) -> String {
     {
         return format!("error: {output}");
     }
-    let line = output.trim_end_matches('\n');
-    if let Some(message) = line.strip_prefix("error: ") {
-        let lower = message.to_ascii_lowercase();
-        if line.len() <= 1024
-            && !line.contains(['/', '\\', '@'])
-            && !line.chars().any(char::is_control)
-            && !["traceback", "usage:", "panicked", "exception:", "error:"]
-                .iter()
-                .any(|s| lower.contains(s))
-            && [
-                "fix:",
-                "check ",
-                "retry",
-                "try again",
-                "run ",
-                "choose ",
-                "install ",
-                "name the ",
-                "use ",
-                "set ",
-                "open ",
-                "restore ",
-                "more than ",
-                "such as ",
-                "careerbrew ",
-            ]
-            .iter()
-            .any(|s| lower.contains(s))
-        {
-            return output.to_owned();
+    if name == "backup.verify" && output.starts_with("error: backup file not found: ") {
+        return "error: backup file not found. Check the backup name and try again.".into();
+    }
+    // argparse prints usage before the reason. Keep the conflicting option names.
+    if let Some((_, conflict)) = output.rsplit_once("error: argument ") {
+        if let Some((second, first)) = conflict.trim().split_once(": not allowed with argument ") {
+            let flag = |s: &str| {
+                s.starts_with("--") && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            };
+            if flag(first) && flag(second) {
+                return format!(
+                    "error: {second} and {first} cannot be combined. Choose one option."
+                );
+            }
         }
+    }
+    let line = output.trim_end();
+    let lower = line.to_ascii_lowercase();
+    let diagnostic = ["traceback", "usage:", "panicked", "exception:"]
+        .iter()
+        .any(|s| lower.contains(s));
+    if !diagnostic
+        && line
+            .strip_prefix("error: ")
+            .is_some_and(|message| !message.is_empty() && !message.chars().any(char::is_control))
+    {
+        return hide_locations(output);
+    }
+    if code == 1
+        && !line.is_empty()
+        && !diagnostic
+        && matches!(
+            name,
+            "checkup"
+                | "machine.ready"
+                | "work.live.cycle"
+                | "work.feed.cycle"
+                | "work.feed.pull"
+                | "work.collect"
+                | "exercises.check"
+                | "plugin.verify"
+                | "cards.public-check"
+                | "privacy.scan"
+                | "day.check"
+                | "prep.check"
+                | "approvals.show"
+                | "ops.status"
+                | "learn.replay.check"
+        )
+    {
+        return display_output(hide_locations(output));
     }
     let next = match name {
         "config.set" => "Check the settings before trying again.",
@@ -669,28 +720,51 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_failed_check_keeps_its_report_and_a_refusal_keeps_its_status() {
+        let report =
+            "pass  files\nFAIL  settings  -> restore /sample/local.yaml\ncheckup: 1/2 passed\n";
+        let shown = failure_output("checkup", 1, report);
+        assert_eq!(
+            shown,
+            "pass  files\nFAIL  settings  -> restore [path]\ncheckup: 1/2 passed\n"
+        );
+        for reason in [
+            "the title is empty",
+            "hours must be a number from 0.05 to 200",
+        ] {
+            let line = format!("error: {reason}\n");
+            assert_eq!(failure_output("work.task", 2, &line), line);
+        }
+        let damage = "error: day/feed.ics, line 2: invalid calendar (fix: restore it from a backup). Nothing was changed.\n";
+        let answer = failure_output("day.start", 1, damage);
+        assert!(
+            matches!(action_refusal(1, true, &answer), Some(Err((400, reason)))
+            if reason.contains("invalid calendar") && !reason.contains("day/feed.ics"))
+        );
+    }
+
+    #[test]
     fn failed_output_keeps_only_safe_repairs() {
         // Intentional difference from Python (#3275). No failed command transcript.
         let repair = "error: Invalid choice. Check the settings and try again.\n";
-        assert_eq!(failure_output("config.set", repair), repair);
+        assert_eq!(failure_output("config.set", 2, repair), repair);
         for raw in [
             "",
             "2",
             "Traceback (most recent call last)",
-            "error: check /sample/input",
-            "error: Check sample\\input",
+            "error: ",
             "error: Retry.\nprivate marker",
             "error: Traceback: retry",
         ] {
             assert_eq!(
-                failure_output("config.set", raw),
+                failure_output("config.set", 2, raw),
                 "error: config set failed. Check the settings before trying again."
             );
         }
         let status =
             r#"{"home":"/sample/input","daily_scan":{"ok_days":1,"failed_days":0,"last":null}}"#;
         assert_eq!(
-            serde_json::from_str::<Value>(&failure_output("ops.status", status)).unwrap(),
+            serde_json::from_str::<Value>(&failure_output("ops.status", 1, status)).unwrap(),
             json!({"daily_scan":{"ok_days":1,"failed_days":0,"last":null}})
         );
     }

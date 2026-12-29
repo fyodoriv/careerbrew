@@ -21,7 +21,23 @@ afterEach(() => {
 });
 
 describe("Actions view", () => {
-  it.each(["", "error: synthetic argument. Retry.", "Traceback (most recent call last)", "error: check /sample/input", "error: Retry.\nprivate marker"])("hides failed command output and arguments (#3275): %s", async (output) => {
+  it.each([
+    ["checkup", 1, "pass  files\nFAIL  settings  -> restore /sample/local.yaml\ncheckup: 1/2 passed", "checkup: 1/2 passed"],
+    ["work.task", 2, "error: hours must be a number from 0.05 to 200", "hours must be a number from 0.05 to 200"],
+    ["work.task", 2, "error: the title is empty", "the title is empty"],
+  ] as const)("keeps the reason or report for %s (#3275)", async (name, exit, output, reason) => {
+    const actions = [{ ...catalog.actions[0], name, args: [] }];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST"
+      ? { action: name, argv: [], exit, output } : { actions })));
+    render(<ActionsView name={name} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(reason);
+    expect(alert).not.toHaveTextContent("/sample");
+    if (exit === 1) expect(alert).toHaveTextContent("FAIL settings -> restore");
+  });
+
+  it.each(["", "Traceback (most recent call last)", "error: Retry.\nprivate marker"])("hides failed command output and arguments (#3275): %s", async (output) => {
     const failed = { action: "config.set", argv: ["synthetic argument"], exit: 2, output };
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST" ? failed : catalog)));
     render(<ActionsView name="config.set" />);
@@ -29,6 +45,15 @@ describe("Actions view", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("config set failed. Check the settings before trying again.");
     expect(document.body).not.toHaveTextContent(/synthetic argument|Traceback|sample\/input|private marker|exit 2/);
   });
+  it("removes only the private part of a validation error from an older server", async () => {
+    const failed = { action: "config.set", argv: ["synthetic argument"], exit: 2, output: "error: synthetic argument is invalid. Check /sample/input" };
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST" ? failed : catalog)));
+    render(<ActionsView name="config.set" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("[value] is invalid. Check [path]");
+    expect(document.body).not.toHaveTextContent(/synthetic argument|sample\/input/);
+  });
+
   it("shows the connector name and keeps its command value", async () => {
     const args = [{ name: "kind", name_label: "Kind", kind: "choice", choices: ["pagerduty"], choices_labels: { pagerduty: "PagerDuty" } }];
     const actions = [{ ...catalog.actions[0], name: "connect", name_label: "Connect", args }];

@@ -146,7 +146,9 @@ function Runner({ action }: { action: Action }) {
       {action.args.filter((a) => !((action.name === "work.promise.accept" && a.name === "proposal_id") || (action.confirm && a.name === "yes" && a.flag === "--yes" && a.kind === "flag"))).map((a) => <Field key={a.name} arg={a} value={values[a.name]} set={(v) => setValues({ ...values, [a.name]: v })} />)}
       {action.confirm && <label className="field"><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} /> I understand: it {action.confirm}</label>}
       <div className="quick-add"><button type="submit" disabled={busy || (Boolean(action.confirm) && !confirm) || (action.name === "work.promise.accept" && !values.proposal_id)}>Run</button>{busy && <span className="muted small working" aria-live="polite">Running…</span>}</div>
-      {error && <p className="error" role="alert">{withCode(error)}</p>}
+      {error && (error.includes("\n")
+        ? <pre className="page error" role="alert">{error}</pre>
+        : <p className="error" role="alert">{withCode(error)}</p>)}
       {result && (
         <div aria-label="Result">
           <p className="muted small">exit 0 · <code>{result.argv.join(" ")}</code></p>

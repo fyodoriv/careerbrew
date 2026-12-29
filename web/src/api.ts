@@ -329,20 +329,44 @@ export class ApiError extends Error {
   }
 }
 
-// Allow the server time to finish and return the result. rust19ops gives each of
-// four git commands and npm a day, and web scripts 900 seconds. Profession reads
-// public postings for up to 600 seconds. Collection can run several tools in series.
-function requestLimit(path: string, write: boolean): number {
-  if (path === "/api/actions/ops.install") return 5 * 86_400_000 + 60_000;
-  if (path === "/api/actions/ops.run") return 960_000;
-  if (path === "/api/jobs/profession" && write) return 660_000;
-  if (path === "/api/indie" || /^\/api\/actions\/(jobs\.profession|indie\.(dashboard|scan|run|measure)|work\.(collect|feed\.pull|feed\.cycle)|plugin\.(add|update|refresh)|backup\.(create|verify|restore)|day\.(start|run))$/.test(path)) return 660_000;
-  return write ? 120_000 : 30_000;
+// Actions all use POST. Choose the deadline and the advice by the work being done.
+// Collection, external tools and the voice bridge can use the full 600 s relay window.
+const longReads = new Set([
+  "jobs.levels", "jobs.market", "mail.scan", "exercises.check", "backup.verify",
+  "indie.dashboard", "plugin.verify", "privacy.scan", "machine.ready",
+]);
+const longWrites = new Set([
+  "checkup", "import.notion", "drill.speak", "jobs.profession",
+  "indie.scan", "indie.run", "indie.measure", "work.collect", "work.feed.pull",
+  "work.feed.cycle", "work.live.cycle", "plugin.add", "plugin.update", "plugin.refresh",
+  "backup.create", "backup.restore", "day.start", "day.run",
+]);
+const readActions = new Set([
+  "actions", "checklist", "signals", "settings.team", "metrics.weekly", "metrics.time-saved",
+  "metrics.field", "telemetry.users", "cards.stats", "cards.public-check", "cards.explain-queue",
+  "approvals.guidance", "teach.improvements", "drill.progress", "work.project.rules",
+  "work.feed.pending", "work.feed.links", "work.feed.rules", "work.promise.outcomes",
+  "work.promise.stats", "work.gaps", "work.proofs.view", "ladder.levels", "report.latest",
+  "changes", "day.log", "day.inbox", "day.suggestions", "day.results", "day.active",
+  "day.history", "ops.coverage", "indie.bets", "career.gains",
+]);
+
+function requestPolicy(path: string, init: RequestInit | undefined, readOnly: boolean) {
+  const action = path.startsWith("/api/actions/") ? path.slice("/api/actions/".length) : "";
+  const post = !!init?.method && init.method !== "GET";
+  const voice = path === "/api/drill/voice";
+  const read = !post || readOnly || longReads.has(action) || readActions.has(action) || /\.(show|list|status)$/.test(action);
+  // rust19ops gives four Git steps and npm one day each, and web scripts 900 s.
+  const long = longReads.has(action) || longWrites.has(action) || voice || path === "/api/indie"
+    || (post && path === "/api/jobs/profession");
+  const limit = action === "ops.install" ? 5 * 86_400_000 + 60_000
+    : action === "ops.run" ? 960_000 : long ? 660_000 : read ? 30_000 : 120_000;
+  return { limit, read };
 }
 
 // One timer per request, including body reads. A caller can still cancel a live poll.
-async function request(path: string, init?: RequestInit) {
-  const write = !!init?.method && init.method !== "GET";
+async function request(path: string, init?: RequestInit, readOnly = false) {
+  const { limit, read } = requestPolicy(path, init, readOnly);
   const controller = new AbortController();
   const cancel = () => controller.abort();
   if (init?.signal?.aborted) cancel();
@@ -351,7 +375,7 @@ async function request(path: string, init?: RequestInit) {
   const timer = setTimeout(() => {
     expired = true;
     cancel();
-  }, requestLimit(path, write));
+  }, limit);
   try {
     const res = await fetch(path, { ...init, signal: controller.signal });
     const body: unknown = await res.json().catch(() => undefined);
@@ -359,16 +383,16 @@ async function request(path: string, init?: RequestInit) {
     return { res, body };
   } catch (error) {
     if (!expired) throw error;
-    throw new ApiError(408, write ? "We have no answer. Check whether the change was saved before you try again." : "This takes too long. Retry.");
+    throw new ApiError(408, !read ? "We have no answer. Check whether the change was saved before you try again." : "This takes too long. Retry.");
   } finally {
     clearTimeout(timer);
     init?.signal?.removeEventListener("abort", cancel);
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+async function call<T>(path: string, init?: RequestInit, readOnly = false): Promise<T> {
   const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
-  const { res, body } = await request(path, { ...init, headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json", "X-Careerbrew-Labels": "1", ...(init?.headers ?? {}) } });
+  const { res, body } = await request(path, { ...init, headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json", "X-Careerbrew-Labels": "1", ...(init?.headers ?? {}) } }, readOnly);
   if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
   if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | undefined)?.error ?? res.statusText);
   if (body === undefined) throw new ApiError(res.status, "the server sent a response that is not valid JSON");
@@ -389,16 +413,29 @@ function view<T>(path: string): (() => Promise<T>) & { key: string } {
 
 // POST /api/actions/<name> answers 200 with `exit !== 0` when the command fails (issue #856).
 // A control that reloads only on success runs this inside `useAct().run`, so the failure shows in its alert.
-// Older servers can send the whole transcript. Only show a single repair instruction.
-export function actionFailure(name: string, { output, argv }: ActionResult): string {
-  const line = output.trimEnd();
-  const message = line.startsWith("error: ") ? line.slice(7) : "";
-  const echoed = argv.some((arg) => {
+// An exit of 1 can mean the report found a problem. Older servers may still
+// include arguments and paths. Keep the explanation and mask just those values.
+const reports = new Set([
+  "checkup", "machine.ready", "work.live.cycle", "work.feed.cycle", "work.feed.pull",
+  "work.collect", "exercises.check", "plugin.verify", "cards.public-check", "privacy.scan",
+  "day.check", "prep.check", "approvals.show", "ops.status", "learn.replay.check",
+]);
+
+function hideLocations(text: string): string {
+  return text.replace(/[^\s`"'(),;]*[/\\@][^\s`"'(),;]+/g, (word) => /^\d+\/\d+$/.test(word) ? word : "[path]");
+}
+
+export function actionFailure(name: string, { output, argv, exit }: ActionResult): string {
+  let line = output.trimEnd();
+  for (const arg of argv) {
     const value = arg.startsWith("--") ? arg.split("=").slice(1).join("=") : arg;
-    return value.length > 2 && value !== "careerbrew" && !name.split(".").includes(value) && message.includes(value);
-  });
-  if (!echoed && message && line.length <= 1024 && !/[\\/@\r\n\t]|traceback|usage:|panicked|exception:|error:/i.test(message)
-    && /\b(fix:|check |retry|try again|run |choose |install |name the |use |set |open |restore |more than |such as |careerbrew )/i.test(message)) return message;
+    if (value.length > 2 && value !== "careerbrew" && !name.split(".").includes(value)) line = line.replaceAll(value, "[value]");
+  }
+  const message = line.startsWith("error: ") ? line.slice(7).replace(/^\w+Error: /, "") : "";
+  if (!/traceback|usage:|panicked|exception:/i.test(line)) {
+    if (message && !/[\r\n\t]/.test(message)) return hideLocations(message);
+    if (exit === 1 && line && reports.has(name)) return hideLocations(line);
+  }
   const next = name === "config.set" ? "Check the settings before trying again."
     : name === "work.project.activate" || name === "work.project.deactivate" ? "Check the project status before trying again."
     : "Check what changed before trying again.";
@@ -471,7 +508,7 @@ export const api = {
   savePmDraft: (day: string, text: string) => call<{ saved: boolean; edited: boolean }>("/api/pm/draft", { method: "POST", body: JSON.stringify({ day, text }) }),
   sendPm: (text: string, to: string, again: boolean) => call<{ sent: { via: string; to: string; ts: string; warning?: string } }>("/api/pm/send", { method: "POST", body: JSON.stringify({ text, to, again }) }),
   actions: view<{ actions: Action[] }>("/api/actions"),
-  runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }),
+  runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }, values.dry_run === true || values.check === true),
   runActionOrThrow,
   notifications: view<Notifications>("/api/notifications"),
   notificationAct: (id: string, action: NotificationAction) => call<Notifications>(`/api/notifications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: "{}" }),
@@ -496,7 +533,7 @@ export const api = {
   doneTask: (id: string, hours: number) => call<{ task: Task }>(`/api/tasks/${id}/done`, { method: "POST", body: JSON.stringify({ hours }) }),
   teach: view<Teach>("/api/teach"),
   drill: view<DrillView>("/api/drill"),
-  drillVoice: (body: { item: string; text?: string; audio?: string; mime?: string }) => call<DrillVoiceReply>("/api/drill/voice", { method: "POST", body: JSON.stringify(body) }),
+  drillVoice: (body: { item: string; text?: string; audio?: string; mime?: string }) => call<DrillVoiceReply>("/api/drill/voice", { method: "POST", body: JSON.stringify(body) }, true),
   drillVoiceConfirm: (body: { item: string; met: string[]; source: "audio" | "typed" }) => call<DrillVoiceRecorded>("/api/drill/voice", { method: "POST", body: JSON.stringify({ ...body, confirm: true }) }),
   teachComplete: (step: Step, result: Record<string, unknown>) => call<TeachReply>("/api/teach/complete", { method: "POST", body: JSON.stringify({ step, result }) }),
   teachDraft: (id: string, code: string) => call<{ saved: boolean }>("/api/teach/draft", { method: "POST", body: JSON.stringify({ id, code }) }),

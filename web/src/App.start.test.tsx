@@ -34,7 +34,22 @@ it("shows a refused sign-in without exposing server output", async () => {
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Sign-in was refused");
   expect(document.body).not.toHaveTextContent("synthetic detail");
-  expect(screen.getByText("Retry")).toBeVisible();
+  const retry = screen.getByText("Retry");
+  retry.focus();
+  fireEvent.click(retry);
+  expect(screen.getByText("Retrying…")).toHaveFocus();
+  expect(retry).toHaveAttribute("aria-busy", "true");
+  expect(await screen.findByText("Retry")).toHaveFocus();
+});
+
+it("keeps focus when a signed-out tab retries", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+  render(<App />);
+  const retry = await screen.findByText("Try again");
+  retry.focus();
+  fireEvent.click(retry);
+  expect(screen.getByText("Retrying…")).toHaveFocus();
+  expect(await screen.findByText("Try again")).toHaveFocus();
 });
 
 it("offers a way back from a malformed encoded link", async () => {

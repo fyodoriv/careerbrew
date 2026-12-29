@@ -18,14 +18,16 @@ function initialSession(): Session {
 // Lifecycle: browser-page scope (App's state). A tab that holds the token renders at once and asks for the
 // cookie; one without it signs in from the cookie first. A 401 later (rotate-token, expiry) signs in from
 // the cookie again, else shows the sign-in page. `epoch` moves on each sign-in, so views refetch with the token.
-export function useSession(): { state: Session; epoch: number; retry: () => void } {
+export function useSession(): { state: Session; epoch: number; retrying: boolean; retry: () => void } {
   const [initial] = useState(initialSession);
   const [state, setState] = useState<Session>(initial);
   const [epoch, setEpoch] = useState(0);
   const busy = useRef(false);
+  const [retrying, setRetrying] = useState(false);
   const retry = useCallback(() => {
     if (busy.current) return;
     busy.current = true;
+    setRetrying(true);
     signIn()
       .then((s) => {
         setState(s);
@@ -34,6 +36,7 @@ export function useSession(): { state: Session; epoch: number; retry: () => void
       .catch(() => setState(storageError))
       .finally(() => {
         busy.current = false;
+        setRetrying(false);
       });
   }, []);
   // Capture new links before the router reads them, including in an already open tab.
@@ -58,5 +61,5 @@ export function useSession(): { state: Session; epoch: number; retry: () => void
     window.addEventListener(SIGNED_OUT_EVENT, retry);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, retry);
   }, [retry]);
-  return { state, epoch, retry };
+  return { state, epoch, retrying, retry };
 }

@@ -620,7 +620,7 @@ fn web_read_actions_match_python() {
     assert_eq!(answer["argv"], json!([]));
     assert_eq!(
         answer["output"].as_str().unwrap().trim_end(),
-        "error: backup verify failed. Check the backup name and try again."
+        "error: backup file not found. Check the backup name and try again."
     );
     assert_eq!(result.events.len(), 1);
     let event = &result.events[0];
@@ -719,8 +719,14 @@ fn web_owner_actions_match_python() {
         if response["exit"] != 0 {
             response["argv"] = json!([]);
             response["output"] = match name {
-                "config.set" => json!("error: config set failed. Check the settings before trying again."),
-                "ops.run" => json!("error: ops run failed. Run `careerbrew ops coverage` and check the script name."),
+                "config.set" => json!(response["output"]
+                    .as_str()
+                    .unwrap()
+                    .replace("'1.5'", "[value]")),
+                "ops.run" => json!(response["output"]
+                    .as_str()
+                    .unwrap()
+                    .replace("config/career-ops.yaml", "[path]")),
                 "connect" => json!(format!("error: {}", response["output"].as_str().unwrap())),
                 _ => panic!("unexpected failed action {name}"),
             };

@@ -53,7 +53,7 @@ describe("IndieView refresh (US-119, issue #856)", () => {
 
     const alert = await within(summary).findByRole("alert");
     expect(alert).not.toHaveTextContent("DashboardError");
-    expect(alert).toHaveTextContent("indie dashboard failed. Check what changed");
+    expect(alert).toHaveTextContent("gh is not signed in");
     expect(alert).toHaveTextContent("Fix:");
     expect(run).toHaveBeenCalledWith("indie.dashboard", { refresh: true }, false);
     expect(reads).toBe(1);
@@ -70,7 +70,7 @@ describe("IndieView refresh (US-119, issue #856)", () => {
     await waitFor(() => expect(reads).toBe(1));
 
     fireEvent.click(within(summary).getByRole("button", { name: "Refresh" }));
-    expect(await within(summary).findByRole("alert")).toHaveTextContent("indie dashboard failed. Check what changed");
+    expect(await within(summary).findByRole("alert")).toHaveTextContent("synthetic refresh failed");
     expect(reads).toBe(1);
 
     fireEvent.click(within(summary).getByRole("button", { name: "Refresh" }));

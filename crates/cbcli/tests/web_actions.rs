@@ -242,7 +242,7 @@ fn failed_actions_hide_usage_and_arguments() {
     assert_eq!(done["argv"], json!([]));
     assert_eq!(
         done["output"],
-        "error: work project list failed. Check the options and try again."
+        "error: --all and --active cannot be combined. Choose one option."
     );
 }
 
@@ -264,7 +264,10 @@ fn a_bad_value_or_folder_fails_in_the_action_output() {
     assert_eq!(code, 2, "{output}");
     // Intentional difference from Python (#3275). Usage can repeat private arguments.
     assert!(!output.contains("usage:"), "{output}");
-    assert!(output.contains("Check the options"), "{output}");
+    assert!(
+        output.contains("--all and --active cannot be combined"),
+        "{output}"
+    );
     assert!(!output.lines().any(|line| line == "2"), "{output}");
 
     let folder = home.data.join("ladder-dir");

@@ -7,7 +7,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const read = "This takes too long. Retry.";
+const write = "We have no answer. Check whether the change was saved before you try again.";
+
 it.each([
+  ["config.show", () => api.runAction("config.show", {}), 30_000, read],
+  ["checkup", () => api.runAction("checkup", {}), 660_000, write],
+  ["live cycle", () => api.runAction("work.live.cycle", {}), 660_000, write],
+  ["feed cycle", () => api.runAction("work.feed.cycle", {}), 660_000, write],
+  ["Notion", () => api.runAction("import.notion", {}), 660_000, write],
+  ["import preview", () => api.runAction("import.notion", { check: true }), 660_000, read],
+  ["mail", () => api.runAction("mail.scan", {}), 660_000, read],
+  ["levels", () => api.runAction("jobs.levels", {}), 660_000, read],
+  ["exercises", () => api.runAction("exercises.check", {}), 660_000, read],
+  ["voice", () => api.drillVoice({ item: "sample", text: "answer" }), 660_000, read],
+  ["voice action", () => api.runAction("drill.speak", {}), 660_000, write],
+  ["voice confirmation", () => api.drillVoiceConfirm({ item: "sample", met: [], source: "typed" }), 660_000, write],
   ["overview", () => api.overview(), 30_000, "This takes too long. Retry."],
   ["save", () => api.setConfig("sample", "1"), 120_000, "We have no answer. Check whether the change was saved before you try again."],
   ["profession", () => api.askProfession({}), 660_000, "We have no answer. Check whether the change was saved before you try again."],
