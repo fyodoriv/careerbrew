@@ -744,3 +744,34 @@ fn a_publish_keeps_a_report_saved_meanwhile() {
     assert!(saved.get("me-first").is_none(), "{saved}");
     assert_eq!(saved["me-other"]["note"], "wrong");
 }
+
+#[test]
+fn an_evening_record_keeps_a_day_saved_meanwhile() {
+    let h = home(&[
+        ("machine.yaml", "role: corporate\n"),
+        (
+            "goals.yaml",
+            "queue:\n- id: g1\n  kind: grow\n  title: Grow\n  topics: [ai engineering]\n  minutes_per_day: 30\n  set_at: '2026-10-01T09:00:00+00:00'\n",
+        ),
+    ]);
+    let days = h.data.join("growth/days.jsonl");
+    fs::create_dir_all(days.parent().unwrap()).unwrap();
+    let folder = days.parent().unwrap().to_owned();
+    let held = (
+        careerbrew_vault::lock::acquire_parent(&days).unwrap(),
+        folder,
+    );
+    let out = behind(&h, held, &["work", "growth", "--record-day"], || {
+        fs::write(
+            &days,
+            "{\"day\": \"2026-11-01\", \"ai_h\": 1.0, \"hours\": 4.0, \"target\": 20}\n",
+        )
+        .unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    let saved = text(&days);
+    assert!(
+        saved.contains("2026-11-01") && saved.contains("2026-11-02"),
+        "{saved}"
+    );
+}
