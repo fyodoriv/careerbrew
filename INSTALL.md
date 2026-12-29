@@ -341,6 +341,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   {
     printf '#!/bin/bash\n%s\nmode=python\n' "$marker"
     printf 'export CAREERBREW_HOME=%q\n' "$original"
+    printf '%s\n' 'unset CAREERBREW_WEB_BIN CAREERBREW_LAUNCHER_FORCE'
     printf "root='%s'\n" "$(pwd -P)"
     printf '%s\n' 'if [[ ${1:-} == where ]]; then echo "$root"; exit 0; fi'
     printf '%s\n' 'exec uv run --project "$root" careerbrew "$@"'
@@ -353,7 +354,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
 
 If a build or launcher write fails, correct the error and repeat the block from the original checkout. The last command switches launchers.
 Keep both local branches and the worktree. The old updater fetches from the local pin so it can still refresh other sources and plugins. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
-Restart agents with that same launcher on PATH. For a service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it.
+Restart agents with that same launcher on PATH. For a service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it. Unset `CAREERBREW_WEB_BIN` there too. The rollback launcher clears this override because the old server passes different options.
 Check that the web app shows your existing records before writing anything.
 To switch back, stop those processes, run `scripts/install-launcher.sh --native` in the original checkout and restart them.
 A failed start check during a local build restores the previous executable.

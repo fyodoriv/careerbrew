@@ -303,7 +303,8 @@ impl Rollback {
         }
         script(
             &bin.join("uv"),
-            r#"[ "$1" = sync ] || printf '%s\n' "$CAREERBREW_HOME" "$3" "$5""#,
+            r#"test -z "${CAREERBREW_WEB_BIN:-}" || exit 2
+[ "$1" = sync ] || printf '%s\n' "$CAREERBREW_HOME" "$3" "$5""#,
         );
         script(
             &repo.join("scripts/build-web.sh"),
@@ -404,6 +405,17 @@ fn rollback_can_retry_after_staging_fails_without_redirecting_records() {
         shown.lines().next().unwrap(),
         fixture.repo.join("private").to_str().unwrap()
     );
+}
+
+#[test]
+fn rollback_open_drops_the_incompatible_web_component() {
+    let fixture = Rollback::new("test home");
+    ok(&mut fixture.install());
+    let shown = ok(fixture
+        .command("careerbrew")
+        .env("CAREERBREW_WEB_BIN", "new-web-component")
+        .arg("open"));
+    assert_eq!(shown.lines().last(), Some("open"));
 }
 
 fn rollback_steps() -> &'static str {
