@@ -816,6 +816,14 @@ mod said_tests {
     /// A term of five characters also matches with a line break between
     /// its letters, so the three forms give three results for one text.
     /// The expected texts are what Python's `privacy.redact` returns.
+    /// A term that overlaps itself matches across two lines that each hold
+    /// it. The lines hide every part, so they print. Synthetic term.
+    #[test]
+    fn a_self_overlap_over_two_lines_still_prints() {
+        let printed = crate::say("holtholt\nholtholt\n".to_owned(), &["holtholt".to_owned()]);
+        assert_eq!(printed.as_deref(), Some("[REDACTED]\n[REDACTED]\n"));
+    }
+
     #[test]
     fn said_redacts_as_the_say_calls_would() {
         let text = "al\npha\nalpha here\n";

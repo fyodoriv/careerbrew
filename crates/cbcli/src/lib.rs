@@ -454,15 +454,17 @@ pub(crate) fn say_lines(stdout: &str, terms: &[String]) -> String {
 }
 
 /// `say_lines` for a text whose `say` calls are not known. None when the
-/// text as one piece redacts to other bytes than its lines do. A `say` text
-/// with a line break in it could then print differently, so Python runs
-/// the command.
+/// text as one piece redacts to other bytes than its lines do and the lines
+/// still hold a term: a `say` text with a line break in it could then print
+/// differently. Lines that hold no term are safe to print.
 pub(crate) fn say(stdout: String, terms: &[String]) -> Option<String> {
     if terms.is_empty() {
         return Some(stdout);
     }
     let lines = say_lines(&stdout, terms);
-    (lines == careerbrew_policy::outputs::redact(&stdout, terms)).then_some(lines)
+    let safe = lines == careerbrew_policy::outputs::redact(&stdout, terms)
+        || careerbrew_policy::find_leaks(&lines, terms).is_empty();
+    safe.then_some(lines)
 }
 
 fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {

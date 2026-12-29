@@ -38,8 +38,10 @@ pub const REDACTED: &str = "[REDACTED]";
 impl Rules {
     /// `privacy.redact` over supplied terms. All terms match the unchanged
     /// text and are hidden at once, so no term order leaves a part of one.
-    /// Matches that overlap get one mark, matches that touch get one each. A
-    /// text without a match returns as it is, else normalized.
+    /// Matches that overlap get one mark, matches that only touch get one
+    /// each. A third match that spans the border joins them, as in two copies
+    /// of `holtholt` with a space. A text without a match returns as it is,
+    /// else normalized.
     pub fn redact(&self, text_in: &str, terms: &[String]) -> String {
         let chars: Vec<char> = text::normalize(text_in).chars().collect();
         let mut spans: Vec<(usize, usize)> = terms
@@ -53,24 +55,26 @@ impl Rules {
         hide(&chars, spans, REDACTED)
     }
 
-    /// A two-char term must stand alone. Add those that do so only once the
-    /// match beside them is hidden, so the shown text holds none.
+    /// A two-char term must stand alone. Add those that do so only once a
+    /// match beside them is hidden, so the shown text holds none. The term is
+    /// matched on the unchanged chars; only its borders count hidden chars.
     fn add_freed_pairs(&self, terms: &[String], chars: &[char], spans: &mut Vec<(usize, usize)>) {
-        let pairs: Vec<&String> = terms
+        let spelled: Vec<usize> = terms
             .iter()
             .filter(|t| text::len(&text::normalize(t)) == 2)
+            .flat_map(|t| self.pair_starts(t, chars))
             .collect();
-        if pairs.is_empty() {
-            return;
-        }
-        let mut masked = chars.to_vec();
+        let mut hidden = vec![false; chars.len()];
         loop {
             for &(start, end) in spans.iter() {
-                masked[start..end].fill('\0');
+                hidden[start..end].fill(true);
             }
-            let freed: Vec<(usize, usize)> = pairs
+            let open = |i: usize| hidden[i] || !is_word(chars[i]);
+            let freed: Vec<(usize, usize)> = spelled
                 .iter()
-                .flat_map(|t| self.match_spans(t, &masked))
+                .map(|&s| (s, s + 2))
+                .filter(|&(s, e)| (s == 0 || open(s - 1)) && (e == chars.len() || open(e)))
+                .filter(|span| !spans.contains(span))
                 .collect();
             if freed.is_empty() {
                 return;

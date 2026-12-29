@@ -473,6 +473,16 @@ fn redact_hides_every_part_of_every_term_in_any_term_order() {
         (&["zorblatt", "qx"], "zorblattQX.", "[REDACTED][REDACTED]."),
         // Inside a longer word it is no match, as before.
         (&["zorblatt", "qx"], "aqxzorblatt", "aqx[REDACTED]"),
+        // A two-letter term inside another match, beside a third.
+        (&["korbel", "vko", "kv"], "kvkorbel", "[REDACTED]"),
+        // A chain: the second pair is free only once the first one is.
+        (&["korbel", "vko", "kv", "zk"], "zkvkorbel", "[REDACTED]"),
+        // A term of two NUL chars ends too.
+        (
+            &["zorblatt", "\0\0"],
+            "\0\0zorblatt",
+            "[REDACTED][REDACTED]",
+        ),
         // A term that is part of the mark itself.
         (&["cinderholt", "act"], "cinderholt", "[REDACTED]"),
         // No match: byte for byte, not normalized.

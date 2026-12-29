@@ -148,6 +148,20 @@ impl Rules {
             .collect()
     }
 
+    /// Where a two-char term is spelled, whether it stands alone or not.
+    pub(crate) fn pair_starts(&self, term: &str, chars: &[char]) -> Vec<usize> {
+        let pattern = self.pattern(term);
+        chars
+            .windows(2)
+            .enumerate()
+            .filter(|(_, pair)| {
+                let mut both = pattern.atoms.iter().zip(*pair);
+                both.all(|(atom, &c)| pattern.atom(atom, c))
+            })
+            .map(|(start, _)| start)
+            .collect()
+    }
+
     /// `privacy.leak_spans` over supplied terms: (term id, line, how, matched text).
     pub fn leak_spans(&self, text_in: &str, terms: &[String]) -> Vec<Span> {
         let norm: Vec<char> = text::normalize(text_in).chars().collect();

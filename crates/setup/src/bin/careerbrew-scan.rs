@@ -79,14 +79,14 @@ fn run() -> Option<i32> {
         return None;
     }
     let (answer, warnings) = careerbrew_vault::settings::with_repairs(|| {
-        let (terms, ties) = scan::all_terms(&root)?;
+        let (terms, _) = scan::all_terms(&root)?;
         let request = scan::Request {
             files: &words.files,
             repo: words.repo.as_deref(),
             staged: words.staged,
             show: false,
         };
-        scan::run(&request, &root, &terms, ties).ok()
+        scan::run(&request, &root, &terms).ok()
     });
     let answer = answer?;
     let mut stdout = std::io::stdout().lock();
