@@ -271,7 +271,7 @@ export function captureToken(hash: string = window.location.hash): string | null
 
 // Sent when the server answers 401 (a rotated or expired token, or a tab that never had one): the app signs in again or shows the sign-in page.
 export const SIGNED_OUT_EVENT = "careerbrew:signed-out";
-export type SignIn = "ok" | "signed-out" | "offline";
+export type SignIn = "ok" | "signed-out" | "offline" | { error: string };
 
 export function hasToken(): boolean {
   return !!sessionStorage.getItem(TOKEN_KEY);
@@ -292,6 +292,11 @@ export async function signIn(): Promise<SignIn> {
     res = await fetch("/api/session");
   } catch {
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
+  }
+  // Only a refused cookie calls for a new sign-in. Keep the server's repair instructions.
+  if (!res.ok && res.status !== 401) {
+    const failure = await res.json().catch(() => null) as { error?: string } | null;
+    return { error: failure?.error || res.statusText || `Request failed (${res.status})` };
   }
   const body = res.ok ? ((await res.json().catch(() => ({}))) as { token?: string }) : {};
   if (!body.token) {

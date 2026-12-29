@@ -14,7 +14,7 @@ import { StandupView } from "./standup";
 import { WorkDayView } from "./workday";
 import { GoalsView, TeachView } from "./teach";
 import { ProfessionSwitchBlock } from "./profession";
-import { DashboardView, InterviewsView, JobsView, LibraryView, Loading, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
+import { BlockError, DashboardView, InterviewsView, JobsView, LibraryView, Loading, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
 captureToken();
 // Lifecycle: browser-page scope. A link with a token can also open in a tab that already shows the app, which only
@@ -101,6 +101,8 @@ export default function App() {
           )}
           {session.state === "checking" ? (
             <Loading label="your sign-in" />
+          ) : typeof session.state === "object" ? (
+            <BlockError label="your sign-in" error={session.state.error} retry={session.retry} />
           ) : session.state !== "ok" ? (
             <SignInPage state={session.state} view={route.view} onRetry={session.retry} />
           ) : blocked ? (

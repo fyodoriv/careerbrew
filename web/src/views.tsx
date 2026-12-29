@@ -110,7 +110,7 @@ export function Loading({ label, compact }: { label: string; compact?: boolean }
   );
 }
 
-function BlockError({ label, error, retry, busy }: { label: string; error: string; retry: () => void; busy?: boolean }) {
+export function BlockError({ label, error, retry, busy }: { label: string; error: string; retry: () => void; busy?: boolean }) {
   return (
     <div className="callout callout-error block-error" role="alert">
       <p>Could not load {label}: {withCode(error)}</p>
