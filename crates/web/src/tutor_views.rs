@@ -1265,6 +1265,10 @@ fn flag(
         };
     }
     let path = sub(&ctx.root, "tutor/explanation-flags.json")?;
+    // Held from the read to the save: a publish removes reports there.
+    let Ok(_lock) = careerbrew_tutor::public::writers_lock(&ctx.root) else {
+        return Some(Err((500, "could not save the report; try again".into())));
+    };
     let flags = read_json(ctx, &path)?;
     let mut flags = if truthy(&flags) {
         pairs_of(&flags)?
