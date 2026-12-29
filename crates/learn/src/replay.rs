@@ -199,7 +199,10 @@ pub fn test_python(repo: &Path, supplied: Option<&str>) -> Result<String> {
                 .ok()
                 .filter(|python| !python.is_empty())
         })
-        .or_else(|| outside_project(careerbrew_vault::checkout::root().join(".venv/bin/python")))
+        .or_else(|| {
+            outside_project(careerbrew_vault::checkout::root().join(".venv/bin/python"))
+                .filter(|python| has_pytest(python))
+        })
         .or_else(|| {
             std::env::split_paths(&std::env::var_os("PATH")?)
                 .filter_map(|dir| outside_project(dir.join("python3"))).find(|python|has_pytest(python))
