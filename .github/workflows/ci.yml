@@ -69,6 +69,8 @@ permissions:
   contents: read
 
 concurrency:
+  # A draft run that starts late cancels the ready gate of the same head. No group
+  # key can prevent that: mark a PR ready with the wait (docs/ci.md, "Mark a pull request ready").
   # Main pushes replace the pending run and let the running gate finish.
   group: >-
     ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
