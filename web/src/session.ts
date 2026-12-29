@@ -1,15 +1,25 @@
 // Sign-in state for the app (issue #141): the token lasts across restarts, and the server keeps it in an
 // HttpOnly cookie, so a reload, a new tab, or a bookmark signs in by itself.
-import { useCallback, useEffect, useRef, useState } from "react";
-import { hasToken, keepSignIn, SIGNED_OUT_EVENT, signIn, type SignIn } from "./api";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { captureToken, keepSignIn, SIGNED_OUT_EVENT, signIn, type SignIn } from "./api";
 
 export type Session = SignIn | "checking";
+
+const storageError = { error: "This tab cannot save your sign-in. Allow browser storage and retry." };
+function initialSession(): Session {
+  try {
+    return captureToken() ? "ok" : "checking";
+  } catch {
+    return storageError;
+  }
+}
 
 // Lifecycle: browser-page scope (App's state). A tab that holds the token renders at once and asks for the
 // cookie; one without it signs in from the cookie first. A 401 later (rotate-token, expiry) signs in from
 // the cookie again, else shows the sign-in page. `epoch` moves on each sign-in, so views refetch with the token.
 export function useSession(): { state: Session; epoch: number; retry: () => void } {
-  const [state, setState] = useState<Session>(() => (hasToken() ? "ok" : "checking"));
+  const [initial] = useState(initialSession);
+  const [state, setState] = useState<Session>(initial);
   const [epoch, setEpoch] = useState(0);
   const busy = useRef(false);
   const retry = useCallback(() => {
@@ -20,14 +30,23 @@ export function useSession(): { state: Session; epoch: number; retry: () => void
         setState(s);
         if (s === "ok") setEpoch((e) => e + 1);
       })
+      .catch(() => setState(storageError))
       .finally(() => {
         busy.current = false;
       });
   }, []);
+  // Capture new links before the router reads them, including in an already open tab.
+  useLayoutEffect(() => {
+    const capture = () => {
+      if (initialSession() === storageError) setState(storageError);
+    };
+    window.addEventListener("hashchange", capture);
+    return () => window.removeEventListener("hashchange", capture);
+  }, []);
   useEffect(() => {
-    if (hasToken()) keepSignIn().catch(() => undefined);  // the server may be restarting; the next start keeps the token
-    else retry();
-  }, [retry]);
+    if (initial === "ok") keepSignIn().catch(() => undefined);  // a server restart need not interrupt this tab
+    else if (initial === "checking") retry();
+  }, [initial, retry]);
   useEffect(() => {
     window.addEventListener(SIGNED_OUT_EVENT, retry);
     return () => window.removeEventListener(SIGNED_OUT_EVENT, retry);

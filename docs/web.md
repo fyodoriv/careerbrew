@@ -174,6 +174,8 @@ Check whether the change was saved before trying again. The browser never repeat
 Profession research, project scans, collection, backups, plugin updates and day runs get 11 minutes.
 Career-ops scripts get 16 minutes. Installation allows a day per Git or npm step plus a minute for the response.
 
+If tab storage is blocked, allow it and retry sign-in. A broken link offers a return to Dashboard.
+
 ## Architecture
 
 - `web/`: TypeScript, React 19, Vite. Hash routing (`#/dashboard` is the default, `#/today`, `#/interviews/<company>`). Typed client in `web/src/api.ts`.

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { ActionsView } from "./actions";
 import { IndieView } from "./indie";
-import { api, captureToken } from "./api";
+import { api } from "./api";
 import { startLiveRefresh, useLiveStatus } from "./live";
 import { ReportsView } from "./reports";
 import { JobSearchView } from "./search";
@@ -16,14 +16,9 @@ import { GoalsView, TeachView } from "./teach";
 import { ProfessionSwitchBlock } from "./profession";
 import { BlockError, DashboardView, InterviewsView, JobsView, LibraryView, Loading, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
-captureToken();
-// Lifecycle: browser-page scope. A link with a token can also open in a tab that already shows the app, which only
-// changes the hash. This listener comes before the router's, so the token leaves the address before the route is read.
-window.addEventListener("hashchange", () => { captureToken(); });
-
 export default function App() {
-  const route = useRoute();
   const session = useSession();
+  const route = useRoute();
   const signedIn = session.state === "ok";
   const [role, setRole] = useState<Role>(undefined);  // undefined: the role is still loading
   useEffect(() => {
@@ -99,7 +94,9 @@ export default function App() {
               This page may be outdated. <button type="button" onClick={live.retry}>Retry</button>
             </p>
           )}
-          {session.state === "checking" ? (
+          {route.broken ? (
+            <BlockError label="this page" error="This link is broken. Retry to open the dashboard." retry={() => { window.location.hash = "#/dashboard"; }} />
+          ) : session.state === "checking" ? (
             <Loading label="your sign-in" />
           ) : typeof session.state === "object" ? (
             <BlockError label="your sign-in" error={session.state.error} retry={session.retry} />

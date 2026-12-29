@@ -262,9 +262,9 @@ const TOKEN_KEY = "careerbrew-token";
 export function captureToken(hash: string = window.location.hash): string | null {
   const m = hash.match(/token=([A-Za-z0-9_-]+)/);
   if (m) {
-    sessionStorage.setItem(TOKEN_KEY, m[1]);
     const rest = hash.replace(/[#&]?token=[A-Za-z0-9_-]+/, "");
     window.history.replaceState(null, "", window.location.pathname + (rest.startsWith("#") ? rest : rest ? `#${rest}` : "#/dashboard"));
+    sessionStorage.setItem(TOKEN_KEY, m[1]);
   }
   return sessionStorage.getItem(TOKEN_KEY);
 }
@@ -273,16 +273,12 @@ export function captureToken(hash: string = window.location.hash): string | null
 export const SIGNED_OUT_EVENT = "careerbrew:signed-out";
 export type SignIn = "ok" | "signed-out" | "offline" | { error: string };
 
-export function hasToken(): boolean {
-  return !!sessionStorage.getItem(TOKEN_KEY);
-}
-
 // A tab that holds the token asks the server for the sign-in cookie, so a reload, a new tab, or a bookmark of this origin signs in too.
 export async function keepSignIn(): Promise<void> {
   const token = sessionStorage.getItem(TOKEN_KEY);
   if (!token) return;
   const { res } = await request("/api/session", { method: "POST", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
-  if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+  if (res.status === 401 || res.status === 403) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 }
 
 // Sign this tab in from the HttpOnly cookie (the server returns the token to this app's own pages only).
@@ -295,10 +291,14 @@ export async function signIn(): Promise<SignIn> {
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
   }
   const { res } = answer;
-  // Only a refused cookie calls for a new sign-in. Keep the server's repair instructions.
+  // Only a refused cookie calls for a new sign-in. Keep the two token repairs
+  // without forwarding arbitrary response text.
   if (!res.ok && res.status !== 401) {
     const failure = answer.body as { error?: string } | null;
-    return { error: failure?.error || res.statusText || `Request failed (${res.status})` };
+    if (failure?.error === "server error: web_token_max_days is infinity, so set it to a number of days") return { error: failure.error };
+    return { error: res.status >= 500
+      ? "Sign-in failed. Check the data folder and retry."
+      : "Sign-in was refused. Run `careerbrew open` and retry." };
   }
   const body = res.ok ? ((answer.body ?? {}) as { token?: string }) : {};
   if (!body.token) {
@@ -312,9 +312,9 @@ export async function signIn(): Promise<SignIn> {
 // The sign-in page's button: the server opens a signed-in tab in the default browser, as `careerbrew open` does. Null when it did.
 export async function openSignedInTab(view: string): Promise<string | null> {
   try {
-    const { res, body } = await request("/api/session/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
+    const { res } = await request("/api/session/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
     if (res.ok) return null;
-    return (body as { error?: string } | undefined)?.error ?? res.statusText;
+    return "Could not open a signed-in tab. Run `careerbrew open` in a terminal.";
   } catch (error) {
     if (error instanceof ApiError) return error.message;
     return "the web app does not answer; run `careerbrew open` in a terminal";
