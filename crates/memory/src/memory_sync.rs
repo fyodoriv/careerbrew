@@ -1671,8 +1671,10 @@ fn forget_with(
                     // A person may have removed their copy since we staged
                     // the rewrite. Resolve generated lines before counting.
                     ids.sort_by_key(|id| removal_keep(&notes[id]).is_some());
-                    let unique =
-                        total == 1 && ids.iter().all(|id| removal_keep(&notes[id]).is_none());
+                    let unique = total == 1
+                        && ids
+                            .iter()
+                            .all(|id| removal_keep(&notes[id]).unwrap_or(0) == 0);
                     for index in indexes {
                         let section = sections.iter().find(|s| s.contains(&index));
                         if section.is_none() && !unique {

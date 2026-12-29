@@ -341,18 +341,38 @@ fn two_plugins() -> (Home, PathBuf) {
 }
 
 #[test]
-fn split_stays_native_after_finishing_another_plugins_removal() {
-    let (home, other) = two_plugins();
-    let marker = home.data().join("plugin-removal.json");
-    fs::write(&marker, r#"["zqfixture",".remove-zqfixture"]"#).unwrap();
-    fs::remove_file(other.join("other.yaml")).unwrap();
-    let message = home.split(2);
-    assert!(!marker.exists());
-    assert!(!home.data().join("plugins/zqfixture").exists());
-    assert!(
-        message.contains("careerbrew machine split-plugin-evidence"),
-        "{message}"
-    );
+fn commands_stay_native_after_finishing_another_plugins_removal() {
+    for command in [
+        "machine split-plugin-evidence",
+        "plugin add",
+        "plugin remove other",
+    ] {
+        let (home, other) = two_plugins();
+        let marker = home.data().join("plugin-removal.json");
+        fs::write(&marker, r#"["zqfixture",".remove-zqfixture"]"#).unwrap();
+        let message = match command {
+            "plugin add" => {
+                // A missing folder with a .git sibling normally defers to Python.
+                let source = home.0.path().join("missing");
+                fs::create_dir(source.with_extension("git")).unwrap();
+                home.run(&["plugin", "add", source.to_str().unwrap()], 2)
+            }
+            "plugin remove other" => {
+                fs::create_dir_all(home.data().join("jobs/strategy.json")).unwrap();
+                home.run(&["plugin", "remove", "other"], 2)
+            }
+            _ => {
+                fs::remove_file(other.join("other.yaml")).unwrap();
+                home.split(2)
+            }
+        };
+        assert!(!marker.exists());
+        assert!(!home.data().join("plugins/zqfixture").exists());
+        assert!(
+            message.contains(&format!("careerbrew {command}")),
+            "{message}"
+        );
+    }
 }
 
 #[test]

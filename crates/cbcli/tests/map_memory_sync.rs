@@ -627,6 +627,29 @@ fn personal_after_a_stopped_mixed_append_removes_the_new_note() {
 }
 
 #[test]
+fn retry_before_rewrite_removes_a_unique_note_under_an_edited_heading() {
+    let fx = items();
+    fx.write();
+    let edited = fx.text().replace("new item(s)", "new item(s) (reviewed)");
+    std::fs::write(&fx.mem, &edited).unwrap();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before rewrite")).unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert_eq!(fx.text(), edited);
+    let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+    let note =
+        &state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)];
+    assert_eq!(note[2], "remove");
+    assert_eq!(note[3], 0);
+    let answer = fx.mark_personal(MENTION);
+    assert!(!answer.contains("multiple matching lines"), "{answer}");
+    assert!(fx.text().contains("(reviewed)"));
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
 fn edited_heading_removes_a_unique_note_or_reports_ambiguous_copies() {
     // Editing the heading used to lose the record while leaving the bullet visible.
     for copies in [1, 2] {
