@@ -315,7 +315,9 @@ impl Ctx<'_> {
             .map(|field| format!("field `{field}`; "))
             .unwrap_or_default();
         let mut outcome = rust14::cli_error(self, command, "pluginerror", "");
-        outcome.stdout = format!("error: an installed company plugin has an invalid manifest, so nothing ran ({field}fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove <its name>`) (breaks US-94)\n");
+        outcome.stdout = format!(
+            "error: an installed company plugin has an invalid manifest, so nothing ran ({field}fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove <its name>`) (breaks US-94)\n"
+        );
         Some(outcome)
     }
 
@@ -786,10 +788,14 @@ pub(super) fn remote_routes(
             .as_deref()
             .is_some_and(|hosts| careerbrew_sources::http::host_allowed(&url.host, Some(hosts)));
         if url.scheme != "https" || !named || !granted {
-            return Some(Err("A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route."));
+            return Some(Err(
+                "A remote business model lacks an explicit HTTPS host grant, so grant the configured HTTPS host in the plugin or choose a local route.",
+            ));
         }
         if transport.proxied(&url.host) {
-            return Some(Err("A remote business model is behind a proxy, so unset the proxy for that host or choose a local route."));
+            return Some(Err(
+                "A remote business model is behind a proxy, so unset the proxy for that host or choose a local route.",
+            ));
         }
     }
     Some(Ok(()))
@@ -816,14 +822,6 @@ mod said_tests {
     /// A term of five characters also matches with a line break between
     /// its letters, so the three forms give three results for one text.
     /// The expected texts are what Python's `privacy.redact` returns.
-    /// A term that overlaps itself matches across two lines that each hold
-    /// it. The lines hide every part, so they print. Synthetic term.
-    #[test]
-    fn a_self_overlap_over_two_lines_still_prints() {
-        let printed = crate::say("holtholt\nholtholt\n".to_owned(), &["holtholt".to_owned()]);
-        assert_eq!(printed.as_deref(), Some("[REDACTED]\n[REDACTED]\n"));
-    }
-
     #[test]
     fn said_redacts_as_the_say_calls_would() {
         let text = "al\npha\nalpha here\n";
@@ -846,6 +844,27 @@ mod said_tests {
         // No term: the outcome is returned as it is.
         let same = said(printed(text), &[], Said::Unknown).unwrap();
         assert_eq!(same, printed(text));
+    }
+
+    /// A term that overlaps itself matches across two lines that each hold
+    /// it. The lines hide every part, so they print. Synthetic term.
+    #[test]
+    fn a_self_overlap_over_two_lines_still_prints() {
+        let printed = crate::say("holtholt\nholtholt\n".to_owned(), &["holtholt".to_owned()]);
+        assert_eq!(printed.as_deref(), Some("[REDACTED]\n[REDACTED]\n"));
+    }
+
+    /// A mark on the second line can break the term that reaches into it
+    /// from the first. The first part must not print. Synthetic terms.
+    #[test]
+    fn lines_that_show_part_of_a_term_are_refused() {
+        for (text, terms) in [
+            ("zorbin\nquellmarsh\n", &["zorbinquell", "quellmarsh"][..]),
+            ("holt\nholtholt\n", &["holtholt"][..]),
+        ] {
+            let terms: Vec<String> = terms.iter().map(|t| (*t).to_owned()).collect();
+            assert_eq!(crate::say(text.to_owned(), &terms), None, "{text:?}");
+        }
     }
 }
 
@@ -930,7 +949,10 @@ mod tests {
             let result = super::page_proxy_refusal(ProxyProblem::SystemRead, command, &[]).unwrap();
             assert_eq!(result.code, 2);
             assert!(result.stdout.is_empty());
-            assert_eq!(result.stderr, "error: Could not read the macOS proxy settings after two attempts, so no request was sent.\n");
+            assert_eq!(
+                result.stderr,
+                "error: Could not read the macOS proxy settings after two attempts, so no request was sent.\n"
+            );
         }
         assert!(super::page_proxy_refusal(ProxyProblem::Unknown, "changes --fetch", &[]).is_none());
     }
@@ -958,7 +980,9 @@ pub(crate) fn no_json_at_start(text: &str) -> bool {
 /// The one answer for a proxy setting that a `urllib`-like read cannot use,
 /// without its value (#2274).
 pub(crate) fn unusable_proxy(setting: &str, command: &str) -> String {
-    format!("careerbrew cannot use the proxy in {setting}, so set it to an address such as http://proxy.example.com:8080 or unset it, then run `careerbrew {command}` again")
+    format!(
+        "careerbrew cannot use the proxy in {setting}, so set it to an address such as http://proxy.example.com:8080 or unset it, then run `careerbrew {command}` again"
+    )
 }
 
 // A failed scutil is a machine fault. Once the helper has started, retry
