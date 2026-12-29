@@ -162,8 +162,15 @@ fn saved_at(entry: &Canon) -> Option<f64> {
     }
 }
 
-fn fresh(now: f64, at: f64) -> bool {
-    (0.0..BANDS_TTL).contains(&(now - at))
+/// An expired reply needs no value. A future date must not hide a damaged
+/// entry during preflight, but its value cannot answer a request either.
+fn cached_value(entry: &Canon, now: f64) -> Result<Option<&Canon>, &'static str> {
+    let at = saved_at(entry).ok_or("cache-at")?;
+    if now - at < BANDS_TTL {
+        let value = field(entry, "value").ok_or("cache-value")?;
+        return Ok((at <= now).then_some(value));
+    }
+    Ok(None)
 }
 
 /// The refusal for a saved batch that Python cannot use either, else whether
@@ -180,12 +187,9 @@ fn check_cache(vault: &Context, path: &std::path::Path, now: f64) -> Result<bool
         Ok(None) => return Ok(true),
         Err(why) => return Err(named(!matches!(why, Saved::Broken), &file)),
     };
-    let odd = || format!("{CACHE_ODD}\nfile: {file}");
-    let at = saved_at(&entry).ok_or_else(odd)?;
-    if fresh(now, at) {
-        return field(&entry, "value").map(|_| false).ok_or_else(odd);
-    }
-    Ok(true)
+    cached_value(&entry, now)
+        .map(|value| value.is_none())
+        .map_err(|_| format!("{CACHE_ODD}\nfile: {file}"))
 }
 
 /// Fetch and save the bands of the named companies. `Some(Err)` is the answer
@@ -356,9 +360,7 @@ fn cached_reply(
             Some(entry) => (entry, true),
             None => (vault.store().read_json(&path, Canon::Null, true)?, false),
         };
-        let at = saved_at(&entry).ok_or(StoreError::Codec("cache-at"))?;
-        if fresh(now(), at) {
-            let value = field(&entry, "value").ok_or(StoreError::Codec("cache-value"))?;
+        if let Some(value) = cached_value(&entry, now()).map_err(StoreError::Codec)? {
             return Ok((value.clone(), is_held));
         }
     }
