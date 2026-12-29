@@ -30,7 +30,9 @@ A different port cannot read the proof. The restore request refuses redirects.
 Restarting on the same port preserves both values. Rotation and expiry invalidate both.
 The app removes a refused proof on a 401 response. Clearing site data removes both. If browser storage is unavailable, the current tab can still use its token.
 
-A navigation to `/exercises` loads the app shell. It restores the session, then fetches the form and prompt with the token header.
+A navigation to `/exercises` loads the app shell. It fetches the form and prompt with the tab's token first.
+It restores the session only if the tab has no token or the request returns 401.
+If site storage fails, a signed-in tab can keep working. The sign-in and exercise pages explain how to allow storage for new tabs.
 An ordinary form submission goes through the same steps. No exercise cookie is needed.
 
 A browser with a pre-upgrade root cookie can still restore until expiry or rotation.

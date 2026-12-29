@@ -280,6 +280,20 @@ export function hasToken(): boolean {
 // expiry invalidate both halves. A storage refusal leaves this tab usable.
 const PROOF_KEY = "careerbrew-proof";
 const PROOF_HEADER = "X-Careerbrew-Proof";
+// An empty store is normal. Only a failed read or write warrants a warning.
+export function storageWarning(): string | null {
+  const probe = "careerbrew-storage-check";
+  try {
+    if (localStorage.getItem(probe) === null) {
+      localStorage.setItem(probe, "1");
+      localStorage.removeItem(probe);
+    }
+    return null;
+  } catch {
+    return "Site storage is unavailable. A new tab cannot restore your sign-in. Allow site storage for this address or continue in the signed-in tab.";
+  }
+}
+
 function rememberProof(res: Response): void {
   const proof = res.headers.get(PROOF_HEADER);
   if (proof) {
@@ -294,8 +308,13 @@ export async function keepSignIn(): Promise<void> {
   if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 }
 
+async function failureReason(res: Response): Promise<string> {
+  const failure = await res.json().catch(() => null) as { error?: string } | null;
+  return failure?.error || res.statusText || `Request failed (${res.status})`;
+}
+
 // Restore from both halves, or upgrade a pre-#3064 cookie on first use.
-export async function signIn(): Promise<SignIn> {
+export async function signIn(refusedToken = sessionStorage.getItem(TOKEN_KEY)): Promise<SignIn> {
   let proof: string | null = null;
   try { proof = localStorage.getItem(PROOF_KEY); } catch { /* storage disabled */ }
   let res: Response;
@@ -307,10 +326,7 @@ export async function signIn(): Promise<SignIn> {
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
   }
   // Only a refused cookie calls for a new sign-in. Keep the server's repair instructions.
-  if (!res.ok && res.status !== 401) {
-    const failure = await res.json().catch(() => null) as { error?: string } | null;
-    return { error: failure?.error || res.statusText || `Request failed (${res.status})` };
-  }
+  if (!res.ok && res.status !== 401) return { error: await failureReason(res) };
   const body = res.ok ? ((await res.json().catch(() => ({}))) as { token?: string }) : {};
   if (!body.token) {
     // A second tab may already have saved a fresh proof during this request.
@@ -319,7 +335,8 @@ export async function signIn(): Promise<SignIn> {
         if (localStorage.getItem(PROOF_KEY) === proof) localStorage.removeItem(PROOF_KEY);
       } catch { /* storage disabled */ }
     }
-    sessionStorage.removeItem(TOKEN_KEY);  // a rotated or expired token never comes back
+    // A new link can replace the token while a request is in flight.
+    if (refusedToken && sessionStorage.getItem(TOKEN_KEY) === refusedToken) sessionStorage.removeItem(TOKEN_KEY);
     return "signed-out";
   }
   rememberProof(res);
@@ -328,12 +345,29 @@ export async function signIn(): Promise<SignIn> {
 }
 
 // A normal form navigation cannot attach a custom header.
+async function fetchExercise(token: string): Promise<Response> {
+  try {
+    return await fetch("/exercises" + window.location.search, {
+      mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": token },
+    });
+  } catch {
+    throw new Error("The web app does not answer.");
+  }
+}
+
 export async function exercisePage(): Promise<string> {
-  if ((await signIn()) !== "ok") throw new Error("Sign in to open exercises.");
-  const response = await fetch("/exercises" + window.location.search, {
-    mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": sessionStorage.getItem(TOKEN_KEY)! },
-  });
-  if (!response.ok) throw new Error("Cannot open exercises.");
+  const token = sessionStorage.getItem(TOKEN_KEY);
+  let response = token ? await fetchExercise(token) : null;
+  if (!response || response.status === 401) {
+    const restored = await signIn(token);
+    if (typeof restored === "object") throw new Error(restored.error);
+    if (restored === "offline") throw new Error("The web app does not answer.");
+    if (restored === "signed-out") {
+      throw new Error(response ? await failureReason(response) : "Sign in with careerbrew open and reload this page.");
+    }
+    response = await fetchExercise(sessionStorage.getItem(TOKEN_KEY)!);
+  }
+  if (!response.ok) throw new Error(await failureReason(response));
   return response.text();
 }
 

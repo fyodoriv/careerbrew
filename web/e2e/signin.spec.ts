@@ -122,6 +122,52 @@ test("a restart keeps the sign-in: the old tab reloads and a bookmark opens with
   await expect(practice.locator("pre")).toContainText("length_of_longest_substring");
 });
 
+test("blocked site storage keeps exercises working in the signed-in tab", async ({ page, context }) => {
+  await context.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw new DOMException("Blocked", "SecurityError"); } });
+  });
+  await page.goto(await openLink());
+  await expect(page.getByRole("heading", { name: "Next step" })).toBeVisible();
+  let restores = 0;
+  page.on("request", (req) => {
+    if (req.method() === "GET" && req.url() === BASE + "/api/session") restores++;
+  });
+  await page.goto(BASE + "/exercises");
+  const warning = "Allow site storage for this address";
+  await expect(page.getByText(warning, { exact: false })).toBeVisible();
+  await page.getByLabel("Exercise number").fill("016");
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page.locator("pre")).toContainText("length_of_longest_substring");
+  expect(restores).toBe(0);
+
+  const tab = await context.newPage();
+  await tab.goto(BASE + "/#/today");
+  await expect(tab.getByRole("heading", { name: "Sign in to careerbrew" })).toBeVisible();
+  await expect(tab.getByText(warning, { exact: false })).toBeVisible();
+  await tab.goto(BASE + "/exercises");
+  await expect(tab.getByText(warning, { exact: false })).toBeVisible();
+  await expect(tab.locator("body")).toContainText("careerbrew open");
+});
+
+test("exercises keep the server's repair instructions and distinguish offline", async ({ page }) => {
+  await openLink();
+  const reason = "Invalid settings. Run careerbrew config show.";
+  await page.route("**/api/session", (route) => route.fulfill({ status: 500, json: { error: reason } }));
+  await page.goto(BASE + "/exercises");
+  await expect(page.locator("body")).toHaveText(reason);
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => route.abort("connectionrefused"));
+  await page.reload();
+  await expect(page.locator("body")).toHaveText("The web app does not answer.");
+  await page.unroute("**/api/session");
+  await page.goto(await openLink());
+  await expect(page.getByRole("heading", { name: "Next step" })).toBeVisible();
+  await page.route("**/exercises", (route) => route.request().isNavigationRequest()
+    ? route.continue() : route.fulfill({ status: 403, json: { error: "Exercises unavailable." } }));
+  await page.goto(BASE + "/exercises");
+  await expect(page.locator("body")).toHaveText("Exercises unavailable.");
+});
+
 test("a cross-site page never gets the sign-in cookie, and the server refuses it (issue #141)", async ({ page, context }) => {
   const link = await openLink();
   await page.goto(link);
@@ -129,11 +175,13 @@ test("a cross-site page never gets the sign-in cookie, and the server refuses it
   await expect.poll(() => page.evaluate(() => !!localStorage.getItem("careerbrew-proof"))).toBe(true);
   // Record only booleans. Even on the matching path a second port must
   // receive neither the token nor the proof from this origin.
+  const proof = await page.evaluate(() => localStorage.getItem("careerbrew-proof")!);
   let receivedSecret = false;
   let receivedCookie = false;
   const foreign = createHttpServer((req, res) => {
     receivedSecret ||= !!req.headers["x-careerbrew-proof"] || !!req.headers["x-careerbrew-token"] ||
-      !!req.headers.cookie?.includes(tokenOf(link));
+      [req.url, req.headers.referer, req.headers.cookie].some((value) =>
+        value?.includes(tokenOf(link)) || value?.includes(proof));
     receivedCookie ||= !!req.headers.cookie;
     res.end("<!doctype html><title>another page</title>");
   }).listen(0, "127.0.0.1");
@@ -164,6 +212,7 @@ test("a cross-site page never gets the sign-in cookie, and the server refuses it
       const last = restores()[before];
       expect(last, origin).toMatchObject({ status: "refused", code: 403, cookie });
     }
+    expect(receivedSecret).toBe(false);
   } finally {
     foreign.close();
   }

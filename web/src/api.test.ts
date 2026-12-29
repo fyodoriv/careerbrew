@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, captureToken, duration, hhmm, keepSignIn, openSignedInTab, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
+import { api, ApiError, captureToken, duration, exercisePage, hhmm, keepSignIn, openSignedInTab, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
 
 describe("token handling", () => {
   beforeEach(() => sessionStorage.clear());
@@ -59,6 +59,26 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(sessionStorage.getItem("careerbrew-token")).toBeNull();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     expect(await signIn()).toBe("offline");
+  });
+
+  it("retries exercises once with a restored token only after a 401", async () => {
+    sessionStorage.setItem("careerbrew-token", "expired");
+    const requests: string[] = [];
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      requests.push(path);
+      if (path === "/api/session") return new Response(JSON.stringify({ token: "renewed" }));
+      return new Response("form", { status: new Headers(init.headers).get("X-Careerbrew-Token") === "renewed" ? 200 : 401 });
+    });
+    expect(await exercisePage()).toBe("form");
+    expect(requests).toEqual(["/exercises", "/api/session", "/exercises"]);
+  });
+
+  it("a restore refusal cannot erase a new sign-in during the request", async () => {
+    vi.stubGlobal("fetch", reply(401, {}));
+    const pending = signIn();
+    sessionStorage.setItem("careerbrew-token", "fresh");
+    await pending;
+    expect(sessionStorage.getItem("careerbrew-token") === "fresh").toBe(true);
   });
 
   it("the sign-in page's button asks the server to open a tab and never sees the token", async () => {

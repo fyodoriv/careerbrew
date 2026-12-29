@@ -1,16 +1,23 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { exercisePage } from "./api";
+import { exercisePage, storageWarning } from "./api";
 import "./styles.css";
 
 const root = document.getElementById("root")!;
 if (window.location.pathname === "/exercises") {
+  const warning = storageWarning();
   exercisePage().then((html) => {
     const page = new DOMParser().parseFromString(html, "text/html");
+    if (warning) {
+      const notice = page.createElement("p");
+      notice.textContent = warning;
+      page.querySelector("h1")?.after(notice);
+    }
     document.documentElement.replaceWith(page.documentElement);
-  }).catch(() => {
-    root.textContent = "Cannot open exercises. Run careerbrew open and reload this page.";
+  }).catch((error: unknown) => {
+    root.textContent = error instanceof Error ? error.message : "Cannot open exercises.";
+    if (warning) root.append(" ", warning);
   });
 } else {
   createRoot(root).render(

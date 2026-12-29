@@ -637,13 +637,15 @@ impl State {
         let valid = match credential {
             Credential::Token(given) => ct_eq(given.as_bytes(), tok.as_bytes()),
             Credential::Scoped(cookie, proof) => {
-                ct_eq(
+                let cookie_ok = ct_eq(
                     cookie.as_bytes(),
                     self.cookie_value(&tok, "cookie").as_bytes(),
-                ) && ct_eq(
+                );
+                let proof_ok = ct_eq(
                     proof.as_bytes(),
                     self.cookie_value(&tok, "origin").as_bytes(),
-                )
+                );
+                cookie_ok & proof_ok
             }
         };
         if tok.is_empty() || !valid {
