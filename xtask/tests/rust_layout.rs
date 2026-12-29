@@ -780,7 +780,7 @@ fn legacy_list(repo: &Path) {
     write(
         home,
         "program",
-        "#!/bin/sh\n[ \"$*\" = 'plugin list' ] && cat \"$HOME/warnings\"\n",
+        "#!/bin/sh\n[ \"$*\" = 'plugin list' ] && [ \"$CAREERBREW_PYTHON_INVENTORY\" = 1 ] && echo 'python inventory v1' && cat \"$HOME/warnings\"\n",
     );
     let program = home.join("program");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
@@ -791,6 +791,13 @@ fn legacy_list(repo: &Path) {
         .unwrap();
     passed(&out);
     assert_eq!(stdout(&out), warnings);
+    write(home, "warnings", "");
+    let clean = cmd.output().unwrap();
+    assert!(clean.status.success() && clean.stdout.is_empty());
+    write(home, "program", "#!/bin/sh\necho demo\n");
+    let old = cmd.output().unwrap();
+    passed(&old);
+    assert!(stdout(&old).contains("list is incomplete"));
     let fallback = cmd
         .env("CAREERBREW_NATIVE_BIN", home.join("missing"))
         .output()
@@ -801,6 +808,11 @@ fn legacy_list(repo: &Path) {
         text.contains("demo") && text.contains("list is incomplete"),
         "{text}"
     );
+    fs::remove_file(home.join("data/plugins.lock.json")).unwrap();
+    let empty = cmd.output().unwrap();
+    passed(&empty);
+    assert!(stdout(&empty).starts_with("no plugins installed\n"));
+    assert!(!stdout(&empty).contains("incomplete"));
 }
 
 fn legacy_update(repo: &Path, home: &Path) {

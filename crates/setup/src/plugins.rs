@@ -1876,6 +1876,23 @@ fn python_form_line(line: &str) -> Option<&'static str> {
     })
 }
 
+fn script_python_form(text: &str) -> Option<&'static str> {
+    let mut lines = text.lines();
+    let line = lines.find(|line| python_form_line(line).is_some())?;
+    let first = before_comment(line.trim_start());
+    if !first.starts_with("from careerbrew.day.watch import (") || first.contains(')') {
+        return python_form_line(line);
+    }
+    let mut import = first.to_owned();
+    for next in lines.map(before_comment) {
+        import.push_str(next.trim());
+        if next.contains(')') {
+            break;
+        }
+    }
+    python_form_line(&import)
+}
+
 /// Checkup runs an argument list. YAML need not place the words together.
 fn checkup_python_form(manifest: &Value) -> Option<&'static str> {
     manifest
@@ -1927,9 +1944,7 @@ pub fn python_form(plugins: &[Installed]) -> Vec<(String, &'static str)> {
                 } else {
                     None
                 };
-                if let Some(replacement) =
-                    checkup.or_else(|| text.lines().find_map(python_form_line))
-                {
+                if let Some(replacement) = checkup.or_else(|| script_python_form(&text)) {
                     let inside = path.strip_prefix(&plugin.root).unwrap_or(&path);
                     found.push((format!("{}/{}", plugin.name, inside.display()), replacement));
                 }

@@ -2314,16 +2314,19 @@ def cmd_plugin_list(_a: argparse.Namespace) -> int:
     # One inventory for both launchers, even during a Python rollback.
     binary = os.environ.get("CAREERBREW_NATIVE_BIN") or str(NATIVE_BIN)
     env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
+    env["CAREERBREW_PYTHON_INVENTORY"] = "1"
     try:
         done = subprocess.run([binary, "plugin", "list"], env=env, capture_output=True, text=True, check=False, timeout=60)  # noqa: S603
     except (OSError, subprocess.SubprocessError):
         done = None
-    if done is not None and done.returncode == 0:
-        print(done.stdout, end="")
+    marker = "python inventory v1\n"
+    if done is not None and done.returncode == 0 and done.stdout.startswith(marker):
+        print(done.stdout.removeprefix(marker), end="")
         return 0
-    say("Python migration list is incomplete. Install the native program and run careerbrew plugin list again.")
     ps = plugins.installed()
-    if not ps:
+    if ps:
+        say("Python migration list is incomplete. Update the native program and run careerbrew plugin list again.")
+    else:
         say("no plugins installed")
     for p in ps:
         provides = ",".join(sorted((p["manifest"].get("provides") or {}).keys()))
