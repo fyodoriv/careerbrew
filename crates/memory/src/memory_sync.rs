@@ -296,6 +296,18 @@ fn seed_own(text: &str) -> BTreeSet<String> {
     own
 }
 
+// Older "pending" entries carried a copy count only for removals.
+fn removal_keep(note: &Value) -> Option<u64> {
+    match note[2].as_str()? {
+        "remove" | "pending" => note[3].as_u64(),
+        _ => None,
+    }
+}
+
+fn adding(note: &Value) -> bool {
+    note[2] == "add" || (note[2] == "pending" && removal_keep(note).is_none())
+}
+
 fn own(rec: &Value, text: &str) -> BTreeSet<String> {
     let mut lines = if rec.get("own").is_some() {
         strings(rec.get("own")).into_iter().collect()
@@ -304,7 +316,10 @@ fn own(rec: &Value, text: &str) -> BTreeSet<String> {
     };
     // Older pending records can lack ownership. Both preview and import skip their links.
     if let Some(notes) = rec["notes"].as_object() {
-        for note in notes.values().filter(|note| note[2] == "pending") {
+        for note in notes
+            .values()
+            .filter(|note| adding(note) || removal_keep(note).is_some())
+        {
             if let Some(hash) = note[0].as_str() {
                 lines.insert(hash.to_owned());
             }
@@ -1326,7 +1341,8 @@ pub fn sync_out_with(
     mut observer: impl FnMut(&Path) -> Result<()>,
 ) -> Result<Value> {
     let mut out = empty_out();
-    out["removed"] = json!(forget_with(root, &personal_ids(root)?, &mut observer)?.0);
+    // Finish removals even if Undo has already changed the feed decision.
+    out["removed"] = json!(forget_with(root, &personal_ids(root)?, true, &mut observer)?.0);
     if !enabled(root)? {
         out["reason"] = json!(OFF_SYNC);
         return Ok(out);
@@ -1423,7 +1439,7 @@ pub fn sync_out_with(
                         .is_some_and(|when| when.date_naive() >= oldest)
                         && notes
                             .get(digest(id))
-                            .is_some_and(|note| note[0].is_null() || note[2] == "pending"))
+                            .is_some_and(|note| note[0].is_null() || adding(note)))
             });
             if work.items.is_empty() {
                 continue;
@@ -1445,7 +1461,7 @@ pub fn sync_out_with(
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
                     let old = notes.get(&id_digest);
-                    if let Some(note) = old.filter(|note| note[2] == "pending") {
+                    if let Some(note) = old.filter(|note| adding(note)) {
                         if note[0].as_str().is_some_and(|h| hashes.contains(h)) {
                             notes[id_digest] = json!([note[0], note[1]]);
                             continue;
@@ -1490,7 +1506,7 @@ pub fn sync_out_with(
                     );
                     let changes = pending
                         .iter()
-                        .map(|(id, note)| (id, json!([note[0], note[1], "pending"])));
+                        .map(|(id, note)| (id, json!([note[0], note[1], "add"])));
                     stage_notes(root, &mut state, &key, &rec, changes)?;
                     observer(&work.path)?;
                     append_file(
@@ -1557,17 +1573,29 @@ pub enum KeptNote {
 
 /// [`forget`] that also reports notes left for the next run.
 pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<KeptNote>)> {
-    forget_with(root, ids, &mut |_| Ok(()))
+    forget_with(root, ids, false, &mut |_| Ok(()))
 }
 
 fn forget_with(
     root: &Path,
     ids: &BTreeSet<String>,
+    resume_removals: bool,
     observer: &mut impl FnMut(&Path) -> Result<()>,
 ) -> Result<(usize, Vec<KeptNote>)> {
     let mut left = Vec::new();
     if ids.is_empty() {
-        return Ok((0, left));
+        // Skip the extra lock for an ordinary sync. Recheck under the lock
+        // before acting on any unfinished removal.
+        let pending = resume_removals
+            && read_state(root)?["files"]
+                .as_object()
+                .into_iter()
+                .flat_map(|files| files.values())
+                .filter_map(|rec| rec["notes"].as_object())
+                .any(|notes| notes.values().any(|note| removal_keep(note).is_some()));
+        if !pending {
+            return Ok((0, left));
+        }
     }
     let want = ids.iter().map(|id| digest(id)).collect::<BTreeSet<_>>();
     let mut removed = 0usize;
@@ -1588,7 +1616,10 @@ fn forget_with(
                 .as_object()
                 .into_iter()
                 .flat_map(|rows| rows.keys())
-                .filter(|id| want.contains(*id) && notes[*id].get(0) != Some(&Value::Null))
+                .filter(|id| {
+                    (want.contains(*id) && notes[*id].get(0) != Some(&Value::Null))
+                        || (resume_removals && removal_keep(&notes[*id]).is_some())
+                })
                 .cloned()
                 .collect::<Vec<_>>();
             if hit.is_empty() {
@@ -1637,10 +1668,14 @@ fn forget_with(
                     let total = indexes.len();
                     let mut remaining = total;
                     let mut ids = copies.remove(&hash).unwrap_or_default();
-                    ids.retain(|id| notes[id][3].as_u64().is_none_or(|n| total as u64 > n));
+                    // A person may have removed their copy since we staged
+                    // the rewrite. Resolve generated lines before counting.
+                    ids.sort_by_key(|id| removal_keep(&notes[id]).is_some());
+                    let unique =
+                        total == 1 && ids.iter().all(|id| removal_keep(&notes[id]).is_none());
                     for index in indexes {
                         let section = sections.iter().find(|s| s.contains(&index));
-                        if total != 1 && section.is_none() {
+                        if section.is_none() && !unique {
                             continue;
                         }
                         let Some(id) = ids.pop() else { break };
@@ -1662,15 +1697,15 @@ fn forget_with(
                         lines[section].fill("");
                     }
                 }
-                // Only retire a record for a removed or absent line.
+                // A finished rewrite may leave the person's copies behind.
                 let total = hit.len();
                 hit.retain(|id| {
+                    let remaining = counts
+                        .get(&text(notes[id].get(0)))
+                        .copied()
+                        .unwrap_or_default();
                     deleted.contains(id)
-                        || counts
-                            .get(&text(notes[id].get(0)))
-                            .copied()
-                            .unwrap_or_default()
-                            == 0
+                        || remaining as u64 <= removal_keep(&notes[id]).unwrap_or(0)
                 });
                 if hit.len() != total {
                     left.push(KeptNote::MultipleMatches(path.clone()));
@@ -1682,7 +1717,7 @@ fn forget_with(
                 let changes = deleted.iter().map(|id| {
                     let note = &notes[id];
                     let keep = counts[&text(note.get(0))];
-                    (id, json!([note[0], note[1], "pending", keep]))
+                    (id, json!([note[0], note[1], "remove", keep]))
                 });
                 stage_notes(root, &mut state, &key, &rec, changes)?;
                 observer(&path)?;
@@ -1702,7 +1737,10 @@ fn forget_with(
                 for id in hit {
                     // Keep just the event digest and day for Undo in this file.
                     // Normal pruning expires it. Never save the removed text.
-                    if notes[&id][2] == "pending" || deleted.contains(&id) {
+                    if adding(&notes[&id])
+                        || removal_keep(&notes[&id]).is_some()
+                        || deleted.contains(&id)
+                    {
                         notes[&id] = json!([null, notes[&id][1]]);
                     } else if let Some(map) = notes.as_object_mut() {
                         map.remove(&id);

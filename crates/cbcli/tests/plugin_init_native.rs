@@ -125,7 +125,8 @@ fn removal_restores_the_plugin_when_the_lock_write_fails() {
     let got = with_file_size_limit(&h, &["plugin", "remove", "acme"], 0);
     assert_eq!(got.code, Some(2), "{got:?}");
     assert!(
-        got.stdout.contains("could not finish removing the plugin"),
+        got.stdout.contains("could not finish removing the plugin")
+            && got.stdout.contains("careerbrew plugin remove acme"),
         "{got:?}"
     );
     assert_eq!(std::fs::read(&lock).unwrap(), before);

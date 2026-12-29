@@ -532,6 +532,65 @@ fn undo_survives_a_stop_after_removing_an_eight_day_old_note() {
     }
 }
 
+fn stop_removal_with_owner_copy(after_rewrite: bool) -> (Fx, String) {
+    let fx = items();
+    fx.write();
+    let line = notes(&fx.mem)
+        .into_iter()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    let copy = format!("\n## My notes\n{line}\n");
+    fx.append(&copy);
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            if (fx.text().matches(&line).count() == 1) == after_rewrite {
+                panic!("stop during removal");
+            }
+            Ok(())
+        })
+        .unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert_eq!(
+        fx.text().matches(&line).count(),
+        if after_rewrite { 1 } else { 2 }
+    );
+    (fx, copy)
+}
+
+#[test]
+fn retry_after_rewrite_never_adopts_the_owners_copy() {
+    for retry in [true, false] {
+        let (fx, copy) = stop_removal_with_owner_copy(true);
+        if retry {
+            let answer = fx.mark_personal(MENTION);
+            assert!(!answer.contains("multiple matching lines"), "{answer}");
+            let state: Value =
+                serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+            let notes = &state["files"][fx.mem.to_str().unwrap()]["notes"];
+            assert_eq!(
+                notes[careerbrew_memory::digest(MENTION)],
+                json!([null, "2026-10-21"])
+            );
+        }
+        fx.run(&["work", "feed", "mark", MENTION, "work"]);
+        assert_eq!(fx.write()["notes"], 0);
+        fx.mark_personal(MENTION);
+        assert!(fx.text().ends_with(&copy));
+        assert_eq!(fx.text().matches("Mention from sam").count(), 1);
+    }
+}
+
+#[test]
+fn retry_before_rewrite_removes_the_generated_copy_first() {
+    let (fx, copy) = stop_removal_with_owner_copy(false);
+    std::fs::write(&fx.mem, fx.text().strip_suffix(&copy).unwrap()).unwrap();
+    let answer = fx.mark_personal(MENTION);
+    assert!(!answer.contains("multiple matching lines"), "{answer}");
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
 #[test]
 fn personal_after_a_stopped_mixed_append_removes_the_new_note() {
     // The old scan stopped at the first gap and forgot the later pending bullet.
@@ -733,7 +792,7 @@ fn undo_recovers_after_every_write_without_importing_the_private_link() {
                         serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
                     let record = &state["files"][fx.mem.to_str().unwrap()];
                     let note = &record["notes"][careerbrew_memory::digest(MENTION)];
-                    assert_eq!(note[2], "pending");
+                    assert_eq!(note[2], "add");
                     assert!(record["own"].as_array().unwrap().contains(&note[0]));
                 }
             }

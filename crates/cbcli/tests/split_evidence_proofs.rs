@@ -325,8 +325,7 @@ fn retry_after_replacement_repairs_the_old_install_hash() {
     assert_eq!(home.mine("sources"), list(&[HAND_PICKED]));
 }
 
-#[test]
-fn removed_pending_plugin_does_not_block_another_split() {
+fn two_plugins() -> (Home, PathBuf) {
     let home = Home::new();
     home.plugin(&[HAND_PICKED], &[]);
     let other = home.0.path().join("other-source");
@@ -338,7 +337,27 @@ fn removed_pending_plugin_does_not_block_another_split() {
     .unwrap();
     fs::write(other.join("other.yaml"), format!("sources: [{REPO_A}]\n")).unwrap();
     home.run(&["plugin", "add", other.to_str().unwrap()], 0);
+    (home, other)
+}
 
+#[test]
+fn split_stays_native_after_finishing_another_plugins_removal() {
+    let (home, other) = two_plugins();
+    let marker = home.data().join("plugin-removal.json");
+    fs::write(&marker, r#"["zqfixture",".remove-zqfixture"]"#).unwrap();
+    fs::remove_file(other.join("other.yaml")).unwrap();
+    let message = home.split(2);
+    assert!(!marker.exists());
+    assert!(!home.data().join("plugins/zqfixture").exists());
+    assert!(
+        message.contains("careerbrew machine split-plugin-evidence"),
+        "{message}"
+    );
+}
+
+#[test]
+fn removed_pending_plugin_does_not_block_another_split() {
+    let (home, _) = two_plugins();
     // Stop immediately after saving the plan for the first plugin.
     let journal = home.data().join("work/split-install.json");
     fs::write(&journal, r#"["zqfixture"]"#).unwrap();

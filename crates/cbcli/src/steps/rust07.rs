@@ -58,18 +58,29 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name == "plugin.remove" {
-        careerbrew_vault::write_mark::reset();
+    if !matches!(
+        name,
+        "plugin.remove" | "plugin.add" | "machine.split-plugin-evidence"
+    ) {
+        return run_command(name, args, ctx);
     }
+    careerbrew_vault::write_mark::reset();
     run_command(name, args, ctx).or_else(|| {
-        // A retry can fail before its first write. The marker covers writes
-        // from the earlier process, including retries through add and split.
-        let pending = matches!(
-            name,
-            "plugin.remove" | "plugin.add" | "machine.split-plugin-evidence"
-        ) && absent(&ctx.root.join(REMOVAL)) != Some(true);
-        (pending || (name == "plugin.remove" && careerbrew_vault::write_mark::started()))
-            .then(|| removal_recovery(ctx, name == "plugin.remove" && args.flag("purge_data")))
+        // The file covers previous processes. The thread mark survives
+        // deleting that file when add or split continues with another plugin.
+        let pending = absent(&ctx.root.join(REMOVAL)) != Some(true);
+        if !pending && !careerbrew_vault::write_mark::started() {
+            return None;
+        }
+        Some(match name {
+            "plugin.add" if !pending => super::recovery(
+                "check the plugin source and retry `careerbrew plugin add` with the same arguments",
+            ),
+            "machine.split-plugin-evidence" if !pending => super::recovery(
+                "check the local evidence files and retry `careerbrew machine split-plugin-evidence`",
+            ),
+            _ => removal_recovery(ctx, args.text("name"), name == "plugin.remove" && args.flag("purge_data")),
+        })
     })
 }
 
@@ -1867,11 +1878,12 @@ fn output_files(path: &Path, cache: bool, files: &mut Vec<PathBuf>) -> Option<bo
 
 const REMOVAL: &str = "plugin-removal.json";
 
-fn removal_recovery(ctx: &Ctx, purge: bool) -> Outcome {
+fn removal_recovery(ctx: &Ctx, known: Option<&str>, purge: bool) -> Outcome {
     let name = careerbrew_vault::transfer::Context::from_env()
         .ok()
         .and_then(|vault| pending_removal(ctx, &vault).flatten())
-        .map(|(name, _)| name);
+        .map(|(name, _)| name)
+        .or_else(|| known.filter(|name| plugin_name(name)).map(str::to_owned));
     let flag = if purge { " --purge-data" } else { "" };
     let message = |name: &str| {
         format!(
@@ -1952,6 +1964,7 @@ pub(super) fn finish_removal(
     let moved = plugins.join(target);
     let kept = super::plugin_install::read_for_install(&ctx.root, &store, None, Some(&name))?;
     let deploy = super::plugin_install::removal_deployment(vault, &kept.plugins, "").ok()?;
+    careerbrew_vault::write_mark::mark();
     if !absent(&folder)? {
         if !absent(&moved)? || !removable_tree(&folder)? {
             return None;
@@ -2081,7 +2094,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(kind(&strategy)?, Kind::Dir) {
         return None;
     }
-    let failed = || Some(removal_recovery(ctx, purge_data));
+    let failed = || Some(removal_recovery(ctx, Some(name), purge_data));
     let unreadable = || {
         Some(super::recovery(
             "could not read evidence to purge; repair the inbox or evidence file before removing the plugin",
