@@ -4,12 +4,14 @@
 //! invocation's synthetic data root; credential values never enter reports.
 
 pub mod cli;
+pub mod entry;
 pub mod leak_check;
 pub mod machine;
 pub mod oauth;
 pub mod plugins;
 pub mod preflight;
 pub mod redaction;
+pub mod scan;
 pub mod synthetic;
 pub mod team_settings;
 pub mod value;

@@ -228,6 +228,7 @@ const UNREAD: &[&str] = &[
     "work_session_cap",
     "work_loop_min_seconds",
     "operator_sends_drafts",
+    "work_plan_merge",
     "work_session_reopen",
     "work_weekly_maintenance",
     "pm_standup_draft",

@@ -1943,6 +1943,19 @@ mod learnw {
             return None;
         }
         let folder = root.join("learn").join(&slug);
+        // A pretest writes the model: hold the project lock from the first
+        // read to the last write (#3142). A graded answer takes it itself, in
+        // `answer_with`. The first read makes no folder for a refused project.
+        let _project = if mode == "pretest" {
+            concept_rows(&folder)?;
+            let Ok(lock) = careerbrew_vault::lock::acquire_parent(&folder.join("model.json"))
+            else {
+                return fail(ctx, "learn.answer", "oserror", "could not save the answer");
+            };
+            Some(lock)
+        } else {
+            None
+        };
         let concepts = concept_rows(&folder)?;
         // `{c["id"]: c for c in ...}`: the last row with that id wins.
         let row = concepts

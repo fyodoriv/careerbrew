@@ -1040,7 +1040,7 @@ fn migrate_rank_link(pairs: &[(Canon, Canon)]) -> Option<Vec<(Canon, Canon)>> {
         _ => false,
     });
     if !duplicate {
-        let first = row(vec![("label", s("")), ("url", s(&crate::chars(&old, 300)))]);
+        let first = row(vec![("label", s("")), ("url", s(&old))]);
         let kept = std::iter::once(first)
             .chain(links.iter().cloned())
             .collect();

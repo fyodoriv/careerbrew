@@ -391,10 +391,24 @@ pub fn learning(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Opti
     out.push(("readiness", readiness));
 
     let since = clock.minus_days(30)?;
+    // Only an answer to a question asked before shows what stayed (#3188).
+    let mut answers = Vec::new();
+    for (rows, key) in [(&attempts, "item"), (&reviews, "card")] {
+        for row in rows.iter() {
+            let question = match get(row, key) {
+                Some(Canon::Str(question)) => Some((key, question.clone())),
+                _ => None,
+            };
+            answers.push((aware(str_of(row, "at")?)?, question, row));
+        }
+    }
+    answers.sort_by_key(|a| a.0);
+    let mut asked = std::collections::HashSet::new();
     let mut recent = 0_i64;
     let mut kept = 0_i64;
-    for row in attempts.iter().chain(&reviews) {
-        if aware(str_of(row, "at")?)? >= since {
+    for (answered, question, row) in answers {
+        let again = question.is_some_and(|question| !asked.insert(question));
+        if again && answered >= since {
             recent += 1;
             if get(row, "rating")? != &Canon::Str("again".into()) {
                 kept += 1;

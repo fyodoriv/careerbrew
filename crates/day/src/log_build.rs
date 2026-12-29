@@ -75,6 +75,25 @@ fn normalize(title: &str) -> String {
     words(&suffix.sub(strip(title), "").to_lowercase()).join(" ")
 }
 
+/// The pull request a row names: its number, from the title or the id, and its
+/// `pr:repo#number` id.
+fn names_pr<'a>(title: &str, id: Option<&'a str>) -> (Option<String>, Option<&'a str>) {
+    let pr = id.filter(|id| id.starts_with("pr:"));
+    let in_title = Re::new(r"\(#(\d+)\)\s*$", false)
+        .captures(strip(title))
+        .and_then(|found| found[0].clone());
+    let in_id = pr.and_then(|id| id.rsplit_once('#'));
+    (in_title.or_else(|| in_id.map(|(_, n)| n.to_owned())), pr)
+}
+
+/// Two rows with one title are one action unless both name a pull request
+/// and the names differ.
+fn one_action(a: &(Option<String>, Option<&str>), b: &(Option<String>, Option<&str>)) -> bool {
+    let differ = matches!((&a.0, &b.0), (Some(a), Some(b)) if a != b)
+        || matches!((a.1, b.1), (Some(a), Some(b)) if a != b);
+    !differ
+}
+
 /// Prep gates and study blocks are the owner's own prep.
 fn own_prep(task: &str) -> bool {
     task.starts_with("goal:") || task.starts_with("gate:")
@@ -160,7 +179,7 @@ fn done(sources: &Sources) -> Result<Done> {
     let notes = log_parts::meeting_notes(&rows, sources.events, sources.originals, sources.terms)?;
     let mut titles: [Vec<Value>; 4] = Default::default();
     let mut details: [Vec<Value>; 4] = Default::default();
-    let mut seen = BTreeSet::new();
+    let mut seen = BTreeMap::<String, Vec<_>>::new();
     // PR rows first: they carry the link.
     rows.sort_by_key(|row| {
         !matches!(
@@ -175,9 +194,15 @@ fn done(sources: &Sources) -> Result<Done> {
         else {
             continue;
         };
-        if title.is_empty() || !seen.insert(normalize(&title)) {
+        if title.is_empty() {
             continue;
         }
+        let pr = names_pr(&title, field(row, "id").and_then(Value::as_str));
+        let same = seen.entry(normalize(&title)).or_default();
+        if same.iter().any(|kept| one_action(kept, &pr)) {
+            continue;
+        }
+        same.push(pr);
         let raw = careerbrew_policy::outputs::cut(&title, 160, &[]);
         let mut detail = log_detail::done_detail(row, &raw, sources.links, sources.ranked);
         let title = careerbrew_policy::outputs::cut(&title, 160, sources.terms);

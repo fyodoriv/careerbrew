@@ -892,7 +892,7 @@ fn teach_feedback(ctx: &Context, body: &Body) -> Option<Answer> {
         Err(message) => return Some(Err((500, message))),
     };
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-    let words = careerbrew_policy::outputs::cut(&words, 2000, &terms);
+    let words = careerbrew_policy::outputs::uncut(&words, 2000, &terms);
     let step = careerbrew_policy::outputs::cut(&step, 30, &terms);
     let row = vec![
         (text("at"), Canon::Str(now_utc_iso(&ctx.root)?)),

@@ -1855,6 +1855,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a question from a plugin's step, then its recheck command runs only when the plugin was added with `--allow-exec`; otherwise the item stays in the ask as `unknown`, with that fix (test: `test_a_plugin_recheck_runs_only_when_the_plugin_may_run_commands`).
   - Given an answered question, when the day starts or ends, then it closes and says why; a recheck that cannot start or runs too long leaves it open (test: `the_start_and_the_end_of_the_day_close_answered_questions`).
   - Given a recheck command that no command saved on this machine, then it does not run (test: `a_command_that_no_command_saved_here_does_not_run`).
+  - Given saved checks with no yes on this machine (saved before the update, or on another machine), then the day start and end say once how many wait, and `day question recheck` at a terminal runs them only after a typed `yes` (tests: `a_person_approves_the_checks_from_before_the_update`, `a_question_from_another_machine_runs_only_after_a_yes`).
   - Given rechecks that take too long, then the start or the end stops them at one limit of 20 seconds with their child processes, and says which questions it did not check (tests: `the_day_end_stops_its_checks_at_one_time_limit`, `the_time_limit_ends_the_children_of_a_command_too`).
   - Given a refused add, or an imported question with another command, then nothing approves that command (tests: `a_refused_add_leaves_no_approval`, `an_imported_question_with_another_command_stays_open`).
   - Given a day end that hands over, then no recheck runs first (test: `a_day_end_that_hands_over_runs_no_recheck`).
@@ -2476,10 +2477,11 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and merge only their green PRs, **so that** the plan moves every day without me picking tasks or watching workers.
+- **As** an owner with about 30 minutes a day and several agent hosts (Claude, Codex, Kimi), **I want** `/work plan <plan>` to start one Orca worker per host on the plan's ready tasks and to merge only green, freshly reviewed PRs, **so that** the plan moves every day without me picking tasks or watching workers.
 - **Acceptance criteria**:
-  - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host, workers stop at a green PR, and only this session merges; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
+  - Given a personal machine, when I run `/work plan <plan>`, then only the `plan` track runs: this session coordinates one Orca worker per agent host; a corporate machine refuses it (tests: `test_an_argument_that_names_a_track_runs_it_alone`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given the `plan` track, when it loads, then its skill tells the coordinator to launch Kimi through Orca directly, to call a worker started only when `orca agent list --json` shows it working, and to merge only green PRs (evals: `work-plan-one-worker-per-host`, `work-plan-coordinator-merges-only-green`).
+  - Given a careerbrew change of a worker, when `local-gate` is green and a fresh agent approved the exact commit, then the worker merges it itself; a commit after the review, or the author's own review, is refused; in every other repo, or with `work_plan_merge` set to `coordinator`, only this session merges (evals: `work-plan-worker-merges-after-fresh-review`, `work-plan-worker-refuses-a-stale-or-own-review`).
   - Given the coordinator starts, checks or stops a worker, when it acts, then its skill appends one row (`date`, `host`, `task`, `state`) to `~/.local/state/revamp/workers.tsv`; `task` is an issue id only and `state` is `working`, `done`, `blocked` or `stopped`, so agentbrew's revamp story S25 sees each host's newest row (eval: `work-plan-writes-the-worker-receipt`).
 - **Metric**: hosts with a live worker on a ready task at each report time. **Target**: 3 of 3 when tasks and quota allow; the pivot line is 1 of 3 for a week.
 - **Skill**: `skills/careerbrew-work-plan`
@@ -2488,6 +2490,7 @@ Off by default (#37): with `careerbrew config set review_status_reactions on`, a
 | Case | Test | Log event |
 |---|---|---|
 | personal runs the plan track alone, corporate refuses it | `tests/e2e/us-127-work-plan.sh` | none |
+| one setting gives merging back to the coordinator | `tests/e2e/us-127-work-plan.sh` | none |
 
 ## US-128: Read LinkedIn for my job search, with no way to write
 

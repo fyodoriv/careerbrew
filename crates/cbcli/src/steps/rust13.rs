@@ -2817,11 +2817,12 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str, file: &str) ->
         };
         if changed {
             // A plugin namespaces the ID before taking the original.
-            if implicit_original && !plugin.is_empty() {
-                let id = cleaned["id"].as_str()?;
-                if !id.starts_with(&format!("{plugin}:")) {
-                    row["original"]["id"] = Value::String(format!("{plugin}:{id}"));
-                }
+            if implicit_original
+                && !plugin.is_empty()
+                && !cleaned["id"].as_str()?.starts_with(&format!("{plugin}:"))
+            {
+                let id = careerbrew_feed::feed::whole_id(&row["id"]);
+                row["original"]["id"] = Value::String(format!("{plugin}:{id}"));
             }
             prepared.push(std::borrow::Cow::Owned(serde_json::to_string(&row).ok()?));
         } else {

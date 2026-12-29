@@ -230,7 +230,7 @@ fn feedback(
     }
     let at = careerbrew_teacher::stamp(&vault.root);
     let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let words = careerbrew_policy::outputs::cut(&words, 2000, terms);
+    let words = careerbrew_policy::outputs::uncut(&words, 2000, terms);
     let row = Canon::Map(vec![
         (Canon::Str("at".into()), Canon::Str(at)),
         (Canon::Str("text".into()), Canon::Str(words)),

@@ -47,6 +47,8 @@ const SEARCH_LIMIT: usize = 1000;
 /// Graph pages of 500 calendar entries read in one run.
 const GRAPH_MAX_PAGES: usize = 20;
 const PD_MAX_PAGES: usize = 10;
+/// Pages of one Slack, Drive or Zoom list read in one run.
+const LIST_MAX_PAGES: usize = 10;
 const FEED_DAYS: i64 = 2;
 const TIMEOUT_SECONDS: u64 = 30;
 const PROXY_VARS: &[&str] = &[
@@ -57,6 +59,12 @@ const PROXY_VARS: &[&str] = &[
     "all_proxy",
     "ALL_PROXY",
 ];
+
+/// `<param>=<token>` when the answer names a next page under `key`.
+fn token_after(data: &Map<String, Value>, key: &str, param: &str) -> Option<String> {
+    let token = data.get(key)?.as_str().filter(|token| !token.is_empty())?;
+    Some(format!("{param}={}", quote(token)))
+}
 
 /// Why a reader stopped.
 pub(super) enum Fail {
@@ -273,6 +281,10 @@ impl Conn {
         check_allowed_host(url)?;
         if let Some(root) = &self.fixtures {
             let file = format!("{root}/{}/{}.json", parts.netloc, fixture_key(&parts.path));
+            // A later page has its own recorded answer, chosen by the query.
+            let file = careerbrew_sources::http::narrowed(file.as_ref(), url)
+                .and_then(|found| found.into_os_string().into_string().ok())
+                .unwrap_or(file);
             if !plain_path(&file) {
                 return Err(Fail::Refuse);
             }
@@ -478,6 +490,42 @@ impl Conn {
             .push(Ev::Cut(format!("{list} is not complete: {why}")));
     }
 
+    /// Every row of one list. `page` gives the rows of one answer and the
+    /// query part that asks for the next one, so the token stays on the host.
+    /// A later page that fails keeps the rows before it, with a note.
+    fn listed<T>(
+        &mut self,
+        list: &str,
+        first: &str,
+        auth: &[(&str, String)],
+        mut page: impl FnMut(&Map<String, Value>) -> R<(Vec<T>, Option<String>)>,
+    ) -> R<Vec<T>> {
+        let data = self.http_json(first, auth)?;
+        let (mut rows, mut next) = page(obj(&data)?)?;
+        for _ in 1..LIST_MAX_PAGES {
+            let Some(after) = next.take() else {
+                return Ok(rows);
+            };
+            let answer = self
+                .http_json(&format!("{first}&{after}"), auth)
+                .and_then(|data| page(obj(&data)?));
+            match answer {
+                Ok((more, after)) => {
+                    rows.extend(more);
+                    next = after;
+                }
+                Err(fail) => {
+                    self.incomplete(list, fail);
+                    return Ok(rows);
+                }
+            }
+        }
+        if next.is_some() {
+            self.events.push(Ev::Cut(format!("{list} was cut")));
+        }
+        Ok(rows)
+    }
+
     fn review_page(&mut self, url: &str, auth: &[(&str, String)]) -> R<Vec<Value>> {
         match self.http_json(url, auth)? {
             Value::Array(items) => Ok(items),
@@ -633,32 +681,44 @@ impl Conn {
         let query = opt_str(cfg, "query")?
             .unwrap_or_else(|| "thanks OR kudos OR shoutout to:me".to_owned());
         let auth = vec![("Authorization", format!("Bearer {token}"))];
-        let data = self.http_json(
-            &format!(
-                "https://slack.com/api/search.messages?query={}&count=100",
-                quote(&query)
-            ),
-            &auth,
-        )?;
-        let data = obj(&data)?;
-        if !truthy(data.get("ok")) {
-            let error = fmt(data
-                .get("error")
-                .unwrap_or(&Value::String("unknown".to_owned())))?;
-            return Err(Fail::Reason(format!(
-                "slack error: {error} (fix: a user token with search:read)"
-            )));
-        }
+        let search = format!(
+            "https://slack.com/api/search.messages?query={}&count=100",
+            quote(&query)
+        );
+        let mut number = 1;
+        let matches = self.listed("slack: the list of messages", &search, &auth, |data| {
+            if !truthy(data.get("ok")) {
+                let error = fmt(data
+                    .get("error")
+                    .unwrap_or(&Value::String("unknown".to_owned())))?;
+                return Err(Fail::Reason(format!(
+                    "slack error: {error} (fix: a user token with search:read)"
+                )));
+            }
+            let Some(messages) = or_obj(data.get("messages"))? else {
+                return Ok((Vec::new(), None));
+            };
+            let pages = [("paging", "pages"), ("pagination", "page_count")]
+                .iter()
+                .find_map(|(key, count)| messages.get(*key)?.get(*count)?.as_u64());
+            number += 1;
+            let next = (pages >= Some(number)).then(|| format!("page={number}"));
+            let rows = list_of(messages, "matches")?;
+            // A later page is checked before its rows join the earlier ones.
+            if number > 2 {
+                for row in rows {
+                    let ts = obj(row)?.get("ts");
+                    from_timestamp(ts.ok_or_else(|| Fail::Reason(key_error("ts")))?)?;
+                }
+            }
+            Ok((rows.to_vec(), next))
+        })?;
         // `feed.personal_check` reads the rules before the first message.
         if let Some(judge) = &self.judge {
             judge.rules()?;
         }
         let mut out = Vec::new();
-        let matches = match or_obj(data.get("messages"))? {
-            Some(messages) => list_of(messages, "matches")?,
-            None => &[],
-        };
-        for message in matches {
+        for message in &matches {
             let message = obj(message)?;
             // `personal(_slack_item(m, ""))`. With only the built-in rules it
             // is never personal; only its errors matter.
@@ -715,19 +775,18 @@ impl Conn {
             "'me' in owners and mimeType='application/vnd.google-apps.document' and modifiedTime > '{}'",
             since.format("%Y-%m-%dT%H:%M:%S")
         );
-        let data = self.http_json(
-            &format!(
-                "https://www.googleapis.com/drive/v3/files?q={}&fields=files(id,name,createdTime,webViewLink)&pageSize=200",
-                quote(&q)
-            ),
-            &[("Authorization", format!("Bearer {token}"))],
-        )?;
+        let search = format!(
+            "https://www.googleapis.com/drive/v3/files?q={}&fields=nextPageToken,files(id,name,createdTime,webViewLink)&pageSize=200",
+            quote(&q)
+        );
+        let auth = [("Authorization", format!("Bearer {token}"))];
+        let files = self.listed("gdocs: the list of documents", &search, &auth, |data| {
+            let next = token_after(data, "nextPageToken", "pageToken");
+            let rows = list_of(data, "files")?.iter().map(document);
+            Ok((rows.collect::<R<Vec<_>>>()?, next))
+        })?;
         let mut out = Vec::new();
-        for file in list_of(obj(&data)?, "files")? {
-            let file = obj(file)?;
-            let Value::String(name) = need(file, "name")? else {
-                return Err(Fail::Refuse);
-            };
+        for (id, name, at, url) in files {
             let low = name.to_lowercase();
             let mut tags: &[&str] = if ["design", "rfc", "proposal", "adr", "architecture"]
                 .iter()
@@ -740,19 +799,10 @@ impl Conn {
             if low.contains("postmortem") || low.contains("incident") {
                 tags = &["ownership"];
             }
-            let id = fmt(need(file, "id")?)?;
-            let at = scalar(
-                file.get("createdTime")
-                    .unwrap_or(&Value::String(String::new())),
-            )?;
-            let url = scalar(
-                file.get("webViewLink")
-                    .unwrap_or(&Value::String(String::new())),
-            )?;
             out.push(Canon::Map(item(
                 "gdocs",
                 &id,
-                name,
+                &name,
                 at,
                 url,
                 tags,
@@ -765,27 +815,18 @@ impl Conn {
     fn zoom(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
         let token = self.token(cfg)?;
         let since = now_utc() - chrono::Duration::days(days(cfg, "days", 365)?);
-        let data = self.http_json(
-            &format!(
-                "https://api.zoom.us/v2/users/me/meetings?type=previous_meetings&page_size=300&from={}",
-                since.format("%Y-%m-%d")
-            ),
-            &[("Authorization", format!("Bearer {token}"))],
-        )?;
+        let search = format!(
+            "https://api.zoom.us/v2/users/me/meetings?type=previous_meetings&page_size=300&from={}",
+            since.format("%Y-%m-%d")
+        );
+        let auth = [("Authorization", format!("Bearer {token}"))];
+        let meetings = self.listed("zoom: the list of meetings", &search, &auth, |data| {
+            let next = token_after(data, "next_page_token", "next_page_token");
+            let rows = list_of(data, "meetings")?.iter().map(meeting_row);
+            Ok((rows.collect::<R<Vec<_>>>()?, next))
+        })?;
         let mut out = Vec::new();
-        for meeting in list_of(obj(&data)?, "meetings")? {
-            let meeting = obj(meeting)?;
-            let id = fmt(need(meeting, "uuid")?)?;
-            let topic = match meeting.get("topic") {
-                None => "Meeting".to_owned(),
-                Some(Value::String(topic)) => topic.clone(),
-                Some(_) => return Err(Fail::Refuse),
-            };
-            let at = scalar(
-                meeting
-                    .get("start_time")
-                    .unwrap_or(&Value::String(String::new())),
-            )?;
+        for (id, topic, at) in meetings {
             out.push(Canon::Map(item(
                 "zoom",
                 &id,
@@ -1633,6 +1674,33 @@ fn item(
         ),
         pair("origin", Canon::Str("user".to_owned())),
     ]
+}
+
+/// One Drive document, checked before it joins the list: id, name, time, link.
+fn document(file: &Value) -> R<(String, String, Canon, Canon)> {
+    let file = obj(file)?;
+    let Value::String(name) = need(file, "name")? else {
+        return Err(Fail::Refuse);
+    };
+    let id = fmt(need(file, "id")?)?;
+    let empty = Value::String(String::new());
+    let at = scalar(file.get("createdTime").unwrap_or(&empty))?;
+    let url = scalar(file.get("webViewLink").unwrap_or(&empty))?;
+    Ok((id, name.clone(), at, url))
+}
+
+/// One Zoom meeting, checked the same way: id, topic, time.
+fn meeting_row(meeting: &Value) -> R<(String, String, Canon)> {
+    let meeting = obj(meeting)?;
+    let id = fmt(need(meeting, "uuid")?)?;
+    let topic = match meeting.get("topic") {
+        None => "Meeting".to_owned(),
+        Some(Value::String(topic)) => topic.clone(),
+        Some(_) => return Err(Fail::Refuse),
+    };
+    let empty = Value::String(String::new());
+    let at = scalar(meeting.get("start_time").unwrap_or(&empty))?;
+    Ok((id, topic, at))
 }
 
 /// `connectors._meeting_tags`.

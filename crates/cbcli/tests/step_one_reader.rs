@@ -200,7 +200,7 @@ const INPUTS: [&str; 5] = [
 /// How often each file outside the reader may name each input, and why.
 const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     (
-        "crates/cbcli/src/lib.rs",
+        "crates/setup/src/scan.rs",
         [1, 0, 0, 1, 1],
         "asks whether any input exists",
     ),
