@@ -570,6 +570,11 @@ A re-run keeps the old title, so push a commit after you change the title.
 
 ### Browser job budget (#3056)
 
+Trial four independent stories at a time on the Linux browser runner.
+Each Playwright invocation keeps one worker. The stories marked serial
+still run alone. Compare the timing log's test and control counts against
+the two-worker baseline before adopting the setting.
+
 - **Hypothesis**: Reducing repeated setup and idle time across the browser
   stories saves at least one runner minute with all checks intact.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-72-every-control us-72-more-controls"`.

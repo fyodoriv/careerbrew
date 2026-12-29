@@ -308,6 +308,36 @@ fn run(args: &[OsString]) -> Result<Identities, ()> {
     if identities != self::identities(&execution, true)? {
         return Err(());
     }
+    // Compare the hosted trial to the baseline without printing names or data.
+    if let (Ok(story), Some(log), Some(dir)) = (
+        std::env::var("E2E_STORY"),
+        std::env::var_os("CAREERBREW_US58_RECORD"),
+        std::env::var_os("CAREERBREW_E2E_OUT"),
+    ) {
+        if matches!(
+            story.as_str(),
+            "us-72-every-control" | "us-72-more-controls"
+        ) {
+            let mut controls = Vec::new();
+            for mode in ["personal", "corporate"] {
+                let path = Path::new(&dir).join(format!("controls-{mode}.json"));
+                if path.exists() {
+                    controls.push(parse_report(&path)?.as_object().ok_or(())?.len());
+                }
+            }
+            let line = format!(
+                "US72 {story} tests={} controls={controls:?} ms={}\n",
+                identities.len(),
+                execution["stats"]["duration"]
+            );
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(log)
+                .and_then(|mut log| log.write_all(line.as_bytes()))
+                .map_err(|_| ())?;
+        }
+    }
     if let Some(destination) =
         std::env::var_os("CAREERBREW_BROWSER_RECEIPT").filter(|value| !value.is_empty())
     {
