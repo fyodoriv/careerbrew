@@ -604,6 +604,54 @@ fn owner_line_after_rewrite() -> (Fx, String) {
     (fx, line)
 }
 
+fn copied_section_after_stop() -> Fx {
+    let fx = items();
+    fx.write();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before rewrite")).unwrap()
+    }));
+    assert!(stopped.is_err());
+    let before = fx.text();
+    let (intro, section) = before.split_at(before.find("## ").unwrap());
+    // Write in place so both sections match the staged file and text.
+    std::fs::write(&fx.mem, format!("{intro}{section}\n{section}")).unwrap();
+    fx
+}
+
+fn assert_duplicate_kept(fx: &Fx, retry: impl FnOnce() -> String) {
+    let note = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
+            .clone()
+    };
+    let pending = note();
+    assert_eq!(pending[2], "remove");
+    let before = fx.text();
+    assert_eq!(before.matches("Mention from sam").count(), 2);
+    let answer = retry();
+    assert_eq!(fx.text(), before);
+    assert_eq!(note(), pending);
+    assert!(
+        answer.contains("billing-research-log.md")
+            && answer.contains("careerbrew work project sync"),
+        "{answer}"
+    );
+}
+
+#[test]
+fn retry_does_not_choose_between_identical_sections() {
+    let fx = copied_section_after_stop();
+    assert_duplicate_kept(&fx, || fx.mark_personal(MENTION));
+}
+
+#[test]
+fn undo_does_not_confirm_either_identical_section() {
+    let fx = copied_section_after_stop();
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    assert_duplicate_kept(&fx, || fx.run(&["work", "project", "sync"]));
+}
+
 #[test]
 fn retry_keeps_a_retyped_line_under_a_generated_heading() {
     let (fx, line) = owner_line_after_rewrite();

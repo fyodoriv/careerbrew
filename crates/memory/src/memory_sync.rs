@@ -1734,6 +1734,20 @@ fn forget_with(
                     .collect::<BTreeSet<_>>();
                 let mut counts = BTreeMap::new();
                 for (hash, indexes) in positions {
+                    // An in-place copy can have the original file identity
+                    // and section digest. Never choose by document order.
+                    let mut matching = sections
+                        .iter()
+                        .filter(|section| indexes.iter().any(|index| section.contains(index)));
+                    if matching.nth(1).is_some() {
+                        if can_report {
+                            let file = note_filename(root, &path);
+                            left.push(KeptNote::ReviewCopy(format!(
+                                "Review {file}. Multiple sections match. Move your copy under a personal heading, then run `careerbrew work project sync`."
+                            )));
+                        }
+                        return Ok(false);
+                    }
                     let total = indexes.len();
                     let mut remaining = total;
                     let mut ids = copies.remove(&hash).unwrap_or_default();
