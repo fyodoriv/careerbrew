@@ -190,7 +190,10 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
             "pkg = importlib.import_module(\"careerbrew.work.drafts\")",
         ),
         ("run.py", "runpy.run_module('careerbrew')"),
-        ("shell.sh", "python -c 'if enabled: import careerbrew'"),
+        (
+            "shell.sh",
+            "python -c 'if enabled: runpy.run_module(\"careerbrew\")'",
+        ),
         ("partial.json", "{\npython3 -m careerbrew day"),
     ];
     let harmless = [
@@ -227,7 +230,8 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
         );
     }
     assert_eq!(check["files"], 23);
-    assert_eq!(check["by_lines"], 16);
+    // Five scripts plus malformed JSON, and six harmless scripts.
+    assert_eq!(check["by_lines"], 12);
     assert_eq!(check["ready"], false);
 }
 

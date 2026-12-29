@@ -1870,7 +1870,7 @@ fn dynamic_import(statement: &str) -> bool {
 /// What replaces the Python form on one line, or None when it has none (#3062).
 fn python_form_line(line: &str) -> Option<&'static str> {
     let line = before_comment(line.trim_start());
-    let statements = line.split(';').any(|statement| {
+    let uses_package = |statement: &str| {
         imports_careerbrew(statement)
             || statement.split_once(':').is_some_and(|(head, body)| {
                 matches!(
@@ -1892,7 +1892,19 @@ fn python_form_line(line: &str) -> Option<&'static str> {
                 ) && imports_careerbrew(body)
             })
             || dynamic_import(statement)
-    });
+    };
+    let statements = line.split(';').any(uses_package);
+    let code_arg = line.contains("python")
+        && line.contains("-c")
+        && shell_words(line).is_some_and(|words| {
+            words.windows(3).any(|args| {
+                matches!(
+                    Path::new(&args[0]).file_name().and_then(|s| s.to_str()),
+                    Some("python" | "python3")
+                ) && args[1] == "-c"
+                    && before_comment(&args[2]).split(';').any(uses_package)
+            })
+        });
     // An inline command: the code sits between quotes.
     let inline = line.contains("python")
         && (['"', '\'', '`'].into_iter().any(|quote| {
@@ -1909,7 +1921,7 @@ fn python_form_line(line: &str) -> Option<&'static str> {
                 .next()
                 .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
         }));
-    if !(statements || inline) {
+    if !(statements || inline || code_arg) {
         return None;
     }
     Some(if line.contains("careerbrew.work.drafts") {
