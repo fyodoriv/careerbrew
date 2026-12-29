@@ -507,6 +507,58 @@ fn undo_restores_an_eight_day_old_ask_once() {
 }
 
 #[test]
+fn undo_on_day_61_keeps_the_expired_note_hidden() {
+    let fx = items();
+    fx.write();
+    assert!(fx.text().contains("Mention from sam"));
+    fx.mark_personal(MENTION);
+    drop(fx.home.front("2026-12-21T16:00:00"));
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    assert_eq!(fx.write()["notes"], 0);
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_second_personal_mark_wins_while_undo_waits_for_memory() {
+    let fx = billing();
+    fx.source("billing", "chat", "#eng-billing");
+    fx.ingest(
+        &[json!({"id": MENTION, "source": "slack", "kind": "mention",
+        "at": "2026-10-21T14:00:00Z", "title": "Mention from sam in #eng-billing",
+        "channel": "eng-billing", "to_me": true})],
+    );
+    assert_eq!(fx.write()["notes"], 1);
+    drop(fx.home.front("2026-10-29T16:00:00"));
+    fx.mark_personal(MENTION);
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let lock = fx.root().join("work/.memory-sync.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
+    let root = fx.root().to_owned();
+    let sync = std::thread::spawn(move || memory_sync::sync_out(&root, true).unwrap());
+    // No personal items at startup, so the second descriptor is the planned write.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::fs::read_dir("/proc/self/fd")
+        .unwrap()
+        .flatten()
+        .filter_map(|fd| std::fs::read_link(fd.path()).ok())
+        .filter(|path| path == &lock)
+        .count()
+        < 2
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "sync did not reach the lock"
+        );
+        std::thread::yield_now();
+    }
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    drop(held);
+    assert_eq!(sync.join().unwrap()["notes"], 0);
+    assert!(!fx.text().contains("Mention from sam"));
+}
+
+#[test]
 fn an_event_marked_personal_later_leaves_memory_and_keeps_the_mode() {
     use std::os::unix::fs::PermissionsExt;
     let fx = items();

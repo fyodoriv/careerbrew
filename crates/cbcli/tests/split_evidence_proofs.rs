@@ -223,13 +223,64 @@ fn retry_finishes_the_install_after_the_source_was_cleaned() {
         "sources: []\nconnectors: []\n",
     )
     .unwrap();
-    assert!(home.dry().contains("would reinstall"));
+    let dry = home.dry();
+    assert!(dry.contains("would reinstall"));
+    assert!(dry.contains(&counts((1, 1), (0, 0), (2, 1))), "{dry}");
     assert!(home.ready_row().contains("FAIL"));
     assert!(home.split(0).contains("reinstalled"));
     assert_eq!(home.ready_row().split_whitespace().next(), Some("ok"));
     assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
     assert!(home.split(0).starts_with(NOTHING));
     assert_eq!(home.mine("sources"), list(&[HAND_PICKED]));
+}
+
+#[test]
+fn retry_after_replacement_repairs_the_old_install_hash() {
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    let lock = home.data().join("plugins.lock.json");
+    let old = fs::read(&lock).unwrap();
+    home.split(0);
+    // Recreate the state after the directory exchange, before the lock write.
+    fs::write(&lock, &old).unwrap();
+    home.run(&["plugin", "verify"], 1);
+    assert!(home.dry().contains("would reinstall"));
+    assert_eq!(fs::read(&lock).unwrap(), old);
+    assert!(home.split(0).contains("reinstalled"));
+    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
+    assert!(home.split(0).starts_with(NOTHING));
+    assert_eq!(home.mine("sources"), list(&[HAND_PICKED]));
+}
+
+#[test]
+fn retry_keeps_unsaved_personal_entries_in_a_second_file() {
+    let home = Home::new();
+    let source = home.source();
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: zqfixture\nversion: 0.1.0\nprovides: {evidence_sources: [one.yaml, two.yaml]}\n",
+    )
+    .unwrap();
+    let first = format!("sources: [{HAND_PICKED}]\n");
+    let other = format!("connectors: [{JIRA}]\n");
+    fs::write(source.join("one.yaml"), &first).unwrap();
+    fs::write(source.join("two.yaml"), &other).unwrap();
+    home.run(&["plugin", "add", source.to_str().unwrap()], 0);
+    fs::write(home.data().join("work/sources.yaml"), &first).unwrap();
+    fs::write(source.join("one.yaml"), "sources: []\n").unwrap();
+    fs::write(source.join("two.yaml"), "connectors: []\n").unwrap();
+    assert!(home.split(2).contains("unsaved"));
+    let installed = home.data().join("plugins/zqfixture");
+    assert_eq!(
+        fs::read_to_string(installed.join("one.yaml")).unwrap(),
+        first
+    );
+    assert_eq!(
+        fs::read_to_string(installed.join("two.yaml")).unwrap(),
+        other
+    );
+    home.run(&["plugin", "verify"], 0);
 }
 
 #[test]

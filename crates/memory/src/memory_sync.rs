@@ -1249,17 +1249,13 @@ fn empty_out() -> Value {
     json!({"notes": 0, "projects": 0, "removed": 0, "errors": 0, "reason": ""})
 }
 
-fn prune(root: &Path, notes: &mut Value) -> Result<()> {
-    let cut = (local_now(root)? - Duration::days(KEEP_DAYS))
-        .date_naive()
-        .to_string();
+fn prune(cut: &str, notes: &mut Value) {
     if let Some(map) = notes.as_object_mut() {
         map.retain(|_, value| {
             let day = value.get(1).and_then(Value::as_str).unwrap_or_default();
-            day.is_empty() || day >= cut.as_str()
+            day.is_empty() || day >= cut
         });
     }
-    Ok(())
 }
 
 pub fn sync_out(root: &Path, allowed: bool) -> Result<Value> {
@@ -1339,16 +1335,34 @@ pub fn sync_out_with(
         .map_err(careerbrew_projects::ProjectError::value)?;
     with_lock(root, || {
         let mut state = read_state(root)?;
+        // A new personal mark can finish while this plan waits for the lock.
+        let feed = read_jsonl(root, "work/feed/events.jsonl")?
+            .into_iter()
+            .map(|row| (text(field(&row, "id")), row))
+            .collect::<BTreeMap<_, _>>();
+        let oldest = (local_now(root)? - Duration::days(KEEP_DAYS)).date_naive();
+        let cutoff = oldest.to_string();
         for (key, mut work) in plan {
             let mut rec = state["files"]
                 .get(&key)
                 .cloned()
                 .unwrap_or_else(|| json!({}));
             let mut notes = rec.get("notes").cloned().unwrap_or_else(|| json!({}));
-            // An old work mark alone must not make us read another notes file.
+            // A restored line must survive the same pruning as its tracking record.
+            prune(&cutoff, &mut notes);
             work.items.retain(|(id, item)| {
+                let current = feed.get(id);
+                if current.is_some_and(|row| row["personal"] == true) {
+                    return false;
+                }
                 item["restore_only"] != true
-                    || notes.get(digest(id)).and_then(|note| note.get(0)) == Some(&Value::Null)
+                    || (current.is_some_and(|row| {
+                        row["marked"] == false
+                            && row["personal"] == false
+                            && row["at"] == item["at"]
+                    }) && parse_when(root, &text(field(item, "when")))
+                        .is_some_and(|when| when.date_naive() >= oldest)
+                        && notes.get(digest(id)).and_then(|note| note.get(0)) == Some(&Value::Null))
             });
             if work.items.is_empty() {
                 continue;
@@ -1419,7 +1433,7 @@ pub fn sync_out_with(
                 for (id, value) in pending {
                     notes[id] = value;
                 }
-                prune(root, &mut notes)?;
+                prune(&cutoff, &mut notes);
                 rec["notes"] = notes;
                 state["files"][&key] = rec;
                 Ok(())
@@ -1433,7 +1447,7 @@ pub fn sync_out_with(
                     .cloned()
                     .unwrap_or_else(|| json!({}));
                 let mut notes = entry.get("notes").cloned().unwrap_or_else(|| json!({}));
-                prune(root, &mut notes)?;
+                prune(&cutoff, &mut notes);
                 entry["notes"] = notes;
                 state["files"][&key] = entry;
             }

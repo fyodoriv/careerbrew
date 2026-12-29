@@ -739,6 +739,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     // Python counts and checks the installed copies; it moves the source's.
     let mut copies = Vec::new();
     let mut reinstall = Vec::new();
+    let mut displaced = Vec::new();
     let mut resuming = false;
     let mut skipped = 0;
     let mut stdout = String::new();
@@ -791,19 +792,6 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         let copy = super::rust24::read_map(&store, installed)?;
         let mut copy_count = 0;
         let mut copy_flagged = false;
-        let mut saved = true;
-        for (index, key) in keys.into_iter().enumerate() {
-            let rows = evidence_rows(&copy, key)?;
-            copy_count += rows.len();
-            for row in rows.iter().filter(|row| plugins_per_user(row)) {
-                copy_flagged = true;
-                let normalized = value::from_canon(row);
-                saved &= private[index]
-                    .2
-                    .iter()
-                    .any(|old| value::from_canon(old) == normalized);
-            }
-        }
         let mut shared = super::rust24::read_map(&store, &path)?;
         let mut moved = [0; 2];
         let mut shared_count = 0;
@@ -833,6 +821,18 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
                 }
             }
             mine.extend(extra);
+            let installed_rows = evidence_rows(&copy, key)?;
+            copy_count += installed_rows.len();
+            for row in installed_rows.iter().filter(|row| plugins_per_user(row)) {
+                copy_flagged = true;
+                let normalized = value::from_canon(row);
+                if !kept
+                    .iter()
+                    .any(|entry| value::from_canon(entry) == normalized)
+                {
+                    displaced.push((&plugin.name, index, normalized));
+                }
+            }
             if super::rust24::get(&shared, key).is_some() {
                 super::rust24::put(&mut shared, key, Canon::List(kept));
             }
@@ -840,6 +840,13 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         let removed = moved.iter().sum::<usize>();
         count += removed;
         total += copy_count;
+        // The swap precedes the lock write. Only retry a matching split tree.
+        let stale = if removed == 0 && original.starts_with(header.as_bytes()) {
+            let hash = plugins::tree_hash(&plugin.root).ok()?;
+            plugin.entry["tree_sha256"] != hash && plugins::tree_hash(&source_root).ok()? == hash
+        } else {
+            false
+        };
         copies.push((
             plugin.name.clone(),
             format!("{origin}:{}", relative.file_name()?.to_str()?),
@@ -858,7 +865,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         // A stop after persisting the source can leave only the installation pending.
-        let resume = removed == 0 && copy_flagged && saved && !flagged;
+        let resume = stale || (removed == 0 && copy_flagged && !flagged);
         if resume {
             resuming = true;
             let action = if dry_run {
@@ -871,8 +878,21 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
                 plugin.name
             ));
         }
-        if !dry_run && (removed > 0 || resume) && !reinstall.contains(&plugin.name) {
+        if (removed > 0 || resume) && !reinstall.contains(&plugin.name) {
             reinstall.push(plugin.name.clone());
+        }
+    }
+    // A reinstall replaces every evidence file, including unedited siblings.
+    for (name, index, row) in displaced {
+        if reinstall.contains(name)
+            && !private[index]
+                .2
+                .iter()
+                .any(|old| value::from_canon(old) == row)
+        {
+            return Some(super::recovery(
+                "the installed plugin has unsaved personal entries; save them before retrying",
+            ));
         }
     }
     let after = [private[0].2.len(), private[1].2.len()];
@@ -976,6 +996,9 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     }
     let stdout = crate::say_lines(&stdout, &terms);
     let mut updates = Vec::new();
+    if dry_run {
+        reinstall.clear();
+    }
     for name in reinstall {
         let plugin = state.plugins.iter().find(|plugin| plugin.name == name)?;
         let source = plugin.entry.get("local_path")?.as_str()?;
