@@ -1012,7 +1012,19 @@ fn cli_handlers(base: &Path) -> Result<Value> {
     );
     outputs.insert(
         "plugin-list".into(),
-        handler(cli::cmd_plugin_list(), &w.base),
+        // Both rust-07 replay digests predate this line (#3258). Keep every
+        // other byte, including any unexpected warning or second inventory.
+        handler(
+            cli::cmd_plugin_list().map(|mut text| {
+                if let Some(start) = text.find("\npython inventory v2: ") {
+                    if let Some(end) = text[start + 1..].find('\n') {
+                        text.replace_range(start + 1..start + 2 + end, "");
+                    }
+                }
+                text
+            }),
+            &w.base,
+        ),
     );
     let verified = cli::cmd_plugin_verify();
     outputs.insert(

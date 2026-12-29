@@ -2002,6 +2002,9 @@ impl<'s> Plan<'s> {
         .map_err(|_| refused())?;
         // Taken only now: a rules file that goes to Python leaves no new lock.
         self.lock(feed::feed_dir(&self.root).join(".lock"))?;
+        self.lock(careerbrew_vault::lock::lock_path(&feed::events_path(
+            &self.root,
+        )))?;
         let retriage = feed::prepare_retriage(&self.root, &effective).map_err(|_| refused())?;
         let canon = careerbrew_setup::value::to_canon;
         let rows = retriage.rows().iter().map(canon).collect::<Vec<_>>();

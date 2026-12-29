@@ -609,6 +609,13 @@ fn opened(home: &Home, args: &[&str], native: bool) -> Vec<(String, String)> {
     rels.sort();
     rels.into_iter()
         .filter(|rel| rel != "logs/events.jsonl")
+        // Intentional difference (#3234): the empty locks of record writers.
+        .filter(|rel| {
+            let size = std::fs::symlink_metadata(home.data.join(rel))
+                .unwrap()
+                .len();
+            size > 0 || !PUBLICATION_LOCKS.contains(&rel.as_str())
+        })
         .map(|rel| {
             let bytes = store.read_bytes(&home.data.join(&rel), false).unwrap();
             let text = String::from_utf8_lossy(&bytes.unwrap_or_default()).into_owned();

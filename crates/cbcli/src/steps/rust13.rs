@@ -1682,7 +1682,7 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let _ = prepare()?;
     let failed = "could not update feed research; check the saved feed before retrying";
-    match careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+    match careerbrew_vault::lock::with_lock(&path, || {
         let Some(result) = prepare() else {
             return cli_error(ctx, "work.feed", "feederror", failed);
         };
@@ -3753,19 +3753,23 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if owner_rules.is_some() {
         fresh.extend(suggested);
     }
-    let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
-    let installed = if plugin_rows.is_empty() {
-        Vec::new()
-    } else {
-        careerbrew_setup::redaction::installed()?
-    };
-    for row in plugin_rows {
-        let plugin = cstr(&row, "plugin")?;
-        if !installed.iter().any(|item| item.name == plugin) {
-            continue;
+    let plugin_items = || {
+        let rows = super::rust16::suggestion_rows(&store, root)?;
+        let mut items = Vec::new();
+        if !rows.is_empty() {
+            let installed = careerbrew_setup::redaction::installed()?;
+            for row in rows {
+                let plugin = cstr(&row, "plugin")?;
+                if installed.iter().any(|item| item.name == plugin) {
+                    items.push(inbox::stored_plugin_item(&row).ok()?);
+                }
+            }
         }
-        fresh.push(inbox::stored_plugin_item(&row).ok()?);
-    }
+        Some(items)
+    };
+    let start = fresh.len();
+    fresh.extend(plugin_items()?);
+    let plugin_range = start..fresh.len();
     let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
         .ok()?;
@@ -3851,7 +3855,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     fresh.extend(memory_questions(&store, root)?);
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
-    // decisions while we wait, so merge those same candidates into its version.
+    // decisions while we wait, so merge into its version under the lock.
     // A plugin source file that cannot be read is named before any write.
     if let Err(inbox::Stop::Refuse(reason)) = inbox::open_view(&store, root, &stored, at.to_utc()) {
         if let Some(sentence) = super::rust16::saved_refusal(reason) {
@@ -3912,13 +3916,22 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Some((current, latest)) = inbox_items(&store, &path) else {
         return failed();
     };
+    // A plugin can be purged and reinstalled under the same name during
+    // the request. Rebuild just its candidates under the Inbox lock.
+    let Some(current_plugins) = plugin_items() else {
+        return failed();
+    };
+    let plugins_changed = fresh[plugin_range.clone()] != current_plugins[..];
+    if plugins_changed {
+        fresh.splice(plugin_range, current_plugins);
+    }
     let Refresh {
         body,
         stdout,
         open_count,
         expired_now,
         maybe,
-    } = if current == before {
+    } = if current == before && !plugins_changed {
         checked
     } else {
         if unavailable {
@@ -4883,7 +4896,7 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         cstr(&row, "id")?;
     }
     make_dirs(&ctx.root, &["work", "feed"])?;
-    let result = careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+    let result = careerbrew_vault::lock::with_lock(&path, || {
         let mut rows = store.read_jsonl(&path, false).ok()?;
         for row in &mut rows {
             if cstr(row, "id")? != id {

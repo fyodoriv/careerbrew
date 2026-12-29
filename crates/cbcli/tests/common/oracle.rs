@@ -127,6 +127,11 @@ pub fn snapshot(
             } else {
                 assert!(kind.is_file());
                 let raw = fs::read(path).unwrap();
+                // Intentional difference (#3234). Omit only empty, regular
+                // coordination files in both setup and signed release snapshots.
+                if raw.is_empty() && common::PUBLICATION_LOCKS.contains(&name.as_str()) {
+                    continue;
+                }
                 // Fresh synthetic keys and nonces change ciphertext. Preserve
                 // the sealed flag, and hash malformed inputs as raw bytes.
                 let plain =
@@ -1454,6 +1459,12 @@ fn replay_signs_files_arguments_and_environment() {
     assert_eq!(expected, start(&home, args));
     assert_ne!(expected, start(&scenario(&[("fixture.txt", "b")]), args));
     assert_ne!(expected, start(&home, &["checkup", "--offline"]));
+    let mode = home._dir.path().join("snap/data/.encryption.lock");
+    fs::write(&mode, "").unwrap();
+    assert_eq!(expected, start(&home, args));
+    fs::write(&mode, "unexpected").unwrap();
+    assert_ne!(expected, start(&home, args));
+    fs::remove_file(mode).unwrap();
     let planted = home._dir.path().join("snap/data/fixture.txt");
     fs::write(&planted, "b").unwrap();
     assert_ne!(expected, start(&home, args));

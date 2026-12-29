@@ -96,6 +96,29 @@ fn update_repairs_run_in_order_and_refusals_run_none() {
     update_replay::check(&foreign, UPDATE, "foreign launcher");
 }
 
+// Intentional difference from Python. Optional build failures must be visible
+// to machines even when the working program still returns success.
+#[test]
+fn failed_native_repair_marks_a_working_update_stale() {
+    strict(NOW);
+    let mut h = home("map-update-stale-native", "current", MARK);
+    fake_tools(
+        &mut h,
+        &[(
+            "bash",
+            r#"case "$1" in scripts/native-program.sh|scripts/build-native.sh) exit 1 ;; esac"#,
+        )],
+    );
+    let result = observe(&h, UPDATE, &Side::Native);
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    let update: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(update["ok"], true);
+    assert_eq!(update["native_up_to_date"], false);
+    let text = observe(&h, &UPDATE[..3], &Side::Native);
+    assert_eq!(text.code, Some(0));
+    assert!(text.stdout.contains("native program: not up to date"));
+}
+
 /// The repair child takes the data folder lock, so the update must not hold
 /// it (#1949). The child is the real program, stopped after 20 seconds.
 #[test]

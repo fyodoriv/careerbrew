@@ -5739,6 +5739,71 @@ fn work_project_reads_on_a_latin_terminal_stay_with_python() {
 }
 
 #[test]
+fn both_terminal_descriptors_close_on_exec() {
+    use std::os::fd::AsRawFd;
+
+    let (reader, writer) = terminal_pair();
+    for file in [reader, writer] {
+        // SAFETY: file owns the descriptor throughout the call.
+        let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFD) };
+        assert!(flags >= 0);
+        assert_ne!(flags & libc::FD_CLOEXEC, 0);
+    }
+}
+
+#[test]
+#[should_panic(expected = "terminal read failed")]
+fn terminal_reader_rejects_other_errors() {
+    // Reading a directory fails with EISDIR, not terminal hangup.
+    read_terminal(&mut std::fs::File::open(".").unwrap());
+}
+
+#[test]
+fn nonblocking_terminal_keeps_output_across_would_block() {
+    use std::fs::File;
+    use std::io::{self, Read, Write};
+    use std::os::fd::{AsRawFd, RawFd};
+
+    // Write only after a real empty read, regardless of scheduling. Start no
+    // program: the sealed replay did not find printf.
+    struct DelayedWriter {
+        reader: File,
+        writer: Option<File>,
+    }
+    impl AsRawFd for DelayedWriter {
+        fn as_raw_fd(&self) -> RawFd {
+            self.reader.as_raw_fd()
+        }
+    }
+    impl Read for DelayedWriter {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let result = self.reader.read(buf);
+            if matches!(&result, Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
+                if let Some(mut writer) = self.writer.take() {
+                    writer.write_all("café".as_bytes())?;
+                }
+            }
+            result
+        }
+    }
+
+    let (reader, mut writer) = terminal_pair();
+    let fd = reader.as_raw_fd();
+    // SAFETY: the reader owns this descriptor for both calls.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        assert!(flags >= 0);
+        assert_eq!(libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK), 0);
+    }
+    writer.write_all(b"before: ").unwrap();
+    let mut terminal = DelayedWriter {
+        reader,
+        writer: Some(writer),
+    };
+    assert_eq!(read_terminal(&mut terminal), "before: café");
+}
+
+#[test]
 fn work_project_show_prints_any_language_on_a_terminal() {
     strict(NOW);
     let home = prepare_setup(&Setup {

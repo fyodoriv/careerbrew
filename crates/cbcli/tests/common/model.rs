@@ -35,7 +35,7 @@ pub fn serve(
     let count = Arc::new(AtomicUsize::new(0));
     let asked = count.clone();
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
+        'connection: for stream in listener.incoming() {
             let Ok(mut stream) = stream else { continue };
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
             let mut seen = Vec::new();
@@ -48,16 +48,37 @@ pub fn serve(
                     }
                 } else if let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
                     let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
-                    let length = head
+                    // This fixture only reads a single, fixed-length body.
+                    if head
                         .lines()
-                        .find_map(|line| line.strip_prefix("content-length:"))
-                        .and_then(|value| value.trim().parse::<usize>().ok())
-                        .unwrap_or(0);
-                    need = Some(end + 4 + length);
+                        .any(|line| line.starts_with("transfer-encoding:"))
+                    {
+                        continue 'connection;
+                    }
+                    let mut lengths = head
+                        .lines()
+                        .filter_map(|line| line.strip_prefix("content-length:"));
+                    let Some(value) = lengths.next().map(str::trim) else {
+                        continue 'connection;
+                    };
+                    if lengths.next().is_some() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                        continue 'connection;
+                    }
+                    let Some(total) = value
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|n| (end + 4).checked_add(n))
+                    else {
+                        continue 'connection;
+                    };
+                    need = Some(total);
                     continue;
                 }
                 match stream.read(&mut chunk) {
-                    Ok(0) | Err(_) => break,
+                    // A read interruption is not the end of the POST. Never
+                    // count or answer a connection that stopped mid-request.
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Ok(0) | Err(_) => continue 'connection,
                     Ok(n) => seen.extend_from_slice(&chunk[..n]),
                 }
             }

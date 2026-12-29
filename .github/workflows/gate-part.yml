@@ -11,6 +11,21 @@ on:
       os:
         type: string
         required: true
+      batch_cli:
+        type: boolean
+        default: false
+      skip_native:
+        type: boolean
+        default: false
+      partner:
+        type: string
+        default: ""
+      partner_group:
+        type: string
+        default: ""
+      partner_steps:
+        type: string
+        default: ""
       selected:
         description: false skips the part (ci.yml's one-part run)
         type: boolean
@@ -88,8 +103,10 @@ jobs:
   part:
     if: inputs.selected
     runs-on: ${{ inputs.os }}
-    # The native part (rust tests) took over 60 minutes on slow macOS runners.
-    timeout-minutes: 90
+    # One 90-minute budget per gate command plus 30 minutes of shared preparation.
+    timeout-minutes: >-
+      ${{ inputs.batch_cli && inputs.partner != '' && !inputs.skip_native && 300 ||
+      (inputs.partner != '' || inputs.batch_cli) && 210 || 120 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
@@ -130,6 +147,9 @@ jobs:
           test "$CHECKED_OUT" = true
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse --is-shallow-repository)" = false
+
+      - name: Workspace free before preparation
+        run: df -Pk . | awk 'END {print "workspace-free-kib=" $4}'
 
       # A pull request checkout is detached. One story bundles the local `main` branch.
       - name: Local main branch
@@ -194,12 +214,6 @@ jobs:
           dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
           rustc --version
 
-      # `cargo fmt` finds a file only through a `mod` line, and a macro declares
-      # these modules. A draft skips the test that covers them (#1402).
-      - name: Format of the command step files
-        if: contains(inputs.steps, 'rust-fmt')
-        run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
-
       - name: Cache compiled Rust dependencies
         if: ${{ (inputs.rust_cache || inputs.pr_suites) && !inputs.cold }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -245,7 +259,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Install nextest (pinned release, checked SHA-256)
-        if: inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'cli-census' || inputs.rust_group == 'broken-inputs' || inputs.rust_group == 'xtask-nextest' || inputs.rust_group == 'xtask-new-user' || inputs.rust_group == 'new-user' || inputs.rust_group == 'workspace-rest' || steps.pr.outputs.suites != ''
+        if: inputs.batch_cli || inputs.rust_group == 'cli-nextest' || inputs.rust_group == 'cli-census' || inputs.rust_group == 'broken-inputs' || inputs.rust_group == 'xtask-nextest' || inputs.rust_group == 'xtask-new-user' || inputs.rust_group == 'new-user' || inputs.rust_group == 'workspace-rest' || steps.pr.outputs.suites != ''
         env:
           VERSION: "0.9.154"
           ASSET: ${{ runner.os == 'macOS' && 'universal-apple-darwin' || 'x86_64-unknown-linux-gnu' }}
@@ -260,6 +274,7 @@ jobs:
           cargo nextest --version
 
       - name: Pin native Lefthook for Git hook qualification
+        id: lefthook
         if: startsWith(inputs.rust_group, 'xtask')
         run: |
           case "$RUNNER_OS-$RUNNER_ARCH" in
@@ -274,7 +289,10 @@ jobs:
           echo "HOOK_327_BINARY=$bin" >> "$GITHUB_ENV"
 
       - name: Replay release checks without Python
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        id: release-check
+        if: >-
+          (inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest') &&
+          !cancelled() && steps.lefthook.outcome == 'success'
         env:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
@@ -284,7 +302,10 @@ jobs:
           TZ=Asia/Tokyo scripts/release-oracle.sh replay
 
       - name: Replay component comparisons without Python
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        id: component-check
+        if: >-
+          (inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest') &&
+          !cancelled() && steps.lefthook.outcome == 'success'
         env:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
@@ -292,7 +313,10 @@ jobs:
         run: scripts/component-oracle.sh replay
 
       - name: Replay native web answers without Python
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        id: web-check
+        if: >-
+          (inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest') &&
+          !cancelled() && steps.lefthook.outcome == 'success'
         env:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
@@ -300,7 +324,10 @@ jobs:
         run: scripts/web-oracle.sh replay
 
       - name: Replay the xtask source guard without Python
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        id: source-check
+        if: >-
+          (inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest') &&
+          !cancelled() && steps.lefthook.outcome == 'success'
         env:
           REHEARSE: ${{ inputs.rehearse }}
           REHEARSAL_RUNNER: ${{ runner.environment }}
@@ -377,7 +404,10 @@ jobs:
           .venv/bin/python -I -m pip install --isolated --only-binary=:all: --no-deps --require-hashes -r config/exercise-grader.txt
 
       - name: Setup (scripts/setup.sh)
-        if: inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs'
+        id: setup
+        if: >-
+          inputs.rust_group != 'cli-replay' && inputs.rust_group != 'broken-inputs' &&
+          (success() || (!cancelled() && inputs.partner == 'native' && steps.lefthook.outcome == 'success'))
         env:
           SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
         # Keep the launcher out of the runner's real bin folder. The doctor
@@ -412,7 +442,10 @@ jobs:
 
       - name: Gate part (scripts/check.sh)
         id: gate
-        if: inputs.rust_group != 'cli-replay'
+        timeout-minutes: 90
+        if: >-
+          inputs.rust_group != 'cli-replay' && !inputs.skip_native &&
+          (success() || (!cancelled() && inputs.partner == 'native' && steps.setup.outcome == 'success'))
         env:
           CHECK_STEPS: ${{ inputs.steps }}
           REHEARSE: ${{ inputs.rehearse }}
@@ -430,6 +463,61 @@ jobs:
             exec bash scripts/no-python.sh gate
           fi
           scripts/check.sh
+
+      - name: Batch native-cli
+        id: batch-cli
+        timeout-minutes: 90
+        if: "!cancelled() && inputs.batch_cli && steps.setup.outcome == 'success'"
+        env:
+          CHECK_STEPS: rust-test
+          RUST_TEST_GROUP: cli-nextest
+          NATIVE_SUITES: ${{ steps.quick.outputs.suites || inputs.suites }}
+          NATIVE_QUICK: ${{ inputs.suites == 'quick' && '1' || '' }}
+          REHEARSE: true
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+        run: bash scripts/no-python.sh gate
+
+      - name: ${{ inputs.partner }} (scripts/check.sh)
+        id: partner
+        timeout-minutes: 90
+        if: "!cancelled() && inputs.partner != '' && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure' || steps.gate.outcome == 'cancelled' || (inputs.skip_native && steps.setup.outcome == 'success'))"
+        env:
+          CHECK_STEPS: ${{ inputs.partner_steps }}
+          RUST_TEST_GROUP: ${{ inputs.partner_group }}
+          REHEARSE: ${{ inputs.rehearse && inputs.partner != 'checks' }}
+          REHEARSAL_RUNNER: ${{ runner.environment }}
+          E2E_SHARD: ${{ inputs.partner == 'e2e-2' && '2/2' || '' }}
+          CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
+        run: |-
+          if [[ $REHEARSE == true ]]; then
+            exec bash scripts/no-python.sh gate
+          fi
+          scripts/check.sh
+
+      # Run format after the test commands so a red step cannot skip its partner.
+      - name: Format of the command step files
+        id: command-format
+        if: >-
+          !cancelled() && steps.setup.outcome == 'success' &&
+          ((contains(inputs.steps, 'rust-fmt') && !inputs.skip_native) || inputs.partner == 'native')
+        run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
+
+      - name: Require native format and xtask replays
+        if: >-
+          always() && inputs.partner == 'native' &&
+          (steps.command-format.outcome != 'success' || steps.release-check.outcome != 'success' ||
+          steps.component-check.outcome != 'success' || steps.web-check.outcome != 'success' ||
+          steps.source-check.outcome != 'success')
+        run: exit 1
+
+      - name: Require both parts
+        if: >-
+          always() && (inputs.partner != '' || inputs.batch_cli) &&
+          ((!inputs.skip_native && steps.gate.outcome != 'success') ||
+          (inputs.partner != '' && steps.partner.outcome != 'success') ||
+          (inputs.batch_cli && steps.batch-cli.outcome != 'success') ||
+          (inputs.rust_group == 'workspace-libs' && !inputs.skip_native && steps.command-format.outcome != 'success'))
+        run: exit 1
 
       # A report, never a gate: it prints how many story files pass (#2246).
       - name: Stories without Python (report)
@@ -512,6 +600,10 @@ jobs:
             { echo '### US-58 loading timings'; echo '```'; cat "$US58_RECORD"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
 
+
+      - name: Workspace free after tests
+        if: always()
+        run: df -Pk . | awk 'END {print "workspace-free-kib=" $4}'
 
       - name: Fail the part if a recorded replay failed
         if: always() && (steps.rust-replay.outcome == 'failure' || steps.yaml-replay.outcome == 'failure')

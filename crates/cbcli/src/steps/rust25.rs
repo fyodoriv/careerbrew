@@ -4264,6 +4264,13 @@ impl careerbrew_voice::models::Transport for Asked {
         self.asked = true;
         let reply = careerbrew_voice::models::HttpTransport.call(payload, url);
         self.failed = reply.as_ref().err().map(|error| error.class());
+        // A synthetic server can fail before complete() chooses the fixed
+        // summary. Keep the class for the comparison, never the reply text.
+        if let Some(class) = self.failed {
+            if std::env::var_os("CAREERBREW_MODEL_SERVERS").is_some_and(|s| !s.is_empty()) {
+                eprintln!("promo transport: {class}");
+            }
+        }
         reply
     }
 }

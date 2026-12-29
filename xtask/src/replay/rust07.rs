@@ -121,7 +121,7 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
     }
     for entry in std::fs::read_dir(folder).map_err(|_| "cannot list owned files")? {
         let path = entry.map_err(|_| "cannot list owned entry")?.path();
-        if super::run::harness_mark(root, &path) {
+        if super::run::harness_mark(root, &path) || super::run::publication_lock(root, &path) {
             continue;
         }
         // The source fixture's VCS bookkeeping is not a plugin output. Git
@@ -373,6 +373,7 @@ pub(super) fn component_cases(
             "oracle_writes": expected.writes.len(),
             "candidate_writes": actual.writes.len(),
             "extra_writes": extra,
+            "extra_write_paths": actual.writes.keys().filter(|path| !expected.writes.contains_key(*path)).collect::<Vec<_>>(),
             "missing_writes": missing,
             "changed_writes": changed,
             "changed_write_paths": changed_paths,

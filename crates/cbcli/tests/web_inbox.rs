@@ -47,11 +47,15 @@ impl Home {
     }
 
     fn command(&self, path: &str) -> Command {
+        self.native(&["__web-inbox", path])
+    }
+
+    fn native(&self, args: &[&str]) -> Command {
         let root = self.dir.path();
         let zone = std::env::var("CAREERBREW_TEST_ZONE").unwrap_or_else(|_| "UTC".into());
         let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
         command
-            .args(["__web-inbox", path])
+            .args(args)
             .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .env_clear()
             .env("HOME", root.join("home"))
@@ -427,6 +431,246 @@ fn what_python_must_do_is_forwarded_unwritten() {
         &json!({"text": 7}),
         "a text that is no string",
     );
+}
+
+fn goal_home() -> Home {
+    let home = Home::new(&fixture(), "plain");
+    home.write("machine.yaml", "role: personal\n");
+    let inbox = json!({"items": [{
+        "id": "goal-1", "type": "proposal", "kind": "goal", "status": "open",
+        "text": "Practise reviews", "why": "synthetic", "created_at": "2026-11-19T09:00:00+00:00",
+        "data": {"kind": "learn", "title": "Practise reviews", "date": "2026-12-04", "minutes_per_day": 30}
+    }]});
+    home.write("day/inbox.json", &inbox.to_string());
+    home
+}
+
+// Taking the goals directory lock again during validation hung this request.
+#[test]
+fn a_goal_accept_finishes_while_validating_the_new_day_log() {
+    let home = goal_home();
+    let child = home.start("/api/inbox/goal-1/accept", &json!({}));
+    let (status, body) = served(&finish(child, "accepting a goal under the goals lock"));
+    assert_eq!(status, 200, "{body}");
+    assert!(home.files()["goals.yaml"]
+        .as_str()
+        .unwrap()
+        .contains("Practise reviews"));
+}
+
+fn install_plugin(home: &Home) {
+    let src = home.dir.path().join("home/src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(
+        src.join("careerbrew-plugin.yaml"),
+        "name: synth-plugin\nversion: 0.1.0\n",
+    )
+    .unwrap();
+    let add = home
+        .native(&["plugin", "add", src.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(add.status.success(), "{add:?}");
+}
+
+// A lock error returned exit 64 and handed unsafe removal to Python.
+#[test]
+fn purge_refuses_a_linked_day_or_inbox_lock_without_removing_the_plugin() {
+    use std::os::unix::fs::symlink;
+    for name in ["day", "day/inbox.lock"] {
+        let home = goal_home();
+        install_plugin(&home);
+        let path = home.data().join(name);
+        let target = home.dir.path().join("linked");
+        if name == "day" {
+            std::fs::rename(&path, &target).unwrap();
+        } else {
+            std::fs::write(&target, "").unwrap();
+        }
+        symlink(&target, &path).unwrap();
+        let before = home.files();
+        let out = home
+            .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{name}: {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("repair the inbox or evidence file"),
+            "{out:?}"
+        );
+        assert_eq!(home.files(), before);
+        assert_eq!(std::fs::read_link(path).unwrap(), target);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn suggested_home() -> (Home, [&'static str; 12]) {
+    let home = Home::new(&fixture(), "plain");
+    home.write("day/inbox.json", r#"{"items":[]}"#);
+    home.write("work/tasks.yaml", "tasks: []\n");
+    install_plugin(&home);
+    let suggest = [
+        "day",
+        "suggest",
+        "--plugin",
+        "synth-plugin",
+        "--ref",
+        "review",
+        "--what",
+        "Review notes",
+        "--why",
+        "Check work",
+        "--accept",
+        "Open notes",
+    ];
+    let seed = home.native(&suggest).output().unwrap();
+    assert!(seed.status.success(), "{seed:?}");
+    (home, suggest)
+}
+
+// Both waiting writers could put a removed plugin back into the Inbox.
+#[cfg(target_os = "linux")]
+#[test]
+fn queued_suggest_and_refresh_leave_both_files_purged() {
+    let (home, suggest) = suggested_home();
+    let inbox = home.data().join("day/inbox.lock");
+    let sibling = home.data().join("day/.suggestions.jsonl.lock");
+    let pause = careerbrew_vault::lock::acquire_exact(&sibling).unwrap();
+    let purge = home
+        .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
+        .spawn()
+        .unwrap();
+    wait_for_inbox_lock(&purge, &sibling);
+    let queued = home.native(&suggest).spawn().unwrap();
+    let refresh = home.native(&["day", "inbox"]).spawn().unwrap();
+    wait_for_inbox_lock(&queued, &inbox);
+    wait_for_inbox_lock(&refresh, &inbox);
+    drop(pause);
+    let removed = finish(purge, "purge");
+    assert!(removed.status.success(), "{removed:?}");
+    let rejected = finish(queued, "queued suggestion");
+    assert_eq!(rejected.status.code(), Some(2), "{rejected:?}");
+    assert!(
+        String::from_utf8_lossy(&rejected.stdout).contains("plugin synth-plugin is not installed")
+    );
+    let refreshed = finish(refresh, "queued refresh");
+    assert!(refreshed.status.success(), "{refreshed:?}");
+    let files = home.files();
+    assert_eq!(files["day/suggestions.jsonl"], "");
+    assert!(!files["day/inbox.json"]
+        .as_str()
+        .unwrap()
+        .contains("synth-plugin"));
+}
+
+// Checking only the plugin name resurrected a purged suggestion after reinstall.
+#[cfg(target_os = "linux")]
+#[test]
+fn refresh_reloads_suggestions_after_a_plugin_is_reinstalled() {
+    use std::io::{BufRead, BufReader};
+    let (home, _) = suggested_home();
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = server.local_addr().unwrap();
+    home.write(
+        "work/connectors.yaml",
+        &format!(
+            "connectors:\n- {{kind: jira, base_url: 'http://{addr}', token: 'env:SYNTH_JIRA'}}\n"
+        ),
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (stream, _) = server.accept().unwrap();
+        for line in BufReader::new(&stream).lines() {
+            if line.unwrap().is_empty() {
+                break;
+            }
+        }
+        tx.send(stream).unwrap();
+    });
+    let refresh = home
+        .native(&["day", "inbox"])
+        .env("SYNTH_JIRA", "synthetic")
+        .spawn()
+        .unwrap();
+    let mut reply = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+    let purge = home
+        .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
+        .output()
+        .unwrap();
+    assert!(purge.status.success(), "{purge:?}");
+    install_plugin(&home);
+    let body = r#"{"issues":[{"key":"ABC-7","fields":{"summary":"Synthetic ticket"}}]}"#;
+    write!(reply, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+    drop(reply);
+    let out = finish(refresh, "refresh after reinstall");
+    assert!(out.status.success(), "{out:?}");
+    let files = home.files();
+    assert_eq!(files["day/suggestions.jsonl"], "");
+    let inbox = files["day/inbox.json"].as_str().unwrap();
+    assert!(inbox.contains("ABC-7"), "{inbox}");
+    assert!(!inbox.contains("Review notes"), "{inbox}");
+}
+
+// Purge could either overwrite a decision or wait for the Inbox under the goals lock.
+#[cfg(target_os = "linux")]
+#[test]
+fn purge_and_goal_acceptance_finish_within_ten_seconds() {
+    use std::time::{Duration, Instant};
+    let home = goal_home();
+    install_plugin(&home);
+    let mut rows: Value =
+        serde_json::from_str(home.files()["day/inbox.json"].as_str().unwrap()).unwrap();
+    let mut plugin = rows["items"][0].clone();
+    plugin["id"] = json!("remove-me");
+    plugin["origin"] = json!("plugin:synth-plugin");
+    rows["items"].as_array_mut().unwrap().push(plugin.clone());
+    home.write("day/inbox.json", &rows.to_string());
+    home.write("day/suggestions.jsonl", &format!("{plugin}\n"));
+    let inbox = home.data().join("day/inbox.lock");
+    let sibling = home.data().join("day/.suggestions.jsonl.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&inbox).unwrap();
+    let pause = careerbrew_vault::lock::acquire_exact(&sibling).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let purge = home
+        .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
+        .spawn()
+        .unwrap();
+    wait_for_inbox_lock(&purge, &inbox);
+    std::fs::File::open(home.data())
+        .unwrap()
+        .try_lock()
+        .unwrap();
+    drop(held);
+    // Purge has read the Inbox but cannot publish until it reads suggestions.
+    wait_for_inbox_lock(&purge, &sibling);
+    assert!(std::fs::File::open(&inbox).unwrap().try_lock().is_err());
+    let goal = home.start("/api/inbox/goal-1/accept", &json!({}));
+    wait_for_inbox_lock(&goal, &inbox);
+    drop(pause);
+    let timed = |mut child: Child| {
+        while child.try_wait().unwrap().is_none() {
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("goal acceptance or purge blocked for 10 seconds");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child.wait_with_output().unwrap()
+    };
+    let removed = timed(purge);
+    assert!(removed.status.success(), "{removed:?}");
+    assert_eq!(served(&timed(goal)).0, 200);
+    let files = home.files();
+    assert_eq!(files["day/suggestions.jsonl"], "");
+    let saved: Value = serde_json::from_str(files["day/inbox.json"].as_str().unwrap()).unwrap();
+    assert_eq!(saved["items"].as_array().unwrap().len(), 1);
+    assert_eq!(saved["items"][0]["id"], "goal-1");
+    assert_eq!(saved["items"][0]["status"], "accepted");
+    assert!(home.files()["goals.yaml"]
+        .as_str()
+        .unwrap()
+        .contains("Practise reviews"));
 }
 
 #[test]

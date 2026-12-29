@@ -416,7 +416,10 @@ fn every_native_routed_command_matches_python_in_every_scenario() {
         for name in &native {
             let args = argv(name);
             let want = observe(&home, &args, &Side::Python);
-            let direct = observe(&home, &args, &Side::Native);
+            let mut direct = observe(&home, &args, &Side::Native);
+            if name == "plugin.list" {
+                common::recorded_flow_rows(&args, &mut direct.stdout);
+            }
             let refused = direct.code == Some(64);
             if refused {
                 assert!(
@@ -542,7 +545,12 @@ print(json.dumps(actions.run(sys.argv[1], {})))
     } else {
         stdout.trim_end()
     };
-    let response: serde_json::Value = serde_json::from_str(line).unwrap();
+    let mut response: serde_json::Value = serde_json::from_str(line).unwrap();
+    if native && name == "plugin.list" {
+        if let Some(serde_json::Value::String(text)) = response.get_mut("output") {
+            common::recorded_flow_rows(&["plugin", "list"], text);
+        }
+    }
     let mut files = Vec::new();
     walk(&home.data, &home.data, &mut files);
     files.sort();

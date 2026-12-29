@@ -63,7 +63,6 @@ const SYNC_NULL: (&str, &str) = ("settings.yaml", "project_memory_sync: null\n")
 
 /// Keep stderr separate even when the native process sees a terminal on stdout.
 fn import(h: &Home, terminal: bool) -> std::process::Output {
-    use std::io::Read;
     let mut cmd = std::process::Command::new(common::BIN);
     common::base(&mut cmd, h);
     cmd.args(["work", "feed", "add"]).arg(h.data.join(EVENTS.0));
@@ -77,10 +76,7 @@ fn import(h: &Home, terminal: bool) -> std::process::Output {
         .output()
         .unwrap();
     drop(cmd);
-    if let Err(error) = reader.read_to_end(&mut result.stdout) {
-        // Linux reports EIO when the last terminal handle closes.
-        assert_eq!(error.raw_os_error(), Some(libc::EIO));
-    }
+    common::read_terminal_into(&mut reader, &mut result.stdout);
     result
 }
 

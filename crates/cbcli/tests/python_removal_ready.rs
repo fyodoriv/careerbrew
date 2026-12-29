@@ -172,7 +172,9 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
         ),
         ("commands/watch.py", "import careerbrew.day.watch\n"),
         ("commands/stop.py", "from careerbrew.day.watch import stop\nstop()\n"),
+        ("commands/stop_comment.py", "from careerbrew.day.watch import (\n    status,  # status()\n    stop,\n)\n"),
         ("commands/stop_many.py", "from careerbrew.day.watch import (\n    status,  # local\n    stop,\n)\nstop()\n"),
+        ("commands/stop_tight.py", "from careerbrew.day.watch import(stop); stop()\n"),
         ("commands/list.py", "import os, careerbrew\n"),
         ("commands/inline.md", "python -c \"if True: import careerbrew\"\n"),
         ("commands/quoted.md", "python -c \"if '#': import careerbrew\"\n"),
@@ -204,7 +206,9 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
             "python form: demo/commands/list.py -> use `the careerbrew command (docs/plugins.md)`",
             "python form: demo/commands/quoted.md -> use `the careerbrew command (docs/plugins.md)`",
             "python form: demo/commands/stop.py -> use `careerbrew day watch off`",
+            "python form: demo/commands/stop_comment.py -> use `careerbrew day watch off`",
             "python form: demo/commands/stop_many.py -> use `careerbrew day watch off`",
+            "python form: demo/commands/stop_tight.py -> use `careerbrew day watch off`",
             "python form: demo/commands/watch.py -> use `careerbrew day watch on`",
         ],
         "{listed}"
@@ -214,10 +218,494 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     assert!(code == 0 || code == 1, "exit {code}: {out}{err}");
     let report = home.read("out/reports/latest.json");
     assert!(
-        report.contains("9 plugin file(s) use the Python form"),
+        report.contains("11 plugin file(s) use the Python form"),
         "{report}"
     );
     assert!(report.contains("demo/commands/draft.md"), "{report}");
+}
+
+fn jobs_folder(home: &Home) -> PathBuf {
+    let base = &home.base;
+    base.join("Library/LaunchAgents")
+}
+
+fn inventory_home() -> Home {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let plugin = home.base.join("demo-source");
+    std::fs::create_dir(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic plugin.\n",
+    )
+    .unwrap();
+    home.ok(NOW, &["plugin", "add", plugin.to_str().unwrap()]);
+    home
+}
+
+// Intentional difference from the Python answers. Silence cannot prove readiness.
+#[test]
+fn inventory_distinguishes_a_finished_read_from_no_check() {
+    let home = Home::new(&[]);
+    let listed = home.ok(NOW, &["plugin", "list"]);
+    assert!(listed.contains("python inventory v2: ready, plugins=0 files=0 skipped=0"));
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(check["version"], 2);
+    assert_eq!(check["complete"], true);
+    assert_eq!(check["ready"], true);
+}
+
+#[test]
+fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
+    let home = inventory_home();
+    let uses = [
+        (
+            "one.json",
+            r#"{"command":"python3","args":["-m","careerbrew","day","list"]}"#,
+        ),
+        (
+            "many.json",
+            "{\n\"hooks\":[{\"args\":[\n\"-m\",\n\"careerbrew\"],\n\"command\":\"python\"}]}",
+        ),
+        (
+            "flow.yaml",
+            "server: {command: python3, args: ['-m', careerbrew]}",
+        ),
+        (
+            "block.yml",
+            "command: python\nargs:\n  - -m\n  - careerbrew",
+        ),
+        (
+            "inline.toml",
+            "hook = { command = 'python3', args = ['-m', 'careerbrew'] }",
+        ),
+        (
+            "server.toml",
+            "[servers.demo]\ncommand = 'bin/python3'\nargs = [\n'-m',\n'careerbrew.day.watch'\n]",
+        ),
+        ("if.py", "if enabled: import careerbrew"),
+        ("try.py", "try: from careerbrew import day"),
+        (
+            "load.py",
+            "pkg = importlib.import_module(\"careerbrew.work.drafts\")",
+        ),
+        ("run.py", "runpy.run_module('careerbrew')"),
+        (
+            "shell.sh",
+            "python -c 'if enabled: runpy.run_module(\"careerbrew\")'",
+        ),
+        ("partial.json", "{\npython3 -m careerbrew day"),
+    ];
+    let harmless = [
+        (
+            "other.json",
+            r#"{"command":"python","args":["-m","careerbrewing"]}"#,
+        ),
+        (
+            "split.json",
+            r#"[{"command":"python","args":["-m"]},{"command":"careerbrew"}]"#,
+        ),
+        ("echo.yml", "command: echo\nargs: ['-m', careerbrew_tools]"),
+        ("text.toml", "command = 'careerbrew'"),
+        ("comment.py", "# try: import careerbrew"),
+        ("neighbor.py", "if enabled: import careerbrewing"),
+        ("other.py", "runpy.run_module('careerbrewing')"),
+        (
+            "string.py",
+            "print(\"importlib.import_module('careerbrew-tools')\")",
+        ),
+        ("comment.sh", "  # python -m careerbrew"),
+        ("native.sh", "careerbrew day list"),
+    ];
+    for (file, text) in uses.into_iter().chain(harmless) {
+        home.write(&format!("plugins/demo/{file}"), text);
+    }
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    let hits = check["uses"].as_array().unwrap();
+    assert_eq!(hits.len(), 12, "{check}");
+    for (file, _) in uses {
+        assert!(
+            hits.iter().any(|hit| hit["file"] == format!("demo/{file}")),
+            "{file}"
+        );
+    }
+    assert_eq!(check["files"], 23);
+    // Five scripts plus malformed JSON, and six harmless scripts.
+    assert_eq!(check["by_lines"], 12);
+    assert_eq!(check["ready"], false);
+}
+
+#[test]
+fn python_program_mentions_in_plugin_text() {
+    let home = inventory_home();
+    let cases = [
+        // Looking at the first executable missed wrappers, shell syntax and prose.
+        ("python3 -m careerbrew.work.drafts save \\\n  draft", true),
+        ("python3 -m \\\n  careerbrew day", true),
+        ("CAREERBREW_HOME=/x uv run careerbrew day", true),
+        ("timeout 60 python3 -m careerbrew day", true),
+        ("nohup uv run careerbrew &", true),
+        ("zsh -lc \"cd x; uv run careerbrew\"", true),
+        ("(cd x && uv run careerbrew)", true),
+        ("out=$(python3 -m careerbrew day)", true),
+        ("if python3 -m careerbrew day; then", true),
+        ("Run `python3 -m careerbrew day`", true),
+        ("- Run: uv run careerbrew day", true),
+        ("cycle: python -m careerbrew work feed cycle", true),
+        ("verify: python3 -m careerbrew x", true),
+        ("review_ask_cycle: uvx careerbrew day", true),
+        // Separate argv checks missed compact flags, tool installs and quoted arrays.
+        ("python3 -mcareerbrew day", true),
+        ("python3 -Im careerbrew day", true),
+        ("python3 -um careerbrew day", true),
+        ("uv --project x run careerbrew", true),
+        (
+            r#"subprocess.run(["uv", "run", "--project", root,
+"careerbrew", "day", "list"])"#,
+            true,
+        ),
+        ("uv run pytest && careerbrew day list", false),
+        ("uv run pytest; careerbrew day list", false),
+        ("uv run pytest | careerbrew day list", false),
+        ("cd tools && uv run --project . careerbrew day", true),
+        ("uv tool run careerbrew", true),
+        ("uv tool install careerbrew", true),
+        ("pipx run careerbrew", true),
+        ("pipx install careerbrew", true),
+        ("/x/.venv/bin/careerbrew day", true),
+        (r#"["python3", "-u", "-m", "careerbrew"]"#, true),
+        ("python -m other # python -m careerbrew", true),
+        ("command: echo\nargs: ['-m', careerbrew]", true),
+        (
+            r#"[{"command":"python"},{"command":"echo","args":["-m","careerbrew"]}]"#,
+            true,
+        ),
+        ("#!/x/venv/bin/careerbrew", true),
+        // Splitting at -c lost quoted imports with trailing text or a path containing -c.
+        (r#"python3 -c "import careerbrew" && echo ok"#, true),
+        ("python3 -c 'import careerbrew' || exit 1", true),
+        (
+            r#"if python -c "import careerbrew" 2>/dev/null; then"#,
+            true,
+        ),
+        (r#"Run `python -c "import careerbrew"` first"#, true),
+        (r#""command": "python3 -c 'import careerbrew'","#, true),
+        (r#"/x/my-code/bin/python -c "import careerbrew""#, true),
+        ("python -Ic 'import x, careerbrew; print(1)'", true),
+        ("python -uc 'from careerbrew import day'", true),
+        ("python -c 'import careerbrew, sys'", true),
+        ("python -c 'import careerbrew-tools'", false),
+        (
+            r#"subprocess.run([sys.executable, "-c", "import careerbrew"], check=True)"#,
+            true,
+        ),
+        (r#"[sys.executable, "-m", "careerbrew"]"#, true),
+        (r#"[sys.executable, "-c", "import json"]"#, false),
+        // Per-line matching missed argument lists split across lines.
+        (
+            r#"subprocess.run([
+    sys.executable,
+    "-c",
+    "import careerbrew",
+], check=True)"#,
+            true,
+        ),
+        (
+            r#"subprocess.run([
+    sys.executable,
+    "-m",
+    "careerbrew",
+], check=True)"#,
+            true,
+        ),
+        ("[\"pipx\",\n \"run\",\n \"careerbrew\"]", true),
+        (
+            "[\"uv\",\n \"tool\",\n \"install\",\n \"careerbrew\"]",
+            true,
+        ),
+        ("[\"uvx\",\n \"careerbrew\"]", true),
+        // Quoted imports count even when no interpreter is named.
+        ("print(\"importlib.import_module('careerbrew')\")", true),
+        ("import_module(\"careerbrew\")", true),
+        ("run_module(\"careerbrew\")", true),
+        ("you can import careerbrew-tools", false),
+        ("Reads the plan from careerbrew and shows it.", false),
+        ("Get the list from careerbrew.", false),
+        ("from careerbrew.day import plan", true),
+        ("from . import careerbrew", true),
+        // Skill prose can mention the native command without running Python.
+        ("activate the plugin first.\ncareerbrew day list", false),
+        ("import a profile with careerbrew profile import", false),
+        ("import your notes, then careerbrew day start", false),
+        ("from the plan of today careerbrew shows three items", false),
+        // An alias and a custom import call need the same package check.
+        ("import os as operating_system, careerbrew", true),
+        (r#"__import__("careerbrew")"#, true),
+        (r#"__import__("careerbrewing")"#, false),
+        // Raw lines miss folded YAML and escaped line breaks inside JSON strings.
+        (
+            "name: demo\nversion: 1.0.0\ncycle: >-\n  python3 -m\n  careerbrew work feed cycle\n",
+            true,
+        ),
+        (
+            r#"{"command":"python3","args":["-c","import sys\nimport careerbrew"]}"#,
+            true,
+        ),
+        (r#"{"args":["import sys\nimport careerbrew"]}"#, true),
+        (r#"{"hook":"uv run\ncareerbrew day"}"#, true),
+        (r#"{"hook":"python3 -m\ncareerbrew day"}"#, true),
+        ("hook: |-\n  python3 -m\n  careerbrew day", true),
+        // A regex word boundary alone admitted hyphenated filenames.
+        ("uv run yamllint careerbrew-plugin.yaml", false),
+        ("uv run careerbrew_tools", false),
+        ("uv run careerbrew/x", false),
+        ("uv run careerbrew2", false),
+        ("uv run careerbrewing", false),
+        ("python3 -m careerbrew-plugin", false),
+        ("pipx install careerbrew==1.2", true),
+        ("uv tool install careerbrew[web]", true),
+        ("uvx careerbrew@git...", true),
+        // A space-only separator missed lists of quoted words.
+        (r#"subprocess.run(["pipx", "run", "careerbrew"])"#, true),
+        (r#"["uv", "tool", "install", "careerbrew"]"#, true),
+        // Joining a comment continuation swallowed the following command.
+        ("# note \\\nuv run careerbrew day", true),
+        // Activation can select Python without a direct launcher path.
+        ("source .venv/bin/activate && careerbrew day", true),
+        ("source .venv/bin/activate\ncareerbrew day", true),
+        (". venv/bin/activate; careerbrew", true),
+        ("source .venv/bin/activate && careerbrew-plugin", false),
+        // Only script comments, paths, unrelated packages and native calls are harmless here.
+        ("# python3 -m careerbrew day", false),
+        ("python3 other.py", false),
+        ("uv run pytest", false),
+        ("uv run --project /x/careerbrew pytest", false),
+        ("python3 -m careerbrew_tools", false),
+        ("careerbrew day list", false),
+        ("/folder/careerbrew/", false),
+        ("/x/venv/bin/careerbrew-tool", false),
+        ("uv run pytest\ncareerbrew day", false),
+    ];
+    let file = |i: usize, text: &str| match text {
+        "activate the plugin first.\ncareerbrew day list"
+        | "import a profile with careerbrew profile import"
+        | "import your notes, then careerbrew day start"
+        | "from the plan of today careerbrew shows three items"
+        | "you can import careerbrew-tools"
+        | "Reads the plan from careerbrew and shows it."
+        | "Get the list from careerbrew."
+        | "from careerbrew.day import plan" => format!("demo/{i}.md"),
+        s if s.starts_with("subprocess.run(")
+            || s.starts_with("import ")
+            || s.starts_with("from . ")
+            || s.starts_with("__import__") =>
+        {
+            format!("demo/{i}.py")
+        }
+        s if s.starts_with("name: demo") => "demo/careerbrew-plugin.yaml".to_owned(),
+        s if s.starts_with("hook:") => format!("demo/{i}.yaml"),
+        s if s.starts_with('{') => format!("demo/{i}.json"),
+        _ => format!("demo/{i}.sh"),
+    };
+    for (i, (text, _)) in cases.iter().enumerate() {
+        home.write(&format!("plugins/{}", file(i, text)), text);
+    }
+    home.write("plugins/demo/skill.md", "# Run python3 -m careerbrew day");
+    home.write("plugins/demo/comment.yml", "  # uv run careerbrew");
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    let found = |file: &str| {
+        check["uses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|hit| hit["file"] == file)
+    };
+    for (i, (text, expected)) in cases.iter().enumerate() {
+        assert_eq!(found(&file(i, text)), *expected, "{text}");
+    }
+    assert!(found("demo/skill.md"));
+    assert!(!found("demo/comment.yml"));
+}
+
+#[test]
+fn binary_assets_and_bytecode_do_not_hide_a_finished_scan() {
+    let home = inventory_home();
+    home.write("plugins/demo/__pycache__/cache.pyc", "");
+    for ext in ["png", "jpg", "pdf", "pyc", "zip"] {
+        std::fs::write(home.data.join(format!("plugins/demo/asset.{ext}")), [0xff]).unwrap();
+    }
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(check["binaries"], 5);
+    assert_eq!(check["caches"], 1);
+    assert_eq!(check["ready"], true);
+}
+
+#[test]
+fn clean_jobs_have_a_count_and_unread_jobs_have_names() {
+    use std::os::unix::fs::symlink;
+    let home = inventory_home();
+    let folder = jobs_folder(&home);
+    // Missing directories used to add an extra row to recorded macOS runs.
+    home.run(NOW, &["checkup", "--offline"]);
+    assert!(!home
+        .read("out/reports/latest.json")
+        .contains("LaunchAgents:"));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut job = plist::Dictionary::new();
+    job.insert("Program".into(), "bin/careerbrew".into());
+    plist::Value::Dictionary(job)
+        .to_file_xml(folder.join("clean.plist"))
+        .unwrap();
+    // Run pages put the individual checks in the saved report.
+    home.run(NOW, &["checkup", "--offline"]);
+    let saved: serde_json::Value =
+        serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    assert!(saved["done"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["label"] == "LaunchAgents: 1 files read"));
+    symlink("clean.plist", folder.join("link.plist")).unwrap();
+    std::fs::write(folder.join("broken.plist"), "invalid").unwrap();
+    let report = checkup_blockers(&home);
+    assert!(report.contains("broken.plist") && report.contains("link.plist"));
+    std::fs::rename(&folder, home.base.join("elsewhere")).unwrap();
+    symlink("../elsewhere", &folder).unwrap();
+    assert!(checkup_blockers(&home).contains("LaunchAgents is a link"));
+}
+
+#[test]
+fn a_link_does_not_disable_an_allowed_plugin_step() {
+    let home = inventory_home();
+    let plugin = home.base.join("demo-source");
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: 1.0.0\ncheckup: [{name: sample, run: ['true']}]\n",
+    )
+    .unwrap();
+    home.ok(
+        NOW,
+        &["plugin", "add", plugin.to_str().unwrap(), "--allow-exec"],
+    );
+    std::os::unix::fs::symlink("target", home.data.join("plugins/demo/link")).unwrap();
+    let scan = home.json(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(scan["examples"], serde_json::json!(["demo/link"]));
+    assert!(checkup_blockers(&home).contains("Python inventory not complete"));
+    let report: serde_json::Value =
+        serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    assert!(report["done"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["label"] == "demo: sample"));
+}
+
+#[test]
+fn inventory_errors_stay_native_and_jobs_are_checked_before_handoff() {
+    let home = Home::new(&[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("work/sources.yaml", "sources:\n"),
+    ]);
+    let folder = jobs_folder(&home);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("broken.plist"), "invalid").unwrap();
+    let (_, out, err) = home.run(NOW, &["checkup"]);
+    assert!(err.contains("broken.plist") || out.contains("broken.plist"));
+    home.write("plugins.lock.json", "{");
+    let (code, _, err) = home.run(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("Python inventory not checked"));
+}
+
+fn checkup_blockers(home: &Home) -> String {
+    let (code, _, _) = home.run(NOW, &["checkup"]);
+    assert_eq!(code, 1);
+    let report: serde_json::Value =
+        serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    report["blockers"].to_string()
+}
+
+#[test]
+fn skips_are_counted_and_never_signal_ready() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = inventory_home();
+    home.write("plugins/demo/large", &"a".repeat((1 << 20) + 1));
+    home.write("plugins/demo/node_modules/a", "");
+    home.write("plugins/demo/__pycache__/a", "");
+    home.write("plugins/demo/denied", "");
+    let denied = home.data.join("plugins/demo/denied");
+    std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(check["complete"], false);
+    assert_eq!(check["ready"], false);
+    assert_eq!(check["skipped"], 3);
+    assert_eq!(check["caches"], 1);
+    assert_eq!(
+        check["examples"],
+        serde_json::json!(["demo/denied", "demo/large", "demo/node_modules"])
+    );
+    let text = home.ok(NOW, &["plugin", "list"]);
+    assert!(text.contains("not complete") && !text.contains("ready"));
+    assert!(checkup_blockers(&home).contains("not complete"));
+}
+
+#[test]
+fn checkup_warns_even_when_every_plugin_file_was_read() {
+    let home = inventory_home();
+    home.write("plugins/demo/script.py", "import careerbrew");
+    assert!(checkup_blockers(&home).contains("demo/script.py"));
+}
+
+#[test]
+fn checkup_names_only_the_affected_user_jobs_and_the_repair() {
+    let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
+    let jobs = jobs_folder(&home);
+    std::fs::create_dir_all(&jobs).unwrap();
+    for (name, words) in [
+        ("module", "demo/.venv/bin/python -m careerbrew"),
+        ("entry", "demo/.venv/bin/careerbrew"),
+        ("project", "uv run --project demo careerbrew"),
+        ("other", "demo/.venv/bin/python -m careerbrewing"),
+        ("native", "bin/careerbrew"),
+        ("wrapped", "timeout 60 uv run careerbrew"),
+    ] {
+        let args: String = words
+            .split_whitespace()
+            .map(|word| format!("<string>{word}</string>"))
+            .collect();
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>demo.{name}</string>
+<key>ProgramArguments</key><array>{args}<string>CANARY_ARG</string></array>
+<key>WorkingDirectory</key><string>CANARY_VALUE</string></dict></plist>"#
+        );
+        let path = jobs.join(format!("{name}.plist"));
+        std::fs::write(&path, xml).unwrap();
+        if name == "entry" {
+            plist::Value::from_file(&path)
+                .unwrap()
+                .to_file_binary(path)
+                .unwrap();
+        }
+    }
+    let (code, out, err) = home.run(NOW, &["checkup"]);
+    assert_eq!(code, 1);
+    let report = home.read("out/reports/latest.json");
+    for text in [&out, &err, &report] {
+        assert!(!text.contains("CANARY_") && !text.contains(".venv/bin"));
+    }
+    for name in [
+        "demo.module",
+        "demo.entry",
+        "demo.project",
+        "demo.wrapped",
+        "reload",
+    ] {
+        assert!(report.contains(name), "{name}");
+    }
+    for name in ["demo.native", "demo.other"] {
+        assert!(!report.contains(name));
+    }
 }
 
 /// The process that holds the watcher's two locks, as a live watcher does,

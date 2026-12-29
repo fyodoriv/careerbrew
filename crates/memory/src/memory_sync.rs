@@ -115,7 +115,7 @@ pub fn append_file_with(
         for _ in 0..3 {
             let latest = read(root, path)?;
             let text = format!("{}{section}", latest.as_deref().unwrap_or(before));
-            if replace_inside(root, path, latest.as_deref(), &text, &mut before_replace)? {
+            if replace_inside(path, latest.as_deref(), &text, &mut before_replace)? {
                 return Ok(());
             }
         }
@@ -136,7 +136,6 @@ pub fn append_file_with(
 /// (#3035). `false` leaves it. A save between this last read and the rename
 /// is still lost (docs/rust-migration.md).
 fn replace_inside(
-    root: &Path,
     path: &Path,
     seen: Option<&str>,
     text: &str,
@@ -145,9 +144,10 @@ fn replace_inside(
     let mut hook = Ok(());
     let wrote = crate::context()?
         .store()
-        .write_text_checked(path, text, || {
+        .write_text_checked(path, text, |reader| {
             hook = before_replace();
-            hook.is_ok() && matches!(read(root, path), Ok(now) if now.as_deref() == seen)
+            hook.is_ok()
+                && matches!(reader.read_text(path, None, false), Ok(now) if now.as_deref() == seen)
         })?;
     hook?;
     Ok(wrote)
@@ -182,7 +182,7 @@ fn rewrite_with_storage(
     }
     let text = format!("{new}{}", &now[old.len()..]);
     if inside(root, path) {
-        return replace_inside(root, path, Some(&now), &text, before_replace);
+        return replace_inside(path, Some(&now), &text, before_replace);
     }
     let mut file = tempfile::NamedTempFile::new_in(
         path.parent()
