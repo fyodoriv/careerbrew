@@ -632,6 +632,24 @@ pub(super) fn run(
                     }
                 },
                 |seconds| {
+                    // In a marked debug home let the observer advance the
+                    // loop only after it has seen the completed pass.
+                    #[cfg(debug_assertions)]
+                    if std::env::var("CAREERBREW_TEST_WATCH_CLOCK").as_deref() == Ok("step")
+                        && ctx.test_owner()
+                    {
+                        use std::io::Write;
+                        let mut output = std::io::stdout().lock();
+                        writeln!(output, "watch waiting")?;
+                        output.flush()?;
+                        let mut line = String::new();
+                        std::io::stdin().read_line(&mut line)?;
+                        return if line == "next\n" {
+                            Ok(())
+                        } else {
+                            Err(unavailable())
+                        };
+                    }
                     std::thread::sleep(Duration::from_secs(seconds));
                     Ok(())
                 },
