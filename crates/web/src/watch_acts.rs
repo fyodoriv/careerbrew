@@ -280,11 +280,6 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     let today = Clock::now(&ctx.root)?.at.date_naive();
     careerbrew_day::results::summary(&ctx.root, today).ok()?;
     if action == "on" && !running {
-        if std::env::var("CAREERBREW_ROUTE_DAY_WATCH")
-            .is_ok_and(|mode| mode.trim().eq_ignore_ascii_case("python"))
-        {
-            return None;
-        }
         let repo = careerbrew_vault::checkout::root();
         let status = std::process::Command::new(crate::actions_run::native_bin()?)
             .arg("__day-watch-start")
