@@ -2022,6 +2022,10 @@ fn purge_paths(root: &Path, dir: &Path, paths: &mut Vec<PathBuf>) -> Option<()> 
     for entry in std::fs::read_dir(dir).ok()? {
         let entry = entry.ok()?;
         let path = entry.path();
+        // learn/<project>/inputs holds documents with their original extensions.
+        if entry.file_name() == "inputs" && dir.parent() == Some(root.join("learn").as_path()) {
+            continue;
+        }
         // Even taking a JSONL lock would change an installed tree hash.
         if (dir == root
             && ["plugins", "out", "cache"]

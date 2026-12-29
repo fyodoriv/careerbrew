@@ -275,6 +275,30 @@ fn refresh_moves_the_old_install_instead_of_deleting_it_first() {
 }
 
 #[test]
+fn purge_skips_consumed_study_documents_but_removes_plugin_records() {
+    // Intentional difference from Python (#3216): imported JSONL is study text.
+    let h = home();
+    install_acme(&h, "", &[]);
+    restore(&h);
+    std::fs::write(h.data.join(".plaintext"), "").unwrap();
+    let input = h.home.join("examples.jsonl");
+    let text = "[1,2]\n[3,4]\n";
+    std::fs::write(&input, text).unwrap();
+    let spec = format!("Examples:{}", input.display());
+    run_setup(&h, &["learn", "start", "toy", "--file", &spec, "--consume"]);
+    assert!(!input.exists());
+    let saved = h.data.join("learn/toy/inputs/file/examples.jsonl");
+    let evidence = h.data.join("work/evidence.jsonl");
+    std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+    std::fs::write(&evidence, "{\"origin\":\"plugin:acme\"}\n").unwrap();
+    run_setup(&h, &["plugin", "remove", "acme", "--purge-data"]);
+    assert!(!h.data.join("plugins/acme").exists());
+    assert!(std::fs::read_to_string(evidence).unwrap().trim().is_empty());
+    assert_eq!(std::fs::read_to_string(&saved).unwrap(), text);
+    assert!(!careerbrew_vault::lock::lock_path(&saved).exists());
+}
+
+#[test]
 fn purge_leaves_the_other_plugins_examples_verifiable() {
     let h = home();
     install_acme(&h, "", &[]);
