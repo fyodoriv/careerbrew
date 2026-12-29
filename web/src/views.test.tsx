@@ -1089,7 +1089,10 @@ it.each([0, 409, 500, 502])("checks the queue before grading again after an unce
   expect(posts).toBe(1);
   await act(async () => finish());
   expect(await screen.findByText("All done for now")).toBeVisible();
-  expect(screen.getByText(/Your grade for .*Original\?.* was saved already/)).toBeVisible();
+  const message = status === 409
+    ? "Your grade for “Original?” was saved already."
+    : "The card “Original?” is no longer in the queue. Your grade was probably saved.";
+  expect(screen.getByText(message)).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByText("Original?")).toBeNull();
   expect(posts).toBe(1);

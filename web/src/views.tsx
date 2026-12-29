@@ -1407,7 +1407,9 @@ export function PracticeView() {
             {busy && <span className="muted small working" aria-live="polite">Saving…</span>}
             {note && !busy && <p className="muted small" role="status">{note}</p>}
             {failure && (saved
-              ? <p role="status">Your grade for “{failure.question}” was saved already.</p>
+              ? <p role="status">{failure.conflict
+                ? `Your grade for “${failure.question}” was saved already.`
+                : `The card “${failure.question}” is no longer in the queue. Your grade was probably saved.`}</p>
               : (checking || failedCard) && <p className="error" role="alert">
                 {checking ? "Could not confirm your grade. Refresh the queue before trying again." : "Could not save your grade."}
                 {" "}Card: {failure.question}
