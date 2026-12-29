@@ -1161,6 +1161,19 @@ pub fn cycle_with_ingest(
     })
 }
 
+/// Only incoming events need thread context. Keep queue sweeps, source
+/// health, goal updates and publishing independent of the batch size.
+pub(crate) fn batch_history<T: Default>(
+    count: usize,
+    load: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if count == 0 {
+        Ok(T::default())
+    } else {
+        load()
+    }
+}
+
 pub fn cycle_with_publish(
     root: &Path,
     read_allowed: bool,
@@ -1282,7 +1295,7 @@ pub fn cycle_with_publish(
         )?;
         results.insert(name, row);
     }
-    let rows = feed::load(root)?
+    let rows = batch_history(stored_ids.len(), || feed::load(root))?
         .into_iter()
         .map(|row| (text(field(&row, "id")), row))
         .collect::<BTreeMap<_, _>>();
@@ -1377,7 +1390,7 @@ pub fn cycle_with_publish(
         )?;
     }
     let goal_updates = listen::goal_updates(root, &state["attached"]).unwrap_or_default();
-    let fresh = feed::load(root)?
+    let fresh = batch_history(mine.len(), || feed::load(root))?
         .into_iter()
         .map(|row| (text(field(&row, "id")), row))
         .collect::<BTreeMap<_, _>>();
@@ -1443,4 +1456,26 @@ pub(crate) fn status_with_record(root: &Path) -> Result<(Value, Canon)> {
 
 pub fn cycle_text(rec: &Value) -> Result<String> {
     compact(&typed(rec))
+}
+
+#[test]
+fn unchanged_inbox_skips_history_but_new_ids_keep_the_thread() {
+    for n in [14_600, 29_200, 146_000] {
+        let history = (0..n).map(Value::from).collect::<Vec<_>>();
+        let mut read = 0;
+        let rows = batch_history(0, || {
+            read += history.len();
+            Ok(history.clone())
+        })
+        .unwrap();
+        assert_eq!(read, 0);
+        assert!(rows.is_empty());
+        let rows = batch_history(1, || {
+            read += history.len();
+            Ok(history)
+        })
+        .unwrap();
+        assert_eq!(read, n);
+        assert!(rows.into_iter().eq((0..n).map(Value::from)));
+    }
 }

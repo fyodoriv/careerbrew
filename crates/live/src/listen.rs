@@ -925,12 +925,12 @@ pub fn follow_up(
 ) -> Result<(Vec<Value>, BTreeMap<String, String>)> {
     let terms = careerbrew_setup::redaction::terms_for_print(root)
         .map_err(careerbrew_feed::FeedError::value)?;
-    let every = feed::load(root)?;
+    let every = crate::live::batch_history(verdicts.len(), || feed::load(root))?;
     let by_id = every
         .iter()
         .map(|row| (text(field(row, "id")), row))
         .collect::<BTreeMap<_, _>>();
-    let originals = feed::originals(root)?;
+    let originals = crate::live::batch_history(verdicts.len(), || feed::originals(root))?;
     let entries = careerbrew_projects::project_priority::entries(root)?;
     let mut touched = BTreeMap::<String, Vec<(String, Value)>>::new();
     let mut out = Vec::new();
