@@ -2074,3 +2074,36 @@ fn a_restore_of_two_names_one_disk_reads_as_one_restores_nothing() {
     assert_eq!(names(&used), ["keep.md"]);
     assert_eq!(names(&disk), ["used"]);
 }
+
+// #3295: a backup made while `data edit` was open kept its plaintext copy.
+#[test]
+fn a_backup_leaves_out_the_copy_of_an_open_edit() {
+    let home = Home::new(&[
+        ("work/note.md", "made-up\n"),
+        (".edit/tmpAbc/note.md", "plaintext copy\n"),
+        ("work/.edit/kept.md", "a record\n"),
+    ]);
+    let (code, out, repository) = create_backup(&home);
+    assert_eq!(code, 0, "{out}");
+    assert!(
+        out.contains("Backup complete. Temporary editing files excluded."),
+        "{out}"
+    );
+    let listed = std::process::Command::new("/usr/bin/tar")
+        .arg("-tf")
+        .arg(repository.join("snapshots").join("a".repeat(64)))
+        .output()
+        .unwrap();
+    let listed = String::from_utf8_lossy(&listed.stdout);
+    assert!(
+        !listed.lines().any(|line| line.starts_with(".edit")),
+        "{listed}"
+    );
+    assert!(listed.contains("work/.edit/kept.md"), "{listed}");
+
+    let quiet = Home::new(&[("work/note.md", "made-up\n")]);
+    std::fs::create_dir(quiet.data.join(".edit")).unwrap();
+    let (code, out, _) = create_backup(&quiet);
+    assert_eq!(code, 0, "{out}");
+    assert!(!out.contains("editing files"), "{out}");
+}

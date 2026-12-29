@@ -186,6 +186,7 @@ impl Backups<'_> {
         let vault_tag = self
             .vault_tag(true)?
             .ok_or_else(|| error("cannot identify this vault"))?;
+        let editing = fs::read_dir(root.join(EDITS)).is_ok_and(|mut left| left.next().is_some());
         for path in paths.iter().cloned() {
             snapshot_stage::check()?;
             let repo = Repository::new(path, &binary, &password);
@@ -219,6 +220,9 @@ impl Backups<'_> {
             if !pruned {
                 output.push_str("Clock moved backward. New backup kept. Pruning skipped. Check the date on this computer.\n");
             }
+        }
+        if editing {
+            output.push_str("Backup complete. Temporary editing files excluded.\n");
         }
         self.emit("backup.create", "targets", paths.len())
     }
@@ -750,11 +754,16 @@ fn open_regular(path: &Path) -> io::Result<File> {
 
 type Manifest = BTreeMap<PathBuf, (u64, [u8; 32])>;
 
+/// Where `data edit` keeps the plaintext copy it edits.
+const EDITS: &str = ".edit";
+
 fn excluded_source(name: &OsStr, at_root: bool) -> bool {
     name == "cache"
         || name == ".staging"
         || (at_root
-            && (name.eq_ignore_ascii_case("machine.yaml") || name == crate::lock::MODE_LOCK))
+            && (name == EDITS
+                || name.eq_ignore_ascii_case("machine.yaml")
+                || name == crate::lock::MODE_LOCK))
 }
 
 fn vault_has_files(root: &Path) -> io::Result<bool> {
