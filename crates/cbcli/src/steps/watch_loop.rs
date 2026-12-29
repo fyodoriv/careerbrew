@@ -850,7 +850,8 @@ fn run_once(ctx: &Ctx, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
     };
     Some(Outcome {
         stdout: crate::steps::say_text(&line, &terms),
-        stderr: crate::steps::rust23::watch_damage::skipped_sources(&vault.store(), &ctx.root),
+        stderr: crate::steps::rust23::watch_damage::loops_warning(&vault.store(), &ctx.root)
+            + &crate::steps::rust23::watch_damage::skipped_sources(&cycle.unread),
         code,
         emit_event: true,
     })
@@ -989,6 +990,10 @@ fn turn(
     if let Some(stop) = crate::steps::rust28c::watch_problem(store, &ctx.root) {
         log(stop.stderr.trim_end());
         return Some(0);
+    }
+    let warning = crate::steps::rust23::watch_damage::loops_warning(store, &ctx.root);
+    if !warning.is_empty() {
+        log(warning.trim_end());
     }
     let rows = cycle(ctx, vault, interval, lock, notify);
     // After every hand-over to Python is decided, so this step has written

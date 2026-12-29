@@ -177,18 +177,24 @@ fn wrong_form(file: &str, text: &str) -> Option<&'static str> {
 }
 
 /// A damaged calendar or mail list stops that source only, so the turn says
-/// which file it skipped.
-pub(in crate::steps) fn skipped_sources(store: &Store, root: &Path) -> String {
-    [("calendar", "day/calendars.yaml"), ("mail", "mail.yaml")]
+/// which file it skipped. `unread` holds the files the cycle could not read.
+pub(in crate::steps) fn skipped_sources(unread: &[&str]) -> String {
+    unread
         .iter()
-        .filter(|(source, _)| {
-            crate::steps::rust28c::watch_source(store, root, source)
-                .is_some_and(|held| held.failure().is_some())
-        })
-        .map(|(_, file)| {
+        .map(|file| {
             format!("warning: {file} cannot be read, so this turn skipped it (fix: {RESTORE}).\n")
         })
         .collect()
+}
+
+/// A turn finishes beside a cut loop record, and says so. The file stays.
+pub(in crate::steps) fn loops_warning(store: &Store, root: &Path) -> String {
+    match unreadable(store, root, "day/loops.json") {
+        Some(_) => format!(
+            "warning: day/loops.json cannot be read, so this turn did not check the loop record (fix: {RESTORE}).\n"
+        ),
+        None => String::new(),
+    }
 }
 
 pub(in crate::steps) fn turn(

@@ -214,6 +214,8 @@ pub(super) struct Refresh {
     runs: Vec<&'static str>,
     mail: Option<crate::steps::rust10::hunt::MailPlan>,
     source_errors: Vec<(&'static str, &'static str)>,
+    /// The source lists this cycle had to read and could not (#2694).
+    pub(super) unread: Vec<&'static str>,
     cursors: Vec<(Canon, Canon)>,
     /// The snapshot and pivots from the read-only changes preview.
     changes: Option<crate::steps::rust25::Checked>,
@@ -1151,6 +1153,7 @@ fn plan_as(
     // Only due sources participate. A bad source still gets its checkpoint,
     // and the rest of this cycle runs normally.
     let mut source_errors = Vec::new();
+    let mut unread = Vec::new();
     let mut mail = None;
     if runs.contains(&"mail") {
         let last = Canon::Map(cursors.clone());
@@ -1162,7 +1165,10 @@ fn plan_as(
             source_errors.push(("mail", class));
         } else {
             match watch_source(store, root, "mail")? {
-                WatchSource::Failed(class) => source_errors.push(("mail", class)),
+                WatchSource::Failed(class) => {
+                    source_errors.push(("mail", class));
+                    unread.push("mail.yaml");
+                }
                 WatchSource::Mail => {
                     mail = Some(crate::steps::rust10::hunt::plan_mail(root, store, true)?)
                 }
@@ -1187,6 +1193,7 @@ fn plan_as(
             WatchSource::Mail => return None,
             WatchSource::Failed(class) => {
                 source_errors.push(("calendar", class));
+                unread.push("day/calendars.yaml");
                 MeetingPlan::default()
             }
             // An empty calendars file still allows Outlook from a plugin.
@@ -1294,6 +1301,7 @@ fn plan_as(
         sent,
         runs,
         source_errors,
+        unread,
         mail,
         cursors,
         changes,

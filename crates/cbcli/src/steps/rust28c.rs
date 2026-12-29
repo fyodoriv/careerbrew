@@ -1927,9 +1927,14 @@ pub(super) fn watch_problem(store: &Store, root: &Path) -> Option<Outcome> {
     // Startup settings take precedence over the focus inputs for this turn.
     startup_problem(store, root)
         .or_else(|| damaged_loop(store, root))
-        // A cut loop record holds no rows to check, so it stops here.
+        // A folder in place of the loop record stops here. A cut record does
+        // not: the turn warns and goes on.
         .or_else(|| {
-            crate::steps::rust23::watch_damage::unreadable(store, root, "day/loops.json")
+            (!root.join("day/loops.json").is_file())
+                .then(|| {
+                    crate::steps::rust23::watch_damage::unreadable(store, root, "day/loops.json")
+                })
+                .flatten()
                 .map(damaged_stop)
         })
         .or_else(|| {
