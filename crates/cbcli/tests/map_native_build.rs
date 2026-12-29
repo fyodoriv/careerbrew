@@ -271,6 +271,35 @@ fn a_live_lock_is_reported_once_and_never_stolen() {
 }
 
 #[test]
+fn cargo_run_reuses_the_target_directory_unless_cross_compiling() {
+    shell(
+        r#"
+        cp "$REPO/scripts/native.sh" scripts/
+        export CI=true CARGO_TARGET_DIR="$HOME/shared target"
+        tool cargo '[ "$1" = run ] && [ "$CARGO_TARGET_DIR" = "$HOME/shared target" ] || exit 90
+            case " $* " in
+              *" --target-dir "*) exit 91 ;;
+              *" --target fixture-host "*) echo host ;;
+              *" --target "*) exit 92 ;;
+              *) echo default ;;
+            esac'
+        run() { bash scripts/native.sh privacy scan --staged; }
+        [ "$(run)" = default ]
+        [ "$(CARGO_BUILD_TARGET=another-target run)" = host ]
+        [ "$(CARGO_BUILD_TARGET=fixture-host run)" = default ]
+        mkdir -p .cargo
+        printf '[build]\ntarget-dir = "other"\n' >.cargo/config.toml
+        [ "$(run)" = default ]
+        echo 'target = "another-target"' >>.cargo/config.toml
+        [ "$(run)" = host ]
+        rm .cargo/config.toml
+        mkdir -p "$HOME/.cargo"
+        echo 'build.target = "another-target"' >"$HOME/.cargo/config"
+        [ "$(run)" = host ]"#,
+    );
+}
+
+#[test]
 fn selector_never_caches_an_old_debug_program_for_a_cross_target() {
     shell(
         r#"
