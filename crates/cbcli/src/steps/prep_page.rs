@@ -462,7 +462,8 @@ pub(super) fn run(ctx: &Ctx, store: &Store, visible: bool, terms: &[String]) -> 
                         .or_else(|| line.strip_prefix(UNCONFIRMED))
                 })
             }) {
-                let line = format!("{UNREAD}\n{UNCONFIRMED}{}", cut(next, LINE + 18, terms));
+                let next = careerbrew_policy::outputs::redact_union(next, terms);
+                let line = format!("{UNREAD}\n{UNCONFIRMED}{next}");
                 page.text = page.text.replacen(UNREAD, &line, 1);
             }
         }

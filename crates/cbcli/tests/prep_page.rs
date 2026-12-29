@@ -19,9 +19,14 @@ fn run(home: &Path, args: &[&str]) -> (Option<i32>, String) {
 }
 
 fn run_at(home: &Path, now: &str, args: &[&str]) -> (Option<i32>, String) {
+    run_with_calendar(home, now, args, "")
+}
+
+fn run_with_calendar(home: &Path, now: &str, args: &[&str], url: &str) -> (Option<i32>, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
         .args(args)
         .env_clear()
+        .env("SYNTHETIC_ICS", url)
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", home)
         .env("CAREERBREW_HOME", home.join("data"))
@@ -194,7 +199,7 @@ fn a_failed_refresh_keeps_tomorrows_meeting_unconfirmed() {
     put(
         home.path(),
         "day/calendars.yaml",
-        &format!("calendars:\n- kind: ics\n  url: http://{addr}/team.ics\n"),
+        "calendars:\n- kind: ics\n  url: env:SYNTHETIC_ICS\n",
     );
     std::thread::spawn(move || {
         let ics = format!(
@@ -220,9 +225,21 @@ fn a_failed_refresh_keeps_tomorrows_meeting_unconfirmed() {
             .unwrap();
         }
     });
-    assert!(prep(home.path()).1.contains("Next one-to-one: 2026-11-21"));
+    let refresh = || {
+        let (code, said) = run_with_calendar(
+            home.path(),
+            "2026-11-20T09:00:00+00:00",
+            &["work", "proofs", "list", "--prep"],
+            &format!("http://{addr}/team.ics"),
+        );
+        assert_eq!(code, Some(0), "{said}");
+        let page = std::fs::read_to_string(home.path().join("data").join(PAGE)).unwrap();
+        (said, page)
+    };
+    let (_, first) = refresh();
+    assert!(first.contains("Next one-to-one: 2026-11-21"), "{first}");
     for _ in 0..2 {
-        let (said, page) = prep(home.path());
+        let (said, page) = refresh();
         assert!(said.contains("next one-to-one: unconfirmed"), "{said}");
         assert!(page.contains("Calendar unread"), "{page}");
         assert!(

@@ -14,7 +14,7 @@ pub fn page_text(html: &str) -> std::result::Result<std::borrow::Cow<'_, str>, &
         Regex::new(r#"(?i)<input\s[^>]*?\btype\s*=\s*["']?password(?:["'\s/>])"#).unwrap()
     });
     let text = TAG.replace_all(html, "\n");
-    if text.split_whitespace().take(21).count() <= 20 && PASSWORD.is_match(html) {
+    if text.split_whitespace().nth(20).is_none() && PASSWORD.is_match(html) {
         return Err("page requires sign-in");
     }
     Ok(text)
@@ -300,6 +300,13 @@ pub fn secret_header_names(headers: &[String]) -> BTreeSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_password_field_alone_does_not_reject_a_long_page() {
+        let field = "<input TYPE = 'password'>";
+        assert!(page_text(&format!("{field}{}", "word ".repeat(20))).is_err());
+        assert!(page_text(&format!("{field}{}", "word ".repeat(21))).is_ok());
+    }
 
     #[test]
     fn a_redirect_from_https_to_plain_http_is_refused() {
