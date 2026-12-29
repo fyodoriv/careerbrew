@@ -757,11 +757,11 @@ type Manifest = BTreeMap<PathBuf, (u64, [u8; 32])>;
 /// Where `data edit` keeps the plaintext copy it edits.
 const EDITS: &str = ".edit";
 
-fn excluded_source(name: &OsStr, at_root: bool) -> bool {
+fn excluded_source(name: &OsStr, at_root: bool, is_dir: bool) -> bool {
     name == "cache"
         || name == ".staging"
         || (at_root
-            && (name == EDITS
+            && ((name == EDITS && is_dir)
                 || name.eq_ignore_ascii_case("machine.yaml")
                 || name == crate::lock::MODE_LOCK))
 }
@@ -777,14 +777,22 @@ fn vault_has_files(root: &Path) -> io::Result<bool> {
             snapshot_stage::check()?;
             let entry = entry?;
             let name = entry.file_name();
+            let kind = entry.file_type()?;
+            // Finder files and unused locks come with a folder that holds no records.
+            if name == ".DS_Store"
+                || (name.as_bytes().ends_with(b".lock")
+                    && kind.is_file()
+                    && entry.metadata()?.len() == 0)
+            {
+                continue;
+            }
             // These setup files do not make a fresh vault a data source.
-            if excluded_source(&name, at_root)
+            if excluded_source(&name, at_root, kind.is_dir())
                 || (at_root && (name == crate::store::TERMS_FILE || name == ".plaintext"))
                 || (at_root && name == crate::lock::UPDATE_LOCK)
             {
                 continue;
             }
-            let kind = entry.file_type()?;
             let path = entry.path();
             // Verification can create this log on a fresh machine.
             if (kind.is_file() && path != event_log)
@@ -804,11 +812,11 @@ fn manifest(root: &Path, source: bool) -> Result<Manifest, TransferError> {
             snapshot_stage::check()?;
             let entry = entry?;
             let name = entry.file_name();
-            if source && excluded_source(&name, dir == root) {
+            let kind = entry.file_type()?;
+            if source && excluded_source(&name, dir == root, kind.is_dir()) {
                 continue;
             }
             let path = entry.path();
-            let kind = entry.file_type()?;
             if kind.is_dir() {
                 collect(root, &path, source, files)?;
             } else if kind.is_file() {
