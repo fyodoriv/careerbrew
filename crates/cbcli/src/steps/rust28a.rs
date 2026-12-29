@@ -895,16 +895,16 @@ fn web_log(root: &std::path::Path) -> Option<(File, u64)> {
 }
 
 /// `; cause: …` for a message that names `logs/web.log`: why the start failed
-/// and the last line written there after byte `from`. Private terms are
-/// hidden in all that text before it is cut. With no term list the line stays
-/// out.
+/// and the last new line in the log after byte `from`. The old server writes
+/// there too. Private terms are hidden in all that text before it is cut, all
+/// matches at once: two terms can overlap. With no term list the line stays out.
 fn cause_text(ctx: &Ctx, from: u64, why: &str) -> String {
     let line = open_terms(ctx).ok().and_then(|terms| {
         let mut log = File::open(ctx.root.join("logs/web.log")).ok()?;
         log.seek(SeekFrom::Start(from)).ok()?;
         let mut raw = Vec::new();
         log.read_to_end(&mut raw).ok()?;
-        let text = careerbrew_policy::outputs::redact(&String::from_utf8_lossy(&raw), &terms);
+        let text = careerbrew_policy::outputs::redact_union(&String::from_utf8_lossy(&raw), &terms);
         let last = text
             .lines()
             .map(str::trim)
@@ -927,7 +927,8 @@ fn starts_on_a_spare_port(ctx: &Ctx, tok: &str) -> Result<(), String> {
     // A log that cannot be opened has its own message, after this trial.
     let (errors, from) = match web_log(&ctx.root) {
         Some((log, from)) => (std::process::Stdio::from(log), from),
-        None => (std::process::Stdio::null(), 0),
+        // No byte is past this one: an older line is no cause of this start.
+        None => (std::process::Stdio::null(), u64::MAX),
     };
     let mut child = background_serve_command(ctx, port)
         .and_then(|cmd| spawn_server(cmd, errors))
