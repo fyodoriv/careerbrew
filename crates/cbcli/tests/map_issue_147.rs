@@ -781,6 +781,37 @@ fn accept_all_needs_yes_in_the_cli_and_an_agent_never_sees_titles() {
     assert_eq!(code, 1, "a decided group is gone: {out}{err}");
 }
 
+// Intentional difference from Python (#3202). Equal counts do not prove membership.
+#[test]
+fn a_group_confirmation_refuses_a_same_size_swap() {
+    for action in ["accept-all", "dismiss-all"] {
+        let home = home(ZONE);
+        chores(&home, 0..3);
+        let seen = group(&view(&home, NOW));
+        let id = seen["id"].as_str().unwrap();
+        let removed = seen["ids"][2].as_str().unwrap();
+        assert_eq!(home.run(NOW, &["day", action, id]).0, 2);
+        home.ok(NOW, &["day", "dismiss", removed]);
+        chores(&home, 3..4);
+        let current = group(&view(&home, NOW));
+        let added = current["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| !seen["ids"].as_array().unwrap().contains(row))
+            .unwrap()
+            .as_str()
+            .unwrap();
+        let (code, out, err) = home.run(NOW, &["day", action, id, "--yes", "--count", "3"]);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            out.contains(removed) && out.contains(added) && out.contains("look again"),
+            "{out}"
+        );
+        assert_eq!(titles(&home, "proposed").len(), 3);
+    }
+}
+
 #[test]
 fn the_web_app_needs_yes_for_a_group() {
     for names in [["alpha", "beta", "gamma", "delta"], ["1", "2", "3", "4"]] {
