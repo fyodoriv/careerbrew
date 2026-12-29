@@ -249,6 +249,9 @@ Python still handles `--show`, relative paths and the default checkout.
 
 Terms need at least two characters. Two-character terms match whole words
 without regard to case. Letters, digits and underscores keep a word together.
+In Chinese or Japanese text without spaces, the scanner misses a two-character
+name that touches another letter or ideograph. Check those names manually
+before sharing the text.
 
 careerbrew blocks these from every exit:
 - the `name`, `employer`, `email`, and `sensitive:` entries in `private/profile.yaml`;
