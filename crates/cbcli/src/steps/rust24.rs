@@ -7254,20 +7254,31 @@ fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
     let Some(Canon::Str(yes)) = get(state, "telemetry_consent_time").filter(|v| truthy(v)) else {
         return none;
     };
-    let data = match std::fs::read(log) {
-        Ok(data) => data,
+    use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+    let mut file = match std::fs::File::open(log) {
+        Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return none,
         Err(_) => return None,
     };
+    let len = usize::try_from(file.metadata().ok()?.len()).ok()?;
+    let mut end = if offset > len { 0 } else { offset };
+    if end == len {
+        return Some((Vec::new(), end));
+    }
+    file.seek(SeekFrom::Start(end as u64)).ok()?;
+    let mut reader = BufReader::new(file.take((len - end) as u64));
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_secs();
     let cap = crate::events::stamp(now.saturating_sub(30 * 24 * 60 * 60));
     let since = yes.as_str().max(cap.as_str());
-    let mut end = if offset > data.len() { 0 } else { offset };
-    let mut out = Vec::new();
-    for line in data[end..].split_inclusive(|byte| *byte == b'\n') {
+    let mut out = std::collections::VecDeque::new();
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        reader.read_until(b'\n', &mut bytes).ok()?;
+        let line = bytes.as_slice();
         if !line.ends_with(b"\n") {
             break;
         }
@@ -7282,13 +7293,14 @@ fn pending_events(state: &Pairs, log: &Path, install: &str) -> Option<Pending> {
         if let Some(row) = row {
             let event = careerbrew_reports::telemetry::to_event(&row, install, since);
             if !event.is_null() {
-                out.push((event, end));
+                if out.len() == 2000 {
+                    out.pop_front();
+                }
+                out.push_back((event, end));
             }
         }
     }
-    let skip = out.len().saturating_sub(2000);
-    out.drain(..skip);
-    Some((out, end))
+    Some((out.into(), end))
 }
 
 /// `json.dumps(value, indent=1, sort_keys=True)` input.
@@ -7761,19 +7773,24 @@ fn record_week(
             .is_some_and(|day| start <= day && day < end)
     };
     let rows = |rel: &str| reader.rows(&reader.path(rel));
-    let days = rows("logs/events.jsonl").map(|rows| {
-        rows.iter()
-            .filter(|row| {
-                text(row, "event").as_deref() == Some("cli.run")
-                    && text(row, "command").is_some_and(|command| {
-                        careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
-                    })
-                    && in_week(row, "ts")
-            })
-            .filter_map(|row| clock.local_day(&text(row, "ts")?).ok().flatten())
-            .collect::<std::collections::BTreeSet<_>>()
-            .len()
-    });
+    let mut active = std::collections::BTreeSet::new();
+    let days = reader
+        .visit_events(0, |row| {
+            if text(row, "event").as_deref() == Some("cli.run")
+                && text(row, "command").is_some_and(|command| {
+                    careerbrew_reports::allowlists::USER_COMMANDS.contains(&command.as_str())
+                })
+            {
+                if let Some(day) = text(row, "ts")
+                    .and_then(|ts| clock.local_day(&ts).ok().flatten())
+                    .filter(|day| start <= *day && *day < end)
+                {
+                    active.insert(day);
+                }
+            }
+            Some(())
+        })
+        .map(|_| active.len());
     let cards = rows("tutor/card-reviews.jsonl")
         .map(|rows| rows.iter().filter(|row| in_week(row, "at")).count());
     let exercises = rows("tutor/exercise-attempts.jsonl").map(|rows| {
