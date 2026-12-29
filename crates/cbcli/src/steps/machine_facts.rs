@@ -43,16 +43,19 @@ pub(super) fn native_problem() -> Option<Value> {
     })
 }
 
-/// A data file as `machine._data_files` sees it; None for a symlink.
+/// A link in a personal folder blocks readiness just as it blocks a switch.
 fn has_data(dir: &Path) -> Option<bool> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Some(false);
-    };
+    match std::fs::symlink_metadata(dir) {
+        Ok(meta) if meta.is_dir() => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(false),
+        _ => return Some(true),
+    }
+    let entries = std::fs::read_dir(dir).ok()?;
     for entry in entries {
         let path = entry.ok()?.path();
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.file_type().is_symlink() {
-            return None;
+            return Some(true);
         }
         if meta.is_dir() {
             if has_data(&path)? {
@@ -397,7 +400,7 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
         (false, Value::Null, Value::Null)
     };
     let mut personal = false;
-    for dir in careerbrew_setup::machine::PERSONAL_DIRS {
+    for dir in careerbrew_setup::machine::personal_dirs() {
         personal |= has_data(&ctx.root.join(dir))?;
     }
     let plugins = plugins()?;

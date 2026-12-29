@@ -261,15 +261,17 @@ fn a_refused_corporate_switch_changes_nothing_and_an_untouched_profile_loses_job
     let example = home.read("profile.yaml");
     assert!(example.contains("180000"), "{example}");
 
-    home.write("jobs/kept.yaml", "kept: true\n");
     for edited in [
         example.replace("180000", "123456"),
         "name: Sam Example\n\"remote_preference\": remote\n".to_owned(),
     ] {
         home.write("profile.yaml", &edited);
         let switch = ["machine", "set", "corporate"];
-        refused(&home, &[], &switch, "profile.yaml has job-hunt fields");
+        home.write("jobs/kept.yaml", "kept: true\n");
+        refused(&home, &[], &switch, "job-hunt data found in jobs/");
         assert_eq!(home.read("jobs/kept.yaml"), "kept: true\n");
+        std::fs::remove_file(home.data.join("jobs/kept.yaml")).unwrap();
+        refused(&home, &[], &switch, "profile.yaml has job-hunt fields");
         assert_eq!(home.read("profile.yaml"), edited);
     }
 
@@ -1541,6 +1543,185 @@ fn a_job_hunt_goal_blocks_the_corporate_role_until_its_file_is_gone() {
     home.ok(NOW, &switch);
 }
 
+// Intentional difference from Python (#3253): two-character terms count as words.
+#[test]
+fn short_names_and_terms_match_only_whole_words() {
+    let home = Home::new(&[
+        QUIET,
+        ("profile.yaml", "sensitive: [Zq]\n"),
+        ("sensitive-terms.txt", "Qx\n"),
+    ]);
+    home.ok(NOW, &["data", "set", "profile.yaml", "--name", "Li"]);
+    let file = home.base.join("draft.md");
+    let scan = ["privacy", "scan", "--file", file.to_str().unwrap()];
+    for draft in ["Li", "(LI).", "Zq", "Qx"] {
+        std::fs::write(&file, draft).unwrap();
+        let (code, out) = said(&home, &[], &scan);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("1 finding(s)"), "{out}");
+        assert!(
+            !out.replace(file.to_str().unwrap(), "").contains(draft),
+            "{out}"
+        );
+    }
+    std::fs::write(&file, "link plain Ali li2 _li li_ éli Li文 Zqq Qxx").unwrap();
+    assert!(home.ok(NOW, &scan).contains("0 finding(s)"));
+}
+
+// Intentional difference from Python (#3253): a CV alone blocks the switch.
+#[test]
+fn a_cv_keeps_the_machine_personal() {
+    let home = Home::new(&[QUIET, ("career-ops/cv.md", "Synthetic CV")]);
+    refused(&home, &[], &["machine", "set", "corporate"], "career-ops/");
+    assert!(!home.data.join("machine.yaml").exists());
+    assert_eq!(home.read("career-ops/cv.md"), "Synthetic CV");
+}
+
+#[test]
+fn a_cv_blocks_the_switch_before_linked_or_damaged_yaml_can_hand_over() {
+    for name in ["profile.yaml", "goals.yaml"] {
+        let home = Home::new(&[QUIET, ("career-ops/cv.md", "Synthetic CV")]);
+        let switch = ["machine", "set", "corporate"];
+        let path = home.data.join(name);
+        let target = home.base.join("synthetic.yaml");
+        std::fs::write(&target, "{}\n").unwrap();
+        std::os::unix::fs::symlink(target, &path).unwrap();
+        refused(&home, &[], &switch, "error:");
+        assert!(path.is_symlink());
+        std::fs::remove_file(&path).unwrap();
+        home.write(name, "\u{feff}\u{feff}broken: [");
+        refused(&home, &[], &switch, "error:");
+        assert!(!home.data.join("machine.yaml").exists());
+        assert_eq!(home.read("career-ops/cv.md"), "Synthetic CV");
+    }
+}
+
+#[test]
+fn only_after_checking_personal_paths_can_both_commands_hand_over_yaml() {
+    for name in ["profile.yaml", "goals.yaml"] {
+        let home = Home::new(&[QUIET]);
+        let path = home.data.join(name);
+        let target = home.base.join("synthetic.yaml");
+        std::fs::write(&target, "{}\n").unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        for linked in [true, false] {
+            if !linked {
+                std::fs::remove_file(&path).unwrap();
+                home.write(name, "\u{feff}\u{feff}{}\n");
+            }
+            let before = tree(&home.data);
+            for args in [
+                &["machine", "set", "corporate"][..],
+                &["machine", "new-user"],
+            ] {
+                let (code, out) = said(&home, &[], args);
+                assert_eq!(code, 64, "{name} {args:?}: {out}");
+                assert_eq!(path.is_symlink(), linked);
+                assert_eq!(tree(&home.data), before);
+            }
+        }
+    }
+}
+
+#[test]
+fn new_user_skips_the_switch_on_an_existing_corporate_machine() {
+    let home = Home::new(&[QUIET, CORPORATE, ("career-ops/cv.md", "Synthetic CV")]);
+    refused(
+        &home,
+        &[],
+        &["machine", "new-user"],
+        "install the company plugin first",
+    );
+    assert_eq!(home.read("machine.yaml"), CORPORATE.1);
+    assert_eq!(home.read("career-ops/cv.md"), "Synthetic CV");
+}
+
+#[test]
+fn the_switch_names_a_linked_output_and_leaves_all_reports_alone() {
+    for name in ["out/strategy.md", "out/reports/run.html", "out/reports"] {
+        let home = Home::new(&[QUIET, ("out/progress.html", "keep")]);
+        let link = home.data.join(name);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        let target = home.base.join("synthetic");
+        std::fs::write(&target, "linked report").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let (code, out) = said(&home, &[], &["machine", "set", "corporate"]);
+        assert_eq!(code, 2, "{out}");
+        assert!(
+            out.contains(name) && out.contains("this is a link"),
+            "{out}"
+        );
+        assert!(!out.contains("reports folder"), "{out}");
+        assert_eq!(std::fs::read_link(link).unwrap(), target);
+        assert_eq!(text(&target), "linked report");
+        assert_eq!(home.read("out/progress.html"), "keep");
+        assert!(!home.data.join("machine.yaml").exists());
+    }
+}
+
+#[test]
+fn new_user_refuses_a_linked_cv_before_plugin_readiness_without_writes() {
+    let home = Home::new(&[QUIET]);
+    let plugin = home.base.join("plugin");
+    home.ok(
+        NOW,
+        &[
+            "plugin",
+            "new",
+            "Zyxquo",
+            "--dir",
+            plugin.to_str().unwrap(),
+            "--no-prompt",
+        ],
+    );
+    assert!(home.data.join("plugins.lock.json").is_file());
+    let cv = home.base.join("synthetic.md");
+    std::fs::write(&cv, "Synthetic CV").unwrap();
+    let link = home.data.join("career-ops/cv.md");
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&cv, &link).unwrap();
+    let before = tree(&home.data);
+    let original = tree(&plugin);
+    let (code, out) = said(
+        &home,
+        &[],
+        &[
+            "machine",
+            "new-user",
+            "--email",
+            "sample@example.com",
+            "--name",
+            "Synthetic",
+        ],
+    );
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("career-ops/"), "{out}");
+    assert_eq!(std::fs::read_link(link).unwrap(), cv);
+    assert_eq!(tree(&home.data), before);
+    assert_eq!(tree(&plugin), original);
+    assert!(readiness(&home, "no job-hunt folders").starts_with("FAIL"));
+}
+
+// Python does not check career-ops, so a hand-over would bypass the guard.
+#[test]
+fn a_link_in_place_of_the_cv_or_its_folder_blocks_the_switch_natively() {
+    for path in ["career-ops", "career-ops/cv.md"] {
+        let home = Home::new(&[QUIET]);
+        let link = home.data.join(path);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        let folder = home.base.join("synthetic");
+        std::fs::create_dir(&folder).unwrap();
+        let cv = folder.join("cv.md");
+        std::fs::write(&cv, "Synthetic CV").unwrap();
+        let target = if path.ends_with(".md") { &cv } else { &folder };
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        refused(&home, &[], &["machine", "set", "corporate"], "career-ops/");
+        assert!(!home.data.join("machine.yaml").exists());
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read_to_string(cv).unwrap(), "Synthetic CV");
+    }
+}
+
 /// A legacy `.cbk` backup of a personal home with these files.
 fn backup(files: &[(&str, &str)]) -> (Home, PathBuf) {
     let home = Home::new(files);
@@ -1580,6 +1761,7 @@ fn a_restore_on_a_corporate_machine_refuses_every_form_of_job_hunt_data() {
         ("out/reports/run-1.html", "<p>made-up</p>\n"),
         ("out/interview-acme.md", "made-up notes\n"),
         ("Jobs/tracker.yaml", "jobs: []\n"),
+        ("career-ops/cv.md", "Synthetic CV"),
         ("tutor/attempts.jsonl", "{}\n"),
         (
             "goals.yaml",

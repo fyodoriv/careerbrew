@@ -752,6 +752,65 @@ fn blocked_packs_never_write_a_report() {
     assert!(result.contains("proof pack blocked"), "{result}");
 }
 
+// Intentional difference from Python (#3253): a hyphen cannot hide a headcount.
+#[test]
+fn proof_pack_omits_hyphenated_team_size_when_metrics_are_private() {
+    let case = with_proofs(
+        "pack-private-team",
+        PROOF_ROWS,
+        "policy:\n  public_metrics: false\n",
+        &[],
+        "work linkedin --pack --role 'Lead of a ten-person team'",
+    );
+    let got = play(&case, &Side::Native, map_ids::Ids::default());
+    let page = got["files"]["out/reports/latest.html"].as_str().unwrap();
+    assert!(page.contains("Lead |") && page.contains("Lead. I focus on"));
+    assert!(!page.contains("ten-person"));
+}
+
+// Intentional difference from Python (#3253): remove only listed headcounts.
+#[test]
+fn the_block_and_proof_pack_use_the_same_headcount_rule() {
+    for (role, expected) in [
+        ("Lead of a five-designer team", "Lead"),
+        ("Lead of a five-designer engineering team", "Lead"),
+        ("Lead of the zero-trust team", "Lead of the zero-trust team"),
+        (
+            "Built two-way group messaging",
+            "Built two-way group messaging",
+        ),
+        ("Built one-click deploys", "Built one-click deploys"),
+        ("Led a two-week team offsite", "Led a two-week team offsite"),
+        (
+            "Led a three-step group review",
+            "Led a three-step group review",
+        ),
+        ("Built first-class tools", "Built first-class tools"),
+    ] {
+        let script = format!("work linkedin --role '{role}'\nwork linkedin --pack --role '{role}'");
+        let case = with_proofs(
+            "headcount-rule",
+            PROOF_ROWS,
+            "policy:\n  public_metrics: false\n",
+            &[],
+            &script,
+        )
+        .env("CAREERBREW_LLM", "off");
+        let got = play(&case, &Side::Native, map_ids::Ids::default());
+        let block = got["files"]["out/linkedin.md"].as_str().unwrap();
+        let page = got["files"]["out/reports/latest.html"].as_str().unwrap();
+        assert!(
+            block.contains(&format!("{expected}. Focused on")),
+            "{role}: {block}"
+        );
+        assert!(page.contains(&format!("{expected} |")), "{role}");
+        assert!(page.contains(&format!("{expected}. I focus on")), "{role}");
+        if role != expected {
+            assert!(!block.contains("five-designer") && !page.contains("five-designer"));
+        }
+    }
+}
+
 #[test]
 fn proof_pack() {
     let (profile, evidence) = seed();

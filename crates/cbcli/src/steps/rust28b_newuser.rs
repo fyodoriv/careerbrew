@@ -26,13 +26,13 @@
 //! - `work/connectors.yaml` or `profile.yaml` is not a map, a stored
 //!   connector is not a map, or a value would not dump as PyYAML dumps it;
 //! - a prepared plugin's `settings_defaults` sets more than the ladder and
-//!   the level, `out/reports` holds a folder or a link when the role
-//!   changes, a run page reads differently (`unowned::summaries`), or the
+//!   the level, a run page reads differently (`unowned::summaries`), or the
 //!   clock or zone could differ from Python's.
 //!
 //! Once Git starts or writes begin, a later failure stops locally.
 use super::super::machine_facts;
 use super::super::plugin_install;
+use super::super::rust07::CorporateTransition;
 use super::super::rust28c_policy::guide;
 use super::super::rust28c_ready::pages_on;
 use super::super::unowned::{
@@ -487,9 +487,9 @@ fn no_email(ctx: &Ctx, company: &Company) -> Option<Outcome> {
 }
 
 /// Runs `machine new-user` natively; None hands it over to Python.
-pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+pub(super) fn run(args: &Parsed, ctx: &Ctx, plan: Option<CorporateTransition>) -> Option<Outcome> {
     let mut must_finish = false;
-    run_checked(args, ctx, &mut must_finish).or_else(|| {
+    run_checked(args, ctx, plan, &mut must_finish).or_else(|| {
         must_finish.then(|| {
             super::super::rust14::cli_error(
                 ctx,
@@ -501,7 +501,12 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outcome> {
+fn run_checked(
+    args: &Parsed,
+    ctx: &Ctx,
+    plan: Option<CorporateTransition>,
+    must_finish: &mut bool,
+) -> Option<Outcome> {
     if !review_clock_ok() {
         return None;
     }
@@ -676,14 +681,9 @@ fn run_checked(args: &Parsed, ctx: &Ctx, must_finish: &mut bool) -> Option<Outco
         ),
     )]);
     let sources_text = crate::pyyaml::safe_dump(&sources)?;
-    let corporate = careerbrew_setup::machine::role().ok()? == "corporate";
-    let transition = if corporate {
-        None
-    } else {
-        match super::super::rust07::corporate_transition(ctx, &store)? {
-            Ok(plan) => Some((plan, machine_yaml(&store, ctx)?)),
-            Err(message) => return ctx.python_error("machine.new-user", "roleerror", &message),
-        }
+    let transition = match plan {
+        Some(plan) => Some((plan, machine_yaml(&store, ctx)?)),
+        None => None,
     };
 
     let prof_path = ctx.root.join("profile.yaml");
