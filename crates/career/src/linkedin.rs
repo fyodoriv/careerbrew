@@ -84,9 +84,11 @@ const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|betw
 
 /// `_ANY`: every digit run and number word.
 fn any() -> String {
-    // Count the whole headcount, including "twenty-one-person", but keep "one-click".
+    // Match joined numbers before testing the suffix, so "twenty-one" stays
+    // together. Only headcount suffixes count, leaving "one-click" intact.
+    let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
     format!(
-        r"\$?[\w.,%+-]*\d[\w.,%+-]*|\b(?:{WORDS})(?:-(?:{WORDS}))*-person\b|(?<!no )\b(?:{WORDS})\b(?!-)"
+        r"\$?[\w.,%+-]*\d[\w.,%+-]*|{joined}-(?:person|member|strong|engineer|developer)\b|(?<!no ){joined}\b(?!-)"
     )
 }
 

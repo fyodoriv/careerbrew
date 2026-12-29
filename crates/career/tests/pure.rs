@@ -73,6 +73,11 @@ fn the_clean_drops_tickets_prefixes_repos_and_optional_numbers() {
         ),
         ("Built one-click deploys", "Built one-click deploys."),
         ("Led a twenty-one-person team", "Led team."),
+        ("Led an eight-member team", "Led team."),
+        ("Led a ten-engineer team", "Led team."),
+        ("Led a six-strong team", "Led team."),
+        ("Led a twenty-two-developer team", "Led team."),
+        ("Led a team of twenty-one", "Led a team."),
         (
             "Grew revenue 25% year over year",
             "Grew revenue year over year.",
