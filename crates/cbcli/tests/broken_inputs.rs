@@ -857,9 +857,8 @@ fn watch_once_names_each_damaged_file() {
     cases.push(("day/notifications.json", "wrong type", Damaged::Text("3")));
     cases.push(("day/notifications.json", "not UTF-8", Damaged::NotUtf8));
     cases.push(("day/notifications.json", "a folder", Damaged::Folder));
-    // A turn only lists these. A cut loop record has its own test.
+    // A turn only lists these. The loop record has its own test.
     for file in [
-        "day/loops.json",
         "day/pm-resets.json",
         "day/work-today.json",
         "work/checks.yaml",
@@ -921,14 +920,11 @@ fn watch_once_says_nothing_of_a_source_that_is_not_due() {
     assert_eq!(turn.cursors["mail"]["at"], "2999-01-01T00:00:00");
 }
 
-// A cut loop record does not stop the rest of the turn.
+// A damaged loop record does not stop the rest of the turn.
 #[test]
-fn watch_once_warns_about_a_cut_loop_record() {
+fn watch_once_warns_about_a_damaged_loop_record() {
     common::strict_here(NOW);
     for (form, damage) in forms("{\"loops\": [") {
-        if matches!(damage, Damaged::Folder) {
-            continue;
-        }
         let turn = watch_once_damaged("day/loops.json", &damage, &[("day/cursors.json", DUE)]);
         let case = format!("{form}: {} {}", turn.err, turn.cursors);
         assert_eq!(turn.code, Some(0), "{case}");
@@ -939,6 +935,63 @@ fn watch_once_warns_about_a_cut_loop_record() {
         );
         assert!(turn.kept, "{case}");
         assert!(moved(&turn, "feed"), "{case}");
+    }
+}
+
+// Every turn reads the calendar list, also when the calendar is not due.
+#[test]
+fn watch_once_warns_about_a_calendar_list_that_is_not_due() {
+    common::strict_here(NOW);
+    const FRESH: &str = r#"{"calendar": {"at": "2999-01-01T00:00:00", "ok": true}}"#;
+    let turn = watch_once_damaged(
+        "day/calendars.yaml",
+        &Damaged::Text("accounts: [{id: \"a"),
+        &[("day/cursors.json", FRESH)],
+    );
+    assert_eq!(
+        (turn.code, turn.err.as_str()),
+        (Some(0), "warning: day/calendars.yaml cannot be read, so this turn skipped it (fix: restore it from a backup).\n")
+    );
+    assert_eq!(turn.cursors["calendar"]["at"], "2999-01-01T00:00:00");
+}
+
+// The watcher stays one process for many turns, so it says each cause once.
+#[test]
+fn the_watcher_logs_each_damaged_file_once() {
+    common::strict_here(NOW);
+    let damaged = "accounts: [{id: \"a";
+    let h = home_with(
+        &[
+            ("day/watch.json", r#"{"state": "on", "version": 2}"#),
+            ("day/calendars.yaml", damaged),
+            ("mail.yaml", damaged),
+            ("day/loops.json", "{\"loops\": ["),
+        ],
+        false,
+    );
+    let mut child = common::native_command(&h, &["__day-watch", "--interval=1", "--turns=2"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    if child
+        .wait_timeout(Duration::from_secs(60))
+        .unwrap()
+        .is_none()
+    {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("the watcher did not end");
+    }
+    let out = child.wait_with_output().unwrap();
+    let log = String::from_utf8(out.stdout).unwrap();
+    for file in ["day/calendars.yaml", "mail.yaml", "day/loops.json"] {
+        let warned = log
+            .lines()
+            .filter(|line| line.starts_with(&format!("warning: {file} ")))
+            .count();
+        assert_eq!(warned, 1, "{file}: {log}");
     }
 }
 
