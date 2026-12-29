@@ -8,6 +8,17 @@ const messages: Record<SourceHealthStatus, string> = {
   error: "The latest work source check failed.", unknown: "Work source freshness is unknown.",
 };
 
+const lastCheck: Record<SourceHealthStatus, string> = {
+  healthy: "Work sources were current.", missing: "Work sources were not set up.",
+  stopped: "Work source refresh was stopped.", stale: "Work sources needed a fresh pull.",
+  error: "The previous work source check failed.", unknown: "Work source freshness was unknown.",
+};
+
+const sourceStatus: Record<SourceHealthStatus, string> = {
+  healthy: "is current", missing: "has no data", stopped: "is no longer refreshing",
+  stale: "needs a fresh pull", error: "could not refresh", unknown: "has no freshness information",
+};
+
 function age(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return "unknown age";
   if (seconds < 60) return "less than a minute ago";
@@ -34,9 +45,9 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry 
   const warning = valid.status !== "healthy" || valid.reason === "optional-gap";
   return <section className={`${warning ? "callout callout-warn" : "callout"} feed-health`} aria-label="Work source health">
     {failure}
-    <p><strong>{error ? `Last known status: ${valid.status}.` : messages[valid.status]}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
+    <p><strong>{error ? `Last known status: ${lastCheck[valid.status]}` : messages[valid.status]}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
     {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
-    {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.health_label ?? source.health}; acquired {age(source.age_seconds)}.</li>)}</ul>}
+    {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {sourceStatus[source.health]}. Last acquired {age(source.age_seconds)}.</li>)}</ul>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
     {warning && <RepairRequest status={valid.status} />}
     {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. Ask Claude to check the saved row facts before updating them. New activity does not review them.</p>}
@@ -45,5 +56,5 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry 
 
 export function SourceAge({ row, health }: { row: ResultRow; health: FeedHealth | null }) {
   const source = health?.sources?.find((item) => item.name === row.feed_source);
-  return <span className="muted small source-age"> Source {source ? `${source.health_label ?? source.health}; acquired ${age(source.age_seconds)}` : "freshness unknown"}.</span>;
+  return <span className="muted small source-age"> Source {source ? `${sourceStatus[source.health]}. Last acquired ${age(source.age_seconds)}` : "freshness unknown"}.</span>;
 }

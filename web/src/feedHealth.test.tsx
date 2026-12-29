@@ -92,6 +92,22 @@ it("406-14/15 direct activity preserves old row-fact review and adapter state", 
   expect(screen.getByRole("region")).toHaveTextContent("review is due");
 });
 
+it("explains missing setup and stale sources after a failed refresh (#3288)", () => {
+  const health: FeedHealth = { ...current, status: "missing", sources: [
+    { ...current.sources[0], health: "stale", health_label: "Stale" },
+  ] };
+  render(<>
+    <FeedHealthNotice data={health} error="synthetic failure" />
+    <SourceAge row={{ id: "row", title: "safe", at: "now", kind: "note", source: "evidence", feed_source: "tickets" }} health={health} />
+  </>);
+  const region = screen.getByRole("region");
+  expect(region).toHaveTextContent("Last known status: Work sources were not set up.");
+  expect(region).toHaveTextContent("Set up my Careerbrew work feed.");
+  expect(region).toHaveTextContent("tickets: needs a fresh pull");
+  expect(screen.getByText(/Source needs a fresh pull/)).toHaveTextContent("acquired 14 min ago");
+  expect(screen.getByRole("alert")).toHaveTextContent("synthetic failure");
+});
+
 it("406-16 an ambiguous id prefix is not source provenance", () => {
   render(<SourceAge row={{ id: "tickets:ambiguous", title: "safe", at: "now", kind: "note", source: "evidence" }} health={current} />);
   expect(screen.getByText(/Source freshness unknown/)).toBeVisible();
