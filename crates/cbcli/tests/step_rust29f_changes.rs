@@ -3199,6 +3199,12 @@ fn a_work_turn_with_a_project_file_is_like_python() {
                 ("day/2026-11-30.jsonl", TICKETS),
             ],
         );
+        // This recording exercises a quiet turn with an up-to-date log.
+        // Newer results intentionally trigger recovery in Rust (#3212).
+        std::fs::File::open(h.data.join("day/2026-11-30.jsonl"))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
         std::fs::create_dir_all(h.home.join("notes")).unwrap();
         std::fs::write(h.home.join("notes/parser.md"), NOTES).unwrap();
         edit_state(&h, |state| {
