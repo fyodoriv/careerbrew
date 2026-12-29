@@ -3461,6 +3461,13 @@ fn home_with_history(name: &str) -> (Home, tempfile::TempPath) {
     for file in HISTORY {
         assert!(home.data.join(file).exists(), "{file}: {first:?}");
     }
+    // The record the file comparisons leave out: size and change time.
+    let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
+    let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+    for file in HISTORY {
+        let size = std::fs::metadata(home.data.join(file)).unwrap().len();
+        assert_eq!(state["history"][file][0], size, "{file}: {state}");
+    }
     (home, inbox)
 }
 
