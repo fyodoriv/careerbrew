@@ -16,7 +16,15 @@ struct Run {
 
 const DEFAULT_CHECKS: [&str; 2] = ["local-gate", "public-readiness"];
 
+/// The check runs of `release-on-need.yml` and `release-program.yml`. Both put them on the head of
+/// main, so a gate that counts them waits for itself and no release ever starts (#3311).
+fn release_job(name: &str) -> bool {
+    matches!(name, "release-on-need" | "add the ready programs")
+        || name.starts_with("ready program (")
+}
+
 fn checks(mut runs: Vec<Run>, required: Option<Vec<String>>) -> Value {
+    runs.retain(|run| !release_job(&run.name));
     // Keep the original order of names but use the highest id for each rerun.
     runs.sort_by_key(|r| r.id);
     let mut latest: Vec<Run> = Vec::new();
@@ -216,6 +224,10 @@ fn latest_tag(tags: &[String]) -> Option<[u64; 3]> {
         .max()
 }
 
+// GitHub refuses release notes over 125,000 characters.
+const LISTED_CHANGES: usize = 200;
+const NOTES_BYTES: usize = 100_000;
+
 fn plan(
     repo: String,
     tags: Vec<String>,
@@ -247,8 +259,10 @@ fn plan(
         };
     let number = format!("{x}.{y}.{z}");
     let tag = format!("v{number}");
-    let mut notes = format!("## careerbrew {number}\n\n");
-    for (title, group) in SECTIONS.iter().zip(groups) {
+    let heading = format!("## careerbrew {number}\n\n");
+    let mut notes = heading.clone();
+    let total: usize = groups.iter().map(Vec::len).sum();
+    for (title, group) in SECTIONS.iter().zip(&groups) {
         if !group.is_empty() {
             notes.push_str(&format!("### {title}\n\n"));
             for item in group {
@@ -256,6 +270,15 @@ fn plan(
             }
             notes.push('\n');
         }
+    }
+    if total > LISTED_CHANGES || notes.len() > NOTES_BYTES {
+        notes = format!("{heading}This release holds {total} changes, too many to list here.\n\n");
+        for (title, group) in SECTIONS.iter().zip(&groups) {
+            if !group.is_empty() {
+                notes.push_str(&format!("- {title}: {}\n", group.len()));
+            }
+        }
+        notes.push('\n');
     }
     let previous = last.map(|_| format!("v{a}.{b}.{c}"));
     let link = match &previous {

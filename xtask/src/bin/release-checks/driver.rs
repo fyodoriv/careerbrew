@@ -99,6 +99,19 @@ fn invalid() -> ExitCode {
     ExitCode::from(2)
 }
 
+/// One plain sentence on the page of the run, so a release that did not happen is seen.
+fn summary(reason: &str) -> Result<()> {
+    let Some(path) = env::var_os("GITHUB_STEP_SUMMARY") else {
+        return Ok(());
+    };
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    writeln!(file, "No release: {}.", reason.replace(['\r', '\n'], " "))?;
+    Ok(())
+}
+
 // Spool large check histories and logs without blocking a child on a full pipe.
 fn command(tool: &str, args: &[&str], dir: &str) -> Result<String> {
     let mut file = tempfile::tempfile()?;
@@ -164,7 +177,7 @@ impl Driver {
             "::notice::release-on-need: {}; nothing released",
             reason.replace(['\r', '\n'], " ")
         );
-        Ok(())
+        summary(reason)
     }
 
     fn required(&self) -> Option<Vec<String>> {
@@ -293,7 +306,14 @@ impl Driver {
                 return self.skip("release", detail);
             }
             if start.elapsed() >= wait {
-                return self.skip("release", &format!("still waiting: {detail}"));
+                // With CI green this run had to release. Without it, the end of CI starts another.
+                if status[0] != true {
+                    return self.skip("release", &format!("still waiting: {detail}"));
+                }
+                let reason = format!("the wait time is over: {detail}");
+                self.outputs(&[("release", "false")])?;
+                summary(&reason)?;
+                return Err(format!("{reason}; nothing released").into());
             }
             thread::sleep(interval);
         }
