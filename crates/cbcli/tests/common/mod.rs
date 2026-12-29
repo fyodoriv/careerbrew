@@ -1223,6 +1223,11 @@ pub fn named_json_list(args: &[&str], answer: &mut serde_json::Value) {
 /// Multi-command recordings store stdout without argv. Check the #57 key
 /// while the flow still knows the command, then compare the exact row bytes.
 pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
+    if args == ["config", "show"]
+        || (args.starts_with(&["report", "latest"]) && !args.contains(&"--json"))
+    {
+        *stdout = before_command_labels(stdout);
+    }
     // Intentional Rust difference (#3258). python_removal_ready checks the new line.
     if args == ["plugin", "list"] {
         *stdout = stdout
@@ -1244,6 +1249,89 @@ pub fn recorded_flow_rows(args: &[&str], stdout: &mut String) {
         .and_then(|s| s.strip_suffix("}\n"))
         .unwrap_or_else(|| panic!("missing list object for {args:?}"));
     *stdout = format!("{rows}\n");
+}
+
+/// Intentional difference (#2959). Compare the rest of each recorded line
+/// byte for byte. map_2531_run_pages checks the new labels on actual stdout.
+pub fn before_command_labels(text: &str) -> String {
+    if matches!(
+        text,
+        "no run pages yet: run `careerbrew review` to make a page.\n"
+            | "no run pages yet: run `careerbrew review` to make a page. Pages are off, so first run `careerbrew config set run_pages true`.\n"
+    ) {
+        return "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)\n".to_owned();
+    }
+    if text.starts_with("live feed: ") {
+        return text.replacen("\n  Not stored: chat\n", "\n  not_stored: chat\n", 1);
+    }
+    if text.starts_with("page: ") {
+        return text
+            .replacen("\nCheckup: Blocked at ", "\ncheckup: blocked at ", 1)
+            .replacen("\nReview: OK at ", "\nreview: ok at ", 1)
+            .replacen("\n[REDACTED]: OK at ", "\n[REDACTED]: ok at ", 1)
+            .replacen(
+                "\nWork collect: Blocked at ",
+                "\nwork-collect: blocked at ",
+                1,
+            )
+            .replacen("\nPlugin new: Blocked at ", "\nplugin-new: blocked at ", 1);
+    }
+    if text.contains("run page(s) in ") {
+        let mut out = text.to_owned();
+        let width = text
+            .lines()
+            .filter_map(|line| line.find(']'))
+            .max()
+            .unwrap_or(0)
+            + 1;
+        for (name, id, status) in [
+            ("Review", "review-20261119-080000", "OK"),
+            ("Checkup", "checkup-20261120-090000", "Blocked"),
+        ] {
+            let name = format!("{name} [{id}]");
+            out = out.replace(
+                &format!("{name:<width$} {status:<8} "),
+                &format!("{id:<36} {:<8} ", status.to_ascii_lowercase()),
+            );
+        }
+        return out;
+    }
+    if text.starts_with("jobs_weakest_first ") {
+        // The first setting has a nonempty list representation. Its value
+        // starts one space beyond the widest displayed key.
+        let first = text.lines().next().unwrap();
+        let width = first.len() - first["jobs_weakest_first".len()..].trim_start().len() - 1;
+        return text
+            .split_inclusive('\n')
+            .map(|line| {
+                if let Some(rest) = line.strip_prefix("Standup window [standup_window] ") {
+                    return format!("standup_window     {}", rest.trim_start())
+                        .replace("Previous day [previous-day]", "previous-day")
+                        .replace("Since last [since-last]", "since-last")
+                        .replace("Previous day ", "previous-day ");
+                }
+                if let Some(rest) = line.strip_prefix("Notify backend [notify_backend] ") {
+                    return format!("notify_backend     {}", rest.trim_start())
+                        .replace("Terminal notifier [terminal-notifier]", "terminal-notifier");
+                }
+                let Some((key, tail)) = line.split_once(' ') else {
+                    return line.to_owned();
+                };
+                // Redaction runs after padding. These fixture keys have
+                // nonempty values, so count the spaces that survived.
+                let remove = if key.contains("[REDACTED]") {
+                    (tail.len() - tail.trim_start().len()).min(width.saturating_sub(18))
+                } else {
+                    width.saturating_sub(key.len().max(18))
+                };
+                match tail.strip_prefix(&" ".repeat(remove)) {
+                    Some(rest) => format!("{key} {rest}"),
+                    None => line.to_owned(),
+                }
+            })
+            .collect();
+    }
+    text.to_owned()
 }
 
 pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {

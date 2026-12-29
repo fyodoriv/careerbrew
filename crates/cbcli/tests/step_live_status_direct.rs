@@ -403,9 +403,10 @@ fn status_preserves_mapping_order_and_escapes_nested_text() {
     assert!(
         got.stdout
             .lines()
-            .any(|line| line == "  not_stored: tickets, chat"),
+            .any(|line| line == "  Not stored: tickets, chat"),
         "{got:?}"
     );
+    assert_eq!(got.stdout.matches("not_stored").count(), 0);
     let got = observe(&h, &["work", "live", "status", "--json"], &Side::Native);
     assert_eq!(got.code, Some(0));
     let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();

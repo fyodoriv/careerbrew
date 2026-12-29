@@ -67,6 +67,14 @@ pub fn has_choices(key: &str) -> bool {
             .any(|row| row.0 == key && matches!(row.2, P::Choice(_) | P::PmSendVia))
 }
 
+/// Literal choices declared in the settings table, in help order.
+pub fn fixed_choices(key: &str) -> &'static [&'static str] {
+    match DEFAULTS.iter().find(|row| row.0 == key) {
+        Some((_, _, P::Choice(choices), _)) => choices,
+        _ => &[],
+    }
+}
+
 /// A validator.
 enum P {
     Text,

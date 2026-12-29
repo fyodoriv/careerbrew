@@ -6,7 +6,7 @@
 use super::rust14::get;
 use super::rust16::out;
 use super::rust28b2_collect::Source;
-use super::rust29b_connectors::Conn;
+use super::rust29b_connectors::{Conn, Ev};
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
 use careerbrew_career::month_row::{self, link, Month, Note, Sources, When};
@@ -378,6 +378,13 @@ fn jira_items(ctx: &Ctx, sources: &[Canon]) -> (Vec<Value>, Vec<&'static str>) {
         match conn.run(source, "jira", &mut false) {
             Ok(found) => rows.extend(found.iter().map(from_canon)),
             Err(_) => errors.push(failed),
+        }
+        if conn
+            .events
+            .drain(..)
+            .any(|event| matches!(event, Ev::Cut(_)))
+        {
+            errors.push("the closed ticket list was cut short (fix: run `careerbrew connect jira` and retry the month)");
         }
     }
     (rows, errors)
