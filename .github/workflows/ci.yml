@@ -323,10 +323,11 @@ jobs:
       # approved pictures: CAREERBREW_VISUAL_PICTURES in gate-part.yml (docs/ci.md).
       os: ubuntu-24.04
       # The optional second pass without Python still needs two machines.
+      # A pull request has no inputs: an empty value here fails the part without a log.
       selected: >-
         ${{ (!inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name)) &&
         (matrix.part.name != 'checks' || inputs.part == 'checks' || needs.classify.outputs.web_only == 'true') &&
-        (matrix.part.name != 'e2e-2' || ((github.event_name == 'schedule' || inputs.no_python) &&
+        (matrix.part.name != 'e2e-2' || ((github.event_name == 'schedule' || inputs.no_python == true) &&
         (inputs.part != 'e2e' || inputs.suites == '' || inputs.suites == 'all'))) }}
       partner: >-
         ${{ matrix.part.name == 'e2e-1' && github.event_name != 'schedule' && !inputs.no_python &&
