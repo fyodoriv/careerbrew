@@ -660,6 +660,8 @@ A recorded suite that also compares with Python (it asks whether `.venv/bin/pyth
 A suite whose cases grade an exercise asks the same question (`rows_2088_component_answers`), so those cases run in a share, where the guard lets the exact practice harness through.
 The gate no longer runs the skipped suites with Python installed; they hold no comparison that needs it.
 The replay builds all suites in one `cargo` call and runs as many suites at a time as the machine has processors (`REPLAY_JOBS`).
+For #3235, replay starts the six suites over 90 seconds in run 52442002627 first, longest first, when selected.
+Other suites keep their input order. Nextest gives the work-lane drill and course walks priority 100 within their existing shares.
 The replay stops a suite after 900 seconds and reports it as failed (`REPLAY_SUITE_SECONDS`); it needs `timeout` or `gtimeout`, so a plain Mac has no limit.
 A recorded suite asks for Python only in that one form.
 A test refuses these other questions on a `.venv` path, direct or through a plain `let` variable: `.exists()`, `.try_exists()`, `.is_file()`, `.is_dir()` and `.metadata()`.
