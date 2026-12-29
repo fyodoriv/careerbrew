@@ -255,7 +255,8 @@ careerbrew work plan --hours 6  # today's plan
 careerbrew work priority set billing --rank 1 --match 'PROJ-*' --match acme/billing   # rank projects; the PM update, plan, and Next step follow it (`work priority show`)
 # agent-added tasks wait for your acceptance; the reply gives their inbox id and exact `day accept` command
 careerbrew day inbox [--group grp-...]   # restricted output maps safe task ids to inbox ids; an explicit group shows every member; 3+ alike ones (`inbox_group_min`) show as one group
-careerbrew day accept-all grp-... --yes --count 3   # or dismiss-all: decide a whole group at once (without --yes it only says what it would do; another count changes nothing)
+careerbrew day accept-all grp-...                   # preview the group first (or use dismiss-all)
+careerbrew day accept-all grp-... --yes --count 3   # confirm that preview. If membership changed, review again.
 careerbrew day reopen <id>      # bring back a suggestion careerbrew hid because its source shows it done (a PR merged, a review you gave, CI green; `inbox_expire_done`)
 careerbrew checklist            # getting started: the first steps for a new user, each done or with its command (Dashboard shows it until done; `first_run_checklist false` hides it)
 careerbrew work task "Tell the repo owner about the file" --why "..." --link https://... --link 'ticket=https://...'   # --link repeats (LABEL=URL names one); Dashboard, Today, and Week show each as a link that opens in a new tab, and the why's URLs too; a value that is not a full http(s):// URL warns and shows as text
