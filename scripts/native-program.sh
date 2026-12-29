@@ -11,6 +11,11 @@
 # CAREERBREW_RELEASE_URL names another download folder; a file:// one needs CAREERBREW_TEST_RELEASE=1.
 # rust-tooling: calls the build and ships nothing itself (xtask/tests/rust_layout.rs).
 set -euo pipefail
+# Resolve a relative machine record before changing to the checkout.
+case "${CAREERBREW_HOME:-}" in
+  ""|/*|"~/"*) ;;
+  *) export CAREERBREW_HOME="$PWD/$CAREERBREW_HOME" ;;
+esac
 cd "$(dirname "$0")/.."
 
 program=target/release/careerbrew-native

@@ -84,7 +84,8 @@ SH
   chmod +x "$CAREERBREW_BIN_DIR/uv"
   hash -r
   if [[ $scenario == sealed ]]; then
-    if careerbrew --version >"$HOME/retry.log" 2>&1; then exit 1; fi
+    # A relative data root belongs to the caller, outside the checkout.
+    if (cd "$HOME" && CAREERBREW_HOME=records careerbrew --version) >"$HOME/retry.log" 2>&1; then exit 1; fi
     grep -q 'careerbrew.allowDownload true' "$HOME/retry.log"
     grep -Fq 'careerbrew --version' "$HOME/retry.log"
     test ! -e "$HOME/download-attempt"

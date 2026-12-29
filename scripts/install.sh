@@ -11,6 +11,11 @@
 # between people except the plugins they choose to install (for example one company plugin plus
 # their own team plugin, which `extends` it).
 set -euo pipefail
+# Resolve a relative machine record before changing to the checkout.
+case "${CAREERBREW_HOME:-}" in
+  ""|/*|"~/"*) ;;
+  *) export CAREERBREW_HOME="$PWD/$CAREERBREW_HOME" ;;
+esac
 cd "$(dirname "$0")/.."
 
 role="" label="" plugins=()
