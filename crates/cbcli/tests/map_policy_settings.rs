@@ -2102,10 +2102,32 @@ fn a_restore_of_two_names_one_disk_reads_as_one_restores_nothing() {
 // #3295: whether two Unicode forms of é are one name is the disk's rule.
 #[test]
 fn a_restore_of_two_unicode_forms_follows_the_disk() {
-    let (from, archive) = backup(&[
-        ("work/caf\u{e9}.md", "first\n"),
-        ("work/cafe\u{301}.md", "second\n"),
-    ]);
+    // Each spelling lies in its own folder before packing: a disk that reads
+    // them as one name would keep only one file.
+    let from = Home::new(&[]);
+    let parts = [
+        ("one", "work/caf\u{e9}.md", "first\n"),
+        ("two", "work/cafe\u{301}.md", "second\n"),
+    ];
+    let mut tar = std::process::Command::new("/usr/bin/tar");
+    tar.env("COPYFILE_DISABLE", "1").args(["-czf", "-"]);
+    for (folder, name, content) in parts {
+        let folder = from.base.join(folder);
+        std::fs::create_dir_all(folder.join("work")).unwrap();
+        std::fs::write(folder.join(name), content).unwrap();
+        tar.arg("-C").arg(folder).arg(name);
+    }
+    let packed = tar.output().unwrap();
+    assert!(packed.status.success(), "{packed:?}");
+    let written = careerbrew_vault::synthetic_transfer::write_legacy_raw(
+        &packed.stdout,
+        &from.data,
+        &from.base.join("backup.key"),
+        &[from.base.join("archives")],
+        "20261202T100000Z",
+    )
+    .unwrap();
+    let archive = written[0].clone();
     let ask = from.base.join("ask");
     std::fs::create_dir(&ask).unwrap();
     std::fs::write(ask.join("caf\u{e9}"), "").unwrap();
@@ -2130,7 +2152,15 @@ fn a_restore_of_two_unicode_forms_follows_the_disk() {
 #[test]
 fn a_restore_writes_nothing_in_a_read_only_top_folder() {
     use std::os::unix::fs::PermissionsExt;
-    let (from, archive) = backup(&[("work/note.md", "made-up\n")]);
+    // The archive holds no top-level file: that folder takes none.
+    let from = Home::new(&[("work/note.md", "made-up\n")]);
+    std::fs::remove_file(from.data.join(".plaintext")).unwrap();
+    let key_path = from.base.join("backup.key");
+    let targets = [from.base.join("archives")];
+    let written =
+        write_legacy_fixture(&from.data, &key_path, &targets, "20261202T100000Z").unwrap();
+    let archive = written[0].clone();
+    from.write(".plaintext", "");
     let used = from.base.join("used");
     std::fs::create_dir_all(used.join("work")).unwrap();
     let mode = |mode| std::fs::set_permissions(&used, std::fs::Permissions::from_mode(mode));
