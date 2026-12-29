@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# e2e: weight: 10  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
+# e2e: weight: 8  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
 # US-46: coding exercises in curriculum order, run locally with time and quality grading, synced with solved work.
 source "$(dirname "$0")/lib.sh"
 cb init >/dev/null

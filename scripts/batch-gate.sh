@@ -115,8 +115,6 @@ for i in "${!prs[@]}"; do
     gate_file "$path" && refused+=" #$n touches $path (ship it alone);"
     case "$path" in tests/e2e/us-*.sh) s+="$path " ;; esac
   done <<< "$paths"
-  # US-76 runs the comfort budget cases that US-72 leaves out (#3056): what starts US-72 starts it too.
-  if [[ "$s" == *tests/e2e/us-72-* && "$s" != *tests/e2e/us-76-comfort-budget.sh* ]]; then s+="tests/e2e/us-76-comfort-budget.sh "; fi
   stories[i]="$s"
 done
 [ -z "$refused" ] || { summary "refused:${refused%;}"; exit 2; }
