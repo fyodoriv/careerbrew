@@ -333,7 +333,7 @@ impl Rollback {
         }
         script(
             &bin.join("uv"),
-            r#"test -z "${CAREERBREW_WEB_BIN:-}" || exit 2
+            r#"test -z "${CAREERBREW_WEB_BIN:-}${CAREERBREW_NATIVE_BIN:-}" || exit 2
 [ "$1" = sync ] || printf '%s\n' "$CAREERBREW_HOME" "$3" "$5""#,
         );
         script(
@@ -397,6 +397,40 @@ impl Rollback {
         cmd.args(["-c", &self.steps]);
         cmd
     }
+}
+
+#[test]
+fn rollback_clears_the_native_override_during_setup_and_on_every_call() {
+    let fixture = Rollback::new("test home");
+    ok(fixture.install().env("CAREERBREW_NATIVE_BIN", "new-cli"));
+    let shown = ok(fixture
+        .command("careerbrew")
+        .env("CAREERBREW_NATIVE_BIN", "new-cli")
+        .arg("--version"));
+    assert_eq!(shown.lines().last(), Some("--version"));
+}
+
+#[test]
+fn rollback_refuses_an_explicitly_empty_home_before_switching() {
+    let fixture = Rollback::new("test home");
+    script(
+        &fixture.bin.join("careerbrew"),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let result = fixture
+        .install()
+        .env("CAREERBREW_HOME", "")
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("CAREERBREW_HOME is empty"));
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+    assert!(!fixture
+        .repo
+        .parent()
+        .unwrap()
+        .join("careerbrew-rollback")
+        .exists());
 }
 
 #[test]
