@@ -2018,3 +2018,72 @@ pub fn flow_before_session_contract(seen: &mut serde_json::Value) {
         _ => {}
     }
 }
+
+/// As in port_home/deadline.rs, run the dispatcher in an isolated test
+/// process. Linux may deny access to a finished child's I/O counters.
+#[cfg(target_os = "linux")]
+pub fn activity_child(args: &[&str]) {
+    if !std::env::args().any(|arg| arg == "activity-read-child") {
+        return;
+    }
+    let env = careerbrew_cli::Env {
+        columns: None,
+        stdout_is_terminal: false,
+        caps: careerbrew_cli::events::Caps::from_env(|key| std::env::var(key).ok()),
+    };
+    let argv = args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+    let bytes = || {
+        std::fs::read_to_string("/proc/thread-self/io")
+            .unwrap()
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<usize>()
+            .unwrap()
+    };
+    let before = bytes();
+    let result = careerbrew_cli::run(&argv, &env);
+    let read = bytes() - before;
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    std::fs::write(
+        home.join("activity-read.txt"),
+        format!("{read}\n{}", result.stdout),
+    )
+    .unwrap();
+    std::process::exit(0);
+}
+
+/// Allow for settings and other small inputs, but never another log pass.
+#[cfg(target_os = "linux")]
+pub fn activity_reads(home: &Home, log: &str, passes: usize) -> String {
+    let path = home.data.join("logs/events.jsonl");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, log).unwrap();
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    base(&mut cmd, home);
+    let name = std::thread::current();
+    let status = cmd
+        .args(["--exact", name.name().unwrap(), "activity-read-child"])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let result = std::fs::read_to_string(home.home.join("activity-read.txt")).unwrap();
+    let (count, output) = result.split_once('\n').unwrap();
+    let bytes = count.parse::<usize>().unwrap();
+    let expected = passes * log.len();
+    assert!(
+        (expected..expected + log.len() / 2).contains(&bytes),
+        "read {bytes} bytes, expected {expected} plus startup"
+    );
+    output.to_owned()
+}
+
+#[cfg(target_os = "linux")]
+pub fn old_polls() -> String {
+    format!(
+        "{{\"event\":\"web.api\",\"ts\":\"2024-01-01T00:00:00Z\"}}{}\n",
+        " ".repeat(1024)
+    )
+    .repeat(4096)
+}
