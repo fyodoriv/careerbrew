@@ -2,6 +2,7 @@
 
 Intentional differences from Python (#3215). Rust keeps existing replay checkouts
 and explains how to restart. Recorded answers stay unchanged.
+Both import paths reject colliding document keys before consuming files.
 
 Intentional differences from Python (#3137). Recorded answers stay unchanged.
 

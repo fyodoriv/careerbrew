@@ -15,6 +15,9 @@ command keeps the state. Agents start it with `/work learn <repo or topic>`.
 
 ## The deep loop
 
+With `learn start --consume`, choose distinct labels. For example, use
+`cpp` and `csharp`. Both `C++` and `C#` become `c`, so the import stops before writing either file.
+
 ```
 careerbrew learn start <project> --repo PATH --doc "Design:$TMPDIR/design.md" --consume
 careerbrew learn note <project> 01-core/queue.md --set FILE --consume

@@ -2541,3 +2541,46 @@ fn replay_start_preserves_the_solution() {
         assert_eq!(std::fs::read(path).unwrap(), b"my work");
     }
 }
+
+fn import_docs(
+    home: &Home,
+    repo: Option<&std::path::Path>,
+    docs: &[&str],
+    consume: bool,
+) -> Observed {
+    let mut args = vec!["learn", "start", "languages"];
+    if let Some(path) = repo {
+        args.extend(["--repo", path.to_str().unwrap()]);
+    }
+    for doc in docs {
+        args.extend(["--doc", *doc]);
+    }
+    if consume {
+        args.push("--consume");
+    }
+    observe_current(home, &args, &Side::Native)
+}
+
+#[test]
+fn consuming_colliding_labels_keeps_both_originals() {
+    let home = preservation_home();
+    let repo = sample_repo(&home);
+    let cpp = home.home.join("cpp.md");
+    let cs = home.home.join("csharp.md");
+    std::fs::write(&cpp, "C++ notes").unwrap();
+    std::fs::write(&cs, "C# notes").unwrap();
+    for source in [None, Some(repo.as_path())] {
+        let result = import_docs(
+            &home,
+            source,
+            &[
+                &format!("C++:{}", cpp.display()),
+                &format!("C#:{}", cs.display()),
+            ],
+            true,
+        );
+        assert!(result.stdout.contains("distinct labels"), "{result:?}");
+        assert_eq!(std::fs::read(&cpp).unwrap(), b"C++ notes");
+        assert_eq!(std::fs::read(&cs).unwrap(), b"C# notes");
+    }
+}

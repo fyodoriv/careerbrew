@@ -228,6 +228,16 @@ fn source(kind: &str, spec: &str) -> Result<Source> {
     })
 }
 
+pub fn check_import_keys<'a>(keys: impl Iterator<Item = &'a str>) -> Result<()> {
+    let mut seen = BTreeSet::new();
+    for key in keys {
+        if !seen.insert(key) {
+            return Err(error("ValueError", "use distinct labels before consuming documents (punctuation and case can collapse)"));
+        }
+    }
+    Ok(())
+}
+
 pub fn start(
     root: &Path,
     project: &str,
@@ -249,11 +259,22 @@ pub fn start(
     let old = new.clone();
     let mut changed = Vec::new();
     let mut unchanged = Vec::new();
+    let mut inputs = Vec::new();
     for (kind, spec) in specs {
         if !KINDS.contains(&kind.as_str()) {
             return Err(error("ValueError", format!("unknown source kind {kind:?}")));
         }
-        let mut source = source(kind, spec)?;
+        inputs.push(source(kind, spec)?);
+    }
+    if consume {
+        check_import_keys(
+            inputs
+                .iter()
+                .filter(|s| s.origin.is_some())
+                .filter_map(|s| s.record["key"].as_str()),
+        )?;
+    }
+    for mut source in inputs {
         let key = text(field(&source.record, "key"));
         let same =
             old.get(&key).and_then(|row| field(row, "hash")) == field(&source.record, "hash");

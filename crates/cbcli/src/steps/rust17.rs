@@ -2254,6 +2254,11 @@ mod learnw {
                 });
             }
         }
+        if consume {
+            if let Err(error) = lp::check_import_keys(specs.iter().map(|spec| spec.key.as_str())) {
+                return learn_fail(ctx, "learn.start", error);
+            }
+        }
         if specs.is_empty() && missing.is_none() && manifest.is_empty() {
             touch_dirs(root, std::slice::from_ref(&folder))?;
             return fail(
