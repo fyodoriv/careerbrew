@@ -507,6 +507,31 @@ fn undo_restores_an_eight_day_old_ask_once() {
 }
 
 #[test]
+fn undo_cancels_a_staged_removal_even_without_business_reading() {
+    let fx = items();
+    fx.write();
+    let before = fx.text();
+    let record = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
+            .clone()
+    };
+    let original = record();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before rewrite")).unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert_eq!(record()[2], "remove");
+    assert_eq!(fx.text(), before);
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let result = memory_sync::sync_out(fx.root(), false).unwrap();
+    assert_eq!(result["removed"], 0);
+    assert_eq!(fx.text(), before);
+    assert_eq!(record(), original);
+}
+
+#[test]
 fn undo_survives_a_stop_after_removing_an_eight_day_old_note() {
     // Undo must also work before a retry has cleared the pending line digest.
     for retry in [false, true] {
@@ -807,7 +832,7 @@ fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
             ]);
             fx.home.write("work/memory-sync.json", &state.to_string());
         }
-        let pending = record();
+        let mut pending = record();
         assert_eq!(pending[2], "add");
         assert_eq!(pending[4].is_string(), case == "legacy");
         if case == "same heading" {
@@ -826,6 +851,7 @@ fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
         let before = fx.text();
         if case != "direct" {
             assert_eq!(fx.write()["notes"], 0);
+            pending = json!([pending[0], pending[1], "seen"]);
             assert_eq!(record(), pending);
         }
         let answer = fx.mark_personal(MENTION);
@@ -833,6 +859,33 @@ fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
         assert_eq!(fx.text(), before);
         assert_eq!(record(), pending);
     }
+}
+
+#[test]
+fn a_seen_bullet_survives_an_edit_without_a_second_append() {
+    let fx = billing();
+    fx.source("billing", "chat", "#eng-billing");
+    fx.ingest(
+        &[json!({"id": MENTION, "source": "slack", "kind": "mention",
+        "at": "2026-10-21T14:00:00Z", "title": "Billing update",
+        "channel": "eng-billing", "to_me": true})],
+    );
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| {
+            assert!(!fx.text().contains("Billing update"), "stop after append");
+            Ok(())
+        })
+        .unwrap()
+    }));
+    assert!(stopped.is_err());
+    let line = notes(&fx.mem).pop().unwrap();
+    assert_eq!(fx.write()["notes"], 0);
+    let edited = fx.text().replace(&line, &format!("{line} (reviewed)"));
+    std::fs::write(&fx.mem, &edited).unwrap();
+    assert_eq!(fx.write()["notes"], 0);
+    assert_eq!(notes(&fx.mem).len(), 1);
+    assert!(fx.mark_personal(MENTION).contains("your own copy"));
+    assert_eq!(fx.text(), edited);
 }
 
 #[test]

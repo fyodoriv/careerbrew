@@ -308,6 +308,11 @@ fn adding(note: &Value) -> bool {
     note[2] == "add" || (note[2] == "pending" && removal_keep(note).is_none())
 }
 
+// Seeing a pending line prevents another append but never authorizes deletion.
+fn unconfirmed(note: &Value) -> bool {
+    adding(note) || note[2] == "seen"
+}
+
 fn own(rec: &Value, text: &str) -> BTreeSet<String> {
     let mut lines = if rec.get("own").is_some() {
         strings(rec.get("own")).into_iter().collect()
@@ -318,7 +323,7 @@ fn own(rec: &Value, text: &str) -> BTreeSet<String> {
     if let Some(notes) = rec["notes"].as_object() {
         for note in notes
             .values()
-            .filter(|note| adding(note) || removal_keep(note).is_some())
+            .filter(|note| unconfirmed(note) || removal_keep(note).is_some())
         {
             if let Some(hash) = note[0].as_str() {
                 lines.insert(hash.to_owned());
@@ -1350,7 +1355,7 @@ fn sync_out_inner(
     mut observer: impl FnMut(&Path) -> Result<()>,
 ) -> Result<Value> {
     let mut out = empty_out();
-    // Finish removals even if Undo has already changed the feed decision.
+    // Reconcile pending removals even when new notes cannot be written.
     let (removed, kept) = forget_with(root, &personal_ids(root)?, true, can_report, &mut observer)?;
     out["removed"] = json!(removed);
     let mut review = String::new();
@@ -1482,6 +1487,7 @@ fn sync_out_inner(
                     let old = notes.get(&id_digest);
                     if let Some(note) = old.filter(|note| adding(note)) {
                         if note[0].as_str().is_some_and(|h| hashes.contains(h)) {
+                            notes[id_digest] = json!([note[0], note[1], "seen"]);
                             continue;
                         }
                     } else if old.is_some_and(|note| {
@@ -1623,9 +1629,16 @@ fn forget_with(
             return Ok((0, left));
         }
     }
-    let want = ids.iter().map(|id| digest(id)).collect::<BTreeSet<_>>();
     let mut removed = 0usize;
     with_lock(root, || {
+        // Undo can change the mark while sync waits for the memory lock.
+        let current = resume_removals.then(|| personal_ids(root)).transpose()?;
+        let want = current
+            .as_ref()
+            .unwrap_or(ids)
+            .iter()
+            .map(|id| digest(id))
+            .collect::<BTreeSet<_>>();
         let mut state = read_state(root)?;
         if state.get("files").is_none() {
             state["files"] = json!({});
@@ -1651,9 +1664,9 @@ fn forget_with(
             if hit.is_empty() {
                 continue;
             }
-            // An addition is staged before append. Only sync can settle it.
+            // Neither a staged addition nor a later sighting proves ownership.
             let requested = hit.len();
-            hit.retain(|id| !adding(&notes[id]));
+            hit.retain(|id| !unconfirmed(&notes[id]));
             let mut review_copy = hit.len() != requested;
             let mut copies = BTreeMap::<String, Vec<String>>::new();
             for id in &hit {
@@ -1663,6 +1676,7 @@ fn forget_with(
             }
             let path = PathBuf::from(&key);
             let mut deleted = BTreeMap::new();
+            let mut cancelled = BTreeSet::new();
             let reported = left.len();
             let result = (|| -> Result<bool> {
                 if hit.is_empty() {
@@ -1718,6 +1732,11 @@ fn forget_with(
                             continue;
                         }
                         let Some(id) = ids.pop() else { break };
+                        if !want.contains(&id) {
+                            // Undo won before the rewrite. Keep the original bullet.
+                            cancelled.insert(id);
+                            continue;
+                        }
                         deleted.insert(id, section.map(|s| line_id(lines[s.start])));
                         lines[index] = "";
                         remaining -= 1;
@@ -1743,7 +1762,7 @@ fn forget_with(
                         .get(&text(notes[id].get(0)))
                         .copied()
                         .unwrap_or_default();
-                    if deleted.contains_key(id) || remaining == 0 {
+                    if cancelled.contains(id) || deleted.contains_key(id) || remaining == 0 {
                         return true;
                     }
                     if remaining as u64 > removal_keep(&notes[id]).unwrap_or(0) {
@@ -1789,6 +1808,10 @@ fn forget_with(
                     left.push(KeptNote::ReviewCopy(format!("Review {file}. The remaining line may be your own copy or an old generated line.")));
                 }
                 for id in hit {
+                    if cancelled.contains(&id) {
+                        notes[&id] = json!([notes[&id][0], notes[&id][1]]);
+                        continue;
+                    }
                     // Keep just the event digest and day for Undo in this file.
                     // Normal pruning expires it. Never save the removed text.
                     if removal_keep(&notes[&id]).is_some() || deleted.contains_key(&id) {
