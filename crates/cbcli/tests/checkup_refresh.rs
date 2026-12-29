@@ -1162,6 +1162,22 @@ fn a_connector_address_ureq_would_change_is_sent_as_it_is() {
     );
 }
 
+#[test]
+fn a_sign_in_redirect_keeps_the_source_stale() {
+    let (server, _) = head_proxy(&[
+        "HTTP/1.1 302 Found\r\nLocation: /login\r\nContent-Length: 0\r\n\r\n",
+        "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n<html><title>Sign in</title><form><input type=\"password\"></form></html>",
+    ]);
+    let home = with_saved(
+        "url",
+        "http://pages.example.net/added",
+        &format!("http://{server}/plan"),
+    );
+    let before = sources(&home, "billing")[0]["checked_at"].clone();
+    assert_eq!(said(&home, &[]), "page requires sign-in");
+    assert_eq!(sources(&home, "billing")[0]["checked_at"], before);
+}
+
 /// The next address of a redirect is sent as `urllib` writes it.
 #[test]
 fn a_redirect_target_is_not_encoded_again() {

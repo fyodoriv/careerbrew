@@ -1360,11 +1360,7 @@ impl PageTarget {
                 self.allowed.as_deref(),
             )
             .map_err(|error| read_error("url", &error))?;
-        static TAG: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-        let tag = TAG.get_or_init(|| regex::Regex::new("<[^>]+>").expect("fixed tag pattern"));
-        Ok(tag
-            .replace_all(&String::from_utf8_lossy(&bytes), "\n")
-            .into_owned())
+        Ok(careerbrew_sources::http::page_text(&String::from_utf8_lossy(&bytes))?.into_owned())
     }
 }
 

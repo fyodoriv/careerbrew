@@ -5,6 +5,21 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+/// Reject short password prompts before either reader treats them as content.
+pub fn page_text(html: &str) -> std::result::Result<std::borrow::Cow<'_, str>, &'static str> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new("<[^>]+>").unwrap());
+    static PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)<input\s[^>]*?\btype\s*=\s*["']?password(?:["'\s/>])"#).unwrap()
+    });
+    let text = TAG.replace_all(html, "\n");
+    if text.split_whitespace().take(21).count() <= 20 && PASSWORD.is_match(html) {
+        return Err("page requires sign-in");
+    }
+    Ok(text)
+}
+
 pub const TIMEOUT_SECONDS: u64 = 30;
 pub const MAX_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_REDIRECTS: usize = 10;
