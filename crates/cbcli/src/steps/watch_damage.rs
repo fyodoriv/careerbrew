@@ -187,7 +187,18 @@ pub(in crate::steps) fn skipped_sources(unread: &[&str]) -> String {
         .collect()
 }
 
-/// A turn finishes beside a cut loop record, and says so. The file stays.
+/// Whether a file that a turn warned about is still damaged.
+pub(in crate::steps) fn still_damaged(store: &Store, root: &Path, file: &str) -> bool {
+    let source = match file {
+        "mail.yaml" => "mail",
+        "day/calendars.yaml" => "calendar",
+        _ => return unreadable(store, root, file).is_some(),
+    };
+    crate::steps::rust28c::watch_source(store, root, source)
+        .is_some_and(|held| held.failure().is_some())
+}
+
+/// A turn finishes beside a damaged loop record, and says so. The file stays.
 pub(in crate::steps) fn loops_warning(store: &Store, root: &Path) -> String {
     match unreadable(store, root, "day/loops.json") {
         Some(_) => format!(
