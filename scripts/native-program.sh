@@ -93,9 +93,14 @@ fi
 offline=no
 GIT_TERMINAL_PROMPT=0 git fetch --quiet --tags origin >/dev/null 2>&1 </dev/null || offline=yes
 installed=""
-if downloaded && grep -q '^v[0-9]' "$marker"; then installed="$(cat "$marker")"; fi
+# An interrupted rename can leave the previous program usable. Keep retrying the tag.
+if downloaded && grep -Eq '^(v[0-9]|unfinished$)' "$marker"; then installed="$(cat "$marker")"; fi
 keep_release() {
-  echo "native program: no newer download; the program of $installed stays" >&2
+  if [ "$installed" = unfinished ]; then
+    echo "native program: download interrupted. The working program stays until the next retry" >&2
+  else
+    echo "native program: no newer download; the program of $installed stays" >&2
+  fi
   exit 0
 }
 

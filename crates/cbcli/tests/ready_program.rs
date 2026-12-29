@@ -1103,6 +1103,51 @@ fn a_plugin_refresh_refusal_never_retries_through_uv() {
     assert!(!log.exists());
 }
 
+#[test]
+fn an_interrupted_upgrade_keeps_the_old_program_offline_and_retries_online() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    machine.install();
+    release_at(&machine, "v9.9.10", "2099-01-01T00:00:00Z");
+    let marker = machine
+        .checkout
+        .join("target/release/careerbrew-native.release");
+    let mv = machine.fake.join("mv");
+    script(
+        &mv,
+        r#"if [ "${3:-}" = target/release/careerbrew-native ]; then exit 130; fi
+exec /bin/mv "$@""#,
+    );
+    let get = || {
+        machine
+            .command("bash")
+            .arg("scripts/native-program.sh")
+            .output()
+            .unwrap()
+    };
+    let stopped = get();
+    assert_eq!(stopped.status.code(), Some(130), "{}", text(&stopped));
+    std::fs::remove_file(mv).unwrap();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "unfinished\n");
+
+    let offline = machine.releases.with_file_name("offline");
+    std::fs::rename(&machine.releases, &offline).unwrap();
+    let done = get();
+    assert!(done.status.success(), "{}", text(&done));
+    let notice = String::from_utf8(done.stderr).unwrap();
+    assert_eq!(notice.lines().count(), 1, "{notice}");
+    assert!(notice.contains("stays"), "{notice}");
+    machine.works_without_python();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "unfinished\n");
+
+    std::fs::rename(offline, &machine.releases).unwrap();
+    let retry = get();
+    assert!(retry.status.success(), "{}", text(&retry));
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "v9.9.10\n");
+}
+
 /// A run that stops after the program is in place and before its release is
 /// written down fetches the release again (#2518).
 #[test]
