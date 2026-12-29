@@ -106,48 +106,45 @@ struct Run {
     minutes: f64,
 }
 
-fn runs(text: &str) -> Vec<Run> {
-    let mut rows = Vec::new();
-    for line in text.lines() {
-        if !line.contains("\"cli.run\"") && !line.contains("\"web.timing\"") {
-            continue;
+fn run(line: &str) -> Option<Run> {
+    if !line.contains("\"cli.run\"") && !line.contains("\"web.timing\"") {
+        return None;
+    }
+    let Ok(Value::Object(row)) = serde_json::from_str::<Value>(line) else {
+        return None;
+    };
+    let get = |key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
+    let event = get("event");
+    let saves = get("saves").unwrap_or_default();
+    let ts = get("ts").unwrap_or_default();
+    if event.as_deref() == Some("cli.run")
+        && get("status").as_deref() == Some("ok")
+        && known(&saves)
+    {
+        if let Some(ms) = row.get("ms").and_then(number) {
+            return Some(Run {
+                ts,
+                saves,
+                step: get("step"),
+                web: false,
+                minutes: ms / 60000.0,
+            });
         }
-        let Ok(Value::Object(row)) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        let get = |key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
-        let event = get("event");
-        let saves = get("saves").unwrap_or_default();
-        let ts = get("ts").unwrap_or_default();
-        if event.as_deref() == Some("cli.run")
-            && get("status").as_deref() == Some("ok")
-            && known(&saves)
-        {
-            if let Some(ms) = row.get("ms").and_then(number) {
-                rows.push(Run {
-                    ts,
-                    saves,
-                    step: get("step"),
-                    web: false,
-                    minutes: ms / 60000.0,
-                });
-            }
-        } else if event.as_deref() == Some("web.timing")
-            && WEB_ACTIONS.contains(&saves.as_str())
-            && get("step").is_some_and(|s| WEB_STEPS.contains(&s.as_str()))
-        {
-            if let Some(seconds) = row.get("seconds").and_then(number) {
-                rows.push(Run {
-                    ts,
-                    saves,
-                    step: get("step"),
-                    web: true,
-                    minutes: seconds / 60.0,
-                });
-            }
+    } else if event.as_deref() == Some("web.timing")
+        && WEB_ACTIONS.contains(&saves.as_str())
+        && get("step").is_some_and(|s| WEB_STEPS.contains(&s.as_str()))
+    {
+        if let Some(seconds) = row.get("seconds").and_then(number) {
+            return Some(Run {
+                ts,
+                saves,
+                step: get("step"),
+                web: true,
+                minutes: seconds / 60.0,
+            });
         }
     }
-    rows
+    None
 }
 
 fn local(ts: &str, tz: &chrono_tz::Tz) -> Result<DateTime<FixedOffset>> {
@@ -184,16 +181,16 @@ fn total(values: &[Num]) -> Value {
 
 /// `time_saved.compute`: numbers and ids only.
 pub fn compute(log: &Path) -> Result<Value> {
+    compute_checked(log, |_| true)
+}
+
+/// The dashboard must validate each physical line before counting it.
+pub fn compute_checked(log: &Path, valid: impl Fn(&str) -> bool) -> Result<Value> {
     let settings = crate::settings()?;
     let tz = crate::local_tz()?;
-    let text = if log.is_file() {
-        std::fs::read_to_string(log).map_err(|_| "cannot read the event log".to_owned())?
-    } else {
-        String::new()
-    };
     let mut weeks: BTreeMap<String, BTreeMap<String, Cell>> = BTreeMap::new();
     let mut starts: BTreeMap<String, String> = BTreeMap::new();
-    for row in runs(&text) {
+    let mut count = |row: Run| -> Result<()> {
         let local = local(&row.ts, &tz)?;
         let week = week_of(&local);
         starts.entry(week.clone()).or_insert_with(|| {
@@ -207,7 +204,7 @@ pub fn compute(log: &Path) -> Result<Value> {
             .or_default();
         if row.web && !row.step.as_deref().is_some_and(|s| DONE_STEPS.contains(&s)) {
             cell.opened += 1;
-            continue;
+            return Ok(());
         }
         let (minutes, _) = baseline(&settings, &row.saves);
         cell.runs += 1;
@@ -218,6 +215,23 @@ pub fn compute(log: &Path) -> Result<Value> {
         }
         cell.minutes_spent += row.minutes;
         cell.minutes_saved += minutes - row.minutes;
+        Ok(())
+    };
+    if log.is_file() {
+        let mut error = None;
+        careerbrew_vault::events::visit_lines(log, 0, |line| {
+            if !valid(line) {
+                return None;
+            }
+            if let Some(row) = run(line) {
+                if let Err(e) = count(row) {
+                    error = Some(e);
+                    return None;
+                }
+            }
+            Some(())
+        })
+        .ok_or_else(|| error.unwrap_or_else(|| "cannot read the event log".to_owned()))?;
     }
     let mut history = Vec::new();
     let mut saved_weeks: Vec<Num> = Vec::new();
