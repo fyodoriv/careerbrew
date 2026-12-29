@@ -129,7 +129,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   const act = useAct();
   const uncertain = "Slack delivery is uncertain. Check the conversation before you send again.";
   const sendAct = useAct((e) => {
-    if (e instanceof TypeError) return `careerbrew is not answering. Fix: start it with \`careerbrew\`. ${uncertain}`;
+    if (e instanceof TypeError) return "careerbrew is not answering. Fix: start it with `careerbrew`. " + uncertain;
     if (!(e instanceof ApiError) || e.status < 400) return uncertain;
     if (e.status === 502) {
       return e.message.startsWith("Slack could not be reached: ") && e.message.endsWith(`. ${uncertain}`) ? e.message : uncertain;
