@@ -708,7 +708,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         words(&tomorrow)?
     );
 
-    let now = careerbrew_feed::now();
+    let (at, when) = stamp();
     // Python redacts every field of the summary and every line it says.
     let terms = if own_terms {
         super::open_terms(ctx).ok()?
@@ -716,7 +716,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Vec::new()
     };
     let mut run = Run {
-        at: now.format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
+        at,
         id: String::new(),
         headline,
         headline_words,
@@ -773,8 +773,16 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if wrote.is_none() {
         return crash(ctx, "day-log");
     }
-    let when = now.format("%a %b %-d, %H:%M").to_string();
     publish(ctx, &ready, &mut run, &when, link)
+}
+
+/// Both start paths capture the time before refresh and name the page after it.
+fn stamp() -> (String, String) {
+    let now = careerbrew_feed::now();
+    (
+        now.format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
+        now.format("%a %b %-d, %H:%M").to_string(),
+    )
 }
 
 /// What a start found before it writes: both paths share it.
