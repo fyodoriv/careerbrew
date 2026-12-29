@@ -450,7 +450,13 @@ fn redact_hides_every_part_of_every_term_in_any_term_order() {
         ),
         // A term that overlaps itself, and one that repeats.
         (&["holtholt"], "holtholtholt.", "[REDACTED]."),
-        (&["holtholt"], "holtholt holtholt", "[REDACTED] [REDACTED]"),
+        (
+            &["holtholt"],
+            "holtholt, holtholt",
+            "[REDACTED], [REDACTED]",
+        ),
+        // A five-char term also matches across a space: one stretch.
+        (&["holtholt"], "holtholt holtholt", "[REDACTED]"),
         // Accents, upper case and a decomposed input.
         (
             &["brûlémarsh", "marshfénn"],
