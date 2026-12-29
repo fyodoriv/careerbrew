@@ -848,3 +848,18 @@ esac"#;
         assert_eq!(recent, !old, "{id}");
     }
 }
+
+#[test]
+pub(super) fn a_reused_pid_does_not_hold_the_build_lock() {
+    shell(
+        r#"
+        mkdir target
+        ln -s "$PPID:ThuJan100:00:001970" target/native-build.lock
+        tool ps 'echo "Tue Dec 29 12:00:00 2026"'
+        sleep() { exit 91; }
+        export -f sleep
+        build
+        builds 1
+        [ ! -L target/native-build.lock ]"#,
+    );
+}

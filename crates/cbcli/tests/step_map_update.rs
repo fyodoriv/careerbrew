@@ -3,6 +3,8 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
+#[cfg(target_os = "linux")]
+mod port_home;
 #[path = "common/update_checkout.rs"]
 mod update_checkout;
 use common::*;
@@ -206,13 +208,27 @@ fn local_plugin_home(old_step: &str) -> Home {
 }
 
 #[test]
-fn update_discovers_plugin_steps_without_reading_saved_evidence() {
+pub(super) fn update_discovers_plugin_steps_without_reading_saved_evidence() {
     let h = local_plugin_home("/standup");
     let evidence = h.data.join("work/evidence.jsonl");
     std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
     let saved = "{\"id\":\"synthetic\"}\n";
     std::fs::write(&evidence, saved).unwrap();
-    let out = observe_current(&h, &["update", "--force", "--json"], &Side::Native);
+    // Observe the child only. The parity harness reads saved files itself.
+    #[cfg(target_os = "linux")]
+    let watch = port_home::watch_reads(&evidence);
+    let result = native_command(&h, &["update", "--force", "--json"])
+        .output()
+        .unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        let reads = port_home::read_count(watch);
+        assert_eq!(
+            reads, 0,
+            "Expected 0 evidence-log reads during source discovery, received {reads}."
+        );
+    }
+    let out = observation(&h, result);
     assert_eq!(out.code, Some(0), "{out:?}");
     let update: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
     assert_eq!(update["ok"], true);

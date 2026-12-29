@@ -912,3 +912,83 @@ fn prep_finds_a_one_to_one_on_the_second_calendar_page() {
 fn prep_reports_a_failed_ics_subscription() {
     assert!(prep_calendar(&closed_port(), true).contains("cannot be confirmed"));
 }
+
+/// Intentional difference from Python (#3279): only complete searches replace the count.
+#[test]
+fn regression_3279_incomplete_review_search_keeps_two_reviews() {
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let (api, _) = serve(move |line, own| {
+        if line.contains("reviewed-by") {
+            let round = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let pull = |n: usize| serde_json::json!({"repository_url":format!("{own}/repos/synth/app"),"number":n});
+            let items = if round == 1 {
+                vec![pull(1), pull(2)]
+            } else {
+                vec![pull(1)]
+            };
+            ok(&serde_json::json!({"items":items,"total_count":if round == 3 {1} else {2},"incomplete_results":round == 2 || round == 3}).to_string())
+        } else if line.contains("/reviews") {
+            ok(r#"[{"user":{"login":"synth"},"submitted_at":"2026-10-20T08:00:00Z"}]"#)
+        } else {
+            ok(r#"{"items":[]}"#)
+        }
+    });
+    let home = Home::new(&[SETTINGS, PLAIN]);
+    sources(&home, &[&api]);
+    for failed in [false, true, true, true] {
+        let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "collect"]);
+        let saved = home.read("work/evidence.jsonl");
+        assert!(saved.contains("Reviewed 2 pull requests"), "{saved}");
+        assert!(!saved.contains("Reviewed 1 pull requests"));
+        assert_eq!(
+            out.contains("The review search was incomplete."),
+            failed,
+            "{out}{err}"
+        );
+        assert_eq!(code, i32::from(failed), "{out}{err}");
+    }
+}
+
+/// Intentional difference from Python (#3279): event 101 still counts.
+#[test]
+fn regression_3279_prep_finds_a_busy_one_to_one_after_a_hundred_free_events() {
+    let (api, _) = serve(|_, _| {
+        let free = r#"{"showAs":"free","start":{"dateTime":"2026-10-21T08:00:00"},"end":{"dateTime":"2026-10-21T09:00:00"}}"#;
+        let meeting = r#"{"subject":"1:1","showAs":"busy","start":{"dateTime":"2026-10-21T14:00:00"},"end":{"dateTime":"2026-10-21T14:30:00"}}"#;
+        ok(&format!(
+            r#"{{"value":[{},{meeting}]}}"#,
+            vec![free; 100].join(",")
+        ))
+    });
+    let page = prep_calendar(&api, false);
+    assert!(
+        page.contains("Next one-to-one: 2026-10-21 14:00, 1:1"),
+        "{page}"
+    );
+}
+
+// Test-only red branch. Run all six in one libtest process before fail-fast.
+#[path = "rows_teacher.rs"]
+mod rows_teacher;
+#[test]
+fn regression_3279_duplicate_solved_rows_leave_the_profile_unchanged() {
+    rows_teacher::duplicate_solved_rows_leave_the_profile_unchanged();
+}
+#[path = "map_native_build.rs"]
+mod map_native_build;
+#[test]
+fn regression_3279_a_reused_pid_does_not_hold_the_build_lock() {
+    map_native_build::a_reused_pid_does_not_hold_the_build_lock();
+}
+#[path = "step_rust14.rs"]
+mod step_rust14;
+#[test]
+fn regression_3279_an_idle_cycle_reports_lost_history_access() {
+    step_rust14::an_idle_cycle_reports_lost_history_access();
+}
+#[path = "step_map_update.rs"]
+mod step_map_update;
+#[test]
+fn regression_3279_update_discovers_plugin_steps_without_reading_saved_evidence() {
+    step_map_update::update_discovers_plugin_steps_without_reading_saved_evidence();
+}

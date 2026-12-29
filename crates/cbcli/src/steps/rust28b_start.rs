@@ -824,6 +824,8 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // success without the steps is neither reused nor saved.
     let mut discovery_ok = true;
     let declared = if has_steps {
+        // Red branch only: prove the read counter catches one discovery read.
+        let _ = std::fs::read(ctx.root.join("work/evidence.jsonl"));
         let plan = crate::steps::rust15::plan_with(
             ctx,
             crate::steps::rust15::Opts {

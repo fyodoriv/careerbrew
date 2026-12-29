@@ -528,3 +528,33 @@ fn a_resume_application_keeps_its_tier(tier: &str) {
         "{built}"
     );
 }
+
+/// Intentional difference from Python (#3279): a repeated slug cannot complete a sync.
+#[test]
+pub(super) fn duplicate_solved_rows_leave_the_profile_unchanged() {
+    let (home, dir) = (home(PRACTICE), catalog());
+    let fixtures = tempfile::tempdir().unwrap();
+    let file = fixtures.path().join("leetcode.com/graphql.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let row = json!({"titleSlug":"two-sum"});
+    let answer = json!({"data":{"recentAcSubmissionList":[], "questionList":{"totalNum":2,"data":[row,row]}}});
+    std::fs::write(file, answer.to_string()).unwrap();
+    let (code, out, err) = home.run_with(
+        MONDAY,
+        &[
+            ("CAREERBREW_EXERCISES", dir.as_str()),
+            (
+                "CAREERBREW_HTTP_FIXTURES",
+                fixtures.path().to_str().unwrap(),
+            ),
+            ("LEETCODE_SESSION", "synthetic"),
+        ],
+        &["exercises", "sync", "--leetcode", "someone"],
+    );
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("Incomplete solved list. Nothing changed."),
+        "{out}{err}"
+    );
+    assert!(!home.data.join("tutor/synced-solved.json").exists());
+}
