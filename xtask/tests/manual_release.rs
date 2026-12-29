@@ -124,6 +124,35 @@ fn release_keeps_installed_python_and_native_versions_together() {
 }
 
 #[test]
+fn release_leaves_the_december_sync_lock_alone() {
+    let dir = fixture();
+    let root = dir.path();
+    git(root, &["switch", "-qc", "release"]);
+    fs::write(
+        root.join("pyproject.toml"),
+        "[project]\nname = \"careerbrew\"\nversion = \"0.1.0\"\n\n[tool.uv]\npackage = false\n",
+    )
+    .unwrap();
+    fs::write(root.join(".gitignore"), "/uv.lock\n").unwrap();
+    git(root, &["add", "pyproject.toml", ".gitignore"]);
+    git(root, &["commit", "-qm", "chore: include sync manifest"]);
+    let local = "version = 1\n";
+    fs::write(root.join("uv.lock"), local).unwrap();
+    let preview = run(root, "0.2.0", true);
+    assert!(preview.status.success(), "{preview:?}");
+    let files: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert!(files.get("uv.lock").is_none());
+    let result = run(root, "0.2.0", false);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(
+        files["pyproject.toml"],
+        fs::read_to_string(root.join("pyproject.toml")).unwrap()
+    );
+    assert_eq!(fs::read_to_string(root.join("uv.lock")).unwrap(), local);
+    assert!(git(root, &["ls-files", "--", "uv.lock"]).is_empty());
+}
+
+#[test]
 fn preview_matches_release_files_without_mutating_history() {
     for tagged in [false, true] {
         let dir = fixture();

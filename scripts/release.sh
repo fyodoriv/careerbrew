@@ -58,7 +58,7 @@ if [ -f pyproject.toml ]; then
     echo "release: inconsistent version in pyproject.toml and $crate" >&2
     exit 1
   fi
-  if [ -f uv.lock ]; then
+  if [ -f uv.lock ] && git ls-files --error-unmatch -- uv.lock >/dev/null 2>&1; then
     locked="$(sed -nE '/^name = "careerbrew"$/{n;s/^version = "([^"]+)"$/\1/p;}' uv.lock)"
     if [ "$locked" != "$now" ]; then
       echo "release: inconsistent version in pyproject.toml and uv.lock" >&2
