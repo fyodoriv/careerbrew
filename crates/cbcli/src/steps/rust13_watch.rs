@@ -578,7 +578,7 @@ impl Inbox {
                 Err("Unavailable") => keep_tickets = true,
                 Err("InvalidTicketList") => {
                     eprintln!("error: {}", super::TICKET_LOOKUP_FAILED);
-                    return Err("InvalidTicketList");
+                    keep_tickets = true;
                 }
                 Err(class) => return Err(class),
             }

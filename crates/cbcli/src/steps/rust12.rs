@@ -2449,8 +2449,10 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `learn answer` can earn a retest meanwhile, so what is kept is worked
     // out again under the lock it takes (#3142).
     let _project = careerbrew_vault::lock::acquire_parent(&folder.join("model.json")).ok()?;
-    if consume && std::fs::read_to_string(file).ok().as_ref() != Some(&input) {
-        return Some(consume_error(ctx, "learn.concepts", CHANGED_INPUT));
+    if consume {
+        if let Err(error) = check_input(file, &input) {
+            return Some(consume_error(ctx, "learn.concepts", error));
+        }
     }
     let manifest = manifest_ok(root, &slug)?;
     let plan = import_plan(root, &slug, &rows, &manifest)?;
@@ -2494,8 +2496,17 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
-const CHANGED_INPUT: &str =
-    "The input changed during import. Kept the source. Check it and retry the import.";
+const UNREADABLE_INPUT: &str =
+    "cannot read the input. Check the source path and permissions, then retry the import.";
+
+fn check_input(file: &str, input: &str) -> Result<(), &'static str> {
+    if std::fs::read_to_string(file).map_err(|_| UNREADABLE_INPUT)? != input {
+        return Err(
+            "The input changed during import. Kept the source. Check it and retry the import.",
+        );
+    }
+    Ok(())
+}
 
 fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
     emit_error(ctx, command, "oserror");
@@ -2509,7 +2520,9 @@ fn consume_error(ctx: &Ctx, command: &str, message: &str) -> Outcome {
 
 // Resolve aliases after saving, then compare the original bytes before removal.
 fn consume_input(file: &str, input: &str, saved: &[&Path]) -> Result<(), &'static str> {
-    let source = Path::new(file).canonicalize().map_err(|_| CHANGED_INPUT)?;
+    let source = Path::new(file)
+        .canonicalize()
+        .map_err(|_| UNREADABLE_INPUT)?;
     for path in saved {
         if path
             .canonicalize()
@@ -2519,9 +2532,7 @@ fn consume_input(file: &str, input: &str, saved: &[&Path]) -> Result<(), &'stati
             return Ok(());
         }
     }
-    if std::fs::read_to_string(file).ok().as_deref() != Some(input) {
-        return Err(CHANGED_INPUT);
-    }
+    check_input(file, input)?;
     std::fs::remove_file(file)
         .map_err(|_| "Imported the file but could not remove the source. Check its permissions.")
 }

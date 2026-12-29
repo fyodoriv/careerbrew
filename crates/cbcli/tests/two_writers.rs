@@ -469,7 +469,7 @@ fn consume_keeps_an_edit_made_while_concepts_waits() {
     let row = "  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n";
     let first = format!("concepts:\n{row}");
     let edited = format!("{first}{}", row.replace("deploy", "rollback"));
-    fs::write(&input, first).unwrap();
+    fs::write(&input, &first).unwrap();
     let argv = [
         "learn",
         "concepts",
@@ -485,12 +485,27 @@ fn consume_keeps_an_edit_made_while_concepts_waits() {
             fs::write(&input, &edited).unwrap();
         },
     );
-    assert_eq!(fs::read_to_string(input).ok(), Some(edited), "{out:?}");
+    assert_eq!(fs::read_to_string(&input).ok(), Some(edited), "{out:?}");
     assert!(!out.status.success());
     assert!(
         String::from_utf8_lossy(&out.stderr)
             .contains("The input changed during import. Kept the source."),
         "{out:?}"
+    );
+    fs::write(&input, first).unwrap();
+    let gone = behind(
+        &h,
+        folder_lock(&h.data.join("learn/toy/model.json")),
+        &argv,
+        || {
+            fs::remove_file(&input).unwrap();
+        },
+    );
+    assert!(!gone.status.success());
+    let error = String::from_utf8_lossy(&gone.stderr);
+    assert!(
+        error.contains("cannot read the input") && !error.contains("Kept"),
+        "{gone:?}"
     );
 }
 
@@ -513,9 +528,23 @@ fn a_missing_issue_list_keeps_the_saved_ticket() {
     run(&h, &argv);
     let inbox = h.data.join("day/inbox.json");
     assert!(text(&inbox).contains("ABC-7"));
+    let mut saved = json(&inbox);
+    saved["items"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|item| item["kind"] == "new-task");
+    fs::write(&inbox, saved.to_string()).unwrap();
     fs::write(h.data.join(fixture), r#"{"errorMessages":["Unavailable"]}"#).unwrap();
     let out = common::native_command(&h, &argv).output().unwrap();
     assert!(text(&inbox).contains("ABC-7"), "{out:?}");
+    assert!(
+        json(&inbox)["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "goal"),
+        "{out:?}"
+    );
     assert!(!out.status.success());
     assert!(
         String::from_utf8_lossy(&out.stderr)
@@ -545,6 +574,19 @@ fn a_script_only_page_keeps_the_saved_research() {
     ));
     let good = text(&saved);
     assert!(good.contains("Hiring"));
+    let legacy = careerbrew_day::sha256_hex("Hiring boot()");
+    fs::write(&saved, serde_json::json!({"sha256":legacy}).to_string()).unwrap();
+    fs::write(
+        fixtures.join("example.com/jobs.html"),
+        "Hiring<script>boot()</script>",
+    )
+    .unwrap();
+    let migrated = common::native_command(&h, &argv).output().unwrap();
+    assert!(
+        migrated.status.success() && !String::from_utf8_lossy(&migrated.stdout).contains("CHANGED"),
+        "{migrated:?}"
+    );
+    assert_eq!(text(&saved), good);
     fs::write(
         fixtures.join("example.com/jobs.html"),
         "<script>boot()</script>",

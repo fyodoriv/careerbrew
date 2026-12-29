@@ -25,6 +25,7 @@ original and import it under a new label.
 
 `learn concepts` and `learn note` also check the source before removing it with
 `--consume`. If it changed, review the retained file and import it again.
+If the source disappeared, restore it before retrying.
 
 ```
 careerbrew learn start <project> --repo PATH --doc "Design:$TMPDIR/design.md" --consume

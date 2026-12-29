@@ -3887,7 +3887,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         dry.extend(stored.iter().filter_map(saved_ticket));
     }
     let mut checked = merge(stored.clone(), &dry)?;
-    let mut unavailable = false;
+    let mut ticket_error = None;
     if let Some(config) = &jira {
         let search = TicketSearch::check(config)?;
         // From the token on, nothing goes to Python.
@@ -3903,12 +3903,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 };
                 checked = merged;
             }
-            Err("Unavailable") => unavailable = true,
-            Err("InvalidTicketList") => {
-                let mut out = cli_error(ctx, "day.inbox", "valueerror", TICKET_LOOKUP_FAILED)?;
-                out.stderr = std::mem::take(&mut out.stdout);
-                return Some(out);
-            }
+            Err(error @ ("Unavailable" | "InvalidTicketList")) => ticket_error = Some(error),
             Err(_) => return failed(),
         }
     }
@@ -3927,7 +3922,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } = if current == before {
         checked
     } else {
-        if unavailable {
+        if ticket_error.is_some() {
             fresh.extend(latest.iter().filter_map(saved_ticket));
         }
         let Some(refreshed) = merge(latest, &fresh) else {
@@ -3962,7 +3957,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         );
     }
     let mut outcome = done(stdout)?;
-    if unavailable {
+    if ticket_error == Some("InvalidTicketList") {
+        outcome.stderr = format!("error: {TICKET_LOOKUP_FAILED}\n");
+        outcome.code = 2;
+    } else if ticket_error.is_some() {
         outcome.stderr = "note: Jira unavailable. Kept saved ticket suggestions.\n".into();
     }
     Some(outcome)

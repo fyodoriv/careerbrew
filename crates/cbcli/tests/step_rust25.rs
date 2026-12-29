@@ -1917,6 +1917,53 @@ fn pages_home(
 }
 
 #[test]
+fn changes_migrates_legacy_hashes_and_keeps_unreadable_pages() {
+    strict(NOW);
+    let home = pages_home("changes-hidden-scripts", &[], true);
+    let fetch = || {
+        common::native_command(&home, &["changes", "--fetch"])
+            .output()
+            .unwrap()
+    };
+    let path = home.data.join("changes/snapshot.json");
+    let snapshot =
+        || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap();
+    let first = fetch();
+    assert!(first.status.success(), "{first:?}");
+    let mut old = snapshot();
+    let id = "stripe-stripe-jobs";
+    let before = old["pages"][id].clone();
+    assert!(before.is_string());
+    old["pages"][id] = json!(&careerbrew_day::sha256_hex("Synthetic jobs boot()")[..16]);
+    std::fs::write(&path, old.to_string()).unwrap();
+    let pages = home._dir.path().join("page-http/stripe.com");
+    std::fs::write(
+        pages.join("jobs.html"),
+        "<h1>Synthetic jobs</h1><script>boot()</script>",
+    )
+    .unwrap();
+    let migrated = fetch();
+    assert!(
+        migrated.status.success()
+            && String::from_utf8_lossy(&migrated.stdout).starts_with("no changes"),
+        "{migrated:?}"
+    );
+    assert_eq!(snapshot()["pages"][id], before);
+    std::fs::write(pages.join("jobs.html"), "<script>boot()</script>").unwrap();
+    std::fs::write(pages.join("jobs_culture.html"), "New culture").unwrap();
+    let out = fetch();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains(id), "{out:?}");
+    let changes = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        !changes.contains("removed: page")
+            && changes.contains("changed: page stripe-stripe-jobs-culture"),
+        "{out:?}"
+    );
+    assert_eq!(snapshot()["pages"][id], before);
+}
+
+#[test]
 fn an_offline_changes_check_preserves_fetched_page_hashes() {
     strict(NOW);
     let home = pages_home("changes-offline-pages", BASELINE, true);
