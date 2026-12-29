@@ -619,3 +619,31 @@ exec /usr/bin/git "$@""#
         }
     }
 }
+
+/// The group of a leader that ended and left `seconds` of work in it.
+fn left_behind(seconds: &str) -> i32 {
+    use std::os::unix::process::CommandExt;
+    let mut leader = Command::new("/bin/sh")
+        .args(["-c", &format!("sleep {seconds} >/dev/null 2>&1 &")])
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = leader.id() as libc::pid_t;
+    assert!(leader.wait().unwrap().success());
+    pid
+}
+
+// #1111: a member can end a moment after the leader of its group.
+#[test]
+fn cleanup_waits_for_a_group_that_is_ending() {
+    assert_eq!(gate_primary::group_left(left_behind("0.3")), None);
+}
+
+#[test]
+fn cleanup_refuses_a_group_that_stays() {
+    let pid = left_behind("30");
+    let left = gate_primary::group_left(pid);
+    // SAFETY: this test made the group, and its member still runs.
+    unsafe { libc::killpg(pid, libc::SIGKILL) };
+    assert_eq!(left, Some(0));
+}

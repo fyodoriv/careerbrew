@@ -17,6 +17,19 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
+/// None when the group of a reaped leader is gone, else the error number of
+/// the check (0 when the group answers).
+pub fn group_left(pid: libc::pid_t) -> Option<i32> {
+    // SAFETY: signal zero only checks existence, including after reaping.
+    let found = unsafe { libc::killpg(pid, 0) };
+    let error = io::Error::last_os_error().raw_os_error().unwrap_or(0);
+    match found {
+        0 => Some(0),
+        _ if error == libc::ESRCH => None,
+        _ => Some(error),
+    }
+}
+
 // Frozen argument vectors. Compare argv boundaries again after each invocation.
 type Vector = (&'static str, &'static str, &'static str);
 const VECTORS: &[Vector] = &[
@@ -410,9 +423,8 @@ exit 0"#,
                 child.wait().unwrap()
             }
         };
-        // SAFETY: signal zero only checks existence, including after reaping.
-        let absent = unsafe { libc::killpg(pid, 0) } == -1
-            && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+        let group_error = group_left(pid);
+        let absent = group_error.is_none();
         if !absent {
             errors.push("group-outlived-reaped-leader");
         }
@@ -423,7 +435,7 @@ exit 0"#,
         }
         let entry = json!({"command":label,"started_ns":started,"ended_ns":now(),"pid":pid,"queried_pgid":pgid,"queried_sid":sid,
             "identity":identity.label(),"requested_new_session":true,"exit":status.code(),"signal":status.signal(),"timeout":timeout,"term":term,"kill":kill,
-            "leader_reaped":true,"group_absent":absent,"errors":errors});
+            "leader_reaped":true,"group_absent":absent,"group_error":group_error,"errors":errors});
         record(&prefix.with_extension("json"), &entry);
         self.commands.push(entry);
         assert!(
