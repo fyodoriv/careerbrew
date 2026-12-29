@@ -501,6 +501,61 @@ fn post(home: &Home, path: &str, body: &Value) -> u16 {
     }
 }
 
+/// #3182: unlike Python, keep the whole task address on every save.
+fn task_links_survive_import_and_a_web_save() {
+    use careerbrew_day::inbox;
+    use careerbrew_projects::priorities;
+
+    let home = home(&[]);
+    let url = format!("https://example.com/{}z", "a".repeat(280));
+    assert_eq!(url.chars().count(), 301);
+    let labeled = format!("ticket={url}");
+    let suggestion = inbox::suggestion(
+        "demo",
+        ["plan", "why", "ok", "", "task", &labeled],
+        NOW,
+        &[],
+    )
+    .unwrap()
+    .unwrap();
+    let imported = inbox::cstr(&suggestion.row, "link").unwrap();
+    assert_eq!(priorities::parse_link(imported)["url"], url);
+    assert_eq!(priorities::parse_link(&url)["url"], url);
+
+    let hidden = across_after("https://example.com/", 300);
+    let args = [
+        "work", "task", "Plan", "--source", "agent", "--why", "test", "--link", &labeled, "--link",
+        &hidden,
+    ];
+    let ran = run(&home, &args);
+    assert_eq!(ran.0, 0, "{ran:?}");
+    let read = || careerbrew_setup::value::yaml_read(&home.read("work/tasks.yaml")).unwrap();
+    let saved = read();
+    let links = &saved["tasks"][0]["links"];
+    assert_eq!(links[0]["url"], url);
+    assert!(!links[1]["url"].as_str().unwrap().contains("Zorb"));
+    assert_eq!(post(&home, "/api/tasks", &json!({"title":"Next"})), 200);
+    assert_eq!(read()["tasks"][0]["links"], *links);
+    for body in [
+        json!({"title":"Lost","link":url}),
+        json!({"title":"Lost","links":[url]}),
+    ] {
+        assert_eq!(post(&home, "/api/tasks", &body), 400);
+        assert_eq!(read()["tasks"].as_array().unwrap().len(), 2);
+    }
+    priorities::add(
+        &home.data,
+        "Imported",
+        3,
+        3,
+        json!(1),
+        None,
+        &[imported.to_owned()],
+    )
+    .unwrap();
+    assert_eq!(read()["tasks"][2]["links"][0]["url"], url);
+}
+
 /// #3146: the command, the web page and the teacher each kept 2,000 characters.
 fn long_feedback_is_saved_whole_by_every_route() {
     let home = home(&[]);
@@ -523,6 +578,7 @@ fn long_feedback_is_saved_whole_by_every_route() {
 // One test: the front reads process-wide variables.
 #[test]
 fn web_feedback_titles_and_card_notes_hold_no_part_of_a_term() {
+    task_links_survive_import_and_a_web_save();
     reader_cuts();
     long_feedback_is_saved_whole_by_every_route();
     saved_text_and_diagnostics_hide_fragments_but_keep_keys();

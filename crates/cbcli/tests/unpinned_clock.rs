@@ -28,7 +28,12 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        self.command(args).output().unwrap()
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+        command
             .args(args)
             .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .env_clear()
@@ -39,9 +44,8 @@ impl Home {
                 careerbrew_vault::test_home::marked(&self.data),
             )
             .env("CAREERBREW_KEY_FILE", self.base.join("backup.key"))
-            .env("DO_NOT_TRACK", "1")
-            .output()
-            .unwrap()
+            .env("DO_NOT_TRACK", "1");
+        command
     }
 
     /// The stdout of a command that must succeed.
@@ -67,6 +71,46 @@ fn said(out: &Output) -> String {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     )
+}
+
+#[test]
+fn encryption_setting_does_not_block_reads_or_allow_plaintext_writes() {
+    let home = Home::new().with_read_project();
+    let profile = home.data.join("profile.yaml");
+    std::fs::write(&profile, "name: Example\n").unwrap();
+    home.ok(&["data", "set", "profile.yaml", "--name", "Sample"]);
+    let before = std::fs::read(&profile).unwrap();
+    assert!(before.starts_with(careerbrew_vault::MAGIC));
+    let run = |args: &[&str], mode: &str| {
+        home.command(args)
+            .env("CAREERBREW_ENCRYPT", mode)
+            .output()
+            .unwrap()
+    };
+    for args in [
+        ["data", "show", "settings.yaml"].as_slice(),
+        &["data", "show", "profile.yaml", "--keys"],
+        &["day", "check"],
+        &["day", "history"],
+    ] {
+        let expected = home.run(args);
+        for mode in ["off", "on"] {
+            let actual = run(args, mode);
+            let text = said(&actual);
+            assert!(
+                !text.contains("native: unsupported")
+                    && !text.contains("this input is not supported"),
+                "{args:?} {mode}: {text}"
+            );
+            assert_eq!(text, said(&expected), "{args:?} {mode}");
+        }
+    }
+    let write = run(
+        &["data", "set", "profile.yaml", "--name", "Synthetic"],
+        "on",
+    );
+    assert!(!write.status.success());
+    assert_eq!(std::fs::read(profile).unwrap(), before);
 }
 
 #[test]

@@ -540,12 +540,16 @@ fn report_latest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- the data folder (`vault.py`) ----------
 
-/// The store context, when the key path prints and resolves as in Python
-/// and the vault environment is the default.
+/// Keep the default-environment requirement for changes to the vault.
 fn vault_context(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
     if std::env::var_os("CAREERBREW_ENCRYPT").is_some() {
         return None;
     }
+    read_context(ctx)
+}
+
+/// The record header selects how to read it, independent of the write mode.
+fn read_context(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
     let home = std::env::var("HOME").ok()?;
     if !home.starts_with('/') || !plain_path(&home) {
         return None;
@@ -672,7 +676,7 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     // The vault resolves the target before checking its visibility.
-    let context = vault_context(ctx)?;
+    let context = read_context(ctx)?;
     // Python reads a YAML file with a second byte-order mark.
     let yaml = [".yaml", ".yml"].iter().any(|end| name.ends_with(end));
     let saved = yaml.then(|| context.store().read_text(&ctx.root.join(name), None, false));
