@@ -17,7 +17,11 @@ fn a_launcher_on_a_checkout_without_python_runs_the_program_or_names_one_step() 
     for mode in [None, Some("--python")] {
         let dir = tempfile::tempdir().unwrap();
         let base = dir.path().canonicalize().unwrap();
-        let (checkout, bin, fake) = (base.join("checkout"), base.join("bin"), base.join("fake"));
+        let (checkout, bin, fake) = (
+            base.join("O'Brien apps"),
+            base.join("bin"),
+            base.join("fake"),
+        );
         std::fs::create_dir_all(checkout.join("target/release")).unwrap();
         std::fs::create_dir_all(&fake).unwrap();
         // The removal keeps the Rust workspace and drops `pyproject.toml`.

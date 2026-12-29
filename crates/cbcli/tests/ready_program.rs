@@ -418,6 +418,26 @@ fn rollback_open_drops_the_incompatible_web_component() {
     assert_eq!(shown.lines().last(), Some("open"));
 }
 
+#[test]
+fn rollback_keeps_quotes_in_checkout_and_records_paths() {
+    let fixture = Rollback::new("O'Brien apps");
+    ok(&mut fixture.install());
+    let root = fixture.repo.parent().unwrap().join("careerbrew-rollback");
+    let shown = ok(fixture.command("careerbrew").arg("open"));
+    assert_eq!(
+        shown,
+        format!(
+            "{}\n{}\nopen\n",
+            fixture.repo.join("private").display(),
+            root.display()
+        )
+    );
+    assert_eq!(
+        ok(fixture.command("careerbrew").arg("where")).trim(),
+        root.to_str().unwrap()
+    );
+}
+
 fn rollback_steps() -> &'static str {
     include_str!("../../../INSTALL.md")
         .split_once("### Roll back to the previous release")

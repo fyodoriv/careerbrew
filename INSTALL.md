@@ -342,7 +342,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
     printf '#!/bin/bash\n%s\nmode=python\n' "$marker"
     printf 'export CAREERBREW_HOME=%q\n' "$original"
     printf '%s\n' 'unset CAREERBREW_WEB_BIN CAREERBREW_LAUNCHER_FORCE'
-    printf "root='%s'\n" "$(pwd -P)"
+    printf 'root=%q\n' "$(pwd -P)"
     printf '%s\n' 'if [[ ${1:-} == where ]]; then echo "$root"; exit 0; fi'
     printf '%s\n' 'exec uv run --project "$root" careerbrew "$@"'
   } > "$tmp"
