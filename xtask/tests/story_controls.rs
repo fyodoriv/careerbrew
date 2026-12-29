@@ -654,23 +654,52 @@ fn cold_setup_can_read_the_build_key_in_a_fresh_checkout() {
     let dir = tmp.path();
     let mut cmd = fixture(dir, "us-01-setup.sh");
     let source = dir.join("story-source");
-    for file in ["scripts/input-key.sh", "scripts/checksum.sh"] {
+    let receipt = dir.join("version-receipt");
+    for file in [
+        "scripts/setup.sh",
+        "scripts/install-launcher.sh",
+        "scripts/telemetry-install.sh",
+        "scripts/input-key.sh",
+        "scripts/checksum.sh",
+    ] {
         fs::copy(root().join(file), source.join(file)).unwrap();
     }
+    // Run setup and the launcher installer from the clone. Stand in for the
+    // toolchain and doctor so this control needs no network or real build.
+    fs::write(source.join("Cargo.toml"), "[workspace]\n").unwrap();
     stub(
-        &source.join("scripts/setup.sh"),
+        &source.join("scripts/rust-readiness.sh"),
+        r#"rust_readiness() { RUST_READY_BIN="$PWD/scripts"; }"#,
+    );
+    stub(&source.join("scripts/cargo"), r#"[ "$1" = fetch ]"#);
+    stub(
+        &source.join("scripts/build-native.sh"),
         r#"[ "$SETUP_SKIP_DEPS" = 0 ]
 [ ! -e local-only ]
 [ -d .git ]
+[ ! -e .venv ]
+[ ! -e "$HOME/.local/bin/careerbrew" ]
 git rev-parse --verify HEAD
 key=$(bash scripts/input-key.sh scripts/setup.sh)
 [ "${#key}" = 16 ]
-mkdir .metrics
+mkdir -p target/release
+cp scripts/native-fixture target/release/careerbrew-native"#,
+    );
+    stub(
+        &source.join("scripts/native-fixture"),
+        r#"if [ "$1" = --version ]; then
+  [ "$HOME" -ef "$CAREERBREW_NATIVE_REPO/client-home" ]
+  echo native > "$SETUP_RECEIPT"
+fi"#,
+    );
+    stub(
+        &source.join("scripts/doctor.sh"),
+        r#"[ "$(command -v careerbrew)" = "$HOME/.local/bin/careerbrew" ]
 echo 'doctor: all checks passed'"#,
     );
     for args in [
         &["init", "-q", "--template="][..],
-        &["add", "scripts", "tests"],
+        &["add", "Cargo.toml", "scripts", "tests"],
         &["commit", "-qm", "fixture"],
     ] {
         run(
@@ -689,10 +718,13 @@ echo 'doctor: all checks passed'"#,
     }
     fs::write(source.join("local-only"), "").unwrap();
     run(
-        cmd.arg("tests/e2e/us-01-setup.sh").env("E2E_COLD", "1"),
+        cmd.arg("tests/e2e/us-01-setup.sh")
+            .env("E2E_COLD", "1")
+            .env("SETUP_RECEIPT", &receipt),
         20,
         0,
     );
+    assert_eq!(fs::read_to_string(receipt).unwrap(), "native\n");
 }
 
 #[test]

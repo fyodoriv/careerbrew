@@ -83,6 +83,9 @@ can follow.
 
 `E2E_COLD=1 E2E_STORIES=us-01-setup scripts/e2e.sh` installs from a temporary
 clone of the current commit. Commit changes first. Fast mode includes local edits.
+The cold US-01 control runs the checkout's setup and launcher installer with a
+synthetic Rust toolchain. It checks that the empty client home gets its own
+launcher and that `--version` reaches the program built in the clone.
 
 ### Stories without Python
 
