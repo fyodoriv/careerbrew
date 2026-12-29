@@ -604,6 +604,12 @@ fn the_report_routes_need_the_token_and_serve_no_other_file() {
 fn the_agent_commands_end_by_showing_the_page_and_asking() {
     let text = |name: &str| std::fs::read_to_string(repo().join("commands").join(name)).unwrap();
     let start = text("careerbrew.md");
+    let skill = include_str!("../../../skills/careerbrew-start-session/SKILL.md");
+    for guide in [start.as_str(), skill] {
+        let (before, _) = guide.split_once("careerbrew report latest").unwrap();
+        assert!(before.contains("run_pages") && before.contains("current output"));
+        assert!(before.contains("page:") && before.contains("skip the report"));
+    }
     let check = text("careerbrew-checkup.md");
     for command in [&start, &check] {
         assert!(command.contains("careerbrew report latest") && command.contains("--json"));
@@ -1364,6 +1370,14 @@ fn a_start_page_keeps_a_task_title_out_of_summary_text_and_events() {
     let count = |kind: &str| summary[kind].as_array().unwrap().len();
     assert_eq!(writes[0]["blockers"], count("blockers"), "{rows}");
     assert_eq!(writes[0]["next"], count("next"), "{rows}");
+
+    // #3214: the last saved report can still name a resolved blocker.
+    home.ok(NOW, &["work", "done", "t001", "1"]);
+    home.ok(NOW, &["config", "set", "run_pages", "false"]);
+    let current = home.ok(NOW, &start);
+    assert!(!current.contains("page: ") && current.contains("0 blocker(s)"));
+    let old = home.json(NOW, &["report", "latest", "--run", "start", "--json"]);
+    assert_eq!(old["blockers"][0]["label"], "Task t001 is overdue");
 }
 
 #[test]
