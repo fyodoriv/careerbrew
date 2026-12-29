@@ -20,6 +20,7 @@ mod replay;
 mod repository_checks;
 mod sites;
 mod story_batches;
+mod story_exec;
 
 use careerbrew_setup::leak_check;
 use std::process::ExitCode;
