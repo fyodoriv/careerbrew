@@ -17,7 +17,7 @@ const CONCEPTS: &str = "CONCEPTS";
 fn with_concepts_file(h: &Home, args: &[&str]) -> Vec<String> {
     let input = h.home.join("concepts.yaml");
     fs::write(
-        h._dir.path().join("snap/home/concepts.yaml"),
+        h._dir.path().join("snap").join("home/concepts.yaml"),
         "concepts: []\n",
     )
     .unwrap();
