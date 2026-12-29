@@ -61,7 +61,15 @@ If the old process reports a missing Python module at exit, check the version an
 Use `careerbrew update` or the `--force` option only after upgrading.
 
 If you see “agent commands: install agentbrew” or the update stops because another checkout has local edits, the launcher needs repair.
-Repeating the old command cannot repair it. Run these two commands from the updated careerbrew checkout. They work without agentbrew. Install agentbrew afterward to refresh your agent commands.
+Repeating the old command cannot repair it. Work from the updated careerbrew checkout. Install agentbrew afterward to refresh your agent commands.
+
+On a **personal Mac** with a sealed `machine.yaml`, no Rust and no working native program, confirm the role and install the launcher in one step. Skip the next two commands.
+
+```bash
+scripts/install.sh --role personal
+```
+
+For other machines, use these two commands. They work without agentbrew.
 On a work machine, get approval for a release download first. After approval, run `git config careerbrew.allowDownload true` in that checkout before the first command.
 If downloads are not allowed, install the pinned Rust toolchain for a local build.
 

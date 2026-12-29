@@ -103,7 +103,7 @@ upgrade() (
   if [[ $scenario == missing-agentbrew ]]; then
     if command -v agentbrew >/dev/null; then echo "Expected a runner without agentbrew"; exit 1; fi
     mkdir -p "$HOME/.claude"
-  elif [[ $scenario == sealed ]]; then
+  elif [[ $scenario == sealed || $scenario == sealed-personal ]]; then
     careerbrew machine set personal
     grep -qx CBV1 "$CAREERBREW_HOME/machine.yaml"
     printf '#!/bin/sh\ntouch "$HOME/download-attempt"\nexit 1\n' > "$CAREERBREW_BIN_DIR/curl"
@@ -154,7 +154,18 @@ SH
   printf '#!/bin/sh\ntouch "$HOME/uv-attempt"\nexit 127\n' > "$CAREERBREW_BIN_DIR/uv"
   chmod +x "$CAREERBREW_BIN_DIR/uv"
   hash -r
-  if [[ $scenario == sealed ]]; then
+  if [[ $scenario == sealed-personal ]]; then
+    test ! -e "$HOME/download-attempt"
+    test ! -e target/release/careerbrew-native
+    rm "$CAREERBREW_BIN_DIR/curl"
+    awk '/^## Update from a version before 2027/ { section=1; next }
+         /^## / { section=0 }
+         section && /^scripts\/install\.sh --role personal$/ { print }' INSTALL.md >"$HOME/personal.sh"
+    test "$(wc -l <"$HOME/personal.sh")" -eq 1
+    bash "$HOME/personal.sh"
+    test -z "$(git config --get careerbrew.allowDownload || true)"
+    careerbrew machine show | grep -q '^role: personal'
+  elif [[ $scenario == sealed ]]; then
     # A relative data root belongs to the caller, outside the checkout.
     retry=0
     (cd "$HOME" && CAREERBREW_HOME=records careerbrew --version) >"$HOME/retry.log" 2>&1 || retry=$?
@@ -193,6 +204,7 @@ SH
 upgrade "$control" control
 upgrade "$head" normal
 upgrade "$head" sealed
+upgrade "$head" sealed-personal
 upgrade "$head" interrupted
 upgrade "$head" missing-agentbrew
 
