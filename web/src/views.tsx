@@ -778,12 +778,20 @@ function openSuggestions(s: Jobs["strategy"]): { tier: (typeof TIERS)[number]; r
 export function JobsView() {
   const q = useData(api.jobs);
   const act = useAct();
-  const pick = (fn: () => Promise<unknown>) => void act.run(fn).then((r) => r && q.reload());
+  const [warning, setWarning] = useState<string | null>(null);
+  const pick = (fn: () => ReturnType<typeof api.chooseJob>) => {
+    setWarning(null);
+    void act.run(fn).then((result) => {
+      if (!result) return;
+      setWarning(result.warning ?? null);
+      q.reload();
+    });
+  };
   return (
     <State q={q} label="your job search">
       {(d) => (
         <div className="stack">
-          <ActStatus act={act} label="Saving your choice…" />
+          <ActStatus act={{ busy: act.busy, error: act.error ?? warning }} label="Saving your choice…" />
           <Unread files={d.unread_reports} />
           <Section title="Season strategy" block="strategy" action={d.strategy.phase ? <div className="readiness"><span className="muted small">Readiness</span><Bar value={d.strategy.readiness ?? 0} label="Readiness" /></div> : undefined}>
             {d.strategy.phase ? (

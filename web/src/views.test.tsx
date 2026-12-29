@@ -869,6 +869,25 @@ describe("views", () => {
     }
   });
 
+  it("Job hunt reloads saved choices when the strategy page write fails", async () => {
+    const row = { company: "Example", title: "Engineer", posting_id: "1", want: 80, ev: 1 };
+    const warning = "Choice saved. The strategy page could not be written. Check write access and run `careerbrew jobs strategy`.";
+    let saved = false;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).endsWith("/api/jobs/choose")) {
+        saved = true;
+        return Response.json({ chosen: { "1": "dream" }, warning });
+      }
+      const tiers = { dream: saved ? [row] : [], target: [], practice: [] };
+      return Response.json({ strategy: { tiers, suggested: { dream: saved ? [] : [row] } }, board: [] });
+    }));
+    render(<JobsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose Example as dream" }));
+    expect(await screen.findByRole("button", { name: "Remove" })).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("Choice saved");
+    expect(screen.getByRole("alert")).toHaveTextContent("careerbrew jobs strategy");
+  });
+
   it("Job hunt shows each career-ops suggestion's 1-5 score, not the strategy's Want (score x 20)", async () => {
     const row = (company: string, title: string, want: number, id: string) => ({ company, title, want, p_offer: 0.1, ev: 1, url: "", posting_id: id });
     mockApi({ strategy: { phase: "learn", steps: [], tiers: { dream: [], target: [], practice: [] }, suggested: { dream: [row("Northwind", "Staff Software Engineer, Platform", 96, "1")], target: [], practice: [row("Contoso", "Senior Backend Engineer", 82, "3")] } }, board: [] });

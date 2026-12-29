@@ -453,8 +453,8 @@ export const api = {
   growth: view<GrowthReport>("/api/growth"),
   // `seen` is the list the save was built on: the server refuses a save on an old one.
   saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"]; seen?: { queue?: Goal[]; long_term?: Goals["long_term"] } }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body, dropLabels) }),
-  chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string> }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
-  unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string> }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
+  chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string>; warning?: string }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
+  unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string>; warning?: string }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
   flagExplanation: (id: string, note: string) => call<{ flag: { note: string; at: string } }>(`/api/explanations/${encodeURIComponent(id)}/flag`, { method: "POST", body: JSON.stringify({ note }) }),
   watch: (action: "on" | "off" | "pause" | "resume" | "reload") => call<{ watcher: { state: string; state_label?: string; running: boolean } }>(`/api/watch/${action}`, { method: "POST", body: "{}" }),
 };
