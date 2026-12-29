@@ -51,7 +51,7 @@ export default function App() {
     workday: <WorkDayView />,
     standup: <StandupView />,
     notifications: <NotificationsView focus={route.param} />,
-    week: <WeekView />,
+    week: <WeekView epoch={session.epoch} />,
     search: <JobSearchView />,
     jobs: <div className="stack"><JobsView /><ProfessionSwitchBlock /></div>,
     interviews: <InterviewsView company={route.param} />,
@@ -107,7 +107,7 @@ export default function App() {
           ) : personalOnly(current) && role === undefined ? (
             <Loading label={current.label.toLowerCase()} />
           ) : (
-            <Fragment key={session.epoch}>{view}</Fragment>
+            <Fragment key={route.view === "week" ? "week" : session.epoch}>{view}</Fragment>
           )}
         </div>
       </main>
