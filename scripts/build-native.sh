@@ -119,9 +119,23 @@ libraries() {
 stamp() { git rev-parse --verify -q HEAD >"$program.commit" 2>/dev/null || rm -f "$program.commit"; }
 if current "$program"; then stamp; libraries; exit 0; fi
 
-staged=""
 log=""
-trap 'rm -f "$staged" "$log"' EXIT
+stage=""
+replaced=()
+cleanup() {
+  local name
+  rm -f "$log"
+  [ -n "$stage" ] || return 0
+  for name in ${replaced[@]+"${replaced[@]}"}; do
+    if [ -e "$stage/$name" ]; then
+      [ "$stage/$name" -ef "target/release/$name" ] || mv -f "$stage/$name" "target/release/$name"
+    else
+      rm -f "target/release/$name"
+    fi
+  done
+  rm -rf "$stage"
+}
+trap cleanup EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -134,13 +148,13 @@ unwritable() {
 # halfway, then leaves Python answering instead of an old program. Without uv there is no Python
 # to answer, and a downloaded program may be all this machine can get: then it stays until the
 # new one is ready.
-aside="" keep=""
+aside="" moved=""
 if [ -e "$program" ]; then
   if downloaded "$program" || ! command -v uv >/dev/null 2>&1; then
-    keep=1
     aside="; the program you have stays"
   else
     mv -f "$program" "$program.old" || unwritable
+    moved=1
     aside="; the older program is now $program.old, so Python answers until a build succeeds"
   fi
 fi
@@ -180,29 +194,44 @@ done < scripts/rust-shipped-crates.txt
   echo "native program not published: the source changed during the build; run scripts/build-native.sh again"
   exit 1
 }
-# Nothing replaces a kept program unless the new one runs.
-[ -z "$keep" ] || "$out/$host/release/careerbrew-native" --version >/dev/null 2>&1 </dev/null || {
-  echo "native program build left no program that runs$aside"
-  exit 1
-}
-mkdir -p target/release && rm -f "$program.key" || unwritable
+# Copy the entire set before replacing any executable or its source key.
+if [ -n "$moved" ]; then
+  mv -f "$program.old" "$program" || unwritable
+  aside="; the program you have stays"
+fi
+mkdir -p target/release && mkdir "target/release/.publish.$$" || unwritable
+stage="target/release/.publish.$$"
+names=()
 for built in "$out/$host"/release/*; do
   [ -f "$built" ] && [ -x "$built" ] || continue
   name="${built##*/}"
-  # A new file, then one rename: a running command keeps the old file, and nobody reads half a program.
-  staged="target/release/.$name.$$"
-  cp "$built" "$staged" && mv -f "$staged" "target/release/$name" || unwritable
+  cp "$built" "$stage/.$name.$$" || unwritable
+  names+=("$name")
 done
-"$program" --version >/dev/null 2>&1 </dev/null || {
-  rm -f "$program"
+"$stage/.careerbrew-native.$$" --version >/dev/null 2>&1 </dev/null || {
   echo "native program build left no program that runs at $program; run scripts/build-native.sh$aside"
   exit 1
 }
-staged="$program.key.$$"
-printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
+printf '%s\n' "$before" >"$stage/.careerbrew-native.key.$$" || unwritable
+names+=(careerbrew-native.key)
 if [ -n "$scan_before" ] && [ "$scan_before" = "$(scan_key)" ]; then
-  digest="$("${sha256_cmd[@]}" <"$program")"
-  printf '%s %s\n' "$scan_before" "$digest" >"$staged" && mv -f "$staged" "$program.scan" || unwritable
+  digest="$("${sha256_cmd[@]}" <"$stage/.careerbrew-native.$$")"
+  printf '%s %s\n' "$scan_before" "$digest" >"$stage/.careerbrew-native.scan.$$" || unwritable
+  names+=(careerbrew-native.scan)
+fi
+# Keep the old inodes until the installed CLI starts. A failed rename rolls back too.
+for name in "${names[@]}"; do
+  dest="target/release/$name"
+  if [ -e "$dest" ]; then ln "$dest" "$stage/$name" || unwritable; fi
+  replaced+=("$name")
+  mv -f "$stage/.$name.$$" "$dest" || unwritable
+done
+"$program" --version >/dev/null 2>&1 </dev/null || {
+  echo "native program build left no program that runs at $program; run scripts/build-native.sh$aside"
+  exit 1
+}
+replaced=()
+if [ -n "$scan_before" ] && [ -f "$program.scan" ]; then
   if [ -z "${CI:-}${GITHUB_ACTIONS:-}" ] && [ -f crates/cbcli/src/scan_cache.rs ]; then
     PATH="$RUST_READY_BIN:$PATH" bash scripts/build-native.sh --scan-selector >/dev/null ||
       echo "native program built without the optional scanner cache" >&2

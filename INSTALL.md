@@ -298,7 +298,8 @@ For reports, install telemetry, the LinkedIn MCP server and the doctor, install 
 A launcher that nobody chose a mode for moves to it at the next daily update.
 To choose a mode yourself:
 
-1. Build it: `scripts/build-native.sh`.
+1. Build it: `scripts/build-native.sh`. The build stages all executables before
+   replacing a working release. If a helper copy fails, free disk space and retry.
 2. Switch: `scripts/install-launcher.sh --native`.
 
 Daily refresh keeps explicitly chosen modes (`chosen=yes`). Other launchers follow the default.

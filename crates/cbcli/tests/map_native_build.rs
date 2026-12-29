@@ -183,6 +183,29 @@ exec /bin/cp "$@"'
     );
 }
 
+#[test]
+fn a_late_helper_failure_preserves_the_previous_program_set() {
+    shell(
+        r#"
+        export LC_ALL=C
+        rm "$HOME/tools/uv"
+        build; pull
+        helper=careerbrew-sponsors-count
+        tool "$helper" 'echo new'
+        cp "$HOME/tools/$helper" target/native-build/fixture-host/release/
+        echo old >"target/release/$helper"
+        ln "$P" "$HOME/previous"
+        key=$(cat "$P.key")
+        tool cp 'case "$1" in */careerbrew-sponsors-count) echo partial >"$2"; exit 1 ;; esac
+exec /bin/cp "$@"'
+        says 1 'cannot write'
+        [ "$P" -ef "$HOME/previous" ]
+        [ "$(cat "$P.key")" = "$key" ]
+        [ "$(cat "target/release/$helper")" = old ]
+        [ -z "$(find target/release -name '.*' -o -name '*.previous.*')" ]"#,
+    );
+}
+
 // Root can write a read-only folder, so there is nothing to see then.
 #[test]
 fn a_read_only_folder_is_reported_with_its_fix() {
