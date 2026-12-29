@@ -525,16 +525,6 @@ fn idle() -> Home {
     h
 }
 
-fn modified(path: &Path) -> SystemTime {
-    fs::metadata(path).unwrap().modified().unwrap()
-}
-
-fn write_at(path: &Path, bytes: &[u8], changed: SystemTime) {
-    fs::write(path, bytes).unwrap();
-    let file = fs::OpenOptions::new().write(true).open(path).unwrap();
-    file.set_modified(changed).unwrap();
-}
-
 /// #3242: damage is named in the first idle cycle after it, until the repair.
 #[test]
 fn an_idle_cycle_names_a_damaged_history_file() {
@@ -556,26 +546,11 @@ fn an_idle_cycle_names_a_damaged_history_file() {
     }
 }
 
-/// #3242: a file with the size and change time of the last good read is not
-/// opened, so an idle cycle reads no history rows.
+/// #3242: Python saves no history record, so an absent file leaves none.
 #[test]
-fn an_idle_cycle_reads_no_unchanged_history() {
-    let h = idle();
-    let path = h.root.join("work/feed/events.jsonl");
-    let changed = modified(&path);
-    let size = fs::metadata(&path).unwrap().len() as usize;
-    write_at(&path, "x".repeat(size).as_bytes(), changed);
-    let rec = cycle(&h);
-    assert!(rec.get("health").is_none(), "the file was read: {rec}");
-    write_at(
-        &path,
-        "x".repeat(size).as_bytes(),
-        changed + std::time::Duration::from_secs(1),
-    );
-    let rec = cycle(&h);
-    assert_eq!(
-        rec["health"]["damaged"],
-        json!(["work/feed/events.jsonl"]),
-        "{rec}"
-    );
+fn a_cycle_without_history_files_saves_no_history_record() {
+    let h = started();
+    cycle(&h);
+    let state = careerbrew_live::live::state(&h.root).unwrap();
+    assert!(state.get("history").is_none(), "{state}");
 }

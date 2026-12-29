@@ -1130,28 +1130,47 @@ fn finish_cycle(
 
 /// The history files that cannot be read. A file is read again only when its
 /// size or change time differs from the last good read, so a cycle with good,
-/// unchanged files reads no history rows.
+/// unchanged files reads no history rows. An absent file leaves no record.
 fn damaged_history(root: &Path, state: &mut Value) -> Vec<String> {
+    let mut good = serde_json::Map::new();
     let mut damaged = Vec::new();
     for file in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
         // Taken before the read: a write during it is checked next time.
-        let stamp = std::fs::metadata(root.join(file)).ok().map(|meta| {
-            let changed = meta
-                .modified()
-                .ok()
-                .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |at| at.as_nanos() as u64);
-            json!([meta.len(), changed])
-        });
-        if stamp.is_some() && stamp.as_ref() == state["history"].get(file) {
+        let Some(stamp) = history_stamp(root, file) else {
             continue;
+        };
+        if state["history"].get(file) == Some(&stamp) || read_jsonl(root, file).is_ok() {
+            good.insert(file.to_owned(), stamp);
+        } else {
+            damaged.push(file.to_owned());
         }
-        match read_jsonl(root, file) {
-            Ok(_) => state["history"][file] = stamp.unwrap_or(Value::Null),
-            Err(_) => damaged.push(file.to_owned()),
+    }
+    if let Some(state) = state.as_object_mut() {
+        if good.is_empty() {
+            state.remove("history");
+        } else {
+            state.insert("history".to_owned(), Value::Object(good));
         }
     }
     damaged
+}
+
+/// The size and change time of a history file; `None` when it is absent.
+fn history_stamp(root: &Path, file: &str) -> Option<Value> {
+    let meta = std::fs::metadata(root.join(file)).ok()?;
+    let changed = meta
+        .modified()
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |at| at.as_nanos() as u64);
+    Some(json!([meta.len(), changed]))
+}
+
+/// True when a cycle already read this history file and it has not changed.
+pub fn history_unchanged(root: &Path, file: &str) -> bool {
+    history_stamp(root, file).is_some_and(|stamp| {
+        state(root).is_ok_and(|state| state["history"].get(file) == Some(&stamp))
+    })
 }
 
 pub fn standup(root: &Path, _state: &mut Value, _new_rows: &[Value]) -> Value {
