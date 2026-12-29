@@ -748,6 +748,38 @@ fn cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch() {
 }
 
 #[test]
+fn only_linux_browser_jobs_build_a_disposable_cli() {
+    let flow = workflow("gate-part.yml");
+    let job = &flow["jobs"]["part"];
+    let profile = named_step(job, "name", "Configure the disposable Linux browser CLI");
+    for (os, steps, browser) in [
+        ("ubuntu-24.04", "e2e", true),
+        ("ubuntu-24.04", "rust-test", false),
+        ("macos-15", "e2e", false),
+    ] {
+        let ctx = json!({"inputs":{"steps":steps, "os":os}});
+        assert_eq!(truthy(&expr(text(&profile["if"]), &ctx)), browser);
+        assert_eq!(
+            expr(text(&flow["env"]["E2E_JOBS"]), &ctx),
+            if browser { "4" } else { "2" }
+        );
+    }
+    let settings: toml::Value = fs::read_to_string(root().join(".github/browser-cargo.toml"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let packages = settings["profile"]["release"]["package"]
+        .as_table()
+        .unwrap();
+    assert_eq!(
+        packages["careerbrew-cli"]["opt-level"].as_integer(),
+        Some(0)
+    );
+    assert!(!packages.contains_key("careerbrew-setup"));
+    assert!(packages.keys().all(|name| name.starts_with("careerbrew-")));
+}
+
+#[test]
 fn only_parts_that_run_no_stories_skip_the_release_build() {
     let skipping = |os: &str| -> BTreeSet<String> {
         parts(os)

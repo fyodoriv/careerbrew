@@ -94,7 +94,7 @@ env:
   CAREERBREW_POSTHOG_KEY: ""
   # The Linux part compares the pictures drawn on its own image, the only approved set (docs/ci.md).
   CAREERBREW_VISUAL_PICTURES: hosted
-  E2E_JOBS: "2"
+  E2E_JOBS: ${{ inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e' && '4' || '2' }}
   GITLEAKS_VERSION: "8.30.1"
   # A Linux runner has `gh` in /usr/bin, so one readiness test cannot hide it; the test asks for this switch.
   PUBLIC_READINESS_TESTS_ALLOW_SYSTEM_GH: "1"
@@ -415,6 +415,10 @@ jobs:
         if: inputs.rust_group == 'broken-inputs'
         working-directory: web
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+
+      - name: Configure the disposable Linux browser CLI
+        if: inputs.os == 'ubuntu-24.04' && inputs.steps == 'e2e'
+        run: cat .github/browser-cargo.toml >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
 
       - name: Setup (scripts/setup.sh)
         id: setup

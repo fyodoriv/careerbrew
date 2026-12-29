@@ -575,6 +575,14 @@ Test two independent Linux shares next. A full run must start both
 shares once, and a named run must start only one. Include both setup
 steps when comparing runner minutes.
 
+Linux browser jobs run four independent stories at a time. Each browser
+suite keeps its own server, port and output folder. Serial stories still
+run alone. The runner appends `.github/browser-cargo.toml` to its temporary
+Cargo configuration. The release CLI keeps its release assertions and
+uses unoptimized workspace crates except for the scanner. Explicit package
+names keep Cargo from recompiling cached build dependencies. This setting
+applies only to the disposable Linux browser jobs.
+
 - **Hypothesis**: Reducing repeated setup and idle time across the browser
   stories saves at least one runner minute with all checks intact.
 - **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-72-every-control us-72-more-controls"`.
@@ -995,7 +1003,7 @@ Without it, in a pull request on GitHub Actions, Playwright runs
 corporate rehearsal (US-40) then bundles a `main` that has no parents and
 cannot be cloned.
 
-The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
+The Linux browser jobs use `E2E_JOBS=4`. Other jobs keep `E2E_JOBS=2`.
 
 ## Crate layers and affected crates
 
@@ -1844,7 +1852,8 @@ What was tried on 2026-12-25 and removed (issue #2014):
   the normal difference between two runs. To make this part faster, split it
   (issue #2061).
 
-`E2E_JOBS` stays 2: the browser stories assert load times.
+The later browser trial (#3056) raises Linux story concurrency to four
+and keeps the load-time assertions.
 
 Result from five consecutive green Linux PR runs after #1042. All six parts
 completed in each run. The table shows job minutes. Compute the median for
