@@ -58,11 +58,31 @@ fn collect(
             headers.push(("x-csrftoken", csrf.into()))
         }
         headers.push(("Cookie", cookie));
-        for skip in (0..5000).step_by(500) {
+        let incomplete =
+            || SourceError::value("LeetCode returned an incomplete list. Nothing changed.");
+        let mut expected = None;
+        for skip in (0usize..5000).step_by(500) {
             let value = fetch(&headers, json!({"query":SOLVED,"variables":{"skip":skip}}))?;
+            if let Some(errors) = value["errors"].as_array().filter(|rows| !rows.is_empty()) {
+                if errors.iter().any(|error| {
+                    error["message"] == "Unauthenticated"
+                        || error["extensions"]["code"] == "UNAUTHENTICATED"
+                }) {
+                    return Err(SourceError::value("LeetCode authentication expired before sync finished. Sign in again. Nothing changed."));
+                }
+                return Err(incomplete());
+            }
             let page = &value["data"]["questionList"];
-            ids.extend(slugs(&page["data"]));
-            if skip + 500 >= page["totalNum"].as_u64().unwrap_or_default() {
+            let total = page["totalNum"].as_u64().ok_or_else(incomplete)?;
+            if total > 5000 || *expected.get_or_insert(total) != total || !page["data"].is_array() {
+                return Err(incomplete());
+            }
+            let batch: Vec<_> = slugs(&page["data"]).collect();
+            if batch.len() != (total as usize - skip).min(500) {
+                return Err(incomplete());
+            }
+            ids.extend(batch);
+            if skip + 500 >= total as usize {
                 break;
             }
         }
@@ -115,6 +135,28 @@ pub fn read(username: &str) -> Result<Profile> {
 mod tests {
     use super::*;
     #[test]
+    fn expired_second_page_never_returns_partial_history() {
+        let rows: Vec<_> = (0..500)
+            .map(|n| json!({"titleSlug":format!("sample-{n}")}))
+            .collect();
+        let result = collect("sample", "synthetic", "", |_, body| {
+            if body["query"] == RECENT {
+                return Ok(json!({"data":{"recentAcSubmissionList":[]}}));
+            }
+            if body["variables"]["skip"] == 0 {
+                return Ok(json!({"data":{"questionList":{"totalNum":501,"data":rows}}}));
+            }
+            assert_eq!(body["variables"]["skip"], 500);
+            Ok(json!({"errors":[{"message":"Unauthenticated"}],"data":{"questionList":null}}))
+        });
+        let error = result
+            .err()
+            .expect("partial history must not reach mark_solved");
+        assert_eq!(error.class, "ValueError");
+        assert!(error.message.contains("authentication expired"));
+    }
+
+    #[test]
     fn public_and_authenticated_pages_stay_separate() {
         for session in ["", "synthetic"] {
             let mut calls = 0;
@@ -131,7 +173,9 @@ mod tests {
                 calls += 1;
                 if private {
                     assert_eq!(body["variables"]["skip"], (calls - 2) * 500);
-                    let page = json!({"totalNum":501, "data":[{"titleSlug":"second"}]});
+                    let rows =
+                        vec![json!({"titleSlug":"second"}); if calls == 2 { 500 } else { 1 }];
+                    let page = json!({"totalNum":501, "data":rows});
                     Ok(json!({"data":{"questionList":page}}))
                 } else {
                     let first = json!({"titleSlug":"first"});
