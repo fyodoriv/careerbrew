@@ -1177,7 +1177,7 @@ pub fn cycle_with_publish(
     }
     let sources = sources(root)?;
     let mut results = BTreeMap::new();
-    let mut stored_ids = Vec::new();
+    let mut stored_ids = BTreeSet::new();
     let mut clock_valid = observe_clock(&mut state, now_utc());
     for source in &sources {
         let name = text(field(source, "name"));
@@ -1239,7 +1239,7 @@ pub fn cycle_with_publish(
                 let mut cursor = String::new();
                 for item in &items {
                     let cleaned = feed::clean_with_terms(item, "event", &terms)?;
-                    stored_ids.push(text(field(&cleaned, "id")));
+                    stored_ids.insert(feed::whole_id(&item["id"]));
                     cursor = cursor.max(text(field(&cleaned, "at")));
                 }
                 // A later page failed: the rows stay saved, the source counts
@@ -1286,11 +1286,15 @@ pub fn cycle_with_publish(
         .into_iter()
         .map(|row| (text(field(&row, "id")), row))
         .collect::<BTreeMap<_, _>>();
-    let mine = stored_ids
-        .into_iter()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .filter_map(|id| rows.get(&id).cloned())
+    // Ingest resolves shared prefixes across batches. Match the original ID,
+    // then use the actual stored key for verdicts and follow-up.
+    let mine = rows
+        .values()
+        .filter(|row| {
+            let id = row.get("full_id").unwrap_or(&row["id"]);
+            id.as_str().is_some_and(|id| stored_ids.contains(id))
+        })
+        .cloned()
         .collect::<Vec<_>>();
     let open_ids = feed::open_asks(
         root,
