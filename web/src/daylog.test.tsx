@@ -260,6 +260,24 @@ describe("daily log panel", () => {
     expect(await screen.findByText("Your edits are saved for this day.")).toBeInTheDocument();
   });
 
+  it("restores a PM refusal that arrives after leaving Today", async () => {
+    clearCache();
+    let refuse!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { refuse = resolve; });
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
+      init?.method === "POST" ? pending : Promise.resolve(new Response(JSON.stringify(view)))));
+    const page = render(<DayLogPanel />);
+    const box = await screen.findByLabelText("PM update");
+    fireEvent.change(box, { target: { value: "Merged #12" } });
+    fireEvent.blur(box);
+    page.unmount();
+    await act(async () => { refuse(new Response(JSON.stringify({ error: "Add a link" }), { status: 400 })); });
+    render(<DayLogPanel />);
+    expect(await screen.findByLabelText("PM update")).toHaveValue("Merged #12");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Add a link");
+    fireEvent.change(screen.getByLabelText("PM update"), { target: { value: view.pm.body } });
+  });
+
   it("saves typed text for its own day when the new day replaces the box before the pause ends (issue #3101)", async () => {
     clearCache();
     let today = view;
@@ -452,6 +470,25 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
     expect(within(g).getByRole("button", { name: "Yes, dismiss all" })).toBeInTheDocument();
   });
 
+  it("keeps the failed tracker when two approvals dissolve the group", async () => {
+    const partial = { ...view, inbox: [row("SYN-13")], groups: [],
+      result: { decided: 2, failed: [{ id: "SYN-13", error: "Use a tracker link" }], left: 0 } };
+    clearCache();
+    let decided = false;
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") decided = true;
+      return new Response(JSON.stringify(decided ? partial : inboxView));
+    }));
+    render(<DayLogPanel />);
+    const list = await suggests();
+    fireEvent.click(within(list).getByText("Accept all"));
+    fireEvent.click(within(list).getByText("Yes, accept all"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("2 accepted, 1 failed");
+    expect(alert).toHaveTextContent("SYN-13: Use a tracker link");
+    expect(screen.queryByText("Accept all")).toBeNull();
+  });
+
   // Issue #848: a group reply with failed members keeps the group open and names every failure, like the CLI.
   it("Accept all keeps the group open and names each failed member and the rows added since in an alert", async () => {
     const remaining = ["SYN-12", "SYN-13", "SYN-14"].map((id) => row(id, { group: group.id }));
@@ -590,6 +627,20 @@ describe("Copy update at the top (issue #145)", () => {
   });
 
   // Issue #142: the bar is a block like any other: a visible loading label, its own error with the fix and Retry.
+  it("warns before copying an old update after a live read fails", async () => {
+    clearCache();
+    let fail = false;
+    vi.stubGlobal("fetch", vi.fn(async () => fail ? new Response(JSON.stringify({ error: "Rebuild failed" }), { status: 500 }) : new Response(JSON.stringify(slackView))));
+    render(<DashboardCopyBar />);
+    await screen.findByText(/generated draft/);
+    fail = true;
+    act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/outdated.*Rebuild failed/i);
+    fail = false;
+    fireEvent.click(screen.getByText("Retry"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("says it loads, fails on its own with the fix and Retry, and Retry loads it", async () => {
     let fail = true;
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(fail
