@@ -229,7 +229,7 @@ fn a_failed_lock_creation_stops_with_disk_space_advice() {
     let mut child = Command::new("bash")
         .args([
             "-c",
-            &format!("{SETUP}set +x\ntool ln 'exit 1'\nexec bash scripts/build-native.sh"),
+            &format!("{SETUP}set +x\ntool ln 'echo \"ln: No space left on device\" >&2; exit 1'\nexec bash scripts/build-native.sh"),
         ])
         .current_dir(temp.path())
         .env_clear()
@@ -248,7 +248,8 @@ fn a_failed_lock_creation_stops_with_disk_space_advice() {
     }
     let output = child.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("Free disk space"));
+    assert!(String::from_utf8_lossy(&output.stdout)
+        .contains("ln: No space left on device\nFree disk space"));
 }
 
 #[test]
@@ -264,6 +265,7 @@ fn a_live_lock_is_reported_once_and_never_stolen() {
         [ "$rc" = 1 ]
         [ "$(grep -c "PID $PPID.*target/native-build.lock" wait.log)" = 1 ]
         grep -q '30 minutes' wait.log
+        grep -q 'If no build is running, remove target/native-build.lock and target/native-build.lock.recover' wait.log
         [ "$(readlink target/native-build.lock)" = "$PPID" ]"#,
     );
 }

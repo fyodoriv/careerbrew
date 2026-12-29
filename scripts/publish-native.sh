@@ -22,7 +22,7 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 unwritable() {
-  echo "native program: cannot write target/release (the error above). Free disk space or make the folder writable (chmod u+w target/release), then run scripts/build-native.sh"
+  echo "native program: cannot write target/release. For a permission error, run chmod u+w target/release, then retry scripts/build-native.sh"
   exit 1
 }
 
@@ -30,18 +30,25 @@ unwritable() {
 # rollback. As in open-work.sh, claim atomically and recheck before recovery.
 build_lock=target/native-build.lock
 lock_build() {
-  local owner dir misses=0 reported=0 deadline=$((SECONDS + 1800))
+  local owner dir link_error misses=0 reported=0 deadline=$((SECONDS + 1800))
   mkdir -p target || unwritable
-  while ! ln -s "$$" "$build_lock" 2>/dev/null; do
+  while ! link_error="$(LC_ALL=C ln -s "$$" "$build_lock" 2>&1)"; do
     if (( SECONDS >= deadline )); then
       echo "native program: stopped waiting after 30 minutes for $build_lock" >&2
+      echo "If no build is running, remove $build_lock and $build_lock.recover, then retry scripts/build-native.sh" >&2
       exit 1
     fi
     if ! owner="$(readlink "$build_lock")"; then
       # The owner may have just released it. Persistent failures mean
       # the filesystem cannot create a link, even in a writable directory.
       misses=$((misses + 1))
-      [ "$misses" -lt 3 ] || unwritable
+      if [ "$misses" -ge 3 ]; then
+        echo "native program: cannot create $build_lock. $link_error"
+        case "$link_error" in
+          *"No space left on device"*) echo "Free disk space, then retry scripts/build-native.sh" ;;
+        esac
+        exit 1
+      fi
       sleep 0.2
       continue
     fi
