@@ -4,6 +4,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
     io::Read,
+    path::Path,
     process::{Command, ExitCode},
 };
 
@@ -130,9 +131,10 @@ fn compare(rows: &[Row], base: &[Row]) -> Result<usize, String> {
     Ok(rows.len() - base.len())
 }
 
-fn baseline() -> Result<Option<Vec<Row>>, String> {
+fn baseline(root: &Path) -> Result<Option<Vec<Row>>, String> {
     let git = |args: &[&str]| {
         let output = Command::new("git")
+            .current_dir(root)
             .args(args)
             .output()
             .map_err(|error| error.to_string())?;
@@ -239,7 +241,7 @@ fn check(refusals: bool) -> Result<(), String> {
         .iter()
         .filter(|row| row.decision == Decision::Refuse)
         .count();
-    let base = baseline()?.unwrap_or_default();
+    let base = baseline(Path::new("."))?.unwrap_or_default();
     let new = compare(&rows, &base)?;
     println!(
         "handover-ledger: {} rows, {normal} normal, {rare} rare, {state} state, {port} port, {refuse} refuse, {} done, {new} new",
@@ -364,6 +366,62 @@ mod tests {
             read(text.as_bytes()).err().as_deref(),
             Some("the file must end with a line end")
         );
+    }
+
+    #[test]
+    fn baseline_requires_new_main_rows_only_after_the_merge() {
+        let repo = tempfile::tempdir().unwrap();
+        let root = repo.path();
+        let git = |args: &[&str]| {
+            let result = Command::new("git")
+                .current_dir(root)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .args([
+                    "-c",
+                    "user.name=Fixture",
+                    "-c",
+                    "user.email=fixture@example.com",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{args:?}: {result:?}");
+        };
+        git(&["init", "-b", "main"]);
+        std::fs::create_dir(root.join("config")).unwrap();
+        let initial = format!("{HEADER}\nexample.read,Read,read.rs:1,normal,done,#123\n");
+        std::fs::write(root.join(LEDGER), &initial).unwrap();
+        git(&["add", LEDGER]);
+        git(&["commit", "-m", "shared row"]);
+        git(&["branch", "topic"]);
+        let added = "example.write,Write,write.rs:1,normal,done,#124\n";
+        std::fs::write(root.join(LEDGER), format!("{initial}{added}")).unwrap();
+        git(&["commit", "-am", "new main row"]);
+        git(&["update-ref", BASE, "HEAD"]);
+        git(&["checkout", "topic"]);
+        git(&["commit", "--allow-empty", "-m", "unrelated work"]);
+
+        let base = baseline(root).unwrap().unwrap();
+        let unchanged = read(File::open(root.join(LEDGER)).unwrap()).unwrap();
+        assert_eq!(compare(&unchanged, &base), Ok(0));
+        let reopened = read(initial.replace("done", "port").as_bytes()).unwrap();
+        assert!(compare(&reopened, &base)
+            .unwrap_err()
+            .contains("reopened port row"));
+
+        git(&["merge", "--no-edit", "main"]);
+        let merged = baseline(root).unwrap().unwrap();
+        assert_eq!(
+            compare(
+                &read(File::open(root.join(LEDGER)).unwrap()).unwrap(),
+                &merged
+            ),
+            Ok(0)
+        );
+        assert!(compare(&unchanged, &merged)
+            .unwrap_err()
+            .contains("missing baseline row 'example.write'"));
     }
 
     #[test]
