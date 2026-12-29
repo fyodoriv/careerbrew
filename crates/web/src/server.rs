@@ -1440,7 +1440,14 @@ impl State {
                     return Some(Err((error.status, error.message)));
                 }
                 let answer = crate::tutor_views::repo(&self.dist)
-                    .and_then(|repo| crate::profession::check_native(&self.ctx, &repo, &fields))
+                    .and_then(|repo| {
+                        crate::profession::check_native(
+                            &self.ctx,
+                            &repo,
+                            &fields,
+                            self.public_facts.is_some(),
+                        )
+                    })
                     .or_else(|| {
                         self.public_facts
                             .as_ref()

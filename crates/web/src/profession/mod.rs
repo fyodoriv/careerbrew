@@ -589,8 +589,14 @@ pub(crate) fn check_native(
     ctx: &Context,
     repo: &Path,
     body: &[(String, J)],
+    has_alternate_reader: bool,
 ) -> Option<ApiResult<J>> {
-    Some(check_saved(ctx, repo, body)?.map(|(_, answer)| answer))
+    match check_saved(ctx, repo, body) {
+        None if !has_alternate_reader && public::reader_missing(ctx, repo) => Some(Err(refuse(
+            "career-ops is not installed; run `careerbrew ops install`",
+        ))),
+        result => result.map(|read| read.map(|(_, answer)| answer)),
+    }
 }
 
 /// `check_native`, which also names the saved report.

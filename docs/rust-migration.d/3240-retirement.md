@@ -4,3 +4,4 @@ Standup accepts unquoted YAML meeting times and applies the same window check as
 The launcher installer checks that the native program starts before replacing an existing launcher, even after a failed download.
 A failed watcher turn resets the wait to the configured interval. Only successful quiet turns increase the wait.
 Signed-in web requests ignore retired Python overrides for actions and the watcher.
+The posting check returns HTTP 400 with the career-ops install command when no reader is installed.
