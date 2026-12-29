@@ -386,13 +386,14 @@ const PROFILE_FILE: &str = "profile.yaml";
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
 /// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    const TERMS_RECOVERY: &str = "cannot check private terms before switching roles. Check the profile and sensitive terms files, then retry";
     let transition = if role == "corporate" {
         match corporate_transition(ctx)? {
             Ok(plan) => Some(plan),
             Err(message) => {
                 return Some(
                     ctx.python_error("machine.set", "roleerror", &message)
-                        .unwrap_or_else(|| super::recovery("cannot check private terms before switching roles. Check the profile and sensitive terms files, then retry")),
+                        .unwrap_or_else(|| super::recovery(TERMS_RECOVERY)),
                 )
             }
         }
@@ -408,7 +409,9 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
-    let terms = ctx.say_terms()?;
+    let Some(terms) = ctx.say_terms() else {
+        return Some(super::recovery(TERMS_RECOVERY));
+    };
     let path = ctx.root.join("machine.yaml");
     let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
     const UNREADABLE: &str =

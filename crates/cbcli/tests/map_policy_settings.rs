@@ -1600,6 +1600,20 @@ fn role_switch_explains_a_file_in_place_of_a_personal_folder() {
 }
 
 #[test]
+fn unreadable_terms_stop_a_role_change_before_any_write() {
+    let home = Home::new(&[QUIET]);
+    std::fs::create_dir(home.data.join("sensitive-terms.txt")).unwrap();
+    let before = tree(&home.data);
+    for role in ["personal", "corporate"] {
+        // Intentional difference: never hand over to a writer before redaction works.
+        let (code, out) = said(&home, &[], &["machine", "set", role]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("private terms"), "{out}");
+        assert_eq!(tree(&home.data), before);
+    }
+}
+
+#[test]
 fn a_refusal_with_unreadable_terms_never_blames_machine_settings() {
     let home = Home::new(&[QUIET, ("jobs/kept.yaml", "keep")]);
     std::fs::create_dir(home.data.join("sensitive-terms.txt")).unwrap();
