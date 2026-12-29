@@ -295,14 +295,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_mode_lock_stays_on_this_machine() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join(".encryption.lock"), "").unwrap();
-        let store = Store::new(dir.path(), false, &|_| Ok(String::new()));
-        assert_eq!(personal_payload(&store).unwrap(), json!({"settings": {}}));
-    }
-
-    #[test]
     fn settings_allowlist_is_exact() {
         assert_eq!(SETTINGS_KEYS, &["ladder", "target_level"]);
         assert!(!SETTINGS_KEYS.contains(&"backup_targets"));

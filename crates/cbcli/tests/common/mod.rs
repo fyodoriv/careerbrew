@@ -1106,8 +1106,6 @@ pub fn walk_with(
             // Intentional difference (#3138). Only the empty local end lock is new.
             if rel != "logs/events.jsonl"
                 && !(rel == "logs/.day-end.lock" && bytes.is_empty())
-                // Intentional difference (#3234). Only Rust holds this empty mode lock.
-                && !(rel == careerbrew_vault::lock::MODE_LOCK && bytes.is_empty())
                 && rel != SOURCE_COUNTS_FILE
                 && rel != "tutor/public-links.json"
             {
@@ -1216,21 +1214,6 @@ pub fn native_command(home: &Home, args: &[&str]) -> Command {
     cmd
 }
 
-// Intentional difference (#3234). Only native decrypt creates a sibling
-// lock per target. Preserve any lock already in the synthetic home.
-pub fn new_decrypt_locks(home: &Home, args: &[&str]) -> Vec<PathBuf> {
-    if args != ["data", "decrypt", "--yes"] || !home.data.is_dir() {
-        return Vec::new();
-    }
-    let store = careerbrew_vault::store::Store::new(&home.data, true, &|_| unreachable!());
-    careerbrew_vault::bulk::decrypt_files(&store)
-        .unwrap()
-        .iter()
-        .map(|path| careerbrew_vault::lock::lock_path(path))
-        .filter(|path| !path.try_exists().unwrap())
-        .collect()
-}
-
 /// Configure a single child process after applying the shared test environment.
 pub fn observe_configured(
     home: &Home,
@@ -1262,18 +1245,7 @@ pub fn observe_configured(
         Side::Native => native_command(home, args),
     };
     configure(&mut cmd);
-    let locks = new_decrypt_locks(home, args);
     let mut got = observation(home, cmd.output().unwrap());
-    for lock in locks {
-        if lock
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() == 0)
-        {
-            let rel = lock.strip_prefix(&home.data).unwrap().to_str().unwrap();
-            let line = file_line(rel, b"");
-            got.files.retain(|entry| *entry != line);
-        }
-    }
     compare_python_files(args, got.code, &mut got.files);
     got
 }

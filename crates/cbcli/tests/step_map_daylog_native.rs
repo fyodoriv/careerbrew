@@ -96,37 +96,6 @@ fn id_of(item: &Value) -> String {
     item["id"].as_str().unwrap().to_owned()
 }
 
-#[cfg(target_os = "linux")]
-#[test]
-fn a_web_save_and_decrypt_wait_for_the_same_mode_lock() {
-    common::strict_here(FRIDAY_EVENING);
-    let h = home("web-decrypt", true, &[(DAY_FILE, RESULTS.to_owned())]);
-    run(&h, &["data", "encrypt"]);
-    let lock = h.data.join(".encryption.lock");
-    let held = careerbrew_vault::lock::acquire_exact(&lock).unwrap();
-    let spawn = |args: &[&str]| {
-        let mut cmd = Command::new(common::BIN);
-        common::base(&mut cmd, &h);
-        cmd.args(args)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap()
-    };
-    let save = spawn(&["__web-daylog"]);
-    assert!(common::waiting_on_lock(&save, &lock));
-    let decrypt = spawn(&["data", "decrypt", "--yes"]);
-    assert!(common::waiting_on_lock(&decrypt, &lock));
-    drop(held);
-    for child in [save, decrypt] {
-        let out = child.wait_with_output().unwrap();
-        assert!(out.status.success(), "{out:?}");
-    }
-    assert!(h.data.join(".plaintext").exists());
-    assert!(text(&h, "day/log-2026-10-16.md").contains("Backfill"));
-    assert_eq!(std::fs::metadata(lock).unwrap().len(), 0);
-}
-
 /// The log is sealed on disk, `day history` lists it, and the PM update that
 /// the owner's terminal shows names the shipped work and the next task.
 #[test]

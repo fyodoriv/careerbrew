@@ -740,10 +740,7 @@ fn open_regular(path: &Path) -> io::Result<File> {
 type Manifest = BTreeMap<PathBuf, (u64, [u8; 32])>;
 
 fn excluded_source(name: &OsStr, at_root: bool) -> bool {
-    name == "cache"
-        || name == ".staging"
-        || (at_root
-            && (name.eq_ignore_ascii_case("machine.yaml") || name == crate::lock::MODE_LOCK))
+    name == "cache" || name == ".staging" || (at_root && name.eq_ignore_ascii_case("machine.yaml"))
 }
 
 fn vault_has_files(root: &Path) -> io::Result<bool> {
@@ -760,7 +757,7 @@ fn vault_has_files(root: &Path) -> io::Result<bool> {
             // These setup files do not make a fresh vault a data source.
             if excluded_source(&name, at_root)
                 || (at_root && (name == crate::store::TERMS_FILE || name == ".plaintext"))
-                || (at_root && name == crate::lock::UPDATE_LOCK)
+                || (at_root && name.to_str().is_some_and(crate::lock::is_update_lock))
             {
                 continue;
             }
@@ -929,14 +926,6 @@ fn rename_exclusive(stage: &Path, dest: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_mode_lock_is_not_a_vault_record() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(".encryption.lock"), "").unwrap();
-        assert!(!vault_has_files(dir.path()).unwrap());
-        assert!(manifest(dir.path(), true).unwrap().is_empty());
-    }
 
     #[test]
     fn a_folder_is_found_under_another_spelling() {

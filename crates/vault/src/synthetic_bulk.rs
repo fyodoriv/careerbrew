@@ -22,17 +22,6 @@ fn collect_paths(root: &Path, folder: &Path, paths: &mut Vec<PathBuf>) -> Result
     for entry in std::fs::read_dir(folder).map_err(|_| "bulk-list")? {
         let path = entry.map_err(|_| "bulk-list")?.path();
         let metadata = std::fs::symlink_metadata(&path).map_err(|_| "bulk-stat")?;
-        // Intentional difference (#3234). Only ignore empty coordination
-        // files beside their records and the empty root mode lock.
-        if metadata.is_file() && metadata.len() == 0 {
-            let name = path.file_name().unwrap().to_string_lossy();
-            let record = name.strip_prefix('.').and_then(|s| s.strip_suffix(".lock"));
-            if (folder == root && name == crate::lock::MODE_LOCK)
-                || record.is_some_and(|file| folder.join(file).is_file())
-            {
-                continue;
-            }
-        }
         if metadata.file_type().is_symlink() || metadata.is_file() {
             paths.push(path);
         } else if metadata.is_dir() {
