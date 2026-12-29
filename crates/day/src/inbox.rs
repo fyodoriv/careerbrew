@@ -528,7 +528,10 @@ pub fn suggestion(
     );
     let hidden = |text: &str, max| cut(text, max, terms);
     let (what, why, accept) = (hidden(&what, 200), hidden(&why, 300), hidden(&accept, 300));
-    let (task, link) = (hidden(&task, 200), hidden(&link, 300));
+    let (task, link) = (
+        hidden(&task, 200),
+        careerbrew_policy::outputs::uncut(&link, 300, terms),
+    );
     let origin = format!("plugin:{plugin}");
     let data = vec![
         ("plugin", ctext(plugin)),
@@ -1668,9 +1671,10 @@ impl<'s> Plan<'s> {
     /// `priorities.add` as the inbox calls it (priority 3, value 3, 1 hour).
     fn add_task(&mut self, title: Canon, why: &str, link: Option<String>) -> R<()> {
         let now = self.now.clone();
+        let terms = self.terms()?;
         let links: Vec<(String, String)> = match link {
             Some(link) => {
-                let link = priorities::parse_link(&link);
+                let link = priorities::parse_link_with_terms(&link, &terms);
                 let field = |k: &str| careerbrew_setup::value::text(link.get(k));
                 vec![(field("label"), field("url"))]
             }
@@ -1681,7 +1685,6 @@ impl<'s> Plan<'s> {
         for (_, url) in &links {
             web_links += usize::from(web(url)?);
         }
-        let terms = self.terms()?;
         let tasks = self.tasks()?;
         let ids = tasks.iter().filter_map(|t| cstr(t, "id"));
         let id = priorities::next_id(ids).ok_or(Stop::Refuse("a task number too large"))?;
