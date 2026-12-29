@@ -376,6 +376,7 @@ An unrelated link in an installed tree does not disable a plugin's allowed check
 Installation still rejects links.
 Read the `python inventory v2` line for the number of plugins, files read, files checked by lines and entries skipped.
 A missing inventory line means **not checked**. Update the program and run the command again.
+With plugins installed, the Python launcher warns if the native program is missing or too old to confirm the check.
 `careerbrew plugin list --json` returns the inventory with `version`, `plugins`, `files`, `by_lines`, `binaries`, `caches`, `skipped`, `examples`, `uses`, `complete` and `ready`.
 Only a complete scan with no uses reports ready.
 Links, unreadable files, text files over 1 MiB and `node_modules` make the check incomplete.

@@ -23,12 +23,12 @@ Native commands that use the generated argument parser accept both
 | Install the native program | `scripts/native-program.sh` |
 | One test (hosted CI only; the `block-local-tests` hook blocks it here) | `cargo test --locked -p careerbrew-cli --test step_registry` |
 | Check that the exercise tests refuse a nearly right answer | `cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]`; controls: `xtask/tests/mutate_exercises.rs` |
-| Several related test files (hosted CI only) | `cargo test --locked -p careerbrew-cli --test step_registry --test step_report_html` |
+| Several related test files (hosted CI only) | `scripts/native-suites.sh run step_registry step_report_html` |
 | Lint and format | `rustfmt --edition 2021 --check <changed Rust files>`. Hosted CI runs `cargo clippy` |
 | Type check | `cargo check --locked -p careerbrew-cli` |
 | Fast gate (hosted CI only) | `scripts/check.sh fast` |
 | Full gate with e2e (optional on your machine: the hosted checks run it for every pull request, [`docs/ci.md`](ci.md); eligible steps cache by their inputs; leak scan, format, lint, `types`, unit, exercises, `web-types`, e2e and Rust steps do not reuse cache entries) | `scripts/check.sh` (`NO_CACHE=1` for a full rerun) |
-| Run only some gate steps, or one share of the e2e stories (the hosted parts do this, [`docs/ci.md`](ci.md) "Parallel parts") | `CHECK_STEPS="unit exercises" scripts/check.sh` · `CHECK_STEPS=e2e E2E_SHARD=1/2 scripts/check.sh` |
+| Run only some gate steps, or one share of the e2e stories (the hosted parts do this, [`docs/ci.md`](ci.md) "Parallel parts") | `CHECK_STEPS="web-unit exercises" scripts/check.sh` · `CHECK_STEPS=e2e E2E_SHARD=1/2 scripts/check.sh` |
 | A gate step's inputs (git pathspecs, like nx target inputs; empty means every file) | `scripts/check.sh inputs <step>...` (change them in `inputs_of`; `xtask/tests/gate_inputs.rs` must pass) |
 | E2E tests only (in parallel; a failing file's log prints at the end; `E2E_JOBS=1` runs them one by one) | `scripts/e2e.sh` |
 | Which runs count as browser runs on this Mac (all projects share `heavy_run_browser_slots`, default 1, dotfiles #887) | The full `scripts/check.sh`, `scripts/e2e.sh` and `scripts/batch-gate.sh` queue as `heavy-run --browser` when heavy-run knows the flag; `check.sh fast`, a part without the `e2e` step, and the hosted runner (no heavy-run) do not. A browser started inside a slot does not count by itself, so the outer run carries the flag (test: `xtask/tests/browser_queue.rs`) |

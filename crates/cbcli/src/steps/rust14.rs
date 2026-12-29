@@ -902,7 +902,8 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     {
         return Some(invalid_state());
     }
-    if let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) {
+    let reviewed = items.iter().find(|row| string(row, "id") == Some(id));
+    if let Some(row) = reviewed {
         if string(row, "kind") == Some("suggestion") && matches!(action, "accept" | "dismiss") {
             if !notify_inputs_ok(root) {
                 return notify_refusal(NOTIFY_SUGGESTION);
@@ -934,9 +935,14 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return notify_refusal("CAREERBREW_NOW is not a time, so unset it and try again.");
     }
     careerbrew_vault::write_mark::reset();
-    let done = match careerbrew_live::notify::act_for_cli(root, id, action, |item| {
-        accept_notification_suggestion(ctx, item)
-    }) {
+    let reviewed = reviewed.map(careerbrew_setup::value::from_canon);
+    let done = match careerbrew_live::notify::act_for_cli(
+        root,
+        id,
+        action,
+        reviewed.as_ref(),
+        |item| accept_notification_suggestion(ctx, item),
+    ) {
         Ok(done) => done,
         Err(error) => {
             // Under the queue lock, the action may have already saved a row.

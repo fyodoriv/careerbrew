@@ -174,7 +174,8 @@ Write them with `careerbrew data edit work/one-to-one/directions.yaml`:
   words: [retry]                   # without projects and words, the name is used
 ```
 
-careerbrew reads this file and never writes or sorts it. Change the order only after a 1:1 agrees on a new one.
+The first edit opens a commented example. Closing it unchanged creates no file.
+The week page reads your directions in the order you saved them. Change the order only after a 1:1 agrees on a new one.
 Without the file the page is as above. With it:
 
 - Each direction gets "How I led", "Done" and "Next", in the order of the file. A week page that already exists keeps the order of its sections.

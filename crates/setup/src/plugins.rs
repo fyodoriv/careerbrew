@@ -1900,11 +1900,29 @@ fn python_form_in_text(text: &str) -> Option<&'static str> {
     uses_python_program(text).then(|| replacement(text))
 }
 
+fn imports_watch_stop(text: &str) -> bool {
+    text.split("from careerbrew.day.watch import ")
+        .skip(1)
+        .any(|tail| {
+            let names = match tail.trim_start().strip_prefix('(') {
+                Some(list) => list.split(')').next().unwrap_or_default(),
+                None => tail.split(['\n', ';']).next().unwrap_or_default(),
+            };
+            names.lines().any(|line| {
+                let code = line.split_once('#').map_or(line, |(code, _)| code);
+                code.split(',')
+                    .any(|item| item.split_whitespace().next() == Some("stop"))
+            })
+        })
+}
+
 fn replacement(line: &str) -> &'static str {
     if line.contains("careerbrew.work.drafts") {
         "careerbrew draft"
     } else if line.contains("careerbrew.checkup_runs") {
         "careerbrew checkup-runs"
+    } else if imports_watch_stop(line) {
+        "careerbrew day watch off"
     } else if line.contains("careerbrew.day.watch") {
         "careerbrew day watch on"
     } else if line.contains("-m careerbrew ") {

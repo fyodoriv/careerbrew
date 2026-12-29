@@ -238,6 +238,7 @@ A dated count of plaintext results works even when linked settings need a key.
 Proof intake accepts YAML lists and cache folders with a local index. Select those files with a home-relative path when they live under your home directory.
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
+- At priority 5, the watcher can still show direct messages and review requests that get the extra point for the top-ranked project.
 - Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins. A watcher turn also runs natively with planned tasks, goals or results of today.
 
 <a name="job-plan"></a>
@@ -527,6 +528,7 @@ Records when each check last ran, what it found and what is pending. Waiting che
 Native impact updates accept accented text and preserve the saved evidence links.
 Focus, PM grading and the daily update preserve the full impact integer in plan reasons. Ranking uses the numeric score even when the task stores it as text.
 Week and Today show legacy YAML due values in plan reasons. Only a date that the planner can read changes urgency. Viewing the plan leaves the task file unchanged.
+Week keeps the full task title and accepts estimates from 0.05 to 200 hours, including six minutes (0.1 hours).
 
 **Setup (2/5)** — Tasks, project context and impact estimates.
 

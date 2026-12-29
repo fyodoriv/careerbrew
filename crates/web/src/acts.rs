@@ -540,7 +540,7 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
         Ok(terms) => terms,
         Err(message) => return Some(Err((500, message))),
     };
-    let title = careerbrew_policy::outputs::cut(&title, 200, &terms);
+    let title = careerbrew_policy::outputs::uncut(&title, 200, &terms);
     let int_of = |name: &str| match body.get(name) {
         None => Ok(3),
         Some(value) => py_int(value),
