@@ -3753,22 +3753,23 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if owner_rules.is_some() {
         fresh.extend(suggested);
     }
-    let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
-    let installed = if plugin_rows.is_empty() {
-        Vec::new()
-    } else {
-        careerbrew_setup::redaction::installed()?
-    };
-    let mut plugin_sources = std::collections::BTreeMap::new();
-    for row in &plugin_rows {
-        let plugin = cstr(row, "plugin")?;
-        if !installed.iter().any(|item| item.name == plugin) {
-            continue;
+    let plugin_items = || {
+        let rows = super::rust16::suggestion_rows(&store, root)?;
+        let mut items = Vec::new();
+        if !rows.is_empty() {
+            let installed = careerbrew_setup::redaction::installed()?;
+            for row in rows {
+                let plugin = cstr(&row, "plugin")?;
+                if installed.iter().any(|item| item.name == plugin) {
+                    items.push(inbox::stored_plugin_item(&row).ok()?);
+                }
+            }
         }
-        let candidate = inbox::stored_plugin_item(row).ok()?;
-        plugin_sources.insert(candidate.0.clone(), plugin);
-        fresh.push(candidate);
-    }
+        Some(items)
+    };
+    let start = fresh.len();
+    fresh.extend(plugin_items()?);
+    let plugin_range = start..fresh.len();
     let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
         .ok()?;
@@ -3854,7 +3855,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     fresh.extend(memory_questions(&store, root)?);
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
-    // decisions while we wait, so merge those same candidates into its version.
+    // decisions while we wait, so merge into its version under the lock.
     // A plugin source file that cannot be read is named before any write.
     if let Err(inbox::Stop::Refuse(reason)) = inbox::open_view(&store, root, &stored, at.to_utc()) {
         if let Some(sentence) = super::rust16::saved_refusal(reason) {
@@ -3915,17 +3916,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Some((current, latest)) = inbox_items(&store, &path) else {
         return failed();
     };
-    // A purge can remove a candidate even if the Inbox itself did not change.
-    let candidate_count = fresh.len();
-    if !plugin_sources.is_empty() {
-        let Some(installed) = careerbrew_setup::redaction::installed() else {
-            return failed();
-        };
-        fresh.retain(|(id, _)| {
-            plugin_sources
-                .get(id)
-                .is_none_or(|name| installed.iter().any(|item| item.name == *name))
-        });
+    // A plugin can be purged and reinstalled under the same name during
+    // the request. Rebuild just its candidates under the Inbox lock.
+    let Some(current_plugins) = plugin_items() else {
+        return failed();
+    };
+    let plugins_changed = fresh[plugin_range.clone()] != current_plugins[..];
+    if plugins_changed {
+        fresh.splice(plugin_range, current_plugins);
     }
     let Refresh {
         body,
@@ -3933,7 +3931,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         open_count,
         expired_now,
         maybe,
-    } = if current == before && fresh.len() == candidate_count {
+    } = if current == before && !plugins_changed {
         checked
     } else {
         if unavailable {

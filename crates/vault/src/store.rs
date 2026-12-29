@@ -621,15 +621,18 @@ impl<'a> Store<'a> {
                     added.push(row.clone());
                 }
             }
+            if added.is_empty() && replaced.is_empty() {
+                return Ok((0, 0));
+            }
             let (_mode, key) =
                 self.publication(|| {
                     Ok(self.sealed_rows(path)?
                         || (!replaced.is_empty() && self.seal_replacement(path)))
                 })?;
-            if !replaced.is_empty() || (!added.is_empty() && key.is_some()) {
+            if !replaced.is_empty() || key.is_some() {
                 let all: Vec<Canon> = out.into_values().chain(added.iter().cloned()).collect();
                 self.replace_text_if(path, &jsonl_text(&all)?, key.as_deref(), || true)?;
-            } else if !added.is_empty() {
+            } else {
                 crate::write_mark::mark();
                 let mut file = OpenOptions::new().append(true).create(true).open(path)?;
                 file.write_all(jsonl_text(&added)?.as_bytes())?;

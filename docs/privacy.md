@@ -315,7 +315,9 @@ Unlike Python, native event writers take the folder lock before the sibling lock
 Plugin removal with a purge locks the Inbox before the data folder, in the same order as goal acceptance.
 It holds both locks until it saves the remaining Inbox items and suggestions.
 If a lock fails, removal stops and asks you to repair the Inbox or evidence file.
-After waiting for the Inbox lock, suggestion and refresh commands check that the plugin is still installed so they cannot bring back purged items.
+Under the Inbox lock, a suggestion checks that its plugin is installed, and a refresh rebuilds plugin items from the current saved rows.
+Reinstalling a plugin under the same name cannot bring back a purged suggestion.
+In a fresh home, `work collect` creates no encryption key when there are no rows to add or replace.
 
 Hypothesis: A shared lock at publication and an exclusive lock during conversion prevent stale writes without requiring a list of record locks.
 Measurement: Run hosted native and native-cli with the vault, web_inbox and sealing_boundary regressions.

@@ -503,10 +503,8 @@ fn purge_refuses_a_linked_day_or_inbox_lock_without_removing_the_plugin() {
     }
 }
 
-// Both waiting writers could put a removed plugin back into the Inbox.
 #[cfg(target_os = "linux")]
-#[test]
-fn queued_suggest_and_refresh_leave_both_files_purged() {
+fn suggested_home() -> (Home, [&'static str; 12]) {
     let home = Home::new(&fixture(), "plain");
     home.write("day/inbox.json", r#"{"items":[]}"#);
     home.write("work/tasks.yaml", "tasks: []\n");
@@ -527,6 +525,14 @@ fn queued_suggest_and_refresh_leave_both_files_purged() {
     ];
     let seed = home.native(&suggest).output().unwrap();
     assert!(seed.status.success(), "{seed:?}");
+    (home, suggest)
+}
+
+// Both waiting writers could put a removed plugin back into the Inbox.
+#[cfg(target_os = "linux")]
+#[test]
+fn queued_suggest_and_refresh_leave_both_files_purged() {
+    let (home, suggest) = suggested_home();
     let inbox = home.data().join("day/inbox.lock");
     let sibling = home.data().join("day/.suggestions.jsonl.lock");
     let pause = careerbrew_vault::lock::acquire_exact(&sibling).unwrap();
@@ -555,6 +561,54 @@ fn queued_suggest_and_refresh_leave_both_files_purged() {
         .as_str()
         .unwrap()
         .contains("synth-plugin"));
+}
+
+// Checking only the plugin name resurrected a purged suggestion after reinstall.
+#[cfg(target_os = "linux")]
+#[test]
+fn refresh_reloads_suggestions_after_a_plugin_is_reinstalled() {
+    use std::io::{BufRead, BufReader};
+    let (home, _) = suggested_home();
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = server.local_addr().unwrap();
+    home.write(
+        "work/connectors.yaml",
+        &format!(
+            "connectors:\n- {{kind: jira, base_url: 'http://{addr}', token: 'env:SYNTH_JIRA'}}\n"
+        ),
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (stream, _) = server.accept().unwrap();
+        for line in BufReader::new(&stream).lines() {
+            if line.unwrap().is_empty() {
+                break;
+            }
+        }
+        tx.send(stream).unwrap();
+    });
+    let refresh = home
+        .native(&["day", "inbox"])
+        .env("SYNTH_JIRA", "synthetic")
+        .spawn()
+        .unwrap();
+    let mut reply = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+    let purge = home
+        .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
+        .output()
+        .unwrap();
+    assert!(purge.status.success(), "{purge:?}");
+    install_plugin(&home);
+    let body = r#"{"issues":[{"key":"ABC-7","fields":{"summary":"Synthetic ticket"}}]}"#;
+    write!(reply, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+    drop(reply);
+    let out = finish(refresh, "refresh after reinstall");
+    assert!(out.status.success(), "{out:?}");
+    let files = home.files();
+    assert_eq!(files["day/suggestions.jsonl"], "");
+    let inbox = files["day/inbox.json"].as_str().unwrap();
+    assert!(inbox.contains("ABC-7"), "{inbox}");
+    assert!(!inbox.contains("Review notes"), "{inbox}");
 }
 
 // Purge could either overwrite a decision or wait for the Inbox under the goals lock.
