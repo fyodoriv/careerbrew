@@ -335,6 +335,26 @@ impl Proxy {
         Some(message)
     }
 
+    /// Once the handshake is in flight, its parameters are fixed. Pass None
+    /// then so a later initialize stays in order with the waiting calls.
+    fn answer_discovery(&self, message: &Value, init: Option<&mut Value>) -> bool {
+        let id = &message["id"];
+        if id.is_null() {
+            return false;
+        }
+        let Some(result) = discovery(message, init) else {
+            return false;
+        };
+        let key = id.to_string();
+        let mut owed = self.owed();
+        owed.pending.remove(&key);
+        owed.lists.remove(&key);
+        drop(owed);
+        self.client
+            .send(&json!({"jsonrpc":"2.0","id":id,"result":result}));
+        true
+    }
+
     /// A failed startup can retry. Only an established server's exit is final.
     fn fail_pending(&self, reason: &str, gone: bool) {
         let pending = {
@@ -471,12 +491,15 @@ struct Inbox {
 }
 
 impl Inbox {
-    fn read(&mut self, proxy: &Proxy, wait: Duration) {
+    fn read(&mut self, proxy: &Proxy, wait: Duration, starting: bool) {
         match self.lines.recv_timeout(wait) {
             Ok(line) => {
                 let Some(message) = proxy.agent_line(&line) else {
                     return;
                 };
+                if starting && proxy.answer_discovery(&message, None) {
+                    return;
+                }
                 if message["method"] == "notifications/cancelled" {
                     let id = &message["params"]["requestId"];
                     if !id.is_null() {
@@ -513,20 +536,21 @@ impl Inbox {
                 if self.closed {
                     std::thread::sleep(wait);
                 } else {
-                    self.read(proxy, wait);
+                    self.read(proxy, wait, false);
                 }
             } else if self.closed || INTERRUPTED.load(Ordering::SeqCst) {
                 return None;
             } else {
-                self.read(proxy, Duration::from_millis(100));
+                self.read(proxy, Duration::from_millis(100), false);
             }
         }
     }
 }
 
-fn discovery(message: &Value, init: &mut Value) -> Option<Value> {
+fn discovery(message: &Value, init: Option<&mut Value>) -> Option<Value> {
     match message["method"].as_str()? {
         "initialize" => {
+            let init = init?;
             if let Some(params) = message["params"].as_object() {
                 init["params"].as_object_mut()?.extend(params.clone());
             }
@@ -608,7 +632,7 @@ fn handshake(child: &mut Child, init: &Value, proxy: &Proxy, inbox: &mut Inbox) 
             Ok(reply) => break reply?,
             Err(mpsc::RecvTimeoutError::Disconnected) => return None,
             Err(mpsc::RecvTimeoutError::Timeout) if !inbox.closed => {
-                inbox.read(proxy, Duration::from_millis(10))
+                inbox.read(proxy, Duration::from_millis(10), true)
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
@@ -652,14 +676,7 @@ fn serve() -> i32 {
         if id.is_null() || message.get("method").is_none() {
             continue;
         }
-        if let Some(result) = discovery(&message, &mut init) {
-            let mut owed = proxy.owed();
-            owed.pending.remove(&id.to_string());
-            owed.lists.remove(&id.to_string());
-            drop(owed);
-            proxy
-                .client
-                .send(&json!({"jsonrpc":"2.0","id":id,"result":result}));
+        if proxy.answer_discovery(&message, Some(&mut init)) {
             continue;
         }
         if message["method"] != "tools/call" {
@@ -699,17 +716,9 @@ fn serve() -> i32 {
                 ("error", Canon::Str("upstream_exit".into())),
             ],
         );
-        // Discovery queued for live forwarding can still succeed locally.
+        // A queued initialize can still set the parameters for a retry.
         for queued in inbox.queue.drain(..) {
-            let id = &queued["id"];
-            if !id.is_null() {
-                if let Some(result) = discovery(&queued, &mut init) {
-                    proxy.owed().pending.remove(&id.to_string());
-                    proxy
-                        .client
-                        .send(&json!({"jsonrpc":"2.0","id":id,"result":result}));
-                }
-            }
+            proxy.answer_discovery(&queued, Some(&mut init));
         }
         if inbox.closed {
             proxy.fail_pending(
