@@ -321,7 +321,7 @@ impl<'a> Store<'a> {
     }
 
     pub fn write_text(&self, path: &Path, text: &str) -> Result<(), StoreError> {
-        self.write_text_checked(path, text, || true).map(drop)
+        self.write_text_checked(path, text, |_| true).map(drop)
     }
 
     /// [`Store::write_text`] that leaves the old file when `unchanged` says no.
@@ -329,12 +329,16 @@ impl<'a> Store<'a> {
         &self,
         path: &Path,
         text: &str,
-        unchanged: impl FnOnce() -> bool,
+        unchanged: impl FnOnce(&Store<'_>) -> bool,
     ) -> Result<bool, StoreError> {
         let _events = lock::hold_events(path)?;
         let (_mode, key) =
             self.publication(|| Ok(self.seal_replacement(path) || path.ends_with(PROOF_ID_KEY)))?;
-        self.replace_text_if(path, text, key.as_deref(), unchanged)
+        // The last read uses the key loaded before the publication hold.
+        self.replace_text_if(path, text, key.as_deref(), || {
+            let cached = |_: bool| key.clone().ok_or(StoreError::NoKey);
+            unchanged(&Store::new(&self.root, self.encryption, &cached))
+        })
     }
 
     /// The mode lock comes last. Probe under a shared hold so plain writes
@@ -811,6 +815,56 @@ mod tests {
 
     thread_local! {
         pub(super) static BEFORE_PUBLISH: std::cell::RefCell<Option<Box<dyn FnOnce()>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    // A checked save used to reopen the key provider for its final read.
+    #[test]
+    fn checked_save_reuses_the_key_while_publishing() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("memory.md");
+        let keys = |_: bool| {
+            assert!(!lock::held_here(&root.join(lock::MODE_LOCK)));
+            Ok(KEY.to_owned())
+        };
+        let store = Store::new(root, true, &keys);
+        store.write_text(&path, "before").unwrap();
+        assert!(store
+            .write_text_checked(&path, "after", |reader| {
+                reader.read_text(&path, None, false).unwrap().as_deref() == Some("before")
+            })
+            .unwrap());
+    }
+
+    // Following a link failed on open. Replacing a held lock split its inode.
+    #[test]
+    fn sealing_skips_links_and_preserves_lock_identity() {
+        use std::os::unix::fs::{symlink, MetadataExt};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let store = Store::new(root, true, &|_| Ok(KEY.to_owned()));
+        let record = root.join("record");
+        let link = root.join("link");
+        store.write_text(&record, "sealed").unwrap();
+        symlink(&record, &link).unwrap();
+        for name in [
+            ".lock",
+            ".profile-set.lock",
+            ".events.jsonl.lock",
+            "day/inbox.lock",
+        ] {
+            let path = root.join(name);
+            let held = lock::acquire_exact(&path).unwrap();
+            assert_eq!(
+                crate::bulk::seal_files(&store, &[path.clone(), link.clone()]).unwrap(),
+                0
+            );
+            assert_eq!(
+                held.metadata().unwrap().ino(),
+                path.metadata().unwrap().ino()
+            );
+            assert_eq!(std::fs::read_link(&link).unwrap(), record);
+        }
     }
 
     // A Keychain prompt under the mode lock would block the conversion.

@@ -458,7 +458,7 @@ fn a_goal_accept_finishes_while_validating_the_new_day_log() {
         .contains("Practise reviews"));
 }
 
-// Purge used to hold the goals directory while waiting for the Inbox lock.
+// Purge could either overwrite a decision or wait for the Inbox under the goals lock.
 #[cfg(target_os = "linux")]
 #[test]
 fn purge_and_goal_acceptance_finish_within_ten_seconds() {
@@ -471,20 +471,40 @@ fn purge_and_goal_acceptance_finish_within_ten_seconds() {
         "name: synth-plugin\nversion: 0.1.0\n",
     )
     .unwrap();
-    let inbox = home.data().join("day/inbox.lock");
-    let held = careerbrew_vault::lock::acquire_exact(&inbox).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let goal = home.start("/api/inbox/goal-1/accept", &json!({}));
-    wait_for_inbox_lock(&goal, &inbox);
     let add = home
         .native(&["plugin", "add", src.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(add.status.success(), "{add:?}");
+    let mut rows: Value =
+        serde_json::from_str(home.files()["day/inbox.json"].as_str().unwrap()).unwrap();
+    let mut plugin = rows["items"][0].clone();
+    plugin["id"] = json!("remove-me");
+    plugin["origin"] = json!("plugin:synth-plugin");
+    rows["items"].as_array_mut().unwrap().push(plugin.clone());
+    home.write("day/inbox.json", &rows.to_string());
+    home.write("day/suggestions.jsonl", &format!("{plugin}\n"));
+    let inbox = home.data().join("day/inbox.lock");
+    let sibling = home.data().join("day/.suggestions.jsonl.lock");
+    let held = careerbrew_vault::lock::acquire_exact(&inbox).unwrap();
+    let pause = careerbrew_vault::lock::acquire_exact(&sibling).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
     let purge = home
         .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
         .spawn()
         .unwrap();
+    wait_for_inbox_lock(&purge, &inbox);
+    std::fs::File::open(home.data())
+        .unwrap()
+        .try_lock()
+        .unwrap();
+    drop(held);
+    // Purge has read the Inbox but cannot publish until it reads suggestions.
+    wait_for_inbox_lock(&purge, &sibling);
+    assert!(std::fs::File::open(&inbox).unwrap().try_lock().is_err());
+    let goal = home.start("/api/inbox/goal-1/accept", &json!({}));
+    wait_for_inbox_lock(&goal, &inbox);
+    drop(pause);
     let timed = |mut child: Child| {
         while child.try_wait().unwrap().is_none() {
             if Instant::now() >= deadline {
@@ -497,9 +517,14 @@ fn purge_and_goal_acceptance_finish_within_ten_seconds() {
         child.wait_with_output().unwrap()
     };
     let removed = timed(purge);
-    drop(held);
     assert!(removed.status.success(), "{removed:?}");
     assert_eq!(served(&timed(goal)).0, 200);
+    let files = home.files();
+    assert_eq!(files["day/suggestions.jsonl"], "");
+    let saved: Value = serde_json::from_str(files["day/inbox.json"].as_str().unwrap()).unwrap();
+    assert_eq!(saved["items"].as_array().unwrap().len(), 1);
+    assert_eq!(saved["items"][0]["id"], "goal-1");
+    assert_eq!(saved["items"][0]["status"], "accepted");
     assert!(home.files()["goals.yaml"]
         .as_str()
         .unwrap()

@@ -645,7 +645,9 @@ pub(crate) fn run_faults(cases: &mut Vec<Value>, data_root: &Path) -> Result<(),
         "concurrent-mutation",
         true,
         |root, key_file, store| {
-            let target = plain_file(&root.join("work/target.txt"), PLAIN)?;
+            // The previous hook mutated every attempt. Change once and require the
+            // retried publish to preserve that edit, with the recorded final bytes.
+            let target = plain_file(&root.join("work/target.txt"), "before mutation\n")?;
             let mut mutated = false;
             record(
                 cases,
@@ -659,13 +661,16 @@ pub(crate) fn run_faults(cases: &mut Vec<Value>, data_root: &Path) -> Result<(),
                         store,
                         std::slice::from_ref(&target),
                         |path, point| {
-                            if path == target && point == RewritePoint::Rename {
-                                std::fs::write(path, "synthetic concurrent mutation\n")?;
+                            if !mutated && path == target && point == RewritePoint::Rename {
+                                std::fs::write(path, PLAIN)?;
                                 mutated = true;
                             }
                             Ok(())
                         },
                     )?;
+                    if store.read_text(&target, None, false)?.as_deref() != Some(PLAIN) {
+                        return Err(BulkError::Value);
+                    }
                     Ok(json!({"count": typed_count(count), "mutated": mutated}))
                 },
                 None,

@@ -1762,7 +1762,8 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
-    let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
+    let _guard =
+        careerbrew_setup::plugins::removal_locks(&ctx.root, args.flag("purge_data")).ok()?;
     // Python can remove an installed plugin whose manifest is damaged.
     let super::plugin_install::InstalledState {
         mut entries,

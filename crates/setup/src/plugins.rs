@@ -2201,8 +2201,27 @@ fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
     Ok(purged)
 }
 
+/// Match goal acceptance: protect both Inbox files before locking the data root.
+pub fn removal_locks(
+    root: &Path,
+    purge: bool,
+) -> std::io::Result<(std::fs::File, Option<careerbrew_vault::lock::Held>)> {
+    use careerbrew_vault::lock::{acquire_parent, hold_exact};
+    let inbox = if purge {
+        let day = root.join("day");
+        if day.is_symlink() {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        Some(hold_exact(&day.join("inbox.lock"))?)
+    } else {
+        None
+    };
+    Ok((acquire_parent(&lock_path(root))?, inbox))
+}
+
 pub fn remove(name: &str, purge_data: bool) -> Result<Value> {
     let ctx = context()?;
+    let _guards = removal_locks(&ctx.root, purge_data)?;
     let mut lock = lock(&ctx)?;
     if !value::get(&lock, "plugins")
         .and_then(Value::as_object)

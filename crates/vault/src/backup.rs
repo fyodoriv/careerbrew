@@ -433,6 +433,7 @@ pub(crate) fn prepare_legacy(
 /// New files written beside their targets and not yet in place. Dropping it
 /// removes them and the folders made for them.
 pub(crate) struct Prepared {
+    mode_root: Option<PathBuf>,
     files: Vec<(Staged, PathBuf)>,
     folders: Vec<PathBuf>,
     /// Temp files of a restore that was killed, relative to the destination.
@@ -442,6 +443,11 @@ pub(crate) struct Prepared {
 impl Prepared {
     /// Rename every new file over its target.
     pub(crate) fn publish(mut self) -> Result<usize, BackupError> {
+        let _mode = self
+            .mode_root
+            .as_deref()
+            .map(|root| crate::lock::mode(root, true))
+            .transpose()?;
         let count = self.files.len();
         self.folders.clear();
         for (staged, path) in self.files.drain(..) {
@@ -497,7 +503,10 @@ fn prepare(
     }
     let selected = all
         .iter()
-        .filter(|member| member.name.to_lowercase() != "machine.yaml")
+        .filter(|member| {
+            member.name.to_lowercase() != "machine.yaml"
+                && !member.name.eq_ignore_ascii_case(crate::lock::MODE_LOCK)
+        })
         .collect::<Vec<_>>();
     let key = load_key(root, key_path, false)?;
     if role == Role::Corporate && selected.iter().any(|member| job_hunt_member(member, &key)) {
@@ -532,7 +541,9 @@ fn prepare(
     }
     let denied = |_| BackupError::RestoreDestination;
     std::fs::create_dir_all(&destination).map_err(denied)?;
+    let root = keyfile::resolve(root);
     let mut prepared = Prepared {
+        mode_root: destination.starts_with(&root).then_some(root),
         files: Vec::new(),
         folders: Vec::new(),
         leftovers: stopped_restores(&destination, &selected),
@@ -619,6 +630,34 @@ mod tests {
         );
     }
 
+    // A restore could publish a record in the middle of a conversion.
+    #[test]
+    fn restore_into_the_vault_waits_at_publication() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("data");
+        let target = root.join("record");
+        let prepared = prepare_raw(dir.path(), &root, &one_file("record")).unwrap();
+        let held = crate::lock::mode(&root, false).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let job = std::thread::spawn(move || {
+            tx.send(()).unwrap();
+            prepared.publish().unwrap();
+            tx.send(()).unwrap();
+        });
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        assert!(!target.exists());
+        drop(held);
+        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        job.join().unwrap();
+        assert_eq!(std::fs::read(target).unwrap(), b"x\n");
+    }
+
     #[test]
     fn a_failed_rename_says_files_can_be_replaced() {
         let folder = std::env::temp_dir().join(format!("cbk-rename-{}", std::process::id()));
@@ -626,6 +665,7 @@ mod tests {
         std::fs::create_dir_all(target.join("inside")).unwrap();
         let staged = stage_bytes(&folder.join("restore"), b"made up", 0o600, |_| Ok(())).unwrap();
         let prepared = Prepared {
+            mode_root: None,
             files: vec![(staged, target)],
             folders: Vec::new(),
             leftovers: Vec::new(),
@@ -711,6 +751,10 @@ mod tests {
 
     /// Seals `raw` as an archive and restores it into `dir/dest` on a personal machine.
     fn restore_raw(dir: &Path, raw: &[u8]) -> Result<usize, BackupError> {
+        prepare_raw(dir, &dir.join("dest"), raw)?.publish()
+    }
+
+    fn prepare_raw(dir: &Path, dest: &Path, raw: &[u8]) -> Result<Prepared, BackupError> {
         let key = general_purpose::URL_SAFE.encode((0_u8..32).collect::<Vec<_>>());
         let key_path = dir.join("backup.key");
         std::fs::write(&key_path, &key).unwrap();
@@ -720,15 +764,9 @@ mod tests {
         ));
         std::fs::write(&archive, cipher(&key).unwrap().encrypt(raw)).unwrap();
         let root = dir.join("data");
-        let role = Role::Personal;
-        restore_archive(
-            &archive,
-            &dir.join("dest"),
-            &key_path,
-            &root,
-            role,
-            |mode| mode,
-        )
+        prepare(&archive, dest, &key_path, &root, Role::Personal, |mode| {
+            mode
+        })
     }
 
     /// One file with exactly this name: `set_path` would clean `./` away.

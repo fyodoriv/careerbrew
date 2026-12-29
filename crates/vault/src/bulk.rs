@@ -290,8 +290,16 @@ pub(crate) fn seal_files_with(
     ensure_root(store)?;
     let mut count = 0;
     for path in targets {
-        let (_mode, key) =
-            store.publication(|| Ok(enabled(store) && path.is_file() && store.sealable(path)))?;
+        // A replacement would split a lock across two inodes. Leave links
+        // alone too, even when the target was sealed earlier in this batch.
+        if path
+            .file_name()
+            .is_some_and(|name| name.as_encoded_bytes().ends_with(b".lock"))
+            || !std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+        {
+            continue;
+        }
+        let (_mode, key) = store.publication(|| Ok(enabled(store) && store.sealable(path)))?;
         if let Some(key) = key {
             count += rewrite_target(store, path, false, Ok(&key), &mut fault)?;
         }

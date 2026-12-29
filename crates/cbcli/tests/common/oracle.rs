@@ -127,6 +127,11 @@ pub fn snapshot(
             } else {
                 assert!(kind.is_file());
                 let raw = fs::read(path).unwrap();
+                // Intentional difference (#3234). Omit only empty, regular
+                // coordination files in both setup and signed release snapshots.
+                if raw.is_empty() && common::PUBLICATION_LOCKS.contains(&name.as_str()) {
+                    continue;
+                }
                 // Fresh synthetic keys and nonces change ciphertext. Preserve
                 // the sealed flag, and hash malformed inputs as raw bytes.
                 let plain =
@@ -218,13 +223,7 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     let live = home.home.parent().unwrap();
     let data = snap.join(home.data.strip_prefix(live).unwrap());
     let key = snap.join(std::path::Path::new(&home.key).strip_prefix(live).unwrap());
-    let mut files = snapshot(&data, &key, normalize, mask);
-    // Intentional difference (#3234). Sign links and nonempty content as before.
-    for name in common::PUBLICATION_LOCKS {
-        if files[name] == json!(["file", false, digest(&json!(""))]) {
-            files.as_object_mut().unwrap().remove(name);
-        }
-    }
+    let files = snapshot(&data, &key, normalize, mask);
     let mut inputs = json!([
         normalize(&home.fixture),
         files,
@@ -985,17 +984,8 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     }
     assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
-        let mut expected = case["python"].clone();
-        // Intentional difference (#3234). Purge no longer takes the Inbox lock under the goals lock.
-        if case["args"] == json!(["plugin", "remove", "synth-plugin", "--purge-data"]) {
-            let empty = common::file_line("day/inbox.lock", b"");
-            expected["files"]
-                .as_array_mut()
-                .unwrap()
-                .retain(|row| *row != empty);
-        }
         assert_eq!(
-            expected,
+            case["python"],
             before_saved_checks(with_recorded_example(without_new_lock(
                 &case["args"],
                 &case["python"],
