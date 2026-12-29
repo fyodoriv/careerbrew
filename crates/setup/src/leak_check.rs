@@ -1716,6 +1716,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn empty_terms_still_read_validate_and_count_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        git(repo, &["init", "-q", "--template="]).unwrap();
+        std::fs::write(repo.join("one"), "zqxcanary\n").unwrap();
+        std::fs::write(repo.join("two"), "second line\n").unwrap();
+        git(repo, &["add", "--", "one", "two"]).unwrap();
+
+        let empty = scan_repo(repo, false, &[]);
+        assert_eq!(empty.files_scanned, 2);
+        assert!(empty.findings.is_empty());
+        assert!(empty.spans.is_empty());
+        let filled = scan_repo(repo, false, &["zqxcanary".into()]);
+        assert_eq!(filled.files_scanned, empty.files_scanned);
+        assert_eq!(filled.readiness_files(), ["one"]);
+
+        // A malformed staged blob must still fail with no patterns to match.
+        std::fs::write(repo.join("two"), [0xff]).unwrap();
+        git(repo, &["add", "--", "two"]).unwrap();
+        let invalid = scan_repo(repo, true, &[]);
+        assert_eq!(invalid.files_scanned, 1);
+        assert_eq!(invalid.findings[0].1, "scan-incomplete");
+    }
+
+    #[test]
     fn staged_metadata_preserves_filename_bytes() {
         let mut raw =
             format!(":000000 100644 {} {} A\0", "0".repeat(40), "a".repeat(40)).into_bytes();
