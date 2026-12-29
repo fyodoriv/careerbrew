@@ -4174,14 +4174,16 @@ fn a_manual_turn_keeps_a_source_check_saved_meanwhile() {
 }
 
 /// #3298: a `day loop run` from before an update holds the `day` folder shared
-/// for its whole life. A manual turn must still end. The limit only stops a
-/// hang: the turn ends long before it.
+/// for its whole life. A manual turn with a saved log for today must still
+/// end. (The first log of a day also saves the plan, which takes the folder's
+/// own lock.) The limit only stops a hang: the turn ends long before it.
 #[test]
 fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
     let home = Home::new();
     let earlier = "2020-12-03T08:00:00";
     let saved = serde_json::json!({"mail": {"at": earlier, "ok": true}});
     home.write("day/cursors.json", &saved.to_string());
+    home.write("day/log-2026-12-03.md", "# Day\n");
     let day = home.data().join("day");
     let old_loop = fs::File::open(&day).unwrap();
     old_loop.lock_shared().unwrap();
