@@ -37,21 +37,15 @@ describe("Actions view", () => {
     if (exit === 1) expect(alert).toHaveTextContent("FAIL settings -> restore");
   });
 
-  it.each(["", "Traceback (most recent call last)", "error: Retry.\nprivate marker"])("hides failed command output and arguments (#3275): %s", async (output) => {
-    const failed = { action: "config.set", argv: ["synthetic argument"], exit: 2, output };
+  it("keeps every report line and masks only private locations and addresses (#3275)", async () => {
+    const publicText = "Europe/Berlin https://example.org/guide/a config/career-ops.yaml 1/2";
+    const output = `${publicText}\nrestore ~/notes /sample/input private/day/notes user@example.org\nerror: bad date`;
+    const failed = { action: "config.set", argv: ["synthetic argument"], exit: 4, output };
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST" ? failed : catalog)));
     render(<ActionsView name="config.set" />);
     fireEvent.click(await screen.findByRole("button", { name: "Run" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("config set failed. Check the settings before trying again.");
-    expect(document.body).not.toHaveTextContent(/synthetic argument|Traceback|sample\/input|private marker|exit 2/);
-  });
-  it("removes only the private part of a validation error from an older server", async () => {
-    const failed = { action: "config.set", argv: ["synthetic argument"], exit: 2, output: "error: synthetic argument is invalid. Check /sample/input" };
-    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST" ? failed : catalog)));
-    render(<ActionsView name="config.set" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("[value] is invalid. Check [path]");
-    expect(document.body).not.toHaveTextContent(/synthetic argument|sample\/input/);
+    expect((await screen.findByRole("alert")).textContent).toBe(`${publicText}\nrestore [path] [path] [path] [email]\nerror: bad date`);
+    expect(document.body).not.toHaveTextContent("synthetic argument");
   });
 
   it("shows the connector name and keeps its command value", async () => {

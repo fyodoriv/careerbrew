@@ -355,9 +355,11 @@ function requestPolicy(path: string, init: RequestInit | undefined, readOnly: bo
   const action = path.startsWith("/api/actions/") ? path.slice("/api/actions/".length) : "";
   const post = !!init?.method && init.method !== "GET";
   const voice = path === "/api/drill/voice";
-  const read = !post || readOnly || longReads.has(action) || readActions.has(action) || /\.(show|list|status)$/.test(action);
+  // Only the fetch variant refreshes source pages and saves the result.
+  const fetchChanges = action === "changes" && JSON.parse(String(init?.body)).values.fetch === true;
+  const read = !fetchChanges && (!post || readOnly || longReads.has(action) || readActions.has(action) || /\.(show|list|status)$/.test(action));
   // rust19ops gives four Git steps and npm one day each, and web scripts 900 s.
-  const long = longReads.has(action) || longWrites.has(action) || voice || path === "/api/indie"
+  const long = fetchChanges || longReads.has(action) || longWrites.has(action) || voice || path === "/api/indie"
     || (post && path === "/api/jobs/profession");
   const limit = action === "ops.install" ? 5 * 86_400_000 + 60_000
     : action === "ops.run" ? 960_000 : long ? 660_000 : read ? 30_000 : 120_000;
@@ -413,33 +415,16 @@ function view<T>(path: string): (() => Promise<T>) & { key: string } {
 
 // POST /api/actions/<name> answers 200 with `exit !== 0` when the command fails (issue #856).
 // A control that reloads only on success runs this inside `useAct().run`, so the failure shows in its alert.
-// An exit of 1 can mean the report found a problem. Older servers may still
-// include arguments and paths. Keep the explanation and mask just those values.
-const reports = new Set([
-  "checkup", "machine.ready", "work.live.cycle", "work.feed.cycle", "work.feed.pull",
-  "work.collect", "exercises.check", "plugin.verify", "cards.public-check", "privacy.scan",
-  "day.check", "prep.check", "approvals.show", "ops.status", "learn.replay.check",
-]);
-
+// Mirror actions_run::hide_locations for older servers. Consume whole web
+// links before checking for a path at a word boundary.
 function hideLocations(text: string): string {
-  return text.replace(/[^\s`"'(),;]*[/\\@][^\s`"'(),;]+/g, (word) => /^\d+\/\d+$/.test(word) ? word : "[path]");
+  const location = /(https?:\/\/[^\s"'<>\x60]+)|([\w.+%-]+@[\w.-]+\.\w+)|(^|[\s"'([=:,;\x60])(?:~[\w.-]*[/\\]|[/\\]|[a-z]:[/\\]|(?:\.\/)?(?:private|data)[/\\])[^\s"'(),;<>\]\x60]*/gi;
+  return text.replace(location, (match, link, email, edge) => link ? match : email ? "[email]" : edge + "[path]");
 }
 
-export function actionFailure(name: string, { output, argv, exit }: ActionResult): string {
-  let line = output.trimEnd();
-  for (const arg of argv) {
-    const value = arg.startsWith("--") ? arg.split("=").slice(1).join("=") : arg;
-    if (value.length > 2 && value !== "careerbrew" && !name.split(".").includes(value)) line = line.replaceAll(value, "[value]");
-  }
-  const message = line.startsWith("error: ") ? line.slice(7).replace(/^\w+Error: /, "") : "";
-  if (!/traceback|usage:|panicked|exception:/i.test(line)) {
-    if (message && !/[\r\n\t]/.test(message)) return hideLocations(message);
-    if (exit === 1 && line && reports.has(name)) return hideLocations(line);
-  }
-  const next = name === "config.set" ? "Check the settings before trying again."
-    : name === "work.project.activate" || name === "work.project.deactivate" ? "Check the project status before trying again."
-    : "Check what changed before trying again.";
-  return `${name.split(".").join(" ")} failed. ${next}`;
+export function actionFailure(name: string, { output }: ActionResult): string {
+  if (output.trim()) return hideLocations(output);
+  return name.split(".").join(" ") + " failed. Check what changed before trying again.";
 }
 
 async function runActionOrThrow(name: string, values: Record<string, unknown>, confirm = false): Promise<ActionResult> {

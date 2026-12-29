@@ -606,7 +606,6 @@ fn web_read_actions_match_python() {
     let mut old: serde_json::Value = serde_json::from_str(&expected.stdout).unwrap();
     assert_eq!(old["exit"], 1);
     old["argv"] = json!([]);
-    old["output"] = json!(format!("error: {}", old["output"].as_str().unwrap()));
     expected.stdout = old.to_string();
     let actual = web_read(&home, "backup.verify", false, true);
     assert_eq!(actual, expected, "empty-home backup.verify");
@@ -620,7 +619,7 @@ fn web_read_actions_match_python() {
     assert_eq!(answer["argv"], json!([]));
     assert_eq!(
         answer["output"].as_str().unwrap().trim_end(),
-        "error: backup file not found. Check the backup name and try again."
+        "error: backup file not found: example.backup"
     );
     assert_eq!(result.events.len(), 1);
     let event = &result.events[0];
@@ -718,18 +717,6 @@ fn web_owner_actions_match_python() {
             serde_json::from_str(expected[0].as_str().unwrap()).unwrap();
         if response["exit"] != 0 {
             response["argv"] = json!([]);
-            response["output"] = match name {
-                "config.set" => json!(response["output"]
-                    .as_str()
-                    .unwrap()
-                    .replace("'1.5'", "[value]")),
-                "ops.run" => json!(response["output"]
-                    .as_str()
-                    .unwrap()
-                    .replace("config/career-ops.yaml", "[path]")),
-                "connect" => json!(format!("error: {}", response["output"].as_str().unwrap())),
-                _ => panic!("unexpected failed action {name}"),
-            };
             expected[0] = json!(response.to_string());
         }
         let actual = owner_action(&home, name, body, true);

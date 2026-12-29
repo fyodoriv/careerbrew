@@ -52,7 +52,7 @@ describe("IndieView refresh (US-119, issue #856)", () => {
     fireEvent.click(within(summary).getByRole("button", { name: "Refresh" }));
 
     const alert = await within(summary).findByRole("alert");
-    expect(alert).not.toHaveTextContent("DashboardError");
+    expect(alert).toHaveTextContent("error: DashboardError:");
     expect(alert).toHaveTextContent("gh is not signed in");
     expect(alert).toHaveTextContent("Fix:");
     expect(run).toHaveBeenCalledWith("indie.dashboard", { refresh: true }, false);

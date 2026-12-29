@@ -75,9 +75,9 @@ describe("runActionOrThrow (issue #856)", () => {
     await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).resolves.toEqual(body);
   });
 
-  it("keeps a repair without its error: prefix on a nonzero exit", async () => {
+  it("keeps a repair with its error: prefix on a nonzero exit", async () => {
     vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "error: Scan failed. Check the connection.\n" }));
-    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("Scan failed. Check the connection.");
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("error: Scan failed. Check the connection.");
   });
 
   it("names the action and next step when a failed command printed nothing", async () => {

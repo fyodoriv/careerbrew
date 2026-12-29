@@ -11,6 +11,8 @@ const read = "This takes too long. Retry.";
 const write = "We have no answer. Check whether the change was saved before you try again.";
 
 it.each([
+  ["changes", () => api.runAction("changes", {}), 30_000, read],
+  ["changes --fetch", () => api.runAction("changes", { fetch: true }), 660_000, write],
   ["config.show", () => api.runAction("config.show", {}), 30_000, read],
   ["checkup", () => api.runAction("checkup", {}), 660_000, write],
   ["live cycle", () => api.runAction("work.live.cycle", {}), 660_000, write],

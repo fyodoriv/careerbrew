@@ -479,10 +479,9 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
     let Some(bin) = native_bin() else {
         return Some(Err((500, NO_PROGRAM.into())));
     };
-    let context = careerbrew_vault::transfer::Context::from_env().ok();
-    let token = context
-        .as_ref()
-        .and_then(crate::token::stored_token)
+    let token = careerbrew_vault::transfer::Context::from_env()
+        .ok()
+        .and_then(|vault| crate::token::stored_token(&vault))
         .map(|(token, _)| token);
     // With no stored token the binary has no proof of the owner here; Python
     // runs the action. Nothing was written yet.
@@ -547,35 +546,24 @@ fn run_native(name: &str, argv: Vec<String>) -> Option<Answer> {
         }
         return None;
     }
-    let mut output = String::from_utf8_lossy(&done.stdout).into_owned();
-    output.push_str(&String::from_utf8_lossy(&done.stderr));
+    let stdout = String::from_utf8_lossy(&done.stdout);
+    let stderr = String::from_utf8_lossy(&done.stderr);
     let mut shown = Vec::new();
-    if code == 0 {
+    let output = if code == 0 {
         shown.push(json::s("careerbrew"));
         if name == "data.set" {
             shown.extend(["data", "set", "[arguments redacted]"].map(json::s));
         } else {
             shown.extend(argv.into_iter().map(json::s));
         }
-        output = display_output(output);
+        display_output(format!("{stdout}{stderr}"))
     } else {
-        // Check the complete answer before any cut. Never log the child's text.
-        let safe = context
-            .and_then(|ctx| careerbrew_setup::redaction::terms_for_print(&ctx.root).ok())
-            .map(|terms| careerbrew_policy::outputs::redact_union(&output, &terms))
-            .unwrap_or_default();
-        // A setting or profile value can itself look like an instruction.
-        let safe = match (name, argv.last()) {
-            ("config.set" | "data.set", Some(value)) if !value.is_empty() => {
-                safe.replace(&format!("'{value}'"), "[value]")
-            }
-            _ => safe,
-        };
-        output = failure_output(name, code, &safe);
+        let output = failure_output(&stdout, &stderr);
         if let Some(answer) = action_refusal(code, done.stdout.is_empty(), &output) {
             return Some(answer);
         }
-    }
+        output
+    };
     Some(Ok(json::obj(vec![
         ("action", json::s(name)),
         ("argv", J::List(shown)),
@@ -591,110 +579,46 @@ fn action_refusal(code: i32, stderr_only: bool, output: &str) -> Option<Answer> 
     None
 }
 
-// A check can fail and still return the requested report. Keep fractions in
-// check counts and remove paths and addresses from the surrounding text.
+// Mirror the browser mask. Match links before path boundaries so their slashes
+// survive. A slash inside a zone, a fraction or a repository path is public.
 fn hide_locations(text: &str) -> String {
     static LOCATION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r#"[^\s`"'(),;]*[/\\@][^\s`"'(),;]+"#).unwrap()
+        regex::Regex::new(r#"(?i)(https?://[^\s"'<>\x60]+)|([\w.+%-]+@[\w.-]+\.\w+)|(^|[\s"'(\[=:,;\x60])(?:~[\w.-]*[/\\]|[/\\]|[a-z]:[/\\]|(?:\./)?(?:private|data)[/\\])[^\s"'(),;<>\]\x60]*"#).unwrap()
     });
     LOCATION
-        .replace_all(text, |matched: &regex::Captures<'_>| {
-            let word = &matched[0];
-            if word.split_once('/').is_some_and(|(n, d)| {
-                !n.is_empty() && n.bytes().chain(d.bytes()).all(|b| b.is_ascii_digit())
-            }) {
-                word.to_owned()
+        .replace_all(text, |m: &regex::Captures<'_>| {
+            if m.get(1).is_some() {
+                m[0].to_owned()
+            } else if m.get(2).is_some() {
+                "[email]".to_owned()
             } else {
-                "[path]".to_owned()
+                format!("{}[path]", &m[3])
             }
         })
         .into_owned()
 }
 
-fn failure_output(name: &str, code: i32, output: &str) -> String {
-    // A missing installation still reports the daily scan to Job search. Drop
-    // the sibling fields, which include local paths.
-    if name == "ops.status" {
-        if let Ok(Value::Object(mut status)) = serde_json::from_str::<Value>(output) {
-            if status.get("daily_scan").is_some_and(Value::is_object) {
-                status.remove("home");
-                status.remove("data_root");
-                return Value::Object(status).to_string();
-            }
+// Exit status alone says nothing about the contents of stdout. Keep the entire
+// report, including warnings. Stderr can also contain usage and stack frames.
+fn failure_output(stdout: &str, stderr: &str) -> String {
+    let mut text = stdout.to_owned();
+    for line in stderr.split_inclusive('\n') {
+        let reason = line.trim();
+        if reason.is_empty()
+            || reason.starts_with("usage:")
+            || reason.starts_with("Traceback ")
+            || reason.starts_with("File \"")
+            || reason.starts_with("at ")
+            || (line.starts_with(char::is_whitespace) && !reason.starts_with("error:"))
+        {
+            continue;
         }
-    }
-    // These commands also have fixed, actionable answers without an error prefix.
-    if (name == "backup.verify" && output == "no backup found (run `careerbrew backup create`)\n")
-        || (name == "connect" && output == "Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal\n")
-    {
-        return format!("error: {output}");
-    }
-    if name == "backup.verify" && output.starts_with("error: backup file not found: ") {
-        return "error: backup file not found. Check the backup name and try again.".into();
-    }
-    // argparse prints usage before the reason. Keep the conflicting option names.
-    if let Some((_, conflict)) = output.rsplit_once("error: argument ") {
-        if let Some((second, first)) = conflict.trim().split_once(": not allowed with argument ") {
-            let flag = |s: &str| {
-                s.starts_with("--") && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            };
-            if flag(first) && flag(second) {
-                return format!(
-                    "error: {second} and {first} cannot be combined. Choose one option."
-                );
-            }
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
         }
+        text.push_str(line);
     }
-    let line = output.trim_end();
-    let lower = line.to_ascii_lowercase();
-    let diagnostic = ["traceback", "usage:", "panicked", "exception:"]
-        .iter()
-        .any(|s| lower.contains(s));
-    if !diagnostic
-        && line
-            .strip_prefix("error: ")
-            .is_some_and(|message| !message.is_empty() && !message.chars().any(char::is_control))
-    {
-        return hide_locations(output);
-    }
-    if code == 1
-        && !line.is_empty()
-        && !diagnostic
-        && matches!(
-            name,
-            "checkup"
-                | "machine.ready"
-                | "work.live.cycle"
-                | "work.feed.cycle"
-                | "work.feed.pull"
-                | "work.collect"
-                | "exercises.check"
-                | "plugin.verify"
-                | "cards.public-check"
-                | "privacy.scan"
-                | "day.check"
-                | "prep.check"
-                | "approvals.show"
-                | "ops.status"
-                | "learn.replay.check"
-        )
-    {
-        return display_output(hide_locations(output));
-    }
-    let next = match name {
-        "config.set" => "Check the settings before trying again.",
-        "backup.verify" => "Check the backup name and try again.",
-        "ops.run" => "Run `careerbrew ops coverage` and check the script name.",
-        "work.task" if output.contains("due must be a date like") => {
-            "The value for due must be a date like 2026-10-21. Correct it and try again."
-        }
-        "work.project.activate" | "work.project.deactivate" => {
-            "Check the project status before trying again."
-        }
-        "work.project.list" => "Check the options and try again.",
-        _ => "Check what changed before trying again.",
-    };
-    format!("error: {} failed. {next}", name.replace('.', " "))
+    hide_locations(&text)
 }
 
 fn display_output(output: String) -> String {
@@ -720,23 +644,16 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn a_failed_check_keeps_its_report_and_a_refusal_keeps_its_status() {
+    fn failed_commands_keep_stdout_and_the_reasons_from_stderr() {
         let report =
             "pass  files\nFAIL  settings  -> restore /sample/local.yaml\ncheckup: 1/2 passed\n";
-        let shown = failure_output("checkup", 1, report);
-        assert_eq!(
-            shown,
-            "pass  files\nFAIL  settings  -> restore [path]\ncheckup: 1/2 passed\n"
-        );
-        for reason in [
-            "the title is empty",
-            "hours must be a number from 0.05 to 200",
-        ] {
-            let line = format!("error: {reason}\n");
-            assert_eq!(failure_output("work.task", 2, &line), line);
-        }
-        let damage = "error: day/feed.ics, line 2: invalid calendar (fix: restore it from a backup). Nothing was changed.\n";
-        let answer = failure_output("day.start", 1, damage);
+        let stderr = "usage: example\n   [--flags]\nexample: error: the title is empty\nerror: hours must be a number from 0.05 to 200\n";
+        assert_eq!(failure_output(report, stderr),
+            "pass  files\nFAIL  settings  -> restore [path]\ncheckup: 1/2 passed\nexample: error: the title is empty\nerror: hours must be a number from 0.05 to 200\n");
+        let long = "a".repeat(OUTPUT_KEEP + 1);
+        assert_eq!(failure_output(&long, ""), long);
+        let damage = "error: private/day/feed.ics, line 2: invalid calendar (fix: restore it from a backup). Nothing was changed.\n";
+        let answer = failure_output("", damage);
         assert!(
             matches!(action_refusal(1, true, &answer), Some(Err((400, reason)))
             if reason.contains("invalid calendar") && !reason.contains("day/feed.ics"))
@@ -744,29 +661,17 @@ mod tests {
     }
 
     #[test]
-    fn failed_output_keeps_only_safe_repairs() {
-        // Intentional difference from Python (#3275). No failed command transcript.
-        let repair = "error: Invalid choice. Check the settings and try again.\n";
-        assert_eq!(failure_output("config.set", 2, repair), repair);
-        for raw in [
-            "",
-            "2",
-            "Traceback (most recent call last)",
-            "error: ",
-            "error: Retry.\nprivate marker",
-            "error: Traceback: retry",
-        ] {
-            assert_eq!(
-                failure_output("config.set", 2, raw),
-                "error: config set failed. Check the settings before trying again."
-            );
-        }
-        let status =
-            r#"{"home":"/sample/input","daily_scan":{"ok_days":1,"failed_days":0,"last":null}}"#;
+    fn failed_output_masks_only_private_locations_and_addresses() {
+        let public = "Europe/Berlin https://example.org/guide/a config/career-ops.yaml 1/2";
+        assert_eq!(failure_output(public, ""), public);
         assert_eq!(
-            serde_json::from_str::<Value>(&failure_output("ops.status", 1, status)).unwrap(),
-            json!({"daily_scan":{"ok_days":1,"failed_days":0,"last":null}})
+            failure_output(
+                "~/notes /sample/input private/day/notes user@example.org",
+                ""
+            ),
+            "[path] [path] [path] [email]"
         );
+        assert_eq!(failure_output("", "Traceback (most recent call last):\n  File \"/sample/file\"\nValueError: bad date\n"), "ValueError: bad date\n");
     }
 
     #[test]
