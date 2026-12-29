@@ -3759,12 +3759,15 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         careerbrew_setup::redaction::installed()?
     };
-    for row in plugin_rows {
-        let plugin = cstr(&row, "plugin")?;
+    let mut plugin_sources = std::collections::BTreeMap::new();
+    for row in &plugin_rows {
+        let plugin = cstr(row, "plugin")?;
         if !installed.iter().any(|item| item.name == plugin) {
             continue;
         }
-        fresh.push(inbox::stored_plugin_item(&row).ok()?);
+        let candidate = inbox::stored_plugin_item(row).ok()?;
+        plugin_sources.insert(candidate.0.clone(), plugin);
+        fresh.push(candidate);
     }
     let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
@@ -3912,13 +3915,25 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Some((current, latest)) = inbox_items(&store, &path) else {
         return failed();
     };
+    // A purge can remove a candidate even if the Inbox itself did not change.
+    let candidate_count = fresh.len();
+    if !plugin_sources.is_empty() {
+        let Some(installed) = careerbrew_setup::redaction::installed() else {
+            return failed();
+        };
+        fresh.retain(|(id, _)| {
+            plugin_sources
+                .get(id)
+                .is_none_or(|name| installed.iter().any(|item| item.name == *name))
+        });
+    }
     let Refresh {
         body,
         stdout,
         open_count,
         expired_now,
         maybe,
-    } = if current == before {
+    } = if current == before && fresh.len() == candidate_count {
         checked
     } else {
         if unavailable {

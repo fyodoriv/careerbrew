@@ -212,7 +212,7 @@ fn answer(path: &str) -> (&'static str, Vec<u8>) {
             ]
             .concat(),
         ),
-        "/good.ics" => (ok, EVENT.as_bytes().to_vec()),
+        "/good.ics" | "/good.ics?web-log" => (ok, EVENT.as_bytes().to_vec()),
         "/partial.ics" => (ok, EVENT.replace("END:VCALENDAR\r\n", "END:V").into_bytes()),
         "/weekly.ics" => (ok, weekly().into_bytes()),
         "/unknown.ics" => (ok, zoned("Synthetic/Nowhere").into_bytes()),

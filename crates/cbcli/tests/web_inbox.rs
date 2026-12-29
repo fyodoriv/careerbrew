@@ -458,12 +458,7 @@ fn a_goal_accept_finishes_while_validating_the_new_day_log() {
         .contains("Practise reviews"));
 }
 
-// Purge could either overwrite a decision or wait for the Inbox under the goals lock.
-#[cfg(target_os = "linux")]
-#[test]
-fn purge_and_goal_acceptance_finish_within_ten_seconds() {
-    use std::time::{Duration, Instant};
-    let home = goal_home();
+fn install_plugin(home: &Home) {
     let src = home.dir.path().join("home/src");
     std::fs::create_dir_all(&src).unwrap();
     std::fs::write(
@@ -476,6 +471,99 @@ fn purge_and_goal_acceptance_finish_within_ten_seconds() {
         .output()
         .unwrap();
     assert!(add.status.success(), "{add:?}");
+}
+
+// A lock error returned exit 64 and handed unsafe removal to Python.
+#[test]
+fn purge_refuses_a_linked_day_or_inbox_lock_without_removing_the_plugin() {
+    use std::os::unix::fs::symlink;
+    for name in ["day", "day/inbox.lock"] {
+        let home = goal_home();
+        install_plugin(&home);
+        let path = home.data().join(name);
+        let target = home.dir.path().join("linked");
+        if name == "day" {
+            std::fs::rename(&path, &target).unwrap();
+        } else {
+            std::fs::write(&target, "").unwrap();
+        }
+        symlink(&target, &path).unwrap();
+        let before = home.files();
+        let out = home
+            .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{name}: {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("repair the inbox or evidence file"),
+            "{out:?}"
+        );
+        assert_eq!(home.files(), before);
+        assert_eq!(std::fs::read_link(path).unwrap(), target);
+    }
+}
+
+// Both waiting writers could put a removed plugin back into the Inbox.
+#[cfg(target_os = "linux")]
+#[test]
+fn queued_suggest_and_refresh_leave_both_files_purged() {
+    let home = Home::new(&fixture(), "plain");
+    home.write("day/inbox.json", r#"{"items":[]}"#);
+    home.write("work/tasks.yaml", "tasks: []\n");
+    install_plugin(&home);
+    let suggest = [
+        "day",
+        "suggest",
+        "--plugin",
+        "synth-plugin",
+        "--ref",
+        "review",
+        "--what",
+        "Review notes",
+        "--why",
+        "Check work",
+        "--accept",
+        "Open notes",
+    ];
+    let seed = home.native(&suggest).output().unwrap();
+    assert!(seed.status.success(), "{seed:?}");
+    let inbox = home.data().join("day/inbox.lock");
+    let sibling = home.data().join("day/.suggestions.jsonl.lock");
+    let pause = careerbrew_vault::lock::acquire_exact(&sibling).unwrap();
+    let purge = home
+        .native(&["plugin", "remove", "synth-plugin", "--purge-data"])
+        .spawn()
+        .unwrap();
+    wait_for_inbox_lock(&purge, &sibling);
+    let queued = home.native(&suggest).spawn().unwrap();
+    let refresh = home.native(&["day", "inbox"]).spawn().unwrap();
+    wait_for_inbox_lock(&queued, &inbox);
+    wait_for_inbox_lock(&refresh, &inbox);
+    drop(pause);
+    let removed = finish(purge, "purge");
+    assert!(removed.status.success(), "{removed:?}");
+    let rejected = finish(queued, "queued suggestion");
+    assert_eq!(rejected.status.code(), Some(2), "{rejected:?}");
+    assert!(
+        String::from_utf8_lossy(&rejected.stdout).contains("plugin synth-plugin is not installed")
+    );
+    let refreshed = finish(refresh, "queued refresh");
+    assert!(refreshed.status.success(), "{refreshed:?}");
+    let files = home.files();
+    assert_eq!(files["day/suggestions.jsonl"], "");
+    assert!(!files["day/inbox.json"]
+        .as_str()
+        .unwrap()
+        .contains("synth-plugin"));
+}
+
+// Purge could either overwrite a decision or wait for the Inbox under the goals lock.
+#[cfg(target_os = "linux")]
+#[test]
+fn purge_and_goal_acceptance_finish_within_ten_seconds() {
+    use std::time::{Duration, Instant};
+    let home = goal_home();
+    install_plugin(&home);
     let mut rows: Value =
         serde_json::from_str(home.files()["day/inbox.json"].as_str().unwrap()).unwrap();
     let mut plugin = rows["items"][0].clone();

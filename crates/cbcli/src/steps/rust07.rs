@@ -1762,8 +1762,15 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
-    let _guard =
-        careerbrew_setup::plugins::removal_locks(&ctx.root, args.flag("purge_data")).ok()?;
+    let unreadable = || {
+        Some(super::recovery(
+            "could not read evidence to purge; repair the inbox or evidence file before removing the plugin",
+        ))
+    };
+    let purge_data = args.flag("purge_data");
+    let Ok(_guard) = careerbrew_setup::plugins::removal_locks(&ctx.root, purge_data) else {
+        return unreadable();
+    };
     // Python can remove an installed plugin whose manifest is damaged.
     let super::plugin_install::InstalledState {
         mut entries,
@@ -1857,12 +1864,6 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "could not finish removing the plugin; check its installed copy and local data key before retrying",
         ))
     };
-    let unreadable = || {
-        Some(super::recovery(
-            "could not read evidence to purge; repair the inbox or evidence file before removing the plugin",
-        ))
-    };
-    let purge_data = args.flag("purge_data");
     let origin = format!("plugin:{name}");
     let inbox = ctx.root.join("day/inbox.json");
     if purge_data
@@ -1892,7 +1893,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // The folder lock precedes each legacy sibling, even when
             // several records in this purge share the folder.
             let Ok(locks) = careerbrew_vault::lock::hold_rows(&path) else {
-                return failed();
+                return unreadable();
             };
             guards.extend(locks);
             let Some((kept, removed)) = purge_rows(store.read_jsonl(&path, false).ok(), &origin)
