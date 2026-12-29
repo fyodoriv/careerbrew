@@ -70,6 +70,12 @@ fn readable(target: &Path, text: &str) -> bool {
 /// with its empty valid form: comments only, with one example to copy.
 pub(super) fn starting_text(name: &str) -> Option<&'static str> {
     Some(match name {
+        super::week_directions::FILE => concat!(
+            "# List directions in priority order. Remove the leading # and space to start.\n",
+            "# - name: Reliability\n",
+            "#   projects: [synthetic-importer]\n",
+            "#   words: [retry]\n",
+        ),
         "jobs/preferences-2027.yaml" => concat!(
             "# Your pay and hours now. Remove the `#` and use your numbers.\n",
             "# current_pay_cad_year: 100000\n",
