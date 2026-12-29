@@ -419,6 +419,18 @@ fn rollback_clears_the_native_override_during_setup_and_on_every_call() {
 }
 
 #[test]
+fn rollback_expands_the_home_before_saving_the_absolute_records_path() {
+    let fixture = Rollback::new("test home");
+    let home = fixture.repo.parent().unwrap();
+    std::fs::create_dir(home.join("records")).unwrap();
+    for (given, expected) in [("~/records", home.join("records")), ("~", home.to_owned())] {
+        ok(fixture.install().env("CAREERBREW_HOME", given));
+        let shown = ok(fixture.command("careerbrew").arg("open"));
+        assert_eq!(shown.lines().next(), expected.to_str());
+    }
+}
+
+#[test]
 fn rollback_refuses_an_explicitly_empty_home_before_switching() {
     let fixture = Rollback::new("test home");
     script(
