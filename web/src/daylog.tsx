@@ -9,6 +9,7 @@ import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
 import type { Choice, Sort } from "./pager";
 import { slug } from "./paging";
+import { pmEdits, type PmEdit } from "./useDayLog";
 import { useData } from "./useData";
 import type { Loadable } from "./useData";
 import { friendlyDay, longDay, shortDay } from "./dates";
@@ -113,11 +114,6 @@ function cutDate({ date_basis, recorded_at, report_day }: PmCutCandidate): strin
   }
   return "Date unavailable";
 }
-
-// Browser-page scope, keyed by work day. Keep an in-flight edit across navigation until
-// it succeeds or is replaced. A returning editor can also await the original refusal.
-interface PmEdit { text: string; done: Promise<void>; error?: string }
-const pmEdits = new Map<string, PmEdit>();
 
 function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   const [previous] = useState(() => pmEdits.get(day));

@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
-import { useDayLog } from "./useDayLog";
+import { pmEdits, useDayLog } from "./useDayLog";
 import { clearCache } from "./cache";
 
 const view = {
@@ -55,8 +55,9 @@ function DayLogPanel({ withCopy = false }: { withCopy?: boolean }) {
   );
 }
 
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  // Let unmount saves start with this case's fetch stub before discarding its page state.
+  await act(async () => { cleanup(); });
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "clipboard");
 });
@@ -275,7 +276,6 @@ describe("daily log panel", () => {
     render(<DayLogPanel />);
     expect(await screen.findByLabelText("PM update")).toHaveValue("Merged #12");
     expect(await screen.findByRole("alert")).toHaveTextContent("Add a link");
-    fireEvent.change(screen.getByLabelText("PM update"), { target: { value: view.pm.body } });
   });
 
   it("saves typed text for its own day when the new day replaces the box before the pause ends (issue #3101)", async () => {
@@ -292,6 +292,7 @@ describe("daily log panel", () => {
     act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
     await waitFor(() => expect(screen.getByLabelText("PM update")).toHaveValue("The new day's draft"));
     await waitFor(() => expect(posts).toEqual([{ day: "2026-10-19", text: "Late words" }]));
+    await waitFor(() => expect(pmEdits.has(view.log.day)).toBe(false));
     clearCache();
   });
 
