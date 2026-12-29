@@ -448,22 +448,23 @@ fn components(save: bool) -> io::Result<()> {
     .join("component-bins");
     let sha =
         text("git", &["rev-parse", "HEAD"]).ok_or_else(|| io::Error::other("missing commit"))?;
-    if env::var("GITHUB_SHA").as_ref() != Ok(&sha)
-        || !run(
-            "git",
-            &[
-                "diff",
-                "--quiet",
-                "HEAD",
-                "--",
-                "Cargo.lock",
-                "Cargo.toml",
-                ".cargo",
-                "crates",
-                "xtask",
-            ],
-        )
-    {
+    if env::var("GITHUB_SHA").as_ref() != Ok(&sha) {
+        return Err(io::Error::other("commit mismatch: checkout and runner"));
+    }
+    if !run(
+        "git",
+        &[
+            "diff",
+            "--quiet",
+            "HEAD",
+            "--",
+            "Cargo.lock",
+            "Cargo.toml",
+            ".cargo",
+            "crates",
+            "xtask",
+        ],
+    ) {
         return Err(io::Error::other("component build inputs changed"));
     }
     let spec: serde_json::Value =
@@ -493,19 +494,23 @@ fn components(save: bool) -> io::Result<()> {
                 let path = artifact["executable"]
                     .as_str()
                     .ok_or_else(|| io::Error::other("missing Cargo executable"))?;
-                fs::copy(path, dir.join(name))?;
+                fs::copy(path, dir.join(name))
+                    .map_err(|e| io::Error::other(format!("cannot save component: {name}: {e}")))?;
             }
         }
     }
     for name in &names {
-        let meta = dir.join(name).symlink_metadata()?;
+        let meta = dir
+            .join(name)
+            .symlink_metadata()
+            .map_err(|e| io::Error::other(format!("missing component: {name}: {e}")))?;
         if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
             return Err(io::Error::other(format!("invalid component: {name}")));
         }
     }
     let sums = Command::new("sha256sum")
         .current_dir(&dir)
-        .args(names)
+        .args(&names)
         .output()?;
     let manifest = dir.join("manifest");
     let expected = [sha.as_bytes(), b"\n", &sums.stdout].concat();
@@ -514,8 +519,21 @@ fn components(save: bool) -> io::Result<()> {
     }
     if save {
         fs::write(manifest, expected)?;
-    } else if fs::read(manifest)? != expected {
-        return Err(io::Error::other("stale component replay programs"));
+    } else {
+        let saved = fs::read(manifest)?;
+        let mut recorded = saved.split_inclusive(|&byte| byte == b'\n');
+        let mut current = expected.split_inclusive(|&byte| byte == b'\n');
+        if recorded.next() != current.next() {
+            return Err(io::Error::other("commit mismatch: replay and checkout"));
+        }
+        for name in names {
+            if recorded.next() != current.next() {
+                return Err(io::Error::other(format!("changed component: {name}")));
+            }
+        }
+        if saved != expected {
+            return Err(io::Error::other("unexpected component manifest entries"));
+        }
     }
     Ok(())
 }
