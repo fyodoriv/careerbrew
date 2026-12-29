@@ -27,6 +27,25 @@ fn native(home: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+#[test]
+fn project_set_keeps_group_and_goal_short_forms() {
+    let registry = careerbrew_cli::registry::Registry::load().unwrap();
+    let project = |options: &str| {
+        let args = options
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        careerbrew_cli::args::parse(&registry, "work.project.set", &args).unwrap()
+    };
+    let both = project("billing --group team --goal delivery");
+    assert_eq!(both.text("group"), Some("team"));
+    assert_eq!(both.text("goal"), Some("delivery"));
+    for short in ["--go", "--goa"] {
+        assert_eq!(project(&format!("billing --g team {short} delivery")), both);
+        assert_eq!(project(&format!("billing --g=team {short}=delivery")), both);
+    }
+}
+
 fn text(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).unwrap()
 }

@@ -11,7 +11,7 @@ Web refresh tests keep a working native executable in both checkout layouts so t
 Standup accepts YAML dates in row titles, proof fields and extra actions. Quote dates used as talking points or matcher words. A bare date in those fields is refused without replacing saved rows or notes.
 Saved proof uses a space between date and time. At five minutes ahead the gate still accepts it. One second later the gate hides the row.
 The upgrade check runs `careerbrew start --no-watch --no-refresh` against a tracked pre-update server. It checks the stop notice, the old process exit, the new native server record and a successful ping.
-`work project set billing --g team` still sets the group. Spell `--goal` in full to set the separate goal.
+`work project set billing --g team` still sets the group. Use `--go`, `--goa` or `--goal` to set the separate goal.
 LinkedIn tool discovery uses the pinned schemas before the server starts (#3246). An incompatible installation reports the repair on the first allowed call. A later call can retry in the same session.
 Standup ignores unrecognized row fields and keys. For a project mapping the last value of each key wins. Standup chooses a nonempty title before the name. An unquoted date in that title gives an empty project.
 Intentional difference from Python. For a nested status such as `{key: 2026-11-19}`, the saved text is `{'key': '2026-11-19'}`. Python saved `{'key': datetime.date(2026, 11, 19)}`. Recorded answers stay unchanged.

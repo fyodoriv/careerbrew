@@ -85,13 +85,15 @@ impl Parsed {
 // Native-only options must not change the legacy ambiguity diagnostics.
 // Both parsers check exact spellings before they look for abbreviations.
 fn matches_prefix(command: &str, option: &str, prefix: &str) -> bool {
+    if (command, option, prefix) == ("work.project.set", "--goal", "--g") {
+        return false;
+    }
     !matches!(
         (command, option),
         ("cards.next", "--answer")
             | ("exercises.list", "--number")
             | ("day.start", "--gate")
             | ("teach.next", "--daily")
-            | ("work.project.set", "--goal")
             | (
                 "work.proofs.list",
                 "--check" | "--one-to-one" | "--week-page" | "--prep"
@@ -743,20 +745,6 @@ mod tests {
         assert_eq!(got.text("project"), Some("acme"));
         assert_eq!(got.int("rank"), Some(2));
         assert_eq!(got.list("match"), ["*/acme", "PROJ-*"]);
-    }
-
-    #[test]
-    fn project_set_keeps_the_group_short_form_alongside_goal() {
-        let r = reg();
-        let name = "work.project.set";
-        let old = parse(&r, name, &words("billing --group team")).unwrap();
-        assert_eq!(old.text("group"), Some("team"));
-        for short in ["billing --g team", "billing --g=team"] {
-            assert_eq!(parse(&r, name, &words(short)).unwrap(), old);
-        }
-        let both = parse(&r, name, &words("billing --g team --goal delivery")).unwrap();
-        assert_eq!(both.text("group"), Some("team"));
-        assert_eq!(both.text("goal"), Some("delivery"));
     }
 
     #[test]
