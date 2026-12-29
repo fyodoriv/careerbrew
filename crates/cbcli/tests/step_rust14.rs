@@ -41,7 +41,11 @@ fn saved_live(home: &Home, reply: &std::path::Path) -> serde_json::Value {
     let parsed = |text: String| -> serde_json::Value {
         serde_json::from_str(&text.replace(&fingerprint, "<fingerprint>")).unwrap()
     };
-    json!({"state": parsed(state), "cycle": parsed(read("work/live/cycles.jsonl"))})
+    let mut state = parsed(state);
+    // Intentional difference (#3242): the native state also records the history
+    // files it last read. The history tests below check that record.
+    state.as_object_mut().unwrap().remove("history");
+    json!({"state": state, "cycle": parsed(read("work/live/cycles.jsonl"))})
 }
 
 fn check_fingerprints(state: &str, fingerprint: &str) {
@@ -3422,4 +3426,128 @@ fn work_live_status_leaves_an_odd_direct_home_to_python() {
         );
         mode(0o600);
     }
+}
+
+const HISTORY: [&str; 2] = ["work/feed/events.jsonl", "work/feed/originals.jsonl"];
+
+fn chat_message(ts: &str) -> String {
+    format!(
+        r#"{{"ok":true,"messages":[{{"ts":"{ts}","text":"Synthetic note {ts}","actor":"other","kind":"message","channel":"team-alpha","from":"Bo Chen"}}]}}"#
+    )
+}
+
+/// A running feed after one native cycle that stored one row in both history
+/// files. Later runs keep this state (`observe_current`).
+fn home_with_history(name: &str) -> (Home, tempfile::TempPath) {
+    let mut home = prepare_setup(&Setup {
+        id: "live-history-read",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+        ],
+    });
+    let inbox = fixed_reply(&mut home, name, &chat_message("1792937999.000100"));
+    std::fs::write(
+        home._dir.path().join("snap/data/work/live-sources.yaml"),
+        format!(
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: {}\n",
+            inbox.display()
+        ),
+    )
+    .unwrap();
+    let first = observe(&home, &["work", "live", "cycle"], &Side::Native);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    for file in HISTORY {
+        assert!(home.data.join(file).exists(), "{file}: {first:?}");
+    }
+    // The record the file comparisons leave out: size and change time.
+    let state = std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap();
+    let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+    for file in HISTORY {
+        let size = std::fs::metadata(home.data.join(file)).unwrap().len();
+        assert_eq!(state["history"][file][0], size, "{file}: {state}");
+    }
+    (home, inbox)
+}
+
+fn last_cycle(home: &Home) -> serde_json::Value {
+    let text = std::fs::read_to_string(home.data.join("work/live/cycles.jsonl")).unwrap();
+    serde_json::from_str(text.lines().last().unwrap()).unwrap()
+}
+
+#[test]
+fn a_live_cycle_names_each_damaged_history_file_and_adds_no_row() {
+    strict("2026-11-20T09:00:00+00:00");
+    for (at, file) in HISTORY.iter().enumerate() {
+        let (home, inbox) = home_with_history(&format!("damaged-history-{at}"));
+        let path = home.data.join(file);
+        let mut broken = std::fs::read(&path).unwrap();
+        broken.extend_from_slice(b"{broken\n");
+        std::fs::write(&path, &broken).unwrap();
+        let args = ["work", "live", "cycle"];
+        // First an idle cycle, then one with a new row to take in.
+        for message in [None, Some("1792937999.000200")] {
+            if let Some(ts) = message {
+                std::fs::write(&inbox, chat_message(ts)).unwrap();
+            }
+            let got = observe_current(&home, &args, &Side::Native);
+            let warning = format!("repair the damaged history file {file}");
+            assert!(got.stdout.contains(&warning), "{file}: {got:?}");
+            let cycle = last_cycle(&home);
+            assert_eq!(cycle["health"]["damaged"], json!([file]), "{cycle}");
+            assert_eq!(std::fs::read(&path).unwrap(), broken, "{file}");
+        }
+    }
+}
+
+/// How often `run` opens each history file.
+#[cfg(target_os = "linux")]
+fn history_opens<T>(home: &Home, run: impl FnOnce() -> T) -> (T, [usize; 2]) {
+    use std::io::Read;
+    use std::os::{fd::FromRawFd, unix::ffi::OsStrExt};
+    let watches = HISTORY.map(|file| {
+        let path = std::ffi::CString::new(home.data.join(file).as_os_str().as_bytes()).unwrap();
+        // SAFETY: File owns the new descriptor and path is a valid C string.
+        unsafe {
+            let fd = libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC);
+            assert!(fd >= 0);
+            let watch = std::fs::File::from_raw_fd(fd);
+            assert!(
+                libc::inotify_add_watch(fd, path.as_ptr(), libc::IN_OPEN | libc::IN_CLOSE) >= 0
+            );
+            watch
+        }
+    });
+    let result = run();
+    // One open and one close each; a file watch has no name payload.
+    let event = std::mem::size_of::<libc::inotify_event>();
+    let opens = watches.map(|mut watch| watch.read(&mut [0; 4096]).unwrap_or(0) / (2 * event));
+    (result, opens)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_idle_live_cycle_opens_no_unchanged_history_file() {
+    strict("2026-11-20T09:00:00+00:00");
+    let (home, _inbox) = home_with_history("unchanged-history");
+    let args = ["work", "live", "cycle"];
+    // Only the command: `observe_current` reads every file after the run.
+    let cycle = || native_command(&home, &args).output().unwrap();
+    let (got, opens) = history_opens(&home, cycle);
+    assert!(got.status.success(), "{got:?}");
+    assert_eq!(opens, [0, 0]);
+    assert!(last_cycle(&home)["health"].is_null());
+    // The control: a changed file is read again, so the watch sees reads.
+    for file in HISTORY {
+        std::fs::File::options()
+            .append(true)
+            .open(home.data.join(file))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap();
+    }
+    let (got, opens) = history_opens(&home, cycle);
+    assert!(got.status.success(), "{got:?}");
+    assert!(opens.iter().all(|count| *count > 0), "{opens:?}");
 }

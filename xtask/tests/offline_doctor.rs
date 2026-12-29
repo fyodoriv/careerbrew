@@ -201,6 +201,8 @@ fn installed() -> tempfile::TempDir {
         "scripts/setup.sh",
         "scripts/rust-readiness.sh",
         "scripts/build-native.sh",
+        "scripts/publish-native.sh",
+        "scripts/checksum.sh",
         "rust-toolchain.toml",
     ] {
         fs::copy(source.join(name), root.join(name)).unwrap();
@@ -208,7 +210,7 @@ fn installed() -> tempfile::TempDir {
     let bin = root.join("bin");
     for name in [
         "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date", "find",
-        "mv", "cp", "rm", "bash", "cat", "touch", "shasum",
+        "mv", "cp", "rm", "bash", "cat", "touch", "shasum", "ln", "rmdir", "sleep",
     ] {
         let found = Command::new("/bin/sh")
             .env("PATH", "/usr/bin:/bin")

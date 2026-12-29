@@ -492,8 +492,11 @@ impl PythonPractice {
         let rows: Vec<Value> = serde_json::from_str(&done.stdout).ok()?;
         let mut codes: Vec<_> = rows
             .iter()
-            .filter_map(|r| r["code"].as_str().map(String::from))
-            .collect();
+            .map(|r| r["code"].as_str().map(String::from))
+            .collect::<Option<_>>()?;
+        if done.returncode != i32::from(!codes.is_empty()) {
+            return None;
+        }
         codes.sort();
         codes.dedup();
         Some(codes)
@@ -502,12 +505,10 @@ impl PythonPractice {
     pub fn grade(&self, exercise: &Value, code: &str, outcome: &Value) -> Value {
         let mut grade = decide::grade(exercise, outcome, &[]);
         if grade["correct"] == true {
-            match self.readability(code) {
-                Some(codes) if !codes.is_empty() => {
-                    return decide::grade(exercise, outcome, &codes)
-                }
-                None => grade["readability_warning"] = Value::from(READABILITY_SKIPPED),
-                _ => {}
+            let style = self.readability(code);
+            grade = decide::grade_with_style(exercise, outcome, style.as_deref());
+            if style.is_none() {
+                grade["readability_warning"] = Value::from(READABILITY_SKIPPED);
             }
         }
         grade

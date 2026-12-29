@@ -81,7 +81,24 @@ can follow.
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
 | `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
 
+`E2E_COLD=1 E2E_STORIES=us-01-setup scripts/e2e.sh` installs from a temporary
+clone of the current commit. Commit changes first. Fast mode includes local edits.
+
 ### Stories without Python
+
+The exercise stories keep the `python3` guard first on PATH. Only the isolated
+exercise harness and its exact Ruff command can use the grader. Direct calls
+remain blocked. The hosted guard and the second pass's stand-in still apply.
+
+The native build controls in `map_native_build` cover concurrent builders,
+abandoned staging folders, failed renames and a failed startup after publication.
+They also check the scanner with only GNU SHA-256 available (#3233).
+The build lock records its owner PID and treats a dead owner as stale.
+No process listing is required. A waiting builder checks freshness under
+the lock before moving any files. A rollback ignores further interrupts.
+The builder reports the owner PID and lock path once and waits up to 30 minutes.
+If it cannot create the lock and finds no owner, it stops after three attempts.
+The scanner launcher builds for the Rust host even when Cargo defaults to a different target.
 
 The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
 
@@ -2122,3 +2139,5 @@ The export accepts a parent alias such as the system temporary directory. It rej
 S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.
 
 Dispatch CI with `-f part=restic` to run the synthetic backup story, legacy recovery cases, CLI route checks, and web backup action parity. The story downloads and checks the digest of restic 0.20.0 when the runner has no restic executable.
+The launcher signal checks use the same debug binary as the focused job.
+The story links it into a temporary checkout and leaves the installed release alone.

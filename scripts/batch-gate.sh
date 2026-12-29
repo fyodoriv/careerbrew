@@ -4,7 +4,7 @@
 #
 # 1. Refuse the batch (exit 2) when it holds more than BATCH_GATE_MAX (4) PRs,
 #    or a PR that is not open, is a draft, does not target main, or touches a
-#    gate file: scripts/check.sh, scripts/input-key.sh, scripts/e2e.sh,
+#    gate file: scripts/check.sh, scripts/input-key.sh, scripts/checksum.sh, scripts/e2e.sh,
 #    tests/e2e/lib.sh, web/playwright*.config.ts.
 #    Those PRs ship alone, with their own full gate.
 #    A PR that conflicts with main + the PRs before it (a trial merge) leaves the
@@ -56,7 +56,7 @@ mkdir -p "$logdir"
 # A gate file changes how every PR is judged, so a PR that touches one ships alone.
 gate_file() {
   case "$1" in
-    scripts/check.sh|scripts/input-key.sh|scripts/e2e.sh|tests/e2e/lib.sh|web/playwright*.config.ts) return 0 ;;
+    scripts/check.sh|scripts/input-key.sh|scripts/checksum.sh|scripts/e2e.sh|tests/e2e/lib.sh|web/playwright*.config.ts) return 0 ;;
   esac
   return 1
 }

@@ -65,6 +65,7 @@ impl Fixture {
         }
         for name in [
             "build-web.sh",
+            "checksum.sh",
             "install-launcher.sh",
             "install.sh",
             "telemetry-install.sh",
@@ -289,6 +290,54 @@ fn native_refresh_rebuilds_missing_pages_inside_the_fresh_window() {
     let report = f.refresh(false);
     assert!(report.get("skipped_minutes_ago").is_none(), "{report}");
     assert_eq!(f.page(), "first line\n");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn web_build_and_check_need_only_sha256sum() {
+    let fixture = Fixture::new();
+    let bin = fixture.root.join("bin");
+    for tool in [
+        "bash",
+        "dirname",
+        "find",
+        "sort",
+        "xargs",
+        "sha256sum",
+        "cat",
+        "touch",
+        "mkdir",
+        "cp",
+        "mv",
+        "rm",
+    ] {
+        std::os::unix::fs::symlink(Path::new("/usr/bin").join(tool), bin.join(tool)).unwrap();
+    }
+    let run = |args: &[&str]| {
+        let out = fixture
+            .command(&fixture.checkout, "/bin/bash")
+            .env("PATH", &bin)
+            .arg("scripts/build-web.sh")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(fixture.checkout.join("web/dist/index.html").is_file());
+    };
+    run(&[]);
+    run(&["--check"]);
+    // Existing SHA-1 stamps remain usable when the tool changes.
+    std::os::unix::fs::symlink("/usr/bin/shasum", bin.join("shasum")).unwrap();
+    run(&[]);
+    for file in ["web/dist/.build-key", "web/node_modules/.careerbrew-lock"] {
+        let key = fs::read_to_string(fixture.checkout.join(file)).unwrap();
+        assert!(key
+            .lines()
+            .all(|line| line.split_whitespace().next().unwrap().len() == 40));
+    }
+    fs::remove_file(bin.join("shasum")).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/sha1sum", bin.join("sha1sum")).unwrap();
+    run(&["--check"]);
 }
 
 #[test]

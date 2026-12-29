@@ -65,7 +65,7 @@ impl Repo {
         fs::create_dir_all(&scripts).unwrap();
         fs::create_dir(repo.home().join("bin")).unwrap();
         fs::create_dir(repo.home().join("synthetic")).unwrap();
-        for name in ["check.sh", "input-key.sh"] {
+        for name in ["check.sh", "checksum.sh", "input-key.sh"] {
             fs::copy(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../scripts")

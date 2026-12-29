@@ -84,7 +84,11 @@ const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|betw
 
 /// `_ANY`: every digit run and number word.
 fn any() -> String {
-    format!(r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!no )\b(?:{WORDS})\b(?!-)")
+    // Only the compound itself decides whether a number word is a headcount.
+    const COUNT: &str = "two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|dozen|hundred";
+    const ROLE: &str = "person|people|member|engineer|developer|designer|manager|analyst|scientist|researcher|tester|writer|strong";
+    let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
+    format!(r"\$?[\w.,%+-]*\d[\w.,%+-]*|(?<!-)\b(?:{COUNT})-(?:{ROLE})s?\b|(?<!no ){joined}\b(?!-)")
 }
 
 fn any_num() -> Re {

@@ -539,7 +539,12 @@ pub fn checkup_fixture(h: &mut Home) {
     common::synthetic_index(h);
     // macOS probes sysctl even for a matching CPU. Exercise the same
     // successful architecture check as Linux with a restricted tool path.
-    common::fake_tools(h, &[("sysctl", "echo 0")]);
+    let probe = if cfg!(target_arch = "aarch64") {
+        "echo 1"
+    } else {
+        "echo 0"
+    };
+    common::fake_tools(h, &[("sysctl", probe)]);
     let cpu = match std::env::consts::ARCH {
         "aarch64" if cfg!(target_os = "macos") => "arm64",
         arch => arch,
@@ -1004,6 +1009,16 @@ fn before_saved_checks(mut native: Value) -> Value {
     native
 }
 
+/// Intentional difference (#3253): a private word of two characters counts.
+/// The made-up list of `step_rust29a` holds `ok`, so its status line hides it.
+fn before_short_terms(mut native: Value) -> Value {
+    if let Some(text) = native["stdout"].as_str() {
+        let was = text.replace("\nwork-collect: [REDACTED]: ", "\nwork-collect: ok: ");
+        native["stdout"] = json!(was);
+    }
+    native
+}
+
 fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
@@ -1014,10 +1029,8 @@ fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, labe
     if served {
         assert_eq!(
             case["python"],
-            before_saved_checks(with_recorded_example(without_new_lock(
-                &case["args"],
-                &case["python"],
-                result(native)
+            before_short_terms(before_saved_checks(with_recorded_example(
+                without_new_lock(&case["args"], &case["python"], result(native))
             ))),
             "{label}: observation mismatch"
         );

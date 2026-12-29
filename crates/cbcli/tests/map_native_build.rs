@@ -17,7 +17,7 @@ use std::process::Command;
 // produce nothing, or change the source while it runs.
 const SETUP: &str = r##"set -euo pipefail
 mkdir -p tools checkout/scripts checkout/crates/cbcli/src; cd checkout
-for name in build-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh install-launcher.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
+for name in checksum.sh build-native.sh publish-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh install-launcher.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
 cp "$REPO/rust-toolchain.toml" .
 listed="$(sed -n '/^sources=(/,/)$/p' scripts/build-native.sh | tr '\n' ' ')"; listed="${listed#*(}"
 for name in ${listed%%)*}; do
@@ -26,11 +26,19 @@ done
 : >crates/cbcli/Cargo.toml; : >crates/cbcli/src/lib.rs; git init -q
 pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"; echo "$pin" >"$HOME/pin"
 tool() { printf '#!/bin/sh\n%s\n' "$2" >"$HOME/tools/$1"; chmod +x "$HOME/tools/$1"; }
-tool rustc 'pin="$(cat "$HOME/pin")"; case "$1" in -Vv|-vV) echo "release: $pin"; echo "host: fixture-host" ;; --edition) cp "$HOME/selector" "$5" ;; *) echo "rustc $pin (fixture)" ;; esac'
+tool rustc 'pin="$(cat "$HOME/pin")"; case "$1" in -Vv|-vV) echo "release: $pin"; echo "host: fixture-host" ;; *) echo "rustc $pin (fixture)" ;; esac'
 tool rustfmt "echo 'rustfmt 1'"; tool clippy-driver "echo 'clippy 1'"
 tool cargo 'case "$1" in --version) echo "cargo $(cat "$HOME/pin") (fixture)" ;;
 fetch) echo "$*" >>"$HOME/fetches"; [ ! -f "$HOME/no-network" ] || exit 101 ;;
-build) echo build >>"$HOME/builds"
+build) case "$*" in *" --bin scan_cache") mkdir -p target/fixture-host/debug; cp "$HOME/selector" target/fixture-host/debug/scan_cache; exit ;; esac
+  echo build >>"$HOME/builds"
+  if [ -f "$HOME/pause" ]; then
+    touch "$HOME/building"
+    for i in $(seq 100); do
+      [ ! -e "$HOME/pause" ] && break
+      /bin/sleep 0.05
+    done
+  fi
   [ ! -f "$HOME/break-build" ] || exit 101
   [ ! -f "$HOME/no-output" ] || exit 0
   [ ! -f "$HOME/pull-during-build" ] || echo pulled >>"$HOME/checkout/Cargo.lock"
@@ -79,14 +87,22 @@ fn shell(case: &str) -> tempfile::TempDir {
 fn fixture(case: &str, compile_selector: bool) -> tempfile::TempDir {
     let temp = tempfile::tempdir().unwrap();
     if compile_selector {
-        assert!(Command::new("rustc")
-            .args(["--edition", "2021"])
-            .arg(repo().join("crates/cbcli/src/scan_cache.rs"))
-            .arg("-o")
-            .arg(temp.path().join("selector"))
-            .status()
-            .unwrap()
-            .success());
+        let built = Command::new("bash")
+            .current_dir(repo())
+            .args(["scripts/build-native.sh", "--scan-selector"])
+            .env("XDG_CACHE_HOME", temp.path())
+            .output()
+            .unwrap();
+        assert!(
+            built.status.success(),
+            "{}",
+            String::from_utf8_lossy(&built.stderr)
+        );
+        fs::copy(
+            String::from_utf8(built.stdout).unwrap().trim(),
+            temp.path().join("selector"),
+        )
+        .unwrap();
     }
     let mut command = Command::new("bash");
     command
@@ -194,6 +210,149 @@ fn a_failed_copy_leaves_no_partial_file() {
         tool cp 'case "$2" in */.careerbrew-native.*) printf half >"$2"; exit 1 ;; esac
 exec /bin/cp "$@"'
         says 1 ''; no_partial_file; [ ! -e $P ]"#,
+    );
+}
+
+#[test]
+fn a_late_helper_failure_preserves_the_previous_program_set() {
+    shell(
+        r#"
+        export LC_ALL=C
+        rm "$HOME/tools/uv"
+        build; pull
+        helper=careerbrew-sponsors-count
+        tool "$helper" 'echo new'
+        cp "$HOME/tools/$helper" target/native-build/fixture-host/release/
+        echo old >"target/release/$helper"
+        ln "$P" "$HOME/previous"
+        key=$(cat "$P.key")
+        tool cp 'case "$1" in */careerbrew-sponsors-count) echo partial >"$2"; exit 1 ;; esac
+exec /bin/cp "$@"'
+        says 1 'cannot write'
+        [ "$P" -ef "$HOME/previous" ]
+        [ "$(cat "$P.key")" = "$key" ]
+        [ "$(cat "target/release/$helper")" = old ]
+        [ -z "$(find target/release -name '.*' -o -name '*.previous.*')" ]"#,
+    );
+}
+
+#[test]
+fn a_failed_lock_creation_stops_with_disk_space_advice() {
+    use wait_timeout::ChildExt;
+    let temp = tempfile::tempdir().unwrap();
+    let mut child = Command::new("bash")
+        .args([
+            "-c",
+            &format!("{SETUP}set +x\ntool ln 'echo \"ln: No space left on device\" >&2; exit 1'\nexec bash scripts/build-native.sh"),
+        ])
+        .current_dir(temp.path())
+        .env_clear()
+        .envs(env(temp.path()))
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    if child
+        .wait_timeout(std::time::Duration::from_secs(5))
+        .unwrap()
+        .is_none()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("lock creation did not stop within five seconds");
+    }
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stdout)
+        .contains("ln: No space left on device\nFree disk space"));
+}
+
+#[test]
+fn a_live_lock_is_reported_once_and_never_stolen() {
+    shell(
+        r#"
+        mkdir target
+        ln -s "$PPID" target/native-build.lock
+        # Advance the build shell's clock instead of waiting half an hour.
+        sleep() { SECONDS=$((SECONDS + 600)); [ "$SECONDS" -lt 2400 ] || exit 91; }
+        export -f sleep
+        rc=0; build >wait.log 2>&1 || rc=$?
+        [ "$rc" = 1 ]
+        [ "$(grep -c "PID $PPID.*target/native-build.lock" wait.log)" = 1 ]
+        grep -q '30 minutes' wait.log
+        grep -q 'If no build is running, remove target/native-build.lock and target/native-build.lock.recover' wait.log
+        [ "$(readlink target/native-build.lock)" = "$PPID" ]"#,
+    );
+}
+
+#[test]
+fn selector_never_caches_an_old_debug_program_for_a_cross_target() {
+    shell(
+        r#"
+        mkdir -p crates/setup/src/bin target/debug
+        touch crates/setup/Cargo.toml crates/setup/src/bin/scan_cache.rs
+        echo old >target/debug/scan_cache
+        tool cargo 'case " $* " in
+          *" --target fixture-host "*) dir=target/fixture-host/debug ;;
+          *) dir=target/$CARGO_BUILD_TARGET/debug ;;
+        esac
+        mkdir -p "$dir"; echo fresh >"$dir/scan_cache"'
+        selected=$(CARGO_BUILD_TARGET=another-target build --scan-selector)
+        [ "$(cat "$selected")" = fresh ]"#,
+    );
+}
+
+#[test]
+fn two_publishers_build_once_and_clear_stale_state() {
+    shell(
+        r#"
+        mkdir -p target/release/.publish.99999999
+        ln -s 99999999 target/native-build.lock
+        tool ps 'exit 1'
+        tool sleep 'touch "$HOME/waiting"; exec /bin/sleep "$@"'
+        touch "$HOME/pause"
+        build & first=$!
+        for i in $(seq 100); do [ ! -e "$HOME/building" ] || break; /bin/sleep 0.05; done
+        [ -e "$HOME/building" ]
+        rm -f "$HOME/waiting"
+        build & second=$!
+        for i in $(seq 100); do [ ! -e "$HOME/waiting" ] || break; /bin/sleep 0.02; done
+        rm "$HOME/pause"
+        wait "$first"; wait "$second"
+        builds 1; build --check
+        [ -e "$HOME/waiting" ]
+        [ ! -L target/native-build.lock ]
+        [ ! -e target/release/.publish.99999999 ]
+        [ "$(cat target/libraries.key)" = "$(shasum <Cargo.lock)" ]"#,
+    );
+}
+
+#[test]
+fn a_failed_rename_rolls_back_the_cli_and_key() {
+    shell(
+        r#"
+        build; pull; ln "$P" "$HOME/previous"; key=$(cat "$P.key")
+        tool mv 'case "$3" in */careerbrew-native.key) exit 1 ;; esac
+exec /bin/mv "$@"'
+        says 1 'cannot write'
+        [ "$P" -ef "$HOME/previous" ]
+        [ "$(cat "$P.key")" = "$key" ]
+        no_partial_file"#,
+    );
+}
+
+#[test]
+fn a_program_that_fails_only_after_rename_restores_the_previous_set() {
+    shell(
+        r##"
+        build; pull; ln "$P" "$HOME/previous"; key=$(cat "$P.key")
+        tool mv 'if [ "$3" = target/release/careerbrew-native ] && [ "${2##*/}" != careerbrew-native ]; then
+            printf "#!/bin/sh\nexit 1\n" >"$2"
+        fi
+        exec /bin/mv "$@"'
+        says 1 'no program that runs'
+        [ "$P" -ef "$HOME/previous" ]
+        [ "$(cat "$P.key")" = "$key" ]
+        no_partial_file"##,
     );
 }
 
@@ -386,7 +545,8 @@ fn local_scans_still_work_without_rust_or_a_writable_cache() {
         r#"
         mkdir -p crates/{setup,vault,policy,purevec,sources}/src crates/cbcli/registry
         touch crates/cbcli/build.rs crates/{setup,vault,policy,purevec,sources}/Cargo.toml
-        cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
+        mkdir -p crates/setup/src/bin
+        cp "$REPO/crates/setup/src/bin/scan_cache.rs" crates/setup/src/bin/
         cp "$REPO/scripts/native.sh" scripts/
         scan() { bash scripts/native.sh privacy scan --staged; }
         # A regular file blocks cache creation even as root.
@@ -422,7 +582,8 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         mkdir -p crates/{setup,vault,policy,purevec,sources,teacher}/src crates/cbcli/registry
         touch crates/{setup,vault,policy,purevec,sources,teacher}/{Cargo.toml,src/lib.rs}
         touch crates/setup/src/leak_check.rs crates/cbcli/{build.rs,registry/registry.json}
-        cp "$REPO/crates/cbcli/src/scan_cache.rs" crates/cbcli/src/
+        mkdir -p crates/setup/src/bin
+        cp "$REPO/crates/setup/src/bin/scan_cache.rs" crates/setup/src/bin/
         cp "$REPO/scripts/native.sh" scripts/
         git add .
         git -c user.name=fixture -c user.email=test@example.com commit -qm initial
@@ -434,8 +595,9 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         for name in ${listed%%)*}; do
             if [ -d "$REPO/$name" ]; then mkdir -p "$name"; fi
         done
-        tool rustc 'exit 93'
-        tool cargo 'echo build >>"$HOME/builds"
+        tool rustc '[ "$1" = -vV ] || exit 93; echo "host: fixture-host"'
+        tool cargo 'case "$*" in *" --bin scan_cache") mkdir -p target/fixture-host/debug; cp "$HOME/selector" target/fixture-host/debug/scan_cache; exit ;; esac
+            echo build >>"$HOME/builds"
             if [ "$1" = run ]; then echo hosted; exit 0; fi
             [ ! -f "$HOME/break-build" ] || exit 101
             mkdir -p target/debug
@@ -458,6 +620,14 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         [ ! -e "$cache/.run-99999999" ]
         [ ! -e "$cache/.build-99999999" ]
         [ -e "$cache/.run-$$" ]
+        if [ "$(uname -s)" = Linux ]; then
+            mkdir "$HOME/gnu"
+            ln -s /bin/kill "$HOME/gnu/kill"
+            for tool in bash dirname uname find xargs sort cut sha256sum; do
+                ln -s "$(command -v "$tool")" "$HOME/gnu/$tool"
+            done
+            CAREERBREW_NATIVE_REPO="$PWD" PATH="$HOME/gnu" "$HOME/selector" "$cache" privacy scan --staged
+        fi
         echo edit >>crates/teacher/src/lib.rs
         echo edit >>crates/cbcli/src/lib.rs  # a command change builds nothing (#3179)
         start=$SECONDS

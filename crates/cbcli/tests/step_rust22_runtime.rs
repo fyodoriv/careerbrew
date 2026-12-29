@@ -64,6 +64,23 @@ fn a_known_exercise_runs_and_records_through_the_native_command() {
     let catalog = common::repo().join("tests/fixtures/exercises");
     with_env(&mut home, "CAREERBREW_EXERCISES", catalog.to_str().unwrap());
 
+    // Run the real solution harness, but supply a known clean Ruff result.
+    let interpreter = home._dir.path().join("fake-bin/python3");
+    common::fake_tools(
+        &mut home,
+        &[(
+            "python3",
+            r#"if [ "$2" = "-m" ] && [ "$3" = "ruff" ]; then
+    cat >/dev/null
+    echo checked >> "$0.log"
+    echo '[]'
+    exit 0
+fi
+PATH="${PATH#*:}" exec python3 "$@"
+"#,
+        )],
+    );
+
     let broken = home.data.join("broken.yaml");
     let checked = observe(
         &home,
@@ -125,6 +142,12 @@ fn a_known_exercise_runs_and_records_through_the_native_command() {
             "correct": correct, "score": score, "passed": passed, "total": 5,
             "first": first, "complexity_ok": correct.then_some(true), "code": code,
         }));
+        if correct {
+            assert_eq!(
+                std::fs::read_to_string(interpreter.with_extension("log")).unwrap(),
+                "checked\n"
+            );
+        }
         assert_eq!(rows(&home, ATTEMPTS), attempts);
         if !correct {
             mistakes.push(json!({

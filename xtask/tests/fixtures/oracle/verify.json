@@ -5171,7 +5171,7 @@
         {
           "id": "linkedin-block",
           "ran": true,
-          "stdout_sha256": "ea2382baac05d94e7289f520ab2ebd72c5bd12ad1a6fb59eb7ad06d8e58c2ac5",
+          "stdout_sha256": "158c52b43e97e558ebb017ecddccd380055d213c3128478e12dd2d628558e4c1",
           "writes": {
             "data/rust18-workload/linkedin-block": "directory:755",
             "data/rust18-workload/linkedin-block/data": "directory:700",

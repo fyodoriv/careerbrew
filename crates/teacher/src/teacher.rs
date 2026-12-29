@@ -1067,8 +1067,11 @@ fn complete_exercise(
             None => String::new(),
         };
         let style = careerbrew_tutor::strings(field(&g, "style"));
-        let tidy = if let Some(warning) = g["readability_warning"].as_str() {
-            format!(" {warning}")
+        let tidy = if g["style_checked"] == false {
+            let reason = g["readability_warning"]
+                .as_str()
+                .unwrap_or("Ruff could not run.");
+            format!(" Style: Not checked. {reason}")
         } else if style.is_empty() {
             " Clean code.".to_owned()
         } else {

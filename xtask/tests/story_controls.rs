@@ -370,7 +370,10 @@ fn only_exercise_stories_can_run_the_exact_isolated_grader() {
     let mut direct = library(
         dir,
         r#"env -i PATH="$PATH" python3 -I -c $'fixture\n'
-if python3 -I -c fixture; then exit 1; fi"#,
+[ "$(command -v python3)" = "$SCRATCH/bin/python3" ]
+code=0
+python3 -I -c '' || code=$?
+[ "$code" = 127 ]"#,
     );
     let (out, _) = run(direct.current_dir(dir).arg("us-46-exercises.sh"), 10, 0);
     assert_eq!(out, "graded\n");
@@ -643,6 +646,53 @@ fn fixture(dir: &Path, name: &str) -> Command {
         .env("CAREERBREW_BIN_DIR", &bin)
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
     cmd
+}
+
+#[test]
+fn cold_setup_can_read_the_build_key_in_a_fresh_checkout() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut cmd = fixture(dir, "us-01-setup.sh");
+    let source = dir.join("story-source");
+    for file in ["scripts/input-key.sh", "scripts/checksum.sh"] {
+        fs::copy(root().join(file), source.join(file)).unwrap();
+    }
+    stub(
+        &source.join("scripts/setup.sh"),
+        r#"[ "$SETUP_SKIP_DEPS" = 0 ]
+[ ! -e local-only ]
+[ -d .git ]
+git rev-parse --verify HEAD
+key=$(bash scripts/input-key.sh scripts/setup.sh)
+[ "${#key}" = 16 ]
+mkdir .metrics
+echo 'doctor: all checks passed'"#,
+    );
+    for args in [
+        &["init", "-q", "--template="][..],
+        &["add", "scripts", "tests"],
+        &["commit", "-qm", "fixture"],
+    ] {
+        run(
+            command(dir, "git")
+                .current_dir(&source)
+                .args([
+                    "-c",
+                    "user.name=Example",
+                    "-c",
+                    "user.email=test@example.com",
+                ])
+                .args(args),
+            10,
+            0,
+        );
+    }
+    fs::write(source.join("local-only"), "").unwrap();
+    run(
+        cmd.arg("tests/e2e/us-01-setup.sh").env("E2E_COLD", "1"),
+        20,
+        0,
+    );
 }
 
 #[test]

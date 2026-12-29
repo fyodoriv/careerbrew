@@ -68,7 +68,8 @@ host() {
   self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
   work=$(mktemp -d)
   echo "outside" >"$work/sentinel"
-  before=$(sha256sum "$work/sentinel")
+  source "${self%/*}/checksum.sh"
+  before=$("${sha256_cmd[@]}" "$work/sentinel")
 
   git init --quiet "$work/agentbrew"
   git -C "$work/agentbrew" fetch --quiet "https://github.com/$GITHUB_REPOSITORY_OWNER/agentbrew.git" main
@@ -88,7 +89,7 @@ host() {
     --env "SENTINEL=$work/sentinel" --env DO_NOT_TRACK=1 \
     --volume "$work/agentbrew:/ab:ro" --volume "$work/fixture:/fixture:ro" --volume "$self:/probe.sh:ro" \
     "$IMAGE" bash /probe.sh inside
-  [ "$(sha256sum "$work/sentinel")" = "$before" ] || fail "the outside sentinel changed"
+  [ "$("${sha256_cmd[@]}" "$work/sentinel")" = "$before" ] || fail "the outside sentinel changed"
   echo "outside sentinel: unchanged"
 }
 

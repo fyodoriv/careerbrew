@@ -1777,13 +1777,58 @@ fn handover_home() -> Home {
 }
 
 #[test]
+fn only_a_scheduled_weekend_needs_the_weekend_switch() {
+    for args in [
+        &["day", "watch", "once"][..],
+        &["start", "--no-watch", "--no-web"],
+    ] {
+        let home = Home::new();
+        home.write("settings.yaml", "watch_weekends: 1\nrun_pages: false\n");
+        let out = home
+            .command(args)
+            .env("CAREERBREW_NOW", "2026-11-30T10:00:00")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        assert_eq!(home.cycles(), 1, "{args:?}: {out:?}");
+        assert!(home.python_starts().is_empty());
+    }
+    let home = Home::new();
+    home.write("settings.yaml", "watch_weekends: 1\n");
+    let out = home
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    let message = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        message.contains("careerbrew data edit settings.yaml"),
+        "{message}"
+    );
+    assert!(message.contains("watch_weekends: true"), "{message}");
+    assert!(message.contains("weekend collection skipped"), "{message}");
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 0);
+
+    home.write("settings.yaml", "watch_weekends: true\n");
+    let corrected = home
+        .command(&["__day-watch", "--turns=1"])
+        .env("CAREERBREW_NOW", "2026-11-29T10:00:00")
+        .output()
+        .unwrap();
+    assert!(corrected.status.success(), "{corrected:?}");
+    assert_eq!(home.cycles(), 1);
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
 fn another_odd_setting_does_not_lose_the_saved_interval() {
     let home = Home::new();
     home.write("settings.yaml", "watch_interval_s: 1\nwatch_weekends: 1\n");
     let mut cmd = home.command(&["__day-watch", "--turns=2"]);
-    let log = home.dir.path().join("turns.log");
+    cmd.env("CAREERBREW_NOW", "2026-11-30T10:00:00");
     let started = Instant::now();
-    let mut watcher = Watcher(cmd.stdout(fs::File::create(&log).unwrap()).spawn().unwrap());
+    let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
     until("the second turn", || {
         watcher.0.try_wait().unwrap().is_some()
     });
@@ -1793,10 +1838,9 @@ fn another_odd_setting_does_not_lose_the_saved_interval() {
         (Duration::from_secs(1)..Duration::from_secs(30)).contains(&elapsed),
         "{elapsed:?}"
     );
-    let output = fs::read_to_string(log).unwrap();
-    let refusal = careerbrew_web::refusal::lines("day.watch", "route", None);
-    assert_eq!(output.matches(&refusal).count(), 2, "{output}");
     assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 2);
+    assert!(home.state()["last_cycle"].is_object());
 }
 
 #[test]

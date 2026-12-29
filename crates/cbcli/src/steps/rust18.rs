@@ -1445,6 +1445,15 @@ fn read_input(name: &str) -> Result<Vec<u8>, Unread> {
         let name = careerbrew_policy::approvals::py_repr(&path);
         Unread::Refused(class, format!("{what}: {name}"))
     })?;
+    if file.metadata().is_ok_and(|meta| meta.is_dir()) {
+        return Err(Unread::Refused(
+            "isadirectoryerror",
+            format!(
+                "{} is a directory. Pass a readable file.",
+                careerbrew_policy::approvals::py_repr(&path)
+            ),
+        ));
+    }
     file.read_to_end(&mut bytes).map_err(|_| Unread::Python)?;
     Ok(bytes)
 }

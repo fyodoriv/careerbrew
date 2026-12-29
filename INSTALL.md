@@ -160,10 +160,13 @@ crates in the program in `LICENCES.txt`.
 
 The install and the daily refresh also build the web app's pages, when Node.js
 is installed (`scripts/build-web.sh`). A failed build keeps the old pages, and
-the install and the work day go on.
+the install and the work day go on. Both the download and the web build
+use `shasum` or `sha256sum`. Linux users with GNU coreutils need no extra package.
 
 Then check it: `scripts/doctor.sh` prints one line per check and ends with
-the failed count.
+the failed count. The installer creates `.metrics/` and `private/`.
+If only `.metrics/` is missing, run `mkdir -p .metrics` in the checkout.
+This repair works without Rust.
 
 If you use `local-models`, it reads `.agents/local-models` from this checkout
 under its scan roots and keeps the Ollama model during cleanup. Run
@@ -324,6 +327,9 @@ For reports, install telemetry, the LinkedIn MCP server and the doctor, install 
 If the binary is missing or cannot run, the launcher exits with code 1. Run `scripts/native-program.sh` in the checkout and retry.
 Unsupported inputs return exit 64 and print a repair message. The launcher never retries a command through uv.
 The watcher retries unsupported turns at the configured interval. Quiet, successful turns increase the wait. Web requests receive the refusal as JSON.
+The native build locks the checkout and stages all programs before switching releases.
+If a helper copy fails, free disk space and retry `scripts/build-native.sh`. The next build checks freshness and removes interrupted staging folders.
+
 ### Roll back to the previous release
 
 The [rollback pin](config/rollback-commit.txt) selects the last main revision before removal. It checks saved command approvals and accepts older proof IDs.
