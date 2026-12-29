@@ -130,7 +130,7 @@ jobs:
             -f event=workflow_dispatch -f branch="$GITHUB_REF_NAME" -F per_page=100 |
             jq -sr --argjson id "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF_NAME" '
               .[].workflow_runs[] | select(.id < $id and .head_sha != $sha and .head_branch == $ref and
-                .display_title == env.RUN_TITLE and
+                .actor.login == env.GITHUB_ACTOR and .display_title == env.RUN_TITLE and
                 (.status == "in_progress" or .status == "queued" or .status == "waiting")) | .id
             ' > obsolete
           while read -r id; do

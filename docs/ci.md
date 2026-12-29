@@ -96,8 +96,8 @@ so that replay keeps its own machine. A batch never reports `local-gate`.
 ### Replacing a manual run
 
 Each manual run has its own concurrency group. The dispatch job can cancel
-an older queued, waiting or running dispatch only on the same non-default
-branch at a different commit. The title includes the part, batch list,
+an older queued, waiting or running dispatch only when the same person
+started both on the same non-default branch at different commits. The title includes the part, batch list,
 suites and every switch. A different or truncated title prevents cancellation.
 Runs on the default branch, tags and the same commit stay independent.
 If cancellation fails, the job checks that the run finished in the meantime.
@@ -594,7 +594,7 @@ the unrelated partner.
 - **Hypothesis**: Sharing preparation cuts runner use by at least 50 minutes a day and reduces median queue time without losing tests.
 - **Measurement**: Compare `gh run view <run> --json jobs` with joint run 52487495348. Count machines, seconds before gate steps excluding replay tests, test names, median queue wait and total time on comparable gates.
 - **Success**: At least 3 fewer jobs and 6 fewer preparation minutes per gate, identical test names and every job under 35 minutes.
-- **Pivot**: Remove a pair at 40 minutes or a 20% gate slowdown on 2 quiet runs.
+- **Pivot**: Remove a pair at 35 minutes or a 20% gate slowdown on 2 quiet runs.
 - **Anchor**: Forsgren, Humble and Kim (2018), and the 29 December 2026 timings in #3260.
 
 ### Rehearse without Python

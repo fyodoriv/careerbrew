@@ -3294,7 +3294,9 @@ else
 fi
 "#,
     );
-    let row = |id, branch, sha, title, status| json!({"id":id,"head_branch":branch,"head_sha":sha,"display_title":title,"status":status});
+    let row = |id, branch, sha, title, status| json!({"id":id,"head_branch":branch,"head_sha":sha,"display_title":title,"status":status,"actor":{"login":"starter"}});
+    let mut other = row(9, "topic", "old", "CI checks", "in_progress");
+    other["actor"]["login"] = json!("another-starter");
     let runs = json!({"workflow_runs":[
         row(1,"topic","old","CI checks","in_progress"),
         row(2,"topic","new","CI checks","queued"),
@@ -3304,8 +3306,9 @@ fi
         row(6,"topic","old","CI checks","waiting"),
         row(7,"topic","old","CI checks suites=B","in_progress"),
         row(8,"topic","old","CI checks","in_progress"),
-        row(9,"topic","new","CI checks","in_progress"),
-        row(10,"topic","later","CI checks","in_progress")
+        other,
+        row(10,"topic","new","CI checks","in_progress"),
+        row(11,"topic","later","CI checks","in_progress")
     ]});
     write(&dir.path().join("runs"), &runs.to_string());
     let path = format!("{}:{}", dir.path().display(), env::var("PATH").unwrap());
@@ -3316,7 +3319,8 @@ fi
             ("PATH", &path),
             ("GITHUB_REPOSITORY", "example/repo"),
             ("RUN_TITLE", "CI checks"),
-            ("GITHUB_RUN_ID", "9"),
+            ("GITHUB_ACTOR", "starter"),
+            ("GITHUB_RUN_ID", "10"),
             ("GITHUB_REF_NAME", "topic"),
             ("GITHUB_SHA", "new"),
         ],
