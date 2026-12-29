@@ -1253,7 +1253,8 @@ run green.
    head SHA succeeded, that SHA is still `origin/main`, and every required check
    from branch protection (read live, defaulting to `local-gate` and
    `public-readiness`; no macOS check, since no push runs one) plus every other check run on that
-   SHA completed with no failure or cancellation. The check runs of the two release
+   SHA completed with no failure or cancellation. Of GitHub Actions, only runs that a push to `main` started count, so a run of another branch at the same commit
+   changes nothing (#3324). Checks of other services count. The check runs of the two release
    workflows do not count: they sit on the same SHA, so the gate would wait for itself. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
 2. **Need gate** (`release-checks plan`): since the highest reachable

@@ -86,7 +86,7 @@ fn tries(runs: &[Value], tag: &str, now: DateTime<Utc>) -> (usize, bool) {
         .iter()
         .filter(|run| run["display_title"] == title.as_str())
         .filter_map(|run| run["created_at"].as_str())
-        .filter_map(|text| DateTime::parse_from_rfc3339(text).ok())
+        .filter_map(careerbrew_vault::clock::aware_at)
         .filter(|created| now.signed_duration_since(created) < Duration::hours(24))
         .count();
     (recent, waiting)
