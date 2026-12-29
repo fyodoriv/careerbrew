@@ -159,6 +159,13 @@ impl Backups<'_> {
                 "vault has no eligible files; check CAREERBREW_HOME before backing up",
             ));
         }
+        // An event log and setup files alone are no records. Ten such backups
+        // would prune every one that holds them.
+        if !vault_has_files(&root)? {
+            return Err(error(
+                "No owner records found. Check CAREERBREW_HOME. Previous backups kept.",
+            ));
+        }
         let binary = match binary() {
             Ok(binary) => binary,
             Err(failure) => {

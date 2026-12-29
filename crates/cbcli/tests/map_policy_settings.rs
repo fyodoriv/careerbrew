@@ -1907,3 +1907,63 @@ fn a_literal_token_is_named_and_never_shown() {
     let page = home.data.join("out/reports/latest.html");
     assert!(!text(&page).contains("xoxp-literal"));
 }
+
+/// A `restic` stand-in: one snapshot dated 2 December, one more dated a day
+/// later when the repository holds `later`, and a note of each pruning.
+fn fake_restic(home: &Home) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let tool = home.base.join("bin/restic");
+    std::fs::create_dir_all(tool.parent().unwrap()).unwrap();
+    let script = r#"#!/bin/sh
+set -eu
+repo=$3
+id=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+later=
+case "$4" in
+  init) /bin/mkdir -p "$repo/snapshots"; : > "$repo/config" ;;
+  --json)
+    case "$5" in
+      backup)
+        /usr/bin/tar -cf "$repo/pending" --null -T -
+        printf '{"message_type":"summary","snapshot_id":"%s"}\n' "$id" ;;
+      snapshots)
+        [ ! -e "$repo/later" ] || later=',{"time":"2026-12-03T10:00:00Z","id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}'
+        printf '[{"time":"2026-12-02T10:00:00Z","original":"%s","id":"%s"}%s]\n' "$id" "$id" "$later" ;;
+      *) exit 1 ;;
+    esac ;;
+  restore) /bin/mkdir -p "$8"; /usr/bin/tar -xf "$repo/pending" -C "$8" ;;
+  tag) /bin/cp "$repo/pending" "$repo/snapshots/$id" ;;
+  forget) : > "$repo/pruned" ;;
+  *) exit 1 ;;
+esac
+"#;
+    std::fs::write(&tool, script).unwrap();
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:/usr/bin:/bin", tool.parent().unwrap().display())
+}
+
+/// `backup create` into `<home>/repository` through the stand-in.
+fn create_backup(home: &Home) -> (i32, String, PathBuf) {
+    let path = fake_restic(home);
+    let repository = home.base.join("repository");
+    let envs = [
+        ("CAREERBREW_BACKUP_DIRS", repository.to_str().unwrap()),
+        ("PATH", path.as_str()),
+    ];
+    let (code, out) = said(home, &envs, &["backup", "create"]);
+    (code, out, repository)
+}
+
+// #3295: ten backups of an emptied folder pruned every backup that held records.
+#[test]
+fn a_backup_of_a_folder_with_no_owner_records_is_refused() {
+    let home = Home::new(&[("logs/events.jsonl", "{}\n")]);
+    let (code, out, repository) = create_backup(&home);
+    assert_ne!(code, 0, "{out}");
+    assert!(
+        out.contains("No owner records found. Check CAREERBREW_HOME. Previous backups kept."),
+        "{out}"
+    );
+    assert!(!out.contains("backup written"), "{out}");
+    assert!(!repository.exists(), "a refusal wrote to the repository");
+}
