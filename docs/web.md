@@ -96,7 +96,11 @@ Job hunt reloads saved choices even when the strategy page needs to be rebuilt.
 
 On Work, Work day, Practice, Setup, Interviews and Teach me, each independent request has its own loading line and Retry (#3276).
 If the day record fails, commitments and projects remain available without goal grouping.
-Practice keeps the card in the tab cache until the save succeeds. When you return to the card, the browser page remembers the failure until your next grade attempt.
+Practice remembers a failed grade on this browser page. It shows the question alongside the next card's result if the queue changes order.
+After a lost reply, server error or schedule conflict, Practice refreshes the queue before allowing another grade.
+After a schedule conflict (409), Practice names the question and confirms the grade was already saved.
+The queue shows at most 30 cards. If a card disappears after an unclear reply, Practice says the grade was probably saved.
+The server checks the schedule under its Practice lock before any handover. It refuses a second queue grade if the card is due later (#3288).
 Card and voice errors show a short summary followed by the server's reason and repair.
 Voice practice keeps a failed recording in memory for the mounted question. Retry sends the captured audio, including a partial recording only when you choose Retry.
 An earlier proposal and its selected criteria remain available beside Retry. You can type instead. Successful grading or leaving the question clears the recording.
@@ -106,6 +110,8 @@ Today and Standup share `feedHealth.tsx`. It reads uncached
 and labels the saved row bundle's review age separately. While the first read is
 in flight it says "Checking work source freshness…". If `/api/feed/health` itself
 fails, the reason and repair stay above the last known status through Retry.
+The last check uses past tense. Each source shows its condition in words and its age when known (#3288).
+An unconfigured feed shows the setup request. A missing required file calls for restoring the file and running `careerbrew work live cycle`.
 A successful check restores the status. If the machine role blocks access, the warning points to Setup.
 Only a missing or invalid answer with no read error says "Work source freshness is
 unknown" (#855). Healthy direct coverage
@@ -208,6 +214,9 @@ When the machine role cannot load, Retry checks it again. Personal pages stay cl
 
 A failed refresh marks the old settings, action catalog, hand-overs, checklist or teacher observations as outdated.
 Retry keeps the warning until a fresh answer arrives, even when the last answer was empty.
+The shared Retry button keeps keyboard focus, looks disabled and ignores clicks while a request runs (#3288).
+If a signals reset times out, run `careerbrew signals` to check the result before trying again.
+After a timeout on `settings.team <name>`, `metrics.weekly` or `drill.progress`, check whether the change was saved before repeating it.
 
 ## Architecture
 

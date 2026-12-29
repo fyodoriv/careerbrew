@@ -2155,10 +2155,14 @@ mod tests {
     /// One review request over a real socket, served on this thread (so the
     /// planted panic reaches it). Returns the raw answer.
     fn ask(state: &State, body: &str) -> String {
+        ask_card(state, "c1", body)
+    }
+
+    fn ask_card(state: &State, id: &str, body: &str) -> String {
         let listener = bind(0).unwrap();
         let address = listener.local_addr().unwrap();
         let request = format!(
-            "POST /api/cards/c1/review HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nX-Careerbrew-Token: synthetic\r\nContent-Length: {}\r\n\r\n{body}",
+            "POST /api/cards/{id}/review HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nX-Careerbrew-Token: synthetic\r\nContent-Length: {}\r\n\r\n{body}",
             state.port,
             body.len()
         );
@@ -2247,14 +2251,26 @@ mod tests {
             (0, false, false)
         );
 
-        // Python handles a list in card-meta.json.
-        state.ctx.store().write_text(&meta, "[1]").unwrap();
-        ask(&state, good);
+        let practice = r#"{"rating":"good","queue_only":true}"#;
+        let answer = ask_card(&state, "%FF", practice);
+        assert!(answer.starts_with("HTTP/1.0 400"), "{answer}");
+        assert_eq!(sent(), 0);
+
+        // Python accepts a fractional daily limit. Forward a due card after
+        // the schedule check, even when Practice requested queue_only.
+        let settings = root.join("settings.yaml");
+        state
+            .ctx
+            .store()
+            .write_text(&settings, "cards_new_per_day: 2.5\n")
+            .unwrap();
+        let answer = ask(&state, practice);
+        assert!(answer.starts_with("HTTP/1.0 200"), "{answer}");
         assert_eq!(
             (sent(), reviews.exists(), state_file.exists()),
             (1, false, false)
         );
-        std::fs::remove_file(&meta).unwrap();
+        std::fs::remove_file(&settings).unwrap();
 
         // A panic before the first write forwards.
         PLANT.with(|plant| plant.set(Some(Plant::BeforeWrite)));
@@ -2270,11 +2286,41 @@ mod tests {
         assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
         assert_eq!((sent(), rows()), (2, 1));
 
-        // The same request again is a second review, not a first one.
         PLANT.with(|plant| plant.set(None));
+        // Practice lost the answer after the write. Even a different
+        // rating must leave the new schedule and review count alone.
+        let scheduled = std::fs::read(&state_file).unwrap();
+        let answer = ask(&state, r#"{"rating":"hard","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 409"), "{answer}");
+        assert_eq!((sent(), rows()), (2, 1));
+        assert_eq!(std::fs::read(&state_file).unwrap(), scheduled);
+
+        state
+            .ctx
+            .store()
+            .write_text(&settings, "cards_new_per_day: 2.5\n")
+            .unwrap();
+        let answer = ask(&state, practice);
+        assert!(answer.starts_with("HTTP/1.0 409"), "{answer}");
+        assert_eq!((sent(), rows()), (2, 1));
+        std::fs::remove_file(&settings).unwrap();
+
+        // This metadata normally hands the review to the other handler.
+        // That handler ignores queue_only. Refuse the stale grade first.
+        state.ctx.store().write_text(&meta, "[1]").unwrap();
+        let answer = ask(&state, r#"{"rating":"hard","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 409"), "{answer}");
+        assert_eq!((sent(), rows()), (2, 1));
+        assert_eq!(std::fs::read(&state_file).unwrap(), scheduled);
+        // An explicit review still hands this metadata to Python.
+        ask(&state, good);
+        assert_eq!((sent(), rows()), (3, 1));
+        std::fs::remove_file(&meta).unwrap();
+
+        // Explicit reviews outside Practice can still repeat a card.
         let answer = ask(&state, good);
         assert!(answer.contains(r#""first": false"#), "{answer}");
-        assert_eq!((sent(), rows()), (2, 2));
+        assert_eq!((sent(), rows()), (3, 2));
 
         // A sealed store without its key writes nothing.
         let before = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
@@ -2282,9 +2328,12 @@ mod tests {
             .iter()
             .all(|bytes| bytes.starts_with(careerbrew_vault::MAGIC)));
         std::fs::remove_file(std::env::var_os("CAREERBREW_KEY_FILE").unwrap()).unwrap();
+        let answer = ask(&state, r#"{"rating":"good","queue_only":true}"#);
+        assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
+        assert_eq!(sent(), 3);
         ask(&state, good);
         let after = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
-        assert_eq!((sent(), before == after), (3, true));
+        assert_eq!((sent(), before == after), (4, true));
     }
 
     #[test]

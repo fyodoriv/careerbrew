@@ -1,11 +1,22 @@
 // Health belongs to this mounted browser view. The server owns acquisition age.
-import type { FeedHealth, ResultRow, SourceHealthStatus } from "./api";
+import type { FeedHealth, ResultRow, SourceHealth, SourceHealthStatus } from "./api";
 import { BlockError } from "./views";
 
 const messages: Record<SourceHealthStatus, string> = {
   healthy: "Work sources are current.", missing: "Work sources are not set up.",
   stopped: "Work source refresh is stopped.", stale: "Work sources need a fresh pull.",
   error: "The latest work source check failed.", unknown: "Work source freshness is unknown.",
+};
+
+const lastCheck: Record<SourceHealthStatus, string> = {
+  healthy: "Work sources were current.", missing: "Work sources were not set up.",
+  stopped: "Work source refresh was stopped.", stale: "Work sources needed a fresh pull.",
+  error: "The previous work source check failed.", unknown: "Work source freshness was unknown.",
+};
+
+const sourceStatus: Record<SourceHealthStatus, string> = {
+  healthy: "is current", missing: "has no data", stopped: "is no longer refreshing",
+  stale: "needs a fresh pull", error: "could not refresh", unknown: "has no freshness information",
 };
 
 function age(seconds: number | null): string {
@@ -15,7 +26,14 @@ function age(seconds: number | null): string {
   return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
 }
 
-function RepairRequest({ status }: { status: SourceHealthStatus }) {
+function sourceDescription(source: SourceHealth) {
+  const seconds = source.age_seconds;
+  const acquired = seconds !== null && Number.isFinite(seconds) && seconds >= 0 ? ` Last acquired ${age(seconds)}.` : "";
+  return `${sourceStatus[source.health]}.${acquired}`;
+}
+
+function RepairRequest({ status, missingFile }: { status: SourceHealthStatus; missingFile?: boolean }) {
+  if (missingFile) return <p>Recent work may be missing from Today and Standup. Restore the missing file, then run <code>careerbrew work live cycle</code>.</p>;
   const request = status === "missing" ? "Set up my Careerbrew work feed." : status === "stopped" ? "Start refreshing my Careerbrew work feed." : "Check and refresh my Careerbrew work sources.";
   return <p>Recent work may be missing from Today and Standup. Ask Claude: “{request}”</p>;
 }
@@ -32,18 +50,20 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry 
   // A missing/invalid response must not look like a successful source check.
   if (!valid) return <section className="callout callout-warn feed-health" aria-label="Work source health"><p><strong>Work source freshness is unknown.</strong></p><RepairRequest status="unknown" /></section>;
   const warning = valid.status !== "healthy" || valid.reason === "optional-gap";
+  const missingFile = valid.status === "missing" && valid.reason === "required-gap";
+  const status = missingFile ? `A required work source file ${error ? "was" : "is"} missing.` : (error ? lastCheck : messages)[valid.status];
   return <section className={`${warning ? "callout callout-warn" : "callout"} feed-health`} aria-label="Work source health">
     {failure}
-    <p><strong>{error ? `Last known status: ${valid.status}.` : messages[valid.status]}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
+    <p><strong>{error ? `Last known status: ${status}` : status}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
     {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
-    {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.health_label ?? source.health}; acquired {age(source.age_seconds)}.</li>)}</ul>}
+    {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {sourceDescription(source)}</li>)}</ul>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
-    {warning && <RepairRequest status={valid.status} />}
+    {warning && <RepairRequest status={valid.status} missingFile={missingFile} />}
     {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. Ask Claude to check the saved row facts before updating them. New activity does not review them.</p>}
   </section>;
 }
 
 export function SourceAge({ row, health }: { row: ResultRow; health: FeedHealth | null }) {
   const source = health?.sources?.find((item) => item.name === row.feed_source);
-  return <span className="muted small source-age"> Source {source ? `${source.health_label ?? source.health}; acquired ${age(source.age_seconds)}` : "freshness unknown"}.</span>;
+  return <span className="muted small source-age"> Source {source ? sourceDescription(source) : "freshness unknown."}</span>;
 }

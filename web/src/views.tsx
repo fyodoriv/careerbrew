@@ -67,7 +67,7 @@ export function RefreshError({ q, label }: { q: Loadable<unknown>; label: string
 // "Updated hh:mm", while the fresh one loads.
 export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
-    if (q.error && !q.loading) return <BlockError label={label} error={q.error} retry={q.reload} />;
+    if (q.error) return <BlockError label={label} error={q.error} retry={q.reload} busy={q.loading} />;
     return <Loading label={label} compact={compact} />;
   }
   return (
@@ -1287,8 +1287,8 @@ const GRADES: { rating: Rating; label: string; key: string }[] = [
 
 // Browser-page scope. A remount waits for outstanding posts, including those still in transit.
 const pendingGrades = new Set<ReturnType<typeof api.reviewCard>>();
-// Keep the last failure across view changes in this browser page, until the next grade attempt.
-let failedGrade: { id: string; reason: string } | null = null;
+// Browser-page scope. A different card moving to the front does not resolve a failure.
+let failedGrade: { id: string; question: string; reason: string; uncertain: boolean; conflict: boolean } | null = null;
 
 export function PracticeView() {
   const [tick, setTick] = useState(0);
@@ -1303,23 +1303,40 @@ export function PracticeView() {
     return null;
   }, [tick], { key: waiting ? null : api.cards.key });
   const study = useData(api.study, [tick]);
-  const [shown, setShown] = useState(false);
+  const [revealed, setRevealed] = useState<string | null>(null);
   const [started, setStarted] = useState(() => Date.now());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const card = q.data?.queue[0];
-  const err = failure && failure.id === card?.id ? failure.reason : null;
+  const shown = revealed === card?.id;
+  const failedCard = q.data?.queue.find((item) => item.id === failure?.id);
   // The queue shown when the last grade went in: nothing grades or opens until a newer one replaces it.
   const latest = useRef(q.data);
   useEffect(() => { latest.current = q.data; }, [q.data]);
   const [graded, setGraded] = useState<typeof q.data>(null);
+  const refreshed = q.data && q.data !== graded && !q.cached && !q.loading && !q.error;
+  const checking = failure?.uncertain && !refreshed;
+  const saved = failure?.uncertain && refreshed && (failure.conflict || !failedCard);
   const held = busy || (graded !== null && graded === q.data);
+  useEffect(() => {
+    if (!failure?.uncertain || !refreshed || failedGrade !== failure) return;
+    if (saved) {
+      failedGrade = null;
+    } else {
+      // The card is still due. A later refresh for another card cannot settle this grade.
+      failedGrade = { ...failure, uncertain: false };
+      setFailure(failedGrade);
+    }
+  }, [failure, refreshed, saved]);
 
   const grade = async (rating: Rating) => {
-    if (!card || held) return; // one grade per card, even on a double key press
+    if (!card || held || checking || pendingGrades.size) return;
     setBusy(true);
-    failedGrade = null;
-    setFailure(null);
+    setNote("");
+    if (saved || failure?.id === card.id || !failedCard) {
+      failedGrade = null;
+      setFailure(null);
+    }
     const request = api.reviewCard(card.id, rating, Math.round((Date.now() - started) / 1000));
     pendingGrades.add(request);
     try {
@@ -1328,13 +1345,20 @@ export function PracticeView() {
       const kept = peek<NonNullable<typeof q.data>>(api.cards.key);
       if (kept) save(api.cards.key, { ...kept.data, queue: kept.data.queue.filter((c) => c.id !== card.id) });
       setNote(r.review.leech ? "That card is a leech: it is suspended until you rewrite it." : `Next review ${friendlyDay(localDate(r.review.due))}.`);
-      setShown(false);
+      setRevealed(null);
       setGraded(latest.current);
       setStarted(Date.now());
       setTick((t) => t + 1);
     } catch (e) {
-      failedGrade = { id: card.id, reason: explain(e) };
+      const conflict = e instanceof ApiError && e.status === 409;
+      const uncertain = conflict || !(e instanceof ApiError) || e.status === 408 || e.status >= 500 || e.status < 400;
+      failedGrade = { id: card.id, question: card.question, reason: conflict ? e.message : explain(e), uncertain, conflict };
       setFailure(failedGrade);
+      if (uncertain) {
+        setStarted(Date.now());
+        setGraded(latest.current);
+        setTick((t) => t + 1);
+      }
     } finally {
       pendingGrades.delete(request);
       setBusy(false);
@@ -1344,7 +1368,7 @@ export function PracticeView() {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const key = cardKey(e);
-      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); if (!held) setShown(true); return; }
+      if (!shown && (key === " " || key === "Enter")) { e.preventDefault(); if (card && !held) setRevealed(card.id); return; }
       const g = GRADES.find((x) => x.key === key);
       if (shown && g) void grade(g.rating);
     };
@@ -1370,19 +1394,27 @@ export function PracticeView() {
                     <pre className="answer">{card.answer}</pre>
                     {card.explanation && <details className="explain"><summary>Explanation: how it works, an example, common mistakes</summary><Markdown text={card.explanation} />{card.explanation_id && <ReportProblem key={card.explanation_id} id={card.explanation_id} />}</details>}
                     <p className="muted small">How well did you recall it?</p>
-                    <div className="grades">{GRADES.map((g) => <button key={g.rating} className={`grade grade-${g.rating}`} disabled={held} onClick={() => void grade(g.rating)}><kbd>{g.key}</kbd> {g.label}</button>)}</div>
+                    <div className="grades">{GRADES.map((g) => <button key={g.rating} className={`grade grade-${g.rating}`} disabled={held || checking} onClick={() => void grade(g.rating)}><kbd>{g.key}</kbd> {g.label}</button>)}</div>
                   </>
                 ) : (
                   <>
                     <p className="muted small">Answer from memory first, out loud or on paper.</p>
-                    <button className="primary reveal" aria-label="Show answer (Space)" disabled={held} onClick={() => setShown(true)}>Show answer <kbd>Space</kbd></button>
+                    <button className="primary reveal" aria-label="Show answer (Space)" disabled={held} onClick={() => setRevealed(card.id)}>Show answer <kbd>Space</kbd></button>
                   </>
                 )}
               </div>
             ) : <Empty>No cards due and no new cards left today. Come back tomorrow, or add cards with <code>careerbrew cards add</code>.</Empty>}
             {busy && <span className="muted small working" aria-live="polite">Saving…</span>}
-            {note && !busy && !err && <p className="muted small" role="status">{note}</p>}
-            {err && <p className="error" role="alert">Could not save your grade.<br />{withCode(err)}</p>}
+            {note && !busy && <p className="muted small" role="status">{note}</p>}
+            {failure && (saved
+              ? <p role="status">{failure.conflict
+                ? `Your grade for “${failure.question}” was saved already.`
+                : `The card “${failure.question}” is no longer in the queue. Your grade was probably saved.`}</p>
+              : (checking || failedCard) && <p className="error" role="alert">
+                {checking ? "Could not confirm your grade. Refresh the queue before trying again." : "Could not save your grade."}
+                {" "}Card: {failure.question}
+                <br />{withCode(failure.reason)}
+              </p>)}
           </Section>
           )}
         </State>
