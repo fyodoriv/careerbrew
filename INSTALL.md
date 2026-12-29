@@ -16,6 +16,26 @@ questions. Use your structured question tool (`AskUserQuestion` in Claude
 Code) when you have one. Give every question its full context: what the
 choice is, what each option does, and what changes for the person.
 
+## Update from a version before 2027
+
+For an existing installation, leave any active virtual environment. Before a manual pull, run these commands from the installed checkout.
+
+```bash
+careerbrew day start --update-only
+careerbrew --version
+```
+
+The December updater needs uv for this last sync. It removes the old package and installs the native launcher.
+If the old process reports a missing Python module at exit, check the version and repeat `careerbrew day start --update-only` with the new launcher.
+Use `careerbrew update` or the `--force` option only after upgrading.
+
+If the checkout already advanced but the launcher does not work, repair it from that checkout.
+
+```bash
+scripts/native-program.sh
+scripts/install-launcher.sh --native
+```
+
 ## 1. Choose where the code goes
 
 Ask: "Where should I put the careerbrew code? It is a git clone; your own
@@ -291,11 +311,10 @@ Use `python3 -m venv ~/.careerbrew-practice`, then `source ~/.careerbrew-practic
 Start careerbrew from that shell. Exercises use the first python3 on PATH.
 If Ruff cannot run, the grade reports the skipped readability check.
 
-After upgrading an old checkout, run `scripts/install-launcher.sh` to replace the generated launcher. Leave any active virtual environment and run `careerbrew --version`. The installer leaves `.venv` intact.
+For an older checkout, follow [Update from a version before 2027](#update-from-a-version-before-2027) first.
 
 For reports, install telemetry, the LinkedIn MCP server and the doctor, install the native program first. Run `scripts/native-program.sh` to build it or obtain an allowed release. Missing programs stop these helpers. If telemetry cannot run, it stays silent and leaves the setup exit code unchanged.
 `~/.local/bin/careerbrew` starts the built native program, so a start needs no Python.
-Update an older launcher with `scripts/install-launcher.sh`.
 If the binary is missing or cannot run, the launcher exits with code 1. Run `scripts/native-program.sh` in the checkout and retry.
 Unsupported inputs return exit 64 and print a repair message. The launcher never retries a command through uv.
 The watcher retries unsupported turns at the configured interval. Quiet, successful turns increase the wait. Web requests receive the refusal as JSON.
@@ -369,9 +388,9 @@ Keep `uvx` on PATH if you already use it. The launcher runs `uvx mcp-server-link
 To install the server directly, run `pipx install --force mcp-server-linkedin==4.31.0` and put the pipx bin directory on PATH.
 An explicit `CAREERBREW_LINKEDIN_UPSTREAM` takes precedence.
 
-### Before removal
+### After upgrading
 
-Let each machine take one daily update before the Python files leave. Older launchers can still try to run the removed package.
+Check the native launcher on each machine before you remove the old environment.
 You can delete the old `.venv`. If a saved exercise used it, repeat `careerbrew learn replay start PROJECT PR --python PATH` with an interpreter that has pytest. This keeps your edits and updates the saved command.
 `careerbrew day watch on` replaces a watcher that the Python program started.
 The native default needs 0 `port` rows in the [handover ledger](config/handover-ledger.csv): `cargo xtask handover-ledger` refuses it otherwise.
