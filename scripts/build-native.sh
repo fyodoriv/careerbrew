@@ -53,9 +53,11 @@ scan_selector() (
   hash="$("${sha256_cmd[@]}" "$src" crates/setup/Cargo.toml Cargo.lock | "${sha256_cmd[@]}")"
   helper="$cache/selector-${hash%% *}"
   if [ ! -x "$helper" ] || [ "$("${sha256_cmd[@]}" <"$helper")" != "$(cat "$helper.sha" 2>/dev/null)" ]; then
+    host="$(rustc -vV | sed -n 's/^host: //p')"
+    [ -n "$host" ] || exit 1
     touch "$src"
-    cargo build --quiet --locked --target-dir target -p careerbrew-setup --bin scan_cache
-    cp target/debug/scan_cache "$helper.$$"
+    cargo build --quiet --locked --target-dir target --target "$host" -p careerbrew-setup --bin scan_cache
+    cp "target/$host/debug/scan_cache" "$helper.$$"
     "${sha256_cmd[@]}" <"$helper.$$" >"$helper.sha.$$"
     mv -f "$helper.$$" "$helper"
     mv -f "$helper.sha.$$" "$helper.sha"

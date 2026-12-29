@@ -30,7 +30,7 @@ tool rustc 'pin="$(cat "$HOME/pin")"; case "$1" in -Vv|-vV) echo "release: $pin"
 tool rustfmt "echo 'rustfmt 1'"; tool clippy-driver "echo 'clippy 1'"
 tool cargo 'case "$1" in --version) echo "cargo $(cat "$HOME/pin") (fixture)" ;;
 fetch) echo "$*" >>"$HOME/fetches"; [ ! -f "$HOME/no-network" ] || exit 101 ;;
-build) case "$*" in *" --bin scan_cache") mkdir -p target/debug; cp "$HOME/selector" target/debug/scan_cache; exit ;; esac
+build) case "$*" in *" --bin scan_cache") mkdir -p target/fixture-host/debug; cp "$HOME/selector" target/fixture-host/debug/scan_cache; exit ;; esac
   echo build >>"$HOME/builds"
   if [ -f "$HOME/pause" ]; then
     touch "$HOME/building"
@@ -219,6 +219,69 @@ exec /bin/cp "$@"'
         [ "$(cat "$P.key")" = "$key" ]
         [ "$(cat "target/release/$helper")" = old ]
         [ -z "$(find target/release -name '.*' -o -name '*.previous.*')" ]"#,
+    );
+}
+
+#[test]
+fn a_failed_lock_creation_stops_with_disk_space_advice() {
+    use wait_timeout::ChildExt;
+    let temp = tempfile::tempdir().unwrap();
+    let mut child = Command::new("bash")
+        .args([
+            "-c",
+            &format!("{SETUP}set +x\ntool ln 'exit 1'\nexec bash scripts/build-native.sh"),
+        ])
+        .current_dir(temp.path())
+        .env_clear()
+        .envs(env(temp.path()))
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    if child
+        .wait_timeout(std::time::Duration::from_secs(5))
+        .unwrap()
+        .is_none()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("lock creation did not stop within five seconds");
+    }
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("Free disk space"));
+}
+
+#[test]
+fn a_live_lock_is_reported_once_and_never_stolen() {
+    shell(
+        r#"
+        mkdir target
+        ln -s "$PPID" target/native-build.lock
+        # Advance the build shell's clock instead of waiting half an hour.
+        sleep() { SECONDS=$((SECONDS + 600)); [ "$SECONDS" -lt 2400 ] || exit 91; }
+        export -f sleep
+        rc=0; build >wait.log 2>&1 || rc=$?
+        [ "$rc" = 1 ]
+        [ "$(grep -c "PID $PPID.*target/native-build.lock" wait.log)" = 1 ]
+        grep -q '30 minutes' wait.log
+        [ "$(readlink target/native-build.lock)" = "$PPID" ]"#,
+    );
+}
+
+#[test]
+fn selector_never_caches_an_old_debug_program_for_a_cross_target() {
+    shell(
+        r#"
+        mkdir -p crates/setup/src/bin target/debug
+        touch crates/setup/Cargo.toml crates/setup/src/bin/scan_cache.rs
+        echo old >target/debug/scan_cache
+        tool cargo 'case " $* " in
+          *" --target fixture-host "*) dir=target/fixture-host/debug ;;
+          *) dir=target/$CARGO_BUILD_TARGET/debug ;;
+        esac
+        mkdir -p "$dir"; echo fresh >"$dir/scan_cache"'
+        selected=$(CARGO_BUILD_TARGET=another-target build --scan-selector)
+        [ "$(cat "$selected")" = fresh ]"#,
     );
 }
 
@@ -479,8 +542,8 @@ fn a_linked_checkout_runs_only_its_own_verified_scanner() {
         for name in ${listed%%)*}; do
             if [ -d "$REPO/$name" ]; then mkdir -p "$name"; fi
         done
-        tool rustc 'exit 93'
-        tool cargo 'case "$*" in *" --bin scan_cache") mkdir -p target/debug; cp "$HOME/selector" target/debug/scan_cache; exit ;; esac
+        tool rustc '[ "$1" = -vV ] || exit 93; echo "host: fixture-host"'
+        tool cargo 'case "$*" in *" --bin scan_cache") mkdir -p target/fixture-host/debug; cp "$HOME/selector" target/fixture-host/debug/scan_cache; exit ;; esac
             echo build >>"$HOME/builds"
             if [ "$1" = run ]; then echo hosted; exit 0; fi
             [ ! -f "$HOME/break-build" ] || exit 101

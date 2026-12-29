@@ -96,6 +96,9 @@ They also check the scanner with only GNU SHA-256 available (#3233).
 The build lock records its owner PID and treats a dead owner as stale.
 No process listing is required. A waiting builder checks freshness under
 the lock before moving any files. A rollback ignores further interrupts.
+The builder reports the owner PID and lock path once and waits up to 30 minutes.
+If it cannot create the lock and finds no owner, it stops after three attempts.
+The scanner launcher builds for the Rust host even when Cargo defaults to a different target.
 
 The nightly run, and a dispatch with `-f no_python=true`, run the stories a second time in each `e2e` job (#2246):
 

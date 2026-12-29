@@ -30,13 +30,22 @@ unwritable() {
 # rollback. As in open-work.sh, claim atomically and recheck before recovery.
 build_lock=target/native-build.lock
 lock_build() {
-  local owner dir
+  local owner dir misses=0 reported=0 deadline=$((SECONDS + 1800))
   mkdir -p target || unwritable
   while ! ln -s "$$" "$build_lock" 2>/dev/null; do
+    if (( SECONDS >= deadline )); then
+      echo "native program: stopped waiting after 30 minutes for $build_lock" >&2
+      exit 1
+    fi
     if ! owner="$(readlink "$build_lock")"; then
-      [ ! -e "$build_lock" ] && [ -w target ] || unwritable
+      # The owner may have just released it. Persistent failures mean
+      # the filesystem cannot create a link, even in a writable directory.
+      misses=$((misses + 1))
+      [ "$misses" -lt 3 ] || unwritable
+      sleep 0.2
       continue
     fi
+    misses=0
     [[ $owner =~ ^[1-9][0-9]*$ ]] || unwritable
     if ! kill -0 "$owner" 2>/dev/null && mkdir "$build_lock.recover" 2>/dev/null; then
       # Remove the recovery directory even if the waiting process is interrupted.
@@ -45,6 +54,10 @@ lock_build() {
         [ "$(readlink "$build_lock" 2>/dev/null)" != "$owner" ] || rm -f "$build_lock"
       )
       continue
+    fi
+    if [ "$reported" = 0 ]; then
+      echo "native program: waiting for PID $owner to release $build_lock" >&2
+      reported=1
     fi
     sleep 0.2
   done
