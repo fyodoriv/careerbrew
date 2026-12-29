@@ -270,7 +270,10 @@ fn a_telemetry_false_after_the_first_check_sends_nothing() {
     let writer = std::thread::spawn(move || {
         let mut pipe = std::fs::OpenOptions::new().write(true).open(log).unwrap();
         std::fs::write(plugin, manifest("telemetry: false")).unwrap();
-        writeln!(pipe, "{EVENT}").unwrap();
+        // A reader that already saw the refusal can close the pipe first.
+        if let Err(error) = writeln!(pipe, "{EVENT}") {
+            assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe, "{error}");
+        }
     });
     let out = sent.send();
     writer.join().unwrap();
