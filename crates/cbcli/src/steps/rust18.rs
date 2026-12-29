@@ -1604,32 +1604,27 @@ fn rows_refusal(terms: &[String], inputs: &[(&str, &[u8])]) -> Option<(&'static 
     ))
 }
 
-/// YAML parses unquoted action times before the standup window check.
+/// YAML resolves unquoted dates even in unused fields and row-title keys.
+/// Match str(datetime) before the plain-value check. Leave quoted text alone.
 fn standup_input(key: &str, data: &mut careerbrew_vault::canon::Canon) {
     use careerbrew_vault::canon::Canon;
-    if key == "rows" {
-        return rows_as_python(data);
-    }
-    if key != "extra" {
-        return;
-    }
-    let actions = match data {
-        Canon::List(items) => Some(items),
-        Canon::Map(fields) => fields.iter_mut().find_map(|(k, v)| match (k, v) {
-            (Canon::Str(k), Canon::List(items)) if k == "extra" => Some(items),
-            _ => None,
-        }),
-        _ => None,
-    };
-    for action in actions.into_iter().flatten() {
-        let Canon::Map(fields) = action else { continue };
-        for (key, value) in fields {
-            if matches!(key,Canon::Str(k) if k == "at") {
-                if let Canon::DateTime(stamp) = value {
-                    *value = Canon::Str(std::mem::take(stamp));
+    fn dates(value: &mut Canon) {
+        match value {
+            Canon::Date(day) => *value = Canon::Str(std::mem::take(day)),
+            Canon::DateTime(at) => *value = Canon::Str(at.replacen('T', " ", 1)),
+            Canon::List(items) => items.iter_mut().for_each(dates),
+            Canon::Map(fields) => {
+                for (key, item) in fields {
+                    dates(key);
+                    dates(item);
                 }
             }
+            _ => {}
         }
+    }
+    dates(data);
+    if key == "rows" {
+        rows_as_python(data);
     }
 }
 
@@ -1652,7 +1647,6 @@ fn rows_as_python(input: &mut careerbrew_vault::canon::Canon) {
         for (key, value) in pairs {
             let named = matches!(key, Canon::Str(key) if ["title", "status", "owner", "url"].contains(&key.as_str()));
             let other = !matches!(value, Canon::Null | Canon::Str(_));
-            // A date inside stays as it is, so the input is left unread.
             if named
                 && other
                 && (matches!(value, Canon::Float(_)) || super::rust16::plain_canon(value))
@@ -1723,7 +1717,7 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
             && !trimmed.contains('#');
         return cut.then(|| format!("the rows are not JSON or YAML ({ROWS_FIX})"));
     };
-    rows_as_python(&mut canon);
+    standup_input("rows", &mut canon);
     if !super::rust16::plain_canon(&canon) {
         return None;
     }
