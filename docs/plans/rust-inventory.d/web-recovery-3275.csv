@@ -1,0 +1,4 @@
+web/src/App.role.test.tsx,keep-ui,,Keep browser tests for machine role checks in TypeScript (#3275)
+web/src/App.start.test.tsx,keep-ui,,Keep browser tests for sign-in and broken links in TypeScript (#3275)
+web/src/api.deadline.test.ts,keep-ui,,Keep browser tests for request deadlines in TypeScript (#3275)
+web/src/views.refresh.test.tsx,keep-ui,,Keep browser tests for stale page warnings in TypeScript (#3275)
