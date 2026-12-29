@@ -1,0 +1,29 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import App from "./App";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "#/dashboard");
+  sessionStorage.clear();
+});
+
+it("holds personal links and requests until a role retry succeeds (#3275)", async () => {
+  sessionStorage.setItem("careerbrew-token", "synthetic");
+  window.history.replaceState(null, "", "#/jobs");
+  let ready = false;
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    requests.push(path);
+    if (path === "/api/overview" && ready) return Response.json({ role: "personal" });
+    return Response.json({}, { status: 503 });
+  }));
+  render(<App />);
+  expect(await screen.findByText(/Could not load the machine role/)).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Job hunt" })).toBeNull();
+  expect(requests.some((url) => url.startsWith("/api/jobs"))).toBe(false);
+  ready = true;
+  fireEvent.click(screen.getByText("Retry"));
+  expect(await screen.findByRole("link", { name: "Job hunt" })).toBeInTheDocument();
+});

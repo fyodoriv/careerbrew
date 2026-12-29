@@ -5,8 +5,8 @@ mod common;
 #[path = "common/web.rs"]
 mod web;
 
-use common::{repo, with_env, Home};
-use serde_json::{json, Value};
+use common::{Home, repo, with_env};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use web::*;
 
@@ -90,9 +90,10 @@ fn agents_get_the_catalog_the_web_app_shows() {
         .filter(|a| !kept.contains(a["name"].as_str().unwrap()))
         .collect();
     assert_eq!(left.len(), 20);
-    assert!(left
-        .iter()
-        .all(|a| a["ui"] == true && !a["terminal_only"].is_string()));
+    assert!(
+        left.iter()
+            .all(|a| a["ui"] == true && !a["terminal_only"].is_string())
+    );
     let whole: Vec<Value> = agent
         .iter()
         .filter(|a| kept.contains(a["name"].as_str().unwrap()))
@@ -224,6 +225,26 @@ fn a_failed_ladder_write_reports_only_the_safe_error_to_the_ui() {
         && row["via"] == "ui"));
     drop(server);
     assert!(std::fs::read_to_string(log).unwrap().is_empty());
+}
+
+#[test]
+fn failed_actions_hide_usage_and_arguments() {
+    // Intentional difference from Python (#3275). Never send a failed command transcript.
+    let home = action_home("");
+    let server = serve(&home, NOW);
+    let reply = run(
+        &server,
+        "work.project.list",
+        json!({"values":{"active":true,"all":true}}),
+    );
+    assert_eq!(reply.status, 200);
+    let done = reply.json();
+    assert_eq!(done["exit"], 2);
+    assert_eq!(done["argv"], json!([]));
+    assert_eq!(
+        done["output"],
+        "error: work project list failed. Check the options and try again."
+    );
 }
 
 #[test]
