@@ -307,11 +307,13 @@ The [rollback pin](config/rollback-commit.txt) selects the last main revision be
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
+The current native program reads the machine role from your existing settings, including encrypted ones. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
 (
   set -eu
+  current=$PWD
   original=${CAREERBREW_HOME-"$PWD/private"}
   if [ -z "$original" ]; then
     echo 'CAREERBREW_HOME is empty. Set it to the existing data folder or unset it.' >&2
@@ -330,6 +332,10 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   launcher="$bin/careerbrew"
   marker='# careerbrew launcher, written by scripts/install-launcher.sh'
   if test -e "$launcher"; then grep -Fxq "$marker" "$launcher"; fi
+  tmp=
+  hint='Keep the previous rollback folder. Use a fresh clone in another parent folder with CAREERBREW_HOME set to your existing absolute path.'
+  trap 'if [ "$?" -ne 0 ]; then echo "Rollback stopped. $hint" >&2; fi
+        if [ -n "$tmp" ]; then rm -f "$tmp"; fi' EXIT
   pin=$(git rev-parse --verify "$(cat config/rollback-commit.txt)^{commit}")
   if ! git show-ref --verify --quiet refs/heads/careerbrew-pin; then
     git branch careerbrew-pin "$pin"
@@ -337,6 +343,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   test "$(git rev-parse refs/heads/careerbrew-pin)" = "$pin"
   common=$(git rev-parse --path-format=absolute --git-common-dir)
   if ! test -e ../careerbrew-rollback; then
+    hint='Check free disk space and run git worktree list to locate any previous rollback checkout.'
     git worktree add --track -b careerbrew-rollback ../careerbrew-rollback careerbrew-pin
   fi
   cd ../careerbrew-rollback
@@ -346,29 +353,49 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   test "$(git rev-parse --symbolic-full-name '@{u}')" = refs/heads/careerbrew-pin
   test "$(git rev-parse HEAD)" = "$pin"
   git diff --quiet HEAD --
-  unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN
+  unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN CAREERBREW_MACHINE_ROLE
+  hint='Check the network and disk space, then retry from the original checkout.'
   uv sync --locked
+  hint='Check that careerbrew machine show can read your settings, then retry.'
+  role=
+  if [ -e "$original/machine.yaml" ]; then
+    shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show)
+    case "${shown%%$'\n'*}" in
+      "role: personal label:"*) role=personal ;;
+      "role: corporate label:"*) role=corporate ;;
+      *) exit 1 ;;
+    esac
+  fi
+  hint='Reconnect or install the pinned Rust toolchain, then retry from the original checkout.'
+  if [ "$role" = corporate ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
+    hint='Ask for download approval or install the pinned Rust toolchain locally.'
+  fi
+  CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh
+  target/release/careerbrew-native --version
+  hint='Install Node.js with npm if missing, then retry from the original checkout with a network connection.'
   scripts/build-web.sh
   test -s web/dist/index.html
+  hint='Check the launcher folder permissions and free disk space, then retry from the original checkout.'
   tmp=$(mktemp "$bin/.rollback.XXXXXX")
-  trap 'rm -f "$tmp"' EXIT
   {
-    printf '#!/bin/bash\n%s\nmode=python\n' "$marker"
+    printf '#!/bin/bash\n%s\nmode=native\n' "$marker"
     printf 'export CAREERBREW_HOME=%q\n' "$original"
     printf '%s\n' 'unset CAREERBREW_WEB_BIN CAREERBREW_NATIVE_BIN CAREERBREW_LAUNCHER_FORCE'
     printf 'root=%q\n' "$(pwd -P)"
     printf '%s\n' 'if [[ ${1:-} == where ]]; then echo "$root"; exit 0; fi'
-    printf '%s\n' 'exec uv run --project "$root" careerbrew "$@"'
+    printf '%s\n' 'export CAREERBREW_NATIVE_REPO="$root" PATH="$root/target/release:$PATH"'
+    printf '%s\n' 'exec "$root/target/release/careerbrew-native" "$@"'
   } > "$tmp"
   bash -n "$tmp"
   chmod 700 "$tmp"
+  "$tmp" --version
   mv "$tmp" "$launcher"
 )
 ```
 
 If a build or launcher write fails, correct the error and repeat the block from the original checkout. The last command switches launchers.
 Keep both local branches and the worktree. The old updater fetches from the local pin so it can still refresh other sources and plugins. After the commands succeed, run `careerbrew open` and check that the homepage loads. Restart the watcher through the installed `careerbrew` command.
-Restart agents with that same launcher on PATH. For a scheduled job, service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it. Unset `CAREERBREW_WEB_BIN` and `CAREERBREW_NATIVE_BIN` there too. The rollback launcher clears both overrides to keep the CLI and server on the same release.
+Restart agents with that same launcher on PATH. For a scheduled job, service or agent that calls a program directly, set `CAREERBREW_HOME` in its environment to the same absolute folder before restarting it. Unset `CAREERBREW_WEB_BIN` and `CAREERBREW_NATIVE_BIN` there too. The rollback launcher clears both overrides. LinkedIn uses the native program installed in the rollback checkout.
 Check that the web app shows your existing records before writing anything.
 To switch back, stop those processes, run `scripts/install-launcher.sh --native` in the original checkout and restart them.
 A failed start check during a local build restores the previous executable.

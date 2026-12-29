@@ -342,11 +342,20 @@ impl Rollback {
         script(
             &bin.join("uv"),
             r#"test -z "${CAREERBREW_WEB_BIN:-}${CAREERBREW_NATIVE_BIN:-}" || exit 2
-[ "$1" = sync ] || printf '%s\n' "$CAREERBREW_HOME" "$3" "$5""#,
+[ "$*" = "sync --locked" ]"#,
         );
         script(
             &repo.join("scripts/build-web.sh"),
             "mkdir -p web/dist && echo ready > web/dist/index.html",
+        );
+        script(
+            &repo.join("scripts/native-program.sh"),
+            r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native"#,
+        );
+        script(
+            &repo.join("scripts/native-output"),
+            r#"test -z "${CAREERBREW_WEB_BIN:-}${CAREERBREW_NATIVE_BIN:-}" || exit 2
+printf '%s\n' "$CAREERBREW_HOME" "$CAREERBREW_NATIVE_REPO" "$1""#,
         );
         let git = |args: &[&str]| {
             ok(Command::new("git")
@@ -405,6 +414,105 @@ impl Rollback {
         cmd.args(["-c", &self.steps]);
         cmd
     }
+}
+
+#[test]
+fn rollback_protects_saved_checks_verifies_backups_and_accepts_old_proof_ids() {
+    let fixture = Rollback::new("client");
+    let data = careerbrew_vault::test_home::marked(fixture.repo.join("private"));
+    let key = fixture.repo.join("archive.key");
+    let backups = fixture.repo.join("archives");
+    let native = env!("CARGO_BIN_EXE_careerbrew-native");
+    let cli = |program: &str| {
+        let mut cmd = fixture.command(program);
+        cmd.env("CAREERBREW_KEY_FILE", &key)
+            .env("CAREERBREW_BACKUP_DIRS", &backups)
+            .env("DO_NOT_TRACK", "1")
+            .env("CAREERBREW_NOW", "2026-12-10T10:00:00+00:00");
+        cmd
+    };
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    std::fs::write(
+        data.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_checkouts: []\n",
+    )
+    .unwrap();
+    let current = || {
+        let mut cmd = cli(native);
+        cmd.env("CAREERBREW_HOME", &data);
+        cmd
+    };
+    let ran = fixture.repo.join("check-ran");
+    ok(current().args([
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "Synthetic ask",
+        "--recheck",
+        &format!("touch {}", ran.display()),
+    ]));
+    // Only the record syncs. The local approval does not travel with it.
+    std::fs::remove_dir_all(
+        fixture
+            .repo
+            .parent()
+            .unwrap()
+            .join(".local/state/careerbrew/rechecks"),
+    )
+    .unwrap();
+    let archives = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &data,
+        &key,
+        std::slice::from_ref(&backups),
+        "20261210T000000Z",
+    )
+    .unwrap();
+
+    let url = "https://example.com/rollback";
+    let old = format!(
+        "p{}",
+        &careerbrew_sessions::digest(&format!("url:{url}"))[..10]
+    );
+    let proof = serde_json::json!({
+        "id":old, "key":format!("url:{url}"), "claim":"Improved parser", "project":"parser",
+        "start":"2026-11-03", "end":"2026-11-03", "role":"led", "status":"merged",
+        "metric":"", "metric_scope":"", "co_owners":[], "history":[],
+        "sources":[{"url":url, "fetched_at":"2026-12-10T09:00:00+00:00"}],
+        "verdict":"pass", "round":1, "judged_at":"2026-12-10T10:00:00+00:00"
+    });
+    std::fs::create_dir_all(data.join("work/proofs")).unwrap();
+    std::fs::write(data.join("work/proofs/records.jsonl"), format!("{proof}\n")).unwrap();
+    let terminal = |mut cmd: Command| {
+        let (mut reader, writer) = common::terminal_pair();
+        let mut child = cmd.stdout(writer).spawn().unwrap();
+        drop(cmd);
+        let out = common::read_terminal(&mut reader);
+        assert!(child.wait().unwrap().success(), "{out}");
+        out
+    };
+    let mut list = current();
+    list.args(["work", "proofs", "list"]);
+    let listed = terminal(list);
+    assert!(listed.contains(&format!("old id {old}")), "{listed}");
+
+    ok(fixture.install().env("FIXTURE_PROGRAM", native));
+    let restored = || cli("careerbrew");
+    let waiting = ok(restored().args(["day", "question", "recheck"]));
+    assert!(
+        waiting.contains("1 saved check(s) wait for your yes on this machine"),
+        "{waiting}"
+    );
+    assert!(!ran.exists());
+    let verified = ok(restored().args(["backup", "verify"]));
+    assert!(
+        verified.contains(archives[0].file_name().unwrap().to_str().unwrap()),
+        "{verified}"
+    );
+    let mut retire = restored();
+    retire.args(["work", "proofs", "retire", &old, "--reason", "superseded"]);
+    let retired = terminal(retire);
+    assert!(retired.contains(": retired"), "{retired}");
 }
 
 #[test]
@@ -475,6 +583,24 @@ fn rollback_passes_the_old_refresh_checks_without_following_main() {
 }
 
 #[test]
+fn rollback_leaves_an_unrelated_previous_folder_and_launcher_alone() {
+    let fixture = Rollback::new("test home");
+    script(
+        &fixture.bin.join("careerbrew"),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let previous = fixture.repo.parent().unwrap().join("careerbrew-rollback");
+    std::fs::create_dir(&previous).unwrap();
+    let note = previous.join("keep");
+    std::fs::write(&note, "previous").unwrap();
+    let done = fixture.install().output().unwrap();
+    assert!(!done.status.success());
+    assert!(text(&done).contains("fresh clone"), "{}", text(&done));
+    assert_eq!(std::fs::read_to_string(note).unwrap(), "previous");
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+}
+
+#[test]
 fn rollback_can_retry_after_staging_fails_without_redirecting_records() {
     let fixture = Rollback::new("test home");
     let launcher = fixture.bin.join("careerbrew");
@@ -484,7 +610,9 @@ fn rollback_can_retry_after_staging_fails_without_redirecting_records() {
     );
     let fail = fixture.bin.join("mktemp");
     script(&fail, "exit 1");
-    assert!(!fixture.install().output().unwrap().status.success());
+    let done = fixture.install().output().unwrap();
+    assert!(!done.status.success());
+    assert!(text(&done).contains("free disk space"), "{}", text(&done));
     assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
     std::fs::remove_file(fail).unwrap();
     ok(&mut fixture.install());
@@ -502,8 +630,14 @@ fn rollback_open_drops_the_incompatible_web_component() {
     let shown = ok(fixture
         .command("careerbrew")
         .env("CAREERBREW_WEB_BIN", "new-web-component")
+        .env("CAREERBREW_NATIVE_BIN", "new-cli")
         .arg("open"));
     assert_eq!(shown.lines().last(), Some("open"));
+    let root = ok(fixture.command("careerbrew").arg("where"));
+    ok(
+        Command::new(Path::new(root.trim()).join("target/release/careerbrew-native"))
+            .arg("--version"),
+    );
 }
 
 #[test]
@@ -546,6 +680,8 @@ fn rollback_builds_the_old_homepage_before_switching_launchers() {
         "set -eu",
         "cd ../careerbrew-rollback",
         "uv sync --locked",
+        r#"CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh"#,
+        "target/release/careerbrew-native --version",
         "scripts/build-web.sh",
         "test -s web/dist/index.html",
         r#"mv "$tmp" "$launcher""#,
