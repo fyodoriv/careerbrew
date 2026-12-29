@@ -1109,8 +1109,11 @@ Lint, format, type checks and builds stay allowed. Read the result with
 `gh pr checks <pr> --watch` and `gh run view <run-id> --log-failed`.
 
 When the hosted checks are unavailable, export
-`CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Setting it inside a
-command does not work: the hook reads its own environment. The hook's own
+`CAREERBREW_ALLOW_LOCAL_TESTS=1` before the agent starts. Only the owner may set it:
+the hook refuses a command that sets it, with a prefix, `export` or `env`
+(#1353). The hook runs only after `agentbrew sync` in the main checkout, and
+the health check (`scripts/doctor.sh`, also part of the checkup) names each
+`Agentfile.yaml` hook that the live Claude Code or Codex settings lack. The hook's own
 test is `bash hooks/block-local-tests.test.sh`
 (`xtask/tests/repo_controls.rs` runs it in the gate).
 
