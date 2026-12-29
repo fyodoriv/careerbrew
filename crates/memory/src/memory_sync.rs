@@ -1585,10 +1585,17 @@ pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
 }
 
 pub enum KeptNote {
-    NotUtf8(PathBuf),
-    MultipleMatches(PathBuf),
+    NotUtf8(String),
+    MultipleMatches(String),
     ReviewCopy(String),
-    Unchanged(PathBuf),
+    Unchanged(String),
+}
+
+fn note_filename(root: &Path, path: &Path) -> String {
+    let file = path.file_name().unwrap_or_default().to_string_lossy();
+    careerbrew_setup::redaction::terms_for_print(root)
+        .map(|terms| careerbrew_policy::outputs::redact(&file, &terms))
+        .unwrap_or_else(|_| "the notes file".into())
 }
 
 /// [`forget`] that also reports notes left for review or retry.
@@ -1646,6 +1653,10 @@ fn forget_with(
             if hit.is_empty() {
                 continue;
             }
+            // An addition is staged before append. Only sync can settle it.
+            let requested = hit.len();
+            hit.retain(|id| !adding(&notes[id]));
+            let mut review_copy = hit.len() != requested;
             let mut copies = BTreeMap::<String, Vec<String>>::new();
             for id in &hit {
                 if let Some(hash) = notes[id][0].as_str() {
@@ -1653,16 +1664,18 @@ fn forget_with(
                 }
             }
             let path = PathBuf::from(&key);
-            let mut deleted = BTreeSet::new();
-            let mut review_copy = false;
+            let mut deleted = BTreeMap::new();
             let reported = left.len();
             let result = (|| -> Result<bool> {
+                if hit.is_empty() {
+                    return Ok(true);
+                }
                 let Some(before) = read(root, &path)? else {
                     // No file means no line to remove. Forget the reference.
                     return Ok(true);
                 };
                 if not_utf8(root, &path) {
-                    left.push(KeptNote::NotUtf8(path.clone()));
+                    left.push(KeptNote::NotUtf8(note_filename(root, &path)));
                     return Ok(false);
                 }
                 catch_up(root, &key, Some(&before), &mut state)?;
@@ -1685,6 +1698,10 @@ fn forget_with(
                     }
                 }
                 let mut touched = BTreeSet::new();
+                let headings = sections
+                    .iter()
+                    .map(|s| line_id(lines[s.start]))
+                    .collect::<BTreeSet<_>>();
                 let mut counts = BTreeMap::new();
                 for (hash, indexes) in positions {
                     let total = indexes.len();
@@ -1703,7 +1720,7 @@ fn forget_with(
                             continue;
                         }
                         let Some(id) = ids.pop() else { break };
-                        deleted.insert(id);
+                        deleted.insert(id, section.map(|s| line_id(lines[s.start])));
                         lines[index] = "";
                         remaining -= 1;
                         if let Some(section) = section {
@@ -1712,7 +1729,6 @@ fn forget_with(
                     }
                     counts.insert(hash, remaining);
                 }
-                let unknown_section = sections.is_empty();
                 for section in sections {
                     if touched.contains(&section.start)
                         && lines[section.start + 1..section.end]
@@ -1729,7 +1745,7 @@ fn forget_with(
                         .get(&text(notes[id].get(0)))
                         .copied()
                         .unwrap_or_default();
-                    if deleted.contains(id) || remaining == 0 {
+                    if deleted.contains_key(id) || remaining == 0 {
                         return true;
                     }
                     if remaining as u64 > removal_keep(&notes[id]).unwrap_or(0) {
@@ -1737,20 +1753,23 @@ fn forget_with(
                     }
                     // Only finish an uncertain removal when the caller can
                     // show the one-time warning. Silent sync leaves it pending.
+                    let unknown_section = notes[id][4]
+                        .as_str()
+                        .is_none_or(|heading| !headings.contains(heading));
                     review_copy |= unknown_section;
                     !unknown_section || can_report
                 });
                 if can_report && hit.len() != total {
-                    left.push(KeptNote::MultipleMatches(path.clone()));
+                    left.push(KeptNote::MultipleMatches(note_filename(root, &path)));
                 }
                 if deleted.is_empty() {
                     return Ok(true);
                 }
                 let new = lines.concat();
-                let changes = deleted.iter().map(|id| {
+                let changes = deleted.iter().map(|(id, heading)| {
                     let note = &notes[id];
                     let keep = counts[&text(note.get(0))];
-                    (id, json!([note[0], note[1], "remove", keep]))
+                    (id, json!([note[0], note[1], "remove", keep, heading]))
                 });
                 stage_notes(root, &mut state, &key, &rec, changes)?;
                 observer(&path)?;
@@ -1768,22 +1787,13 @@ fn forget_with(
             })();
             if result.unwrap_or(false) {
                 if can_report && review_copy {
-                    let file = path.file_name().unwrap_or_default().to_string_lossy();
-                    let message = format!("Review {file}. The remaining line may be your own copy or an old generated line.");
-                    let message = careerbrew_setup::redaction::terms_for_print(root)
-                        .map(|terms| careerbrew_policy::outputs::redact(&message, &terms))
-                        .unwrap_or_else(|_| {
-                            "Review your project notes for an old generated line.".into()
-                        });
-                    left.push(KeptNote::ReviewCopy(message));
+                    let file = note_filename(root, &path);
+                    left.push(KeptNote::ReviewCopy(format!("Review {file}. The remaining line may be your own copy or an old generated line.")));
                 }
                 for id in hit {
                     // Keep just the event digest and day for Undo in this file.
                     // Normal pruning expires it. Never save the removed text.
-                    if adding(&notes[&id])
-                        || removal_keep(&notes[&id]).is_some()
-                        || deleted.contains(&id)
-                    {
+                    if removal_keep(&notes[&id]).is_some() || deleted.contains_key(&id) {
                         notes[&id] = json!([null, notes[&id][1]]);
                     } else if let Some(map) = notes.as_object_mut() {
                         map.remove(&id);
@@ -1792,7 +1802,7 @@ fn forget_with(
                 rec["notes"] = notes;
                 state["files"][&key] = rec;
             } else if left.len() == reported {
-                left.push(KeptNote::Unchanged(path));
+                left.push(KeptNote::Unchanged(note_filename(root, &path)));
             }
         }
         // Python writes only when the state's digest changed.

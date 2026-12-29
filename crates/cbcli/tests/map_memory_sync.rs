@@ -647,8 +647,22 @@ fn removal_review_redacts_the_file_name() {
 #[test]
 fn finished_removal_reviews_a_possible_owner_copy_only_once() {
     for sync in [true, false] {
-        for (after_rewrite, edit_heading) in [(false, true), (true, false), (true, true)] {
+        for (after_rewrite, edit_heading, unrelated) in [
+            (false, true, false),
+            (false, true, true),
+            (true, false, false),
+            (true, true, false),
+        ] {
             let fx = removal_after_edits(after_rewrite, edit_heading);
+            if unrelated {
+                memory_sync::append(
+                    fx.root(),
+                    fx.mem.to_str().unwrap(),
+                    "2026-10-22 work tools: 1 new item(s)",
+                    &["Unrelated item".into()],
+                )
+                .unwrap();
+            }
             let before = fx.text();
             let retry = || {
                 if sync {
@@ -687,8 +701,8 @@ fn retry_before_rewrite_removes_the_generated_copy_first() {
 }
 
 #[test]
-fn personal_after_a_stopped_mixed_append_removes_the_new_note() {
-    // The old scan stopped at the first gap and forgot the later pending bullet.
+fn personal_after_a_stopped_mixed_append_reviews_the_new_note() {
+    // A pending addition does not prove who wrote the matching line.
     for gap in ["", "\n", "Owner edit.\n", "  - detail\n", "### More\n"] {
         let fx = items();
         fx.write();
@@ -712,13 +726,68 @@ fn personal_after_a_stopped_mixed_append_removes_the_new_note() {
         let line = notes(&fx.mem).pop().unwrap();
         assert!(line.contains(link));
         std::fs::write(&fx.mem, fx.text().replace(&line, &format!("{gap}{line}"))).unwrap();
-        fx.mark_personal(new);
+        let answer = fx.mark_personal(new);
+        assert!(answer.contains("your own copy"), "{answer}");
         assert!(fx.text().contains(gap));
-        assert!(!fx.text().contains("New billing question"));
-        assert!(!fx.text().contains(link));
+        assert!(fx.text().contains("New billing question"));
+        assert!(fx.text().contains(link));
+        fx.read();
         assert!(!fx.project("billing")["sources"].to_string().contains(link));
         assert_eq!(fx.text().matches("Mention from sam").count(), 1);
     }
+}
+
+#[test]
+fn ambiguous_note_warning_hides_the_parent_and_redacts_the_filename() {
+    let fx = items();
+    fx.write();
+    let line = notes(&fx.mem)
+        .into_iter()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    let edited = fx.text().replace("new item(s)", "new item(s) (reviewed)");
+    std::fs::write(&fx.mem, format!("{edited}\n## My notes\n{line}\n")).unwrap();
+    fx.home
+        .write("sensitive-terms.txt", "billing-research-log\n");
+    let answer = fx.mark_personal(MENTION);
+    assert!(
+        answer.contains("[REDACTED].md has multiple matching lines"),
+        "{answer}"
+    );
+    assert!(
+        !answer.contains("agent-memory") && !answer.contains("billing-research-log"),
+        "{answer}"
+    );
+}
+
+#[test]
+fn personal_keeps_an_owner_copy_when_undo_stopped_before_append() {
+    let fx = items();
+    fx.write();
+    let line = notes(&fx.mem)
+        .into_iter()
+        .find(|s| s.contains("Mention from sam"))
+        .unwrap();
+    fx.mark_personal(MENTION);
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before append")).unwrap()
+    }));
+    assert!(stopped.is_err());
+    assert!(!fx.text().contains(&line));
+    let record = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        state["files"][fx.mem.to_str().unwrap()]["notes"][careerbrew_memory::digest(MENTION)]
+            .clone()
+    };
+    let pending = record();
+    assert_eq!(pending[2], "add");
+    fx.append(&format!("\n## My notes\n{line}\n"));
+    let before = fx.text();
+    let answer = fx.mark_personal(MENTION);
+    assert!(answer.contains("your own copy"), "{answer}");
+    assert_eq!(fx.text(), before);
+    assert_eq!(record(), pending);
 }
 
 #[test]
@@ -916,8 +985,11 @@ fn undo_recovers_after_every_write_without_importing_the_private_link() {
             }
             check(matches!(stop, "append" | "commit"));
             if personal_first {
-                fx.mark_personal(MENTION);
-                check(false);
+                let answer = fx.mark_personal(MENTION);
+                if matches!(stop, "pending" | "append") {
+                    assert!(answer.contains("your own copy"), "{answer}");
+                }
+                check(stop == "append");
             }
             undo();
             fx.read();
