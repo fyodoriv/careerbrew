@@ -332,7 +332,9 @@ The [rollback pin](config/rollback-commit.txt) selects the last main revision be
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
-A local build needs no machine lookup. If a download is needed, the existing native program can read encrypted machine settings. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
+On a work machine, get approval **before starting the block** for all downloads, including uv, Cargo, npm and the native program. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
+The current program can read encrypted machine settings. If it cannot and Rust is available, the block uses cached dependencies offline.
+The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work.
 On a personal Mac with a sealed `machine.yaml`, no Rust and no working program, type `personal` when the block asks. Do not run the installer first. The block prepares a temporary launcher and replaces the installed one only after all checks pass.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
@@ -380,24 +382,26 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   test "$(git rev-parse HEAD)" = "$pin"
   git diff --quiet HEAD --
   unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN CAREERBREW_MACHINE_ROLE
-  hint='Check the network and disk space, then retry from the original checkout.'
-  uv sync --locked
   role=
-  hint='Reconnect or install the pinned Rust toolchain, then retry from the original checkout.'
-  if [ -e "$original/machine.yaml" ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ] &&
-     ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 &&
-     ! bash scripts/build-native.sh --check-source; then
-    hint='For a corporate machine or unreadable role, install the pinned Rust tools or, only after approval, run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
+  if [ -e "$original/machine.yaml" ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
+    hint='For a corporate machine or unreadable role, get approval for downloads first. Only after approval, run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
     if shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show 2>/dev/null); then
       case "${shown%%$'\n'*}" in
         "role: personal label:"*) role=personal ;;
         *) exit 1 ;;
       esac
+    elif (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1; then
+      export UV_OFFLINE=1 CARGO_NET_OFFLINE=true npm_config_offline=true
     else
       printf 'Cannot read machine settings. Only on a personal Mac, type personal to allow downloads: ' >&2
       read -r role && [ "$role" = personal ] || exit 1
     fi
   fi
+  hint='Check the network and disk space, then retry from the original checkout.'
+  if [ "${UV_OFFLINE:-}" = 1 ]; then
+    hint='Offline dependencies are missing. Obtain approval before enabling downloads with git config careerbrew.allowDownload true and retry.'
+  fi
+  uv sync --locked
   hint='Check the launcher folder permissions and free disk space, then repeat the block.'
   stage=$(mktemp -d "$bin/.rollback.XXXXXX")
   export CAREERBREW_BIN_DIR="$stage"

@@ -563,12 +563,48 @@ fn rollback_expands_the_home_before_saving_the_absolute_records_path() {
 }
 
 #[test]
+fn corporate_rollback_requires_approval_before_sync_even_with_rust() {
+    let fixture = Rollback::new("work machine");
+    std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+    let release = fixture.repo.join("target/release");
+    std::fs::create_dir_all(&release).unwrap();
+    script(
+        &release.join("careerbrew-native"),
+        "echo 'role: corporate label: work'",
+    );
+    script(&fixture.bin.join("uv"), r#"touch "$HOME/sync-started""#);
+    let sync = fixture.repo.parent().unwrap().join("sync-started");
+    for compiler in [false, true] {
+        if compiler {
+            script(&fixture.bin.join("cargo"), "exit 0");
+        }
+        let blocked = fixture
+            .install()
+            .env("CAREERBREW_MACHINE_ROLE", "personal")
+            .output()
+            .unwrap();
+        assert!(!sync.exists(), "uv ran before approval");
+        assert!(!blocked.status.success());
+        assert!(text(&blocked).contains("git config careerbrew.allowDownload true"));
+    }
+    ok(fixture
+        .command("git")
+        .args(["config", "careerbrew.allowDownload", "true"]));
+    ok(&mut fixture.install());
+    assert!(sync.exists());
+}
+
+#[test]
 fn rollback_without_the_current_program_builds_or_requires_download_approval() {
     for compiler in [true, false] {
         let fixture = Rollback::new("test home");
         std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
         if compiler {
             script(&fixture.bin.join("cargo"), "exit 0");
+            script(
+                &fixture.bin.join("uv"),
+                r#"[ "$UV_OFFLINE:$CARGO_NET_OFFLINE:$npm_config_offline" = 1:true:true ]"#,
+            );
         } else {
             let blocked = fixture
                 .install()
