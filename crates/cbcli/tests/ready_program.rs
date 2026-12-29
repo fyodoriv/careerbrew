@@ -349,6 +349,11 @@ impl Rollback {
             "mkdir -p web/dist && echo ready > web/dist/index.html",
         );
         script(
+            &repo.join("scripts/rust-readiness.sh"),
+            r#"rust_readiness() { [ -x "$HOME/.local/bin/cargo" ]; }"#,
+        );
+        script(&repo.join("scripts/build-native.sh"), "exit 1");
+        script(
             &repo.join("scripts/native-program.sh"),
             r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native"#,
         );
@@ -538,6 +543,35 @@ fn rollback_expands_the_home_before_saving_the_absolute_records_path() {
         ok(fixture.install().env("CAREERBREW_HOME", given));
         let shown = ok(fixture.command("careerbrew").arg("open"));
         assert_eq!(shown.lines().next(), expected.to_str());
+    }
+}
+
+#[test]
+fn rollback_without_the_current_program_builds_or_requires_download_approval() {
+    for compiler in [true, false] {
+        let fixture = Rollback::new("test home");
+        std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+        if compiler {
+            script(&fixture.bin.join("cargo"), "exit 0");
+        } else {
+            let blocked = fixture
+                .install()
+                .env("CAREERBREW_MACHINE_ROLE", "personal")
+                .output()
+                .unwrap();
+            assert!(!blocked.status.success());
+            assert!(
+                text(&blocked).contains("git config careerbrew.allowDownload true"),
+                "{}",
+                text(&blocked)
+            );
+            assert!(!fixture.bin.join("careerbrew").exists());
+            ok(fixture
+                .command("git")
+                .args(["config", "careerbrew.allowDownload", "true"]));
+        }
+        ok(&mut fixture.install());
+        assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
     }
 }
 

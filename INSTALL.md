@@ -316,7 +316,7 @@ The [rollback pin](config/rollback-commit.txt) selects the last main revision be
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
-The current native program reads the machine role from your existing settings, including encrypted ones. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
+A local build needs no machine lookup. If a download is needed, the existing native program can read encrypted machine settings. The rollback launcher starts the checked native program directly so saved checks still need approval, backups can be verified and old proof IDs still work. Downloads on a corporate machine still require approval. Only after approval, run `git config careerbrew.allowDownload true` in the original checkout.
 The old server needs its own web pages. Build them in the rollback checkout and check the homepage before switching the launcher.
 
 ```bash
@@ -365,19 +365,17 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   unset CAREERBREW_NATIVE_BIN CAREERBREW_WEB_BIN CAREERBREW_MACHINE_ROLE
   hint='Check the network and disk space, then retry from the original checkout.'
   uv sync --locked
-  hint='Check that careerbrew machine show can read your settings, then retry.'
   role=
-  if [ -e "$original/machine.yaml" ]; then
+  hint='Reconnect or install the pinned Rust toolchain, then retry from the original checkout.'
+  if [ -e "$original/machine.yaml" ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ] &&
+     ! (source scripts/rust-readiness.sh && rust_readiness) >/dev/null 2>&1 &&
+     ! bash scripts/build-native.sh --check-source; then
+    hint='For a corporate machine or unreadable role, install the pinned Rust tools or, only after approval, run git config careerbrew.allowDownload true in the original checkout and repeat the block.'
     shown=$(CAREERBREW_NATIVE_REPO="$current" "$current/target/release/careerbrew-native" machine show)
     case "${shown%%$'\n'*}" in
-      "role: personal label:"*) role=personal ;;
-      "role: corporate label:"*) role=corporate ;;
+      "role: personal label:"*) role=personal; hint='Reconnect or install the pinned Rust tools, then retry.' ;;
       *) exit 1 ;;
     esac
-  fi
-  hint='Reconnect or install the pinned Rust toolchain, then retry from the original checkout.'
-  if [ "$role" = corporate ] && [ "$(git config --get careerbrew.allowDownload || true)" != true ]; then
-    hint='Ask for download approval or install the pinned Rust toolchain locally.'
   fi
   CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh
   target/release/careerbrew-native --version
