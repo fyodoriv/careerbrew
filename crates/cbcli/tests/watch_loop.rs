@@ -4208,8 +4208,8 @@ fn a_manual_turn_keeps_a_source_check_saved_meanwhile() {
 }
 
 /// #3298: a `day loop run` from before an update holds the `day` folder shared
-/// for its whole life. A manual turn with a saved log for today must still
-/// end. (The first log of a day also saves the plan, which takes the folder's
+/// for its whole life. A manual turn that finds no new result must still end
+/// when today's log is saved. (Writing the log or the plan takes the folder's
 /// own lock.) The limit only stops a hang: the turn ends long before it.
 #[test]
 fn a_manual_turn_ends_while_an_older_loop_holds_the_day_folder() {
