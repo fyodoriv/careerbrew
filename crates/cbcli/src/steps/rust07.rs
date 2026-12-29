@@ -58,6 +58,22 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "plugin.remove" {
+        careerbrew_vault::write_mark::reset();
+    }
+    run_command(name, args, ctx).or_else(|| {
+        // A retry can fail before its first write. The marker covers writes
+        // from the earlier process, including retries through add and split.
+        let pending = matches!(
+            name,
+            "plugin.remove" | "plugin.add" | "machine.split-plugin-evidence"
+        ) && absent(&ctx.root.join(REMOVAL)) != Some(true);
+        (pending || (name == "plugin.remove" && careerbrew_vault::write_mark::started()))
+            .then(|| removal_recovery(ctx, name == "plugin.remove" && args.flag("purge_data")))
+    })
+}
+
+fn run_command(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Git adds read plugin terms before checkout. Finish a stopped move
     // before that read, then check again under the installer lock.
     if name == "plugin.add" && !absent(&ctx.root.join(REMOVAL))? {
@@ -1851,6 +1867,26 @@ fn output_files(path: &Path, cache: bool, files: &mut Vec<PathBuf>) -> Option<bo
 
 const REMOVAL: &str = "plugin-removal.json";
 
+fn removal_recovery(ctx: &Ctx, purge: bool) -> Outcome {
+    let name = careerbrew_vault::transfer::Context::from_env()
+        .ok()
+        .and_then(|vault| pending_removal(ctx, &vault).flatten())
+        .map(|(name, _)| name);
+    let flag = if purge { " --purge-data" } else { "" };
+    let message = |name: &str| {
+        format!(
+            "could not finish removing the plugin. Check agentbrew status and the installed copy, \
+             then retry `careerbrew plugin remove {name}{flag}`"
+        )
+    };
+    match (name, ctx.say_terms()) {
+        (Some(name), Some(terms)) => {
+            super::recovery(&careerbrew_policy::outputs::redact(&message(&name), &terms))
+        }
+        _ => super::recovery(&message("<name>")),
+    }
+}
+
 // Explicit replacements and removals retire the old install's split plan.
 pub(super) fn register(
     ctx: &Ctx,
@@ -2045,11 +2081,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(kind(&strategy)?, Kind::Dir) {
         return None;
     }
-    let failed = || {
-        Some(super::recovery(
-            "could not finish removing the plugin; check its installed copy and local data key before retrying",
-        ))
-    };
+    let failed = || Some(removal_recovery(ctx, purge_data));
     let unreadable = || {
         Some(super::recovery(
             "could not read evidence to purge; repair the inbox or evidence file before removing the plugin",

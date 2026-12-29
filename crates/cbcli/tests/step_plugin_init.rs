@@ -1088,6 +1088,30 @@ fn command_home() -> Home {
 }
 
 #[test]
+fn failed_command_sync_keeps_removal_retries_native() {
+    // A failed retry used to return 64 after the registration was already gone.
+    let mut h = command_home();
+    restore(&h);
+    let args = ["plugin", "remove", "helper"];
+    let marker = h.data.join("plugin-removal.json");
+    common::fake_tools(&mut h, &[("agentbrew", "exit 1")]);
+    for _ in 0..2 {
+        let got = observe_current(&h, &args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(
+            got.stdout.contains("careerbrew plugin remove helper"),
+            "{got:?}"
+        );
+        assert!(marker.is_file());
+        assert!(!h.data.join("plugins/helper").exists());
+    }
+    common::fake_tools(&mut h, &[("agentbrew", "exit 0")]);
+    let done = observe_current(&h, &args, &Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(!marker.exists());
+}
+
+#[test]
 fn each_plugin_writer_finishes_an_interrupted_removal() {
     // Previously the missing folder or registration blocked the next writer.
     let h = command_home();

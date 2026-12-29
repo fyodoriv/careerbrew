@@ -568,6 +568,36 @@ fn personal_after_a_stopped_mixed_append_removes_the_new_note() {
 }
 
 #[test]
+fn edited_heading_removes_a_unique_note_or_reports_ambiguous_copies() {
+    // Editing the heading used to lose the record while leaving the bullet visible.
+    for copies in [1, 2] {
+        let fx = billing();
+        fx.source("billing", "chat", "#eng-billing");
+        fx.ingest(
+            &[json!({"id": MENTION, "source": "slack", "kind": "mention",
+            "at": "2026-10-21T14:00:00Z", "title": "PROJ-1 review",
+            "channel": "eng-billing", "to_me": true})],
+        );
+        assert_eq!(fx.write()["notes"], 1);
+        let line = notes(&fx.mem).pop().unwrap();
+        let edited = fx.text().replace("new item(s)", "new item(s) (reviewed)");
+        std::fs::write(&fx.mem, &edited).unwrap();
+        if copies == 2 {
+            fx.append(&format!("{line}\n"));
+            let before = fx.text();
+            let answer = fx.mark_personal(MENTION);
+            assert!(answer.contains("billing-research-log.md"), "{answer}");
+            assert_eq!(fx.text(), before);
+            // Resolve the ambiguity and retry using the retained record.
+            std::fs::write(&fx.mem, &edited).unwrap();
+        }
+        fx.mark_personal(MENTION);
+        assert!(fx.text().contains("(reviewed)"));
+        assert!(!fx.text().contains(&line));
+    }
+}
+
+#[test]
 fn each_record_removes_one_equal_bullet() {
     // A set of deleted hashes previously left the second tracked copy visible.
     let fx = billing();

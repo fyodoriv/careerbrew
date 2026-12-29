@@ -1616,6 +1616,10 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
                         "; {} has multiple matching lines. Review the copies and mark the event again",
                         path.display()
                     ),
+                    memory_sync::KeptNote::Unchanged(path) => format!(
+                        ". Could not remove the note from {}. Check the file and mark the event again",
+                        path.display()
+                    ),
                 });
             }
             if removed > 0 {

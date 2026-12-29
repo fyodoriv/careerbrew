@@ -1277,8 +1277,7 @@ fn prune(cut: &str, notes: &mut Value, present: Option<&BTreeSet<String>>) {
     }
 }
 
-// A digest identifies content. Only its occurrence in a section we wrote
-// belongs to sync. An identical bullet in the person's notes stays there.
+// Known sections distinguish generated bullets from matching owner copies.
 fn generated_sections(rec: &Value, text: &str) -> Vec<std::ops::Range<usize>> {
     let header = Regex::new(r"^## \d{4}-\d{2}-\d{2} work tools: \d+ new item\(s\)").unwrap();
     let heading = Regex::new(r"^ {0,3}#{1,2}(?:\s|$)").unwrap();
@@ -1442,22 +1441,12 @@ pub fn sync_out_with(
                     .collect::<BTreeSet<_>>();
                 let mut groups = BTreeMap::<String, Vec<String>>::new();
                 let hashes: BTreeSet<_> = present.iter().map(|line| digest(line)).collect();
-                let mut generated = None;
                 let mut pending = Map::new();
                 for (id, item) in &work.items {
                     let id_digest = digest(id);
                     let old = notes.get(&id_digest);
                     if let Some(note) = old.filter(|note| note[2] == "pending") {
-                        let generated = generated.get_or_insert_with(|| {
-                            let text = before.as_deref().unwrap_or_default();
-                            let lines = splitlines(text);
-                            generated_sections(&rec, text)
-                                .into_iter()
-                                .flatten()
-                                .map(|i| line_id(lines[i]))
-                                .collect::<BTreeSet<_>>()
-                        });
-                        if note[0].as_str().is_some_and(|h| generated.contains(h)) {
+                        if note[0].as_str().is_some_and(|h| hashes.contains(h)) {
                             notes[id_digest] = json!([note[0], note[1]]);
                             continue;
                         }
@@ -1563,6 +1552,7 @@ pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
 pub enum KeptNote {
     NotUtf8(PathBuf),
     MultipleMatches(PathBuf),
+    Unchanged(PathBuf),
 }
 
 /// [`forget`] that also reports notes left for the next run.
@@ -1612,6 +1602,7 @@ fn forget_with(
             }
             let path = PathBuf::from(&key);
             let mut deleted = BTreeSet::new();
+            let reported = left.len();
             let result = (|| -> Result<bool> {
                 let Some(before) = read(root, &path)? else {
                     // No file means no line to remove. Forget the reference.
@@ -1626,47 +1617,63 @@ fn forget_with(
                     rec = current;
                 }
                 let mut lines = keep_ends(&before);
-                // With sync off, legacy records have only the line digest.
-                let legacy = rec.get("own").is_none() && !enabled(root)?;
-                let sections = if legacy {
-                    std::iter::once(0..lines.len()).collect()
-                } else {
+                // A heading edit can hide the section. Count the whole file
+                // before deciding whether a digest is unique or absent.
+                let sections = if rec.get("own").is_some() {
                     generated_sections(&rec, &before)
+                } else {
+                    Vec::new()
                 };
-                // Record how many equal copies must survive. A retry after
-                // the rewrite must not spend the same removal twice.
-                let mut counts = BTreeMap::new();
-                for i in sections.iter().cloned().flatten() {
-                    *counts.entry(line_id(lines[i])).or_insert(0usize) += 1;
-                }
-                if legacy {
-                    let total = copies.len();
-                    copies.retain(|hash, _| counts.get(hash).copied().unwrap_or_default() <= 1);
-                    if copies.len() != total {
-                        left.push(KeptNote::MultipleMatches(path.clone()));
-                        hit.retain(|id| copies.contains_key(&text(notes[id].get(0))));
+                let mut positions = BTreeMap::<String, Vec<usize>>::new();
+                for (index, line) in lines.iter().enumerate() {
+                    let hash = line_id(line);
+                    if copies.contains_key(&hash) {
+                        positions.entry(hash).or_default().push(index);
                     }
                 }
-                for (hash, ids) in &mut copies {
-                    let count = counts.entry(hash.clone()).or_default();
-                    ids.retain(|id| notes[id][3].as_u64().is_none_or(|n| *count as u64 > n));
-                    *count = count.saturating_sub(ids.len());
-                }
-                for section in sections {
-                    let block = &mut lines[section];
-                    let count = deleted.len();
-                    for line in &mut block[usize::from(!legacy)..] {
-                        if let Some(id) = copies.get_mut(&line_id(line)).and_then(Vec::pop) {
-                            deleted.insert(id);
-                            *line = "";
+                let mut touched = BTreeSet::new();
+                let mut counts = BTreeMap::new();
+                for (hash, indexes) in positions {
+                    let total = indexes.len();
+                    let mut remaining = total;
+                    let mut ids = copies.remove(&hash).unwrap_or_default();
+                    ids.retain(|id| notes[id][3].as_u64().is_none_or(|n| total as u64 > n));
+                    for index in indexes {
+                        let section = sections.iter().find(|s| s.contains(&index));
+                        if total != 1 && section.is_none() {
+                            continue;
+                        }
+                        let Some(id) = ids.pop() else { break };
+                        deleted.insert(id);
+                        lines[index] = "";
+                        remaining -= 1;
+                        if let Some(section) = section {
+                            touched.insert(section.start);
                         }
                     }
-                    if !legacy
-                        && count != deleted.len()
-                        && block[1..].iter().all(|l| l.trim().is_empty())
+                    counts.insert(hash, remaining);
+                }
+                for section in sections {
+                    if touched.contains(&section.start)
+                        && lines[section.start + 1..section.end]
+                            .iter()
+                            .all(|l| l.trim().is_empty())
                     {
-                        block.fill("");
+                        lines[section].fill("");
                     }
+                }
+                // Only retire a record for a removed or absent line.
+                let total = hit.len();
+                hit.retain(|id| {
+                    deleted.contains(id)
+                        || counts
+                            .get(&text(notes[id].get(0)))
+                            .copied()
+                            .unwrap_or_default()
+                            == 0
+                });
+                if hit.len() != total {
+                    left.push(KeptNote::MultipleMatches(path.clone()));
                 }
                 if deleted.is_empty() {
                     return Ok(true);
@@ -1703,6 +1710,8 @@ fn forget_with(
                 }
                 rec["notes"] = notes;
                 state["files"][&key] = rec;
+            } else if left.len() == reported {
+                left.push(KeptNote::Unchanged(path));
             }
         }
         // Python writes only when the state's digest changed.
