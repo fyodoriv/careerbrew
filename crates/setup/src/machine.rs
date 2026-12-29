@@ -62,12 +62,25 @@ pub fn role() -> Result<String> {
         .to_owned())
 }
 
-fn checked_folder(folder: &Path) -> Result<bool> {
+fn linked_path(root: &Path, path: &Path) -> SetupError {
+    let relative = path.strip_prefix(root).expect("path under the data root");
+    SetupError::role(format!(
+        "{}: this is a link. Move it out of the data folder before switching roles",
+        relative.display()
+    ))
+}
+
+fn checked_folder(root: &Path, folder: &Path) -> Result<bool> {
     match std::fs::symlink_metadata(folder) {
         Ok(meta) if meta.is_dir() => Ok(true),
-        Ok(_) => Err(SetupError::role(
-            "move the link or file out of the folder path before switching roles",
-        )),
+        Ok(meta) if meta.is_symlink() => Err(linked_path(root, folder)),
+        Ok(_) => Err(SetupError::role(format!(
+            "{} is not a folder. Move the file before switching roles",
+            folder
+                .strip_prefix(root)
+                .expect("path under the data root")
+                .display()
+        ))),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error.into()),
     }
@@ -112,7 +125,7 @@ fn clear_personal_dirs() -> Result<()> {
     let mut folders = Vec::new();
     for name in personal_dirs() {
         let folder = ctx.root.join(name);
-        if !checked_folder(&folder)? {
+        if !checked_folder(&ctx.root, &folder)? {
             continue;
         }
         let mut files = Vec::new();
@@ -145,12 +158,23 @@ pub fn personal_outputs(root: &Path) -> Result<Vec<PathBuf>> {
     use careerbrew_vault::backup::{personal_output, REPORTS_DIR};
     let out = root.join("out");
     let mut files = Vec::new();
-    if !checked_folder(&out)? {
+    if !checked_folder(root, &out)? {
         return Ok(files);
     }
     let mut collect = |entry: std::fs::DirEntry| -> Result<()> {
-        if !entry.file_type()?.is_file() {
-            return Err(SetupError::role("a job-hunt report path is not a regular file; move it out of the reports folder and retry"));
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            return Err(linked_path(root, &entry.path()));
+        }
+        if !kind.is_file() {
+            return Err(SetupError::role(format!(
+                "{}: a job-hunt report path is not a regular file; move it and retry",
+                entry
+                    .path()
+                    .strip_prefix(root)
+                    .expect("path under the data root")
+                    .display()
+            )));
         }
         files.push(entry.path());
         Ok(())
@@ -159,7 +183,7 @@ pub fn personal_outputs(root: &Path) -> Result<Vec<PathBuf>> {
         let entry = entry?;
         let name = entry.file_name();
         if name == REPORTS_DIR {
-            if checked_folder(&entry.path())? {
+            if checked_folder(root, &entry.path())? {
                 for report in std::fs::read_dir(entry.path())? {
                     collect(report?)?;
                 }

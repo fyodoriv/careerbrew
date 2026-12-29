@@ -387,7 +387,7 @@ const PROFILE_FILE: &str = "profile.yaml";
 /// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let transition = if role == "corporate" {
-        match corporate_transition(ctx) {
+        match corporate_transition(ctx)? {
             Ok(plan) => Some(plan),
             Err(message) => {
                 return Some(
@@ -486,21 +486,25 @@ impl CorporateTransition {
     }
 }
 
-/// Both switch commands must refuse locally if the safety check cannot finish.
-pub(super) fn corporate_transition(ctx: &Ctx) -> Result<CorporateTransition, String> {
-    check_transition(ctx).unwrap_or_else(|| Err(MACHINE_RECOVERY.into()))
-}
-
-fn check_transition(ctx: &Ctx) -> Option<Result<CorporateTransition, String>> {
+/// Only hand YAML to Python after checking every personal folder and output.
+pub(super) fn corporate_transition(ctx: &Ctx) -> Option<Result<CorporateTransition, String>> {
     use careerbrew_setup::machine;
 
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if vault.root != ctx.root {
-        return None;
-    }
+    let Some(vault) = careerbrew_vault::transfer::Context::from_env()
+        .ok()
+        .filter(|v| v.root == ctx.root)
+    else {
+        return Some(Err(
+            "cannot check the personal data folder before switching roles".into(),
+        ));
+    };
     let store = vault.store();
 
-    let examples = examples_dir()?;
+    let Some(examples) = examples_dir() else {
+        return Some(Err(
+            "cannot check personal folders against profile/examples".into(),
+        ));
+    };
     let mut plan = CorporateTransition {
         profile: None,
         templates: Vec::new(),
@@ -509,11 +513,11 @@ fn check_transition(ctx: &Ctx) -> Option<Result<CorporateTransition, String>> {
     };
     for name in machine::personal_dirs() {
         let folder = ctx.root.join(name);
-        if absent(&folder)? {
+        if absent(&folder) == Some(true) {
             continue;
         }
-        if !std::fs::symlink_metadata(&folder).ok()?.is_dir()
-            || !corporate_templates(ctx, &store, &examples, &folder, &mut plan)?
+        if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir())
+            || corporate_templates(ctx, &store, &examples, &folder, &mut plan) != Some(true)
         {
             return Some(Err(format!(
                 "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"

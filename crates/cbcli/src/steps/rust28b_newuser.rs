@@ -487,7 +487,7 @@ fn no_email(ctx: &Ctx, company: &Company) -> Option<Outcome> {
 }
 
 /// Runs `machine new-user` natively; None hands it over to Python.
-pub(super) fn run(args: &Parsed, ctx: &Ctx, plan: CorporateTransition) -> Option<Outcome> {
+pub(super) fn run(args: &Parsed, ctx: &Ctx, plan: Option<CorporateTransition>) -> Option<Outcome> {
     let mut must_finish = false;
     run_checked(args, ctx, plan, &mut must_finish).or_else(|| {
         must_finish.then(|| {
@@ -504,7 +504,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, plan: CorporateTransition) -> Option
 fn run_checked(
     args: &Parsed,
     ctx: &Ctx,
-    plan: CorporateTransition,
+    plan: Option<CorporateTransition>,
     must_finish: &mut bool,
 ) -> Option<Outcome> {
     if !review_clock_ok() {
@@ -681,11 +681,9 @@ fn run_checked(
         ),
     )]);
     let sources_text = crate::pyyaml::safe_dump(&sources)?;
-    let corporate = careerbrew_setup::machine::role().ok()? == "corporate";
-    let transition = if corporate {
-        None
-    } else {
-        Some((plan, machine_yaml(&store, ctx)?))
+    let transition = match plan {
+        Some(plan) => Some((plan, machine_yaml(&store, ctx)?)),
+        None => None,
     };
 
     let prof_path = ctx.root.join("profile.yaml");

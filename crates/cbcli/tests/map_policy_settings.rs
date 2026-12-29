@@ -1597,6 +1597,69 @@ fn a_cv_blocks_the_switch_before_linked_or_damaged_yaml_can_hand_over() {
 }
 
 #[test]
+fn only_after_checking_personal_paths_can_both_commands_hand_over_yaml() {
+    for name in ["profile.yaml", "goals.yaml"] {
+        let home = Home::new(&[QUIET]);
+        let path = home.data.join(name);
+        let target = home.base.join("synthetic.yaml");
+        std::fs::write(&target, "{}\n").unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        for linked in [true, false] {
+            if !linked {
+                std::fs::remove_file(&path).unwrap();
+                home.write(name, "\u{feff}\u{feff}{}\n");
+            }
+            let before = tree(&home.data);
+            for args in [
+                &["machine", "set", "corporate"][..],
+                &["machine", "new-user"],
+            ] {
+                let (code, out) = said(&home, &[], args);
+                assert_eq!(code, 64, "{name} {args:?}: {out}");
+                assert_eq!(path.is_symlink(), linked);
+                assert_eq!(tree(&home.data), before);
+            }
+        }
+    }
+}
+
+#[test]
+fn new_user_skips_the_switch_on_an_existing_corporate_machine() {
+    let home = Home::new(&[QUIET, CORPORATE, ("career-ops/cv.md", "Synthetic CV")]);
+    refused(
+        &home,
+        &[],
+        &["machine", "new-user"],
+        "install the company plugin first",
+    );
+    assert_eq!(home.read("machine.yaml"), CORPORATE.1);
+    assert_eq!(home.read("career-ops/cv.md"), "Synthetic CV");
+}
+
+#[test]
+fn the_switch_names_a_linked_output_and_leaves_all_reports_alone() {
+    for name in ["out/strategy.md", "out/reports/run.html", "out/reports"] {
+        let home = Home::new(&[QUIET, ("out/progress.html", "keep")]);
+        let link = home.data.join(name);
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        let target = home.base.join("synthetic");
+        std::fs::write(&target, "linked report").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let (code, out) = said(&home, &[], &["machine", "set", "corporate"]);
+        assert_eq!(code, 2, "{out}");
+        assert!(
+            out.contains(name) && out.contains("this is a link"),
+            "{out}"
+        );
+        assert!(!out.contains("reports folder"), "{out}");
+        assert_eq!(std::fs::read_link(link).unwrap(), target);
+        assert_eq!(text(&target), "linked report");
+        assert_eq!(home.read("out/progress.html"), "keep");
+        assert!(!home.data.join("machine.yaml").exists());
+    }
+}
+
+#[test]
 fn new_user_refuses_a_linked_cv_before_plugin_readiness_without_writes() {
     let home = Home::new(&[QUIET]);
     let plugin = home.base.join("plugin");
