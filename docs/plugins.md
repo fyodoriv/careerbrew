@@ -371,8 +371,7 @@ Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_
 
 `careerbrew plugin list` names each installed plugin file that imports `careerbrew` or runs `python -m careerbrew`, one `python form:` line with the replacement.
 `careerbrew checkup` puts the count and the same files in one passing row, and in its JSON report (`out/reports/latest.json`).
-The Python launcher uses the same native list. With plugins installed, it warns
-if the native program is missing or too old to confirm the check.
+With plugins installed, the Python launcher warns if the native program is missing or too old to confirm the check.
 Only a complete check with no warning lines means 0 files.
 Links, files over 1 MiB and files that are not text are not read.
 

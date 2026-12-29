@@ -3784,6 +3784,7 @@ def cmd_day_start(a: argparse.Namespace) -> int:
     if getattr(a, "fix", False) and getattr(a, "update_only", False):
         return _workday_fail("run source updates and connector repair separately", "US-102")
     if getattr(a, "update_only", False):
+        from . import actions  # noqa: F401  Load _owner_ui's dependency before the pull can remove it.
         from .workday import self_update
 
         try:
