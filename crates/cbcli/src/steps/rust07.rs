@@ -1894,7 +1894,7 @@ fn output_files(path: &Path, cache: bool, files: &mut Vec<PathBuf>) -> Option<bo
 
 const REMOVAL: &str = "plugin-removal.json";
 
-fn removal_recovery(ctx: &Ctx, known: Option<&str>, purge: bool) -> Outcome {
+pub(super) fn removal_recovery(ctx: &Ctx, known: Option<&str>, purge: bool) -> Outcome {
     let name = careerbrew_vault::transfer::Context::from_env()
         .ok()
         .and_then(|vault| pending_removal(ctx, &vault).flatten())
