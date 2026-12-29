@@ -228,6 +228,28 @@ fn source(kind: &str, spec: &str) -> Result<Source> {
     })
 }
 
+/// A manifest hash cannot prove that the saved file still exists.
+pub fn consume_verified(
+    store: &careerbrew_vault::store::Store<'_>,
+    origin: &Path,
+    saved: &Path,
+    expected: &[u8],
+) -> Result<()> {
+    if !store
+        .read_text_nofollow(saved, false)
+        .is_ok_and(|copy| copy.as_bytes() == expected)
+        || origin.canonicalize()? == saved.canonicalize()?
+        || std::fs::read(origin)? != expected
+    {
+        return Err(error(
+            "OSError",
+            "could not verify a separate saved copy, kept the source",
+        ));
+    }
+    std::fs::remove_file(origin)?;
+    Ok(())
+}
+
 pub fn check_import_keys<'a>(keys: impl Iterator<Item = &'a str>) -> Result<()> {
     let mut seen = BTreeSet::new();
     for key in keys {
@@ -274,6 +296,7 @@ pub fn start(
                 .filter_map(|s| s.record["key"].as_str()),
         )?;
     }
+    let mut pending = Vec::new();
     for mut source in inputs {
         let key = text(field(&source.record, "key"));
         let same =
@@ -284,13 +307,19 @@ pub fn start(
             changed.push(key.clone())
         }
         if let (Some(origin), Some(data)) = (source.origin.take(), source.data.take()) {
+            let relative = text(field(&source.record, "file"));
             if !same {
                 let content = String::from_utf8_lossy(&data).into_owned();
-                let relative = text(field(&source.record, "file"));
-                write_text(&base.join(relative), &content)?;
+                write_text(&base.join(&relative), &content)?;
             }
             if consume {
-                std::fs::remove_file(origin)?;
+                if same && old[&key]["file"] != relative {
+                    return Err(error(
+                        "ValueError",
+                        "saved filename differs, kept the source",
+                    ));
+                }
+                pending.push((origin, base.join(relative), data));
             }
         }
         source.record["staged_at"] = json!(stamp());
@@ -315,6 +344,9 @@ pub fn start(
         &format!("learn/{}/manifest.json", slug(project)),
         &answer,
     )?;
+    for (origin, saved, data) in pending {
+        consume_verified(&crate::context()?.store(), &origin, &saved, &data)?;
+    }
     Ok(answer)
 }
 

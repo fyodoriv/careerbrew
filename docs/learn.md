@@ -17,6 +17,9 @@ command keeps the state. Agents start it with `/work learn <repo or topic>`.
 
 With `learn start --consume`, choose distinct labels. For example, use
 `cpp` and `csharp`. Both `C++` and `C#` become `c`, so the import stops before writing either file.
+Before removing an original, the command reads the saved copy and checks both
+files against the imported bytes. If the copy is missing or damaged, keep the
+original and import it under a new label.
 
 ```
 careerbrew learn start <project> --repo PATH --doc "Design:$TMPDIR/design.md" --consume

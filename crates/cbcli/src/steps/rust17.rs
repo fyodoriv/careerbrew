@@ -2312,6 +2312,14 @@ mod learnw {
             writes.push((spec, same));
             let entry = if same {
                 let mut kept = pairs(&stored?.1)?.to_vec();
+                if consume && str_of(&kept, "file")? != spec.file {
+                    return fail(
+                        ctx,
+                        "learn.start",
+                        "valueerror",
+                        "saved filename differs, kept the source",
+                    );
+                }
                 match kept
                     .iter_mut()
                     .find(|(k, _)| matches!(k, Canon::Str(n) if n == "staged_at"))
@@ -2399,8 +2407,13 @@ mod learnw {
         }
         if consume {
             for (spec, _) in writes {
-                if std::fs::remove_file(&spec.src).is_err() {
-                    return fail(ctx, "learn.start", "oserror", "could not remove the source");
+                if let Err(error) = lp::consume_verified(
+                    &store,
+                    Path::new(&spec.src),
+                    &folder.join(&spec.file),
+                    spec.text.as_bytes(),
+                ) {
+                    return learn_fail(ctx, "learn.start", error);
                 }
             }
         }

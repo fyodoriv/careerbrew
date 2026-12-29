@@ -2584,3 +2584,29 @@ fn consuming_colliding_labels_keeps_both_originals() {
         assert_eq!(std::fs::read(&cs).unwrap(), b"C# notes");
     }
 }
+
+#[test]
+fn stale_manifest_cannot_consume_the_last_copy() {
+    for with_repo in [false, true] {
+        let home = preservation_home();
+        let repo = with_repo.then(|| sample_repo(&home));
+        let path = home.home.join("design.md");
+        let label = format!("Design:{}", path.display());
+        std::fs::write(&path, "notes").unwrap();
+        let start = |consume| import_docs(&home, repo.as_deref(), &[&label], consume);
+        assert_eq!(start(false).code, Some(0));
+        let saved = home.data.join("learn/languages/inputs/doc/design.md");
+        std::fs::remove_file(&saved).unwrap();
+        for corrupt in [false, true] {
+            if corrupt {
+                std::fs::write(&saved, "other").unwrap();
+            }
+            assert_eq!(start(true).code, Some(2));
+            assert_eq!(std::fs::read(&path).unwrap(), b"notes");
+        }
+        std::fs::write(&saved, "notes").unwrap();
+        assert_eq!(start(true).code, Some(0));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read(&saved).unwrap(), b"notes");
+    }
+}
