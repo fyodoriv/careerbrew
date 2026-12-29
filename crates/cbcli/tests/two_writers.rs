@@ -459,3 +459,148 @@ fn concurrent_consuming_starts_keep_both_sources() {
     assert_eq!(sources[0]["key"], "doc:a");
     assert_eq!(sources[1]["key"], "doc:b");
 }
+
+#[test]
+fn consume_keeps_an_edit_made_while_concepts_waits() {
+    let h = home(&[("in/a.md", "Source\n")]);
+    let doc = format!("runbook:{}", h.data.join("in/a.md").display());
+    run(&h, &["learn", "start", "Toy", "--doc", &doc]);
+    let input = h.data.join("incoming.yaml");
+    let row = "  - {id: deploy, section: ops, title: Deploys, cites: [\"doc:runbook\"], questions: [{bloom: apply, prompt: Why?, answer: Because.}]}\n";
+    let first = format!("concepts:\n{row}");
+    let edited = format!("{first}{}", row.replace("deploy", "rollback"));
+    fs::write(&input, first).unwrap();
+    let argv = [
+        "learn",
+        "concepts",
+        "Toy",
+        input.to_str().unwrap(),
+        "--consume",
+    ];
+    let out = behind(
+        &h,
+        folder_lock(&h.data.join("learn/toy/model.json")),
+        &argv,
+        || {
+            fs::write(&input, &edited).unwrap();
+        },
+    );
+    assert_eq!(fs::read_to_string(input).ok(), Some(edited), "{out:?}");
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("The input changed during import. Kept the source."),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn quiet_watch_includes_a_result_saved_while_the_pivot_log_waits() {
+    let mut h = home(&[]);
+    common::strict("2026-10-19T09:00:00");
+    common::with_env(
+        &mut h,
+        "CAREERBREW_NATIVE_REPO",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../.."),
+    );
+    common::with_env(&mut h, "CAREERBREW_NOTIFY", "off");
+    run(&h, &["start", "--no-watch", "--no-web"]);
+    fs::create_dir_all(h.data.join("work")).unwrap();
+    fs::write(
+        h.data.join("work/tasks.yaml"),
+        "tasks:\n- id: t1\n  title: Synthetic follow-up\n  status: open\n  source: user\n",
+    )
+    .unwrap();
+    let log = h.data.join("day/log-2026-10-19.md");
+    let results = h.data.join("day/2026-10-19.jsonl");
+    let age = || {
+        File::open(&log)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH)
+            .unwrap()
+    };
+    let once = ["day", "watch", "once"];
+    fs::write(&results, "").unwrap();
+    fs::write(&log, "# Earlier log\n").unwrap();
+    age();
+    run(&h, &once);
+    age();
+    let pivot = "{\"id\":\"pivot:a\",\"kind\":\"pivot\",\"title\":\"Synthetic pivot\"}\n";
+    fs::write(&results, pivot).unwrap();
+    let out = behind(&h, folder_lock(&log), &once, || {
+        let row = serde_json::json!({
+            "id":"note:a", "kind":"note", "title":"Shipped search", "origin":"user",
+            "at":"2026-10-19T08:20:00Z", "source":"evidence"
+        });
+        fs::write(&results, format!("{pivot}{row}\n")).unwrap();
+    });
+    assert!(out.status.success(), "{out:?}");
+    run(&h, &once);
+    assert_eq!(text(&log).matches("Shipped search").count(), 1);
+}
+
+/// Intentional difference from Python (#3278): only a list can withdraw a ticket.
+#[test]
+fn a_missing_issue_list_keeps_the_saved_ticket() {
+    let fixture = "fixtures/jira.example.invalid/rest_api_3_search_jql.json";
+    let mut h = home(&[
+        ("work/connectors.yaml", "connectors:\n- {kind: jira, base_url: 'https://jira.example.invalid', token: 'env:SYNTH_JIRA', email: you@example.invalid}\n"),
+        (fixture, r#"{"issues":[{"key":"ABC-7","fields":{"summary":"Synthetic ticket"}}]}"#),
+    ]);
+    let fixtures = h.data.join("fixtures");
+    common::with_env(&mut h, "SYNTH_JIRA", "synthetic");
+    common::with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let argv = ["day", "inbox"];
+    run(&h, &argv);
+    let inbox = h.data.join("day/inbox.json");
+    assert!(text(&inbox).contains("ABC-7"));
+    fs::write(h.data.join(fixture), r#"{"errorMessages":["Unavailable"]}"#).unwrap();
+    let out = common::native_command(&h, &argv).output().unwrap();
+    assert!(text(&inbox).contains("ABC-7"), "{out:?}");
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("Ticket lookup failed. Kept saved ticket suggestions."),
+        "{out:?}"
+    );
+    fs::write(h.data.join(fixture), r#"{"issues":[]}"#).unwrap();
+    run(&h, &argv);
+    assert!(!text(&inbox).contains("ABC-7"));
+}
+
+#[test]
+fn a_script_only_page_keeps_the_saved_research() {
+    let mut h = home(&[("fixtures/example.com/jobs.html", "Hiring")]);
+    let fixtures = h.data.join("fixtures");
+    common::with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let url = "https://example.com/jobs";
+    let argv = ["research", "page", url];
+    run(&h, &argv);
+    let saved = h.data.join(format!(
+        "research/pages/{}.json",
+        &careerbrew_day::sha256_hex(url)[..24]
+    ));
+    let good = text(&saved);
+    assert!(good.contains("Hiring"));
+    fs::write(
+        fixtures.join("example.com/jobs.html"),
+        "<script>boot()</script>",
+    )
+    .unwrap();
+    let out = common::native_command(&h, &argv).output().unwrap();
+    assert_eq!(text(&saved), good, "{out:?}");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("error: the research page returned no readable text"),
+        "{out:?}"
+    );
+}
