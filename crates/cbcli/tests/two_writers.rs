@@ -526,3 +526,36 @@ fn a_missing_issue_list_keeps_the_saved_ticket() {
     run(&h, &argv);
     assert!(!text(&inbox).contains("ABC-7"));
 }
+
+#[test]
+fn a_script_only_page_keeps_the_saved_research() {
+    let mut h = home(&[("fixtures/example.com/jobs.html", "Hiring")]);
+    let fixtures = h.data.join("fixtures");
+    common::with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let url = "https://example.com/jobs";
+    let argv = ["research", "page", url];
+    run(&h, &argv);
+    let saved = h.data.join(format!(
+        "research/pages/{}.json",
+        &careerbrew_day::sha256_hex(url)[..24]
+    ));
+    let good = text(&saved);
+    assert!(good.contains("Hiring"));
+    fs::write(
+        fixtures.join("example.com/jobs.html"),
+        "<script>boot()</script>",
+    )
+    .unwrap();
+    let out = common::native_command(&h, &argv).output().unwrap();
+    assert_eq!(text(&saved), good, "{out:?}");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("error: the research page returned no readable text"),
+        "{out:?}"
+    );
+}

@@ -5,6 +5,16 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+/// Remove hidden content before counting or saving readable page text.
+pub fn without_scripts_and_styles(html: &str) -> std::borrow::Cow<'_, str> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?is)<script\b[^>]*>.*?</script\s*>|<style\b[^>]*>.*?</style\s*>").unwrap()
+    });
+    HIDDEN.replace_all(html, "\n")
+}
+
 /// Reject short password prompts before either reader treats them as content.
 pub fn page_text(html: &str) -> std::result::Result<std::borrow::Cow<'_, str>, &'static str> {
     use regex::Regex;
@@ -13,11 +23,8 @@ pub fn page_text(html: &str) -> std::result::Result<std::borrow::Cow<'_, str>, &
     static PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?i)<input\s[^>]*?\btype\s*=\s*["']?password(?:["'\s/>])"#).unwrap()
     });
-    static HIDDEN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?is)<script\b[^>]*>.*?</script\s*>|<style\b[^>]*>.*?</style\s*>").unwrap()
-    });
     if PASSWORD.is_match(html) {
-        let visible = HIDDEN.replace_all(html, "\n");
+        let visible = without_scripts_and_styles(html);
         if PASSWORD.is_match(&visible)
             && TAG
                 .replace_all(&visible, "\n")

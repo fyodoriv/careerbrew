@@ -2378,7 +2378,8 @@ pub(super) mod hunt {
     /// `research.strip_html`: the visible text, white space made one space.
     fn visible_text(raw: &str) -> Option<String> {
         let tag = regex::Regex::new(r"<[^>]+>").ok()?;
-        let plain = htmlize::unescape(raw).into_owned();
+        let visible = careerbrew_sources::http::without_scripts_and_styles(raw);
+        let plain = htmlize::unescape(&visible).into_owned();
         let untagged = tag.replace_all(&plain, " ");
         Some(
             htmlize::unescape(untagged.as_ref())
@@ -2463,7 +2464,7 @@ pub(super) mod hunt {
         };
         let text = visible_text(&String::from_utf8_lossy(&bytes))?;
         if text.is_empty() {
-            return Some(Err("the research page returned no readable text"));
+            return Some(Err("the research page returned no readable text. Open it in a browser and retry with a readable page."));
         }
         let text = careerbrew_policy::outputs::cut(&text, 20_000, &ctx.say_terms()?);
         let sha = careerbrew_day::sha256_hex(&text);
