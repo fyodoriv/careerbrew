@@ -400,6 +400,22 @@ describe("views", () => {
     cleanup();  // the next test counts every alert on the page
   });
 
+  it("Practice takes a key press from the moment the card is on the page (issue #3288)", async () => {
+    clearCache();
+    oneCard();
+    const { container } = render(<PracticeView />);
+    const page = within(container);
+    // The observer runs right after the card is on the page, before React runs its later effects.
+    const watch = new MutationObserver(() => {
+      if (!page.queryByText("Synthetic question?")) return;
+      watch.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    });
+    watch.observe(container, { childList: true, subtree: true });
+    expect(await page.findByText("Synthetic answer")).toBeInTheDocument();
+    cleanup();
+  });
+
   it("Practice grades and opens nothing until the new queue is there (issue #3101)", async () => {
     clearCache();
     const card = (id: string) => ({ id, topic: "arrays", mode: "review", question: `Question ${id}?`, answer: `Answer ${id}` });
