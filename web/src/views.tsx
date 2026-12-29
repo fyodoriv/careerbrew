@@ -114,7 +114,7 @@ export function BlockError({ label, error, retry, busy }: { label: string; error
   return (
     <div className="callout callout-error block-error" role="alert">
       <p>Could not load {label}: {withCode(error)}</p>
-      <button type="button" aria-busy={busy} aria-disabled={busy} onClick={busy ? undefined : retry}>{busy ? "Retrying…" : "Retry"}</button>
+      <button type="button" aria-busy={busy} disabled={busy} onClick={retry}>{busy ? "Retrying…" : "Retry"}</button>
     </div>
   );
 }

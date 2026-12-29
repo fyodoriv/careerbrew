@@ -4,9 +4,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { CHANGED_EVENT, startLiveRefresh } from "./live";
 import { useData } from "./useData";
-import { State } from "./views";
+import { BlockError, State } from "./views";
 
 // Issue #142: every block says what it loads, fails on its own with Retry, and shows its last answer at once.
+
+it("disables a busy Retry until the request finishes (#3288)", () => {
+  const retry = vi.fn();
+  const props = { label: "a report", error: "Synthetic error", retry };
+  const { rerender } = render(<BlockError {...props} busy />);
+  const button = screen.getByRole("button", { name: "Retrying…" });
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(retry).not.toHaveBeenCalled();
+  rerender(<BlockError {...props} busy={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(retry).toHaveBeenCalledTimes(1);
+});
 
 afterEach(() => {
   cleanup();

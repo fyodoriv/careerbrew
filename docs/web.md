@@ -211,6 +211,8 @@ When the machine role cannot load, Retry checks it again. Personal pages stay cl
 
 A failed refresh marks the old settings, action catalog, hand-overs, checklist or teacher observations as outdated.
 Retry keeps the warning until a fresh answer arrives, even when the last answer was empty.
+The shared Retry button is disabled while a request runs (#3288).
+If a signals reset times out, run `careerbrew signals` to check the result before trying again.
 
 ## Architecture
 

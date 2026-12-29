@@ -357,18 +357,19 @@ function requestPolicy(path: string, init: RequestInit | undefined, readOnly: bo
   const voice = path === "/api/drill/voice";
   // Only the fetch variant refreshes source pages and saves the result.
   const fetchChanges = action === "changes" && JSON.parse(String(init?.body)).values.fetch === true;
-  const read = !fetchChanges && (!post || readOnly || longReads.has(action) || readActions.has(action) || /\.(show|list|status)$/.test(action));
+  const resetSignals = action === "signals" && JSON.parse(String(init?.body)).values.action === "reset";
+  const read = !fetchChanges && !resetSignals && (!post || readOnly || longReads.has(action) || readActions.has(action) || /\.(show|list|status)$/.test(action));
   // rust19ops gives four Git steps and npm one day each, and web scripts 900 s.
   const long = fetchChanges || longReads.has(action) || longWrites.has(action) || voice || path === "/api/indie"
     || (post && path === "/api/jobs/profession");
   const limit = action === "ops.install" ? 5 * 86_400_000 + 60_000
     : action === "ops.run" ? 960_000 : long ? 660_000 : read ? 30_000 : 120_000;
-  return { limit, read };
+  return { limit, read, resetSignals };
 }
 
 // One timer per request, including body reads. A caller can still cancel a live poll.
 async function request(path: string, init?: RequestInit, readOnly = false) {
-  const { limit, read } = requestPolicy(path, init, readOnly);
+  const { limit, read, resetSignals } = requestPolicy(path, init, readOnly);
   const controller = new AbortController();
   const cancel = () => controller.abort();
   if (init?.signal?.aborted) cancel();
@@ -385,6 +386,7 @@ async function request(path: string, init?: RequestInit, readOnly = false) {
     return { res, body };
   } catch (error) {
     if (!expired) throw error;
+    if (resetSignals) throw new ApiError(408, "We have no answer. Run `careerbrew signals` to check whether the reset was saved before you try again.");
     throw new ApiError(408, !read ? "We have no answer. Check whether the change was saved before you try again." : "This takes too long. Retry.");
   } finally {
     clearTimeout(timer);

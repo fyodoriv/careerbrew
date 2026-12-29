@@ -13,6 +13,9 @@ const write = "We have no answer. Check whether the change was saved before you 
 it.each([
   ["changes", () => api.runAction("changes", {}), 30_000, read],
   ["changes --fetch", () => api.runAction("changes", { fetch: true }), 660_000, write],
+  ["signals", () => api.runAction("signals", {}), 30_000, read],
+  ["signals reset", () => api.runAction("signals", { action: "reset", kind: "cut", source: "Other" }), 120_000,
+    "We have no answer. Run `careerbrew signals` to check whether the reset was saved before you try again."],
   ["config.show", () => api.runAction("config.show", {}), 30_000, read],
   ["checkup", () => api.runAction("checkup", {}), 660_000, write],
   ["live cycle", () => api.runAction("work.live.cycle", {}), 660_000, write],
