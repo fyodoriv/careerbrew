@@ -98,6 +98,20 @@ pub(crate) fn run(
     }
     let result = match name {
         "machine.show" => careerbrew_setup::cli::cmd_machine_show().map(|out| (out, 0)),
+        "plugin.list" if rest == ["--json"] => {
+            let Some(terms) = say_terms(&root) else {
+                return Some(refuse(name, "redaction"));
+            };
+            return Some(match careerbrew_setup::cli::plugin_inventory_json(&terms) {
+                Ok(stdout) => Outcome {
+                    stdout,
+                    stderr: String::new(),
+                    code: 0,
+                    emit_event: true,
+                },
+                Err(_) => refuse(name, "handler"),
+            });
+        }
         "plugin.list" => careerbrew_setup::cli::cmd_plugin_list().map(|out| (out, 0)),
         "plugin.verify" => careerbrew_setup::cli::cmd_plugin_verify(),
         "connectors.list" => careerbrew_setup::cli::cmd_connectors_list().map(|out| (out, 0)),

@@ -1866,10 +1866,35 @@ fn python_form_line(line: &str) -> Option<&'static str> {
     })
 }
 
+/// One scan of the installed trees. Paths always start at the plugin name.
+#[derive(Default)]
+pub struct PythonInventory {
+    pub files: usize,
+    pub by_lines: usize,
+    pub skipped: Vec<String>,
+    pub uses: Vec<(String, &'static str)>,
+}
+
+impl PythonInventory {
+    pub fn status(&self) -> &'static str {
+        if !self.skipped.is_empty() {
+            "not complete"
+        } else if self.uses.is_empty() {
+            "ready"
+        } else {
+            "uses found"
+        }
+    }
+
+    pub fn examples(&self) -> &[String] {
+        &self.skipped[..self.skipped.len().min(3)]
+    }
+}
+
 /// Each installed plugin file that needs the Python package, as
 /// `plugin/path`, with the replacement. Those files stop when Python leaves.
-pub fn python_form(plugins: &[Installed]) -> Vec<(String, &'static str)> {
-    let mut found = Vec::new();
+pub fn python_form(plugins: &[Installed]) -> PythonInventory {
+    let mut scan = PythonInventory::default();
     for plugin in plugins {
         let mut folders = vec![plugin.root.clone()];
         while let Some(folder) = folders.pop() {
@@ -1894,15 +1919,19 @@ pub fn python_form(plugins: &[Installed]) -> Vec<(String, &'static str)> {
                 let Ok(text) = std::fs::read_to_string(&path) else {
                     continue;
                 };
+                scan.files += 1;
+                scan.by_lines += 1;
                 if let Some(replacement) = text.lines().find_map(python_form_line) {
                     let inside = path.strip_prefix(&plugin.root).unwrap_or(&path);
-                    found.push((format!("{}/{}", plugin.name, inside.display()), replacement));
+                    scan.uses
+                        .push((format!("{}/{}", plugin.name, inside.display()), replacement));
                 }
             }
         }
     }
-    found.sort();
-    found
+    scan.uses.sort();
+    scan.skipped.sort();
+    scan
 }
 
 fn stamp() -> String {

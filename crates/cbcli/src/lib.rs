@@ -105,8 +105,11 @@ impl Invocation {
         line.reply = line.read(raw, env);
         if !line.hidden && line.reply.is_none() {
             let name = line.path.join(".");
-            let domain = routed::command_of(&line.path)
-                .filter(|_| line.rest.is_empty() || line.group() == Some("backup"));
+            let domain = routed::command_of(&line.path).filter(|_| {
+                line.rest.is_empty()
+                    || line.group() == Some("backup")
+                    || (name == "plugin.list" && line.rest == ["--json"])
+            });
             line.domain = domain.is_some();
             line.route = domain.or_else(|| steps::commands().find(|key| *key == name));
             // A routed command takes no words: Python prints its usage error.

@@ -148,6 +148,25 @@ fn policy_json(policy: &Value) -> String {
     )
 }
 
+/// Redact complete paths before JSON encoding so escapes cannot hide terms.
+pub fn plugin_inventory_json(terms: &[String]) -> Result<String> {
+    let installed = plugins::installed()?;
+    let scan = plugins::python_form(&installed);
+    let hide = |s: &str| careerbrew_policy::outputs::redact_union(s, terms);
+    let uses: Vec<_> = scan
+        .uses
+        .iter()
+        .map(|(file, replacement)| json!({"file":hide(file), "replacement":hide(replacement)}))
+        .collect();
+    let examples: Vec<_> = scan.examples().iter().map(|file| hide(file)).collect();
+    let report = json!({
+        "version":2, "plugins":installed.len(), "files":scan.files, "by_lines":scan.by_lines,
+        "skipped":scan.skipped.len(), "examples":examples, "uses":uses,
+        "complete":scan.skipped.is_empty(), "ready":scan.status()=="ready"
+    });
+    Ok(format!("{report}\n"))
+}
+
 pub fn cmd_plugin_list() -> Result<String> {
     let installed = plugins::installed()?;
     let mut out = String::new();
@@ -155,7 +174,7 @@ pub fn cmd_plugin_list() -> Result<String> {
         out.push_str("no plugins installed\n");
     }
     let python = plugins::python_form(&installed);
-    for plugin in installed {
+    for plugin in &installed {
         let provides = value::get(&plugin.manifest, "provides")
             .and_then(Value::as_object)
             .map(|items| items.keys().cloned().collect::<Vec<_>>().join(","))
@@ -176,7 +195,21 @@ pub fn cmd_plugin_list() -> Result<String> {
             },
         ));
     }
-    for (file, replacement) in python {
+    out.push_str(&format!(
+        "python inventory v2: {}, plugins={} files={} skipped={} by_lines={}\n",
+        python.status(),
+        installed.len(),
+        python.files,
+        python.skipped.len(),
+        python.by_lines
+    ));
+    if !python.skipped.is_empty() {
+        out.push_str(&format!(
+            "Skipped (including any node_modules and __pycache__ folders): {}\n",
+            python.examples().join(", ")
+        ));
+    }
+    for (file, replacement) in python.uses {
         out.push_str(&format!("python form: {file} -> use `{replacement}`\n"));
     }
     out.push_str(&format!(

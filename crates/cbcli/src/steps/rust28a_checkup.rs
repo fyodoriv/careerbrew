@@ -1006,7 +1006,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     // Only when found (#3062): no row means no plugin needs the Python package.
-    let python = careerbrew_setup::plugins::python_form(&plugins);
+    let python = careerbrew_setup::plugins::python_form(&plugins).uses;
     if !python.is_empty() {
         let files: Vec<String> = python
             .iter()
