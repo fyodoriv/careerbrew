@@ -22,6 +22,21 @@ function mockApi(reports: unknown[]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Reports view (run pages)", () => {
+  it("removes the previous frame while a missing report loads and fails", async () => {
+    const first = "review-20261019-090000";
+    const next = "day-plan-20261019-090000";
+    mockApi([summary(first, "ok"), summary(next, "ok")]);
+    const page = render(<ReportsView id={first} />);
+    const frame = await screen.findByTitle(`Run page: Page ${first}`);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Missing HTML" }), { status: 404 })));
+    page.rerender(<ReportsView id={next} />);
+    expect(frame).not.toBeInTheDocument();
+    expect(screen.getByText("Loading the run page…")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Missing HTML");
+    expect(screen.getByText("Retry")).toBeVisible();
+    expect(screen.queryByTitle(/^Run page:/)).toBeNull();
+  });
+
   it("lists run pages newest first and shows the newest in a sandboxed frame", async () => {
     const calls = mockApi([summary("review-20261019-090000-2", "blocked"), summary("day-plan-20261019-090000", "ok")]);
     render(<ReportsView />);

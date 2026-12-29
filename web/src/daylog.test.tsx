@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DashboardCopyBar, DayLog, EarlierDays, InboxBlock, PmCopyBar, PmUpdate, SettingsEditor } from "./daylog";
-import { useDayLog } from "./useDayLog";
+import { pmEdits, useDayLog } from "./useDayLog";
 import { clearCache } from "./cache";
 
 const view = {
@@ -55,8 +55,9 @@ function DayLogPanel({ withCopy = false }: { withCopy?: boolean }) {
   );
 }
 
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  // Let unmount saves start with this case's fetch stub before discarding its page state.
+  await act(async () => { cleanup(); });
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "clipboard");
 });
@@ -260,6 +261,23 @@ describe("daily log panel", () => {
     expect(await screen.findByText("Your edits are saved for this day.")).toBeInTheDocument();
   });
 
+  it("restores a PM refusal that arrives after leaving Today", async () => {
+    clearCache();
+    let refuse!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { refuse = resolve; });
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
+      init?.method === "POST" ? pending : Promise.resolve(new Response(JSON.stringify(view)))));
+    const page = render(<DayLogPanel />);
+    const box = await screen.findByLabelText("PM update");
+    fireEvent.change(box, { target: { value: "Merged #12" } });
+    fireEvent.blur(box);
+    page.unmount();
+    await act(async () => { refuse(new Response(JSON.stringify({ error: "Add a link" }), { status: 400 })); });
+    render(<DayLogPanel />);
+    expect(await screen.findByLabelText("PM update")).toHaveValue("Merged #12");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Add a link");
+  });
+
   it("saves typed text for its own day when the new day replaces the box before the pause ends (issue #3101)", async () => {
     clearCache();
     let today = view;
@@ -274,6 +292,7 @@ describe("daily log panel", () => {
     act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
     await waitFor(() => expect(screen.getByLabelText("PM update")).toHaveValue("The new day's draft"));
     await waitFor(() => expect(posts).toEqual([{ day: "2026-10-19", text: "Late words" }]));
+    await waitFor(() => expect(pmEdits.has(view.log.day)).toBe(false));
     clearCache();
   });
 
@@ -393,7 +412,7 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
     const named = { ...inboxView, inbox: [...inboxView.inbox.map((i) => ({ ...i, kind_label: i.kind === "source" ? "Tracker source" : "Agent task" })), ...more], groups: [{ ...group, kind_label: "Tracker source" }] };
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(named), { status: 200 }))));
     render(<DayLogPanel />);
-    const block = await screen.findByRole("region", { name: /^careerbrew suggests/ });
+    const block = await screen.findByRole("region", { name: "careerbrew suggests (16)" });
     expect(within(block).getByRole("button", { name: /^Tracker source \(/ })).toBeInTheDocument();
     expect(within(block).getByRole("button", { name: /^Agent task \(/ })).toBeInTheDocument();
   });
@@ -450,6 +469,25 @@ describe("the suggestions inbox explains itself (issue #147)", () => {
     fireEvent.click(within(g).getByRole("button", { name: "Dismiss all" }));
     expect(within(g).getByRole("group", { name: "Confirm Dismiss all" })).toHaveTextContent("Dismiss all 3? Hides all 3; they do not come back.");
     expect(within(g).getByRole("button", { name: "Yes, dismiss all" })).toBeInTheDocument();
+  });
+
+  it("keeps the failed tracker when two approvals dissolve the group", async () => {
+    const partial = { ...view, inbox: [row("SYN-13")], groups: [],
+      result: { decided: 2, failed: [{ id: "SYN-13", error: "Use a tracker link" }], left: 0 } };
+    clearCache();
+    let decided = false;
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") decided = true;
+      return new Response(JSON.stringify(decided ? partial : inboxView));
+    }));
+    render(<DayLogPanel />);
+    const list = await suggests();
+    fireEvent.click(within(list).getByText("Accept all"));
+    fireEvent.click(within(list).getByText("Yes, accept all"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("2 accepted, 1 failed");
+    expect(alert).toHaveTextContent("SYN-13: Use a tracker link");
+    expect(screen.queryByText("Accept all")).toBeNull();
   });
 
   // Issue #848: a group reply with failed members keeps the group open and names every failure, like the CLI.
@@ -569,11 +607,17 @@ describe("Copy update at the top (issue #145)", () => {
     expect(writes).toHaveBeenCalledWith("• billing: the ledger <https://jira.example.com/browse/BILL-7>");
   });
 
+  async function copyWhenReady() {
+    const button = screen.getByRole("button", { name: "Copy update" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+  }
+
   it("shows the text selected to copy by hand when the browser refuses the clipboard", async () => {
     serve(slackView);
     clipboard(() => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")));
     render(<DashboardCopyBar />);
-    fireEvent.click(await screen.findByRole("button", { name: "Copy update" }));
+    await copyWhenReady();
     expect(await screen.findByRole("alert")).toHaveTextContent("The browser did not allow the copy");
     const box = screen.getByLabelText("Update to copy") as HTMLTextAreaElement;
     expect(box.value).toBe("Done today:\n- Merged the invoice export");
@@ -585,11 +629,25 @@ describe("Copy update at the top (issue #145)", () => {
   it("falls back the same way when there is no clipboard API at all", async () => {
     serve(slackView);
     render(<DashboardCopyBar />);
-    fireEvent.click(await screen.findByRole("button", { name: "Copy update" }));
+    await copyWhenReady();
     expect(await screen.findByLabelText("Update to copy")).toHaveValue("Done today:\n- Merged the invoice export");
   });
 
   // Issue #142: the bar is a block like any other: a visible loading label, its own error with the fix and Retry.
+  it("warns before copying an old update after a live read fails", async () => {
+    clearCache();
+    let fail = false;
+    vi.stubGlobal("fetch", vi.fn(async () => fail ? new Response(JSON.stringify({ error: "Rebuild failed" }), { status: 500 }) : new Response(JSON.stringify(slackView))));
+    render(<DashboardCopyBar />);
+    await screen.findByText(/generated draft/);
+    fail = true;
+    act(() => { window.dispatchEvent(new Event("careerbrew:changed")); });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/outdated.*Rebuild failed/i);
+    fail = false;
+    fireEvent.click(screen.getByText("Retry"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("says it loads, fails on its own with the fix and Retry, and Retry loads it", async () => {
     let fail = true;
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(fail
