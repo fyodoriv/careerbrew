@@ -47,7 +47,7 @@ it("855-2 a failed health check shows the explained error and Retry, never the u
   expect(region).not.toHaveTextContent("Ask Claude");
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(screen.getByRole("alert")).toBe(alert);
-  expect(screen.getByRole("button", { name: "Retrying…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Retrying…" })).toHaveAttribute("aria-disabled", "true");
   await act(async () => { answer(current); });
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(region).toHaveTextContent("Work sources are current.");
@@ -129,7 +129,7 @@ it("406-17 hidden views pause and recheck immediately on visibility return", asy
 it("keeps the refresh failure above a cached healthy answer while retrying", () => {
   render(<FeedHealthNotice data={current} error="synthetic detail" loading onRetry={() => {}} />);
   expect(screen.getByRole("alert")).toHaveTextContent("Could not load work source health");
-  expect(screen.getByRole("button", { name: "Retrying…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Retrying…" })).toHaveAttribute("aria-disabled", "true");
   expect(screen.queryByText("Work sources are current.")).toBeNull();
 });
 
