@@ -722,12 +722,17 @@ fn python_eq(a: &Canon, b: &Canon) -> bool {
 }
 
 /// True when a regular file holds text that does not end with a line break.
+/// A write-only file cannot be looked at: append to it as before.
 fn unfinished_line(path: &Path) -> std::io::Result<bool> {
     let meta = std::fs::metadata(path)?;
     if !meta.is_file() || meta.len() == 0 {
         return Ok(false);
     }
-    let mut file = std::fs::File::open(path)?;
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => return Ok(false),
+        Err(e) => return Err(e),
+    };
     file.seek(SeekFrom::End(-1))?;
     let mut last = [0u8];
     file.read_exact(&mut last)?;
