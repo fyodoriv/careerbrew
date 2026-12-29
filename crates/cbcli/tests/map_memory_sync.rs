@@ -532,6 +532,44 @@ fn undo_cancels_a_staged_removal_even_without_business_reading() {
 }
 
 #[test]
+fn undo_keeps_the_heading_of_a_note_in_a_shared_file() {
+    let fx = billing();
+    fx.run(&["work", "project", "add", "ledger", "--parent", "billing"]);
+    fx.source("billing", "chat", "C0BILL");
+    fx.source("ledger", "chat", "C0LED");
+    let row = |id| {
+        (
+            id,
+            "slack",
+            "Shared reply",
+            NOW,
+            "https://example.com/reply",
+        )
+    };
+    fx.evidence(&[row(MENTION), row(LEDGER_MENTION)]);
+    assert_eq!(fx.write()["notes"], 2);
+    let record = || {
+        let state: Value = serde_json::from_str(&fx.home.read("work/memory-sync.json")).unwrap();
+        let file = &state["files"][fx.mem.to_str().unwrap()];
+        (file["notes"].clone(), file["headings"].clone())
+    };
+    let original = record();
+    let before = fx.text();
+    feed::mark_personal(fx.root(), MENTION, true).unwrap();
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        memory_sync::sync_out_with(fx.root(), true, |_| panic!("stop before rewrite")).unwrap()
+    }));
+    assert!(stopped.is_err());
+    fx.run(&["work", "feed", "mark", MENTION, "work"]);
+    assert_eq!(
+        memory_sync::sync_out(fx.root(), false).unwrap()["removed"],
+        0
+    );
+    assert_eq!(fx.text(), before);
+    assert_eq!(record(), original);
+}
+
+#[test]
 fn undo_survives_a_stop_after_removing_an_eight_day_old_note() {
     // Undo must also work before a retry has cleared the pending line digest.
     for retry in [false, true] {
@@ -679,7 +717,19 @@ fn two_generated_sections_can_own_the_same_line() {
             rows.values().all(|row| row.as_array().unwrap().len() == 2),
             "{rows:?}"
         );
-        assert_eq!(record["headings"].as_object().unwrap().len(), 2);
+        let text = fx.text();
+        let written = text
+            .lines()
+            .filter(|line| line.starts_with("## ") && line.contains(" work tools: "))
+            .map(careerbrew_memory::digest)
+            .collect::<BTreeSet<_>>();
+        let saved = record["headings"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|heading| heading.as_str().unwrap().to_owned())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(saved, written);
         let lines = notes(&fx.mem);
         assert_eq!(lines[0], lines[1]);
         assert_eq!(fx.text().matches(" work tools: ").count(), 2);

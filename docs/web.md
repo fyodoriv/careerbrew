@@ -98,7 +98,7 @@ On Work, Work day, Practice, Setup, Interviews and Teach me, each independent re
 If the day record fails, commitments and projects remain available without goal grouping.
 Practice remembers a failed grade on this browser page. It shows the question alongside the next card's result if the queue changes order.
 After a lost reply, server error or schedule conflict, Practice refreshes the queue before allowing another grade.
-After a schedule conflict (409), Practice names the question and confirms the grade was already saved.
+After a schedule conflict (409), Practice names the question and says the grade was not saved.
 The queue shows at most 30 cards. If a card disappears after an unclear reply, Practice says the grade may not be saved.
 If the server refuses a grade, Practice says it was not saved and why.
 The server checks the schedule under its Practice lock before any handover. It refuses a second queue grade if the card is due later (#3288).
