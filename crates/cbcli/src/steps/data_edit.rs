@@ -283,10 +283,18 @@ pub(super) fn edit(ctx: &Ctx, name: &str) -> Option<Outcome> {
     } else if is_bets {
         let lock = super::rust25::lock_bets(&root);
         ("bets", lock.map(|_bets| save_unchanged()))
-    } else if is_target(&root.join("prep").join("stories.yaml")) {
-        // The lock of `prep story`, so neither writer loses the other's change.
+    } else if is_target(&root.join("profile.yaml")) {
+        // The lock of `data set profile.yaml`, imports and new-user setup.
+        let held = root.join(".profile-set.lock");
+        let lock = careerbrew_vault::lock::with_exact_lock(&held, save_unchanged);
+        (name, lock.ok())
+    } else if is_target(&root.join("prep").join("stories.yaml"))
+        || is_target(&root.join("work").join("connectors.yaml"))
+    {
+        // The folder lock of `prep story` and of the connector writers, so
+        // neither writer loses the other's change.
         let lock = careerbrew_vault::lock::acquire_parent(&target);
-        (name, lock.ok().map(|_stories| save_unchanged()))
+        (name, lock.ok().map(|_folder| save_unchanged()))
     } else if is_target(&root.join("work").join("feed-rules.yaml")) {
         // The lock of an accepted suggestion, which adds a rule.
         let held = careerbrew_feed::feed::feed_dir(&root).join(".lock");
