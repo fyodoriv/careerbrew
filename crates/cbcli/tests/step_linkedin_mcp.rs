@@ -28,6 +28,17 @@ while IFS= read -r line; do
   printf 'got %s\n' "$line" >>"$FAKE_LOG"
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case "$line" in
+    *'"initialize"'*)
+      case "$FAKE_MODE" in
+        slow-init) sleep 0.2 ;;
+        stuck-init) exec sleep 60 ;;
+        fail-once) if [ ! -f "$FAKE_LOG.retry" ]; then
+          touch "$FAKE_LOG.retry"
+          printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"failed"}}\n' "$id"
+          exit 1
+        fi ;;
+      esac
+      printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
     *'"tools/list"'*)
       [ "$FAKE_MODE" = odd-list ] && { printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":"all"}}\n' "$id"; continue; }
       [ "$FAKE_MODE" = null-list ] && { printf '{"jsonrpc":"2.0","id":%s,"result":null}\n' "$id"; continue; }
@@ -184,12 +195,183 @@ fn refusal(reply: &Value, code: i32, words: &str) {
 }
 
 #[test]
+fn discovery_and_refusals_start_nothing() {
+    for _ in 0..10 {
+        let home = Home::new();
+        let output = home.serve(
+            &[
+                request(1, "initialize"),
+                request(2, "ping"),
+                request(3, "tools/list"),
+                call(4, "send_message"),
+                call(5, "unknown"),
+            ],
+            &[],
+        );
+        assert!(output.status.success());
+        let answers = replies(&output);
+        assert_eq!(answers.len(), 5);
+        assert_eq!(
+            by_id(&answers, 1)["result"]["capabilities"],
+            json!({"tools":{}})
+        );
+        assert_eq!(by_id(&answers, 2)["result"], json!({}));
+        assert_eq!(
+            by_id(&answers, 3)["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .len(),
+            11
+        );
+        refusal(by_id(&answers, 4), -32602, "read-only");
+        refusal(by_id(&answers, 5), -32602, "allowlist");
+        assert!(!home.path("fake.log").exists());
+        assert!(!home.path("xdg").exists());
+        let events = home.read("data/logs/events.jsonl");
+        assert!(events.contains("linkedin.list"));
+        assert!(!events.contains("linkedin.start"));
+    }
+}
+
+#[test]
+fn a_hundred_pipelined_sessions_keep_both_calls_through_eof() {
+    for _ in 0..100 {
+        let home = Home::new();
+        let output = home.serve(
+            &[
+                request(1, "initialize"),
+                call(2, "search_jobs"),
+                call(3, "get_job_details"),
+            ],
+            &[],
+        );
+        assert!(output.status.success(), "{output:?}");
+        let answers = replies(&output);
+        assert_eq!(answers.len(), 3);
+        for id in [2, 3] {
+            assert_eq!(by_id(&answers, id)["result"]["done"], true);
+        }
+        let log = home.read("fake.log");
+        assert_eq!(log.matches("pid ").count(), 1);
+        let methods: Vec<_> = log
+            .lines()
+            .filter_map(|s| s.strip_prefix("got "))
+            .map(|s| serde_json::from_str::<Value>(s).unwrap()["method"].clone())
+            .collect();
+        assert_eq!(
+            json!(methods),
+            json!([
+                "initialize",
+                "notifications/initialized",
+                "tools/call",
+                "tools/call"
+            ])
+        );
+        assert_eq!(
+            home.read("data/logs/events.jsonl")
+                .matches("linkedin.start")
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn cancel_during_start_removes_only_the_waiting_call() {
+    let home = Home::new();
+    let cancel =
+        json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}});
+    let output = home.serve(
+        &[
+            call(1, "search_jobs"),
+            call(2, "get_job_details"),
+            cancel.to_string(),
+        ],
+        &[("FAKE_MODE", "slow-init")],
+    );
+    assert!(output.status.success());
+    let answers = replies(&output);
+    assert_eq!(answers.len(), 1);
+    assert_eq!(by_id(&answers, 2)["result"]["done"], true);
+    assert!(!home.read("fake.log").contains("search_jobs"));
+}
+
+#[test]
+fn a_failed_handshake_answers_once_and_the_next_call_retries() {
+    let home = Home::new();
+    let mut child = home
+        .command("serve", &[("FAKE_MODE", "fail-once")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut out = BufReader::new(child.stdout.take().unwrap());
+    writeln!(input, "{}", call(1, "search_jobs")).unwrap();
+    let mut line = String::new();
+    out.read_line(&mut line).unwrap();
+    let failed: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(failed["id"], 1);
+    refusal(&failed, -32603, "stopped");
+    writeln!(input, "{}", call(2, "search_jobs")).unwrap();
+    drop(input);
+    assert!(ended(child).status.success());
+    let rest = out
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(&s.unwrap()).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(rest.len(), 1);
+    assert_eq!(by_id(&rest, 2)["result"]["done"], true);
+    assert_eq!(home.read("fake.log").matches("pid ").count(), 2);
+}
+
+#[test]
+fn eof_bounds_a_stalled_handshake() {
+    let home = Home::new();
+    let output = home.serve(
+        &[call(1, "search_jobs")],
+        &[
+            ("FAKE_MODE", "stuck-init"),
+            ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
+        ],
+    );
+    assert_eq!(replies(&output).len(), 1);
+    refusal(&replies(&output)[0], -32603, "stopped");
+    let log = home.read("fake.log");
+    assert!(!alive(
+        log.lines().find_map(|l| l.strip_prefix("pid ")).unwrap()
+    ));
+}
+
+#[test]
+fn a_missing_launcher_reports_each_attempt_once() {
+    let home = Home::new();
+    let output = home.serve(
+        &[call(1, "search_jobs"), call(2, "search_jobs")],
+        &[("CAREERBREW_LINKEDIN_UPSTREAM", "/nowhere/uvx")],
+    );
+    let answers = replies(&output);
+    assert_eq!(answers.len(), 2);
+    for id in [1, 2] {
+        refusal(by_id(&answers, id), -32603, "FileNotFoundError");
+    }
+    assert_eq!(
+        home.read("data/logs/events.jsonl")
+            .matches("linkedin.start")
+            .count(),
+        2
+    );
+}
+
+#[test]
 fn a_session_passes_only_the_read_tools() {
     let home = Home::new();
     let lines = [
         request(1, "initialize"),
         request(2, "tools/list"),
         call(3, "search_jobs"),
+        request(9, "tools/list"),
         call(4, "send_message"),
         call(5, "get_conversation"),
         call(6, "brand_new_tool"),
@@ -212,10 +394,20 @@ fn a_session_passes_only_the_read_tools() {
     let output = home.serve(&lines, &env);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let replies = replies(&output);
-    assert_eq!(replies.len(), 9, "{replies:?}");
-    assert_eq!(by_id(&replies, 1)["result"], json!({}));
+    assert_eq!(replies.len(), 10, "{replies:?}");
     assert_eq!(
-        by_id(&replies, 2)["result"]["tools"],
+        by_id(&replies, 1)["result"]["protocolVersion"],
+        "2025-06-18"
+    );
+    assert_eq!(
+        by_id(&replies, 2)["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .len(),
+        11
+    );
+    assert_eq!(
+        by_id(&replies, 9)["result"]["tools"],
         json!([{"name": "search_jobs"}])
     );
     assert_eq!(by_id(&replies, 3)["result"], json!({"done": true}));
@@ -312,7 +504,7 @@ fn a_stuck_upstream_is_killed_with_its_group() {
         ("FAKE_MODE", "ignore-term"),
         ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
     ];
-    let output = home.serve(&[request(1, "ping")], &env);
+    let output = home.serve(&[call(1, "search_jobs")], &env);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert_eq!(replies(&output).len(), 1);
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -507,8 +699,6 @@ fn the_lists_match_the_pinned_release() {
     assert!(!agentfile.contains("mcp-server-linkedin"));
 
     let home = Home::new();
-    let mut candidates = tools.clone();
-    candidates.push(json!({"name": "brand_new_tool"}));
     let mut requests = vec![request(1, "tools/list")];
     for (index, name) in blocked.iter().enumerate() {
         requests.push(call(u32::try_from(index).unwrap() + 2, name));
@@ -532,13 +722,7 @@ fn the_lists_match_the_pinned_release() {
             .to_string(),
         );
     }
-    let output = home.serve(
-        &requests,
-        &[
-            ("FAKE_MODE", "recorded-list"),
-            ("FAKE_TOOLS", &json!(candidates).to_string()),
-        ],
-    );
+    let output = home.serve(&requests, &[]);
     assert_eq!(output.status.code(), Some(0));
     let answers = replies(&output);
     assert_eq!(answers.len(), requests.len());
@@ -553,7 +737,20 @@ fn the_lists_match_the_pinned_release() {
         listed,
         allowed.iter().map(String::as_str).collect::<Vec<_>>()
     );
-    assert!(by_id(&answers, 1)["result"].get("nextCursor").is_some());
+    // Intentional difference from Python: discovery returns the pinned schemas
+    // even if there is no upstream. Changing the pin requires a new capture.
+    let saved: Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("crates/cbcli/src/linkedin-tools-4.31.0.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["version"], recorded["version"]);
+    assert_eq!(saved["tools"], by_id(&answers, 1)["result"]["tools"]);
+    for tool in saved["tools"].as_array().unwrap() {
+        assert_eq!(tool["inputSchema"]["type"], "object");
+        let original = tools.iter().find(|t| t["name"] == tool["name"]).unwrap();
+        assert_eq!(original["title"], tool["title"]);
+        assert_eq!(original["annotations"], tool["annotations"]);
+    }
     for id in 2..unknown_start {
         refusal(by_id(&answers, id), -32602, "read-only");
     }
@@ -625,7 +822,7 @@ impl Checkout {
 #[test]
 fn a_personal_machine_needs_no_careerbrew_home() {
     let checkout = Checkout::new("personal");
-    assert_eq!(checkout.tools(), json!([{"name": "search_jobs"}]));
+    assert_eq!(checkout.tools().as_array().unwrap().len(), 11);
     for mode in ["login", "status"] {
         let output = checkout.command(mode).output().unwrap();
         assert_eq!(output.status.code(), Some(0), "{mode}: {output:?}");
@@ -770,7 +967,10 @@ fn an_empty_careerbrew_home_stops_the_run() {
 fn a_tool_list_that_is_not_a_list_becomes_empty() {
     for mode in ["odd-list", "null-list"] {
         let home = Home::new();
-        let output = home.serve(&[request(1, "tools/list")], &[("FAKE_MODE", mode)]);
+        let output = home.serve(
+            &[call(2, "search_jobs"), request(1, "tools/list")],
+            &[("FAKE_MODE", mode)],
+        );
         assert_eq!(output.status.code(), Some(0));
         assert_eq!(by_id(&replies(&output), 1)["result"], json!({"tools": []}));
     }
@@ -885,7 +1085,7 @@ fn a_grandchild_that_keeps_the_output_does_not_hold_the_proxy() {
         ("CAREERBREW_LINKEDIN_STOP_WAIT", "1"),
     ];
     let started = Instant::now();
-    let output = home.serve(&[request(1, "ping")], &env);
+    let output = home.serve(&[call(1, "search_jobs")], &env);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(started.elapsed() < Duration::from_secs(15));
     let log = home.read("fake.log");
@@ -904,7 +1104,7 @@ fn ctrl_c_ends_the_upstream_too() {
         .spawn()
         .unwrap();
     let mut input = child.stdin.take().unwrap();
-    writeln!(input, "{}", request(1, "ping")).unwrap();
+    writeln!(input, "{}", call(1, "search_jobs")).unwrap();
     first_line(&mut child);
     let interrupt = Command::new("/bin/kill")
         .args(["-INT", &child.id().to_string()])
@@ -943,9 +1143,9 @@ fn the_pinned_release_starts_with_uvx() {
         let output = home.command(mode, &env).output().unwrap();
         assert_eq!(output.status.code(), Some(0), "{output:?}");
     }
-    let output = home.serve(&[request(1, "ping")], &env);
+    let output = home.serve(&[call(1, "search_jobs")], &env);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
-    assert_eq!(by_id(&replies(&output), 1)["result"], json!({}));
+    assert_eq!(by_id(&replies(&output), 1)["result"], json!({"done":true}));
     let log = home.read("fake.log");
     let prefix = format!(
         "argv mcp-server-linkedin@4.31.0 --no-auto-import --no-daemon --user-data-dir {} ",
