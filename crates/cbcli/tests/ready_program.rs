@@ -372,7 +372,12 @@ impl Rollback {
         script(
             &repo.join("scripts/native-program.sh"),
             r#"mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native
-if [ -n "${FIXTURE_RELEASE:-}" ]; then echo "$FIXTURE_RELEASE" > target/release/careerbrew-native.release; fi"#,
+if [ -n "${FIXTURE_RELEASE:-}" ]; then echo "$FIXTURE_RELEASE" > target/release/careerbrew-native.release; fi
+if [ -n "${FIXTURE_PREPARE:-}" ]; then
+  [ "$CAREERBREW_MACHINE_ROLE" = personal ] || exit 1
+  printf 'prepared\n' > "${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew"
+  echo "$CAREERBREW_BIN_DIR" > "$HOME/prepared-in"
+fi"#,
         );
         script(
             &repo.join("scripts/native-output"),
@@ -409,6 +414,7 @@ printf '%s\n' "$CAREERBREW_HOME" "$CAREERBREW_NATIVE_REPO" "$1""#,
             "release",
         ]);
         let pin = git(&["rev-parse", "HEAD"]);
+        git(&["tag", "v2.0.0"]);
         git(&[
             "-c",
             "user.name=Fixture",
@@ -628,12 +634,48 @@ fn rollback_expands_the_home_before_saving_the_absolute_records_path() {
 }
 
 #[test]
+fn corporate_rollback_requires_approval_before_sync_even_with_rust() {
+    let fixture = Rollback::new("work machine");
+    std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+    let release = fixture.repo.join("target/release");
+    std::fs::create_dir_all(&release).unwrap();
+    script(
+        &release.join("careerbrew-native"),
+        "echo 'role: corporate label: work'",
+    );
+    script(&fixture.bin.join("uv"), r#"touch "$HOME/sync-started""#);
+    let sync = fixture.repo.parent().unwrap().join("sync-started");
+    for compiler in [false, true] {
+        if compiler {
+            script(&fixture.bin.join("cargo"), "exit 0");
+        }
+        let blocked = fixture
+            .install()
+            .env("CAREERBREW_MACHINE_ROLE", "personal")
+            .output()
+            .unwrap();
+        assert!(!sync.exists(), "uv ran before approval");
+        assert!(!blocked.status.success());
+        assert!(text(&blocked).contains("git config careerbrew.allowDownload true"));
+    }
+    ok(fixture
+        .command("git")
+        .args(["config", "careerbrew.allowDownload", "true"]));
+    ok(&mut fixture.install());
+    assert!(sync.exists());
+}
+
+#[test]
 fn rollback_without_the_current_program_builds_or_requires_download_approval() {
     for compiler in [true, false] {
         let fixture = Rollback::new("test home");
         std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
         if compiler {
             script(&fixture.bin.join("cargo"), "exit 0");
+            script(
+                &fixture.bin.join("uv"),
+                r#"[ "$UV_OFFLINE:$CARGO_NET_OFFLINE:$npm_config_offline" = 1:true:true ]"#,
+            );
         } else {
             let blocked = fixture
                 .install()
@@ -657,6 +699,58 @@ fn rollback_without_the_current_program_builds_or_requires_download_approval() {
 }
 
 #[test]
+fn sealed_personal_rollback_stages_away_from_the_installed_launcher() {
+    let fixture = Rollback::new("test home");
+    std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+    let launcher = fixture.bin.join("careerbrew");
+    script(
+        &launcher,
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let original = std::fs::read(&launcher).unwrap();
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    let old = fixture
+        .command("bash")
+        .args(["-c", &format!("{} <<< personal", fixture.steps.trim())])
+        .env("FIXTURE_PREPARE", "1")
+        .env("FIXTURE_RELEASE", "v1.0.0")
+        .output()
+        .unwrap();
+    assert!(!old.status.success());
+    assert!(
+        text(&old).contains("does not contain the rollback pin"),
+        "{}",
+        text(&old)
+    );
+    let stage =
+        std::fs::read_to_string(fixture.repo.parent().unwrap().join("prepared-in")).unwrap();
+    assert_ne!(Path::new(stage.trim()), fixture.bin);
+    assert!(!Path::new(stage.trim()).exists());
+    assert_eq!(std::fs::read(launcher).unwrap(), original);
+}
+
+#[test]
+fn rollback_needs_a_release_tag_on_the_pin_only_for_downloads() {
+    let fixture = Rollback::new("client");
+    ok(fixture.command("git").args(["tag", "-d", "v2.0.0"]));
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    ok(fixture.command("git").args(["tag", "v3.0.0", "main"]));
+    script(&fixture.bin.join("uv"), r#"touch "$HOME/sync-started""#);
+    let stopped = fixture.install().output().unwrap();
+    assert!(!stopped.status.success());
+    assert!(
+        text(&stopped).contains("No release tag points to the rollback pin"),
+        "{}",
+        text(&stopped)
+    );
+    assert!(!fixture.repo.parent().unwrap().join("sync-started").exists());
+    assert!(!fixture.bin.join("careerbrew").exists());
+    script(&fixture.bin.join("cargo"), "exit 0");
+    ok(&mut fixture.install());
+    assert!(fixture.bin.join("careerbrew").is_file());
+}
+
+#[test]
 fn rollback_refuses_a_working_download_older_than_the_pin() {
     let fixture = Rollback::new("test home");
     script(
@@ -664,7 +758,6 @@ fn rollback_refuses_a_working_download_older_than_the_pin() {
         "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
     );
     ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
-    ok(fixture.command("git").args(["tag", "v2.0.0", "main^"]));
     let old = fixture
         .install()
         .env("FIXTURE_RELEASE", "v1.0.0")
@@ -801,6 +894,44 @@ fn rollback_keeps_quotes_in_checkout_and_records_paths() {
     assert_eq!(
         ok(fixture.command("careerbrew").arg("where")).trim(),
         root.to_str().unwrap()
+    );
+}
+
+#[test]
+fn scheduled_job_uses_the_loaded_label_even_when_the_file_name_differs() {
+    let fixture = Rollback::new("client");
+    let reload = include_str!("../../../INSTALL.md")
+        .split_once("## Check scheduled jobs before updating")
+        .unwrap()
+        .1
+        .split("## ")
+        .next()
+        .unwrap()
+        .split("```bash")
+        .nth(2)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    script(
+        &fixture.bin.join("plutil"),
+        r#"[ "$*" = "-extract Label raw -o - $HOME/Library/LaunchAgents/FILE.plist" ] || exit 1
+echo example.loaded"#,
+    );
+    script(&fixture.bin.join("id"), "echo 501");
+    script(&fixture.bin.join("launchctl"), r#"echo "$*""#);
+    let out = ok(fixture.command("bash").args(["-c", reload]));
+    assert_eq!(
+        out.lines().collect::<Vec<_>>(),
+        [
+            "print gui/501/example.loaded",
+            "bootout gui/501/example.loaded",
+            &format!(
+                "bootstrap gui/501 {}/Library/LaunchAgents/FILE.plist",
+                fixture.repo.parent().unwrap().display()
+            ),
+            "print gui/501/example.loaded",
+        ]
     );
 }
 
