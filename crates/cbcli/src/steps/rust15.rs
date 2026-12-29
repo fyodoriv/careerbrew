@@ -1878,10 +1878,8 @@ fn plan_home_with(
         }
         // A linked day folder inside the root is already checked under day/.
         if meta.is_dir() {
-            // A folder where a command expects a file stops Python. A command
-            // that takes a damaged loop record takes a folder there too.
+            // A folder where a command expects a file stops Python.
             if day_input(rel)
-                && !(rel == "day/loops.json" && extra(rel))
                 && [".json", ".jsonl", ".yaml"]
                     .iter()
                     .any(|end| rel.ends_with(end))
