@@ -2503,3 +2503,41 @@ fn learn_answer_names_outside_ascii_match_python() {
         assert_same(&home, &args, true, label);
     }
 }
+
+// Intentional differences from Python (#3215). Reuse the recorded setup only.
+fn preservation_home() -> Home {
+    strict(NOW);
+    prepare_setup(&Setup {
+        id: "replay-repo",
+        cli: &[LEARN_START],
+        files: PLAIN,
+    })
+}
+
+#[test]
+fn replay_start_preserves_the_solution() {
+    let home = preservation_home();
+    let repo = merged_repo(&home);
+    let args = [
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "7",
+        "--repo",
+        repo.to_str().unwrap(),
+        "--python",
+        "/bin/sh",
+    ];
+    assert_eq!(observe(&home, &args, &Side::Native).code, Some(0));
+    let dir = home.data.join("learn/alpha/replay/7");
+    let files = [dir.join("tests/test_add.py"), dir.join("solution.txt")];
+    for path in &files {
+        std::fs::write(path, "my work").unwrap();
+    }
+    let resumed = observe(&home, &args, &Side::Native);
+    assert!(resumed.stdout.contains("restart"), "{resumed:?}");
+    for path in files {
+        assert_eq!(std::fs::read(path).unwrap(), b"my work");
+    }
+}
