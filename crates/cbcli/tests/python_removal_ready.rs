@@ -146,6 +146,11 @@ fn the_list_and_the_checkup_name_each_plugin_file_that_uses_the_python_form() {
     assert!(report.contains("demo/commands/draft.md"), "{report}");
 }
 
+fn jobs_folder(home: &Home) -> PathBuf {
+    let base = &home.base;
+    base.join("Library/LaunchAgents")
+}
+
 fn inventory_home() -> Home {
     let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
     let plugin = home.base.join("demo-source");
@@ -460,7 +465,7 @@ fn binary_assets_and_bytecode_do_not_hide_a_finished_scan() {
 fn clean_jobs_have_a_count_and_unread_jobs_have_names() {
     use std::os::unix::fs::symlink;
     let home = inventory_home();
-    let folder = home.base.join("Library/LaunchAgents");
+    let folder = jobs_folder(&home);
     // Missing directories used to add an extra row to recorded macOS runs.
     home.run(NOW, &["checkup", "--offline"]);
     assert!(!home
@@ -523,7 +528,7 @@ fn inventory_errors_stay_native_and_jobs_are_checked_before_handoff() {
         ("settings.yaml", "timezone: Etc/UTC\n"),
         ("work/sources.yaml", "sources:\n"),
     ]);
-    let folder = home.base.join("Library/LaunchAgents");
+    let folder = jobs_folder(&home);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("broken.plist"), "invalid").unwrap();
     let (_, out, err) = home.run(NOW, &["checkup"]);
@@ -576,7 +581,7 @@ fn checkup_warns_even_when_every_plugin_file_was_read() {
 #[test]
 fn checkup_names_only_the_affected_user_jobs_and_the_repair() {
     let home = Home::new(&[("settings.yaml", "timezone: Etc/UTC\n")]);
-    let jobs = home.base.join("Library/LaunchAgents");
+    let jobs = jobs_folder(&home);
     std::fs::create_dir_all(&jobs).unwrap();
     for (name, words) in [
         ("module", "demo/.venv/bin/python -m careerbrew"),
