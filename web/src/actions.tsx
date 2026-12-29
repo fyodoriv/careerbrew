@@ -5,7 +5,7 @@ import type { Action, ActionArg, ActionResult } from "./api";
 import { friendlyDay } from "./dates";
 import { withCode, withIds } from "./text";
 import { useData } from "./useData";
-import { CachedNote, Empty, Section, State } from "./views";
+import { CachedNote, Empty, RefreshError, Section, State } from "./views";
 
 // Every careerbrew action, generated from the CLI: pick one, fill its form, run it. The CLI and agents run the same list.
 
@@ -171,6 +171,7 @@ export function ActionsView({ name }: { name?: string }) {
   return (
     <div className="split">
       <Section title={`Actions (${q.data.actions.length})`} block="list">
+        <RefreshError q={q} label="actions" />
         <CachedNote q={q} />
         <input className="filter" aria-label="Filter actions" placeholder="Filter, e.g. day or backup" value={filter} onChange={(e) => setFilter(e.target.value)} />
         {list.length ? (

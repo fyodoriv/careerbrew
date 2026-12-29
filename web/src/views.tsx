@@ -258,7 +258,8 @@ function FirstRun() {
   const q = useData(api.checklist, []);
   const act = useAct();
   const [hidden, setHidden] = useState(false);
-  if (hidden || (q.data === null && !q.error) || (q.data && !q.data.show)) return null;
+  if (hidden || (q.data === null && !q.error)) return null;
+  if (q.data && !q.data.show) return <RefreshError q={q} label="the getting-started checklist" />;
   const hide = async () => {
     if (await act.run(() => api.setConfig("first_run_checklist", "false"))) setHidden(true);
   };
@@ -1146,6 +1147,7 @@ function HandoversCard() {
   if (!d) return q.error && !q.loading ? <BlockError label="hand-overs" error={q.error} retry={q.reload} /> : null;
   return (
     <Section title="Hand-overs to Python" block="handovers">
+      <RefreshError q={q} label="hand-overs" />
       {d.share !== null && <p className="big-number">{d.share}% <span className="muted small">of {d.calls} calls stayed native</span></p>}
       {d.handed === 0 ? <Empty>No hand-over in the last 7 days.</Empty> : (
         <DataTable>

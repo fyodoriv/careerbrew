@@ -680,6 +680,7 @@ export function SettingsEditor() {
   };
   return (
     <Section title="Settings" block="settings" action={<span className="muted small">defaults unless you change them; agents use <code>careerbrew config set</code></span>}>
+      <RefreshError q={q} label="settings" />
       {!rows && <CachedNote q={q} />}
       {/* About 50 settings: one fold per topic, with how many you changed, so the page is not 8,000 px of rows. */}
       {settingGroups(data).map(([group, items], i) => {
