@@ -69,6 +69,7 @@ pub(super) fn harness_mark(owned: &Path, path: &Path) -> bool {
 pub(super) fn publication_lock(owned: &Path, path: &Path) -> bool {
     let named = [
         careerbrew_vault::lock::MODE_LOCK,
+        "work/.events.jsonl.lock",
         "work/feed/.events.jsonl.lock",
         "work/agents/.events.jsonl.lock",
     ]
@@ -248,6 +249,7 @@ mod tests {
         for name in [
             "data/.encryption.lock",
             "data/rust14-workload/a/data/.encryption.lock",
+            "data/rust07-workload/a/data/work/.events.jsonl.lock",
             "data/rust14-workload/a/data/work/feed/.events.jsonl.lock",
             "data/rust10-workload/a/data/work/agents/.events.jsonl.lock",
             "data/rust17-workload/pm-sent-receipts/data/work/feed/.lock",
