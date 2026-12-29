@@ -121,6 +121,57 @@ pub fn files(store: &Store) -> Result<Vec<PathBuf>, BulkError> {
     files_with(store, false)
 }
 
+/// A stopped conversion can leave its temporary file, in plain text, beside
+/// the record. `walk_files` skips it, so look for it on its own (#3296).
+pub fn interrupted_copies(store: &Store) -> Result<Vec<String>, BulkError> {
+    fn walk(store: &Store, folder: &Path, found: &mut Vec<String>) -> Result<(), BulkError> {
+        for entry in std::fs::read_dir(folder)? {
+            let path = entry?.path();
+            let metadata = std::fs::symlink_metadata(&path)?;
+            if metadata.is_dir() {
+                walk(store, &path, found)?;
+                continue;
+            }
+            if !metadata.is_file()
+                || !path
+                    .file_name()
+                    .is_some_and(|name| name.as_encoded_bytes().ends_with(b".vault.tmp"))
+                || !store.sealable(&path)
+            {
+                continue;
+            }
+            // Sealed text, or the first bytes of it, holds no record.
+            let raw = std::fs::read(&path)?;
+            if !raw.starts_with(crate::MAGIC) && !crate::MAGIC.starts_with(&raw) {
+                let relative = path.strip_prefix(&store.root).unwrap_or(&path);
+                found.push(relative.display().to_string());
+            }
+        }
+        Ok(())
+    }
+    ensure_root(store)?;
+    let mut found = Vec::new();
+    walk(store, &store.root, &mut found)?;
+    found.sort();
+    Ok(found)
+}
+
+/// What to say about those copies. Nothing is deleted for the user.
+pub fn interrupted_notice(copies: &[String]) -> String {
+    if copies.is_empty() {
+        return String::new();
+    }
+    let mut out =
+        String::from("Interrupted conversion left a plaintext copy. Encryption is incomplete.\n");
+    for copy in copies {
+        out.push_str(&format!("  {copy}\n"));
+    }
+    out.push_str(
+        "Check that the record opens (`careerbrew data show <file> --keys`), then delete the copy.\n",
+    );
+    out
+}
+
 pub fn status(store: &Store) -> Result<Status, BulkError> {
     let files = files(store)?;
     let mut sealed = 0;

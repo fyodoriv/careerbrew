@@ -634,7 +634,16 @@ fn data_encrypt(ctx: &Ctx) -> Option<Outcome> {
         Err(_) => return fail(),
     };
     emit(&ctx.root, "data.encrypt", "on", Some(n));
-    ok(encrypt_line(&context, "encrypted", n), 0)
+    let Ok(copies) = bulk::interrupted_copies(&store) else {
+        return fail();
+    };
+    let line = encrypt_line(&context, "encrypted", n);
+    if copies.is_empty() {
+        return ok(line, 0);
+    }
+    // Never say that encryption is on while a plain text copy is left.
+    let line = line.replacen("; encryption at rest is on.", ".", 1);
+    ok(line + &bulk::interrupted_notice(&copies), 1)
 }
 
 fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
