@@ -739,6 +739,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     // Python counts and checks the installed copies; it moves the source's.
     let mut copies = Vec::new();
     let mut reinstall = Vec::new();
+    let mut resuming = false;
     let mut skipped = 0;
     let mut stdout = String::new();
     let verb = if dry_run { "would move" } else { "moved" };
@@ -790,10 +791,18 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         let copy = super::rust24::read_map(&store, installed)?;
         let mut copy_count = 0;
         let mut copy_flagged = false;
-        for key in keys {
+        let mut saved = true;
+        for (index, key) in keys.into_iter().enumerate() {
             let rows = evidence_rows(&copy, key)?;
             copy_count += rows.len();
-            copy_flagged |= rows.iter().any(plugins_per_user);
+            for row in rows.iter().filter(|row| plugins_per_user(row)) {
+                copy_flagged = true;
+                let normalized = value::from_canon(row);
+                saved &= private[index]
+                    .2
+                    .iter()
+                    .any(|old| value::from_canon(old) == normalized);
+            }
         }
         let mut shared = super::rust24::read_map(&store, &path)?;
         let mut moved = [0; 2];
@@ -846,16 +855,30 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             if !dry_run {
                 let content = header.to_owned() + &crate::pyyaml::safe_dump(&Canon::Map(shared))?;
                 edits.push((path, metadata.permissions(), original, content));
-                if !reinstall.contains(&plugin.name) {
-                    reinstall.push(plugin.name.clone());
-                }
             }
+        }
+        // A stop after persisting the source can leave only the installation pending.
+        let resume = removed == 0 && copy_flagged && saved && !flagged;
+        if resume {
+            resuming = true;
+            let action = if dry_run {
+                "would reinstall"
+            } else {
+                "reinstalled"
+            };
+            stdout.push_str(&format!(
+                "plugin {} {file}: {action} from the cleaned source\n",
+                plugin.name
+            ));
+        }
+        if !dry_run && (removed > 0 || resume) && !reinstall.contains(&plugin.name) {
+            reinstall.push(plugin.name.clone());
         }
     }
     let after = [private[0].2.len(), private[1].2.len()];
     let added = after.iter().sum::<usize>() - before.iter().sum::<usize>();
     // A reinstalled plugin's copy becomes its source; the others stay.
-    let moving = !edits.is_empty();
+    let moving = !reinstall.is_empty();
     let mut after_total = total + added - if moving { 0 } else { count };
     if !moving {
         left.extend(
@@ -925,7 +948,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
         "could not finish moving evidence; check the private evidence files and the plugin copy before retrying",
     ))
     };
-    if count == 0 {
+    if count == 0 && !resuming {
         stdout.push_str(
             "nothing to move: no plugin folder here holds per-person sources or connectors\n",
         );
@@ -1034,7 +1057,7 @@ fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     }
     let status = if dry_run {
         "dry_run"
-    } else if count > 0 {
+    } else if moving {
         "ok"
     } else {
         "none"

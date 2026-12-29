@@ -209,6 +209,30 @@ fn dry_run_writes_nothing() {
 }
 
 #[test]
+fn retry_finishes_the_install_after_the_source_was_cleaned() {
+    // Intentional difference from Python (#3216): resume even with zero new moves.
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    fs::write(
+        home.data().join("work/sources.yaml"),
+        format!("sources: [{HAND_PICKED}]\n"),
+    )
+    .unwrap();
+    fs::write(
+        home.source().join("evidence.yaml"),
+        "sources: []\nconnectors: []\n",
+    )
+    .unwrap();
+    assert!(home.dry().contains("would reinstall"));
+    assert!(home.ready_row().contains("FAIL"));
+    assert!(home.split(0).contains("reinstalled"));
+    assert_eq!(home.ready_row().split_whitespace().next(), Some("ok"));
+    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
+    assert!(home.split(0).starts_with(NOTHING));
+    assert_eq!(home.mine("sources"), list(&[HAND_PICKED]));
+}
+
+#[test]
 fn a_rerun_moves_nothing_and_never_duplicates() {
     let home = Home::new();
     let mine = home.data().join("work/sources.yaml");
