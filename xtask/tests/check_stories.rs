@@ -13,6 +13,201 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
 
+mod skill_descriptions {
+    use super::*;
+    use careerbrew_setup::{value, workflow};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn descriptions() -> BTreeMap<String, String> {
+        let inventory = workflow::repository(root()).unwrap();
+        assert!(inventory.problems.is_empty(), "{:?}", inventory.problems);
+        inventory
+            .entries
+            .into_iter()
+            .filter(|entry| entry.kind == workflow::Kind::Skill)
+            .map(|entry| {
+                let text = fs::read_to_string(&entry.path).unwrap();
+                let (front, _) = text
+                    .strip_prefix("---\n")
+                    .unwrap()
+                    .split_once("\n---\n")
+                    .unwrap();
+                let header = value::yaml_read(front).unwrap();
+                let name = entry
+                    .path
+                    .parent()
+                    .unwrap()
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap();
+                let description = header["description"].as_str().unwrap_or_default().trim();
+                assert!(!description.is_empty(), "{name}: missing description");
+                (name.to_owned(), description.to_owned())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fit_the_host_list() {
+        let skills = descriptions();
+        let lengths = skills
+            .iter()
+            .map(|(name, text)| (text.chars().count(), name));
+        let (longest, name) = lengths.clone().max().unwrap();
+        let total: usize = lengths.map(|(length, _)| length).sum();
+        println!(
+            "{} descriptions, longest {name} ({longest}), total {total}",
+            skills.len()
+        );
+        assert!(longest <= 250, "{name}: {longest} characters exceeds 250");
+        assert!(total <= 10_000, "{total} characters exceeds 10000");
+    }
+
+    fn words(text: &str) -> BTreeSet<String> {
+        const STOP: &[&str] = &[
+            "a", "an", "and", "around", "at", "for", "from", "how", "i", "in", "into", "is", "me",
+            "my", "of", "on", "our", "should", "the", "this", "to", "what", "when", "which",
+            "with", "why", "did", "do", "could", "across", "during", "each", "using",
+        ];
+        text.split(|c: char| !c.is_alphanumeric())
+            .map(str::to_lowercase)
+            .filter(|word| !word.is_empty() && !STOP.contains(&word.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn match_plain_requests() {
+        // Best practices loads for every request. Each other skill gets a direct request.
+        let cases = [
+            ("ai-lessons", "Teach me AI engineering in short lessons."),
+            ("bet-options", "How could this project earn income?"),
+            (
+                "browser-research",
+                "Check the latest interview policies in a browser.",
+            ),
+            (
+                "card-explainer",
+                "Improve the explanations on my flashcards.",
+            ),
+            (
+                "card-refresh",
+                "Clean up my deck and merge duplicate cards.",
+            ),
+            ("career-gains", "Did this tool get me a recruiter reply?"),
+            ("career-ops", "Tailor my CV to this posting."),
+            (
+                "company-research",
+                "Add this company to the interview guides.",
+            ),
+            (
+                "company-shortlist",
+                "Which companies match my remote and pay requirements?",
+            ),
+            (
+                "corporate-plugin",
+                "Build our company plugin with the promotion ladder.",
+            ),
+            ("corporate-setup", "Set up my work laptop and connect Jira."),
+            (
+                "day-planner",
+                "Rank my tasks and plan my day around meetings.",
+            ),
+            ("day-watch", "Pause the background watcher during my call."),
+            (
+                "decision-round",
+                "Help me decide what to do with stalled items.",
+            ),
+            (
+                "inbox-triage",
+                "Check my job emails for recruiter messages.",
+            ),
+            ("indie", "Run my indie day and measure my income bets."),
+            (
+                "interview-coach",
+                "Prepare me for an interview at this company.",
+            ),
+            (
+                "interview-drill",
+                "Give me a mock interview and grade my answer.",
+            ),
+            ("job-hunt", "Find me a job and rank the openings."),
+            (
+                "job-market",
+                "Compare pay and demand for this role across cities.",
+            ),
+            ("learn-project", "Teach me this project with quizzes."),
+            ("linkedin-profile", "Write my LinkedIn Experience section."),
+            ("linkedin-search", "Read my saved jobs on LinkedIn."),
+            ("live-feed", "Run the live feed and triage new events."),
+            (
+                "meeting-deck",
+                "Make slides for this meeting with speaker notes.",
+            ),
+            ("meeting-invite", "Turn this thread into a meeting invite."),
+            ("notion-import", "Import my career pages from Notion."),
+            ("privacy-guard", "Why did the leak check block my commit?"),
+            (
+                "profession-switch",
+                "Is a change of profession realistic for me?",
+            ),
+            ("project-explainer", "Explain this project and write a PRD."),
+            (
+                "project-push",
+                "Push this project forward and fix review comments.",
+            ),
+            (
+                "promo-research",
+                "Research promotion criteria and import our ladder.",
+            ),
+            ("start-session", "Start careerbrew and show what is due."),
+            (
+                "study-plan",
+                "What should I study each week to close skill gaps?",
+            ),
+            (
+                "switch-strategy",
+                "Plan my job switch and compare strategies.",
+            ),
+            ("teacher", "Improve the teacher using my feedback."),
+            ("weekly-review", "Run a weekly review of my outcomes."),
+            ("work-companion", "Log this win as promotion evidence."),
+            ("work-day", "Start my day and run the work steps."),
+            ("work-plan", "Run the plan with workers across repos."),
+        ];
+        let skills: BTreeMap<_, _> = descriptions()
+            .into_iter()
+            .map(|(name, text)| (name, words(&text)))
+            .collect();
+        let mut misses = Vec::new();
+        for (skill, sentence) in cases {
+            let request = words(sentence);
+            let score = |terms: &BTreeSet<String>| request.intersection(terms).count();
+            let own = score(&skills[&format!("careerbrew-{skill}")]);
+            let (best, name) = skills
+                .iter()
+                .map(|(name, terms)| (score(terms), name))
+                .max()
+                .unwrap();
+            if own < 2 || own < best {
+                misses.push(format!(
+                    "{sentence} -> {skill} ({own}), best {name} ({best})"
+                ));
+            }
+        }
+        println!(
+            "{}/{} requests matched",
+            cases.len() - misses.len(),
+            cases.len()
+        );
+        assert!(
+            cases.len() >= 40 && misses.is_empty(),
+            "{}",
+            misses.join("\n")
+        );
+    }
+}
+
 fn compare(repo: &Path, ok: bool) {
     compare_in(repo, repo, ok);
 }
