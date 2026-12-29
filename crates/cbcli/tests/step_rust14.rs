@@ -3554,7 +3554,7 @@ fn an_idle_live_cycle_opens_no_unchanged_history_file() {
 
 /// Intentional difference from Python (#3279): recheck access even on an idle cycle.
 #[test]
-pub(super) fn an_idle_cycle_reports_lost_history_access() {
+fn an_idle_cycle_reports_lost_history_access() {
     use std::os::unix::fs::PermissionsExt;
     strict("2026-11-20T09:00:00+00:00");
     let (home, _inbox) = home_with_history("unreadable-history");

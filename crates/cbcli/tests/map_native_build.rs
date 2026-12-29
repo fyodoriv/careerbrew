@@ -850,7 +850,7 @@ esac"#;
 }
 
 #[test]
-pub(super) fn a_reused_pid_does_not_hold_the_build_lock() {
+fn a_reused_pid_does_not_hold_the_build_lock() {
     shell(
         r#"
         mkdir target

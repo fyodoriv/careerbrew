@@ -208,7 +208,7 @@ fn local_plugin_home(old_step: &str) -> Home {
 }
 
 #[test]
-pub(super) fn update_discovers_plugin_steps_without_reading_saved_evidence() {
+fn update_discovers_plugin_steps_without_reading_saved_evidence() {
     let h = local_plugin_home("/standup");
     let evidence = h.data.join("work/evidence.jsonl");
     std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();

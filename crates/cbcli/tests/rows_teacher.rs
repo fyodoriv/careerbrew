@@ -531,7 +531,7 @@ fn a_resume_application_keeps_its_tier(tier: &str) {
 
 /// Intentional difference from Python (#3279): a repeated slug cannot complete a sync.
 #[test]
-pub(super) fn duplicate_solved_rows_leave_the_profile_unchanged() {
+fn duplicate_solved_rows_leave_the_profile_unchanged() {
     let (home, dir) = (home(PRACTICE), catalog());
     let fixtures = tempfile::tempdir().unwrap();
     let file = fixtures.path().join("leetcode.com/graphql.json");
