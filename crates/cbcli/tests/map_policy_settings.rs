@@ -1600,6 +1600,23 @@ fn role_switch_explains_a_file_in_place_of_a_personal_folder() {
 }
 
 #[test]
+fn an_unreadable_empty_folder_is_not_evidence_of_job_data() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new(&[QUIET]);
+    let jobs = home.data.join("jobs");
+    std::fs::create_dir(&jobs).unwrap();
+    std::fs::set_permissions(&jobs, std::fs::Permissions::from_mode(0o100)).unwrap();
+    let (code, out) = said(&home, &[], &["machine", "set", "corporate"]);
+    std::fs::set_permissions(&jobs, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("cannot read jobs/") && !out.contains("job-hunt data found"),
+        "{out}"
+    );
+    assert!(!home.data.join("machine.yaml").exists());
+}
+
+#[test]
 fn unreadable_terms_stop_a_role_change_before_any_write() {
     let home = Home::new(&[QUIET]);
     std::fs::create_dir(home.data.join("sensitive-terms.txt")).unwrap();

@@ -533,10 +533,14 @@ pub(super) fn corporate_transition(ctx: &Ctx) -> Option<Result<CorporateTransiti
                 "{name}/: this is a link. Move it out of the data folder before switching roles"
             )));
         }
-        if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
+        let checked = std::fs::symlink_metadata(&folder)
+            .ok()
+            .filter(|meta| meta.is_dir())
+            .and_then(|_| corporate_templates(ctx, &store, &examples, &folder, &mut plan));
+        let Some(templates_only) = checked else {
             return Some(Err(format!("cannot read {name}/ as a folder. Check the path and permissions before switching roles")));
-        }
-        if corporate_templates(ctx, &store, &examples, &folder, &mut plan) != Some(true) {
+        };
+        if !templates_only {
             return Some(Err(format!(
                 "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
             )));
