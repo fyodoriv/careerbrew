@@ -398,3 +398,77 @@ fn ambiguous_matches_block_export_and_complete_terms_are_replaced() {
         .to_lowercase()
         .contains("zebra"));
 }
+
+/// Every order of `terms`.
+fn orders(terms: &[&str]) -> Vec<Vec<String>> {
+    if terms.len() < 2 {
+        return vec![terms.iter().map(|t| (*t).to_owned()).collect()];
+    }
+    (0..terms.len())
+        .flat_map(|i| {
+            let mut rest = terms.to_vec();
+            let first = rest.remove(i).to_owned();
+            orders(&rest).into_iter().map(move |mut order| {
+                order.insert(0, first.clone());
+                order
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn redact_hides_every_part_of_every_term_in_any_term_order() {
+    // (terms, text, shown)
+    let cases: &[(&[&str], &str, &str)] = &[
+        // Overlapping.
+        (&["cinderholt", "holtquarry"], "a cinderholtquarry b", "a [REDACTED] b"),
+        (&["cinderholt", "holtquarry"], "CinderHOLTQuarry", "[REDACTED]"),
+        // Nested.
+        (&["cinderholtquarry", "holtqua"], "cinderholtquarry", "[REDACTED]"),
+        (&["holtqua", "quarry", "cinderholt"], "cinderholtquarry", "[REDACTED]"),
+        // Touching: one mark each.
+        (&["cinderholt", "quarrymoss"], "cinderholtquarrymoss", "[REDACTED][REDACTED]"),
+        // A term that overlaps itself, and one that repeats.
+        (&["holtholt"], "holtholtholt.", "[REDACTED]."),
+        (&["holtholt"], "holtholt holtholt", "[REDACTED] [REDACTED]"),
+        // Accents, upper case and a decomposed input.
+        (&["brûlémarsh", "marshfénn"], "BRÛLÉMARSHFÉNN!", "[REDACTED]!"),
+        (&["brûlémarsh", "marshfénn"], "bru\u{302}le\u{301}marshfe\u{301}nn", "[REDACTED]"),
+        // A two-letter term beside a hidden term stands alone then.
+        (&["zorblatt", "qx"], "qxzorblatt", "[REDACTED][REDACTED]"),
+        (&["zorblatt", "qx"], "zorblattQX.", "[REDACTED][REDACTED]."),
+        // Inside a longer word it is no match, as before.
+        (&["zorblatt", "qx"], "aqxzorblatt", "aqx[REDACTED]"),
+        // A term that is part of the mark itself.
+        (&["cinderholt", "act"], "cinderholt", "[REDACTED]"),
+        // No match: byte for byte, not normalized.
+        (&["cinderholt", "qx"], "Cafe\u{301}  \u{FB01}ne", "Cafe\u{301}  \u{FB01}ne"),
+    ];
+    for (terms, text_in, shown) in cases {
+        for order in orders(terms) {
+            assert_eq!(
+                careerbrew_policy::redact(text_in, &order),
+                *shown,
+                "{order:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn scrub_public_leaves_no_part_of_overlapping_terms() {
+    let rules = Rules::python();
+    for terms in orders(&["zorbin quellmarsh", "quellmarsh ledger"]) {
+        assert_eq!(
+            careerbrew_policy::scrub::scrub_public(
+                &rules,
+                "we shipped zorbin quellmarsh ledger today",
+                &terms,
+                "an internal project",
+            )
+            .unwrap(),
+            "we shipped an internal project today",
+            "{terms:?}"
+        );
+    }
+}
