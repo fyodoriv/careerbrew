@@ -9,7 +9,9 @@ use crate::atomic::{self, StoreError};
 use std::cell::RefCell;
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Compare the whole record read before waiting with the one under the lock.
 /// A record that appeared during the wait was never reviewed.
@@ -26,14 +28,33 @@ pub fn lock_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.lock"))
 }
 
+/// Both event logs have folder-level rewriters and legacy sibling appenders.
+pub fn event_folder_lock(path: &Path) -> Option<PathBuf> {
+    (path.ends_with("work/feed/events.jsonl") || path.ends_with("work/agents/events.jsonl"))
+        .then(|| path.with_file_name(".lock"))
+}
+
+pub fn hold_rows(path: &Path) -> std::io::Result<Vec<Held>> {
+    event_folder_lock(path)
+        .into_iter()
+        .chain(std::iter::once(lock_path(path)))
+        .map(|p| hold_exact(&p))
+        .collect()
+}
+
+pub(crate) fn hold_events(path: &Path) -> std::io::Result<Option<Vec<Held>>> {
+    event_folder_lock(path).map(|_| hold_rows(path)).transpose()
+}
+
 /// The lock `day start --update-only` holds, at the data root (#1949).
 pub const UPDATE_LOCK: &str = ".update.lock";
 
-/// True for [`UPDATE_LOCK`], by its path under the data folder. The file is
-/// empty and holds no user data, so every check of which files a data folder
-/// may hold skips it.
-pub fn is_update_lock(rel: &str) -> bool {
-    rel == UPDATE_LOCK
+/// Publishers share this lock. Conversions hold it exclusively.
+pub const MODE_LOCK: &str = ".encryption.lock";
+
+/// These data-root locks hold no records.
+pub fn is_root_lock(rel: &str) -> bool {
+    matches!(rel, UPDATE_LOCK | MODE_LOCK)
 }
 
 /// Lock the parent directory across an atomic file replacement. The
@@ -78,41 +99,93 @@ pub fn acquire_exact(path: &Path) -> std::io::Result<File> {
     Ok(lock)
 }
 
-thread_local! {
-    /// The paths this thread locked with [`hold_exact`].
-    static HELD: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+struct Entry {
+    shared: bool,
+    path: PathBuf,
+    identity: (u64, u64),
+    file: Rc<File>,
 }
 
-/// A lock that stays held across calls. A second `flock` of the same path on
-/// the same thread waits for ever, so a callee asks [`held_here`] first.
+thread_local! {
+    // Only the owning thread can reuse a lock. Other writers must still wait.
+    static HELD: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A thread-bound guard. Nested holds share one open file description,
+/// including when two names refer to the same lock on a case-insensitive disk.
 pub struct Held {
     path: PathBuf,
-    _file: File,
+    file: Rc<File>,
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
         HELD.with_borrow_mut(|held| {
-            if let Some(at) = held.iter().position(|path| *path == self.path) {
+            if let Some(at) = held
+                .iter()
+                .position(|entry| entry.path == self.path && Rc::ptr_eq(&entry.file, &self.file))
+            {
                 held.swap_remove(at);
             }
         });
     }
 }
 
-/// [`acquire_exact`], recorded for this thread until the value drops.
 pub fn hold_exact(path: &Path) -> std::io::Result<Held> {
-    let file = acquire_exact(path)?;
-    HELD.with_borrow_mut(|held| held.push(path.to_owned()));
+    hold(path, false)
+}
+
+pub(crate) fn mode(root: &Path, shared: bool) -> std::io::Result<Held> {
+    hold(&root.join(MODE_LOCK), shared)
+}
+
+fn hold(path: &Path, shared: bool) -> std::io::Result<Held> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let opened = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    let meta = opened.metadata()?;
+    if !meta.is_file() {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let identity = (meta.dev(), meta.ino());
+    let existing = HELD.with_borrow(|held| {
+        held.iter()
+            .find(|entry| entry.identity == identity)
+            .map(|entry| (Rc::clone(&entry.file), entry.shared))
+    });
+    let (file, shared) = match existing {
+        Some((_, true)) if !shared => return Err(ErrorKind::WouldBlock.into()),
+        Some(held) => held,
+        None => {
+            if shared {
+                opened.lock_shared()?;
+            } else {
+                opened.lock()?;
+            }
+            (Rc::new(opened), shared)
+        }
+    };
+    HELD.with_borrow_mut(|held| {
+        held.push(Entry {
+            shared,
+            path: path.to_owned(),
+            identity,
+            file: Rc::clone(&file),
+        })
+    });
     Ok(Held {
         path: path.to_owned(),
-        _file: file,
+        file,
     })
 }
 
-/// True when this thread holds `path` through [`hold_exact`].
 pub fn held_here(path: &Path) -> bool {
-    HELD.with_borrow(|held| held.iter().any(|held| held == path))
+    HELD.with_borrow(|held| held.iter().any(|entry| entry.path == path))
 }
 
 /// [`with_exact_lock`] that does not wait: None when another holder has it.
@@ -131,7 +204,7 @@ pub fn try_with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Re
 /// Runs `f` while holding an exclusive lock on the exact supplied path.
 /// The caller owns lock-path identity; the handle releases it on drop.
 pub fn with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
-    let lock = acquire_exact(path)?;
+    let lock = hold_exact(path)?;
     let out = f();
     drop(lock);
     Ok(out)
@@ -139,7 +212,8 @@ pub fn with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result
 
 /// Runs `f` while holding the exclusive lock for `path`.
 pub fn with_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
-    with_exact_lock(&lock_path(path), f)
+    let _locks = hold_rows(path)?;
+    Ok(f())
 }
 
 /// `store.append_jsonl` for rows already encoded as JSON lines.
@@ -189,6 +263,21 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    // An exclusive writer would block an unrelated publication.
+    #[test]
+    fn publishers_share_the_mode_lock_and_reuse_nested_holds() {
+        let root = tempfile::tempdir().unwrap();
+        let first = mode(root.path(), true).unwrap();
+        let second = mode(root.path(), true).unwrap();
+        drop(first);
+        let file = File::open(root.path().join(MODE_LOCK)).unwrap();
+        assert!(file.try_lock().is_err());
+        file.try_lock_shared().unwrap();
+        drop(file);
+        drop(second);
+        mode(root.path(), false).unwrap();
     }
 
     #[test]

@@ -306,6 +306,32 @@ inbox id and `new`, `updated` or `decided` status (`map_c_worker2.rs`).
 3. Tests and evals use synthetic data with canary strings only (`CANARY-PERSON-7Q`, `CANARY-EMPLOYER-3X`, `PROJECTZEBRA`).
 4. Never add a hosted route with `private_data: true` unless the user accepts that provider's data terms in writing (an ADR).
 
+## Concurrent vault changes (#3234)
+
+Record writers in this program take a shared hold on `.encryption.lock` at the data root for its final mode check and publication.
+Key lookup and calendar requests happen outside that hold.
+A backup restore into the active data folder takes the same shared lock for its final renames.
+File removals, Python and older installed versions do not take this lock.
+Both conversion commands take the lock exclusively and never take record locks.
+After an interruption, rerun the same command to convert the remaining files.
+For older writers, the converter checks device, inode, size and change time just before replacement, rereads a changed file up to three times and then stops with its name.
+The check cannot exclude an older writer that changes the file between that check and the rename.
+
+The mode lock stays local and outside snapshots, sync, replay checkouts and Git.
+Unlike Python, native event writers take the folder lock before the sibling lock for the feed and agent logs.
+Plugin removal with a purge locks the Inbox before the data folder, in the same order as goal acceptance.
+It holds both locks until it saves the remaining Inbox items and suggestions.
+If a lock fails, removal stops and asks you to repair the Inbox or evidence file.
+Under the Inbox lock, a suggestion checks that its plugin is installed, and a refresh rebuilds plugin items from the current saved rows.
+Reinstalling a plugin under the same name cannot bring back a purged suggestion.
+In a fresh home, `work collect` creates no encryption key when there are no rows to add or replace.
+
+Hypothesis: A shared lock at publication and an exclusive lock during conversion prevent stale writes without requiring a list of record locks.
+Measurement: Run hosted native and native-cli with the vault, web_inbox and sealing_boundary regressions.
+Success: 0 lost rows or decisions in both modes, 50 of 50 appends preserved per event log and both concurrent commands finish within 10 seconds.
+Pivot: Revisit publication order on 1 timeout, 1 lost record or 1 file in the wrong mode.
+Anchor: #3234 review, 29 December 2026.
+
 ## Backups
 
 Before creating a key, the vault checks for sealed files. Only this check

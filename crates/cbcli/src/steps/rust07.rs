@@ -1751,7 +1751,15 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
-    let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
+    let unreadable = || {
+        Some(super::recovery(
+            "could not read evidence to purge; repair the inbox or evidence file before removing the plugin",
+        ))
+    };
+    let purge_data = args.flag("purge_data");
+    let Ok(_guard) = careerbrew_setup::plugins::removal_locks(&ctx.root, purge_data) else {
+        return unreadable();
+    };
     // Python can remove an installed plugin whose manifest is damaged.
     let super::plugin_install::InstalledState {
         mut entries,
@@ -1845,19 +1853,11 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "could not finish removing the plugin; check its installed copy and local data key before retrying",
         ))
     };
-    let unreadable = || {
-        Some(super::recovery(
-            "could not read evidence to purge; repair the inbox or evidence file before removing the plugin",
-        ))
-    };
-    let purge_data = args.flag("purge_data");
     let origin = format!("plugin:{name}");
     let inbox = ctx.root.join("day/inbox.json");
-    let inbox_lock = ctx.root.join("day/inbox.lock");
     if purge_data
         && (!matches!(kind(&ctx.root.join("day"))?, Kind::Dir | Kind::Absent)
-            || !super::regular_or_missing(&inbox)
-            || !super::regular_or_missing(&inbox_lock))
+            || !super::regular_or_missing(&inbox))
     {
         return failed();
     }
@@ -1866,12 +1866,6 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut inbox_edit = None;
     let mut record_edits = Vec::new();
     if purge_data {
-        // Python holds this exact lock while deciding what to remove from
-        // the inbox. The sibling locks also exclude concurrent JSONL writers.
-        let Ok(guard) = careerbrew_vault::lock::acquire_exact(&inbox_lock) else {
-            return failed();
-        };
-        guards.push(guard);
         let Some((new_inbox, dropped)) = purge_inbox(&store, &inbox, &origin) else {
             return unreadable();
         };
@@ -1885,14 +1879,12 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         paths.sort();
         for path in paths {
-            let lock = careerbrew_vault::lock::lock_path(&path);
-            if !super::regular_or_missing(&lock) {
-                return failed();
-            }
-            let Ok(guard) = careerbrew_vault::lock::acquire_exact(&lock) else {
-                return failed();
+            // The folder lock precedes each legacy sibling, even when
+            // several records in this purge share the folder.
+            let Ok(locks) = careerbrew_vault::lock::hold_rows(&path) else {
+                return unreadable();
             };
-            guards.push(guard);
+            guards.extend(locks);
             let Some((kept, removed)) = purge_rows(store.read_jsonl(&path, false).ok(), &origin)
             else {
                 return unreadable();

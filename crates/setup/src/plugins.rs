@@ -8,7 +8,6 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
-use std::os::fd::AsRawFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
@@ -2197,14 +2196,6 @@ pub fn refresh_at(installed_at: Option<&str>) -> Result<Vec<String>> {
 fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
     let day = ctx.root.join("day");
     std::fs::create_dir_all(&day)?;
-    let lock = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(day.join("inbox.lock"))?;
-    // SAFETY: the invocation owns this descriptor; Drop releases the lock.
-    if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        return Err(SetupError::io());
-    }
     let inbox_path = day.join("inbox.json");
     let inbox = ctx.store().read_json(
         &inbox_path,
@@ -2241,6 +2232,7 @@ fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
         {
             continue;
         }
+        let _records = careerbrew_vault::lock::hold_rows(&path)?;
         let rows = ctx.store().read_jsonl(&path, true)?;
         let before = rows.len();
         let mut kept = Vec::new();
@@ -2259,8 +2251,27 @@ fn purge_origin(ctx: &Context, origin: &str) -> Result<usize> {
     Ok(purged)
 }
 
+/// Match goal acceptance: protect both Inbox files before locking the data root.
+pub fn removal_locks(
+    root: &Path,
+    purge: bool,
+) -> std::io::Result<(std::fs::File, Option<careerbrew_vault::lock::Held>)> {
+    use careerbrew_vault::lock::{acquire_parent, hold_exact};
+    let inbox = if purge {
+        let day = root.join("day");
+        if day.is_symlink() {
+            return Err(std::io::ErrorKind::InvalidInput.into());
+        }
+        Some(hold_exact(&day.join("inbox.lock"))?)
+    } else {
+        None
+    };
+    Ok((acquire_parent(&lock_path(root))?, inbox))
+}
+
 pub fn remove(name: &str, purge_data: bool) -> Result<Value> {
     let ctx = context()?;
+    let _guards = removal_locks(&ctx.root, purge_data)?;
     let mut lock = lock(&ctx)?;
     if !value::get(&lock, "plugins")
         .and_then(Value::as_object)

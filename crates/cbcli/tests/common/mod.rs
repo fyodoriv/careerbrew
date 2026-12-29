@@ -387,6 +387,12 @@ pub fn before_816(rel: &str, text: &str) -> String {
     original
 }
 
+pub const PUBLICATION_LOCKS: [&str; 3] = [
+    careerbrew_vault::lock::MODE_LOCK,
+    "work/feed/.events.jsonl.lock",
+    "work/agents/.events.jsonl.lock",
+];
+
 /// One data-root file as compared: its path and size, plus a content digest
 /// after `strict`, when the bytes are not a Fernet token
 /// (whose IV makes every encryption differ).
@@ -1124,6 +1130,8 @@ pub fn walk_with(
             // Intentional difference (#3138). Only the empty local end lock is new.
             if rel != "logs/events.jsonl"
                 && !(rel == "logs/.day-end.lock" && bytes.is_empty())
+                // Intentional difference (#3234). Rust adds these empty lock files.
+                && !(PUBLICATION_LOCKS.contains(&rel.as_str()) && bytes.is_empty())
                 && rel != SOURCE_COUNTS_FILE
                 && rel != "tutor/public-links.json"
             {

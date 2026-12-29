@@ -96,11 +96,7 @@ pub fn record_at(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let lock = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(root.join("work/agents/.lock"))?;
-    lock.lock()?;
+    let lock = careerbrew_vault::lock::hold_rows(&path)?;
     let cutoff = stamp_at(at - Duration::days(setting(root, "agent_keep_days", 7)?));
     let mut kept = load(root)?
         .into_iter()

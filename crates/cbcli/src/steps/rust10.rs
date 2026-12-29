@@ -1684,7 +1684,7 @@ pub(crate) mod work {
         if agent_rows(&store, &path).is_none() {
             return damaged_agent_log(&store, &path);
         }
-        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+        let Ok(write_lock) = careerbrew_vault::lock::hold_rows(&path) else {
             return agent_log_refusal();
         };
         let Some((_, rows)) = agent_rows(&store, &path) else {
