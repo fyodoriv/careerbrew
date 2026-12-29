@@ -495,6 +495,12 @@ Root JavaScript checks apply only to repositories with a root `package.json`. Th
 
 The `python-retired` step checks Cargo metadata and rejects a checkout with `pyproject.toml` or application Python files under `src/careerbrew`.
 When the Linux guard is absent, the same four exercise stories can run only the exact isolated harness or Ruff command through the story blocker. Other interpreter attempts still fail the story.
+For US-45, US-46, US-49 and the first US-72 shard, prepare the exercise grader from the checkout root. If the interpreter is missing, those stories stop before starting and print this command.
+
+```sh
+python3 -m venv --copies .venv && .venv/bin/python -I -m pip install --isolated --only-binary=:all: --no-deps --require-hashes -r config/exercise-grader.txt
+```
+
 The grader uses a separate environment with a hash-pinned Ruff wheel from `config/exercise-grader.txt` after recorded replay. The recorder installs the archived application in its own checkout.
 
 ## Parallel parts

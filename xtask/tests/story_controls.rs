@@ -338,7 +338,42 @@ fn only_exercise_stories_can_run_the_exact_isolated_grader() {
     fs::write(dir.join(".e2e-runner"), "").unwrap();
     fs::create_dir_all(dir.join("crates/exercises/src")).unwrap();
     fs::write(dir.join("crates/exercises/src/harness.txt"), "fixture\n").unwrap();
+    // A fresh checkout has no interpreter. Give the same repair for
+    // standalone stories and scripts/e2e.sh before any story work starts.
+    let setup = "python3 -m venv --copies .venv && .venv/bin/python -I -m pip install --isolated --only-binary=:all: --no-deps --require-hashes -r config/exercise-grader.txt";
+    for story in [
+        "us-45-teacher.sh",
+        "us-46-exercises.sh",
+        "us-49-mistakes.sh",
+        "us-72-every-control.sh",
+    ] {
+        for runner in [false, true] {
+            let mut cmd = library(dir, "echo started");
+            cmd.current_dir(dir).arg(story);
+            if runner {
+                cmd.env("E2E_LOGS", dir);
+            }
+            let (out, err) = run(&mut cmd, 10, 1);
+            assert!(out.is_empty());
+            assert!(err.lines().any(|line| line == setup), "{story}: {err}");
+        }
+    }
+    run(
+        library(dir, ":")
+            .current_dir(dir)
+            .arg("us-00-other.sh")
+            .env("E2E_LOGS", dir),
+        10,
+        0,
+    );
     stub(&dir.join(".venv/bin/python"), "echo graded");
+    let mut direct = library(
+        dir,
+        r#"env -i PATH="$PATH" python3 -I -c $'fixture\n'
+if python3 -I -c fixture; then exit 1; fi"#,
+    );
+    let (out, _) = run(direct.current_dir(dir).arg("us-46-exercises.sh"), 10, 0);
+    assert_eq!(out, "graded\n");
     for (story, allowed) in [("us-46-exercises", true), ("us-00-other", false)] {
         let mut cmd = library(
             dir,

@@ -70,25 +70,40 @@ handed_over() { # handed_over <why> <command words>
   local why="$1"; shift
   [ -z "${E2E_HANDOVERS:-}" ] || printf '%s\t%s\n' "$(shape_of "$@")" "$why" >> "$E2E_HANDOVERS"
 }
+# Setup installs only the app. The hosted guard keeps its own grader.
+hosted_grader=0
+if [[ -n "${RUNNER_TEMP:-}" && /usr/bin/python3 -ef "$RUNNER_TEMP/no-python/stand-in" &&
+      "$(cat "$RUNNER_TEMP/no-python/step")" == e2e ]]; then
+  hosted_grader=1
+fi
+exercise_story=0
+case "${0##*/}" in
+  us-45-teacher.sh|us-46-exercises.sh|us-49-mistakes.sh|us-72-every-control.sh)
+    exercise_story=1
+    if [[ $hosted_grader == 0 && ! -x "$ROOT/.venv/bin/python" ]]; then
+      echo "The exercise grader is missing. Run this from the checkout root:" >&2
+      echo 'python3 -m venv --copies .venv && .venv/bin/python -I -m pip install --isolated --only-binary=:all: --no-deps --require-hashes -r config/exercise-grader.txt' >&2
+      exit 1
+    fi
+    ;;
+esac
+
 # The runner checks the hand-over log even when a story ignores the exit code.
 # Use a separate entry for direct attempts. No such entry is a ledger row.
-if [ -n "${E2E_HANDOVERS:-}" ]; then
+if [[ -n "${E2E_HANDOVERS:-}" || $exercise_story == 1 ]]; then
   for tool in python python3 uv uvx; do
     # The hosted guard verifies the story, isolated arguments and exact exercise harness.
     # Keep the local blocker unless that guard is mounted over the interpreter.
-    if [[ "$tool" == python3 && -n "${RUNNER_TEMP:-}" &&
-          /usr/bin/python3 -ef "$RUNNER_TEMP/no-python/stand-in" &&
-          "$(cat "$RUNNER_TEMP/no-python/step")" == e2e ]]; then
+    if [[ "$tool" == python3 && $hosted_grader == 1 ]]; then
       ln -s /usr/bin/python3 "$SCRATCH/bin/python3"
       continue
     fi
     # The grader clears its environment. Save the paths in the private wrapper.
     {
-      printf '#!/bin/bash\nlog=%q\n' "$E2E_HANDOVERS"
-      case "$tool:${0##*/}" in
-        python3:us-45-teacher.sh|python3:us-46-exercises.sh|python3:us-49-mistakes.sh|python3:us-72-every-control.sh)
-          printf 'root=%q\n' "$ROOT"
-          cat <<'GRADER'
+      printf '#!/bin/bash\nlog=%q\n' "${E2E_HANDOVERS:-/dev/null}"
+      if [[ "$tool" == python3 && $exercise_story == 1 ]]; then
+        printf 'root=%q\n' "$ROOT"
+        cat <<'GRADER'
 if [[ $# == 3 && $1 == -I && $2 == -c ]] &&
    printf '%s' "$3" | cmp -s - "$root/crates/exercises/src/harness.txt"; then
   exec "$root/.venv/bin/python" "$@"
@@ -97,8 +112,7 @@ if [[ $# == 12 && $* == '-I -m ruff check --no-cache --select E,F,B,SIM,C4 --ign
   exec "$root/.venv/bin/python" "$@"
 fi
 GRADER
-          ;;
-      esac
+      fi
       cat <<'BLOCK'
 printf '%s\tdirect start\n' "${0##*/}" >> "$log"
 exit 127
