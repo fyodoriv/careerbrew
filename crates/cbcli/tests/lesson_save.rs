@@ -137,6 +137,38 @@ fn a_pull_only_checkout_stays_clean_after_three_lessons() {
 }
 
 #[test]
+fn corporate_skills_direct_lessons_to_private_storage() {
+    let home = Home::new("https://github.example.com/a/b.git", "corporate");
+    for skill in ["corporate-setup", "corporate-plugin"] {
+        let folder = format!("skills/careerbrew-{skill}");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(&folder);
+        let guide = std::fs::read_to_string(source.join("SKILL.md")).unwrap();
+        let command = format!(r#"careerbrew day handoff add lessons "<line>" --skill {skill}"#);
+        assert!(guide.contains(&command), "{skill}");
+        assert!(!guide.contains(&format!("Append one dated line to `{folder}/LESSONS.md`")));
+
+        let target = home.repo().join(folder);
+        std::fs::create_dir_all(&target).unwrap();
+        let tracked = target.join("LESSONS.md");
+        std::fs::write(&tracked, BEFORE).unwrap();
+        let (code, said) = home.run(&[
+            "day",
+            "handoff",
+            "add",
+            "lessons",
+            "synthetic lesson",
+            "--skill",
+            skill,
+        ]);
+        assert_eq!(code, 0, "{said}");
+        assert_eq!(std::fs::read_to_string(tracked).unwrap(), BEFORE);
+        assert_sealed(&home.data().join(format!("lessons/{skill}.md")));
+    }
+}
+
+#[test]
 fn a_corporate_checkout_keeps_the_lesson_private() {
     let home = Home::new("https://github.example.com/a/b.git", "corporate");
     let (code, said) = home.lesson("synthetic lesson");
