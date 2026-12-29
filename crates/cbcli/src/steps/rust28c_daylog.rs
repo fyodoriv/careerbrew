@@ -718,7 +718,6 @@ fn save<T>(
         &saved_events
     };
     let originals = careerbrew_feed::feed::originals(root).ok()?;
-    let rows = results::load(root, date).ok()?;
     let mut stored_tasks;
     let tasks = if let Some(rows) = today.task_rows.as_deref() {
         rows
@@ -759,6 +758,34 @@ fn save<T>(
     } else {
         Vec::new()
     };
+    let path = root.join(format!("day/log-{}.md", report_clock.day));
+    // A dated request must keep a log another writer saved while we built it.
+    let lock = if log {
+        match careerbrew_vault::lock::acquire_parent(&path) {
+            Ok(lock) => Some(lock),
+            Err(error) => {
+                *why = crate::steps::unowned::os_error_name(&error);
+                return Some(None);
+            }
+        }
+    } else {
+        None
+    };
+    // Read after waiting for the log. Hold the result writers' lock through
+    // both replacement and timestamp-only acknowledgement of a pivot.
+    let _results_lock = if watch && !checking {
+        use careerbrew_vault::lock::{acquire_exact, lock_path};
+        match acquire_exact(&lock_path(&root.join(results::relative(date)))) {
+            Ok(guard) => Some(guard),
+            Err(error) => {
+                *why = crate::steps::unowned::os_error_name(&error);
+                return Some(None);
+            }
+        }
+    } else {
+        None
+    };
+    let rows = results::load(root, date).ok()?;
     let built = log_build::build(&log_build::Sources {
         day: date,
         tomorrow,
@@ -801,19 +828,6 @@ fn save<T>(
     // Every refusal of this function comes before `check`, which may write.
     let reads = week_reads(focus_planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
-    let path = root.join(format!("day/log-{}.md", report_clock.day));
-    // A dated request must keep a log another writer saved while we built it.
-    let lock = if log {
-        match careerbrew_vault::lock::acquire_parent(&path) {
-            Ok(lock) => Some(lock),
-            Err(error) => {
-                *why = crate::steps::unowned::os_error_name(&error);
-                return Some(None);
-            }
-        }
-    } else {
-        None
-    };
     if requested.is_some() {
         use careerbrew_vault::atomic::StoreError;
         match store.read_text_nofollow(&path, false) {
