@@ -29,8 +29,124 @@ extern "C" fn stop(_: libc::c_int) {
     STOP.store(true, Ordering::Relaxed);
 }
 
+// Temporary hosted probe. Summarize only synthetic Playwright action intervals.
+// Read each new interval once, retaining handles across worker cleanup.
+fn measure(dir: &Path) {
+    use std::collections::BTreeMap;
+    use std::time::{Duration, Instant};
+    let mut traces = BTreeMap::new();
+    let mut totals = BTreeMap::<&str, (usize, f64)>::new();
+    let mut last = 0;
+    let start = Instant::now();
+    let root = dir.join(".playwright-artifacts-0/traces");
+    while start.elapsed().as_secs() < 1500 {
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().is_some_and(|ext| ext == "trace") {
+                    traces.entry(path).or_insert_with_key(|p| {
+                        (
+                            std::fs::File::open(p).ok(),
+                            BTreeMap::new(),
+                            BTreeMap::new(),
+                        )
+                    });
+                }
+            }
+        }
+        let done = !traces.is_empty() && !root.exists();
+        for (trace, starts, clicks) in traces.values_mut() {
+            let Some(trace) = trace else { continue };
+            use std::io::Seek;
+            let mut reader = BufReader::new(trace);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                let Ok(n) = reader.read_line(&mut line) else {
+                    break;
+                };
+                if !line.ends_with('\n') {
+                    reader.seek_relative(-(n as i64)).unwrap();
+                    let pos = reader.stream_position().unwrap();
+                    reader
+                        .into_inner()
+                        .seek(std::io::SeekFrom::Start(pos))
+                        .unwrap();
+                    break;
+                }
+                if !line.starts_with(r#"{"type":"before""#)
+                    && !line.starts_with(r#"{"type":"after""#)
+                {
+                    continue;
+                }
+                let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                let id = v["callId"].as_str().unwrap_or("").to_owned();
+                if let Some(begin) = v["startTime"].as_f64() {
+                    let method = v["method"].as_str().unwrap_or("");
+                    let page = v["pageId"].as_str().unwrap_or("").to_owned();
+                    let phase = match method {
+                        "newPage" | "close" => "page_reset",
+                        "goto" if v["params"]["url"] == "about:blank" => "blank",
+                        "goto" | "reload" => "navigation",
+                        "click" => "click",
+                        "waitForTimeout" => "timer",
+                        "expect" | "waitForSelector" | "waitForFunction" => {
+                            if clicks.get(&page) == Some(&true) {
+                                "wait_after_click"
+                            } else {
+                                "other_wait"
+                            }
+                        }
+                        _ => continue,
+                    };
+                    starts.insert(id, (begin, phase, page));
+                } else if let Some((begin, phase, page)) = starts.remove(&id) {
+                    if let Some(end) = v["endTime"].as_f64() {
+                        clicks.insert(page, phase == "click");
+                        let t = totals.entry(phase).or_default();
+                        t.0 += 1;
+                        t.1 += end - begin;
+                    }
+                }
+            }
+        }
+        if done || start.elapsed().as_secs() >= last + 30 {
+            last = start.elapsed().as_secs();
+            log_sample(format!(
+                "traces={} action_count_ms={totals:?}",
+                traces.len()
+            ));
+        }
+        if done {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+fn log_sample(line: String) {
+    let shard = std::env::var("E2E_STORY").unwrap();
+    let path = std::env::var_os("CAREERBREW_US58_RECORD").unwrap();
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    out.write_all(format!("US72 {shard} {line}\n").as_bytes())
+        .unwrap();
+}
+
 fn main() -> ExitCode {
+    let start = std::time::Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let probe = std::env::var("E2E_STORY").is_ok_and(|s| s.starts_with("us-72-"))
+        && std::env::var_os("CAREERBREW_US58_RECORD").is_some();
+    if probe && args == ["--measure"] {
+        measure(Path::new(&std::env::var_os("CAREERBREW_E2E_OUT").unwrap()));
+        return ExitCode::SUCCESS;
+    }
     let (next, fix) = match args.as_slice() {
         [fix] => (false, Path::new(fix)),
         [flag, fix] if flag == "--next-step" => (true, Path::new(fix)),
@@ -47,7 +163,20 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let done = match home {
-        Some(home) if !next => seed(&home, fix),
+        Some(home) if !next => {
+            let result = seed(&home, fix);
+            if probe {
+                log_sample(format!("seed_ms={}", start.elapsed().as_millis()));
+                Command::new(std::env::current_exe().unwrap())
+                    .arg("--measure")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .unwrap();
+            }
+            result
+        }
         _ => next_step(fix),
     };
     match done {

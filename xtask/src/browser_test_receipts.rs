@@ -301,12 +301,63 @@ fn write_receipt(destination: &Path, identities: &Identities) -> Result<(), ()> 
     temporary.close().map_err(|_| ())
 }
 
+// Temporary hosted timing probe. Emit only durations and counts.
+fn phases(report: &Value) {
+    let Ok(path) = std::env::var("CAREERBREW_US58_RECORD") else {
+        return;
+    };
+    let timestamp = |s: &str| {
+        chrono::DateTime::parse_from_rfc3339(s)
+            .unwrap()
+            .timestamp_millis()
+    };
+    let start = timestamp(report["stats"]["startTime"].as_str().unwrap());
+    let mut first = i64::MAX;
+    let mut count = 0;
+    let mut windows = Vec::new();
+    let mut files = BTreeMap::<&str, i64>::new();
+    let mut pending = vec![report];
+    while let Some(suite) = pending.pop() {
+        pending.extend(list_or_empty(suite.get("suites")).unwrap());
+        for spec in list_or_empty(suite.get("specs")).unwrap() {
+            for test in spec["tests"].as_array().unwrap() {
+                count += 1;
+                let r = &test["results"][0];
+                let duration = r["duration"].as_i64().unwrap();
+                *files.entry(spec["file"].as_str().unwrap()).or_default() += duration;
+                let at = timestamp(r["startTime"].as_str().unwrap());
+                first = first.min(at);
+                windows.push((at, at + duration));
+            }
+        }
+    }
+    windows.sort();
+    let gaps: i64 = windows.windows(2).map(|w| (w[1].0 - w[0].1).max(0)).sum();
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    let mut controls = Vec::new();
+    for mode in ["personal", "corporate"] {
+        let dir = std::env::var_os("CAREERBREW_E2E_OUT").unwrap();
+        if let Ok(v) = parse_report(&Path::new(&dir).join(format!("controls-{mode}.json"))) {
+            controls.push(v.as_object().unwrap().len());
+        }
+    }
+    let line = format!("US72 ms start_to_first={} total={} tests={count} gaps={gaps} controls={controls:?} specs={files:?}\n", first-start,report["stats"]["duration"]);
+    out.write_all(line.as_bytes()).unwrap();
+}
+
 fn run(args: &[OsString]) -> Result<Identities, ()> {
     let discovery = parse_report(Path::new(&args[0]))?;
     let execution = parse_report(Path::new(&args[1]))?;
     let identities = identities(&discovery, false)?;
     if identities != self::identities(&execution, true)? {
         return Err(());
+    }
+    if std::env::var("E2E_STORY").is_ok_and(|s| s.starts_with("us-72-")) {
+        phases(&execution);
     }
     if let Some(destination) =
         std::env::var_os("CAREERBREW_BROWSER_RECEIPT").filter(|value| !value.is_empty())
