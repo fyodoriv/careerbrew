@@ -528,6 +528,37 @@ fn day_start_keeps_the_watch_record_while_the_run_loop_lives() {
     assert_eq!(start["earlier_loops"]["ended"], json!(["day-loop"]));
 }
 
+// A loop that sleeps must not hold the lock that day records are saved under
+// (#3298): `day plan` waited for the loop's whole life.
+#[test]
+fn day_plan_finishes_while_the_run_loop_lives() {
+    let home = home(&[(
+        "settings.yaml",
+        "timezone: Etc/UTC\nnotify_events: false\nrun_pages: false\n",
+    )]);
+    home.run(NOW, &["day", "loop", "pass"]);
+    let _env = in_process(&home);
+    watch::run_from(
+        &home.data,
+        None,
+        |_| Ok(json!({"status": "ok", "interval": 5})),
+        |_| {
+            // Checked first: a held folder would hang the command below.
+            let folder = fs::File::open(home.data.join("day")).unwrap();
+            assert!(folder.try_lock().is_ok(), "the loop holds the day folder");
+            drop(folder);
+            let (code, out) = run(&home, NOW, &["day", "plan", "--date", "2027-01-05"]);
+            assert_eq!(
+                (code, out.as_str()),
+                (0, "plan for 2027-01-05: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n")
+            );
+            Ok(())
+        },
+        Some(1),
+    )
+    .unwrap();
+}
+
 #[test]
 fn day_start_keeps_loops_that_still_run() {
     let rows: Vec<_> = [
