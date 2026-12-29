@@ -58,6 +58,12 @@ export function DataTable({ children }: { children: ReactNode }) {
 // Every block of a page loads, fails, and refreshes on its own (issue #142). While it loads: a visible
 // "Loading <label>…", with the seconds once it takes 3 s or more. When it fails: an error with its fix and a
 // Retry button, and the rest of the page stays. With the last answer cached: that answer at once, marked
+// A retry does not make the previous answer current. Keep its warning until a fresh answer arrives.
+export function RefreshError({ q, label }: { q: Loadable<unknown>; label: string }) {
+  if (!q.error || q.data === null) return null;
+  return <BlockError label={label} error={`This information is outdated. ${q.error}`} retry={q.reload} busy={q.loading} />;
+}
+
 // "Updated hh:mm", while the fresh one loads.
 export function State<T>({ q, label, compact, reserveNote, children }: { q: Loadable<T>; label: string; compact?: boolean; reserveNote?: boolean; children: (d: T) => ReactNode }) {
   if (q.data === null) {
@@ -66,7 +72,7 @@ export function State<T>({ q, label, compact, reserveNote, children }: { q: Load
   }
   return (
     <>
-      {q.error && !q.loading && <BlockError label={label} error={q.error} retry={q.reload} />}
+      <RefreshError q={q} label={label} />
       <CachedNote q={q} reserve={reserveNote} />
       {children(q.data)}
     </>
@@ -104,11 +110,11 @@ export function Loading({ label, compact }: { label: string; compact?: boolean }
   );
 }
 
-function BlockError({ label, error, retry }: { label: string; error: string; retry: () => void }) {
+function BlockError({ label, error, retry, busy }: { label: string; error: string; retry: () => void; busy?: boolean }) {
   return (
     <div className="callout callout-error block-error" role="alert">
       <p>Could not load {label}: {withCode(error)}</p>
-      <button type="button" onClick={retry}>Retry</button>
+      <button type="button" disabled={busy} onClick={retry}>{busy ? "Retrying…" : "Retry"}</button>
     </div>
   );
 }
