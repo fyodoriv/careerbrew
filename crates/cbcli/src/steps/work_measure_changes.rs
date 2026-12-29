@@ -2,7 +2,7 @@
 
 use chrono::NaiveDate;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -109,6 +109,47 @@ fn checkout(config: &Value, primary: &Path, name: &str) -> Option<PathBuf> {
     (slug.strip_suffix(".git").unwrap_or(slug) == name).then_some(path)
 }
 
+struct Integration<'a> {
+    repo: &'a str,
+    commit: &'a str,
+    parent: &'a str,
+    shared: bool,
+    deliveries: usize,
+}
+
+fn integrations(rows: &[Value]) -> Option<Vec<Integration<'_>>> {
+    let mut seen_prs = BTreeSet::new();
+    let mut groups: BTreeMap<_, Integration<'_>> = BTreeMap::new();
+    for row in rows {
+        let repo = row["repo"].as_str()?;
+        let pr = row["pr"].as_u64().filter(|n| *n > 0)?;
+        let commit = sha(&row["commit"])?;
+        let parent = sha(&row["parent"])?;
+        let shared = match row.get("shared_commit") {
+            None => false,
+            Some(value) => value.as_bool()?,
+        };
+        if !seen_prs.insert((repo, pr)) || commit == parent {
+            return None;
+        }
+        let entry = groups.entry((repo, commit)).or_insert(Integration {
+            repo,
+            commit,
+            parent,
+            shared,
+            deliveries: 0,
+        });
+        if entry.parent != parent || entry.shared != shared {
+            return None;
+        }
+        entry.deliveries += 1;
+    }
+    groups
+        .into_values()
+        .map(|entry| (entry.shared == (entry.deliveries > 1)).then_some(entry))
+        .collect()
+}
+
 pub(super) fn median(
     primary: &Path,
     receipt: &Value,
@@ -120,23 +161,19 @@ pub(super) fn median(
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
         .unwrap_or(Value::Null);
-    let mut seen_prs = BTreeSet::new();
-    let mut seen_commits = BTreeSet::new();
-    let mut checkouts = std::collections::BTreeMap::new();
+    let mut checkouts = BTreeMap::new();
     let mut sizes = Vec::new();
-    for row in rows {
-        let name = row["repo"].as_str()?;
-        let pr = row["pr"].as_u64().filter(|n| *n > 0)?;
-        let commit = sha(&row["commit"])?;
-        let parent = sha(&row["parent"])?;
-        if !seen_prs.insert((name, pr)) || !seen_commits.insert((name, commit)) {
-            // One commit cannot supply an independent size for two PRs.
-            return None;
-        }
-        let path = match checkouts.entry(name) {
+    for Integration {
+        repo,
+        commit,
+        parent,
+        ..
+    } in integrations(rows)?
+    {
+        let path = match checkouts.entry(repo) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(checkout(&config, primary, name)?)
+                entry.insert(checkout(&config, primary, repo)?)
             }
         };
         let actual_parent = git(path, &["rev-parse", &format!("{commit}^")])?;
@@ -206,7 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn delivery_receipt_keeps_generated_lines_out_and_rejects_one_diff_for_two_prs() {
+    fn delivery_receipt_keeps_generated_lines_out_and_validates_shared_diffs() {
         let home = tempfile::tempdir().unwrap();
         let repo = home.path();
         let run = |args: &[&str]| {
@@ -257,6 +294,23 @@ mod tests {
         second["pr"] = json!(18);
         receipt["changes"].as_array_mut().unwrap().push(second);
         receipt["merged"] = json!(2);
+        assert_eq!(median(repo, &receipt, day, day), None);
+
+        receipt["changes"][0]["shared_commit"] = json!(true);
+        assert_eq!(median(repo, &receipt, day, day), None);
+        receipt["changes"][1]["shared_commit"] = json!(true);
+        assert_eq!(
+            integrations(receipt["changes"].as_array().unwrap())
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(median(repo, &receipt, day, day), Some(3.0));
+        receipt["changes"][1]["parent"] = json!("1".repeat(40));
+        assert_eq!(median(repo, &receipt, day, day), None);
+
+        receipt["changes"].as_array_mut().unwrap().pop();
+        receipt["merged"] = json!(1);
         assert_eq!(median(repo, &receipt, day, day), None);
     }
 }
