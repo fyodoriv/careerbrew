@@ -32,4 +32,34 @@ case "${1:-}" in
     exit 127 ;;
 esac
 echo "native.sh: building careerbrew-native; the first build can take minutes" >&2
-exec cargo run --quiet --locked --manifest-path "$root/Cargo.toml" -p careerbrew-cli --bin careerbrew-native -- "$@"
+# Cargo reads the nearest .cargo/config first, then its parents and CARGO_HOME.
+# An explicit --target puts even host builds in a separate artifact directory.
+configured_target() {
+  local dir="$PWD" config value
+  if [ -n "${CARGO_BUILD_TARGET:-}" ]; then echo "$CARGO_BUILD_TARGET"; return; fi
+  while :; do
+    if [ -n "$dir" ]; then config="$dir/.cargo/config"
+    elif [ -n "${CARGO_HOME:-${HOME:-}}" ]; then config="${CARGO_HOME:-$HOME/.cargo}/config"
+    else break; fi
+    [ -f "$config" ] || config="$config.toml"
+    if [ -f "$config" ]; then
+      value="$(awk '
+        { sub(/#.*/, ""); gsub(/[[:space:]"\047]/, "") }
+        /^\[/ { build = ($0 == "[build]"); next }
+        (build && /^target=/) || /^build\.target=/ {
+          sub(/^[^=]*=/, ""); print; exit
+        }' "$config")"
+      if [ -n "$value" ]; then echo "$value"; return; fi
+    fi
+    [ -n "$dir" ] || break
+    case "$dir" in /) dir= ;; /*/*) dir="${dir%/*}" ;; *) dir=/ ;; esac
+  done
+}
+args=(run --quiet --locked)
+target="$(configured_target)"
+if [ -n "$target" ]; then
+  host="$(rustc -vV | sed -n 's/^host: //p')"
+  [ -n "$host" ] || { echo "native.sh: cannot determine the compiler host" >&2; exit 1; }
+  if [ "$target" != "$host" ]; then args+=(--target "$host"); fi
+fi
+exec cargo "${args[@]}" --manifest-path "$root/Cargo.toml" -p careerbrew-cli --bin careerbrew-native -- "$@"

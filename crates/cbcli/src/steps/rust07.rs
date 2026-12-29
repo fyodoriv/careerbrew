@@ -386,18 +386,23 @@ const PROFILE_FILE: &str = "profile.yaml";
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
 /// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    const TERMS_RECOVERY: &str = "cannot check private terms before switching roles. Check the profile and sensitive terms files, then retry";
     let transition = if role == "corporate" {
-        match corporate_transition(ctx)? {
-            Ok(plan) => Some(plan),
-            Err(message) => {
-                return Some(
-                    ctx.python_error("machine.set", "roleerror", &message)
-                        .unwrap_or_else(|| super::recovery(MACHINE_RECOVERY)),
-                )
-            }
-        }
+        Some(corporate_transition(ctx)?)
     } else {
         None
+    };
+    let Some((terms, ties)) = ctx.scan_terms() else {
+        return Some(super::recovery(TERMS_RECOVERY));
+    };
+    let say = if ties { super::say_union } else { say_text };
+    let transition = match transition.transpose() {
+        Ok(plan) => plan,
+        Err(message) => {
+            let mut out = super::rust14::cli_error(ctx, "machine.set", "roleerror", "");
+            out.stdout = say(&format!("error: {message}"), &terms);
+            return Some(out);
+        }
     };
     if !matches!(role, "personal" | "corporate") || !env_is_plain() {
         return None;
@@ -408,15 +413,27 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
-    let terms = ctx.say_terms()?;
     let path = ctx.root.join("machine.yaml");
-    let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
-    if !super::regular_or_missing(&path) {
-        return failed();
+    const UNREADABLE: &str =
+        "cannot read machine.yaml. Check file permissions and the local data key, then retry";
+    let refuse = |reason: &str| {
+        let mut out = super::recovery(reason);
+        out.stdout = say(out.stdout.trim_end_matches('\n'), &terms);
+        Some(out)
+    };
+    let failed = || refuse(MACHINE_RECOVERY);
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if !meta.is_file() => {
+            return refuse(
+                "machine.yaml must be a regular file. Check for a link or directory, then retry",
+            );
+        }
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return refuse(UNREADABLE),
+        _ => {}
     }
     let text = match store.read_text(&path, Some(""), false) {
         Ok(Some(text)) => text,
-        _ => return failed(),
+        _ => return refuse(UNREADABLE),
     };
     let text = super::saved_yaml(&text)?.replace("\r\n", "\n");
     let mut pairs = match careerbrew_vault::json_yaml::settings_for_edit(&text).ok()? {
@@ -446,7 +463,7 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return failed();
     }
     Some(Outcome {
-        stdout: say_text(&format!("role set: {role}"), &terms),
+        stdout: say(&format!("role set: {role}"), &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -516,9 +533,19 @@ pub(super) fn corporate_transition(ctx: &Ctx) -> Option<Result<CorporateTransiti
         if absent(&folder) == Some(true) {
             continue;
         }
-        if !std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir())
-            || corporate_templates(ctx, &store, &examples, &folder, &mut plan) != Some(true)
-        {
+        if folder.is_symlink() {
+            return Some(Err(format!(
+                "{name}/: this is a link. Move it out of the data folder before switching roles"
+            )));
+        }
+        let checked = std::fs::symlink_metadata(&folder)
+            .ok()
+            .filter(|meta| meta.is_dir())
+            .and_then(|_| corporate_templates(ctx, &store, &examples, &folder, &mut plan));
+        let Some(templates_only) = checked else {
+            return Some(Err(format!("cannot read {name}/ as a folder. Check the path and permissions before switching roles")));
+        };
+        if !templates_only {
             return Some(Err(format!(
                 "job-hunt data found in {name}/; move it to your personal machine, then retry (a backup holds the whole data folder: move one only when this install holds no employer data)"
             )));

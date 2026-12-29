@@ -495,7 +495,12 @@ impl PythonPractice {
         let rows: Vec<Value> = serde_json::from_str(&done.stdout).ok()?;
         let mut codes: Vec<_> = rows
             .iter()
-            .map(|r| r["code"].as_str().map(String::from))
+            .map(|r| {
+                r["code"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(String::from)
+            })
             .collect::<Option<_>>()?;
         if done.returncode != i32::from(!codes.is_empty()) {
             return None;
