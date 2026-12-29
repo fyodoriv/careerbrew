@@ -82,9 +82,11 @@ if bash "$root/scripts/native-program.sh" >&2 &&
   CAREERBREW_BIN_DIR="$(dirname "$0")" bash "$root/scripts/install-launcher.sh" --native >&2 &&
   grep -qx 'mode=native' "$0"; then
   exec "$0" "$@"
+else
+  status=$?
+  echo 'After fixing the problem above, retry with: careerbrew --version' >&2
+  exit "$status"
 fi
-echo 'After fixing the problem above, retry with: careerbrew --version' >&2
-exit 1
 EOF
   chmod 755 "$tmp"
   mv "$tmp" "$launcher"

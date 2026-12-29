@@ -87,7 +87,9 @@ SH
   hash -r
   if [[ $scenario == sealed ]]; then
     # A relative data root belongs to the caller, outside the checkout.
-    if (cd "$HOME" && CAREERBREW_HOME=records careerbrew --version) >"$HOME/retry.log" 2>&1; then exit 1; fi
+    retry=0
+    (cd "$HOME" && CAREERBREW_HOME=records careerbrew --version) >"$HOME/retry.log" 2>&1 || retry=$?
+    test "$retry" = 3
     grep -q 'careerbrew.allowDownload true' "$HOME/retry.log"
     grep -Fq 'careerbrew --version' "$HOME/retry.log"
     test ! -e "$HOME/download-attempt"
@@ -102,6 +104,9 @@ SH
   elif [[ $scenario == interrupted ]]; then
     test "$(cat target/release/careerbrew-native.release)" = unfinished
     test ! -e target/release/careerbrew-native
+    retry=0
+    careerbrew --version >"$HOME/retry.log" 2>&1 || retry=$?
+    test "$retry" = 130
     rm "$CAREERBREW_BIN_DIR/mv"
   fi
   test "$(careerbrew --version)" = "$expected"
