@@ -316,10 +316,17 @@ impl Invocation {
                     } else {
                         self.route
                             .and_then(|name| {
-                                if self.domain {
-                                    routed::run(name, &self.rest, env, reg)
+                                let run = || {
+                                    if self.domain {
+                                        routed::run(name, &self.rest, env, reg)
+                                    } else {
+                                        steps::run(name, &self.rest, env, reg)
+                                    }
+                                };
+                                if matches!(name, "plugin.list" | "checkup") {
+                                    careerbrew_setup::plugins::with_inventory_read(run)
                                 } else {
-                                    steps::run(name, &self.rest, env, reg)
+                                    run()
                                 }
                             })
                             .unwrap_or_else(|| unsupported(&self.path, reg))

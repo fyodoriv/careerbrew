@@ -291,6 +291,14 @@ fn resolve(program: &str, cwd: &Path) -> Option<PathBuf> {
         } else {
             cwd.join(program)
         };
+        if path.starts_with(cwd)
+            && path
+                .ancestors()
+                .take_while(|part| *part != cwd)
+                .any(Path::is_symlink)
+        {
+            return None;
+        }
         return runnable(&path).then_some(path);
     }
     let search = std::env::var("PATH").ok()?;
@@ -720,36 +728,22 @@ fn encryption_row(status: &careerbrew_vault::bulk::Status) -> CheckRow {
 
 /// launchd uses Program if present. The first ProgramArguments entry is argv[0].
 fn python_job(job: &plist::Dictionary) -> bool {
-    let mut words = job
+    use careerbrew_setup::plugins::{uses_python, PythonCommand};
+    let mut words: Vec<_> = job
         .get("ProgramArguments")
         .and_then(plist::Value::as_array)
         .into_iter()
         .flatten()
-        .map(|arg| arg.as_string().unwrap_or_default());
-    let first = words.next();
-    let Some(program) = job
-        .get("Program")
-        .and_then(plist::Value::as_string)
-        .or(first)
-    else {
-        return false;
-    };
-    let path = Path::new(program);
-    match path.file_name().and_then(|name| name.to_str()) {
-        Some("careerbrew") => path.ends_with(".venv/bin/careerbrew"),
-        Some("python" | "python3") => {
-            words.next() == Some("-m")
-                && words
-                    .next()
-                    .is_some_and(|name| name == "careerbrew" || name.starts_with("careerbrew."))
+        .map(|arg| arg.as_string().unwrap_or_default())
+        .collect();
+    if let Some(program) = job.get("Program").and_then(plist::Value::as_string) {
+        if words.is_empty() {
+            words.push(program);
+        } else {
+            words[0] = program;
         }
-        Some("uv") if words.next() == Some("run") => match words.next() {
-            Some("--project") => words.next().is_some() && words.next() == Some("careerbrew"),
-            Some(flag) if flag.starts_with("--project=") => words.next() == Some("careerbrew"),
-            _ => false,
-        },
-        _ => false,
     }
+    uses_python(PythonCommand::Words(&words))
 }
 
 /// Read only the user's own regular plist files. No job arguments or parser
@@ -763,12 +757,31 @@ fn launch_agent_rows(rows: &mut Vec<CheckRow>) {
     };
     let library = home.join("Library");
     let folder = library.join("LaunchAgents");
-    if library.is_symlink() || folder.is_symlink() {
-        return;
+    for dir in [&library, &folder] {
+        if dir.is_symlink() {
+            let name = if dir == &library {
+                "Library"
+            } else {
+                "LaunchAgents"
+            };
+            rows.push(row(
+                &format!("LaunchAgents check not complete: {name} is a link"),
+                false,
+                "Inspect the linked folder manually",
+            ));
+            return;
+        }
     }
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // A missing folder is an empty job set on macOS. Other platforms
+            // have no LaunchAgents service, but can still supply a fixture.
+            if cfg!(target_os = "macos") {
+                rows.push(row("LaunchAgents: 0 files read", true, ""));
+            }
+            return;
+        }
         Err(_) => {
             rows.push(row(
                 "LaunchAgents check not complete",
@@ -779,33 +792,55 @@ fn launch_agent_rows(rows: &mut Vec<CheckRow>) {
         }
     };
     let mut names = Vec::new();
-    let mut incomplete = false;
+    let mut invalid = Vec::new();
+    let mut read = 0;
     for entry in entries {
         let Ok(entry) = entry else {
-            incomplete = true;
+            invalid.push("unreadable directory entry".to_owned());
             continue;
         };
         let path = entry.path();
         if path.extension().is_none_or(|ext| ext != "plist") {
             continue;
         }
+        let file = entry
+            .file_name()
+            .to_string_lossy()
+            .replace(char::is_control, " ");
         if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
-            incomplete = true;
+            invalid.push(file);
             continue;
         }
         let Ok(plist::Value::Dictionary(job)) = plist::Value::from_file(&path) else {
-            incomplete = true;
+            invalid.push(file);
             continue;
         };
+        if job
+            .get("Program")
+            .and_then(plist::Value::as_string)
+            .is_none()
+            && job
+                .get("ProgramArguments")
+                .and_then(plist::Value::as_array)
+                .and_then(|args| args.first())
+                .and_then(plist::Value::as_string)
+                .is_none()
+        {
+            invalid.push(file);
+            continue;
+        }
+        read += 1;
         if python_job(&job) {
-            let file = entry.file_name();
             let label = job
                 .get("Label")
                 .and_then(plist::Value::as_string)
                 .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| file.to_str().unwrap_or("unnamed job"));
+                .unwrap_or(&file);
             names.push(label.replace(char::is_control, " "));
         }
+    }
+    if names.is_empty() && invalid.is_empty() {
+        rows.push(row(&format!("LaunchAgents: {read} files read"), true, ""));
     }
     names.sort();
     for name in names {
@@ -815,17 +850,41 @@ fn launch_agent_rows(rows: &mut Vec<CheckRow>) {
             "Use the installed careerbrew launcher instead of Python or uv, then reload the job",
         ));
     }
-    if incomplete {
+    invalid.sort();
+    for file in invalid {
         rows.push(row(
-            "LaunchAgents check not complete",
+            &format!("LaunchAgents check not complete: {file}"),
             false,
-            "Check for unreadable or invalid job files",
+            "Check for linked, unreadable or invalid job files",
         ));
     }
 }
 
 /// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let mut jobs = Vec::new();
+    launch_agent_rows(&mut jobs);
+    let result = run_checks(args, ctx, &mut jobs);
+    // A handoff replaces this process. Print the rows first, and never
+    // expose names if the ordinary redaction sources are unavailable.
+    if result.is_none() && !jobs.is_empty() {
+        if let Ok(terms) = redaction::terms_for_print(&ctx.root) {
+            for job in jobs {
+                let mark = if job.ok { "pass" } else { "FAIL" };
+                let line = format!("{mark}  {} {}", job.label, job.fix);
+                eprintln!(
+                    "{}",
+                    careerbrew_policy::outputs::redact_union(line.trim_end(), &terms)
+                );
+            }
+        } else {
+            eprintln!("FAIL  LaunchAgents check cannot show results safely; check redaction terms");
+        }
+    }
+    result
+}
+
+fn run_checks(args: &Parsed, ctx: &Ctx, jobs: &mut Vec<CheckRow>) -> Option<Outcome> {
     let offline = args.flag("offline");
     if !offline {
         if let Some((name, wrong, fix)) = careerbrew_sources::transport::checkup_proxy_error() {
@@ -855,7 +914,9 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = redaction::sensitive_terms(&ctx.root, &plugins)?;
     let scan_terms = redaction::plugin_terms(&plugins, 1)?;
     let python = careerbrew_setup::plugins::python_form(&plugins);
-    let verified = redaction::verify(&plugins);
+    // The parity verifier declines links and non-UTF-8 names. The normal
+    // plugin verifier hashes regular files without following links.
+    let verified = redaction::verify(&plugins).or_else(|| careerbrew_setup::plugins::verify().ok());
     let integrity = match &verified {
         Some(entries) => {
             let changed = entries.iter().filter(|(_, same)| !same).count();
@@ -870,7 +931,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             )
         }
         None if !python.skipped.is_empty() => row(
-            "plugin verification not complete; plugin commands skipped",
+            "plugin files could not be verified",
             false,
             "careerbrew plugin verify",
         ),
@@ -913,11 +974,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    let steps = if verified.is_some() {
-        plugin_steps(&plugins)?
-    } else {
-        Vec::new()
-    };
+    let steps = plugin_steps(&plugins)?;
     if steps.iter().any(|step| matches!(step, PluginStep::Missing)) {
         return blocked(NO_TOOL);
     }
@@ -1152,7 +1209,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "careerbrew plugin list",
         ));
     }
-    launch_agent_rows(&mut rows);
+    rows.append(jobs);
     let bad = rows.iter().filter(|r| !r.ok).count();
     emit_fields(
         &ctx.root,

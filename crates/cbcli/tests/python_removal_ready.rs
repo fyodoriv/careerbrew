@@ -235,6 +235,192 @@ fn names_all_twelve_uses_and_none_of_ten_harmless_files() {
     assert_eq!(check["ready"], false);
 }
 
+#[test]
+fn commands_mean_the_same_in_jobs_servers_hooks_and_scripts() {
+    let home = inventory_home();
+    let jobs = home.base.join("Library/LaunchAgents");
+    std::fs::create_dir_all(&jobs).unwrap();
+    let cases: &[(&[&str], bool)] = &[
+        // Jobs used to match only a fixed executable and the first two arguments.
+        (
+            &["/bin/zsh", "-lc", "cd demo && uv run careerbrew day start"],
+            true,
+        ),
+        (&["sh", "-c", "uv run careerbrew"], true),
+        (&["uv", "run", "careerbrew"], true),
+        (
+            &["uv", "run", "--quiet", "--project", "x", "careerbrew"],
+            true,
+        ),
+        (&["uv", "run", "python", "-m", "careerbrew"], true),
+        (&[".venv/bin/python3.12", "-m", "careerbrew"], true),
+        (&["/usr/bin/env", "python3", "-m", "careerbrew"], true),
+        // Plugin commands used to require adjacent python, -m and module words.
+        (
+            &["uv", "run", "--project", "x", "careerbrew", "day", "list"],
+            true,
+        ),
+        (&["/x/.venv/bin/careerbrew"], true),
+        (&["venv/bin/careerbrew", "day"], true),
+        (&["python3", "-u", "-m", "careerbrew"], true),
+        (
+            &["uvx", "--directory", "x", "--with", "y", "careerbrew"],
+            true,
+        ),
+        (
+            &["pipx", "run", "-p", "x", "python3", "-m", "careerbrew.day"],
+            true,
+        ),
+        // Substring matches confuse prose, unrelated tools and paths with programs.
+        (&["#", "python", "-m", "careerbrew"], false),
+        (
+            &["See", "python3", "-m", "careerbrew", "in", "the", "README."],
+            false,
+        ),
+        (&["python3", "other.py"], false),
+        (&["uv", "run", "pytest"], false),
+        (&["uv", "run", "--directory", "careerbrew", "pytest"], false),
+    ];
+    for (i, &(words, _)) in cases.iter().enumerate() {
+        let text = words
+            .iter()
+            .map(|word| {
+                if word.contains(' ') {
+                    format!("'{word}'")
+                } else {
+                    word.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let server =
+            serde_json::json!({"servers":{"demo":{"command":words[0],"args":&words[1..]}}});
+        let hook = serde_json::json!({"hooks":[{"command":text}]});
+        for (name, data) in [
+            ("script.sh", text),
+            ("hook.json", hook.to_string()),
+            ("server.json", server.to_string()),
+        ] {
+            home.write(&format!("plugins/demo/{i}-{name}"), &data);
+        }
+        let mut job = plist::Dictionary::new();
+        job.insert("Label".into(), format!("fixture-{i}-job").into());
+        job.insert("WorkingDirectory".into(), "demo".into());
+        job.insert(
+            "ProgramArguments".into(),
+            plist::Value::Array(
+                words
+                    .iter()
+                    .map(|s| plist::Value::String(s.to_string()))
+                    .collect(),
+            ),
+        );
+        plist::Value::Dictionary(job)
+            .to_file_xml(jobs.join(format!("{i}.plist")))
+            .unwrap();
+    }
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    let report = checkup_blockers(&home);
+    for (i, &(_, expected)) in cases.iter().enumerate() {
+        for name in ["script.sh", "hook.json", "server.json"] {
+            let file = format!("demo/{i}-{name}");
+            assert_eq!(
+                check["uses"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|hit| hit["file"] == file),
+                expected,
+                "{file}"
+            );
+        }
+        assert_eq!(
+            report.contains(&format!("fixture-{i}-job")),
+            expected,
+            "job {i}"
+        );
+    }
+}
+
+#[test]
+fn binary_assets_and_bytecode_do_not_hide_a_finished_scan() {
+    let home = inventory_home();
+    home.write("plugins/demo/__pycache__/cache.pyc", "");
+    for ext in ["png", "jpg", "pdf", "pyc", "zip"] {
+        std::fs::write(home.data.join(format!("plugins/demo/asset.{ext}")), [0xff]).unwrap();
+    }
+    let check = home.json(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(check["binaries"], 5);
+    assert_eq!(check["caches"], 1);
+    assert_eq!(check["ready"], true);
+}
+
+#[test]
+fn clean_jobs_have_a_count_and_unread_jobs_have_names() {
+    use std::os::unix::fs::symlink;
+    let home = inventory_home();
+    let folder = home.base.join("Library/LaunchAgents");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut job = plist::Dictionary::new();
+    job.insert("Program".into(), "bin/careerbrew".into());
+    plist::Value::Dictionary(job)
+        .to_file_xml(folder.join("clean.plist"))
+        .unwrap();
+    let (_, out, _) = home.run(NOW, &["checkup", "--offline"]);
+    assert!(out.contains("pass  LaunchAgents: 1 files read"));
+    symlink("clean.plist", folder.join("link.plist")).unwrap();
+    std::fs::write(folder.join("broken.plist"), "invalid").unwrap();
+    let report = checkup_blockers(&home);
+    assert!(report.contains("broken.plist") && report.contains("link.plist"));
+    std::fs::rename(&folder, home.base.join("elsewhere")).unwrap();
+    symlink("../elsewhere", &folder).unwrap();
+    assert!(checkup_blockers(&home).contains("LaunchAgents is a link"));
+}
+
+#[test]
+fn a_link_does_not_disable_an_allowed_plugin_step() {
+    let home = inventory_home();
+    let plugin = home.base.join("demo-source");
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: 1.0.0\ncheckup: [{name: sample, run: ['true']}]\n",
+    )
+    .unwrap();
+    home.ok(
+        NOW,
+        &["plugin", "add", plugin.to_str().unwrap(), "--allow-exec"],
+    );
+    std::os::unix::fs::symlink("target", home.data.join("plugins/demo/link")).unwrap();
+    let scan = home.json(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(scan["examples"], serde_json::json!(["demo/link"]));
+    assert!(checkup_blockers(&home).contains("Python inventory not complete"));
+    let report: serde_json::Value =
+        serde_json::from_str(&home.read("out/reports/latest.json")).unwrap();
+    assert!(report["done"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["label"] == "demo: sample"));
+}
+
+#[test]
+fn inventory_errors_stay_native_and_jobs_are_checked_before_handoff() {
+    let home = Home::new(&[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("work/sources.yaml", "sources:\n"),
+    ]);
+    let folder = home.base.join("Library/LaunchAgents");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("broken.plist"), "invalid").unwrap();
+    let (_, out, err) = home.run(NOW, &["checkup"]);
+    assert!(err.contains("broken.plist") || out.contains("broken.plist"));
+    home.write("plugins.lock.json", "{");
+    let (code, _, err) = home.run(NOW, &["plugin", "list", "--json"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("Python inventory not checked"));
+}
+
 fn checkup_blockers(home: &Home) -> String {
     let (code, _, _) = home.run(NOW, &["checkup"]);
     assert_eq!(code, 1);
@@ -256,10 +442,11 @@ fn skips_are_counted_and_never_signal_ready() {
     let check = home.json(NOW, &["plugin", "list", "--json"]);
     assert_eq!(check["complete"], false);
     assert_eq!(check["ready"], false);
-    assert_eq!(check["skipped"], 4);
+    assert_eq!(check["skipped"], 3);
+    assert_eq!(check["caches"], 1);
     assert_eq!(
         check["examples"],
-        serde_json::json!(["demo/__pycache__", "demo/denied", "demo/large"])
+        serde_json::json!(["demo/denied", "demo/large", "demo/node_modules"])
     );
     let text = home.ok(NOW, &["plugin", "list"]);
     assert!(text.contains("not complete") && !text.contains("ready"));

@@ -371,22 +371,26 @@ Plugin code that uses `careerbrew.work.drafts` or `python -m careerbrew.checkup_
 
 `careerbrew plugin list` names each installed plugin file that imports `careerbrew` or runs `python -m careerbrew`, one `python form:` line with the replacement.
 `careerbrew checkup` reports uses and incomplete reads as failed checks in the terminal and in `out/reports/latest.json`.
-If it cannot verify an incomplete tree, it skips plugin commands.
+An unrelated link in an installed tree does not disable a plugin's allowed checkup steps.
+Installation still rejects links.
 Read the `python inventory v2` line for the number of plugins, files read, files checked by lines and entries skipped.
 A missing inventory line means **not checked**. Update the program and run the command again.
-`careerbrew plugin list --json` returns the inventory with `version`, `plugins`, `files`, `by_lines`, `skipped`, `examples`, `uses`, `complete` and `ready`.
+`careerbrew plugin list --json` returns the inventory with `version`, `plugins`, `files`, `by_lines`, `binaries`, `caches`, `skipped`, `examples`, `uses`, `complete` and `ready`.
 Only a complete scan with no uses reports ready.
-Unreadable files, files over 1 MiB, links and excluded folders (`node_modules`, `__pycache__`) make the check incomplete.
+Links, unreadable files, text files over 1 MiB and `node_modules` make the check incomplete.
+Known binary assets and `__pycache__` directories count separately and do not block readiness.
+If the program cannot read plugin metadata or safely hide private terms, the JSON command exits with an error and does not start Python.
 Each excluded folder counts once. The first three skipped paths appear in name order. Git metadata is outside the scan.
 
 Checkup also reads the current user's LaunchAgents plist files.
-It names jobs that run `python -m careerbrew`, a virtual environment's `.venv/bin/careerbrew` or `uv run --project … careerbrew`.
+A clean check reports how many files it read. Linked folders and invalid or linked plist files get a warning.
+Jobs, plugin servers, hooks and scripts share one command check.
+It recognizes versioned Python commands, `env`, shell command strings, `uv run`, `uvx`, `pipx run` and the launcher in a `venv` or `.venv` directory.
 Replace the Python invocation with the installed launcher and reload the job.
 Checkup never edits a job or prints its arguments. Plugin inventory readiness covers plugins only.
 The check pairs `command` and `args` within one JSON, YAML or TOML object.
 It also looks for imports after a colon and literal calls to `importlib.import_module` and `runpy.run_module`.
 Files in other formats and files that fail to parse get a line check and count toward `by_lines`.
-Links, files over 1 MiB and files that are not text are not read.
 
 ## Problems a plugin command finds
 

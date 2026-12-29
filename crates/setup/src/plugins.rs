@@ -571,6 +571,12 @@ pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
     let mut links = Vec::new();
     symlink_paths(root, root, &mut links)?;
     links.sort();
+    Ok(resource_facts(data, root, &links))
+}
+
+// Installation checks every link. During an inventory the separate walk
+// accounts for skipped links, even when a directory cannot be listed.
+fn resource_facts(data: &Value, root: &Path, links: &[String]) -> Value {
     let mut facts = json!({"symlinks": links, "provides": {}, "live": {}, "terms_inside": true});
     if let Some(team_settings) = data.get("team_settings") {
         facts["team_settings_valid"] = json!(
@@ -622,7 +628,7 @@ pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
             );
         }
     }
-    Ok(facts)
+    facts
 }
 
 pub(crate) fn step_name(raw: &str) -> Result<String> {
@@ -1764,6 +1770,25 @@ pub struct Installed {
     pub root: PathBuf,
 }
 
+thread_local! {
+    // All readers in one synchronous diagnostic command (including policy,
+    // redaction and coverage) must see the same installed plugin rules.
+    static INVENTORY_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Scope to one CLI invocation on this thread. Restore the prior mode even on unwind.
+/// Installation always uses strict validate_manifest, independent of this scope.
+pub fn with_inventory_read<T>(run: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            INVENTORY_READ.set(self.0);
+        }
+    }
+    let _restore = Restore(INVENTORY_READ.replace(true));
+    run()
+}
+
 pub fn installed() -> Result<Vec<Installed>> {
     installed_with_check(true)
 }
@@ -1778,9 +1803,27 @@ pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
     let mut out = Vec::new();
     for (name, entry) in lock_entries(&lock)? {
         let root = ctx.root.join("plugins").join(name);
+        let inventory = INVENTORY_READ.get();
+        if inventory && (!valid_name(name) || root.is_symlink() || root.join(MANIFEST).is_symlink())
+        {
+            return Err(error("cannot inspect a linked plugin root or manifest"));
+        }
         let manifest = read_manifest(ctx, &root, true)?;
         if check {
-            validate_manifest(&manifest, &root).map_err(|e| {
+            let checked = if inventory {
+                // An extra link must appear in the inventory. Keep validation
+                // of the manifest and the bounds on its declared resources.
+                let facts = resource_facts(&manifest, &root, &[]);
+                validate_manifest_data(
+                    &manifest,
+                    &facts,
+                    careerbrew_vault::events::project_version(),
+                    &work_step_error,
+                )
+            } else {
+                validate_manifest(&manifest, &root)
+            };
+            checked.map_err(|e| {
                 error(format!(
                     "installed plugin {name} has an invalid manifest: {} (fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove {name}`)",
                     e.message
@@ -1867,9 +1910,7 @@ fn dynamic_import(statement: &str) -> bool {
     false
 }
 
-/// What replaces the Python form on one line, or None when it has none (#3062).
-fn python_form_line(line: &str) -> Option<&'static str> {
-    let line = before_comment(line.trim_start());
+fn imports_package(line: &str) -> bool {
     let uses_package = |statement: &str| {
         imports_careerbrew(statement)
             || statement.split_once(':').is_some_and(|(head, body)| {
@@ -1893,38 +1934,134 @@ fn python_form_line(line: &str) -> Option<&'static str> {
             })
             || dynamic_import(statement)
     };
-    let statements = line.split(';').any(uses_package);
-    let code_arg = line.contains("python")
-        && line.contains("-c")
-        && shell_words(line).is_some_and(|words| {
-            words.windows(3).any(|args| {
-                matches!(
-                    Path::new(&args[0]).file_name().and_then(|s| s.to_str()),
-                    Some("python" | "python3")
-                ) && args[1] == "-c"
-                    && before_comment(&args[2]).split(';').any(uses_package)
-            })
-        });
-    // An inline command: the code sits between quotes.
-    let inline = line.contains("python")
-        && (['"', '\'', '`'].into_iter().any(|quote| {
-            line.split([quote, ';']).any(|statement| {
-                imports_careerbrew(statement)
-                    || statement
-                        .trim_start()
-                        .strip_prefix("if ")
-                        .and_then(|condition| condition.split_once(':'))
-                        .is_some_and(|(_, body)| imports_careerbrew(body))
-            })
-        }) || line.split("-m careerbrew").skip(1).any(|rest| {
-            rest.chars()
-                .next()
-                .is_none_or(|next| next.is_whitespace() || ".\"'`),;".contains(next))
-        }));
-    if !(statements || inline || code_arg) {
+    before_comment(line).split(';').any(uses_package)
+}
+
+pub enum PythonCommand<'a> {
+    Words(&'a [&'a str]),
+    Text(&'a str),
+}
+
+/// Classify the executable and its arguments without executing any command.
+/// Keep argv boundaries. Only shell text and nested command strings need splitting.
+pub fn uses_python(command: PythonCommand<'_>) -> bool {
+    fn detect(input: PythonCommand<'_>, depth: usize) -> bool {
+        if depth > 16 {
+            return false;
+        }
+        let mut words = match input {
+            PythonCommand::Words(words) => words,
+            PythonCommand::Text(text) => {
+                let text = text.trim_start();
+                let text = before_comment(text.strip_prefix("#!").unwrap_or(text));
+                let Some(tokens) = shell_words(text) else {
+                    return false;
+                };
+                let args: Vec<_> = tokens.iter().map(String::as_str).collect();
+                return args
+                    .split(|s| matches!(*s, "&&" | "||" | ";" | "|"))
+                    .any(|part| detect(PythonCommand::Words(part), depth + 1));
+            }
+        };
+        let mut runner = false;
+        while let Some((&program, args)) = words.split_first() {
+            let path = Path::new(program);
+            let name = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
+            if (runner && program == "careerbrew")
+                || path.ends_with(".venv/bin/careerbrew")
+                || path.ends_with("venv/bin/careerbrew")
+            {
+                return true;
+            }
+            if name.starts_with("python") {
+                return args.windows(2).any(|pair| match pair[0] {
+                    "-m" => {
+                        pair[1] == "careerbrew"
+                            || pair[1]
+                                .strip_prefix("careerbrew.")
+                                .is_some_and(|s| !s.is_empty())
+                    }
+                    "-c" => pair[1].lines().any(imports_package),
+                    _ => false,
+                });
+            }
+            if matches!(name, "sh" | "bash" | "zsh" | "fish" | "dash" | "ksh") {
+                return args.windows(2).any(|pair| {
+                    matches!(pair[0], "-c" | "-lc")
+                        && detect(PythonCommand::Text(pair[1]), depth + 1)
+                });
+            }
+            words = match name {
+                "env" | "exec" | "command" => args,
+                "uv" | "pipx" if args.first() == Some(&"run") => {
+                    runner = true;
+                    &args[1..]
+                }
+                "uvx" => {
+                    runner = true;
+                    args
+                }
+                _ => return false,
+            };
+            while let Some((&word, rest)) = words.split_first() {
+                if word == "--" {
+                    words = rest;
+                    break;
+                }
+                if name == "env" && word.contains('=') {
+                    words = rest;
+                    continue;
+                }
+                if !word.starts_with('-') {
+                    break;
+                }
+                words = if matches!(
+                    word,
+                    "--project"
+                        | "--directory"
+                        | "--with"
+                        | "--with-editable"
+                        | "--with-requirements"
+                        | "--python"
+                        | "-p"
+                        | "--from"
+                        | "--spec"
+                        | "--extra"
+                        | "--group"
+                        | "--index"
+                        | "--index-url"
+                        | "--env-file"
+                        | "--config-file"
+                        | "--cache-dir"
+                        | "--unset"
+                        | "-u"
+                        | "-C"
+                ) {
+                    rest.get(1..).unwrap_or_default()
+                } else {
+                    rest
+                };
+            }
+        }
+        false
+    }
+    detect(command, 0)
+}
+
+fn python_form_line(line: &str) -> Option<&'static str> {
+    if !line.contains("careerbrew")
+        || !(imports_package(line) || uses_python(PythonCommand::Text(line)))
+    {
         return None;
     }
-    Some(if line.contains("careerbrew.work.drafts") {
+    Some(replacement(line))
+}
+
+fn replacement(line: &str) -> &'static str {
+    if line.contains("careerbrew.work.drafts") {
         "careerbrew draft"
     } else if line.contains("careerbrew.checkup_runs") {
         "careerbrew checkup-runs"
@@ -1934,7 +2071,7 @@ fn python_form_line(line: &str) -> Option<&'static str> {
         "careerbrew"
     } else {
         "the careerbrew command (docs/plugins.md)"
-    })
+    }
 }
 
 fn command_document(path: &Path, text: &str) -> Option<Value> {
@@ -1950,20 +2087,33 @@ fn command_document(path: &Path, text: &str) -> Option<Value> {
 fn structured_python_form(node: &Value) -> Option<&'static str> {
     match node {
         Value::Object(map) => {
-            if let (Some(program), Some(args)) = (
-                map.get("command").and_then(Value::as_str),
-                map.get("args").and_then(Value::as_array),
-            ) {
-                let name = Path::new(program).file_name().and_then(|n| n.to_str());
-                if matches!(name, Some("python" | "python3")) {
-                    if let [Value::String(flag), Value::String(arg), ..] = args.as_slice() {
-                        if flag == "-m" && (arg == "careerbrew" || arg.starts_with("careerbrew.")) {
-                            return python_form_line(&format!("python -m {arg} "));
-                        }
-                        if flag == "-c" {
-                            return arg.lines().find_map(python_form_line);
+            for key in ["command", "run"] {
+                let Some(command) = map.get(key) else {
+                    continue;
+                };
+                match command {
+                    Value::String(text) if !map.contains_key("args") => {
+                        if uses_python(PythonCommand::Text(text)) {
+                            return Some(replacement(text));
                         }
                     }
+                    Value::String(_) | Value::Array(_) => {
+                        let mut words: Vec<_> = match command {
+                            Value::String(s) => vec![s.as_str()],
+                            Value::Array(items) => items
+                                .iter()
+                                .map(|v| v.as_str().unwrap_or_default())
+                                .collect(),
+                            _ => unreachable!(),
+                        };
+                        if let Some(args) = map.get("args").and_then(Value::as_array) {
+                            words.extend(args.iter().map(|v| v.as_str().unwrap_or_default()));
+                        }
+                        if uses_python(PythonCommand::Words(&words)) {
+                            return Some(replacement(&format!("{} ", words.join(" "))));
+                        }
+                    }
+                    _ => (),
                 }
             }
             map.values().find_map(structured_python_form)
@@ -1978,6 +2128,8 @@ fn structured_python_form(node: &Value) -> Option<&'static str> {
 pub struct PythonInventory {
     pub files: usize,
     pub by_lines: usize,
+    pub binaries: usize,
+    pub caches: usize,
     pub skipped: Vec<String>,
     pub uses: Vec<(String, &'static str)>,
 }
@@ -2031,9 +2183,42 @@ pub fn python_form(plugins: &[Installed]) -> PythonInventory {
                 if meta.is_dir() {
                     match entry.file_name().to_str() {
                         Some(".git") => (),
-                        Some("node_modules" | "__pycache__") => scan.skipped.push(relative(&path)),
+                        Some("__pycache__") => scan.caches += 1,
+                        Some("node_modules") => scan.skipped.push(relative(&path)),
                         _ => folders.push(path),
                     }
+                    continue;
+                }
+                if meta.is_file()
+                    && path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| {
+                            matches!(
+                                ext.to_ascii_lowercase().as_str(),
+                                "png"
+                                    | "jpg"
+                                    | "jpeg"
+                                    | "gif"
+                                    | "webp"
+                                    | "ico"
+                                    | "pdf"
+                                    | "pyc"
+                                    | "zip"
+                                    | "gz"
+                                    | "xz"
+                                    | "bz2"
+                                    | "tar"
+                                    | "woff"
+                                    | "woff2"
+                                    | "ttf"
+                                    | "mp3"
+                                    | "mp4"
+                                    | "wav"
+                            )
+                        })
+                {
+                    scan.binaries += 1;
                     continue;
                 }
                 if !meta.is_file() || meta.len() > 1 << 20 || meta.mode() & 0o444 == 0 {

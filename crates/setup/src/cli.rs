@@ -161,6 +161,7 @@ pub fn plugin_inventory_json(terms: &[String]) -> Result<String> {
     let examples: Vec<_> = scan.examples().iter().map(|file| hide(file)).collect();
     let report = json!({
         "version":2, "plugins":installed.len(), "files":scan.files, "by_lines":scan.by_lines,
+        "binaries":scan.binaries, "caches":scan.caches,
         "skipped":scan.skipped.len(), "examples":examples, "uses":uses,
         "complete":scan.skipped.is_empty(), "ready":scan.status()=="ready"
     });
@@ -196,16 +197,16 @@ pub fn cmd_plugin_list() -> Result<String> {
         ));
     }
     out.push_str(&format!(
-        "python inventory v2: {}, plugins={} files={} skipped={} by_lines={}\n",
+        "python inventory v2: {}, plugins={} files={} skipped={} by_lines={} binaries={} caches={}\n",
         python.status(),
         installed.len(),
         python.files,
         python.skipped.len(),
-        python.by_lines
+        python.by_lines, python.binaries, python.caches
     ));
     if !python.skipped.is_empty() {
         out.push_str(&format!(
-            "Skipped (including any node_modules and __pycache__ folders): {}\n",
+            "Skipped (including any node_modules folders): {}\n",
             python.examples().join(", ")
         ));
     }

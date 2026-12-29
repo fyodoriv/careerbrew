@@ -99,8 +99,16 @@ pub(crate) fn run(
     let result = match name {
         "machine.show" => careerbrew_setup::cli::cmd_machine_show().map(|out| (out, 0)),
         "plugin.list" if rest == ["--json"] => {
+            let failed = |reason: &str| Outcome {
+                stdout: String::new(),
+                stderr: format!("error: Python inventory not checked: {reason}\n"),
+                code: 2,
+                emit_event: false,
+            };
             let Some(terms) = say_terms(&root) else {
-                return Some(refuse(name, "redaction"));
+                return Some(failed(
+                    "cannot safely read redaction terms; check the profile and plugin terms",
+                ));
             };
             return Some(match careerbrew_setup::cli::plugin_inventory_json(&terms) {
                 Ok(stdout) => Outcome {
@@ -109,7 +117,9 @@ pub(crate) fn run(
                     code: 0,
                     emit_event: true,
                 },
-                Err(_) => refuse(name, "handler"),
+                Err(_) => {
+                    failed("cannot read installed plugins; check the plugin lock and manifests")
+                }
             });
         }
         "plugin.list" => careerbrew_setup::cli::cmd_plugin_list().map(|out| (out, 0)),
