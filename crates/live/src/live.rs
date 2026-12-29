@@ -879,6 +879,8 @@ pub fn verdict(row: &Value, open_ids: &BTreeSet<String>) -> String {
     }
 }
 
+const PULL_AGAIN: &str = " again, then run: careerbrew work live cycle";
+
 fn actions(
     not_stored: &[String],
     counts: &Value,
@@ -887,7 +889,7 @@ fn actions(
 ) -> Vec<String> {
     let mut out = not_stored
         .iter()
-        .map(|source| format!("pull {source} again, then run: careerbrew work live cycle"))
+        .map(|source| format!("pull {source}{PULL_AGAIN}"))
         .collect::<Vec<_>>();
     let acts = followups
         .iter()
@@ -1067,6 +1069,8 @@ fn finish_cycle(
     }
     state["cycles"] = json!(state["cycles"].as_i64().unwrap_or_default() + 1);
     let damaged = damaged_history(root, state);
+    // Keep not_stored for diagnostics. A fresh pull would overwrite the waiting intake.
+    let retry_sources: &[String] = if damaged.is_empty() { &not_stored } else { &[] };
     let source_records = results
         .iter()
         .map(|(name, row)| {
@@ -1091,7 +1095,7 @@ fn finish_cycle(
         "counts": counts,
         "followups": followups,
         "goals": goal_updates,
-        "actions": actions(&not_stored, &counts, research, followups),
+        "actions": actions(retry_sources, &counts, research, followups),
         "review_sessions": followups.iter().flat_map(|row| row["actions"].as_array().into_iter().flatten()).filter(|action| text(Some(action)).starts_with("review session opened")).count(),
     });
     state["last"] = json!({"n": rec["n"].clone(), "at": rec["at"].clone(), "status": rec["status"].clone(), "not_stored": rec["not_stored"].clone(), "counts": rec["counts"].clone()});
@@ -1512,12 +1516,21 @@ pub(crate) fn status_with_record(root: &Path) -> Result<(Value, Canon)> {
         .cloned()
         .unwrap_or_else(|| json!({}));
     // The state is saved before the cycle log. Keep the repair visible if the log is missing or stale.
-    let actions = match state["last"]["history_repairs"].as_array() {
+    let mut actions = match state["last"]["history_repairs"].as_array() {
         Some(repairs) if last["n"] != state["last"]["n"] => json!(repairs),
         _ => field(&last, "actions")
             .cloned()
             .unwrap_or_else(|| json!([])),
     };
+    // Older cycle logs can contain both the repair and the conflicting pull action.
+    if truthy(field(&last["health"], "damaged")) {
+        if let Some(rows) = actions.as_array_mut() {
+            rows.retain(|row| {
+                !row.as_str()
+                    .is_some_and(|s| s.starts_with("pull ") && s.ends_with(PULL_AGAIN))
+            });
+        }
+    }
     let status = json!({
         "running": state["running"].clone(),
         "started_at": field(&state, "started_at").cloned().unwrap_or_else(|| json!("")),

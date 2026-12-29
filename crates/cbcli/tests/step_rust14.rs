@@ -3489,6 +3489,14 @@ fn a_live_cycle_names_each_damaged_history_file_and_adds_no_row() {
         // First an idle cycle, then one with a new row to take in.
         for message in [None, Some("1792937999.000200")] {
             if let Some(ts) = message {
+                // A required source with new intake normally gets a pull-again action.
+                let sources = home.data.join("work/live-sources.yaml");
+                let config = std::fs::read_to_string(&sources).unwrap();
+                std::fs::write(
+                    sources,
+                    config.replace("kind: chat", "kind: chat\n  required: true"),
+                )
+                .unwrap();
                 std::fs::write(&inbox, chat_message(ts)).unwrap();
             }
             let got = observe_current(&home, &args, &Side::Native);
@@ -3496,6 +3504,28 @@ fn a_live_cycle_names_each_damaged_history_file_and_adds_no_row() {
             assert!(got.stdout.contains(&warning), "{file}: {got:?}");
             let cycle = last_cycle(&home);
             assert_eq!(cycle["health"]["damaged"], json!([file]), "{cycle}");
+            if message.is_some() {
+                assert_eq!(cycle["not_stored"], json!(["chat"]), "{cycle}");
+                // Status must also handle a cycle saved before the repair.
+                let mut legacy = cycle;
+                legacy["actions"].as_array_mut().unwrap().push(json!(
+                    "pull chat again, then run: careerbrew work live cycle"
+                ));
+                std::fs::write(
+                    home.data.join("work/live/cycles.jsonl"),
+                    format!("{legacy}\n"),
+                )
+                .unwrap();
+                let status = observe_current(&home, &["work", "live", "status"], &Side::Native);
+                assert_eq!(status.code, Some(0), "{status:?}");
+                for out in [&got.stdout, &status.stdout] {
+                    assert!(
+                        out.contains(&warning) && out.contains("Do not pull again"),
+                        "{out}"
+                    );
+                    assert!(!out.contains("pull chat again"), "{out}");
+                }
+            }
             assert_eq!(std::fs::read(&path).unwrap(), broken, "{file}");
         }
     }
