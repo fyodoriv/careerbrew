@@ -99,7 +99,7 @@ fn restart(sealed: bool) {
     };
 
     open();
-    assert_eq!(saved_token(), TOKEN);
+    assert!(saved_token() == TOKEN);
     let first = pid();
     #[cfg(target_os = "linux")]
     {
@@ -114,6 +114,16 @@ fn restart(sealed: bool) {
             .any(|window| window == TOKEN.as_bytes()));
     }
     let tab = server(port);
+    // An existing bookmark upgrades the old root cookie without a new link.
+    let upgraded = ask(
+        &tab,
+        "GET",
+        "/api/session",
+        &[cookie(&tab, TOKEN), site("same-origin")],
+        "",
+    );
+    let session = scoped_cookie(&upgraded, "/api/session");
+    let exercises = scoped_cookie(&upgraded, "/exercises");
     assert_eq!(overview(&tab, TOKEN).status, 200);
     assert_eq!(
         overview(&tab, "synthetic-pinned-token-0123456789").status,
@@ -131,23 +141,132 @@ fn restart(sealed: bool) {
     open();
     assert_ne!(pid(), first, "a new server");
     assert_eq!(overview(&tab, TOKEN).status, 200, "the old tab's token");
-    assert_eq!(saved_token(), TOKEN);
+    assert!(saved_token() == TOKEN);
+    let restore = || {
+        ask(
+            &tab,
+            "GET",
+            "/api/session",
+            &[session.clone(), site("same-origin")],
+            "",
+        )
+    };
+    let practice = || {
+        ask(
+            &tab,
+            "GET",
+            "/exercises",
+            std::slice::from_ref(&exercises),
+            "",
+        )
+    };
+    assert_eq!(restore().status, 200);
+    assert_eq!(practice().status, 200);
     // A server that was given the token keeps it after a rotation.
     let rotated = command(&home, NOW, &["web", "rotate-token", "--yes"])
         .output()
         .unwrap();
     assert!(rotated.status.success(), "{rotated:?}");
     assert_eq!(overview(&tab, TOKEN).status, 401, "the server kept a copy");
+    assert_eq!(restore().status, 401);
+    assert_eq!(practice().status, 401);
     assert_eq!(overview(&tab, &saved_token()).status, 200);
     let opened = lines(&links);
     assert_eq!(opened.len(), 2);
     let want = format!("http://127.0.0.1:{port}/#/today&token={TOKEN}");
-    assert_eq!(opened, [want.clone(), want]);
+    assert!(opened == [want.clone(), want]);
     for name in ["events.jsonl", "web.log"] {
         let log = std::fs::read_to_string(home.data.join("logs").join(name)).unwrap_or_default();
         assert!(!log.contains(TOKEN), "{name} holds the token");
         assert!(!log.contains(&saved_token()), "{name} holds the new token");
     }
+}
+
+fn scoped_cookie(reply: &Reply, path: &str) -> String {
+    let attribute = format!("Path={path}");
+    let line = reply
+        .headers
+        .iter()
+        .find(|(name, line)| {
+            name.eq_ignore_ascii_case("Set-Cookie")
+                && line.split("; ").any(|part| part == attribute)
+        })
+        .unwrap_or_else(|| panic!("missing cookie for {path}"))
+        .1
+        .as_str();
+    assert!(line.ends_with("; HttpOnly; SameSite=Strict"));
+    assert!(!line.contains(TOKEN));
+    format!("Cookie: {}", line.split(';').next().unwrap())
+}
+
+/// Exercise curl's cookie jar against a second loopback port (#3064).
+/// Pass the synthetic header on stdin. Never print the jar or request.
+#[test]
+fn another_loopback_root_gets_only_the_migration_marker() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::process::Stdio;
+
+    let home = home("");
+    let server = serve(&home, NOW);
+    let jar = tempfile::NamedTempFile::new().unwrap();
+    let curl = || {
+        let mut cmd = Command::new("curl");
+        cmd.args([
+            "-q",
+            "--noproxy",
+            "*",
+            "--max-time",
+            "10",
+            "--fail",
+            "--silent",
+        ])
+        .stdout(Stdio::null());
+        cmd
+    };
+    let mut sign_in = curl()
+        .args(["--header", "@-", "--data", "{}", "--cookie-jar"])
+        .arg(jar.path())
+        .arg(format!("http://127.0.0.1:{}/api/session", server.1))
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(sign_in.stdin.take().unwrap(), "{}", token(TOKEN)).unwrap();
+    assert!(sign_in.wait().unwrap().success());
+
+    let other = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let address = other.local_addr().unwrap();
+    let reader = std::thread::spawn(move || {
+        let (mut socket, _) = other.accept().unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let mut saw_marker = false;
+        let marker = cookie(&server, "scoped");
+        for line in BufReader::new(&socket).lines() {
+            let line = line.unwrap();
+            if line.is_empty() {
+                break;
+            }
+            assert!(!line.contains(TOKEN));
+            if line.starts_with("Cookie:") {
+                assert!(line == marker);
+                saw_marker = true;
+            }
+        }
+        socket
+            .write_all(b"HTTP/1.0 204 No Content\r\n\r\n")
+            .unwrap();
+        saw_marker
+    });
+    assert!(curl()
+        .arg("--cookie")
+        .arg(jar.path())
+        .arg(format!("http://{address}/"))
+        .status()
+        .unwrap()
+        .success());
+    assert!(reader.join().unwrap());
 }
 
 #[test]
@@ -160,16 +279,45 @@ fn a_tab_with_the_token_gets_an_httponly_strict_cookie_for_127_0_0_1() {
     assert_eq!(reply.status, 200, "{}", reply.body);
     assert!(!reply.body.contains(TOKEN));
     // 30 days from `CREATED`, one day of them gone.
-    assert_eq!(
-        reply.header("Set-Cookie"),
-        Some(
-            format!(
-                "careerbrew-{}={TOKEN}; Max-Age=2505600; Path=/; HttpOnly; SameSite=Strict",
-                server.1
-            )
-            .as_str()
+    // Intentional difference from Python (#3064). Only a harmless marker
+    // reaches the root of a second loopback port.
+    let cookies = reply
+        .headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("Set-Cookie"));
+    assert_eq!(cookies.clone().count(), 3);
+    for (_, line) in cookies {
+        assert!(line.contains("; Max-Age=2505600; "));
+    }
+    let root = scoped_cookie(&reply, "/");
+    let session = scoped_cookie(&reply, "/api/session");
+    let exercises = scoped_cookie(&reply, "/exercises");
+    assert!(root == cookie(&server, "scoped"));
+    let restore = |jar: &str| {
+        ask(
+            &server,
+            "GET",
+            "/api/session",
+            &[jar.to_owned(), site("same-origin")],
+            "",
         )
+    };
+    assert_eq!(restore(&root).status, 401);
+    assert_eq!(restore(&exercises).status, 401);
+    assert_eq!(
+        restore(&format!(
+            "{session}; {}",
+            root.trim_start_matches("Cookie: ")
+        ))
+        .status,
+        200
     );
+    for jar in [&session, &exercises] {
+        assert_eq!(
+            overview(&server, jar.split_once('=').unwrap().1).status,
+            401
+        );
+    }
 
     let wrong = set(&[token("synthetic-wrong-token-0123456789")]);
     assert_eq!((wrong.status, wrong.header("Set-Cookie")), (401, None));
@@ -188,7 +336,7 @@ fn the_cookie_restores_the_token_for_this_apps_own_pages_only() {
 
     let reply = restore(&[jar.clone(), site("same-origin")]);
     assert_eq!(reply.status, 200);
-    assert_eq!(reply.json(), json!({"token": TOKEN}));
+    assert!(reply.json() == json!({"token": TOKEN}));
     assert_eq!(
         reply.header("Cross-Origin-Resource-Policy"),
         Some("same-origin")
@@ -295,7 +443,7 @@ fn the_token_expires_after_web_token_max_days() {
     assert_eq!(overview(&server, TOKEN).status, 200);
     let set = ask(&server, "POST", "/api/session", &[token(TOKEN)], "");
     let cookie_line = set.header("Set-Cookie").unwrap_or_default();
-    assert!(cookie_line.contains("Max-Age=86400;"), "{cookie_line}");
+    assert!(cookie_line.contains("Max-Age=86400;"));
     assert_eq!(stored(&home), TOKEN);
 
     // The same server, with the token now 7 days old. A start would renew it.
@@ -663,7 +811,7 @@ fn a_token_age_with_a_separator_control_is_the_default_age() {
         let line = set.header("Set-Cookie").unwrap_or_default();
         assert!(
             line.contains(&format!("Max-Age={max_age};")),
-            "{saved}: {line}"
+            "{saved}: incorrect cookie lifetime"
         );
         let out = command(&home, NOW, &["web", "rotate-token", "--yes"])
             .output()
