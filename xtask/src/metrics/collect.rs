@@ -190,19 +190,14 @@ fn field(
     today: &str,
     machine: &str,
 ) -> io::Result<()> {
-    let raw = run(
-        "uv",
-        &[
-            "run",
-            "--quiet",
-            "python",
-            "-m",
-            "careerbrew",
-            "metrics",
-            "field",
-            "--json",
-        ],
-    )?;
+    let output = Command::new("scripts/native.sh")
+        .args(["metrics", "field", "--json"])
+        .output()?;
+    if !output.status.success() {
+        return Err(io::Error::other("native field collection failed"));
+    }
+    let data: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| io::Error::other("invalid native field report"))?;
     let since = old
         .get("field_recording_since")
         .and_then(|m| m["value"].as_str())
@@ -214,12 +209,6 @@ fn field(
         &format!("real use, {machine}"),
         FIELD_CMD,
     );
-    let Some(data) = raw
-        .find('{')
-        .and_then(|i| serde_json::from_str::<Value>(&raw[i..]).ok())
-    else {
-        return Ok(());
-    };
     let start = data
         .get("since")
         .ok_or_else(|| io::Error::other("missing field start date"))?;

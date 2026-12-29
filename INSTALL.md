@@ -301,6 +301,7 @@ Unsupported inputs return exit 64 and print a repair message. The launcher never
 The watcher retries unsupported turns at the configured interval. Quiet, successful turns increase the wait. Web requests receive the refusal as JSON.
 ### Roll back to the previous release
 
+The [rollback pin](config/rollback-commit.txt) selects the last main revision before removal. It checks saved command approvals and accepts older proof IDs.
 Stop the web server and run `careerbrew day watch off` first. Quit agents that run careerbrew.
 Use Bash in the original checkout with uv, Node.js and npm installed. If you use a custom data folder, set `CAREERBREW_HOME` to it before you start.
 The commands resolve the existing folder before changing directories. They put that choice in the rollback launcher so a new shell or agent uses the same records.
@@ -317,7 +318,7 @@ The old server needs its own web pages. Build them in the rollback checkout and 
   launcher="$bin/careerbrew"
   marker='# careerbrew launcher, written by scripts/install-launcher.sh'
   if test -e "$launcher"; then grep -Fxq "$marker" "$launcher"; fi
-  pin=$(git rev-parse --verify 'e282cc78b^{commit}')
+  pin=$(git rev-parse --verify "$(cat config/rollback-commit.txt)^{commit}")
   if ! git show-ref --verify --quiet refs/heads/careerbrew-pin; then
     git branch careerbrew-pin "$pin"
   fi
