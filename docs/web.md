@@ -176,6 +176,8 @@ Career-ops scripts get 16 minutes. Installation allows a day per Git or npm step
 
 If tab storage is blocked, allow it and retry sign-in. A broken link offers a return to Dashboard.
 
+When the machine role cannot load, Retry checks it again. Personal pages stay closed until the role is confirmed.
+
 ## Architecture
 
 - `web/`: TypeScript, React 19, Vite. Hash routing (`#/dashboard` is the default, `#/today`, `#/interviews/<company>`). Typed client in `web/src/api.ts`.

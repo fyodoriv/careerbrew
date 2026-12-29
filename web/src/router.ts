@@ -33,7 +33,7 @@ interface NavView { group: string; personalOnly?: boolean }
 export type Role = string | null | undefined;
 
 export const personalOnly = (v: NavView): boolean => !!v.personalOnly;
-export const isBlocked = (v: NavView, role: Role): boolean => role === "corporate" && personalOnly(v);
+export const isBlocked = (v: NavView, role: Role): boolean => role !== "personal" && personalOnly(v);
 
 // Sidebar groups with their visible views, in VIEWS order. A blocked view is left out, so a group whose every
 // view is blocked disappears (issue #65). Until the role is known nothing shows: no blocked link flashes and

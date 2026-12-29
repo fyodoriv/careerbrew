@@ -20,10 +20,18 @@ export default function App() {
   const session = useSession();
   const route = useRoute();
   const signedIn = session.state === "ok";
-  const [role, setRole] = useState<Role>(undefined);  // undefined: the role is still loading
+  const [lookup, setLookup] = useState<{ epoch: number; role: Role }>();
+  const [attempt, setAttempt] = useState(0);
+  const role = signedIn && lookup?.epoch === session.epoch ? lookup.role : undefined;
   useEffect(() => {
-    if (signedIn) api.overview().then((o) => setRole(o.role)).catch(() => setRole(null));
-  }, [signedIn, session.epoch]);
+    if (!signedIn) return;
+    let active = true;
+    const finish = (value: Role) => {
+      if (active) setLookup({ epoch: session.epoch, role: value === "personal" || value === "corporate" ? value : null });
+    };
+    api.overview().then((o) => finish(o.role)).catch(() => finish(null));
+    return () => { active = false; };
+  }, [signedIn, session.epoch, attempt]);
   useEffect(() => (signedIn ? startLiveRefresh() : undefined), [signedIn]);
   const live = useLiveStatus();
   const current = VIEWS.find((v) => v.id === route.view)!;
@@ -94,6 +102,9 @@ export default function App() {
               This page may be outdated. <button type="button" onClick={live.retry}>Retry</button>
             </p>
           )}
+          {!route.broken && role === null && (
+            <BlockError label="the machine role" error="Personal views are unavailable. Retry to check this machine." retry={() => { setLookup(undefined); setAttempt((n) => n + 1); }} />
+          )}
           {route.broken ? (
             <BlockError label="this page" error="This link is broken. Retry to open the dashboard." retry={() => { window.location.hash = "#/dashboard"; }} />
           ) : session.state === "checking" ? (
@@ -102,7 +113,7 @@ export default function App() {
             <BlockError label="your sign-in" error={session.state.error} retry={session.retry} />
           ) : session.state !== "ok" ? (
             <SignInPage state={session.state} view={route.view} onRetry={session.retry} />
-          ) : blocked ? (
+          ) : blocked && role === null ? null : blocked && role === "corporate" ? (
             <p className="callout" role="status">This view is not available here: job-hunt views are personal-only, and this is a corporate machine.</p>
           ) : personalOnly(current) && role === undefined ? (
             <Loading label={current.label.toLowerCase()} />
