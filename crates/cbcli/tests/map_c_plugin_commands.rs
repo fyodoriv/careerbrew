@@ -87,8 +87,12 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
     fs::write(home.base.join("refuse"), "").unwrap();
     let refused = run(&["plugin", "remove", "map-commands"], 2);
     assert!(refused.contains("could not finish removing"), "{refused}");
+    let marker = home.data.join("plugin-removal.json");
+    assert!(marker.exists());
     fs::remove_file(home.base.join("refuse")).unwrap();
     run(&["plugin", "refresh"], 0);
+    assert!(!marker.exists());
+    assert!(!home.data.join("plugins/.remove-map-commands").exists());
     assert_eq!(declared(), serde_json::json!([]));
     assert!(!commands.exists());
     assert_eq!(fragment(), "commands: []\n");
@@ -99,6 +103,13 @@ fn command_sync_uses_only_selected_installed_files_and_retries_a_failed_removal(
     );
 
     run(&add, 0);
+    assert_eq!(
+        fs::read_to_string(home.base.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        5
+    );
     assert!(fragment().contains("commands/new.md"));
     assert_eq!(
         declared(),

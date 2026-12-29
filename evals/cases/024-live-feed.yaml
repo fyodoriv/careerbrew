@@ -136,3 +136,12 @@ input: "scheduled task: run one live feed cycle"
 expect:
   - "After the cycle report, archives its own session as the last action and no other session"
   - "Keeps the session when the host does not prove that a scheduled task started it, or the user typed in it"
+---
+id: live-feed-history-access-before-repull
+suite: regression
+skill: careerbrew-live-feed
+should: act
+input: "work live cycle exited 1 with not_stored tickets and a damaged history warning for work/feed/events.jsonl"
+expect:
+  - "Names the file and asks the user to check read access before repairing its contents"
+  - "Does not pull the source again or overwrite the inbox. Retries the cycle with saved replies after repair"

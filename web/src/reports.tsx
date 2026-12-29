@@ -4,7 +4,7 @@ import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
 import { useData } from "./useData";
 import { keepDates } from "./text";
-import { Empty, Section, State } from "./views";
+import { BlockError, Empty, Section, State } from "./views";
 
 // Run pages (scripts/checkup.sh, `careerbrew`, review, work collect, day plan, checkup, machine ready).
 // Each page is self-contained HTML with no script; it shows in a sandboxed frame (no scripts, no same origin),
@@ -18,7 +18,8 @@ export function ReportsView({ id }: { id?: string }) {
       <State q={q} label="run pages">
         {(d) => (
           <Section title={`Run pages (${d.reports.length})`} className="pane" block="runs">
-            {d.reports.length === 0 ? (
+            {!!d.unread && <BlockError label="all run pages" error={`${d.unread} run ${d.unread === 1 ? "summary" : "summaries"} could not be read. Check access or restore the records and retry.`} retry={q.reload} busy={q.loading} />}
+            {d.reports.length === 0 ? !d.unread && (
               <Empty>No run pages yet. Each long run ends with one: <code>scripts/checkup.sh</code>, <code>careerbrew</code>, <code>careerbrew review</code>, <code>work collect</code>, <code>day plan</code>.</Empty>
             ) : (
               // Newest first, 10 at a time; with no page in the hash, the page that holds the open run.

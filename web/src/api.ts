@@ -26,7 +26,7 @@ export interface FeedHealth {
   row_review: { status: "current" | "due" | "unknown"; checked_at: string | null; age_seconds: number | null; max_age_minutes: 60 };
 }
 // `lesson` is here only when the `daily_lesson` setting is on and something is due (issue #279).
-export interface Today { plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson?: { kind: string; title: string; why: string } }
+export interface Today { plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson_error?: string; lesson?: { kind: string; title: string; why: string } }
 export interface FeedAsk { kind_label?: string; source_label?: string; id: string; source: string; kind: string; at: string; title: string; url: string; waiting_minutes: number; work_minutes: number; overdue: boolean }
 // `limit`: the most asks one answer may hold (server.ASKS_LIMIT); past it, the rest are only in the terminal (issue #275).
 export interface FeedAsks { asks: FeedAsk[]; total: number; limit: number; events: number; overdue_hours: number; closed_today?: number }
@@ -176,7 +176,7 @@ export interface IndieBoard {
 
 // Issues #1 and #2: the work day that `day update` writes. `sections` is the page order.
 export interface WorkDayStep { step: string; status: string; status_label?: string; summary: string; needs_you: string; link: string; started: string; ended: string; next: string; seconds: number | null }
-export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; refresh_in_seconds: number | null; sections: { id: string; title: string }[]; needs_you: { step: string; text: string; link: string; age: string; draft?: boolean }[]; goal_of: Record<string, string>; goal_lines: Record<string, string>; steps: WorkDayStep[] }
+export interface WorkDay { day: string; version: number | null; updated_at: string; stale_after_minutes: number; refresh_in_seconds: number | null; sections: { id: string; title: string; warning?: string }[]; needs_you: { step: string; text: string; link: string; age: string; draft?: boolean }[]; goal_of: Record<string, string>; goal_lines: Record<string, string>; steps: WorkDayStep[] }
 export interface Promises { promises: PromiseRow[]; steps: Record<string, string> }
 export interface ChecklistStep { id: string; title: string; why: string; view: string; command: string; done: boolean }
 export interface Checklist { steps: ChecklistStep[]; done: number; total: number; hidden: boolean; show: boolean }
@@ -221,7 +221,7 @@ export interface Action { name_label?: string; name: string; command: string; he
 export interface ActionResult { action: string; argv: string[]; exit: number; output: string }
 export interface Metric { metric_label?: string; status_label?: string; metric: string; value: number | null; status: Status; success: number; pivot: number; question: string; action: string; higher_is_better: boolean }
 export interface Review { metrics: Metric[] }
-export interface Handovers { calls: number; handed: number; share: number | null; commands: { command: string; count: number }[] }
+export interface Handovers { incomplete?: boolean; calls: number; handed: number; share: number | null; commands: { command: string; count: number }[] }
 // A run page's content-free summary (`careerbrew report latest --json`); the page itself comes from /api/reports/<id>.
 export interface RunItem { id: string; label: string; evidence?: string; why?: string; command: string }
 export interface RunSummary { status_label?: string; id: string; run: string; title: string; at: string; status: "ok" | "blocked"; personal: boolean; counts: Record<string, number>; commands: string[]; done: RunItem[]; blockers: RunItem[]; next: RunItem[] }
@@ -262,9 +262,9 @@ const TOKEN_KEY = "careerbrew-token";
 export function captureToken(hash: string = window.location.hash): string | null {
   const m = hash.match(/token=([A-Za-z0-9_-]+)/);
   if (m) {
-    sessionStorage.setItem(TOKEN_KEY, m[1]);
     const rest = hash.replace(/[#&]?token=[A-Za-z0-9_-]+/, "");
     window.history.replaceState(null, "", window.location.pathname + (rest.startsWith("#") ? rest : rest ? `#${rest}` : "#/dashboard"));
+    sessionStorage.setItem(TOKEN_KEY, m[1]);
   }
   return sessionStorage.getItem(TOKEN_KEY);
 }
@@ -273,32 +273,34 @@ export function captureToken(hash: string = window.location.hash): string | null
 export const SIGNED_OUT_EVENT = "careerbrew:signed-out";
 export type SignIn = "ok" | "signed-out" | "offline" | { error: string };
 
-export function hasToken(): boolean {
-  return !!sessionStorage.getItem(TOKEN_KEY);
-}
-
 // A tab that holds the token asks the server for the sign-in cookie, so a reload, a new tab, or a bookmark of this origin signs in too.
 export async function keepSignIn(): Promise<void> {
   const token = sessionStorage.getItem(TOKEN_KEY);
   if (!token) return;
-  const res = await fetch("/api/session", { method: "POST", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
-  if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+  const { res } = await request("/api/session", { method: "POST", headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json" }, body: "{}" });
+  if (res.status === 401 || res.status === 403) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
 }
 
 // Sign this tab in from the HttpOnly cookie (the server returns the token to this app's own pages only).
 export async function signIn(): Promise<SignIn> {
-  let res: Response;
+  let answer;
   try {
-    res = await fetch("/api/session");
-  } catch {
+    answer = await request("/api/session");
+  } catch (error) {
+    if (error instanceof ApiError) return { error: error.message };
     return "offline";  // the web app does not run (or restarts): `careerbrew open` starts it
   }
-  // Only a refused cookie calls for a new sign-in. Keep the server's repair instructions.
+  const { res } = answer;
+  // Only a refused cookie calls for a new sign-in. Keep the two token repairs
+  // without forwarding arbitrary response text.
   if (!res.ok && res.status !== 401) {
-    const failure = await res.json().catch(() => null) as { error?: string } | null;
-    return { error: failure?.error || res.statusText || `Request failed (${res.status})` };
+    const failure = answer.body as { error?: string } | null;
+    if (failure?.error === "server error: web_token_max_days is infinity, so set it to a number of days") return { error: failure.error };
+    return { error: res.status >= 500
+      ? "Sign-in failed. Check the data folder and retry."
+      : "Sign-in was refused. Run `careerbrew open` and retry." };
   }
-  const body = res.ok ? ((await res.json().catch(() => ({}))) as { token?: string }) : {};
+  const body = res.ok ? ((answer.body ?? {}) as { token?: string }) : {};
   if (!body.token) {
     sessionStorage.removeItem(TOKEN_KEY);  // a rotated or expired token never comes back
     return "signed-out";
@@ -310,11 +312,11 @@ export async function signIn(): Promise<SignIn> {
 // The sign-in page's button: the server opens a signed-in tab in the default browser, as `careerbrew open` does. Null when it did.
 export async function openSignedInTab(view: string): Promise<string | null> {
   try {
-    const res = await fetch("/api/session/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
+    const { res } = await request("/api/session/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ view }) });
     if (res.ok) return null;
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    return body.error ?? res.statusText;
-  } catch {
+    return "Could not open a signed-in tab. Run `careerbrew open` in a terminal.";
+  } catch (error) {
+    if (error instanceof ApiError) return error.message;
     return "the web app does not answer; run `careerbrew open` in a terminal";
   }
 }
@@ -327,10 +329,72 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+// Actions all use POST. Choose the deadline and the advice by the work being done.
+// Collection, external tools and the voice bridge can use the full 600 s relay window.
+const longReads = new Set([
+  "jobs.levels", "jobs.market", "mail.scan", "exercises.check", "backup.verify",
+  "indie.dashboard", "plugin.verify", "privacy.scan", "machine.ready",
+]);
+const longWrites = new Set([
+  "checkup", "import.notion", "drill.speak", "jobs.profession",
+  "indie.scan", "indie.run", "indie.measure", "work.collect", "work.feed.pull",
+  "work.feed.cycle", "work.live.cycle", "plugin.add", "plugin.update", "plugin.refresh",
+  "backup.create", "backup.restore", "day.start", "day.run",
+]);
+const readActions = new Set([
+  "actions", "checklist", "signals", "settings.team", "metrics.weekly", "metrics.time-saved",
+  "metrics.field", "telemetry.users", "cards.stats", "cards.public-check", "cards.explain-queue",
+  "approvals.guidance", "teach.improvements", "drill.progress", "work.project.rules",
+  "work.feed.pending", "work.feed.links", "work.feed.rules", "work.promise.outcomes",
+  "work.promise.stats", "work.gaps", "work.proofs.view", "ladder.levels", "report.latest",
+  "changes", "day.log", "day.inbox", "day.suggestions", "day.results", "day.active",
+  "day.history", "ops.coverage", "indie.bets", "career.gains",
+]);
+
+function requestPolicy(path: string, init: RequestInit | undefined, readOnly: boolean) {
+  const action = path.startsWith("/api/actions/") ? path.slice("/api/actions/".length) : "";
+  const post = !!init?.method && init.method !== "GET";
+  const voice = path === "/api/drill/voice";
+  // Only the fetch variant refreshes source pages and saves the result.
+  const fetchChanges = action === "changes" && JSON.parse(String(init?.body)).values.fetch === true;
+  const read = !fetchChanges && (!post || readOnly || longReads.has(action) || readActions.has(action) || /\.(show|list|status)$/.test(action));
+  // rust19ops gives four Git steps and npm one day each, and web scripts 900 s.
+  const long = fetchChanges || longReads.has(action) || longWrites.has(action) || voice || path === "/api/indie"
+    || (post && path === "/api/jobs/profession");
+  const limit = action === "ops.install" ? 5 * 86_400_000 + 60_000
+    : action === "ops.run" ? 960_000 : long ? 660_000 : read ? 30_000 : 120_000;
+  return { limit, read };
+}
+
+// One timer per request, including body reads. A caller can still cancel a live poll.
+async function request(path: string, init?: RequestInit, readOnly = false) {
+  const { limit, read } = requestPolicy(path, init, readOnly);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (init?.signal?.aborted) cancel();
+  else init?.signal?.addEventListener("abort", cancel);
+  let expired = false;
+  const timer = setTimeout(() => {
+    expired = true;
+    cancel();
+  }, limit);
+  try {
+    const res = await fetch(path, { ...init, signal: controller.signal });
+    const body: unknown = await res.json().catch(() => undefined);
+    controller.signal.throwIfAborted();
+    return { res, body };
+  } catch (error) {
+    if (!expired) throw error;
+    throw new ApiError(408, !read ? "We have no answer. Check whether the change was saved before you try again." : "This takes too long. Retry.");
+  } finally {
+    clearTimeout(timer);
+    init?.signal?.removeEventListener("abort", cancel);
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit, readOnly = false): Promise<T> {
   const token = sessionStorage.getItem(TOKEN_KEY) ?? "";
-  const res = await fetch(path, { ...init, headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json", "X-Careerbrew-Labels": "1", ...(init?.headers ?? {}) } });
-  const body = await res.json().catch(() => undefined);
+  const { res, body } = await request(path, { ...init, headers: { "X-Careerbrew-Token": token, "Content-Type": "application/json", "X-Careerbrew-Labels": "1", ...(init?.headers ?? {}) } }, readOnly);
   if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
   if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | undefined)?.error ?? res.statusText);
   if (body === undefined) throw new ApiError(res.status, "the server sent a response that is not valid JSON");
@@ -339,9 +403,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 // Python's HTTP server names itself in the `Server` header of every answer; the Rust server does not send that name.
 async function servedByPython(): Promise<boolean> {
-  const res = await fetch("/api/ping", { headers: { "X-Careerbrew-Token": sessionStorage.getItem(TOKEN_KEY) ?? "" } })
+  const answer = await request("/api/ping", { headers: { "X-Careerbrew-Token": sessionStorage.getItem(TOKEN_KEY) ?? "" } })
     .catch(() => undefined);
-  return /\bPython\//.test(res?.headers.get("Server") ?? "");
+  return /\bPython\//.test(answer?.res.headers.get("Server") ?? "");
 }
 
 // A GET view whose path keys the page's cache of the last answer (issue #142).
@@ -351,10 +415,25 @@ function view<T>(path: string): (() => Promise<T>) & { key: string } {
 
 // POST /api/actions/<name> answers 200 with `exit !== 0` when the command fails (issue #856).
 // A control that reloads only on success runs this inside `useAct().run`, so the failure shows in its alert.
-// The Actions runner keeps `runAction`, because it prints the exit code and output of every run itself.
+// Mirror actions_run::hide_locations for older servers. Consume whole web
+// links before checking for a path at a word boundary.
+function hideLocations(text: string): string {
+  const location = /(https?:\/\/[^\s"'<>\x60]+)|([\w.+%-]+@[\w.-]+\.\w+)|(^|[\s"'([=:,;\x60])(?:~[\w.-]*[/\\]|[/\\]|[a-z]:[/\\]|(?:\.\/)?(?:private|data)[/\\])[^\s"'(),;<>\]\x60]*/gi;
+  return text.replace(location, (match, link, email, edge) => link ? match : email ? "[email]" : edge + "[path]");
+}
+
+function stopped(name: string, exit: number): string {
+  return `${name.split(".").join(" ")} stopped with exit ${exit}`;
+}
+
+export function actionFailure(name: string, { output, exit }: ActionResult): string {
+  if (output.trim()) return hideLocations(output);
+  return `${stopped(name, exit)}. Check what changed before trying again.`;
+}
+
 async function runActionOrThrow(name: string, values: Record<string, unknown>, confirm = false): Promise<ActionResult> {
   const out = await api.runAction(name, values, confirm);
-  if (out.exit !== 0) throw new Error(out.output.trim().replace(/^error: /, "") || `${name.split(".").join(" ")} stopped with exit ${out.exit}`);
+  if (out.exit !== 0) throw new Error(hideLocations(out.output).trim().replace(/^error: /, "") || stopped(name, out.exit));
   return out;
 }
 
@@ -418,7 +497,7 @@ export const api = {
   savePmDraft: (day: string, text: string) => call<{ saved: boolean; edited: boolean }>("/api/pm/draft", { method: "POST", body: JSON.stringify({ day, text }) }),
   sendPm: (text: string, to: string, again: boolean) => call<{ sent: { via: string; to: string; ts: string; warning?: string } }>("/api/pm/send", { method: "POST", body: JSON.stringify({ text, to, again }) }),
   actions: view<{ actions: Action[] }>("/api/actions"),
-  runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }),
+  runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }, values.dry_run === true || values.check === true),
   runActionOrThrow,
   notifications: view<Notifications>("/api/notifications"),
   notificationAct: (id: string, action: NotificationAction) => call<Notifications>(`/api/notifications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: "{}" }),
@@ -430,7 +509,7 @@ export const api = {
     async (): Promise<Handovers | null> => (await servedByPython() ? null : call<Handovers>("/api/handovers")),
     { key: "/api/handovers" },
   ),
-  reports: view<{ reports: RunSummary[] }>("/api/reports"),
+  reports: view<{ reports: RunSummary[]; unread?: number }>("/api/reports"),
   report: (id: string) => call<{ summary: RunSummary; html: string }>(`/api/reports/${encodeURIComponent(id)}`),
   setup: view<Setup>("/api/setup"),
   workday: view<WorkDay>("/api/workday"),
@@ -443,7 +522,7 @@ export const api = {
   doneTask: (id: string, hours: number) => call<{ task: Task }>(`/api/tasks/${id}/done`, { method: "POST", body: JSON.stringify({ hours }) }),
   teach: view<Teach>("/api/teach"),
   drill: view<DrillView>("/api/drill"),
-  drillVoice: (body: { item: string; text?: string; audio?: string; mime?: string }) => call<DrillVoiceReply>("/api/drill/voice", { method: "POST", body: JSON.stringify(body) }),
+  drillVoice: (body: { item: string; text?: string; audio?: string; mime?: string }) => call<DrillVoiceReply>("/api/drill/voice", { method: "POST", body: JSON.stringify(body) }, true),
   drillVoiceConfirm: (body: { item: string; met: string[]; source: "audio" | "typed" }) => call<DrillVoiceRecorded>("/api/drill/voice", { method: "POST", body: JSON.stringify({ ...body, confirm: true }) }),
   teachComplete: (step: Step, result: Record<string, unknown>) => call<TeachReply>("/api/teach/complete", { method: "POST", body: JSON.stringify({ step, result }) }),
   teachDraft: (id: string, code: string) => call<{ saved: boolean }>("/api/teach/draft", { method: "POST", body: JSON.stringify({ id, code }) }),
@@ -453,8 +532,8 @@ export const api = {
   growth: view<GrowthReport>("/api/growth"),
   // `seen` is the list the save was built on: the server refuses a save on an old one.
   saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"]; seen?: { queue?: Goal[]; long_term?: Goals["long_term"] } }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body, dropLabels) }),
-  chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string> }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
-  unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string> }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
+  chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string>; warning?: string }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
+  unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string>; warning?: string }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
   flagExplanation: (id: string, note: string) => call<{ flag: { note: string; at: string } }>(`/api/explanations/${encodeURIComponent(id)}/flag`, { method: "POST", body: JSON.stringify({ note }) }),
   watch: (action: "on" | "off" | "pause" | "resume" | "reload") => call<{ watcher: { state: string; state_label?: string; running: boolean } }>(`/api/watch/${action}`, { method: "POST", body: "{}" }),
 };

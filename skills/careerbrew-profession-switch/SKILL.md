@@ -1,11 +1,13 @@
 ---
 name: careerbrew-profession-switch
-description: Answers "is it realistic for me to switch from profession A to profession B?" with public postings, posted pay and O*NET data against the owner's private education, pay floor, hours and past results. It names 2 to 5 meanings of the target job, checks a sample behind each count, and gives one likelihood range per meaning, the gaps, a first step and a line for when to change course. Use when the owner says "can I become a <job>", "is a switch to <job> realistic", "should I change profession", "what would it take to be a <job>", or "research a career change". Don't use to plan a search for a role that is already chosen (use careerbrew-switch-strategy), to scan or rate postings (use careerbrew-job-hunt), or on a corporate-role machine.
+description: Assess a career change and estimate chances. Use when asked "can I become a <job>", "should I change profession", "is a switch to <job> realistic" or "research a career change". Don't use to plan a search for a chosen role.
 ---
 
 # Is this profession switch realistic?
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
+
+Stop on a corporate-role machine. Compare public postings, pay and O*NET data with private education, pay floor, hours and past results. Route posting searches and scores to `careerbrew-job-hunt`.
 
 This step comes before `careerbrew-switch-strategy`: first decide if the target is realistic, then plan the search.
 

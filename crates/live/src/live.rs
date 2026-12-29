@@ -879,6 +879,8 @@ pub fn verdict(row: &Value, open_ids: &BTreeSet<String>) -> String {
     }
 }
 
+const PULL_AGAIN: &str = " again, then run: careerbrew work live cycle";
+
 fn actions(
     not_stored: &[String],
     counts: &Value,
@@ -887,7 +889,7 @@ fn actions(
 ) -> Vec<String> {
     let mut out = not_stored
         .iter()
-        .map(|source| format!("pull {source} again, then run: careerbrew work live cycle"))
+        .map(|source| format!("pull {source}{PULL_AGAIN}"))
         .collect::<Vec<_>>();
     let acts = followups
         .iter()
@@ -1067,6 +1069,8 @@ fn finish_cycle(
     }
     state["cycles"] = json!(state["cycles"].as_i64().unwrap_or_default() + 1);
     let damaged = damaged_history(root, state);
+    // Keep not_stored for diagnostics. A fresh pull would overwrite the waiting intake.
+    let retry_sources: &[String] = if damaged.is_empty() { &not_stored } else { &[] };
     let source_records = results
         .iter()
         .map(|(name, row)| {
@@ -1083,7 +1087,7 @@ fn finish_cycle(
     let mut rec = json!({
         "n": state["cycles"].clone(),
         "at": utc_iso(checked_at),
-        "status": if not_stored.is_empty() { "ok" } else { "failed" },
+        "status": if not_stored.is_empty() && damaged.is_empty() { "ok" } else { "failed" },
         "not_stored": not_stored,
         "degraded": degraded,
         "sources": source_records,
@@ -1091,18 +1095,20 @@ fn finish_cycle(
         "counts": counts,
         "followups": followups,
         "goals": goal_updates,
-        "actions": actions(&not_stored, &counts, research, followups),
+        "actions": actions(retry_sources, &counts, research, followups),
         "review_sessions": followups.iter().flat_map(|row| row["actions"].as_array().into_iter().flatten()).filter(|action| text(Some(action)).starts_with("review session opened")).count(),
     });
+    state["last"] = json!({"n": rec["n"].clone(), "at": rec["at"].clone(), "status": rec["status"].clone(), "not_stored": rec["not_stored"].clone(), "counts": rec["counts"].clone()});
     if !damaged.is_empty() {
+        let repairs: Vec<_> = damaged.iter().map(|file| json!(format!(
+            "check read access first. If access works, repair the damaged history file {file} with careerbrew data edit {file}. Do not pull again."
+        ))).collect();
         if let Some(actions) = rec["actions"].as_array_mut() {
-            actions.extend(damaged.iter().map(|file| json!(format!(
-                "repair the damaged history file {file}: it cannot be read (careerbrew data edit <file>)"
-            ))));
+            actions.extend_from_slice(&repairs);
         }
+        state["last"]["history_repairs"] = Value::Array(repairs);
         rec["health"] = json!({"damaged": damaged});
     }
-    state["last"] = json!({"n": rec["n"].clone(), "at": rec["at"].clone(), "status": rec["status"].clone(), "not_stored": rec["not_stored"].clone(), "counts": rec["counts"].clone()});
     save_run_state(root, state)?;
     let mut rows = read_jsonl(root, "work/live/cycles.jsonl")?;
     rows.push(rec.clone());
@@ -1129,15 +1135,20 @@ fn finish_cycle(
 }
 
 /// The history files that cannot be read. A file is read again only when its
-/// size or change time differs from the last good read, so a cycle with good,
-/// unchanged files reads no history rows. An absent file leaves no record.
+/// size, modification time or metadata differs from the last good read. Good,
+/// unchanged files need no reads. An absent file leaves no record.
 fn damaged_history(root: &Path, state: &mut Value) -> Vec<String> {
     let mut good = serde_json::Map::new();
     let mut damaged = Vec::new();
     for file in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
         // Taken before the read: a write during it is checked next time.
-        let Some(stamp) = history_stamp(root, file) else {
-            continue;
+        let stamp = match history_stamp(root, file) {
+            Ok(stamp) => stamp,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                damaged.push(file.to_owned());
+                continue;
+            }
         };
         if state["history"].get(file) == Some(&stamp) || read_jsonl(root, file).is_ok() {
             good.insert(file.to_owned(), stamp);
@@ -1155,20 +1166,27 @@ fn damaged_history(root: &Path, state: &mut Value) -> Vec<String> {
     damaged
 }
 
-/// The size and change time of a history file; `None` when it is absent.
-fn history_stamp(root: &Path, file: &str) -> Option<Value> {
-    let meta = std::fs::metadata(root.join(file)).ok()?;
+/// Include Unix status changes (permissions and ownership) even when bytes stay put.
+fn history_stamp(root: &Path, file: &str) -> std::io::Result<Value> {
+    let meta = std::fs::metadata(root.join(file))?;
     let changed = meta
         .modified()
         .ok()
         .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |at| at.as_nanos() as u64);
-    Some(json!([meta.len(), changed]))
+    #[cfg(unix)]
+    let access = {
+        use std::os::unix::fs::MetadataExt;
+        (meta.ctime(), meta.ctime_nsec(), meta.mode())
+    };
+    #[cfg(not(unix))]
+    let access = meta.permissions().readonly();
+    Ok(json!([meta.len(), changed, access]))
 }
 
 /// True when a cycle already read this history file and it has not changed.
 pub fn history_unchanged(root: &Path, file: &str) -> bool {
-    history_stamp(root, file).is_some_and(|stamp| {
+    history_stamp(root, file).is_ok_and(|stamp| {
         state(root).is_ok_and(|state| state["history"].get(file) == Some(&stamp))
     })
 }
@@ -1497,12 +1515,28 @@ pub(crate) fn status_with_record(root: &Path) -> Result<(Value, Canon)> {
     let cursors = field(&state, "cursors")
         .cloned()
         .unwrap_or_else(|| json!({}));
+    // The state is saved before the cycle log. Keep the repair visible if the log is missing or stale.
+    let mut actions = match state["last"]["history_repairs"].as_array() {
+        Some(repairs) if last["n"] != state["last"]["n"] => json!(repairs),
+        _ => field(&last, "actions")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    };
+    // Older cycle logs can contain both the repair and the conflicting pull action.
+    if truthy(field(&last["health"], "damaged")) {
+        if let Some(rows) = actions.as_array_mut() {
+            rows.retain(|row| {
+                !row.as_str()
+                    .is_some_and(|s| s.starts_with("pull ") && s.ends_with(PULL_AGAIN))
+            });
+        }
+    }
     let status = json!({
         "running": state["running"].clone(),
         "started_at": field(&state, "started_at").cloned().unwrap_or_else(|| json!("")),
         "cycles": state["cycles"].clone(),
         "last": field(&state, "last").filter(|last| truthy(Some(last))).cloned().unwrap_or_else(|| json!({})),
-        "actions": field(&last, "actions").cloned().unwrap_or_else(|| json!([])),
+        "actions": actions,
         "health": health::snapshot(root)?,
         "sources": sources.into_iter().map(|source| {
             let name = text(field(&source, "name"));

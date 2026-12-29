@@ -58,8 +58,7 @@ test("Indie: a failed Refresh shows the command's error and keeps the current bo
   const before = reads;
   await summary(page).getByRole("button", { name: "Refresh" }).click();
   const alert = summary(page).getByRole("alert");
-  await expect(alert).toContainText("DashboardError: synthetic refresh failure");
-  await expect(alert).toContainText("Fix:");
+  await expect(alert).toHaveText("DashboardError: synthetic refresh failure. Fix: reload the page and try again.");
   await expect(summary(page).getByRole("button", { name: "Refresh" })).toBeEnabled();
   await expect(summary(page).locator("tbody tr")).toHaveCount(3);
   expect(reads).toBe(before);

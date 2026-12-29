@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ActStatus } from "./act-status";
 import { useAct } from "./act";
-import { api, localDate, type WorkProject } from "./api";
+import { actionFailure, api, localDate, type WorkProject } from "./api";
 import { PAGE_SIZE } from "./order";
 import { Paged } from "./pager";
 import { Empty, Section, State } from "./views";
@@ -41,7 +41,7 @@ export function ProjectsView() {
     const res = await act.run(() => api.runAction("work.project.deactivate", { name: p.name, reason: trimmed }));
     if (!res) return;
     if (res.exit !== 0) {
-      setCliError(res.output.trim() || `careerbrew work project deactivate exited ${res.exit}`);
+      setCliError(actionFailure("work.project.deactivate", res));
       return;
     }
     cancelPause();
@@ -53,7 +53,7 @@ export function ProjectsView() {
     const res = await act.run(() => api.runAction("work.project.activate", { name: p.name }));
     if (!res) return;
     if (res.exit !== 0) {
-      setCliError(res.output.trim() || `careerbrew work project activate exited ${res.exit}`);
+      setCliError(actionFailure("work.project.activate", res));
       return;
     }
     if (pausing === p.name) cancelPause();

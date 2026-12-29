@@ -13,6 +13,200 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
 
+mod skill_descriptions {
+    use super::*;
+    use careerbrew_setup::{value, workflow};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn descriptions() -> BTreeMap<String, String> {
+        let inventory = workflow::repository(root()).unwrap();
+        assert!(inventory.problems.is_empty(), "{:?}", inventory.problems);
+        inventory
+            .entries
+            .into_iter()
+            .filter(|entry| entry.kind == workflow::Kind::Skill)
+            .map(|entry| {
+                let text = fs::read_to_string(&entry.path).unwrap();
+                let (front, _) = text
+                    .strip_prefix("---\n")
+                    .unwrap()
+                    .split_once("\n---\n")
+                    .unwrap();
+                let header = value::yaml_read(front).unwrap();
+                let name = entry
+                    .path
+                    .parent()
+                    .unwrap()
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap();
+                let description = header["description"].as_str().unwrap_or_default().trim();
+                assert!(!description.is_empty(), "{name}: missing description");
+                (name.to_owned(), description.to_owned())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn fit_the_host_list() {
+        let skills = descriptions();
+        let lengths = skills
+            .iter()
+            .map(|(name, text)| (text.chars().count(), name));
+        let (longest, name) = lengths.clone().max().unwrap();
+        let total: usize = lengths.map(|(length, _)| length).sum();
+        println!(
+            "{} descriptions, longest {name} ({longest}), total {total}",
+            skills.len()
+        );
+        assert!(longest <= 250, "{name}: {longest} characters exceeds 250");
+        assert!(total <= 10_000, "{total} characters exceeds 10000");
+    }
+
+    fn words(text: &str) -> BTreeSet<String> {
+        const STOP: &[&str] = &[
+            "a", "an", "and", "at", "for", "from", "how", "i", "in", "into", "is", "me", "my",
+            "of", "on", "our", "should", "the", "this", "to", "what", "when", "which", "with",
+            "why", "did", "do", "could", "x",
+        ];
+        text.split(|c: char| !c.is_alphanumeric() && c != '\'')
+            .map(str::to_lowercase)
+            .filter(|word| !word.is_empty() && !STOP.contains(&word.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn match_plain_requests() {
+        let cases = [
+            ("ai-lessons", "teach me AI engineering"),
+            ("best-practices", "how should careerbrew handle X"),
+            ("bet-options", "how could this project earn"),
+            ("browser-research", "research how X hires"),
+            ("card-explainer", "explain my flashcards"),
+            ("card-refresh", "merge duplicate cards"),
+            ("career-gains", "log a career gain"),
+            ("career-ops", "scan for jobs"),
+            ("career-ops", "is it still open"),
+            ("career-ops", "prep me for the interview at X"),
+            ("career-ops", "evaluate this offer"),
+            ("company-research", "research how X interviews"),
+            ("company-shortlist", "which companies match me"),
+            ("corporate-plugin", "build our company plugin"),
+            ("corporate-plugin", "make the plugin for my new job"),
+            ("corporate-plugin", "is my work laptop ready"),
+            ("corporate-setup", "connect Jira"),
+            ("corporate-setup", "connect Slack"),
+            ("day-planner", "plan my day"),
+            ("day-watch", "start watching"),
+            ("day-watch", "pause tracking"),
+            ("day-watch", "tell me when someone pages me"),
+            ("decision-round", "decision round"),
+            ("inbox-triage", "check my job emails"),
+            ("indie", "run my indie day"),
+            ("indie", "work on my projects"),
+            ("indie", "which project should I work on"),
+            ("indie", "indie review"),
+            ("interview-coach", "prepare me for an interview"),
+            ("interview-coach", "I have an interview at X"),
+            ("interview-coach", "how does X interview"),
+            ("interview-coach", "am I ready for X"),
+            ("interview-drill", "mock interview"),
+            ("interview-drill", "practice"),
+            ("interview-drill", "quiz me"),
+            ("job-hunt", "find me a job"),
+            ("job-hunt", "which companies should I apply to"),
+            ("job-market", "compare this job in two cities"),
+            ("learn-project", "teach me this project"),
+            ("learn-project", "tutor me"),
+            ("learn-project", "quiz me on X"),
+            ("linkedin-profile", "write my LinkedIn experience"),
+            ("linkedin-search", "read my LinkedIn saved jobs"),
+            ("live-feed", "run the live feed"),
+            ("meeting-deck", "make slides for this meeting"),
+            ("meeting-invite", "turn this thread into a meeting"),
+            ("notion-import", "import my Notion"),
+            ("privacy-guard", "is this safe to share"),
+            ("profession-switch", "should I change profession"),
+            ("profession-switch", "can I become a <job>"),
+            ("project-explainer", "write a PRD for X"),
+            ("project-explainer", "is this plan big enough"),
+            ("project-explainer", "what is X and where is its code"),
+            ("project-push", "push project X forward"),
+            ("project-push", "what is blocking X"),
+            ("project-push", "catch up on X and fix what you can"),
+            ("promo-research", "research promotion criteria"),
+            ("promo-research", "what does it take to get to staff here"),
+            ("start-session", "start careerbrew"),
+            ("start-session", "what's next"),
+            ("study-plan", "how do I prepare for staff system design"),
+            ("switch-strategy", "plan my job switch"),
+            ("switch-strategy", "which role should I aim for"),
+            ("switch-strategy", "should I go for staff"),
+            ("switch-strategy", "job search strategy"),
+            ("teacher", "improve the teacher"),
+            ("teacher", "the teacher is wrong about X"),
+            ("weekly-review", "weekly review"),
+            ("work-companion", "log this win"),
+            ("work-day", "start my day"),
+            ("work-plan", "run the plan with workers"),
+        ];
+        let descriptions = descriptions();
+        let positive: BTreeMap<_, _> = descriptions
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.split("Don't use").next().unwrap()))
+            .collect();
+        let skills: BTreeMap<_, _> = positive
+            .iter()
+            .map(|(&name, text)| (name, words(text)))
+            .collect();
+
+        let mut uncovered: BTreeSet<_> = skills.keys().copied().collect();
+        let mut misses = Vec::new();
+        for (skill, sentence) in cases {
+            let name = format!("careerbrew-{skill}");
+            let request = words(sentence);
+            // "quiz me" and "quiz me on X" share all their non-stop words.
+            // At equal overlap, prefer the complete quoted request.
+            let quoted = format!("\"{sentence}\"");
+            let score = |candidate: &str| {
+                (
+                    request.intersection(&skills[candidate]).count(),
+                    positive[candidate].contains(&quoted),
+                )
+            };
+            let own = score(&name);
+            let (other, rival) = skills
+                .keys()
+                .copied()
+                .filter(|&candidate| candidate != name)
+                .map(|candidate| (score(candidate), candidate))
+                .max()
+                .unwrap();
+            // Short triggers such as "practice" must win too, but cannot
+            // provide the required two-word example for a published skill.
+            if own.0 >= 2 {
+                uncovered.remove(name.as_str());
+            }
+            if !positive[name.as_str()].contains(sentence) || own <= other {
+                misses.push(format!(
+                    "{sentence} -> {skill} {own:?}, strongest rival {rival} {other:?}"
+                ));
+            }
+        }
+        println!(
+            "{}/{} requests matched",
+            cases.len() - misses.len(),
+            cases.len()
+        );
+        assert!(misses.is_empty(), "{}", misses.join("\n"));
+        assert!(
+            uncovered.is_empty(),
+            "missing multiword requests: {uncovered:?}"
+        );
+    }
+}
+
 fn compare(repo: &Path, ok: bool) {
     compare_in(repo, repo, ok);
 }

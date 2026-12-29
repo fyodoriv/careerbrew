@@ -93,7 +93,12 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
             let label = format!("{name}, run {nth}");
             let stdout = String::from_utf8(out.stdout).unwrap();
             assert_eq!(json!(out.status.code()), run["code"], "{label}: {stdout}");
-            assert_eq!(json!(stdout), run["stdout"], "{label}");
+            // Intentional difference from Python (#3273): the post may have succeeded.
+            if name == "not-json" {
+                assert_eq!(stdout, "error: Slack delivery is uncertain. Check the conversation before you send again.\n");
+            } else {
+                assert_eq!(json!(stdout), run["stdout"], "{label}");
+            }
             let mut held = Map::new();
             files(&data, &data, &mut held);
             // Rust alone saves the exact Slack preview (#1766).
