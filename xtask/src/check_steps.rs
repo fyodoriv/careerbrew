@@ -905,6 +905,8 @@ fn selected(fast: bool) -> io::Result<()> {
 fn hosted_components() -> bool {
     env::var("GITHUB_ACTIONS").as_deref() == Ok("true")
         && env::var("RUNNER_OS").as_deref() == Ok("Linux")
+        && env::var_os("GITHUB_WORKSPACE")
+            .is_some_and(|root| env::current_dir().is_ok_and(|cwd| cwd == Path::new(&root)))
 }
 
 pub fn command(args: &[OsString]) -> ExitCode {
