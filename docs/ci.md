@@ -146,7 +146,7 @@ Run the complete `native-cli` part on the branch when a change touches how many
 commands read their input, for example saved settings or the command line:
 
 ```sh
-gh workflow run ci.yml --ref <branch> -f part=native-cli
+gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=all
 ```
 
 If you change a settings reader, also run the settings census on its own:
