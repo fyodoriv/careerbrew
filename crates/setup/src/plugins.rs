@@ -1830,10 +1830,69 @@ fn before_comment(line: &str) -> &str {
     line
 }
 
+/// Match literal module arguments, including assignments. Ignore quoted examples.
+fn dynamic_import(statement: &str) -> bool {
+    let mut quote = None;
+    let mut chars = statement.char_indices();
+    while let Some((at, ch)) = chars.next() {
+        if ch == '\\' {
+            chars.next();
+        } else if quote == Some(ch) {
+            quote = None;
+        } else if quote.is_none() && matches!(ch, '"' | '\'') {
+            quote = Some(ch);
+        } else if quote.is_none()
+            && matches!(ch, 'i' | 'r')
+            && !statement[..at].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '.'))
+        {
+            let call = &statement[at..];
+            let Some(arg) = call
+                .strip_prefix("importlib.import_module")
+                .or_else(|| call.strip_prefix("runpy.run_module"))
+                .and_then(|rest| rest.trim_start().strip_prefix('('))
+                .map(str::trim_start)
+            else {
+                continue;
+            };
+            if let Some(module) = arg
+                .strip_prefix(['\'', '"'])
+                .and_then(|s| s.strip_prefix("careerbrew"))
+            {
+                if module.starts_with(['.', '\'', '"']) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// What replaces the Python form on one line, or None when it has none (#3062).
 fn python_form_line(line: &str) -> Option<&'static str> {
     let line = before_comment(line.trim_start());
-    let statements = line.split(';').any(imports_careerbrew);
+    let statements = line.split(';').any(|statement| {
+        imports_careerbrew(statement)
+            || statement.split_once(':').is_some_and(|(head, body)| {
+                matches!(
+                    head.split_whitespace().next(),
+                    Some(
+                        "if" | "elif"
+                            | "else"
+                            | "for"
+                            | "while"
+                            | "with"
+                            | "try"
+                            | "except"
+                            | "finally"
+                            | "def"
+                            | "class"
+                            | "case"
+                            | "async"
+                    )
+                ) && imports_careerbrew(body)
+            })
+            || dynamic_import(statement)
+    });
     // An inline command: the code sits between quotes.
     let inline = line.contains("python")
         && (['"', '\'', '`'].into_iter().any(|quote| {
@@ -1864,6 +1923,42 @@ fn python_form_line(line: &str) -> Option<&'static str> {
     } else {
         "the careerbrew command (docs/plugins.md)"
     })
+}
+
+fn command_document(path: &Path, text: &str) -> Option<Value> {
+    match path.extension()?.to_str()? {
+        "json" => serde_json::from_str(text).ok(),
+        "yaml" | "yml" => value::yaml_read(text).ok(),
+        "toml" => toml::from_str(text).ok(),
+        _ => None,
+    }
+}
+
+/// Only pair an executable with arguments in the same hook or server.
+fn structured_python_form(node: &Value) -> Option<&'static str> {
+    match node {
+        Value::Object(map) => {
+            if let (Some(program), Some(args)) = (
+                map.get("command").and_then(Value::as_str),
+                map.get("args").and_then(Value::as_array),
+            ) {
+                let name = Path::new(program).file_name().and_then(|n| n.to_str());
+                if matches!(name, Some("python" | "python3")) {
+                    if let [Value::String(flag), Value::String(arg), ..] = args.as_slice() {
+                        if flag == "-m" && (arg == "careerbrew" || arg.starts_with("careerbrew.")) {
+                            return python_form_line(&format!("python -m {arg} "));
+                        }
+                        if flag == "-c" {
+                            return arg.lines().find_map(python_form_line);
+                        }
+                    }
+                }
+            }
+            map.values().find_map(structured_python_form)
+        }
+        Value::Array(items) => items.iter().find_map(structured_python_form),
+        _ => None,
+    }
 }
 
 /// One scan of the installed trees. Paths always start at the plugin name.
@@ -1920,8 +2015,12 @@ pub fn python_form(plugins: &[Installed]) -> PythonInventory {
                     continue;
                 };
                 scan.files += 1;
-                scan.by_lines += 1;
-                if let Some(replacement) = text.lines().find_map(python_form_line) {
+                let document = command_document(&path, &text);
+                scan.by_lines += usize::from(document.is_none());
+                let structured = document.as_ref().and_then(structured_python_form);
+                if let Some(replacement) =
+                    structured.or_else(|| text.lines().find_map(python_form_line))
+                {
                     let inside = path.strip_prefix(&plugin.root).unwrap_or(&path);
                     scan.uses
                         .push((format!("{}/{}", plugin.name, inside.display()), replacement));
