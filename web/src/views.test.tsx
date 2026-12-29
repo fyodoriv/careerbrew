@@ -951,3 +951,10 @@ it("keeps settings when connectors fail (#3276)", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("machine's setup");
   expect(await screen.findByText(/defaults unless you change them/)).toBeVisible();
 });
+
+it("keeps voice practice when companies fail (#3276)", async () => {
+  failPanel("/api/interviews", { "/api/drill": { item: { id: "sample", prompt: "Why?" }, criteria: [], stt: false } });
+  render(<InterviewsView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("companies");
+  expect(await screen.findByLabelText("Typed answer")).toBeEnabled();
+});

@@ -939,12 +939,12 @@ export function InterviewsView({ company }: { company?: string }) {
   }
 
   return (
-    <State q={list} label="companies">
+    <div className="stack">
+      <State q={list} label="companies">
       {(d) => d && (() => {
         const needle = name.trim().toLowerCase();
         const shown = d.companies.filter((c) => c.name.toLowerCase().includes(needle));
         return (
-          <div className="stack">
           <div className="split split-main">
             <Section title="Companies" block="companies" action={<span className="count">{shown.length}</span>}>
               <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); if (name.trim()) window.location.hash = `#/interviews/${encodeURIComponent(name.trim())}`; }}>
@@ -969,11 +969,11 @@ export function InterviewsView({ company }: { company?: string }) {
               <ul className="list small">{d.patterns.ai_shared_patterns.map((p) => <li key={p.text}>{p.text}</li>)}</ul>
             </Section>
           </div>
-          <VoicePractice />
-          </div>
         );
       })()}
-    </State>
+      </State>
+      <VoicePractice />
+    </div>
   );
 }
 
