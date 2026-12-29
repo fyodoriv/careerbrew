@@ -72,6 +72,12 @@ fn the_clean_drops_tickets_prefixes_repos_and_optional_numbers() {
             "Led the largest migrations.",
         ),
         ("Built one-click deploys", "Built one-click deploys."),
+        (
+            "Built one-click team invites",
+            "Built one-click team invites.",
+        ),
+        ("Led a five-designer team", "Led team."),
+        ("Led a twenty-one-analyst squad", "Led squad."),
         ("Led a twenty-one-person team", "Led team."),
         ("Led an eight-member team", "Led team."),
         ("Led a ten-engineer team", "Led team."),

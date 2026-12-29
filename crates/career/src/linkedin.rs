@@ -84,11 +84,12 @@ const PREPS: &str = "to|from|by|at|in|into|over|under|across|of|with|within|betw
 
 /// `_ANY`: every digit run and number word.
 fn any() -> String {
-    // Match joined numbers before testing the suffix, so "twenty-one" stays
-    // together. Only headcount suffixes count, leaving "one-click" intact.
+    // A team noun can identify a headcount even for an unfamiliar role.
     let joined = format!(r"\b(?:{WORDS})(?:-(?:{WORDS}))*");
+    let team_role =
+        r"(?!click\b)[a-z]+(?:-[a-z]+)*(?=\s+(?:team|group|squad|crew|unit|department)s?\b)";
     format!(
-        r"\$?[\w.,%+-]*\d[\w.,%+-]*|{joined}-(?:person|people|member|strong|engineer|developer|dev|man|pizza)\b|(?<!no ){joined}\b(?!-)"
+        r"\$?[\w.,%+-]*\d[\w.,%+-]*|{joined}-(?:person|people|member|strong|engineer|developer|dev|man|pizza|{team_role})\b|(?<!no ){joined}\b(?!-)"
     )
 }
 

@@ -768,6 +768,24 @@ fn proof_pack_omits_hyphenated_team_size_when_metrics_are_private() {
     assert!(!page.contains("ten-person"));
 }
 
+// Intentional difference from Python (#3253): recognize a role before a team noun.
+#[test]
+fn team_context_hides_an_unlisted_role_in_the_block_and_proof_pack() {
+    let case = with_proofs(
+        "team-context",
+        PROOF_ROWS,
+        "policy:\n  public_metrics: false\n",
+        &[],
+        "work linkedin --role 'Lead of a five-designer team'\nwork linkedin --pack --role 'Lead of a five-designer team'",
+    ).env("CAREERBREW_LLM", "off");
+    let got = play(&case, &Side::Native, map_ids::Ids::default());
+    let block = got["files"]["out/linkedin.md"].as_str().unwrap();
+    let page = got["files"]["out/reports/latest.html"].as_str().unwrap();
+    assert!(block.contains("Lead. Focused on"), "{block}");
+    assert!(page.contains("Lead |") && page.contains("Lead. I focus on"));
+    assert!(!block.contains("five-designer") && !page.contains("five-designer"));
+}
+
 #[test]
 fn proof_pack() {
     let (profile, evidence) = seed();
