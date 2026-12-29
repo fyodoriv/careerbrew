@@ -10,7 +10,7 @@ use crate::json_yaml::{self, json_line};
 use crate::lock;
 use careerbrew_policy::text::{splitlines, strip};
 use std::fs::OpenOptions;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
@@ -533,7 +533,7 @@ impl<'a> Store<'a> {
                 }
             })?;
             let seal = key.is_some();
-            let old = if checked {
+            let mut old = if checked {
                 match Self::read_regular_bytes(path) {
                     Ok(raw) => {
                         let raw = if raw.starts_with(crate::MAGIC) {
@@ -578,8 +578,16 @@ impl<'a> Store<'a> {
                 }
                 crate::write_mark::mark();
                 let mut file = options.open(path)?;
+                // A last line without its break would join the first new
+                // row (#3296).
+                if unfinished_line(path)? {
+                    file.write_all(b"\n")?;
+                }
                 file.write_all(new.as_bytes())?;
                 return Ok(());
+            }
+            if !old.is_empty() && !old.ends_with('\n') {
+                old.push('\n');
             }
             self.replace_text_if(path, &(old + &new), key.as_deref(), || true)
                 .map(drop)
@@ -711,6 +719,25 @@ fn python_eq(a: &Canon, b: &Canon) -> bool {
             _ => a == b,
         },
     }
+}
+
+/// True when a regular file holds text that does not end with a line break.
+/// The last byte of a write-only log cannot be read. No separator is needed
+/// there, so append as before.
+fn unfinished_line(path: &Path) -> std::io::Result<bool> {
+    let meta = std::fs::metadata(path)?;
+    if !meta.is_file() || meta.len() == 0 {
+        return Ok(false);
+    }
+    let mut file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    file.seek(SeekFrom::End(-1))?;
+    let mut last = [0u8];
+    file.read_exact(&mut last)?;
+    Ok(last[0] != b'\n')
 }
 
 /// Parse a complete JSONL file or a suffix starting at a line boundary.

@@ -2358,6 +2358,21 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Canon::Map(pairs) => pairs.is_empty(),
         _ => false,
     };
+    // `concepts: []` empties the deck on purpose. A file without the list (a
+    // mistyped key, an empty file) must not (#3296).
+    let unlisted = empty
+        || matches!(&doc, Canon::Map(pairs) if !pairs
+            .iter()
+            .any(|(key, _)| matches!(key, Canon::Str(key) if key == "concepts")));
+    if unlisted && !check {
+        emit_error(ctx, "learn.concepts", "valueerror");
+        return Some(Outcome {
+            stdout: "error: Missing concepts list. Kept the input, deck and retests. Add a `concepts:` list, then import again.\n".to_owned(),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
+    }
     let rows: Vec<Canon> = match &doc {
         _ if empty => Vec::new(),
         Canon::Map(_) => {
