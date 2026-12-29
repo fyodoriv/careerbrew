@@ -1775,6 +1775,27 @@ fn a_cleared_label_does_not_return_from_an_older_report() {
     assert_eq!(label_of(&home.check()), "");
 }
 
+/// Intentional difference from Python (#3206): an empty CSV cannot replace the O*NET cache.
+#[test]
+fn empty_occupation_download_keeps_the_good_table() {
+    let mut home = Home::new();
+    guarded(&mut home, &[]);
+    let key = [
+        json!("profession-onet"),
+        json!("https://www.onetcenter.org/dl_files/database/db_31_1_csv/"),
+        json!(1),
+    ]
+    .map(|value| careerbrew_setup::value::to_canon(&value));
+    let path = careerbrew_vault::helpers::cache_path(&home.path("data"), &key).unwrap();
+    assert!(!unread(&home.check()).contains("O*NET"));
+    let good = fs::read(&path).unwrap();
+    fs::write(home.fixtures.join(format!("{}.csv", ADDRESSES[0])), "").unwrap();
+    assert!(unread(&home.check()).contains("O*NET 31.1"));
+    assert_eq!(fs::read(path).unwrap(), good);
+    let page = home.post(&cached_question());
+    assert!(!unread(&home.saved(text_of(&page["report"]["id"]))).contains("O*NET"));
+}
+
 #[test]
 fn a_reply_where_most_boards_failed_is_not_kept_for_a_day() {
     let home = Home::new();
