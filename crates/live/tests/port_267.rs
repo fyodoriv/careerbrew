@@ -513,3 +513,69 @@ fn the_manifest_checks_each_live_file() {
         assert!(why.contains(error), "{live_key}: {why}");
     }
 }
+
+/// A home whose history is saved, after one idle cycle.
+fn idle() -> Home {
+    let h = started();
+    put(&h, "chat", None);
+    put(&h, "tickets", None);
+    cycle(&h);
+    let rec = cycle(&h);
+    assert!(rec.get("health").is_none(), "{rec}");
+    h
+}
+
+fn modified(path: &Path) -> SystemTime {
+    fs::metadata(path).unwrap().modified().unwrap()
+}
+
+fn write_at(path: &Path, bytes: &[u8], changed: SystemTime) {
+    fs::write(path, bytes).unwrap();
+    let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+    file.set_modified(changed).unwrap();
+}
+
+/// #3242: damage is named in the first idle cycle after it, until the repair.
+#[test]
+fn an_idle_cycle_names_a_damaged_history_file() {
+    let h = idle();
+    for name in ["events.jsonl", "originals.jsonl"] {
+        let file = format!("work/feed/{name}");
+        let path = h.root.join(&file);
+        let good = fs::read(&path).unwrap();
+        let bad = [good.as_slice(), b"{broken\n"].concat();
+        fs::write(&path, bad).unwrap();
+        for _ in 0..2 {
+            let rec = cycle(&h);
+            assert_eq!(rec["health"]["damaged"], json!([file]), "{rec}");
+            assert!(rec["actions"].to_string().contains(&file), "{rec}");
+        }
+        fs::write(&path, &good).unwrap();
+        let rec = cycle(&h);
+        assert!(rec.get("health").is_none(), "{rec}");
+    }
+}
+
+/// #3242: a file with the size and change time of the last good read is not
+/// opened, so an idle cycle reads no history rows.
+#[test]
+fn an_idle_cycle_reads_no_unchanged_history() {
+    let h = idle();
+    let path = h.root.join("work/feed/events.jsonl");
+    let changed = modified(&path);
+    let size = fs::metadata(&path).unwrap().len() as usize;
+    write_at(&path, "x".repeat(size).as_bytes(), changed);
+    let rec = cycle(&h);
+    assert!(rec.get("health").is_none(), "the file was read: {rec}");
+    write_at(
+        &path,
+        "x".repeat(size).as_bytes(),
+        changed + std::time::Duration::from_secs(1),
+    );
+    let rec = cycle(&h);
+    assert_eq!(
+        rec["health"]["damaged"],
+        json!(["work/feed/events.jsonl"]),
+        "{rec}"
+    );
+}

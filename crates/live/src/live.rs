@@ -1066,6 +1066,7 @@ fn finish_cycle(
         }
     }
     state["cycles"] = json!(state["cycles"].as_i64().unwrap_or_default() + 1);
+    let damaged = damaged_history(root, state);
     let source_records = results
         .iter()
         .map(|(name, row)| {
@@ -1079,7 +1080,7 @@ fn finish_cycle(
             (name.clone(), Value::Object(out))
         })
         .collect::<Map<_, _>>();
-    let rec = json!({
+    let mut rec = json!({
         "n": state["cycles"].clone(),
         "at": utc_iso(checked_at),
         "status": if not_stored.is_empty() { "ok" } else { "failed" },
@@ -1093,6 +1094,14 @@ fn finish_cycle(
         "actions": actions(&not_stored, &counts, research, followups),
         "review_sessions": followups.iter().flat_map(|row| row["actions"].as_array().into_iter().flatten()).filter(|action| text(Some(action)).starts_with("review session opened")).count(),
     });
+    if !damaged.is_empty() {
+        if let Some(actions) = rec["actions"].as_array_mut() {
+            actions.extend(damaged.iter().map(|file| json!(format!(
+                "repair the damaged history file {file}: it cannot be read (careerbrew data edit <file>)"
+            ))));
+        }
+        rec["health"] = json!({"damaged": damaged});
+    }
     state["last"] = json!({"n": rec["n"].clone(), "at": rec["at"].clone(), "status": rec["status"].clone(), "not_stored": rec["not_stored"].clone(), "counts": rec["counts"].clone()});
     save_run_state(root, state)?;
     let mut rows = read_jsonl(root, "work/live/cycles.jsonl")?;
@@ -1117,6 +1126,32 @@ fn finish_cycle(
         ],
     )?;
     Ok(rec)
+}
+
+/// The history files that cannot be read. A file is read again only when its
+/// size or change time differs from the last good read, so a cycle with good,
+/// unchanged files reads no history rows.
+fn damaged_history(root: &Path, state: &mut Value) -> Vec<String> {
+    let mut damaged = Vec::new();
+    for file in ["work/feed/events.jsonl", "work/feed/originals.jsonl"] {
+        // Taken before the read: a write during it is checked next time.
+        let stamp = std::fs::metadata(root.join(file)).ok().map(|meta| {
+            let changed = meta
+                .modified()
+                .ok()
+                .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |at| at.as_nanos() as u64);
+            json!([meta.len(), changed])
+        });
+        if stamp.is_some() && stamp.as_ref() == state["history"].get(file) {
+            continue;
+        }
+        match read_jsonl(root, file) {
+            Ok(_) => state["history"][file] = stamp.unwrap_or(Value::Null),
+            Err(_) => damaged.push(file.to_owned()),
+        }
+    }
+    damaged
 }
 
 pub fn standup(root: &Path, _state: &mut Value, _new_rows: &[Value]) -> Value {
