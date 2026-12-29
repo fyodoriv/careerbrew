@@ -199,8 +199,9 @@ fn replaces_data_key(destination: &Path) -> bool {
     let env = std::env::var("CAREERBREW_KEY_FILE").ok();
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     careerbrew_vault::keyfile::key_path(env.as_deref(), &home)
-        .and_then(|path| careerbrew_vault::keyfile::file_destination(&path))
-        .is_ok_and(|data| careerbrew_vault::sync::same_key_file(destination, &data))
+        .ok()
+        .and_then(|path| careerbrew_vault::keyfile::file_destination(&path).ok())
+        .is_some_and(|data| careerbrew_vault::sync::same_key_file(destination, &data))
 }
 
 fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {

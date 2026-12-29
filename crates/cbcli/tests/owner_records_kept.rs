@@ -180,7 +180,7 @@ fn a_ladder_id_that_differs_only_in_case_is_refused() {
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
-    assert_eq!(names, ["Ops.yaml"]);
+    assert_eq!(names, [std::ffi::OsString::from("Ops.yaml")]);
     // The same id still replaces its own file.
     home.write("same.yaml", &ladder("Ops", "two"));
     let again = home.run(&["ladder", "import", &home.text("same.yaml")]);
