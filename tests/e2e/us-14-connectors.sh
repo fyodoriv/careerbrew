@@ -2,10 +2,7 @@
 # US-14: connect Slack, Google Docs, Jira, GitHub, Zoom, and Outlook with tokens kept as secret references.
 source "$(dirname "$0")/lib.sh"
 cb init >/dev/null
-# The shared search answer names 42 results and holds 2. A complete search holds every result it names.
-cp -R "$FIX/http" "$SCRATCH/http"
-sed 's/"total_count": 42/"total_count": 2/' "$FIX/http/api.github.com/search_issues.json" > "$SCRATCH/http/api.github.com/search_issues.json"
-export CAREERBREW_HTTP_FIXTURES="$SCRATCH/http" CB_E2E_TOKEN="e2e-token-not-real" CAREERBREW_NOW="2026-10-16T16:00+00:00"  # the fixture review is on this day
+export CAREERBREW_HTTP_FIXTURES="$FIX/http" CB_E2E_TOKEN="e2e-token-not-real" CAREERBREW_NOW="2026-10-16T16:00+00:00"  # the fixture review is on this day
 cb connect github --ref env:CB_E2E_TOKEN --user me >/dev/null
 cb connect jira --ref env:CB_E2E_TOKEN --base-url https://jira.example.com --email me@example.com >/dev/null
 for k in slack gdocs zoom outlook; do cb connect "$k" --ref env:CB_E2E_TOKEN >/dev/null; done
