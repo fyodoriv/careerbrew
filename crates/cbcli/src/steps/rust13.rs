@@ -1606,11 +1606,19 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
             let Ok((removed, left)) = memory_sync::forget_reporting(root, &ids) else {
                 return error("oserror", "could not remove project memory notes");
             };
-            for path in &left {
-                line.push_str(&format!(
-                    "; {} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again",
-                    path.display()
-                ));
+            for note in left {
+                line.push_str(&match note {
+                    memory_sync::KeptNote::ReviewCopy(message) => format!(". {message}"),
+                    memory_sync::KeptNote::NotUtf8(file) => format!(
+                        "; {file} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again"
+                    ),
+                    memory_sync::KeptNote::MultipleMatches(file) => format!(
+                        "; {file} has multiple matching lines. Review the copies and mark the event again"
+                    ),
+                    memory_sync::KeptNote::Unchanged(file) => format!(
+                        ". Could not remove the note from {file}. Check the file and mark the event again"
+                    ),
+                });
             }
             if removed > 0 {
                 emit(

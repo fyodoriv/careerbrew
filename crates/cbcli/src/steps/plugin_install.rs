@@ -179,12 +179,17 @@ pub(super) struct InstalledState {
 
 /// Read the plugin lock and manifests without changing the installed tree.
 pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledState> {
-    read_for_install(root, store, None)
+    read_for_install(root, store, None, None)
 }
 
 /// Only an explicit add of the recorded local source may repair a missing
 /// copy. Check the source manifest and command ownership as for an install.
-fn read_for_install(root: &Path, store: &Store, repair: Option<&Path>) -> Option<InstalledState> {
+pub(super) fn read_for_install(
+    root: &Path,
+    store: &Store,
+    repair: Option<&Path>,
+    removing: Option<&str>,
+) -> Option<InstalledState> {
     let path = plugins::lock_path(root);
     if absent(&path) {
         return Some(InstalledState {
@@ -202,12 +207,14 @@ fn read_for_install(root: &Path, store: &Store, repair: Option<&Path>) -> Option
     if key != "plugins" {
         return None;
     }
+    let mut entries = entries.clone();
+    entries.retain(|(key, _)| !matches!(key, Canon::Str(name) if Some(name.as_str()) == removing));
     let folder = root.join("plugins");
     if !entries.is_empty() && !std::fs::symlink_metadata(&folder).ok()?.is_dir() {
         return None;
     }
     let mut installed = Vec::new();
-    for (name, entry) in entries {
+    for (name, entry) in &entries {
         let Canon::Str(name) = name else {
             return None;
         };
@@ -262,7 +269,7 @@ fn read_for_install(root: &Path, store: &Store, repair: Option<&Path>) -> Option
     }
     installed.sort_by(|left, right| left.name.cmp(&right.name));
     Some(InstalledState {
-        entries: entries.clone(),
+        entries,
         plugins: installed,
     })
 }
@@ -298,6 +305,7 @@ pub(super) struct Prepared {
     base_defaults: Option<Value>,
     allow_exec: bool,
     refresh_first_install: Option<String>,
+    replacement: bool,
     prior_entries: Vec<(Canon, Canon)>,
     other_plugins: Vec<Installed>,
     commands: Vec<PathBuf>,
@@ -418,6 +426,7 @@ pub(super) fn prepare_source(
         base_defaults: None,
         allow_exec,
         refresh_first_install: refresh.map(|(_, first)| first.to_owned()),
+        replacement: refresh.is_some(),
         prior_entries: Vec::new(),
         other_plugins: Vec::new(),
         commands,
@@ -506,6 +515,7 @@ impl Prepared {
             .iter()
             .position(|plugin| plugin.name == self.name);
         if let Some(index) = replaced {
+            self.replacement = true;
             let prior = &installed.plugins[index];
             self.refresh_first_install = Some(
                 prior
@@ -687,6 +697,8 @@ impl Prepared {
 
     /// The writes of `plugins.add`, in Python's order.
     pub(super) fn apply_after_another_install(mut self, ctx: &Ctx, store: &Store) -> Option<()> {
+        // Split owns its pending list until every install in the batch succeeds.
+        self.replacement = false;
         self.prior_entries = read_installed(&ctx.root, store)?.entries;
         self.apply(ctx)
     }
@@ -905,9 +917,13 @@ impl Prepared {
         let mut entries = self.prior_entries.clone();
         super::rust24::put(&mut entries, &self.name, Canon::Map(entry));
         let lock = Canon::Map(vec![(s("plugins"), Canon::Map(entries))]);
-        store
-            .write_json(&ctx.root.join("plugins.lock.json"), &lock)
-            .ok()?;
+        if self.replacement {
+            super::rust07::register(ctx, &store, &self.name, &lock)?;
+        } else {
+            store
+                .write_json(&plugins::lock_path(&ctx.root), &lock)
+                .ok()?;
+        }
         drop(telemetry_lock);
         Some(lock)
     }
@@ -1341,7 +1357,8 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return blame("plugin source is empty");
     }
     let source = std::env::current_dir().ok()?.join(source);
-    let mut installed = read_for_install(&ctx.root, &store, Some(&source))?;
+    super::rust07::finish_removal(ctx, &vault)?;
+    let mut installed = read_for_install(&ctx.root, &store, Some(&source), None)?;
     if let Some(refused) = sink_refusal(ctx, &store, source.to_str()?) {
         return Some(refused);
     }
@@ -1791,6 +1808,7 @@ mod tests {
             base_defaults: None,
             allow_exec: false,
             refresh_first_install: None,
+            replacement: false,
             prior_entries: Vec::new(),
             other_plugins: Vec::new(),
             commands: Vec::new(),
