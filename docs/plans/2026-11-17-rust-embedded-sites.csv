@@ -122,6 +122,8 @@ workflow-run,.github/workflows/ci.yml,run: | #4,rust-27
 workflow-run,.github/workflows/ci.yml,run: | #5,rust-27
 workflow-run,.github/workflows/ci.yml,run: | #6,rust-27
 workflow-run,.github/workflows/ci.yml,run: | #7,rust-27
+workflow-run,.github/workflows/ci.yml,run: | #8,rust-27
+workflow-run,.github/workflows/ci.yml,run: | #9,rust-27
 workflow-run,.github/workflows/ci.yml,run: scripts/transport-repeat.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: sudo git config --system maintenance.auto false && sudo git config --system gc.auto 0,rust-27
@@ -130,7 +132,9 @@ workflow-run,.github/workflows/gate-part.yml,run: npx playwright install --with-
 workflow-run,.github/workflows/gate-part.yml,run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/check.sh,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/clippy-changed.sh,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: bash scripts/no-python.sh gate,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: |-,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: |- #2,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: scripts/metrics.sh proof print,rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/native-suites.sh check ""$SUITES""",rust-27
@@ -157,7 +161,11 @@ workflow-run,.github/workflows/gate-part.yml,run: | #12,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #13,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #14,rust-27
 workflow-run,.github/workflows/gate-part.yml,run: | #15,rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: df -Pk . | awk 'END {print ""workspace-free-kib="" $4}'",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: df -Pk . | awk 'END {print ""workspace-free-kib="" $4}' #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,run: exit 1,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: exit 1 #2,rust-27
+workflow-run,.github/workflows/gate-part.yml,run: exit 1 #3,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/nightly-verdict.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: scripts/transport-repeat.sh,rust-27
 workflow-run,.github/workflows/macos-nightly.yml,run: |,rust-27

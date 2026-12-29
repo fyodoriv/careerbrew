@@ -1,11 +1,13 @@
 ---
 name: careerbrew-work-plan
-description: Runs the plan track of careerbrew's `/work` - this session coordinates a multi-repo plan with one Orca worker per agent host (Claude, Codex, Kimi). Picks ready tasks from the plan, launches each worker with `orca worktree create --agent <host>`, checks each worker is live, and reports twice a day. In careerbrew each worker merges its own PR after a fresh review and a green `local-gate`; in other repos workers stop at a green PR and this session merges. Use when the user says "/work plan", "run the plan with workers", "launch a worker per host", or "keep the plan moving". Don't use for the employer's work day (use careerbrew-work-day), for income bets (use careerbrew-indie), or to merge a PR whose checks are not green.
+description: Coordinate workers across repos. Use when asked "/work plan", "run the plan with workers", "launch a worker per host" or "keep the plan moving". Don't use for the employer's work day.
 ---
 
 # The plan track of `/work`
 
 First, load `careerbrew-best-practices` (privacy, machine role, never send, measure, iterate).
+
+Route employer work to `careerbrew-work-day` and income bets to `careerbrew-indie`. Never merge while checks are missing or failing.
 
 This session is the **coordinator**. Workers do the tasks. Who merges depends on the repo:
 
@@ -66,6 +68,13 @@ printf '%s\t%s\t%s\t%s\n' "$(date +%F)" <host> "<repo>#<N>" <state> >> "$f"
 ## 4. Review and merge
 
 Watch each PR's checks with a real watch, not a status nudge. On a red check, read its log first. The coordinator sends a worker the exact failing line (`orca` terminal send, or a PR comment).
+
+### Focused Linux checks
+
+When two or three of native, checks and a short native-cli run apply, share one setup:
+`gh workflow run ci.yml --ref <branch> -f part=batch -f parts="native checks native-cli" -f suites="step_rust28a step_rust20"`.
+Keep only the parts and suite names you need. Omit suites without native-cli.
+Use a separate single-part run for all CLI suites. A batch never replaces the required gate.
 
 ### A worker merges its own careerbrew PR
 

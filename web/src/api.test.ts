@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, captureToken, duration, exercisePage, hhmm, keepSignIn, openSignedInTab, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
+import { api, ApiError, captureToken, duration, exercisePage, ExerciseStorageError, hhmm, keepSignIn, openSignedInTab, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
 
 describe("token handling", () => {
   beforeEach(() => sessionStorage.clear());
@@ -47,7 +47,7 @@ describe("sign-in across restarts (issue #141)", () => {
     vi.stubGlobal("fetch", reply(401, {}));
     expect(await signIn()).toBe("signed-out");
     expect(localStorage.getItem("careerbrew-proof") === null).toBe(true);
-    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST", headers: { "X-Careerbrew-Token": "t1" } });
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "POST", mode: "same-origin", redirect: "error", headers: { "X-Careerbrew-Token": "t1" } });
   });
 
   it("signs in from the cookie, drops a token the server refuses, and says when the app does not answer", async () => {
@@ -65,9 +65,9 @@ describe("sign-in across restarts (issue #141)", () => {
     vi.stubGlobal("fetch", reply(401, {}));
     vi.stubGlobal("localStorage", undefined);
     try {
-      await expect(exercisePage()).rejects.toThrow(new Error(
-        "Site storage is unavailable. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens.",
-      ));
+      const page = exercisePage();
+      await expect(page).rejects.toBeInstanceOf(ExerciseStorageError);
+      await expect(page).rejects.toThrow(/^Site storage is unavailable\. Allow site storage for this address, or run careerbrew open and open the exercises in the tab it opens\.$/);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -75,10 +75,53 @@ describe("sign-in across restarts (issue #141)", () => {
 
   it("offline exercises name the command that starts the web app with or without a tab token", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    const offline = new Error("The web app does not answer. Run careerbrew open.");
+    const offline = new ApiError(0, "The web app does not answer. Run careerbrew open.");
     await expect(exercisePage()).rejects.toThrow(offline);
     sessionStorage.setItem("careerbrew-token", "synthetic-token");
     await expect(exercisePage()).rejects.toThrow(offline);
+  });
+
+  it.each([401, 403])("signals a refused sign-in on %i", async (status) => {
+    sessionStorage.setItem("careerbrew-token", "synthetic");
+    const seen = vi.fn();
+    window.addEventListener(SIGNED_OUT_EVENT, seen);
+    try {
+      vi.stubGlobal("fetch", reply(status, {}));
+      await keepSignIn();
+      expect(seen).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(SIGNED_OUT_EVENT, seen);
+    }
+  });
+
+  it("keeps known repairs and replaces other details with a safe next step", async () => {
+    const repair = "server error: machine.yaml cannot be read, so check it with careerbrew data edit machine.yaml.";
+    sessionStorage.setItem("careerbrew-token", "synthetic");
+    vi.stubGlobal("fetch", reply(500, { error: repair }));
+    await expect(exercisePage()).rejects.toThrow(new ApiError(500, repair));
+    vi.stubGlobal("fetch", reply(500, { error: repair + " synthetic detail" }));
+    await expect(exercisePage()).rejects.toThrow(new ApiError(500, "Could not load exercises. Check the data folder and retry."));
+    sessionStorage.clear();
+    vi.stubGlobal("fetch", reply(500, { error: "synthetic detail" }));
+    expect(await signIn()).toEqual({ error: "Sign-in failed. Check the data folder and retry." });
+  });
+
+  it.each([false, true])("keeps the read timeout during restore or exercise loading (tab token: %s)", async (signedIn) => {
+    if (signedIn) sessionStorage.setItem("careerbrew-token", "synthetic");
+    vi.useFakeTimers();
+    try {
+      const stalled = vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      }));
+      vi.stubGlobal("fetch", stalled);
+      const result = expect(exercisePage()).rejects.toThrow(new ApiError(408, "This takes too long. Retry."));
+      await vi.advanceTimersByTimeAsync(30_000);
+      await result;
+      expect(stalled).toHaveBeenCalledTimes(1);
+      expect(stalled.mock.calls[0][1]).toMatchObject({ mode: "same-origin", redirect: "error" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("retries exercises once with a restored token only after a 401", async () => {
@@ -123,14 +166,14 @@ describe("runActionOrThrow (issue #856)", () => {
     await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).resolves.toEqual(body);
   });
 
-  it("throws the command output without its error: prefix when the command exits non-zero", async () => {
-    vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "error: DashboardError: repo scan failed\n" }));
-    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("DashboardError: repo scan failed");
+  it("trims the masked reason and drops the first error prefix", async () => {
+    vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "  error: Scan failed at /sample/input\n" }));
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow(/^Scan failed at \[path\]$/);
   });
 
-  it("names the action and exit code when a failed command printed nothing", async () => {
+  it("names the action and exit number when a failed command printed nothing", async () => {
     vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "  \n" }));
-    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("indie dashboard stopped with exit 2");
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow(/^indie dashboard stopped with exit 2$/);
   });
 });
 

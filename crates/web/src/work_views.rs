@@ -101,14 +101,20 @@ pub(crate) fn make_dirs(ctx: &Context, dirs: &[&str]) -> Option<()> {
     Some(())
 }
 
+/// Only a missing record is empty. Refuse links and other non-files.
+pub(crate) fn record_present(path: &Path) -> Option<bool> {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => Some(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(false),
+        _ => None,
+    }
+}
+
 /// A stored file as a value: Null when absent; None for a non-file or an error.
 pub(crate) fn read_stored(ctx: &Context, rel: &str, yaml: bool) -> Option<Canon> {
     let path = ctx.root.join(rel);
-    match std::fs::symlink_metadata(&path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Canon::Null),
-        Err(_) => return None,
-        Ok(meta) if !meta.is_file() => return None,
-        Ok(_) => {}
+    if !record_present(&path)? {
+        return Some(Canon::Null);
     }
     let store = ctx.store();
     if yaml && rel == "work/projects.yaml" {

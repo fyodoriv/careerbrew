@@ -29,7 +29,7 @@ A released program obeys them only in a marked test home (#1577).
 | `LINKEDIN_MIN_GAP` | `cbcli/linkedin_mcp.rs` | The pause between LinkedIn requests |
 | `LEVELS_URL` | `cbcli/steps/rust19levels.rs` | The pay-data address |
 | `POSTHOG_API_URL` | `cbcli/steps/rust28g.rs` | The analytics read address |
-| `MODEL_SERVERS` | `voice/http.rs` | The model server addresses |
+| `MODEL_SERVERS` | `voice/http.rs`, `cbcli/steps/rust25.rs` | The model server addresses. With a nonempty list, the promotion comparison also gets the transport error class on stderr. |
 | `PUBLIC_CARDS` | `cbcli/steps` | The folder of public study cards |
 | `EXERCISES` | `cbcli/steps/rust22.rs`, `projects`, `teacher` | The exercise folder |
 | `ICLOUD_DIR` | `vault/transfer.rs` | The iCloud backup folder |

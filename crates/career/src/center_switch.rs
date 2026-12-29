@@ -769,8 +769,8 @@ impl Switch {
             ("resources", empty()),
             ("loop_coverage", empty()),
             ("learning_rules", empty()),
-            ("problems", J::List(problems)),
-            ("plan_problems", empty()),
+            ("problems", J::List(problems.clone())),
+            ("plan_problems", J::List(problems)),
         ]);
         Self {
             json,

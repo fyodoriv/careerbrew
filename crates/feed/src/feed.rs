@@ -1155,8 +1155,8 @@ pub fn ingest_with_terms(
     for source in sources {
         stored_now.insert(source_name(source)?);
     }
-    let (new, updated, pruned, fresh) = careerbrew_vault::lock::with_exact_lock(
-        &feed_dir(root).join(".lock"),
+    let (new, updated, pruned, fresh) = careerbrew_vault::lock::with_lock(
+        &events_path(root),
         || -> Result<IngestOutcome> {
             let mut rows = load(root)?
                 .into_iter()
@@ -1723,16 +1723,14 @@ pub fn prepare_retriage(root: &Path, rule_list: &[Value]) -> Result<Retriage> {
 
 pub fn retriage(root: &Path) -> Result<Value> {
     let rule_list = rules(root)?;
-    let (seen, changed) = careerbrew_vault::lock::with_exact_lock(
-        &feed_dir(root).join(".lock"),
-        || -> Result<(usize, usize)> {
+    let (seen, changed) =
+        careerbrew_vault::lock::with_lock(&events_path(root), || -> Result<(usize, usize)> {
             let plan = prepare_retriage(root, &rule_list)?;
             if plan.changed > 0 {
                 save(root, &plan.rows, &plan.originals)?;
             }
             Ok((plan.seen, plan.changed))
-        },
-    )??;
+        })??;
     emit(
         root,
         "work.feed.retriage",
@@ -1774,7 +1772,7 @@ pub fn research(root: &Path, event_id: &str, entries: &Value) -> Result<Value> {
             "research is a JSON list: one {url, summary} or {url, opened: false, reason} per link",
         ));
     };
-    careerbrew_vault::lock::with_exact_lock(&feed_dir(root).join(".lock"), || -> Result<Value> {
+    careerbrew_vault::lock::with_lock(&events_path(root), || -> Result<Value> {
         let mut rows = load(root)?
             .into_iter()
             .map(|row| (text(field(&row, "id")), row))
@@ -1906,7 +1904,7 @@ fn update_mark(
     event_id: &str,
     update: impl FnOnce(&mut Value) -> Result<()>,
 ) -> Result<Value> {
-    careerbrew_vault::lock::with_exact_lock(&feed_dir(root).join(".lock"), || -> Result<Value> {
+    careerbrew_vault::lock::with_lock(&events_path(root), || -> Result<Value> {
         let mut rows = load(root)?
             .into_iter()
             .map(|row| (text(field(&row, "id")), row))

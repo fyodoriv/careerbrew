@@ -1578,6 +1578,88 @@ fn a_cv_keeps_the_machine_personal() {
 }
 
 #[test]
+fn role_switch_distinguishes_an_unsafe_path_from_a_read_failure() {
+    let home = Home::new(&[QUIET]);
+    let path = home.data.join("machine.yaml");
+    let switch = ["machine", "set", "personal"];
+    std::fs::create_dir(&path).unwrap();
+    refused(&home, &[], &switch, "machine.yaml must be a regular file");
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, [0xff]).unwrap();
+    refused(&home, &[], &switch, "cannot read machine.yaml");
+    assert_eq!(std::fs::read(path).unwrap(), [0xff]);
+}
+
+#[test]
+fn role_switch_explains_a_file_in_place_of_a_personal_folder() {
+    let home = Home::new(&[QUIET, ("jobs", "keep")]);
+    let switch = ["machine", "set", "corporate"];
+    refused(&home, &[], &switch, "cannot read jobs/ as a folder");
+    assert_eq!(home.read("jobs"), "keep");
+    assert!(!home.data.join("machine.yaml").exists());
+}
+
+#[test]
+fn an_unreadable_empty_folder_is_not_evidence_of_job_data() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new(&[QUIET]);
+    let jobs = home.data.join("jobs");
+    std::fs::create_dir(&jobs).unwrap();
+    std::fs::set_permissions(&jobs, std::fs::Permissions::from_mode(0o100)).unwrap();
+    let (code, out) = said(&home, &[], &["machine", "set", "corporate"]);
+    std::fs::set_permissions(&jobs, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("cannot read jobs/") && !out.contains("job-hunt data found"),
+        "{out}"
+    );
+    assert!(!home.data.join("machine.yaml").exists());
+}
+
+#[test]
+fn overlapping_plugin_terms_allow_a_native_role_change() {
+    let home = Home::new(&[QUIET]);
+    let source = plugin(&home, "synthetic", "sensitive_terms: terms.txt\n");
+    std::fs::write(Path::new(&source).join("terms.txt"), "alpha\namber\n").unwrap();
+    home.ok(NOW, &["plugin", "add", &source]);
+    let switch = ["machine", "set", "personal"];
+    assert_eq!(home.ok(NOW, &switch), "role set: personal\n");
+    assert_eq!(yaml(&home, "machine.yaml")["role"], "personal");
+
+    // Union redaction hides both overlapping parts of the printed role.
+    home.write("sensitive-terms.txt", "perso\nsonal\n");
+    assert_eq!(home.ok(NOW, &switch), "role set: [REDACTED]\n");
+    assert_eq!(yaml(&home, "machine.yaml")["role"], "personal");
+}
+
+#[test]
+fn unreadable_terms_stop_a_role_change_before_any_write() {
+    let home = Home::new(&[QUIET]);
+    std::fs::create_dir(home.data.join("sensitive-terms.txt")).unwrap();
+    let before = tree(&home.data);
+    for role in ["personal", "corporate"] {
+        // Intentional difference: never hand over to a writer before redaction works.
+        let (code, out) = said(&home, &[], &["machine", "set", role]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains("private terms"), "{out}");
+        assert_eq!(tree(&home.data), before);
+    }
+}
+
+#[test]
+fn a_refusal_with_unreadable_terms_never_blames_machine_settings() {
+    let home = Home::new(&[QUIET, ("jobs/kept.yaml", "keep")]);
+    std::fs::create_dir(home.data.join("sensitive-terms.txt")).unwrap();
+    let (code, out) = said(&home, &[], &["machine", "set", "corporate"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("private terms") && !out.contains("machine.yaml"),
+        "{out}"
+    );
+    assert_eq!(home.read("jobs/kept.yaml"), "keep");
+}
+
+#[test]
 fn a_cv_blocks_the_switch_before_linked_or_damaged_yaml_can_hand_over() {
     for name in ["profile.yaml", "goals.yaml"] {
         let home = Home::new(&[QUIET, ("career-ops/cv.md", "Synthetic CV")]);
@@ -1637,8 +1719,10 @@ fn new_user_skips_the_switch_on_an_existing_corporate_machine() {
 }
 
 #[test]
-fn the_switch_names_a_linked_output_and_leaves_all_reports_alone() {
-    for name in ["out/strategy.md", "out/reports/run.html", "out/reports"] {
+fn the_switch_names_a_link_and_leaves_all_reports_alone() {
+    // Intentional difference: name a personal folder link before checking its contents.
+    let outputs = ["out/strategy.md", "out/reports/run.html", "out/reports"];
+    for name in ["jobs", "tutor"].into_iter().chain(outputs) {
         let home = Home::new(&[QUIET, ("out/progress.html", "keep")]);
         let link = home.data.join(name);
         std::fs::create_dir_all(link.parent().unwrap()).unwrap();

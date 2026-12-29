@@ -2084,6 +2084,13 @@ fn standup_report(
     } else if !has_rows {
         html.push("<p class=\"note\">No rows to report on yet: a plugin or an agent passes them with <code>careerbrew work standup --rows &lt;file.json|-&gt;</code>.</p>".to_owned());
     }
+    if !failed.is_empty() {
+        let count = failed.len();
+        let noun = if count == 1 { "row" } else { "rows" };
+        html.push(format!(
+            "<p class=\"note\">{count} {noun} failed the proof check. Check the evidence before sharing.</p>"
+        ));
+    }
     html.extend(sections);
     if hidden > 0 {
         html.push(format!(

@@ -511,14 +511,16 @@ fn check_replay(expected: &Value, record: &Value) {
     let cases = record["cases"].as_object().unwrap();
     assert_eq!(expected["cases"].as_object().unwrap().len(), cases.len());
     // Name every changed case at once, so one run shows them all.
-    let changed: Vec<_> = cases
+    // The new values let a reviewed change be recorded from a hosted run.
+    let changed: serde_json::Map<_, _> = cases
         .iter()
         .filter(|(id, row)| &expected["cases"][*id] != *row)
-        .map(|(id, _)| id)
+        .map(|(id, row)| (id.clone(), row.clone()))
         .collect();
     assert!(
         changed.is_empty(),
-        "web cases changed, record again: {changed:?}"
+        "web cases changed, record again: {}",
+        Value::from(changed)
     );
 }
 

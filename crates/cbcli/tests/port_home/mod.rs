@@ -302,14 +302,22 @@ pub fn watch_reads(path: &std::path::Path) -> std::fs::File {
 }
 
 #[cfg(target_os = "linux")]
-pub fn assert_reads(mut watch: std::fs::File, expected: usize) {
+pub fn assert_reads(watch: std::fs::File, expected: usize) {
+    assert_eq!(read_count(watch), expected);
+}
+
+#[cfg(target_os = "linux")]
+pub fn read_count(mut watch: std::fs::File) -> usize {
     use std::io::{ErrorKind, Read};
     // A watch on a single file emits events without trailing file names.
     let event = std::mem::size_of::<libc::inotify_event>();
     let mut bytes = [0; 1024];
     match watch.read(&mut bytes) {
-        Ok(n) => assert_eq!(n, expected * 2 * event),
-        Err(error) if error.kind() == ErrorKind::WouldBlock => assert_eq!(expected, 0),
+        Ok(n) => {
+            assert_eq!(n % (2 * event), 0);
+            n / (2 * event)
+        }
+        Err(error) if error.kind() == ErrorKind::WouldBlock => 0,
         Err(error) => panic!("{error}"),
     }
 }

@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { exercisePage, ExerciseStorageError, storageWarning } from "./api";
+import { ApiError, exercisePage, ExerciseStorageError, storageWarning } from "./api";
 import "./styles.css";
 
 const root = document.getElementById("root")!;
@@ -16,7 +16,8 @@ if (window.location.pathname === "/exercises") {
     }
     document.documentElement.replaceWith(page.documentElement);
   }).catch((error: unknown) => {
-    root.textContent = error instanceof Error ? error.message : "Cannot open exercises.";
+    root.textContent = error instanceof ApiError || error instanceof ExerciseStorageError
+      ? error.message : "This tab cannot save your sign-in. Allow browser storage and retry.";
     if (warning && !(error instanceof ExerciseStorageError)) root.append(" ", warning);
   });
 } else {

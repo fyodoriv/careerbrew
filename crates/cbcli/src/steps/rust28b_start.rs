@@ -1313,6 +1313,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             out.push('}');
         }
         out.push(']');
+        if repairs
+            .iter()
+            .any(|(name, good, _)| name == "native program" && !good)
+        {
+            out.push_str(", \"native_up_to_date\": false");
+        }
         out.push_str(&notes.json(&terms));
         out.push_str("}\n");
         stdout = out;
@@ -1329,7 +1335,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let note = if *good {
                 "ok"
             } else if name == "native program" {
-                "failed; the work day still starts, on Python"
+                "not up to date; the work day still starts with the previous program"
             } else if name == "web pages" {
                 "failed; the work day still starts, with the web app as it was"
             } else {

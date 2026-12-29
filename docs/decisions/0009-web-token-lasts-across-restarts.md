@@ -34,6 +34,8 @@ A navigation to `/exercises` loads the app shell. It fetches the form and prompt
 It restores the session only if the tab has no token or the request returns 401.
 If site storage fails, a signed-in tab can keep working. The sign-in and exercise pages explain how to allow storage for new tabs.
 An ordinary form submission goes through the same steps. No exercise cookie is needed.
+The shared request deadline covers both sign-in and the exercise response body.
+A timeout shows the retry advice. Other failures show only a known repair or a fixed next step for that status.
 
 A browser with a pre-upgrade root cookie can still restore until expiry or rotation.
 The first successful sign-in or legacy restore deletes that cookie and issues both new values.

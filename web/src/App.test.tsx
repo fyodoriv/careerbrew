@@ -198,7 +198,7 @@ describe("sign-in across restarts (issue #141)", () => {
     const retry = vi.fn();
     vi.useFakeTimers();
     try {
-      render(<SignInPage state="signed-out" view="today" onRetry={retry} />);
+      render(<SignInPage state="signed-out" view="today" onRetry={retry} busy={false} />);
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Open a signed-in tab" })); });
       expect(screen.getByRole("status")).toHaveTextContent("Continue in the signed-in tab that just opened.");
       await act(async () => { await vi.advanceTimersByTimeAsync(16000); });

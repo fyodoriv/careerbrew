@@ -280,16 +280,80 @@ fn bulk_transitions_keep_plain_logs_and_restore_data_bytes() {
 #[test]
 fn decrypt_recovers_a_replay_that_was_sealed_before() {
     let home = home();
-    let (_, [code, _, head]) = checkout(&home);
+    let (checkout, [code, _, head]) = checkout(&home);
     let key = std::fs::read_to_string(&home.key).unwrap();
     let plain: [(&Path, &[u8]); 2] = [(&code, b"value = 1\n"), (&head, b"ref: refs/heads/main\n")];
     for (path, bytes) in plain {
         std::fs::write(path, careerbrew_vault::seal(key.trim(), bytes).unwrap()).unwrap();
     }
+    let files = || {
+        let mut paths = Vec::new();
+        for folder in [checkout.clone(), checkout.join(".git")] {
+            paths.extend(
+                std::fs::read_dir(folder)
+                    .unwrap()
+                    .map(|e| e.unwrap().path()),
+            );
+        }
+        paths.sort();
+        paths
+    };
+    let before = files();
     home.ok(&["data", "decrypt", "--yes"]);
+    assert_eq!(files(), before);
     for (path, bytes) in plain {
         assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
+}
+
+// Per-record locking left extra files beside every converted record.
+#[test]
+fn conversion_adds_only_the_mode_lock_and_plaintext_marker() {
+    fn list(root: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                list(&path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    let home = home();
+    let (_, files) = checkout(&home);
+    for file in files {
+        std::fs::write(file, "synthetic").unwrap();
+    }
+    let key = std::fs::read_to_string(&home.key).unwrap();
+    for rel in [
+        "goals.yaml",
+        "work/feed/events.jsonl",
+        "work/agents/events.jsonl",
+        "day/inbox.json",
+        "Encryption",
+        "work/evidence.jsonl",
+    ] {
+        let path = home.root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, careerbrew_vault::seal(key.trim(), b"{}\n").unwrap()).unwrap();
+    }
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&home.root, &home.key, create);
+    let store = careerbrew_vault::store::Store::new(&home.root, true, &keys);
+    let inventory = || {
+        let mut paths = Vec::new();
+        list(&home.root, &mut paths);
+        paths.sort();
+        paths
+    };
+    let mut expected = inventory();
+    careerbrew_vault::bulk::decrypt_all(&store).unwrap();
+    expected.push(home.root.join(".plaintext"));
+    expected.push(home.root.join(".encryption.lock"));
+    expected.sort();
+    assert_eq!(inventory(), expected);
+    careerbrew_vault::bulk::encrypt_all(&store).unwrap();
+    expected.retain(|p| !p.ends_with(".plaintext"));
+    assert_eq!(inventory(), expected);
 }
 
 #[test]

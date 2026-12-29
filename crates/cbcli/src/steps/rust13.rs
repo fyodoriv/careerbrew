@@ -1606,11 +1606,19 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
             let Ok((removed, left)) = memory_sync::forget_reporting(root, &ids) else {
                 return error("oserror", "could not remove project memory notes");
             };
-            for path in &left {
-                line.push_str(&format!(
-                    "; {} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again",
-                    path.display()
-                ));
+            for note in left {
+                line.push_str(&match note {
+                    memory_sync::KeptNote::ReviewCopy(message) => format!(". {message}"),
+                    memory_sync::KeptNote::NotUtf8(file) => format!(
+                        "; {file} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again"
+                    ),
+                    memory_sync::KeptNote::MultipleMatches(file) => format!(
+                        "; {file} has multiple matching lines. Review the copies and mark the event again"
+                    ),
+                    memory_sync::KeptNote::Unchanged(file) => format!(
+                        ". Could not remove the note from {file}. Check the file and mark the event again"
+                    ),
+                });
             }
             if removed > 0 {
                 emit(
@@ -1682,7 +1690,7 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let _ = prepare()?;
     let failed = "could not update feed research; check the saved feed before retrying";
-    match careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+    match careerbrew_vault::lock::with_lock(&path, || {
         let Some(result) = prepare() else {
             return cli_error(ctx, "work.feed", "feederror", failed);
         };
@@ -3380,6 +3388,9 @@ fn complete_proposals(
     Some((expired, maybe))
 }
 
+const TICKET_LOOKUP_FAILED: &str =
+    "Ticket lookup failed. Kept saved ticket suggestions. Retry careerbrew day inbox.";
+
 /// The Jira search of one source, checked and ready to send.
 struct TicketSearch {
     transport: careerbrew_sources::transport::Transport,
@@ -3467,13 +3478,11 @@ impl TicketSearch {
         if !answer.is_object() {
             return Err("AttributeError");
         }
-        let issues = match answer.get("issues") {
-            None => &[],
-            // Python walks an empty mapping or text as no ticket.
-            Some(Value::Object(map)) if map.is_empty() => &[],
-            Some(Value::String(text)) if text.is_empty() => &[],
-            Some(issues) => issues.as_array().ok_or("TypeError")?.as_slice(),
-        };
+        // Only an actual list can withdraw saved suggestions (#3278).
+        let issues = answer
+            .get("issues")
+            .and_then(Value::as_array)
+            .ok_or("InvalidTicketList")?;
         let mut candidates = Vec::new();
         for (at, issue) in issues.iter().enumerate() {
             let fields = issue.as_object().ok_or("TypeError")?;
@@ -3753,19 +3762,23 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if owner_rules.is_some() {
         fresh.extend(suggested);
     }
-    let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
-    let installed = if plugin_rows.is_empty() {
-        Vec::new()
-    } else {
-        careerbrew_setup::redaction::installed()?
-    };
-    for row in plugin_rows {
-        let plugin = cstr(&row, "plugin")?;
-        if !installed.iter().any(|item| item.name == plugin) {
-            continue;
+    let plugin_items = || {
+        let rows = super::rust16::suggestion_rows(&store, root)?;
+        let mut items = Vec::new();
+        if !rows.is_empty() {
+            let installed = careerbrew_setup::redaction::installed()?;
+            for row in rows {
+                let plugin = cstr(&row, "plugin")?;
+                if installed.iter().any(|item| item.name == plugin) {
+                    items.push(inbox::stored_plugin_item(&row).ok()?);
+                }
+            }
         }
-        fresh.push(inbox::stored_plugin_item(&row).ok()?);
-    }
+        Some(items)
+    };
+    let start = fresh.len();
+    fresh.extend(plugin_items()?);
+    let plugin_range = start..fresh.len();
     let noted = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
         .ok()?;
@@ -3851,7 +3864,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     fresh.extend(memory_questions(&store, root)?);
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
-    // decisions while we wait, so merge those same candidates into its version.
+    // decisions while we wait, so merge into its version under the lock.
     // A plugin source file that cannot be read is named before any write.
     if let Err(inbox::Stop::Refuse(reason)) = inbox::open_view(&store, root, &stored, at.to_utc()) {
         if let Some(sentence) = super::rust16::saved_refusal(reason) {
@@ -3886,7 +3899,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         dry.extend(stored.iter().filter_map(saved_ticket));
     }
     let mut checked = merge(stored.clone(), &dry)?;
-    let mut unavailable = false;
+    let mut ticket_error = None;
     if let Some(config) = &jira {
         let search = TicketSearch::check(config)?;
         // From the token on, nothing goes to Python.
@@ -3902,7 +3915,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 };
                 checked = merged;
             }
-            Err("Unavailable") => unavailable = true,
+            Err(error @ ("Unavailable" | "InvalidTicketList")) => ticket_error = Some(error),
             Err(_) => return failed(),
         }
     }
@@ -3912,16 +3925,25 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let Some((current, latest)) = inbox_items(&store, &path) else {
         return failed();
     };
+    // A plugin can be purged and reinstalled under the same name during
+    // the request. Rebuild just its candidates under the Inbox lock.
+    let Some(current_plugins) = plugin_items() else {
+        return failed();
+    };
+    let plugins_changed = fresh[plugin_range.clone()] != current_plugins[..];
+    if plugins_changed {
+        fresh.splice(plugin_range, current_plugins);
+    }
     let Refresh {
         body,
         stdout,
         open_count,
         expired_now,
         maybe,
-    } = if current == before {
+    } = if current == before && !plugins_changed {
         checked
     } else {
-        if unavailable {
+        if ticket_error.is_some() {
             fresh.extend(latest.iter().filter_map(saved_ticket));
         }
         let Some(refreshed) = merge(latest, &fresh) else {
@@ -3956,7 +3978,10 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         );
     }
     let mut outcome = done(stdout)?;
-    if unavailable {
+    if ticket_error == Some("InvalidTicketList") {
+        outcome.stderr = format!("error: {TICKET_LOOKUP_FAILED}\n");
+        outcome.code = 2;
+    } else if ticket_error.is_some() {
         outcome.stderr = "note: Jira unavailable. Kept saved ticket suggestions.\n".into();
     }
     Some(outcome)
@@ -4883,7 +4908,7 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         cstr(&row, "id")?;
     }
     make_dirs(&ctx.root, &["work", "feed"])?;
-    let result = careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+    let result = careerbrew_vault::lock::with_lock(&path, || {
         let mut rows = store.read_jsonl(&path, false).ok()?;
         for row in &mut rows {
             if cstr(row, "id")? != id {

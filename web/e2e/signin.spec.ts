@@ -165,7 +165,7 @@ test("exercises keep the server's repair instructions and distinguish offline", 
   await page.route("**/exercises", (route) => route.request().isNavigationRequest()
     ? route.continue() : route.fulfill({ status: 403, json: { error: "Exercises unavailable." } }));
   await page.goto(BASE + "/exercises");
-  await expect(page.locator("body")).toHaveText("Exercises unavailable.");
+  await expect(page.locator("body")).toHaveText("Exercises unavailable. Check your access and retry.");
 });
 
 test("a cross-site page never gets the sign-in cookie, and the server refuses it (issue #141)", async ({ page, context }) => {

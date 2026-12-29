@@ -70,9 +70,9 @@ impl Home {
         self.run(&["plugin", "add", folder.to_str().unwrap()], 0);
     }
 
-    fn run(&self, args: &[&str], code: i32) -> String {
-        let out = Command::new(BIN)
-            .args(args)
+    fn command(&self, args: &[&str]) -> Command {
+        let mut cmd = Command::new(BIN);
+        cmd.args(args)
             .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
@@ -85,9 +85,12 @@ impl Home {
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", NOW)
             .env("DO_NOT_TRACK", "1")
-            .env("TZ", "UTC")
-            .output()
-            .unwrap();
+            .env("TZ", "UTC");
+        cmd
+    }
+
+    fn run(&self, args: &[&str], code: i32) -> String {
+        let out = self.command(args).output().unwrap();
         assert_eq!(out.status.code(), Some(code), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).unwrap()
     }
@@ -206,6 +209,276 @@ fn dry_run_writes_nothing() {
     home.no_private_files();
     let ready = home.ready_row();
     assert_eq!(ready.split_whitespace().next(), Some("FAIL"), "{ready}");
+}
+
+#[test]
+fn retry_finishes_the_install_after_the_source_was_cleaned() {
+    // Intentional difference from Python (#3216): resume even with zero new moves.
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    fs::write(
+        home.data().join("work/sources.yaml"),
+        format!("sources: [{HAND_PICKED}]\n"),
+    )
+    .unwrap();
+    fs::write(
+        home.source().join("evidence.yaml"),
+        "sources: []\nconnectors: []\n",
+    )
+    .unwrap();
+    let dry = home.dry();
+    assert!(dry.contains("would reinstall"));
+    assert!(dry.contains(&counts((1, 1), (0, 0), (2, 1))), "{dry}");
+    assert!(home.ready_row().contains("FAIL"));
+    assert!(home.split(0).contains("reinstalled"));
+    assert_eq!(home.ready_row().split_whitespace().next(), Some("ok"));
+    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
+    assert!(home.split(0).starts_with(NOTHING));
+    assert_eq!(home.mine("sources"), list(&[HAND_PICKED]));
+}
+
+#[test]
+fn retry_keeps_a_personal_command_but_removes_the_saved_source() {
+    let home = Home::new();
+    home.plugin(&[COMMAND, REPO_A], &[]);
+    fs::write(
+        home.data().join("work/sources.yaml"),
+        format!("sources: [{REPO_A}]\n"),
+    )
+    .unwrap();
+    fs::write(
+        home.source().join("evidence.yaml"),
+        format!("sources: [{COMMAND}]\n"),
+    )
+    .unwrap();
+    // Readiness still flags the command, but the saved source must disappear.
+    assert!(home.split(1).contains("reinstalled"));
+    let path = home.data().join("plugins/zqfixture/evidence.yaml");
+    assert_eq!(
+        yaml(&fs::read_to_string(path).unwrap())["sources"],
+        list(&[COMMAND])
+    );
+    assert_eq!(home.mine("sources"), list(&[REPO_A]));
+    assert!(!home.split(1).contains("reinstalled"));
+}
+
+#[cfg(target_os = "linux")]
+fn stop_at_lock_write(home: &Home) {
+    use std::os::unix::process::CommandExt;
+    let mut cmd = home.command(&["machine", "split-plugin-evidence"]);
+    // The staged files fit, but the registration exceeds this limit.
+    // SAFETY: only async-signal-safe operations run in the child.
+    unsafe {
+        cmd.pre_exec(|| {
+            let limit = libc::rlimit {
+                rlim_cur: 300,
+                rlim_max: 300,
+            };
+            if libc::signal(libc::SIGXFSZ, libc::SIG_IGN) == libc::SIG_ERR
+                || libc::setrlimit(libc::RLIMIT_FSIZE, &limit) != 0
+            {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let out = cmd.output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    home.run(&["plugin", "verify"], 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn headerless_retry_survives_a_second_stop_at_registration() {
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    fs::write(
+        home.data().join("work/sources.yaml"),
+        format!("sources: [{HAND_PICKED}]\n"),
+    )
+    .unwrap();
+    fs::write(home.source().join("evidence.yaml"), "sources: []\n").unwrap();
+    stop_at_lock_write(&home);
+    let pending = home.data().join("work/split-install.json");
+    assert!(pending.is_file());
+    assert!(home.dry().contains("would reinstall"));
+    assert!(pending.is_file());
+    assert!(home.split(0).contains("reinstalled"));
+    home.run(&["plugin", "verify"], 0);
+    assert!(!pending.exists());
+    assert_eq!(home.mine("sources"), list(&[HAND_PICKED]));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn retry_after_replacement_repairs_the_old_install_hash() {
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    let lock = home.data().join("plugins.lock.json");
+    let old = fs::read(&lock).unwrap();
+    stop_at_lock_write(&home);
+    assert!(home.dry().contains("would reinstall"));
+    assert_eq!(fs::read(&lock).unwrap(), old);
+    assert!(home.split(0).contains("reinstalled"));
+    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
+    assert!(home.split(0).starts_with(NOTHING));
+    assert_eq!(home.mine("sources"), list(&[HAND_PICKED]));
+}
+
+fn two_plugins() -> (Home, PathBuf) {
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    let other = home.0.path().join("other-source");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(
+        other.join("careerbrew-plugin.yaml"),
+        "name: other\nversion: 0.1.0\nprovides: {evidence_sources: other.yaml}\n",
+    )
+    .unwrap();
+    fs::write(other.join("other.yaml"), format!("sources: [{REPO_A}]\n")).unwrap();
+    home.run(&["plugin", "add", other.to_str().unwrap()], 0);
+    (home, other)
+}
+
+#[test]
+fn commands_stay_native_after_finishing_another_plugins_removal() {
+    for command in [
+        "machine split-plugin-evidence",
+        "plugin add",
+        "plugin remove other",
+    ] {
+        let (home, other) = two_plugins();
+        let marker = home.data().join("plugin-removal.json");
+        fs::write(&marker, r#"["zqfixture",".remove-zqfixture"]"#).unwrap();
+        let message = match command {
+            "plugin add" => {
+                // A missing folder with a .git sibling normally defers to Python.
+                let source = home.0.path().join("missing");
+                fs::create_dir(source.with_extension("git")).unwrap();
+                home.run(&["plugin", "add", source.to_str().unwrap()], 2)
+            }
+            "plugin remove other" => {
+                fs::create_dir_all(home.data().join("jobs/strategy.json")).unwrap();
+                home.run(&["plugin", "remove", "other"], 2)
+            }
+            _ => {
+                fs::remove_file(other.join("other.yaml")).unwrap();
+                home.split(2)
+            }
+        };
+        assert!(!marker.exists());
+        assert!(!home.data().join("plugins/zqfixture").exists());
+        assert!(
+            message.contains(&format!("careerbrew {command}")),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn removed_pending_plugin_does_not_block_another_split() {
+    let (home, _) = two_plugins();
+    // Stop immediately after saving the plan for the first plugin.
+    let journal = home.data().join("work/split-install.json");
+    fs::write(&journal, r#"["zqfixture"]"#).unwrap();
+    let moved = home.0.path().join("moved");
+    fs::rename(home.source(), &moved).unwrap();
+    let message = home.split(2);
+    assert!(
+        message.contains("plugin remove zqfixture") && message.contains("evidence.yaml"),
+        "{message}"
+    );
+    home.no_private_files();
+    fs::rename(moved, home.source()).unwrap();
+    home.run(&["plugin", "remove", "zqfixture"], 0);
+    assert!(home.dry().contains("would move 1 source"));
+    assert!(!journal.exists());
+    home.no_private_files();
+    assert!(home.split(0).contains("moved 1 source"));
+    assert!(!journal.exists());
+    assert_eq!(home.mine("sources"), list(&[REPO_A]));
+    assert_eq!(home.run(&["plugin", "verify"], 0), "ok  other\n");
+}
+
+#[test]
+fn a_reinstalled_name_does_not_inherit_a_stopped_split() {
+    // A direct replacement used to inherit a split for a file it no longer provides.
+    for remove_first in [false, true] {
+        let home = Home::new();
+        home.plugin(&[HAND_PICKED], &[]);
+        // Stop after saving the install plan, before changing any evidence.
+        let journal = home.data().join("work/split-install.json");
+        fs::write(&journal, r#"["zqfixture"]"#).unwrap();
+        if remove_first {
+            home.run(&["plugin", "remove", "zqfixture"], 0);
+        }
+        let replacement = home.0.path().join("replacement");
+        fs::create_dir_all(&replacement).unwrap();
+        fs::write(
+            replacement.join("careerbrew-plugin.yaml"),
+            "name: zqfixture\nversion: 0.2.0\nprovides: {}\n",
+        )
+        .unwrap();
+        home.run(&["plugin", "add", replacement.to_str().unwrap()], 0);
+        assert!(home.split(0).starts_with(NOTHING));
+        assert!(!journal.exists());
+        assert_eq!(home.run(&["plugin", "verify"], 0), "ok  zqfixture\n");
+        home.no_private_files();
+    }
+}
+
+#[test]
+fn refresh_retires_the_old_split_plan() {
+    // Refresh used to leave a pending install for a resource the new manifest dropped.
+    let home = Home::new();
+    home.plugin(&[HAND_PICKED], &[]);
+    let journal = home.data().join("work/split-install.json");
+    fs::write(&journal, r#"["zqfixture"]"#).unwrap();
+    fs::write(
+        home.source().join("careerbrew-plugin.yaml"),
+        "name: zqfixture\nversion: 0.2.0\nprovides: {}\n",
+    )
+    .unwrap();
+    home.run(&["plugin", "refresh"], 0);
+    assert!(!journal.exists());
+    assert!(home.split(0).starts_with(NOTHING));
+    home.no_private_files();
+}
+
+#[test]
+fn retry_keeps_unsaved_personal_entries_in_a_second_file() {
+    let home = Home::new();
+    let source = home.source();
+    fs::create_dir_all(&source).unwrap();
+    fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: zqfixture\nversion: 0.1.0\nprovides: {evidence_sources: [one.yaml, two.yaml]}\n",
+    )
+    .unwrap();
+    let first = format!("sources: [{HAND_PICKED}]\n");
+    let other = format!("connectors: [{JIRA}]\n");
+    fs::write(source.join("one.yaml"), &first).unwrap();
+    fs::write(source.join("two.yaml"), &other).unwrap();
+    home.run(&["plugin", "add", source.to_str().unwrap()], 0);
+    fs::write(home.data().join("work/sources.yaml"), &first).unwrap();
+    fs::write(source.join("one.yaml"), "sources: []\n").unwrap();
+    fs::write(source.join("two.yaml"), "connectors: []\n").unwrap();
+    let message = home.split(2);
+    assert!(message.contains("unsaved"));
+    assert!(
+        message.contains("zqfixture") && message.contains("two.yaml"),
+        "{message}"
+    );
+    let installed = home.data().join("plugins/zqfixture");
+    assert_eq!(
+        fs::read_to_string(installed.join("one.yaml")).unwrap(),
+        first
+    );
+    assert_eq!(
+        fs::read_to_string(installed.join("two.yaml")).unwrap(),
+        other
+    );
+    home.run(&["plugin", "verify"], 0);
 }
 
 #[test]
