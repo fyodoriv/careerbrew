@@ -2003,6 +2003,7 @@ fn a_refused_note_on_redirected_stdin_names_the_repair() {
     refused_note(&output);
     // The stand-in also exits 0, so the output shows who served the note.
     let served = |output: std::process::Output| {
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
         assert!(output.stdout.starts_with(b"agent notes:"), "{output:?}");
     };
     served(piped(b"[]\n"));

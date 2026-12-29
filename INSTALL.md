@@ -346,6 +346,11 @@ The old server needs its own web pages. Build them in the rollback checkout and 
     echo 'CAREERBREW_HOME is empty. Set it to the existing data folder or unset it.' >&2
     exit 1
   fi
+  case "$original" in
+    "~") original="$HOME" ;;
+    "~/"*) original="${HOME%/}/${original#??}" ;;
+    "~"*) echo 'Use ~ or ~/ followed by the folder name, or set an absolute path.' >&2; exit 1 ;;
+  esac
   original=$(cd -- "$original" && pwd -P)
   export CAREERBREW_HOME="$original"
   bin=${CAREERBREW_BIN_DIR:-$HOME/.local/bin}
