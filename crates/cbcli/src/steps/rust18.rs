@@ -1504,7 +1504,7 @@ fn empty_note_refusal(
             return Some((message, rows));
         }
         let mut data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-        standup_input(key, &mut data);
+        standup_input(key, &mut data).ok()?;
         if !super::rust16::plain_canon(&data) {
             return None;
         }
@@ -1551,7 +1551,9 @@ fn note_refusal(ctx: &Ctx, terms: &[String], inputs: &[(&str, &[u8])]) -> Option
         return None;
     };
     let mut data = careerbrew_vault::json_yaml::yaml_read(&universal_text(bytes)?).ok()?;
-    standup_input(key, &mut data);
+    if let Err(message) = standup_input(key, &mut data) {
+        return Some(message);
+    }
     if !super::rust16::plain_canon(&data) {
         return None;
     }
@@ -1604,28 +1606,59 @@ fn rows_refusal(terms: &[String], inputs: &[(&str, &[u8])]) -> Option<(&'static 
     ))
 }
 
-/// YAML resolves unquoted dates even in unused fields and row-title keys.
-/// Match str(datetime) before the plain-value check. Leave quoted text alone.
-fn standup_input(key: &str, data: &mut careerbrew_vault::canon::Canon) {
-    use careerbrew_vault::canon::Canon;
-    fn dates(value: &mut Canon) {
+/// YAML resolves dates before validation. Python stringifies titles and
+/// proof fields, but requires actual strings for bullets and matcher words.
+fn standup_input(input: &str, data: &mut Canon) -> Result<(), String> {
+    fn dates(input: &str, field: &str, value: &mut Canon) -> Result<(), String> {
+        match value {
+            Canon::List(items) => {
+                for item in items {
+                    dates(input, field, item)?;
+                }
+            }
+            Canon::Map(fields) => {
+                for (key, item) in fields {
+                    if matches!(input, "talk" | "proof") {
+                        date_text(key);
+                    }
+                    let Canon::Str(name) = key else { continue };
+                    let field = if field == "project" {
+                        field
+                    } else {
+                        name.as_str()
+                    };
+                    dates(input, field, item)?;
+                }
+            }
+            Canon::Date(_) | Canon::DateTime(_) if input == "talk" => {
+                return Err("talk: use a string or a list of 1 to 5 strings".into());
+            }
+            Canon::Date(_) | Canon::DateTime(_) if input == "rows" => match field {
+                "key" | "keys" | "repo" | "repos" | "aliases" | "ticket_projects" => {
+                    return Err(format!("{field} is a word or a list of words"));
+                }
+                "mine" | "never_rows" => return Err(format!("{field} is true or false")),
+                "rows" | "groups" => return Err(format!("{field} must be a list of mappings")),
+                "title" | "status" | "owner" | "url" | "label" => date_text(value),
+                // Non-string project labels and unused metadata are ignored.
+                _ => *value = Canon::Null,
+            },
+            _ => date_text(value),
+        }
+        Ok(())
+    }
+    fn date_text(value: &mut Canon) {
         match value {
             Canon::Date(day) => *value = Canon::Str(std::mem::take(day)),
             Canon::DateTime(at) => *value = Canon::Str(at.replacen('T', " ", 1)),
-            Canon::List(items) => items.iter_mut().for_each(dates),
-            Canon::Map(fields) => {
-                for (key, item) in fields {
-                    dates(key);
-                    dates(item);
-                }
-            }
             _ => {}
         }
     }
-    dates(data);
-    if key == "rows" {
+    dates(input, "", data)?;
+    if input == "rows" {
         rows_as_python(data);
     }
+    Ok(())
 }
 
 /// Python saves `str(value)` for a row's title, status, owner and url: a
@@ -1717,7 +1750,9 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
             && !trimmed.contains('#');
         return cut.then(|| format!("the rows are not JSON or YAML ({ROWS_FIX})"));
     };
-    standup_input("rows", &mut canon);
+    if let Err(message) = standup_input("rows", &mut canon) {
+        return Some(message);
+    }
     if !super::rust16::plain_canon(&canon) {
         return None;
     }
@@ -1853,7 +1888,7 @@ fn standup_report(
             let text = universal_text(bytes)?;
             // JSON is also YAML. Use the same loader for both input forms.
             let mut data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-            standup_input(key, &mut data);
+            standup_input(key, &mut data).ok()?;
             if !super::rust16::plain_canon(&data) {
                 return None;
             }
