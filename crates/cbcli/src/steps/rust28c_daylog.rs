@@ -759,8 +759,36 @@ fn save<T>(
         Vec::new()
     };
     let path = root.join(format!("day/log-{}.md", report_clock.day));
+    let sources = log_build::Sources {
+        day: date,
+        tomorrow,
+        rows: &[],
+        personal: &personal_ids(events)?,
+        links: &log_parts::evidence_links(),
+        events,
+        originals: &originals,
+        ranked,
+        held: &held,
+        planned: &planned,
+        tasks,
+        linked: &linked,
+        of: &of,
+        housekeeping: &notes,
+        questions,
+        advice: &advice,
+        zone: careerbrew_tutor::local_zone(root),
+        terms: &terms,
+    };
+    let reads = week_reads(focus_planner, &today)?;
+    // Check the plan and feed before either lock can create a folder or file.
+    // Only the result-dependent part needs the locked rows.
+    let preview = if log && !checking {
+        Some(log_build::build(&sources).ok()?)
+    } else {
+        None
+    };
     // A dated request must keep a log another writer saved while we built it.
-    let lock = if log {
+    let lock = if log && !checking {
         match careerbrew_vault::lock::acquire_parent(&path) {
             Ok(lock) => Some(lock),
             Err(error) => {
@@ -786,27 +814,14 @@ fn save<T>(
         None
     };
     let rows = results::load(root, date).ok()?;
-    let built = log_build::build(&log_build::Sources {
-        day: date,
-        tomorrow,
-        rows: &rows,
-        personal: &personal_ids(events)?,
-        links: &log_parts::evidence_links(),
-        events,
-        originals: &originals,
-        ranked,
-        held: &held,
-        planned: &planned,
-        tasks,
-        linked: &linked,
-        of: &of,
-        housekeeping: &notes,
-        questions,
-        advice: &advice,
-        zone: careerbrew_tutor::local_zone(root),
-        terms: &terms,
-    })
-    .ok()?;
+    let built = match preview {
+        Some(built) if rows.is_empty() => built,
+        _ => log_build::build(&log_build::Sources {
+            rows: &rows,
+            ..sources
+        })
+        .ok()?,
+    };
     let text = log_view::render(&log_build::log_day(&built));
     let work_days = cfg_days;
     let (ladder, level) = planner.inputs.promotion_target();
@@ -826,7 +841,6 @@ fn save<T>(
         },
     };
     // Every refusal of this function comes before `check`, which may write.
-    let reads = week_reads(focus_planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
     if requested.is_some() {
         use careerbrew_vault::atomic::StoreError;
