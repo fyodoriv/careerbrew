@@ -910,7 +910,10 @@ fn cause_text(ctx: &Ctx, from: u64, why: &str) -> String {
             .map(str::trim)
             // Rust adds its backtrace hint after the line of a panic.
             .rfind(|line| !line.is_empty() && !line.starts_with("note: "))?;
-        Some(format!(": {}", last.chars().take(200).collect::<String>()))
+        Some(format!(
+            ": {}",
+            careerbrew_policy::outputs::cut(last, 200, &terms)
+        ))
     });
     format!("; cause: {why}{}", line.unwrap_or_default())
 }
