@@ -701,7 +701,8 @@ fn dismiss_all_dismisses_each_agent_task_and_a_smaller_set_stays_rows() {
         "{group}"
     );
     let id = group["id"].as_str().unwrap();
-    home.ok(NOW, &["day", "dismiss-all", id, "--yes", "--count", "3"]);
+    let code = home.review(NOW, "dismiss-all", id);
+    home.ok(NOW, &["day", "dismiss-all", id, "--yes", &code]);
     let mut all = statuses(&home);
     all.sort();
     assert_eq!(all, ["dismissed", "dismissed", "dismissed", "proposed"]);
@@ -773,12 +774,53 @@ fn accept_all_needs_yes_in_the_cli_and_an_agent_never_sees_titles() {
     assert_eq!(code, 1, "{out}{err}");
     assert!(out.contains("now holds 4 suggestions, not 3"), "{out}");
     assert_eq!(titles(&home, "proposed").len(), 4);
-    let (code, out, err) = home.run(NOW, &["day", "accept-all", &gid, "--yes", "--count", "4"]);
+    let review = home.review(NOW, "accept-all", &gid);
+    let args = ["day", "accept-all", &gid, "--yes", "--count", "4", &review];
+    let (code, out, err) = home.run(NOW, &args);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains(&format!("{gid}: 4 accepted")), "{out}");
     assert_eq!(statuses(&home), ["open"; 4]);
     let (code, out, err) = home.run(NOW, &["day", "accept-all", &gid, "--yes"]);
     assert_eq!(code, 1, "a decided group is gone: {out}{err}");
+}
+
+// Intentional difference from Python (#3202). Equal counts do not prove membership.
+#[test]
+fn a_group_confirmation_refuses_a_same_size_swap() {
+    for action in ["accept-all", "dismiss-all"] {
+        let home = home(ZONE);
+        chores(&home, 0..3);
+        let seen = group(&view(&home, NOW));
+        let id = seen["id"].as_str().unwrap();
+        let removed = seen["ids"][2].as_str().unwrap();
+        let confirm = ["day", action, id, "--yes", "--count", "3"];
+        let first = home.review(NOW, action, id);
+        home.ok(NOW, &["day", "dismiss", removed]);
+        chores(&home, 3..4);
+        let current = group(&view(&home, NOW));
+        let added = current["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| !seen["ids"].as_array().unwrap().contains(row))
+            .unwrap()
+            .as_str()
+            .unwrap();
+        let second = home.review(NOW, action, id);
+        assert_eq!(home.run(NOW, &confirm).0, 1, "review required");
+        let stale = ["day", action, id, "--yes", "--count", "3", &first];
+        let (code, out, err) = home.run(NOW, &stale);
+        assert_eq!(code, 1, "{out}{err}");
+        assert!(
+            out.contains(&format!("look again (careerbrew day {action} {id})")),
+            "{out}"
+        );
+        assert_eq!(titles(&home, "proposed").len(), 3);
+        let pending = group(&view(&home, NOW));
+        assert!(pending["ids"].as_array().unwrap().contains(&json!(added)));
+        home.ok(NOW, &["day", action, id, "--yes", "--count", "3", &second]);
+        assert!(titles(&home, "proposed").is_empty());
+    }
 }
 
 #[test]
