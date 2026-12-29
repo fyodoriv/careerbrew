@@ -824,3 +824,35 @@ fn a_bad_row_on_a_later_page_keeps_the_earlier_rows() {
         assert!(out.contains(&note), "{out}");
     }
 }
+
+#[test]
+fn a_cut_mail_page_keeps_the_live_cursor_and_reports_incomplete_coverage() {
+    // Intentional difference from Python: partial mail cannot advance the cursor.
+    let (api, _) = serve(|line, _| {
+        if line.contains("/me ") {
+            ok(r#"{"mail":"synth@example.test"}"#)
+        } else if line.contains("calendarView") {
+            ok(r#"{"value":[]}"#)
+        } else {
+            outlook_page("mail", "https://elsewhere.invalid/me/messages")
+        }
+    });
+    let home = Home::new(&[
+        SETTINGS, PLAIN,
+        ("work/live/state.json", r#"{"running":true,"cursors":{"chat":"2026-10-18T00:00:00Z"}}"#),
+        ("work/live-sources.yaml", "sources:\n- {name: chat, kind: chat, required: true, adapter: connector, connector: outlook}\n"),
+    ]);
+    feed(&home, "outlook", &api);
+    let (code, out, err) = home.run_with(NOW, &[TOKEN], &["work", "live", "cycle"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("error: outlook: the list of mail was cut"),
+        "{out}"
+    );
+    let state: serde_json::Value =
+        serde_json::from_str(&home.read("work/live/state.json")).unwrap();
+    assert_eq!(state["cursors"]["chat"], "2026-10-18T00:00:00Z");
+    let cycle: serde_json::Value =
+        serde_json::from_str(&home.read("work/live/cycles.jsonl")).unwrap();
+    assert_eq!(cycle["sources"]["chat"]["new"], 1);
+}

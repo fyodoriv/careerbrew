@@ -1242,9 +1242,9 @@ pub fn cycle_with_publish(
                     stored_ids.insert(feed::whole_id(&item["id"]));
                     cursor = cursor.max(text(field(&cleaned, "at")));
                 }
-                // A later page failed: the rows stay saved, the source counts
-                // as failed, and the cursor stays before the unread rows.
-                if let Some(short) = notes.iter().find(|n| n.contains(" is not complete: ")) {
+                // The feed reader emits notes only for incomplete lists,
+                // including refused next links. Keep the rows and old cursor.
+                if let Some(short) = notes.first() {
                     return Err(live_error(short.clone()));
                 }
                 row["cursor"] = json!(cursor);
