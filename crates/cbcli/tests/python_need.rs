@@ -952,10 +952,20 @@ fn the_census_never_executes_a_catalog_solution_or_review() {
             "python3 -m careerbrew; exit 0",
             "python-exec",
         ),
+        (
+            "learn.replay.start",
+            "python3 -m pytest --version",
+            "python-exec",
+        ),
         ("actions", "python3 -I -c 'pass'; exit 0", "python-exec"),
     ] {
         let mut cmd = Command::new("/bin/sh");
-        let reason = home::run(&h, cmd.args(["-c", script]), name, "init");
+        let kind = if name == "learn.replay.start" {
+            "used"
+        } else {
+            "init"
+        };
+        let reason = home::run(&h, cmd.args(["-c", script]), name, kind);
         assert_eq!(reason, want, "{name}: {script}");
     }
 }

@@ -34,6 +34,9 @@ pub fn snapshot(plugin: bool) -> Home {
         fs::write(&file, BLOCK).unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
     }
+    let git_only = bin.join("git-only");
+    fs::create_dir(&git_only).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/git", git_only.join("git")).unwrap();
     // A Mac shows a pop-up with `osascript`. This one shows nothing, so the
     // census still measures the pop-up path. The app wants it open to everyone.
     let popup = bin.join("osascript");
@@ -415,6 +418,14 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
             .env("PATH", bin.join("no-interpreters"))
             .stdout(Stdio::piped());
     }
+    // Replay probes executable candidates for pytest. Give the sample
+    // repository Git but no interpreter, just as for the practice catalog.
+    let replay = kind == "used" && name == "learn.replay.start" && cmd.get_program() == common::BIN;
+    if replay {
+        cmd.env("CAREERBREW_NATIVE_REPO", &h.home)
+            .env("PATH", bin.join("git-only"))
+            .stdout(Stdio::piped());
+    }
     let drain = (kind == "tty").then(|| {
         let (mut master, slave) = terminal();
         cmd.stdout(slave);
@@ -497,6 +508,18 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     if marker.exists() {
         fs::remove_file(marker).unwrap();
         return "python-exec";
+    }
+    if replay {
+        assert_eq!(
+            status.code(),
+            Some(2),
+            "expected missing replay interpreter"
+        );
+        assert!(std::str::from_utf8(&output)
+            .unwrap()
+            .contains("pass --python PATH"));
+        assert!(!h.data.join("learn/alpha/replay/7").exists());
+        assert!(!h.data.join("learn/alpha/replay/7.json").exists());
     }
     if catalog {
         assert_eq!(
