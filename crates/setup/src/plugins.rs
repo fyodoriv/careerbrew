@@ -1847,11 +1847,11 @@ pub fn uses_python_program(text: &str) -> bool {
         regex::Regex::new(concat!(
             r"\bfrom\s+careerbrew(?:\.\w+)*\s+import\b|(?:",
             r#"(?:^|[^\w-])-[A-Za-z]*m[\s'",]*"#,
-            r"|venv/bin/",
+            r"|venv/bin/activate\b.*[^\w/\r\n-]|venv/bin/",
             r"|\bimport\s+(?:[\w.]+\s*,\s*)*",
             r#"|\b(?:import_module|run_module)\s*\(\s*['"]"#,
             r#"|(?:\buvx\b|\buv\b(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?\b)(?:run|tool[\s'",]+(?:run|install))\b"#,
-            r#"|\bpipx[\s'",]+(?:run|install)\b|venv/bin/activate\b)"#,
+            r#"|\bpipx[\s'",]+(?:run|install)\b)"#,
             r#"(?:[\s'",]+|(?:,\s*|[^;&|\r\n])*?(?:,\s*|[^\w/;&|\r\n-]))"#,
             r")careerbrew(?:$|[^\w/-])",
         ))
