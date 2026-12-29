@@ -583,6 +583,47 @@ fn retry_after_rewrite_never_adopts_the_owners_copy() {
 }
 
 #[test]
+fn finished_removal_reviews_a_possible_owner_copy_only_once() {
+    for sync in [true, false] {
+        for (after_rewrite, edit_heading) in [(false, true), (true, false), (true, true)] {
+            let (fx, copy) = stop_removal_with_owner_copy(after_rewrite);
+            if edit_heading {
+                let edited = fx
+                    .text()
+                    .strip_suffix(&copy)
+                    .unwrap()
+                    .replace("new item(s)", "new item(s) (reviewed)");
+                std::fs::write(&fx.mem, edited).unwrap();
+            }
+            let before = fx.text();
+            let retry = || {
+                if sync {
+                    fx.run(&["work", "project", "sync"])
+                } else {
+                    fx.mark_personal(MENTION)
+                }
+            };
+            let answer = retry();
+            let file = "billing-research-log.md";
+            let review = edit_heading && !after_rewrite;
+            assert_eq!(
+                answer.matches(file).count(),
+                usize::from(review),
+                "{answer}"
+            );
+            if review {
+                assert!(
+                    answer.contains("your own copy or an old generated line"),
+                    "{answer}"
+                );
+            }
+            assert!(!retry().contains(file));
+            assert_eq!(fx.text(), before);
+        }
+    }
+}
+
+#[test]
 fn retry_before_rewrite_removes_the_generated_copy_first() {
     let (fx, copy) = stop_removal_with_owner_copy(false);
     std::fs::write(&fx.mem, fx.text().strip_suffix(&copy).unwrap()).unwrap();

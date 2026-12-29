@@ -1342,13 +1342,22 @@ pub fn sync_out_with(
 ) -> Result<Value> {
     let mut out = empty_out();
     // Finish removals even if Undo has already changed the feed decision.
-    out["removed"] = json!(forget_with(root, &personal_ids(root)?, true, &mut observer)?.0);
-    if !enabled(root)? {
-        out["reason"] = json!(OFF_SYNC);
-        return Ok(out);
+    let (removed, kept) = forget_with(root, &personal_ids(root)?, true, &mut observer)?;
+    out["removed"] = json!(removed);
+    let enabled = enabled(root)?;
+    let mut reasons = Vec::new();
+    if !enabled {
+        reasons.push(OFF_SYNC.to_owned());
+    } else if !allowed {
+        reasons.push(OFF_BUSINESS.to_owned());
     }
-    if !allowed {
-        out["reason"] = json!(OFF_BUSINESS);
+    for note in kept {
+        if let KeptNote::ReviewCopy(message) = note {
+            reasons.push(message);
+        }
+    }
+    out["reason"] = json!(reasons.join("\n"));
+    if !enabled || !allowed {
         return Ok(out);
     }
     let every = projects::load(root)?;
@@ -1568,10 +1577,11 @@ pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
 pub enum KeptNote {
     NotUtf8(PathBuf),
     MultipleMatches(PathBuf),
+    ReviewCopy(String),
     Unchanged(PathBuf),
 }
 
-/// [`forget`] that also reports notes left for the next run.
+/// [`forget`] that also reports notes left for review or retry.
 pub fn forget_reporting(root: &Path, ids: &BTreeSet<String>) -> Result<(usize, Vec<KeptNote>)> {
     forget_with(root, ids, false, &mut |_| Ok(()))
 }
@@ -1633,6 +1643,7 @@ fn forget_with(
             }
             let path = PathBuf::from(&key);
             let mut deleted = BTreeSet::new();
+            let mut review_copy = false;
             let reported = left.len();
             let result = (|| -> Result<bool> {
                 let Some(before) = read(root, &path)? else {
@@ -1690,6 +1701,7 @@ fn forget_with(
                     }
                     counts.insert(hash, remaining);
                 }
+                let unknown_section = sections.is_empty();
                 for section in sections {
                     if touched.contains(&section.start)
                         && lines[section.start + 1..section.end]
@@ -1706,8 +1718,12 @@ fn forget_with(
                         .get(&text(notes[id].get(0)))
                         .copied()
                         .unwrap_or_default();
-                    deleted.contains(id)
-                        || remaining as u64 <= removal_keep(&notes[id]).unwrap_or(0)
+                    if deleted.contains(id) || remaining == 0 {
+                        return true;
+                    }
+                    let finished = remaining as u64 <= removal_keep(&notes[id]).unwrap_or(0);
+                    review_copy |= finished && unknown_section;
+                    finished
                 });
                 if hit.len() != total {
                     left.push(KeptNote::MultipleMatches(path.clone()));
@@ -1736,6 +1752,16 @@ fn forget_with(
                 Ok(true)
             })();
             if result.unwrap_or(false) {
+                if review_copy {
+                    let file = path.file_name().unwrap_or_default().to_string_lossy();
+                    let message = format!("Review {file}. The remaining line may be your own copy or an old generated line.");
+                    let message = careerbrew_setup::redaction::terms_for_print(root)
+                        .map(|terms| careerbrew_policy::outputs::redact(&message, &terms))
+                        .unwrap_or_else(|_| {
+                            "Review your project notes for an old generated line.".into()
+                        });
+                    left.push(KeptNote::ReviewCopy(message));
+                }
                 for id in hit {
                     // Keep just the event digest and day for Undo in this file.
                     // Normal pruning expires it. Never save the removed text.

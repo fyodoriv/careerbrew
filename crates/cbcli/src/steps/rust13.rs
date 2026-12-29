@@ -1608,6 +1608,7 @@ fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
             };
             for note in left {
                 line.push_str(&match note {
+                    memory_sync::KeptNote::ReviewCopy(message) => format!(". {message}"),
                     memory_sync::KeptNote::NotUtf8(path) => format!(
                         "; {} is not UTF-8 text, so it was left as it is: save it as UTF-8 and mark the event again",
                         path.display()
