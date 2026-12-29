@@ -1390,6 +1390,8 @@ fn run_of(
 ) -> (BTreeSet<String>, Option<String>) {
     let ci = workflow(CI);
     let jobs = &ci["jobs"];
+    let part_flow = workflow("gate-part.yml");
+    let typed = &part_flow["on"]["workflow_call"]["inputs"];
     let pull = draft.map_or(json!({}), |d| json!({"draft": d}));
     let event_context = json!({"github": {"event_name": event, "event": {"pull_request": pull}}});
     let classify = truthy(&expr(text(&jobs["classify"]["if"]), &event_context));
@@ -1422,6 +1424,19 @@ fn run_of(
         }
         for entry in list(&jobs[name]["strategy"]["matrix"]["part"]) {
             context["matrix"] = json!({"part": to_json(entry)});
+            // GitHub refuses an empty value for a true-or-false input: the part
+            // then fails without a job or a log, and local-gate is red.
+            for (key, input) in jobs[name]["with"].as_hash().unwrap() {
+                let key = text(key);
+                if typed[key]["type"].as_str() == Some("boolean") && input.as_str().is_some() {
+                    let value = expr(text(input), &context);
+                    assert!(
+                        value.is_boolean(),
+                        "{event}: {} {key} is {value}",
+                        part_name(entry)
+                    );
+                }
+            }
             let selected = &jobs[name]["with"]["selected"];
             if selected.is_badvalue() || holds(selected, &context) {
                 assert!(
