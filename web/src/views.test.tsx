@@ -918,3 +918,17 @@ it("a partly sourced interview loop says it is partial (issue #780)", async () =
   render(<InterviewsView company="Examplecorp" />);
   expect(await screen.findByText(/^Partial loop: the sources do not cover every round/)).toBeVisible();
 });
+
+function failPanel(path: string, answers: Record<string, unknown>) {
+  clearCache();
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    url === path ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(answers[url] ?? {}))));
+}
+
+it("keeps ranking controls and agent activity when Work fails (#3276)", async () => {
+  failPanel("/api/work", { "/api/priority": { projects: [{ name: "Sample", rank: 1, today: 0, open_tasks: 1 }] }, "/api/agents": { groups: [] } });
+  render(<WorkView />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("your work");
+  expect(await screen.findByRole("button", { name: "Remove from ranking: Sample" })).toBeEnabled();
+  expect(await screen.findByText(/No agent has reported yet/)).toBeVisible();
+});

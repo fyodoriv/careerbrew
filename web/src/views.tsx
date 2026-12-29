@@ -1053,9 +1053,9 @@ function BackgroundLine({ rows }: { rows: { name: string; focus?: string }[] }) 
 export function WorkView() {
   const q = useData(api.work);
   return (
-    <State q={q} label="your work">
-      {(d) => (
-        <div className="grid">
+    <div className="grid">
+      <State q={q} label="your work">
+        {(d) => <>
           <Section title={`Promotion case: ${d.promo.level_label ?? d.promo.level ?? ""}`} block="promotion">
             {d.promo.error ? <p className="callout callout-error">{d.promo.error}</p> : (
               <>
@@ -1087,12 +1087,20 @@ export function WorkView() {
               </>
             ) : <Empty>No active projects: <code>careerbrew work project add &lt;name&gt;</code>. An agent's routine reads the same list: <code>careerbrew work project list --active --json</code>.</Empty>}
           </Section>
-          <ActiveNow onChange={q.reload} />
-          <AgentActivity />
+        </>}
+      </State>
+      {!q.data && q.loading && <>
+        <Loading label="gaps" />
+        <Loading label="tasks" />
+        <Loading label="your watch list" />
+      </>}
+      <ActiveNow onChange={q.reload} />
+      <AgentActivity />
+      {q.data && <>
           <Section title="Projects" block="projects" action={<span className="buttons"><a className="small" href="#/work/projects">Active &amp; inactive</a> <a className="small" href="#/actions/work.project.import">Import a sheet</a></span>}>
-            {d.projects?.length ? (
+            {q.data.projects?.length ? (
               <>
-              <Paged id="projects" rows={focusFirst(d.projects)} size={PAGE_SIZE.projects} noun="projects">
+              <Paged id="projects" rows={focusFirst(q.data.projects)} size={PAGE_SIZE.projects} noun="projects">
               {(rows) => <ol className="rows">{rows.map((p) => (
                 <li key={p.name} data-depth={p.depth} style={{ paddingLeft: `${Math.min(p.depth, 4) * 16}px` }}>
                   <div className="row-head">
@@ -1103,20 +1111,19 @@ export function WorkView() {
                 </li>
               ))}</ol>}
               </Paged>
-              <BackgroundLine rows={d.projects} />
+              <BackgroundLine rows={q.data.projects} />
               </>
             ) : <Empty>No projects yet: <code>careerbrew work project add &lt;name&gt;</code>, or import a team's goal list with <code>careerbrew work project import &lt;file.csv | Google Sheets link&gt;</code>.</Empty>}
           </Section>
           <Section title="Recent evidence" block="evidence">
-            {d.evidence.length ? (
-              <Paged id="evidence" rows={d.evidence} size={PAGE_SIZE.evidence} noun="evidence">
+            {q.data.evidence.length ? (
+              <Paged id="evidence" rows={q.data.evidence} size={PAGE_SIZE.evidence} noun="evidence">
                 {(rows) => <ul className="rows">{rows.map((e) => <li key={e.id}><div className="row-head"><span><span className="tag">{e.kind_label ?? e.kind}</span> {e.title}</span><span className="muted small">{e.at ? keepDates(localDate(e.at)) : ""}</span></div></li>)}</ul>}
               </Paged>
             ) : <Empty>No evidence yet: <code>careerbrew work collect</code>.</Empty>}
           </Section>
-        </div>
-      )}
-    </State>
+      </>}
+    </div>
   );
 }
 
