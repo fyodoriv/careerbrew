@@ -3532,9 +3532,10 @@ fn an_idle_live_cycle_opens_no_unchanged_history_file() {
     strict("2026-11-20T09:00:00+00:00");
     let (home, _inbox) = home_with_history("unchanged-history");
     let args = ["work", "live", "cycle"];
-    let cycle = || observe_current(&home, &args, &Side::Native);
+    // Only the command: `observe_current` reads every file after the run.
+    let cycle = || native_command(&home, &args).output().unwrap();
     let (got, opens) = history_opens(&home, cycle);
-    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.status.success(), "{got:?}");
     assert_eq!(opens, [0, 0]);
     assert!(last_cycle(&home)["health"].is_null());
     // The control: a changed file is read again, so the watch sees reads.
@@ -3547,6 +3548,6 @@ fn an_idle_live_cycle_opens_no_unchanged_history_file() {
             .unwrap();
     }
     let (got, opens) = history_opens(&home, cycle);
-    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.status.success(), "{got:?}");
     assert!(opens.iter().all(|count| *count > 0), "{opens:?}");
 }
