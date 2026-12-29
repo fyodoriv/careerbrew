@@ -4180,7 +4180,7 @@ pub(super) fn inbox_lines(
                     cstr(row, "kind")?
                 };
                 out.push_str(&say_text(
-                    &format!("group    {id:<20} {label}  ({count} alike: day accept-all or dismiss-all {id} --yes --count {count})"),
+                    &format!("group    {id:<20} {label}  ({count} alike: careerbrew day accept-all {id} or careerbrew day dismiss-all {id})"),
                     terms,
                 ));
                 if show {

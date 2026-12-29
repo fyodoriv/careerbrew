@@ -42,11 +42,12 @@ set +e; out="$(cb day accept-all "$gid")"; rc=$?; set -e
 [ "$rc" = 2 ] || fail "accept-all without --yes must exit 2 (got $rc)"
 expect "$out" "not done: add --yes --count 3" "accept-all asks for --yes and the count it showed"
 refute "$(cb work project show syn-onboarding)" "tracker  PROJ-101" "nothing added without --yes (a source line, not the proposed one)"
-set +e; out="$(cb day accept-all "$gid" --yes --count 2)"; rc=$?; set -e
+review=${out##*--review }
+set +e; out="$(cb day accept-all "$gid" --yes --count 2 --review "${review%% *}")"; rc=$?; set -e
 [ "$rc" = 1 ] || fail "accept-all with another count must exit 1 (got $rc)"
 expect "$out" "now holds 3 suggestions, not 2" "the group changed since it was shown: nothing changes"
 refute "$(cb work project show syn-onboarding)" "tracker  PROJ-101" "nothing added on a count mismatch"
-expect "$(cb day accept-all "$gid" --yes --count 3)" "$gid: 3 accepted" "Accept all accepts each row"
+expect "$(cb day accept-all "$gid" --yes --count 3 --review "${review%% *}")" "$gid: 3 accepted" "Accept all accepts each row"
 shown="$(cb work project show syn-onboarding)"
 for k in PROJ-101 PROJ-102 PROJ-103; do expect "$shown" "tracker  $k" "accepted tracker $k is a source"; done
 refute "$shown" "proposed:" "none left proposed"
@@ -83,7 +84,8 @@ dgid="$(grep -oE 'grp-[0-9a-f]{10}' <<<"$(grep 'Plan 3 tasks an agent added' <<<
 set +e; out="$(cb day dismiss-all "$dgid")"; rc=$?; set -e
 [ "$rc" = 2 ] || fail "dismiss-all without --yes must exit 2 (got $rc)"
 expect "$out" "not done: add --yes --count 3" "dismiss-all asks for --yes and the count it showed"
-expect "$(cb day dismiss-all "$dgid" --yes --count 3)" "$dgid: 3 dismissed" "Dismiss all dismisses each row"
+review=${out##*--review }
+expect "$(cb day dismiss-all "$dgid" --yes --count 3 --review "${review%% *}")" "$dgid: 3 dismissed" "Dismiss all dismisses each row"
 refute "$(cb day inbox)" "synthetic drill sprint" "the dismissed rows are gone from the inbox"
 # 6. The browser on its own seeded data root: rows explain themselves, Accept all asks first, Done elsewhere and Bring
 #    back, filters and sort kept in the URL, every block says What is this?, and Getting started hides.

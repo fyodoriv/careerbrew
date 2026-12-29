@@ -79,7 +79,20 @@ fn recorded_catalog(line: &str) -> String {
         let answers: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         answers[0].clone()
     };
-    let newest = frozen(CATALOG_CHAIN.split('"').nth(1).unwrap());
+    let mut newest = frozen(CATALOG_CHAIN.split('"').nth(1).unwrap());
+    // #3202 adds one option and a confirmation hint to each bulk action.
+    for action in newest["body"]["actions"].as_array_mut().unwrap() {
+        if action["name"] == "day.accept-all" || action["name"] == "day.dismiss-all" {
+            action["args"].as_array_mut().unwrap().push(json!({"name":"review","flag":"--review","kind":"text","choices":null,"required":false,"many":false,"help":"eight-character code from the group preview","default":null}));
+            let note = action["agent_note"].as_str().unwrap();
+            action["agent_note"] = note
+                .replace("showed> only", "showed> --review <preview code> only")
+                .into();
+        }
+    }
+    let length = &mut newest["headers"]["content-length"];
+    let bytes: usize = length.as_str().unwrap().parse().unwrap();
+    *length = json!((bytes + 2 * 203).to_string()); // 179 argument bytes and 24 hint bytes each.
     let python = frozen(PYTHON_CATALOG);
     let mut row: Value = serde_json::from_str(line).unwrap();
     assert!(

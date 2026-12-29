@@ -1034,7 +1034,25 @@ pub fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
     walk_with(root, dir, out, &[]);
 }
 
+pub fn review_code(stdout: &[u8]) -> &str {
+    let preview = std::str::from_utf8(stdout).unwrap();
+    let (_, tail) = preview.split_once("--review ").unwrap_or_default();
+    tail.split_whitespace().next().unwrap_or_default()
+}
+
+// Intentional difference (#3202). Restore the old preview and inbox hints
+// for recorded output only. map_issue_147 exercises the actual codes.
 pub fn portable(mut text: String, aliases: &[(String, &'static str)]) -> String {
+    if text.contains("add --yes --count") || text.contains("alike: careerbrew") {
+        let code = regex::Regex::new(r" --review [a-f0-9]{8} to ").unwrap();
+        text = code.replace_all(&text, " to ").into_owned();
+        let hint = regex::Regex::new(
+            r"(\d+) alike: careerbrew day accept-all (\S+) or careerbrew day dismiss-all \S+\)",
+        )
+        .unwrap();
+        let old = "$1 alike: day accept-all or dismiss-all $2 --yes --count $1)";
+        text = hint.replace_all(&text, old).into_owned();
+    }
     for (value, label) in aliases {
         text = text.replace(value, label);
     }
@@ -1253,11 +1271,6 @@ pub fn observe_configured(
 // Only the Rust Slack preview writes this extra record (#1766).
 // step_day_send checks it separately against the next confirmation.
 fn compare_python_files(args: &[&str], code: Option<i32>, files: &mut Vec<String>) {
-    // Intentional difference (#3202). map_issue_147 checks the saved ids.
-    if let ["day", action @ ("accept-all" | "dismiss-all"), ..] = args {
-        let preview = format!("day/{action}-preview.json ");
-        files.retain(|line| !line.starts_with(&preview));
-    }
     // Intentional Rust difference (#58). session_ask_complete checks the receipts.
     if args.starts_with(&["draft", "replace"]) || args.starts_with(&["work", "live", "cycle"]) {
         files.retain(|line| !(line.starts_with("drafts/waiting/") && line.contains(".json ")));
@@ -1858,6 +1871,9 @@ pub fn still(body: &str) -> String {
 /// options `--always-on` (#144) and `--archived` (#145). Newer text, then the
 /// recorded text.
 const NEWER_OPTIONS: &[(&str, &str)] = &[
+    (" [--review REVIEW]", ""),
+    ("  --review REVIEW  eight-character code from the group preview\n", ""),
+    (" --review <preview code>", ""),
     // #3053: the block of native options below four recorded help pages.
     (
         "\nnative options:\n  --gate  run alone: update clean checkouts and recall the last work day\n",
@@ -1949,6 +1965,11 @@ const NEWER_OPTIONS: &[(&str, &str)] = &[
     ),
 ];
 
+// Intentional difference (#3202). Compare all other catalog bytes to the frozen pair.
+pub fn before_group_review(text: &str) -> String {
+    text.replace(",\n   {\n    \"name\": \"review\",\n    \"flag\": \"--review\",\n    \"kind\": \"text\",\n    \"choices\": null,\n    \"required\": false,\n    \"many\": false,\n    \"help\": \"eight-character code from the group preview\",\n    \"default\": null\n   }", "").replace(" --review <preview code>", "")
+}
+
 /// Pages of commands that only the native program has.
 pub const NEWER_PAGES: &[&str] = &["day budget", "jobs levels-sign-in"];
 
@@ -1974,7 +1995,7 @@ pub fn before_newer_options_json(text: &str) -> String {
 // Intentional Python difference #27. Restore only the exact changed wording
 // for checks against historical parser, catalog and web registry recordings.
 pub fn recorded_repair_help(text: &str) -> String {
-    text.replace("repair Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. Uses gh at connection time. Requires owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day")
+    text.replace(" --review <preview code>", "").replace("repair Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. Uses gh at connection time. Requires owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude settings; requires explicit owner approval with --yes; does not start the day")
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\n                 from the gh login. Uses gh at connection time. Requires\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\n                 settings; requires explicit owner approval with --yes; does\n                 not start the day")
         .replace("fast-forwards clean checkouts. With --fix, use the gh login for Claude when launchd GITHUB_TOKEN is empty or differs from the gh login. This may replace intentionally narrower access. No GitHub token is saved.", "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)")
         .replace("repair Claude when launchd GITHUB_TOKEN is empty or differs\\n                 from the gh login. Uses gh at connection time. Requires\\n                 owner approval with --yes. Does not start the day", "repair only an empty launchd GITHUB_TOKEN connector in Claude\\n                 settings; requires explicit owner approval with --yes; does\\n                 not start the day")

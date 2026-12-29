@@ -3374,7 +3374,7 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     let Some(Canon::List(ids)) = inbox::get(row, "ids") else {
         return None;
     };
-    let ids: Vec<String> = ids
+    let mut ids: Vec<String> = ids
         .iter()
         .map(|id| match id {
             Canon::Str(id) => Some(id.clone()),
@@ -3382,8 +3382,9 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         })
         .collect::<Option<_>>()?;
     let count = ids.len();
-    // The last preview of each action belongs to this data folder.
-    let preview = root.join(format!("day/{action}-all-preview.json"));
+    ids.sort();
+    let digest = careerbrew_day::sha256_hex(&serde_json::to_string(&(group, &ids)).ok()?);
+    let review = &digest[..8];
     if !args.flag("yes") {
         let mut stdout = String::new();
         if show {
@@ -3395,36 +3396,23 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
             stdout.push_str(&say_one(&line, terms)?);
         }
         let line = format!(
-            "not done: add --yes --count {count} to {action} all {count} (agents: only after the user says yes)"
+            "not done: add --yes --count {count} --review {review} to {action} all {count} (agents: only after the user says yes)"
         );
         stdout.push_str(&say_one(&line, terms)?);
-        let record = serde_json::to_string(&(group, &ids)).ok()?;
-        if store.write_text(&preview, &record).is_err() {
-            return Some(fail("could not save the group for review", "US-74"));
-        }
         return Some(out(stdout, 2));
     }
-    let reviewed = store
-        .read_text_nofollow(&preview, false)
-        .ok()
-        .and_then(|raw| serde_json::from_str::<(String, Vec<String>)>(&raw).ok())
-        .filter(|(id, _)| id == group);
     if args.int("count").is_some_and(|n| n != count as i64) {
-        let change = reviewed
-            .as_ref()
-            .and_then(|(_, shown)| inbox::group_change(shown, &ids))
-            .unwrap_or_default();
         let seen = args.int("count")?;
         let line = format!(
-            "not done: group {group} now holds {count} suggestions, not {seen}{change}; look again (careerbrew day {action}-all {group})"
+            "not done: group {group} now holds {count} suggestions, not {seen}; look again (careerbrew day {action}-all {group})"
         );
         return Some(out(say_one(&line, terms)?, 1));
     }
     let mut emit = |event: &inbox::Event| inbox_event(ctx, event);
-    let Some((_, shown)) = reviewed else {
+    if args.text("review") != Some(review) {
         let line = format!("not done: look again (careerbrew day {action}-all {group})");
         return Some(out(say_one(&line, terms)?, 1));
-    };
+    }
     let done = inbox::decide_group(
         &store,
         root,
@@ -3432,7 +3420,7 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         utc,
         group,
         accept,
-        &shown,
+        &ids,
         &mut emit,
         Some(super::rust28absorb::accepted_source),
     );

@@ -1121,6 +1121,8 @@ fn answered(home: &Home, port: u16, request: &Value) -> Value {
 /// Options that only the native program has, by command: an intentional
 /// difference of the named issue.
 const NEW_OPTIONS: &[(&str, &[&str])] = &[
+    ("day.accept-all", &["review"]), // #3202
+    ("day.dismiss-all", &["review"]),
     ("day.handoff", &["skill"]),                    // #1205
     ("day.send", &["sources"]),                     // #103
     ("day.loop", &["archived"]),                    // #145

@@ -88,6 +88,7 @@ fn python_registry() -> &'static str {
                 "",
             );
         for help in [
+            "eight-character code from the group preview",
             "save without a PASS record; works for a person at a terminal only",
             "the judge's 1 to 5 for tag, ask, facts, voice, links, value and duplicate, as name=score,name=score",
             "the judge's new text; needed when a score is under 4",
@@ -413,6 +414,7 @@ print(json.dumps([catalog, walk, fallback, json.dumps(catalog, indent=1) + "\n",
         "missing registry must return the parser rows directly"
     );
     let rows = json_listing(&registry.rows.iter().collect::<Vec<_>>());
+    let rows = common::before_group_review(&rows);
     assert!(rows == catalog::ACTIONS, "native catalog drift");
     assert!(
         result[3].as_str() == Some(PYTHON_CATALOG),

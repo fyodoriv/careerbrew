@@ -1206,11 +1206,13 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
     // the native preview. The Python answers and signed inputs stay intact.
     let direct = if let ["day", "accept-all" | "dismiss-all", _, "--yes", ..] = args {
         common::restore(home);
-        common::native_command(home, &args[..3])
+        let preview = common::native_command(home, &args[..3])
             .env("CAREERBREW_EVENTS", "off")
             .output()
             .unwrap();
-        common::observe_current(home, args, &Side::Native)
+        let code = common::review_code(&preview.stdout);
+        let confirmed = [args, &["--review", code]].concat();
+        common::observe_current(home, &confirmed, &Side::Native)
     } else {
         common::observe(home, args, &Side::Native)
     };

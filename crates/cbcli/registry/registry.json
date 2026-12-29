@@ -157,8 +157,8 @@
    "work.feed.mark": "agents: mark an event personal or work only when the user says so",
    "work.standup": "plugins and agents: pass the rows with --rows <file|-> (title, status, owner, keys, project, repos, aliases; optional groups and ticket_projects); relay the counts and the page path, never titles",
    "notify.act": "agents: accept or dismiss a suggestion only when the user says so; it decides it in the inbox",
-   "day.accept-all": "agents: show the group's label, its count, and what Accept all does first; add --yes --count <the count you showed> only after the user says yes",
-   "day.dismiss-all": "agents: show the group's label and its count first; add --yes --count <the count you showed> only after the user says yes (dismissed suggestions never come back)",
+   "day.accept-all": "agents: show the group's label, its count, and what Accept all does first; add --yes --count <the count you showed> --review <preview code> only after the user says yes",
+   "day.dismiss-all": "agents: show the group's label and its count first; add --yes --count <the count you showed> --review <preview code> only after the user says yes (dismissed suggestions never come back)",
    "work.project.remove": "agents: show the project's name first; add --yes only after the user says remove, and prefer archive (it keeps the record)",
    "work.feed.research": "agents: open every link `work feed links --pending` lists for the event first; one {url, summary} per link, or {url, opened: false, reason} when it needs a sign-in; never skip a link",
    "approvals.request": "agents: read the owner's notes it prints (standing guidance from past decisions) and follow them; act only on approved",
@@ -8183,12 +8183,22 @@
      "many": false,
      "help": "the number of suggestions you were shown; nothing changes if the group now holds another number",
      "default": null
+    },
+    {
+     "name": "review",
+     "flag": "--review",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "eight-character code from the group preview",
+     "default": null
     }
    ],
    "ui": true,
    "terminal_only": null,
    "confirm": "accepts every suggestion of the group at once (tasks planned, sources added)",
-   "agent_note": "agents: show the group's label, its count, and what Accept all does first; add --yes --count <the count you showed> only after the user says yes"
+   "agent_note": "agents: show the group's label, its count, and what Accept all does first; add --yes --count <the count you showed> --review <preview code> only after the user says yes"
   },
   {
    "name": "day.dismiss-all",
@@ -8224,12 +8234,22 @@
      "many": false,
      "help": "the number of suggestions you were shown; nothing changes if the group now holds another number",
      "default": null
+    },
+    {
+     "name": "review",
+     "flag": "--review",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "eight-character code from the group preview",
+     "default": null
     }
    ],
    "ui": true,
    "terminal_only": null,
    "confirm": "dismisses every suggestion of the group at once; they do not come back",
-   "agent_note": "agents: show the group's label and its count first; add --yes --count <the count you showed> only after the user says yes (dismissed suggestions never come back)"
+   "agent_note": "agents: show the group's label and its count first; add --yes --count <the count you showed> --review <preview code> only after the user says yes (dismissed suggestions never come back)"
   },
   {
    "name": "day.reopen",
@@ -11299,8 +11319,8 @@
   "day": "usage: careerbrew day [-h]\n                      {log,inbox,accept-all,dismiss-all,reopen,send,pm-sent,pm-grade,accept,dismiss,answer,suggest,suggestions,watch,results,plan,next,handoff,run,update,check,active,start,history,render,end,wrap,sessions-page,question,loop,budget}\n                      ...\n\npositional arguments:\n  {log,inbox,accept-all,dismiss-all,reopen,send,pm-sent,pm-grade,accept,dismiss,answer,suggest,suggestions,watch,results,plan,next,handoff,run,update,check,active,start,history,render,end,wrap,sessions-page,question,loop,budget}\n    log                 today's log: done today, plan for tomorrow, blockers,\n                        questions (kept per day)\n    inbox               proposals and questions careerbrew has for you: what,\n                        why, from, links, and what Accept and Dismiss do\n    accept-all          accept every suggestion of one group of alike\n                        suggestions at once (needs --yes)\n    dismiss-all         dismiss every suggestion of one group of alike\n                        suggestions at once (needs --yes)\n    reopen              bring back a suggestion careerbrew hid as done\n                        elsewhere\n    send                send today's PM update: Slack (default, needs --yes)\n                        or an email draft\n    pm-sent             record the PM update you sent (a text file) so the\n                        next draft learns from it\n    pm-grade            grade today's PM update against your next ladder level\n                        (for you only)\n    accept              apply a proposal (goal proposals: web app only)\n    dismiss             drop a proposal or question\n    answer              answer a question; careerbrew applies it\n    suggest             a plugin adds its own suggestion to the inbox: what,\n                        why, and what Accept does\n    suggestions         plugin suggestions and your decision on each (ids and\n                        refs only)\n    watch               toggle the background day watcher\n    results             the results-of-the-day list\n    plan                plan today from calendar facts, tasks, and calibration\n    next                what to work on right now, and why\n    handoff             the next-day handoff: show yesterday's for this\n                        morning, or add and drop today's items (issue #210)\n    run                 the work day plan for /work: steps from careerbrew,\n                        the work_steps setting, and plugin manifests, with\n                        today's status rows\n    update              write one /work status row: a step's status, a one-\n                        line summary, what it needs from you, and a link\n    check               the next /work pass: a running step past its timeout\n                        goes back for one retry, then is marked failed\n    active              exit 0 while today's work day is active, or 1 before\n                        start, after expiry or after end\n    start               start the /work day once, before the first step: fast-\n                        forward every checkout the steps read (never a reset),\n                        check the shell, and probe sign-in\n    history             how the /work day went across days: each step's runs,\n                        done, blocked, failed, and median time, the step that\n                        fails most first\n    render              write the /work page for today: done, blocked, and\n                        what is left, one row per step\n    end                 end the /work day: read careerbrew's PM draft (never\n                        sent), write tomorrow's handoff (open PRs and\n                        questions, each with its recheck), stop careerbrew's\n                        loops, render the page\n    wrap                show, move or hold today's wrap-up; an explicit day\n                        end still ends now\n    sessions-page       the main session's day page: what was done today and\n                        what each session is working on (host session list as\n                        JSON on stdin)\n    question            the work day's question records: a step saves each ask\n                        (never asks mid-run); recheck drops closed ones before\n                        the one batched ask\n    loop                the one work-day watch loop: a pass runs the live feed\n                        and each step's cycle under a lock, every 1.2 x the\n                        median pass; end stops every recorded loop\n    budget              the monthly AI budget: save what the agent's usage\n                        tool reports, or show it with the month-end projection\n\noptions:\n  -h, --help            show this help message and exit\n",
   "day log": "usage: careerbrew day log [-h] [--date DATE] [--show] [--list]\n\noptions:\n  -h, --help   show this help message and exit\n  --date DATE\n  --show\n  --list       list the kept logs\n",
   "day inbox": "usage: careerbrew day inbox [-h] [--group GROUP]\n\noptions:\n  -h, --help     show this help message and exit\n  --group GROUP  list each suggestion of one group (Review each in the web\n                 app)\n",
-  "day accept-all": "usage: careerbrew day accept-all [-h] [--yes] [--count COUNT] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really accept them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n",
-  "day dismiss-all": "usage: careerbrew day dismiss-all [-h] [--yes] [--count COUNT] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really dismiss them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n",
+  "day accept-all": "usage: careerbrew day accept-all [-h] [--yes] [--count COUNT] [--review REVIEW] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really accept them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n  --review REVIEW  eight-character code from the group preview\n",
+  "day dismiss-all": "usage: careerbrew day dismiss-all [-h] [--yes] [--count COUNT] [--review REVIEW] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really dismiss them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n  --review REVIEW  eight-character code from the group preview\n",
   "day reopen": "usage: careerbrew day reopen [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
   "day send": "usage: careerbrew day send [-h] [--yes] [--again] [--via {slack,email}]\n                           [--text TEXT] [--sources]\n\noptions:\n  -h, --help           show this help message and exit\n  --yes                really post it (Slack)\n  --again              post an update that was already sent today, or may have\n                       been\n  --via {slack,email}  override pm_send_via once\n  --text TEXT          send this text instead of the generated update\n  --sources            print what to write the update from; sends nothing\n",
   "day pm-sent": "usage: careerbrew day pm-sent [-h] [--day DAY] file\n\npositional arguments:\n  file        a text file with the update as you sent it\n\noptions:\n  -h, --help  show this help message and exit\n  --day DAY   the day it was for (YYYY-MM-DD; default today)\n",
