@@ -166,11 +166,11 @@ fn a_folder_as_the_loop_file_stops_every_web_control_unwritten() {
 fn an_old_state_file_gains_the_new_keys_on_the_first_web_write() {
     let _held = env();
     let home = Home::new(&[("day/watch.json", r#"{"state": "paused"}"#)]);
-    let answer = post(&home, "/api/watch/resume", "{}").expect("native");
-    let watcher = json!({"watcher": {"reloads": 0, "state": "on", "running": false}});
+    let answer = post(&home, "/api/watch/off", "{}").expect("native");
+    let watcher = json!({"watcher": {"reloads": 0, "state": "off", "running": false}});
     assert_eq!(answer, (200, watcher));
     let stored: Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
-    let full = json!({"reloads": 0, "cpu_history": [], "state": "on", "version": 2});
+    let full = json!({"reloads": 0, "cpu_history": [], "state": "off", "version": 2});
     assert_eq!(stored, full);
 }
 
@@ -204,8 +204,20 @@ fn watch_on_rejects_a_bad_start_before_changing_the_saved_day() {
 fn web_on_starts_a_stopped_watcher_with_the_native_loop() {
     let _held = env();
     let home = Home::new(&[("day/watch.json", r#"{"state": "off", "version": 2}"#)]);
+    check_start(&home, "/api/watch/on");
+}
+
+#[test]
+fn web_resume_starts_a_missing_loop_after_restart() {
+    // Intentional difference from Python (#3212). The button starts a real loop.
+    let _held = env();
+    let home = Home::new(&[("day/watch.json", r#"{"state": "paused"}"#)]);
+    check_start(&home, "/api/watch/resume");
+}
+
+fn check_start(home: &Home, path: &str) {
     std::env::set_var("CAREERBREW_MODEL_SERVERS", "");
-    let answer = post(&home, "/api/watch/on", "{}").expect("native");
+    let answer = post(home, path, "{}").expect("native");
     let stored: Value = serde_json::from_str(&home.read("day/watch.json")).unwrap();
     let pid = stored["pid"].as_i64().unwrap_or_default();
     let holder = std::fs::read_to_string(home.data.join("day/watch.loop.lock"));
@@ -224,6 +236,7 @@ fn web_on_starts_a_stopped_watcher_with_the_native_loop() {
         }
     }
     assert_eq!(answer.0, 200, "{}", answer.1);
+    assert_eq!(answer.1["watcher"]["state"], "on");
     assert_eq!(answer.1["watcher"]["running"], true, "{}", answer.1);
     assert_eq!(holder.unwrap(), pid.to_string());
 }
