@@ -1172,8 +1172,11 @@ fn review_counts_the_repeated_answers() {
     });
     let got = observe(&home, &["review"], &Side::Native);
     assert_eq!(got.code, Some(0), "{got:?}");
-    let line = got.stdout.lines().find(|line| line.contains(" retention "));
-    let line = line.unwrap();
+    let line = got
+        .stdout
+        .lines()
+        .find(|line| line.split_whitespace().nth(1) == Some("Retention"))
+        .unwrap_or_else(|| panic!("missing Retention row: {}", got.stdout));
     assert!(line.starts_with("PIVOT"), "{got:?}");
     assert!(line.contains(" 0.5 "), "{got:?}");
 }
