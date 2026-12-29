@@ -75,14 +75,14 @@ describe("runActionOrThrow (issue #856)", () => {
     await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).resolves.toEqual(body);
   });
 
-  it("keeps a repair with its error: prefix on a nonzero exit", async () => {
-    vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "error: Scan failed. Check the connection.\n" }));
-    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("error: Scan failed. Check the connection.");
+  it("trims the masked reason and drops the first error prefix", async () => {
+    vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "  error: Scan failed at /sample/input\n" }));
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow(/^Scan failed at \[path\]$/);
   });
 
-  it("names the action and next step when a failed command printed nothing", async () => {
+  it("names the action and exit number when a failed command printed nothing", async () => {
     vi.stubGlobal("fetch", reply({ action: "indie.dashboard", argv: [], exit: 2, output: "  \n" }));
-    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow("indie dashboard failed. Check what changed before trying again.");
+    await expect(api.runActionOrThrow("indie.dashboard", { refresh: true })).rejects.toThrow(/^indie dashboard stopped with exit 2$/);
   });
 });
 

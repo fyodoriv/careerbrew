@@ -618,7 +618,7 @@ fn failure_output(stdout: &str, stderr: &str) -> String {
         }
         text.push_str(line);
     }
-    hide_locations(&text)
+    display_output(hide_locations(&text))
 }
 
 fn display_output(output: String) -> String {
@@ -650,13 +650,22 @@ mod tests {
         let stderr = "usage: example\n   [--flags]\nexample: error: the title is empty\nerror: hours must be a number from 0.05 to 200\n";
         assert_eq!(failure_output(report, stderr),
             "pass  files\nFAIL  settings  -> restore [path]\ncheckup: 1/2 passed\nexample: error: the title is empty\nerror: hours must be a number from 0.05 to 200\n");
-        let long = "a".repeat(OUTPUT_KEEP + 1);
-        assert_eq!(failure_output(&long, ""), long);
         let damage = "error: private/day/feed.ics, line 2: invalid calendar (fix: restore it from a backup). Nothing was changed.\n";
         let answer = failure_output("", damage);
         assert!(
             matches!(action_refusal(1, true, &answer), Some(Err((400, reason)))
             if reason.contains("invalid calendar") && !reason.contains("day/feed.ics"))
+        );
+    }
+
+    #[test]
+    fn failed_output_masks_before_keeping_the_first_and_last_10000_characters() {
+        let head = "é".repeat(10_000);
+        let tail = "z".repeat(10_000);
+        let long = format!("{head} /sample/input {tail}");
+        assert_eq!(
+            failure_output(&long, ""),
+            format!("{head}\n… 8 characters omitted …\n{tail}")
         );
     }
 

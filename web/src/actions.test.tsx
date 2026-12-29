@@ -25,6 +25,7 @@ describe("Actions view", () => {
     ["checkup", 1, "pass  files\nFAIL  settings  -> restore /sample/local.yaml\ncheckup: 1/2 passed", "checkup: 1/2 passed"],
     ["work.task", 2, "error: hours must be a number from 0.05 to 200", "hours must be a number from 0.05 to 200"],
     ["work.task", 2, "error: the title is empty", "the title is empty"],
+    ["work.task", 3, "", "work task stopped with exit 3. Check what changed before trying again."],
   ] as const)("keeps the reason or report for %s (#3275)", async (name, exit, output, reason) => {
     const actions = [{ ...catalog.actions[0], name, args: [] }];
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === "POST"

@@ -422,14 +422,18 @@ function hideLocations(text: string): string {
   return text.replace(location, (match, link, email, edge) => link ? match : email ? "[email]" : edge + "[path]");
 }
 
-export function actionFailure(name: string, { output }: ActionResult): string {
+function stopped(name: string, exit: number): string {
+  return `${name.split(".").join(" ")} stopped with exit ${exit}`;
+}
+
+export function actionFailure(name: string, { output, exit }: ActionResult): string {
   if (output.trim()) return hideLocations(output);
-  return name.split(".").join(" ") + " failed. Check what changed before trying again.";
+  return `${stopped(name, exit)}. Check what changed before trying again.`;
 }
 
 async function runActionOrThrow(name: string, values: Record<string, unknown>, confirm = false): Promise<ActionResult> {
   const out = await api.runAction(name, values, confirm);
-  if (out.exit !== 0) throw new Error(actionFailure(name, out));
+  if (out.exit !== 0) throw new Error(hideLocations(out.output).trim().replace(/^error: /, "") || stopped(name, out.exit));
   return out;
 }
 
