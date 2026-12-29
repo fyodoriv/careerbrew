@@ -185,6 +185,13 @@ fn the_release_jobs_never_hold_their_own_gate() {
 }
 
 #[test]
+fn a_rehearsal_never_replaces_a_waiting_build() {
+    assert!(PROGRAM.contains(
+        "group: release-program-${{ github.ref }}${{ inputs.tag == '' && '-rehearsal' || '' }}"
+    ));
+}
+
+#[test]
 fn a_long_history_gets_short_notes() {
     let plan = |commits: Vec<Value>| {
         let answer = run(

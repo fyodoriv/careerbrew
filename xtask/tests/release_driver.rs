@@ -25,6 +25,7 @@ echo "$*" >> "$HOME/calls"
 case "$*" in
   *ci.yml/runs*) cat "$HOME/ci" ;;
   *protection*) cat "$HOME/protection" ;;
+  *actions/runs*) cat "$HOME/runs" ;;
   *check-runs*) cat "$HOME/checks" ;;
   *) exit 1 ;;
 esac
@@ -163,6 +164,20 @@ esac
             ));
         }
         fs::write(self.root().join("checks"), checks).unwrap();
+        self.unfinished_runs(&[]);
+    }
+
+    /// The unfinished push runs of the head of main: a workflow file and its check suite.
+    fn unfinished_runs(&self, runs: &[(&str, u64)]) {
+        let runs: Vec<_> = runs
+            .iter()
+            .map(|(file, suite)| json!({"path":format!(".github/workflows/{file}"),"event":"push","status":"in_progress","check_suite_id":suite}))
+            .collect();
+        fs::write(
+            self.root().join("runs"),
+            json!({"workflow_runs":runs}).to_string(),
+        )
+        .unwrap();
     }
 
     fn gate(&self, sha: &str, conclusion: &str) -> (String, String, String) {
@@ -243,20 +258,31 @@ fn require_green_ci_and_complete_checks_for_current_tip() {
     repo.green();
     let path = repo.root().join("checks");
     let checks = fs::read_to_string(&path).unwrap();
-    fs::write(
-        &path,
-        format!(
-            "{checks}{}\n",
-            json!({"id":3,"name":"public-readiness","status":"in_progress","conclusion":null})
-        ),
-    )
-    .unwrap();
-    let (status, out, _, _) = repo.gate_status(&sha, "success");
-    assert_eq!((status.code(), out.as_str()), (Some(1), "release=false\n"));
+    // public-readiness still runs: its end starts the gate again, so this run stays green.
+    let add = |check: serde_json::Value| fs::write(&path, format!("{checks}{check}\n")).unwrap();
+    add(
+        json!({"id":3,"name":"public-readiness","status":"in_progress","conclusion":null,"check_suite":{"id":7}}),
+    );
+    repo.unfinished_runs(&[("public-readiness.yml", 7)]);
+    let (out, _, _) = repo.gate(&sha, "success");
+    assert_eq!(out, "release=false\n");
     assert_eq!(
         repo.summary(),
-        "No release: the wait time is over: required check 'public-readiness' is in_progress.\n"
+        "No release: still waiting: required check 'public-readiness' is in_progress.\n"
     );
+    // Nobody reports the end of another check, so this run ends red.
+    add(
+        json!({"id":9,"name":"nightly","status":"queued","conclusion":null,"check_suite":{"id":9}}),
+    );
+    for runs in [&[][..], &[("public-readiness.yml", 7)][..]] {
+        repo.unfinished_runs(runs);
+        let (status, out, _, _) = repo.gate_status(&sha, "success");
+        assert_eq!((status.code(), out.as_str()), (Some(1), "release=false\n"));
+        assert_eq!(
+            repo.summary(),
+            "No release: the wait time is over: check 'nightly' is queued.\n"
+        );
+    }
     // CI is not done yet: its end starts the gate again, so this run stays green.
     fs::write(repo.root().join("ci"), r#"{"workflow_runs":[]}"#).unwrap();
     let (out, _, _) = repo.gate(&sha, "success");

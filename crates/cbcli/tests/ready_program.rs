@@ -424,6 +424,28 @@ fn the_installer_asks_for_the_role_before_it_downloads() {
         .exists());
 }
 
+/// Several releases can come before one build ends, so the newest ones can be without files.
+#[test]
+fn releases_without_files_do_not_hide_an_older_one() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    for newer in ["v9.9.1", "v9.9.2", "v9.9.3", "v9.9.4"] {
+        ok(machine.command("git").args(["tag", newer]));
+    }
+    let done = machine
+        .command("bash")
+        .arg("scripts/native-program.sh")
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{}", text(&done));
+    let marker = machine
+        .checkout
+        .join("target/release/careerbrew-native.release");
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), format!("{TAG}\n"));
+}
+
 /// A program built from a commit of main that no release holds yet is the newer one.
 #[test]
 fn an_older_release_does_not_replace_a_program_built_here() {
