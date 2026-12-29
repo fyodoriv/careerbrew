@@ -302,6 +302,35 @@ jobs:
             ~/Library/Caches/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
 
+      - name: Require the six privacy regressions on the original source
+        if: github.ref == 'refs/heads/test/privacy-3253-proof' && inputs.rust_group == 'cli-nextest'
+        run: |
+          base=7c6bf4b88272e08d1bacd3c4134e1b2b28df3246
+          git diff --name-only -z "$base" HEAD -- 'crates/*/src/*.rs' 'skills/*/SKILL.md' > "$RUNNER_TEMP/source-paths"
+          git restore --source="$base" --worktree --pathspec-from-file="$RUNNER_TEMP/source-paths" --pathspec-file-nul
+          cases=(
+            map_policy_settings::a_cv_keeps_the_machine_personal
+            map_policy_settings::a_restore_on_a_corporate_machine_refuses_every_form_of_job_hunt_data
+            backup_restore_keeps_the_corporate_guards_for_both_formats
+            map_policy_settings::short_names_and_terms_match_only_whole_words
+            step_map_b::proof_pack_omits_hyphenated_team_size_when_metrics_are_private
+            lesson_save::corporate_skills_direct_lessons_to_private_storage
+          )
+          log="$RUNNER_TEMP/base-results"
+          status=0
+          cargo test --locked -p careerbrew-cli --no-fail-fast --test cli_1_01 --test cli_2_07 --test step_rust06 --test replay_04 -- --exact --format pretty --color never "${cases[@]}" >"$log" 2>&1 || status=$?
+          cat "$log"
+          test "$status" = 101
+          for name in "${cases[@]}"; do
+            grep -Fx "test $name ... FAILED" "$log"
+          done
+
+      - name: Restore the repaired files for the named hosted suites
+        if: github.ref == 'refs/heads/test/privacy-3253-proof' && inputs.rust_group == 'cli-nextest'
+        run: |
+          git restore --source=HEAD --worktree --pathspec-from-file="$RUNNER_TEMP/source-paths" --pathspec-file-nul
+          git diff --exit-code HEAD
+
       # A whole run replays in its own part; a short run (suites) replays in its one test job.
       - name: Require plain replay to refuse on CI
         if: inputs.rust_group == 'cli-replay' || inputs.suites != '' || steps.pr.outputs.suites != ''
